@@ -162,7 +162,7 @@ func (sp *space) groundParts(sh *shape, parts Compound, reach float32) {
 					continue
 				}
 				lo, _ := h.project(n)
-				if dot(x, n)-lo <= rim && (d >= 0 || sp.buried(madd(x, along, u))) {
+				if dot(x, n)-lo <= rim && (d >= 0 || sp.passed(&c, x, along, u)) {
 					s.mark(d, n, madd(c.a, edge, v), c.at)
 				}
 			}

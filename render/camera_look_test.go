@@ -13,7 +13,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // lookModes are the ways a view reaches its output. The software backend has
@@ -51,7 +51,7 @@ func rgbOf(c color.NRGBA) mgl32.Vec3 {
 
 // patches are unlit squares in a row, at a distance of 4.
 func (s *stage) patches(colors ...mgl32.Vec3) {
-	mesh, white := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{1, 1, 1, 1})
+	mesh, white := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{1, 1, 1, 1})
 	s.p.Instances = s.p.Instances[:0]
 	half := float32(s.w) / float32(s.h) * 4 / s.p.Views[0].Proj[5]
 	each := 2 * half / float32(len(colors))

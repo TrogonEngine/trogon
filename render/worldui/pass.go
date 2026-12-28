@@ -47,7 +47,7 @@ type Pass struct {
 	sort  sorter
 	edits uint64
 
-	frame  uint64
+	frame  uint64 // the last one begun
 	depths map[gfx.TextureID]depthGroup
 
 	probe struct {
@@ -242,7 +242,8 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	if len(p.order) == 0 && !p.probe.on {
 		return nil
 	}
-	if ctx.ViewIndex == 0 {
+	if ctx.Frame != p.frame {
+		p.frame = ctx.Frame
 		if err := p.begin(len(ctx.Packet.Views)); err != nil {
 			return err
 		}
@@ -311,7 +312,6 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 // begin sizes the frame's buffers and drops depth bind groups of targets
 // no view used last frame.
 func (p *Pass) begin(views int) error {
-	p.frame++
 	for k, d := range p.depths {
 		if d.used+1 < p.frame {
 			p.r.Defer(d.group.Resource())

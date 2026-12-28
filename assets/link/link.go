@@ -25,12 +25,14 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Tool converts files of some formats with one program.
@@ -86,6 +88,9 @@ type Link struct {
 	log  *slog.Logger
 	mu   sync.Mutex
 	deps map[string][]string // absolute path of a dependency -> sources
+	// blind holds the sources whose dependencies are unknown, and whether
+	// asking the tool for them failed.
+	blind map[string]bool
 }
 
 // record is what a result was made from.
@@ -93,6 +98,9 @@ type record struct {
 	Tool   string            `json:"tool"`
 	Source string            `json:"source"` // SHA-256
 	Deps   map[string]string `json:"deps"`   // path -> SHA-256, "" when missing
+	// Trusted is when a result that was already there was taken for up to
+	// date. Deps is unknown then.
+	Trusted time.Time `json:"trusted,omitzero"`
 }
 
 // New opens the folders.
@@ -108,13 +116,13 @@ func New(cfg Config) (*Link, error) {
 		} else if !info.IsDir() {
 			return nil, fmt.Errorf("link: %s is not a folder", abs)
 		}
-		*dir = abs
+		*dir = realPath(abs)
 	}
 	cfg.Records = cmp.Or(cfg.Records, filepath.Join(cfg.To, ".engine", "link"))
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Link{cfg: cfg, log: cfg.Log, deps: map[string][]string{}}, nil
+	return &Link{cfg: cfg, log: cfg.Log, deps: map[string][]string{}, blind: map[string]bool{}}, nil
 }
 
 // Close ends the tools' programs.
@@ -126,6 +134,15 @@ func (l *Link) Close() error {
 		errs = append(errs, t.Close())
 	}
 	return errors.Join(errs...)
+}
+
+// realPath follows the symbolic links in p. A tool and a watcher may name one
+// file through different links.
+func realPath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return p // missing
 }
 
 func (l *Link) tool(name string) Tool {
@@ -142,7 +159,9 @@ func hidden(p string) bool { return strings.HasPrefix(p, ".") || strings.Contain
 
 // Sync converts every original whose result is missing or out of date, and
 // returns what it converted, by name. A result without a record, as in a
-// fresh checkout, counts as up to date. One failure does not stop the rest.
+// fresh checkout, counts as up to date. Once another file is edited after
+// that, the tool runs to tell whether the original reads it. One failure
+// does not stop the rest.
 func (l *Link) Sync(ctx context.Context) ([]Result, error) {
 	return l.all(ctx, false)
 }
@@ -154,21 +173,43 @@ func (l *Link) Rebuild(ctx context.Context) ([]Result, error) {
 
 func (l *Link) all(ctx context.Context, force bool) ([]Result, error) {
 	var names []string
+	edited := map[string]time.Time{}
 	err := fs.WalkDir(os.DirFS(l.cfg.From), ".", func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
 			return err
 		case p != "." && hidden(p) && d.IsDir():
 			return fs.SkipDir
-		case d.Type().IsRegular() && !hidden(p) && l.tool(p) != nil:
-			names = append(names, p)
+		case d.Type().IsRegular() && !hidden(p):
+			if l.tool(p) != nil {
+				names = append(names, p)
+			}
+			if info, err := d.Info(); err == nil && l.readable(p) {
+				edited[l.from(p)] = info.ModTime()
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("link: %w", err)
 	}
-	return l.convert(ctx, names, force)
+	return l.convert(ctx, names, edited, force)
+}
+
+// from returns the absolute path of the file p of From.
+func (l *Link) from(p string) string { return filepath.Join(l.cfg.From, filepath.FromSlash(p)) }
+
+// readable reports whether an original may read the file p: it is not a
+// result, nor a document that only Trogon reads.
+func (l *Link) readable(p string) bool {
+	switch strings.ToLower(path.Ext(p)) {
+	case ".meta", ".scene", ".prefab", ".material", ".screen", ".wgsl":
+		return false
+	}
+	return !slices.ContainsFunc(l.cfg.Tools, func(t Tool) bool {
+		source, ok := strings.CutSuffix(p, t.Output())
+		return ok && l.tool(source) == t
+	})
 }
 
 // Changed converts what a change to these files affects: originals, and
@@ -176,6 +217,7 @@ func (l *Link) all(ctx context.Context, force bool) ([]Result, error) {
 // slashes, as a watcher of From reports them; others are ignored.
 func (l *Link) Changed(ctx context.Context, paths []string) ([]Result, error) {
 	var names []string
+	edited := map[string]time.Time{}
 	l.mu.Lock()
 	for _, p := range paths {
 		if hidden(p) {
@@ -184,14 +226,24 @@ func (l *Link) Changed(ctx context.Context, paths []string) ([]Result, error) {
 		if l.tool(p) != nil {
 			names = append(names, p)
 		}
-		names = append(names, l.deps[filepath.Join(l.cfg.From, filepath.FromSlash(p))]...)
+		names = append(names, l.deps[l.from(p)]...)
+		if l.readable(p) {
+			edited[l.from(p)] = time.Now()
+		}
+	}
+	if len(edited) > 0 {
+		for name := range l.blind {
+			names = append(names, name)
+		}
 	}
 	l.mu.Unlock()
 	slices.Sort(names)
-	return l.convert(ctx, slices.Compact(names), false)
+	return l.convert(ctx, slices.Compact(names), edited, false)
 }
 
-func (l *Link) convert(ctx context.Context, names []string, force bool) ([]Result, error) {
+// convert converts those of the originals that need it. edited says when
+// files that they may read last changed.
+func (l *Link) convert(ctx context.Context, names []string, edited map[string]time.Time, force bool) ([]Result, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var out []Result
@@ -200,7 +252,7 @@ func (l *Link) convert(ctx context.Context, names []string, force bool) ([]Resul
 			return out, err
 		}
 		t := l.tool(name)
-		r, done := l.one(ctx, t, name, force)
+		r, done := l.one(ctx, t, name, edited, force)
 		if !done {
 			continue
 		}
@@ -221,9 +273,9 @@ func (l *Link) convert(ctx context.Context, names []string, force bool) ([]Resul
 }
 
 // one converts a file unless that would change nothing.
-func (l *Link) one(ctx context.Context, t Tool, name string, force bool) (Result, bool) {
+func (l *Link) one(ctx context.Context, t Tool, name string, edited map[string]time.Time, force bool) (Result, bool) {
 	r := Result{Source: name, Output: name + t.Output()}
-	in := filepath.Join(l.cfg.From, filepath.FromSlash(name))
+	in := l.from(name)
 	out := filepath.Join(l.cfg.To, filepath.FromSlash(r.Output))
 	sum, err := hashFile(in)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -238,6 +290,9 @@ func (l *Link) one(ctx context.Context, t Tool, name string, force bool) (Result
 	rec, recorded := l.load(name)
 	if !recorded && exists {
 		rec = record{Tool: t.Name(), Source: sum}
+		if _, alone := t.(*Command); !alone { // which never reports dependencies
+			rec.Trusted = time.Now()
+		}
 		if err := l.save(name, rec); err != nil {
 			r.Err = err
 			return r, true
@@ -245,7 +300,13 @@ func (l *Link) one(ctx context.Context, t Tool, name string, force bool) (Result
 	}
 	l.remember(name, rec)
 	if exists && !force && rec.Tool == t.Name() && rec.Source == sum && current(rec.Deps) {
-		return r, false
+		if rec.Trusted.IsZero() {
+			return r, false
+		}
+		var stale bool
+		if rec, stale = l.learn(ctx, t, name, rec, edited); !stale {
+			return r, false
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		r.Err = err
@@ -271,6 +332,7 @@ func (l *Link) one(ctx context.Context, t Tool, name string, force bool) (Result
 			after := make(map[string]string, len(rep.Deps))
 			stable := true
 			for _, d := range rep.Deps {
+				d = realPath(d)
 				after[d], _ = hashFile(d)
 				if prior, known := before[d]; !known || prior != after[d] {
 					stable = false
@@ -292,6 +354,45 @@ func (l *Link) one(ctx context.Context, t Tool, name string, force bool) (Result
 	return r, true
 }
 
+// learn asks the tool what an original with a trusted result reads, once a
+// file that it may read was edited after that. It reports whether one that
+// it does read was. The result stays as it is: another version of the
+// program may write other bytes than those that were committed.
+func (l *Link) learn(ctx context.Context, t Tool, name string, rec record, edited map[string]time.Time) (record, bool) {
+	since := rec.Trusted
+	if l.blind[name] || !slices.ContainsFunc(slices.Collect(maps.Values(edited)), since.Before) {
+		return rec, false
+	}
+	temp := filepath.Join(l.cfg.Records, "learn-"+path.Base(name)+t.Output())
+	defer os.Remove(temp)
+	rep, err := t.Convert(ctx, l.from(name), temp)
+	if ctx.Err() != nil {
+		return rec, false
+	}
+	if err != nil {
+		l.blind[name] = true // ask once, not on every save
+		l.log.Warn("link: "+name, "tool", t.Name(), "warning", "cannot tell which files it reads, so a change to one of them will not convert it again", "err", err)
+		return rec, false
+	}
+	next, stale := record{Tool: rec.Tool, Source: rec.Source, Deps: map[string]string{}}, false
+	for _, d := range rep.Deps {
+		d = realPath(d)
+		next.Deps[d], _ = hashFile(d)
+		stale = stale || edited[d].After(since)
+		if info, err := os.Stat(d); err == nil && info.ModTime().After(since) {
+			stale = true // outside the folder, or during the conversion
+		}
+	}
+	if !stale {
+		if err := l.save(name, next); err != nil {
+			l.log.Warn("link: "+name, "tool", t.Name(), "err", err)
+			return rec, false
+		}
+	}
+	l.remember(name, next)
+	return next, stale
+}
+
 func current(deps map[string]string) bool {
 	for p, want := range deps {
 		if got, _ := hashFile(p); got != want {
@@ -302,6 +403,11 @@ func current(deps map[string]string) bool {
 }
 
 func (l *Link) remember(name string, rec record) {
+	if rec.Trusted.IsZero() {
+		delete(l.blind, name)
+	} else if _, known := l.blind[name]; !known {
+		l.blind[name] = false
+	}
 	for p, names := range l.deps {
 		if _, still := rec.Deps[p]; !still {
 			l.deps[p] = slices.DeleteFunc(names, func(n string) bool { return n == name })

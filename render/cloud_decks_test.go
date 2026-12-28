@@ -2,7 +2,7 @@ package render
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"testing"
 )
 
@@ -11,9 +11,9 @@ func TestCloudDecks(t *testing.T) {
 	p := s.p
 	lo := &p.Environment.CloudCover
 	lo.Thickness = 2500
-	lo.Resolution = gfx.CloudFull
+	lo.Resolution = weather.CloudFull
 	hi := &p.Environment.UpperCloudCover
-	*hi = gfx.CloudCover{Base: 4400, Thickness: 3200, Scale: 1750, Size: lo.Size, Map: gfx.NewCloudMap(16, 16)}
+	*hi = weather.CloudCover{Base: 4400, Thickness: 3200, Scale: 1750, Size: lo.Size, Map: weather.NewCloudMap(16, 16)}
 	for i := range 256 {
 		if i%16 < 8 {
 			copy(hi.Map.Texels[4*i:], []byte{255, 140, 255, 0})
@@ -58,7 +58,7 @@ func TestCloudDecks(t *testing.T) {
 	if view(-8000, 0, false) > .55*top || view(8000, 0, false) < .7*top {
 		t.Fatal("upper motion moved lower deck")
 	}
-	*hi = gfx.CloudCover{}
+	*hi = weather.CloudCover{}
 	if view(-8000, 0, false) < .7*top {
 		t.Fatal("removed upper deck still visible")
 	}

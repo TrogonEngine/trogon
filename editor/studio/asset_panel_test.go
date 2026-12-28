@@ -13,7 +13,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // assetStudio is a Studio with the character project, whose files use each
@@ -27,7 +27,7 @@ type assetStudio struct {
 func newAssetStudio(t *testing.T) *assetStudio {
 	t.Helper()
 	s := &assetStudio{studio: &studio{root: t.TempDir(), path: "level.scene"}, t: t, size: image.Pt(1280, 800)}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	s.must(a.Start())
 	s.must(os.CopyFS(s.root, os.DirFS("../character/testdata")))
 	s.must(os.WriteFile(filepath.Join(s.root, "friend.character"), s.read("guide.character"), 0o600))
@@ -90,7 +90,7 @@ func (s *assetStudio) has(field string) bool {
 func (s *assetStudio) wait() {
 	s.t.Helper()
 	limit := time.Now().Add(20 * time.Second)
-	for s.assetPanel.outdated || s.assetPanel.done != nil {
+	for s.assetPanel.outdated || s.assetPanel.done != nil || s.assetPanel.soon != nil {
 		s.pollAssetPanel()
 		if time.Now().After(limit) {
 			s.t.Fatal("the job did not end: ", s.assetPanel.note)

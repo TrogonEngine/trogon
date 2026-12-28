@@ -15,7 +15,7 @@ Needs Go 1.27 or later.
 From the repository root, run the sprite demo.
 
 ```sh
-go run ./cmd/scene2d -integer -3d
+go run ./examples/render/scene2d -integer -3d
 ```
 
 It opens a window with sprites over a 3D scene. Drag a tile with the left button.
@@ -37,7 +37,8 @@ It opens a window with sprites over a 3D scene. Drag a tile with the left button
 | [`scene2d`](scene2d) | Sprites and tile maps, alone or over a 3D view |
 | [`worldui`](worldui) | Screens on panels in the 3D scene |
 | [`debugdraw`](debugdraw) | Lines and wire shapes in the 3D scene |
-| [`testscene`](testscene) | Shared reference geometry |
+| [`shapes`](shapes) | A cube, a sphere, a flat square and a prism, as meshes or as assets |
+| [`testscene`](testscene) | The reference scene of the tests and the window demo |
 | [`dynamicgi`](dynamicgi) | Moving lights, diffuse probes and a lighting report |
 | [`geometrypages`](geometrypages) | Hierarchical mesh streaming |
 | [`virtualtexture`](virtualtexture) | Tiled textures with an atlas and mip fallback |
@@ -154,7 +155,7 @@ Call `r.SetPreset("Default")` between frames to smooth shadow edges during play.
 
 ## Camera looks and dynamic resolution
 
-Run `CGO_ENABLED=0 go run ./cmd/looks`. Move with **Left/Right** between [post-process volumes](docs/post-processing.md) and press **Space** to compare the original. The sample applies exposure, colour grading, sharpening and chromatic aberration to the scene before the HUD.
+Run `CGO_ENABLED=0 go run ./examples/render/looks`. Move with **Left/Right** between [post-process volumes](docs/post-processing.md) and press **Space** to compare the original. The sample applies exposure, colour grading, sharpening and chromatic aberration to the scene before the HUD.
 
 For games with a frame budget, [dynamic resolution](docs/dynamic-resolution.md) uses measured frame costs to adjust the scene to 100%, 75% or 50% of each output dimension. The application supplies the measurements.
 
@@ -346,7 +347,7 @@ Run `go test -count=1 -v ./scene2d` for the software check. It covers integer
 and fractional scaling, hit testing, draw order, a drag and the overlay on the
 3D test scene. Set `TROGON_SCENE2D_OUT` to an existing directory to save the
 PNGs. Run the same sample in a window with
-`go run ./cmd/scene2d -integer -3d`, then drag a tile with the left button.
+`go run ./examples/render/scene2d -integer -3d`, then drag a tile with the left button.
 
 ## Particles
 
@@ -529,9 +530,9 @@ if err := r.SetDecalChannels(func(d gfx.Decal) render.DecalChannels {
 }
 ```
 
-Use the same packet decals as before. Up to eight selected boxes can
-share a set of atlas textures. A packet exceeding that limit or using
-different atlas sets returns a render error. The boxes blend in stable
+Use the same packet decals as before. Up to eight boxes can be selected.
+A packet exceeding that limit returns a render error. The boxes can use
+different textures, which the renderer then packs. They blend in stable
 `Order` sequence, before conventional decals. Each blend uses the
 projector's base texture alpha, material alpha, tint alpha and angle
 fade. A channel selection of zero leaves the surface alone. The receiver

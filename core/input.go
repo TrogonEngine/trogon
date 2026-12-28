@@ -127,7 +127,8 @@ const (
 	// It is raw where the platform has raw motion, so it carries no
 	// pointer acceleration; motion events between two ticks are summed.
 	InputMotion
-	// InputScroll is wheel or touchpad scrolling, X and Y, in lines.
+	// InputScroll is wheel or touchpad scrolling, X and Y, in lines: one
+	// for a notch of a wheel, and a part of one for a touchpad's event.
 	// Scroll events between two ticks are summed.
 	InputScroll
 	// InputFocus is the window gaining (X = 1) or losing (X = 0) focus.
@@ -400,7 +401,7 @@ func (s *InputSnapshot) apply(ev InputEvent) {
 // systems read. Get it with [App.Input].
 //
 // Push is the only method a goroutine other than the frame's may call,
-// together with SetAccepted, Accepted and Dropped.
+// together with SetAccepted, Accepted, AppendPending and Dropped.
 type Input struct {
 	mu      sync.Mutex
 	queue   []queuedInput // pushed since the last tick
@@ -597,7 +598,8 @@ func (in *Input) enqueue(ev InputEvent, at time.Time) bool {
 }
 
 // SetAccepted chooses the sources the simulation sees; events from other
-// sources are discarded when the next tick drains the queue. Only which
+// sources are discarded when the next tick drains the queue, or when their
+// source is accepted again before that. Only which
 // controllers are connected and whether the window has the focus is kept, and
 // the simulation learns it in the first tick that accepts their source again.
 // That focus replaces what another source said meanwhile. A replay or
@@ -612,8 +614,17 @@ func (in *Input) SetAccepted(m SourceMask) {
 	if ^in.masked&AllSources == m {
 		return
 	}
-	back := in.masked.Has(SourceHardware) && m.Has(SourceHardware)
+	again := in.masked & m
+	back := again.Has(SourceHardware)
 	in.masked = ^m & AllSources
+	// No tick may have run meanwhile, as when an agent stops the clock.
+	in.queue = slices.DeleteFunc(in.queue, func(ev queuedInput) bool {
+		switch ev.Kind {
+		case InputReset, InputConnect, InputDisconnect:
+			return false
+		}
+		return again.Has(ev.Source)
+	})
 	// These bypass the cap: they are what keeps the snapshot right.
 	in.queue = append(in.queue, queuedInput{InputEvent: InputEvent{Kind: InputReset}})
 	if back {
@@ -711,6 +722,21 @@ func (in *Input) PendingMotion() (x, y float32) {
 		}
 	}
 	return x, y
+}
+
+// AppendPending appends the accepted events that wait for the next tick to
+// dst, for controls that must also work while the clock is paused. It
+// consumes nothing: a later call and the tick itself have the same events
+// again, with those that coalesce merged. Any goroutine may call it.
+func (in *Input) AppendPending(dst []InputEvent) []InputEvent {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, ev := range in.queue {
+		if ev.Kind == InputReset || !in.masked.Has(ev.Source) {
+			dst = append(dst, ev.InputEvent)
+		}
+	}
+	return dst
 }
 
 // PendingClick returns the physical position of the first accepted

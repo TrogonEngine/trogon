@@ -9,9 +9,10 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/dynamicgi"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestAutomaticGISettings(t *testing.T) {
@@ -116,19 +117,19 @@ func TestAutomaticGIAssets(t *testing.T) {
 func TestAutomaticGIGrid(t *testing.T) {
 	p := packet(nil, 0)
 	for quality, res := range map[string][3]int{"low": {7, 4, 7}, "medium": {11, 6, 11}, "high": {17, 9, 17}} {
-		v := giGrid(p, quality)
+		v := giGrid(p, quality, giCenter(p, quality, nil))
 		if v.Res != res {
 			t.Fatal(quality, v.Res)
 		}
 		p.Views[0].View = mgl32.Translate3D(1, 0, 0)
-		if giGrid(p, quality).Min != v.Min {
+		if giGrid(p, quality, giCenter(p, quality, nil)).Min != v.Min {
 			t.Fatal("camera motion reset grid")
 		}
 	}
 	baked := &gfx.IrradianceVolume{Max: mgl32.Vec3{2, 1, 2}, Res: [3]int{2, 1, 2}, SH: make([][4][3]float32, 4)}
 	baked.SH[3][0][0] = 9
 	p.Environment.Irradiance = baked
-	v := giGrid(p, "medium")
+	v := giGrid(p, "medium", giCenter(p, "medium", nil))
 	if v.Min != baked.Min || v.Max != baked.Max || v.SH != nil {
 		t.Fatal("incorrect room bounds or doubled baseline")
 	}
@@ -289,8 +290,8 @@ func checkAutomaticGI(t *testing.T) {
 	seed.SH[0][0][2] = 3
 	p.Environment.Irradiance = seed
 	p.Environment.Intensity = .001
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: white}}
-	p.GIProxies = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: white}}
+	p.GIProxies = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white}}
 	for channel := range 2 {
 		mat := defaultMaterialDesc()
 		mat.Params.Emissive[channel] = 1
@@ -346,5 +347,151 @@ func checkAutomaticGI(t *testing.T) {
 	p.Frame++
 	if pixel := s.draw().NRGBAAt(32, 32); pixel.B < 130 || pixel.R > 30 || pixel.G > 30 {
 		t.Fatal("receiver did not return to authored probes", pixel)
+	}
+}
+
+// The camera's grid moves only once it is past the middle between two places,
+// and by whole probe distances.
+func TestAutomaticGICenter(t *testing.T) {
+	p := packet(nil, 0)
+	look := func(x float32) { p.Views[0].View = mgl32.Translate3D(-x, 0, 0) }
+	for quality, step := range map[string]float32{"low": 8, "medium": 7.2, "high": 7.5} {
+		var held []mgl32.Vec3
+		moves := 0
+		for i := range 40 {
+			look(step/2 + .02*float32(i%3-1))
+			c := giCenter(p, quality, held)
+			if len(held) > 0 && c != held[0] {
+				moves++
+			}
+			held = []mgl32.Vec3{c}
+		}
+		if moves != 0 {
+			t.Errorf("%s: a bobbing head moved the grid %d times", quality, moves)
+		}
+		look(step * .6)
+		if c := giCenter(p, quality, held); mgl32.Abs(c[0]-step) > 1e-4 {
+			t.Errorf("%s: centre %v, want %v", quality, c, step)
+		}
+	}
+}
+
+// A floor under a white sky keeps its light while the camera's grid moves
+// along, and while the first probes are still to be visited.
+func TestAutomaticGIMovesWithCamera(t *testing.T) {
+	for name, c := range map[string]GIConfig{"near": {}, "cascades": {Cascades: 3}, "quadratic": {Quadratic: true, AdaptiveRays: true, SelectiveUpdates: true}} {
+		t.Run(name, func(t *testing.T) {
+			c.Enabled, c.Sweeps = true, 4
+			s := newIndirectStage(t, 48, 48, Config{DynamicGI: c, AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+			s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(80, .5, 80)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
+			white := mgl32.Vec3{1, 1, 1}
+			s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
+			floor := func(x float32) float32 {
+				s.p.Views[0].View = mgl32.HomogRotate3DX(.4).Mul4(mgl32.Translate3D(-x, 0, 0))
+				return s.settle(1)[39*48+24][0]
+			}
+			if v := floor(3); v < .7 {
+				t.Errorf("floor %v before the first visits", v)
+			}
+			for range 400 {
+				floor(3)
+				if n, _ := s.r.GIProgress(); n == 0 {
+					break
+				}
+			}
+			want := floor(3)
+			before := s.r.autoGI.centers[0]
+			for i := range 60 {
+				if v := floor(3 + .05*float32(i)); mgl32.Abs(v-want) > .12*want {
+					t.Errorf("floor %v at x = %.2f, was %v", v, 3+.05*float32(i), want)
+				}
+			}
+			if s.r.autoGI.centers[0] == before {
+				t.Fatal("the grid did not move")
+			}
+		})
+	}
+}
+
+// What the raster pass draws or leaves out does not stop the frame, or the
+// probes, when dynamic GI is on. Whatever else the probes refuse leaves the
+// frame with its own lighting.
+func TestAutomaticGIOddScenes(t *testing.T) {
+	s := newIndirectStage(t, 48, 48, Config{DynamicGI: GIConfig{Enabled: true, Quality: "low", Rays: 16, Bounces: 1, Sweeps: 2},
+		AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	floor := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}
+	d := defaultMaterialDesc()
+	d.Params.Emissive = mgl32.Vec3{-1, 0, 0}
+	dark, err := s.r.CreateMaterial(&d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lamp := gfx.Light{Position: mgl32.Vec3{0, 1, 0}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Range: 5}
+	for _, c := range []struct {
+		name string
+		set  func(in *gfx.Instance, l *gfx.Light)
+		on   bool
+	}{
+		{"plain", func(*gfx.Instance, *gfx.Light) {}, true},
+		{"missing submesh", func(in *gfx.Instance, _ *gfx.Light) { in.Submesh = 1 }, true},
+		{"negative tint", func(in *gfx.Instance, _ *gfx.Light) { in.Color[0] = -.1 }, true},
+		{"negative emission", func(in *gfx.Instance, _ *gfx.Light) { in.Material = dark }, true},
+		{"negative lamp", func(_ *gfx.Instance, l *gfx.Light) { l.Intensity = -1 }, true},
+		{"negative lamp colour", func(_ *gfx.Instance, l *gfx.Light) { l.Color[1] = -1 }, true},
+		{"negative range", func(_ *gfx.Instance, l *gfx.Light) { l.Range = -1 }, false},
+		{"plain again", func(*gfx.Instance, *gfx.Light) {}, true},
+	} {
+		in, l := floor, lamp
+		c.set(&in, &l)
+		s.p.Instances, s.p.Lights = []gfx.Instance{floor, in}, []gfx.Light{lamp, l}
+		s.settle(24)
+		if n, on := s.r.GIProgress(); on != c.on || n != 0 {
+			t.Errorf("%s: GI on %v, pending %d", c.name, on, n)
+		}
+		if s.p.Lights[1] != l || s.p.Instances[1] != in {
+			t.Errorf("%s: changed the packet", c.name)
+		}
+	}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{-1, 0, 0}}
+	s.settle(1)
+	if _, on := s.r.GIProgress(); !on {
+		t.Error("a sun below zero stops the probes")
+	}
+}
+
+// Under the physical sky the sun is a little different at every height. A
+// head that bobs does not start the probes anew, but a real climb does.
+func TestAutomaticGIHoldsAirLight(t *testing.T) {
+	s := newIndirectStage(t, 48, 48, Config{DynamicGI: GIConfig{Enabled: true, Quality: "low", Rays: 16, Bounces: 1, Sweeps: 2, ProbeBudget: 256},
+		AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
+	s.p.Environment.Air.Density = 1
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.3, -1, .2}, Color: mgl32.Vec3{2, 2, 2}}
+	s.p.Moon = gfx.DirectionalLight{Direction: mgl32.Vec3{-.3, -1, .2}, Color: mgl32.Vec3{.1, .1, .2}}
+	s.settle(12)
+	if n, on := s.r.GIProgress(); !on || n != 0 {
+		t.Fatal("not settled", on, n)
+	}
+	given := s.p.Sun
+	for i := range 20 {
+		s.p.Views[0].View = mgl32.Translate3D(0, -.04*float32(math.Sin(float64(i)*.4)), 0)
+		s.settle(1)
+		if n, _ := s.r.GIProgress(); n != 0 {
+			t.Fatalf("frame %d: %d probes start anew", i, n)
+		}
+	}
+	if s.p.Sun != given {
+		t.Error("changed the packet")
+	}
+	g := &s.r.autoGI
+	low := g.sun
+	p := *s.p
+	p.Sun.Color = low.Mul(1.005)
+	if g.holdAir(&p); p.Sun.Color != low {
+		t.Error("a change nobody sees passes")
+	}
+	p.Sun.Color = low.Mul(1.02)
+	if g.holdAir(&p); p.Sun.Color == low || g.sun != p.Sun.Color {
+		t.Error("the light no longer follows")
 	}
 }

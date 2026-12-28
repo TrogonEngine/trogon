@@ -140,6 +140,43 @@ func TestRegisterVariableFont(t *testing.T) {
 	}
 }
 
+// A face registered for the requested weight wins over a variable font that
+// can draw that weight too, in any order of registration.
+func TestRegisterBesideVariableFont(t *testing.T) {
+	type entry struct {
+		weight   int
+		variable bool
+	}
+	for _, c := range []struct {
+		entries []entry
+		want    map[int]entry
+	}{
+		{[]entry{{400, true}, {700, false}}, map[int]entry{100: {400, true}, 400: {400, true}, 650: {400, true}, 700: {700, false}}},
+		{[]entry{{700, true}, {400, false}}, map[int]entry{400: {400, false}, 500: {700, true}, 700: {700, true}}},
+		{[]entry{{400, true}, {700, true}}, map[int]entry{300: {400, true}, 500: {400, true}, 700: {700, true}, 900: {700, true}}},
+		{[]entry{{400, true}, {400, false}}, map[int]entry{400: {400, false}, 450: {400, true}}},
+	} {
+		for range 2 {
+			fs := new(Fonts)
+			for _, e := range c.entries {
+				data := fonts.InterBold
+				if e.variable {
+					data = fonts.NotoSansHebrew
+				}
+				if err := fs.RegisterAs("G", e.weight, false, data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for w, want := range c.want {
+				if e, _ := fs.match("G", w, false); e.weight != want.weight || e.variable != want.variable {
+					t.Errorf("%v: weight %d matched {%d %t}, want %v", c.entries, w, e.weight, e.variable, want)
+				}
+			}
+			slices.Reverse(c.entries)
+		}
+	}
+}
+
 func TestRegisterCollection(t *testing.T) {
 	fs := new(Fonts)
 	if err := fs.Register("Pair", collection(fonts.InterRegular, fonts.InterBold)); err != nil {
@@ -243,6 +280,28 @@ func TestRegisterReplacesAndDefault(t *testing.T) {
 	}
 	if err := fs.SetDefault(""); err != nil {
 		t.Error(err)
+	}
+}
+
+// A font registered while a shaper lays out other text replaces the lines that
+// the shaper keeps.
+func TestRegisterDuringLayout(t *testing.T) {
+	fs := new(Fonts)
+	sh := &Shaper{Fonts: fs}
+	game := Font{Family: "Game"}
+	sh.LayoutFont("Harbour", 20, game)
+	// The search for an emoji font is the longest part of a layout.
+	find := sharedEmoji
+	defer func() { sharedEmoji = find }()
+	sharedEmoji = func() *parsed {
+		if err := fs.RegisterAs("Game", 400, false, fonts.InterBold); err != nil {
+			t.Error(err)
+		}
+		return nil
+	}
+	sh.LayoutFont("👍", 20, Font{})
+	if got, want := sh.LayoutFont("Harbour", 20, game).Width(), sh.Layout("Harbour", 20, true).Width(); !near(got, want) {
+		t.Errorf("width %g after the registration, want %g", got, want)
 	}
 }
 

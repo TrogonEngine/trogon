@@ -141,3 +141,52 @@ func TestHomeShiftDuringReturnToRange(t *testing.T) {
 		t.Fatal("home shift stopped at roaming boundary")
 	}
 }
+
+// Closures within the range do not matter on the way back to it: the walk
+// ends at the first cell in range.
+func TestReturnToRangeWithHomeClosed(t *testing.T) {
+	n := network(t, 42)
+	home, work := n.Landmarks[0], n.Landmarks[1]
+	const radius = 15
+	near := func(c procedural.Cell) bool {
+		dx, dz := c.X-home.Cell.X, c.Z-home.Cell.Z
+		return dx*dx+dz*dz <= radius*radius
+	}
+	route := n.Route(work.Cell, home.Cell)
+	first := slices.IndexFunc(route, near)
+	people := []life.Resident{{ID: "A", Home: home.Name, RoamRadius: radius, Shifts: []life.Shift{
+		{Activity: "work", Place: work.Name}, {Second: 1000, Activity: "free"},
+	}}}
+	for name, tc := range map[string]struct {
+		closed int
+		back   bool
+	}{
+		"home":             {len(route) - 1, true},
+		"road beside home": {len(route) - 2, true},
+		"road outside":     {first - 1, false},
+	} {
+		w := town(t, n, life.Options{Roaming: true, Routines: true}, people)
+		w.Advance(1000)
+		if actor(t, w, "A").Position != work.Cell {
+			t.Fatal("not at work")
+		}
+		gate := route[tc.closed]
+		check(t, w.SetRoadBlocked(gate, true))
+		w.Advance(3)
+		other := town(t, n, life.Options{Roaming: true, Routines: true}, people)
+		check(t, other.Restore(save(t, w)))
+		for range first + 60 {
+			w.Advance(1)
+			if actor(t, w, "A").Position == gate {
+				t.Fatalf("%s: walked into the closed cell", name)
+			}
+		}
+		other.Advance(uint32(first + 60))
+		if at := actor(t, w, "A").Position; near(at) != tc.back {
+			t.Errorf("%s closed: ended at %v, home %v", name, at, home.Cell)
+		}
+		if !bytes.Equal(save(t, w), save(t, other)) {
+			t.Errorf("%s closed: the restored walk diverged", name)
+		}
+	}
+}

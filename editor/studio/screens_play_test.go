@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/uiscreen/desk"
 	"github.com/trogonengine/ui/screen"
@@ -338,6 +340,15 @@ func TestPlayOver(t *testing.T) {
 			s.overInput(core.InputEvent{Kind: kind, Device: core.DeviceKeyboard, Code: k}, 0, 0)
 		}
 	}
+	// A key that is held while the window loses the focus is not held after it.
+	s.overInput(key, 0, 0)
+	at := o.ui.Focused()
+	s.releaseOver(core.InputEvent{Kind: core.InputFocus})
+	if o.ui.Step(2 * time.Second); o.ui.Focused() != at {
+		t.Fatal("the focus runs from ", at, " to ", o.ui.Focused())
+	}
+	s.overInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: platform.KeyUp}, 0, 0)
+	s.overInput(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceKeyboard, Code: platform.KeyUp}, 0, 0)
 	press(platform.KeyDown)
 	press(platform.KeyEnter)
 	if o.ui.Top() != "options" {
@@ -359,4 +370,31 @@ func TestPlayOver(t *testing.T) {
 	if f, err := screen.Parse("hud.screen", `Stack { Text { text: "3" } }`); err != nil || asks(f) {
 		t.Fatal("a HUD must leave the keys to the player", err)
 	}
+}
+
+// A Play that fails takes its screens with it.
+func TestFailedPlayClosesScreens(t *testing.T) {
+	a := menuStudio(t)
+	s := a.s
+	fail := true
+	s.script = func(world.Store, uint64) error {
+		if fail {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	s.playOver()
+	if s.play == nil || s.playing.over == nil {
+		t.Fatal(s.status)
+	}
+	s.advance(1)
+	if s.play != nil || s.playing.over != nil {
+		t.Fatal("screens stayed", s.status)
+	}
+	fail = false
+	s.execute(keyPlay, false)
+	if s.play == nil || s.playing.over != nil {
+		t.Fatal("the next Play has old screens", s.status)
+	}
+	s.execute(keyPlay, false)
 }

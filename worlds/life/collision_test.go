@@ -7,7 +7,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cp "github.com/trogonengine/trogon/core/contracts/physics"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -16,18 +16,18 @@ func TestThrowLandsOnPhysicsSurface(t *testing.T) {
 	cfg := buildings(t)
 	cfg.Items = []life.Item{carried("tool")}
 	cfg.ThrowMask = 4
-	app := engine(t, world.NewSimulation(), physics.New(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), physics.NewPlugin(), life.NewPlugin(cfg))
 	w := create(t, app, "physics", core.WorldPlay)
 	town, _ := life.Of(w)
 	c := cfg.Network.Landmarks[0].Cell
-	y, _, _ := cfg.Network.Ground(c)
+	y, _ := cfg.Network.Height(float32(c.X)+.5, float32(c.Z)+.5)
 	s, _ := cw.StoreOf(w)
 	addBox := func(layer uint32, offset float32) {
 		e, err := s.Spawn(cw.DeriveID(12, uint64(layer)))
 		check(t, err)
 		raw, err := s.Add(e, cw.TransformComponentID)
 		check(t, err)
-		raw.(*cw.Transform).Position = mgl32.Vec3{float32(c.X) + .5, float32(y)/100 + offset, float32(c.Z) + .5}
+		raw.(*cw.Transform).Position = mgl32.Vec3{float32(c.X) + .5, y + offset, float32(c.Z) + .5}
 		raw, err = s.Add(e, cp.ColliderComponentID)
 		check(t, err)
 		box := raw.(*cp.Collider)
@@ -45,7 +45,9 @@ func TestThrowLandsOnPhysicsSurface(t *testing.T) {
 	for range 2 {
 		step(t, app, w, 60)
 		it, _ := town.FindItem("tool")
-		if town.Airborne("tool") || it.Placement.OffsetCM[1] != 75 || it.Placement.OffsetCM[0] < 70 || it.Placement.OffsetCM[0] > 74 {
+		// The top of the table over the ground where the tool lies.
+		h, _ := cfg.Network.Height(float32(c.X)+float32(it.Placement.OffsetCM[0])/100, float32(c.Z)+.5)
+		if over := h + float32(it.Placement.OffsetCM[1])/100 - y; town.Airborne("tool") || over < .74 || over > .76 || it.Placement.OffsetCM[0] < 70 || it.Placement.OffsetCM[0] > 74 {
 			t.Fatalf("missed table: %+v", it)
 		}
 		check(t, town.Restore(save(t, town)))

@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestResidentCamera(t *testing.T) {
@@ -113,7 +113,7 @@ func checkResidentCamera(t *testing.T, backend gfx.Backend) {
 	render := func(forced, adaptive bool, count uint32) [][]byte {
 		s := newStage(t, 128, 128, Config{GPUInstances: forced, AdaptiveInstances: adaptive, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 		checkComputeBackend(t, s.r.Caps())
-		id := s.mesh(testscene.CubeMesh())
+		id := s.mesh(shapes.CubeMesh())
 		mat := s.unlit(mgl32.Vec4{1, 1, 1, 1})
 		p := s.p
 		for i := range count {

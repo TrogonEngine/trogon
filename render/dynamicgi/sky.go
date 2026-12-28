@@ -8,13 +8,14 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // skyLighting follows the raster sky capture. The immutable cube's first
 // level is incident radiance. Using its irradiance level here would convolve
 // the light twice and remove directional detail before visibility testing.
 type skyLighting struct {
-	gfx.Sky
+	weather.Sky
 	cube *ibl.Map
 	gain float32
 }
@@ -39,7 +40,7 @@ func resolveSky(p *gfx.FramePacket, enabled bool, old skyLighting) (skyLighting,
 		return s, nil
 	}
 	s.Sky = p.Environment.Sky
-	if s.Sky == (gfx.Sky{}) {
+	if s.Sky == (weather.Sky{}) {
 		c := p.Sun.Color.Mul(p.Sun.Ambient)
 		s.Zenith, s.Horizon, s.Ground = c, c, c
 	}

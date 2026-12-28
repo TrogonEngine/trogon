@@ -14,7 +14,7 @@ Use the `github.com/trogonengine/...` path for every import of a fork.
 For example, import `github.com/trogonengine/gpu` throughout your application.
 Go resolves these modules without `replace` directives. Mixing the fork and
 upstream imports gives you two distinct sets of types. See the
-[module guide](../../docs/modules.md#fork-dependencies) for local development.
+[module guide](../../docs/guides/modules.md#fork-dependencies) for local development.
 
 Before changing a pin, compare game replays with the workspace disabled.
 From the SDK root, check the [Metal fix](wgpu/patches/0001-metal-delete-block-pointer-entries.patch)

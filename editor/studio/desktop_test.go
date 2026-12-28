@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/render/window"
 )
 
 func TestWindowSizeOfAProject(t *testing.T) {
@@ -46,6 +47,32 @@ func TestWindowSizeOfAProject(t *testing.T) {
 			t.Fatal("broken file", bad)
 		}
 	}
+}
+
+// A size that is chosen while Studio runs is for the next start.
+func TestNewWindowSizeWins(t *testing.T) {
+	s := hierarchyStudio(t)
+	o := s.options()
+	o.WindowWidth, o.WindowHeight = 1280, 800
+	s.prefs = &o
+	w, h := s.startSize()
+	s.win = window.NewPlugin(window.Config{Width: w, Height: h})
+	again := func(w, h int) {
+		t.Helper()
+		if err := s.keepDesktop(); err != nil {
+			t.Fatal(err)
+		}
+		if gotW, gotH := s.openSize(); gotW != w || gotH != h {
+			t.Fatalf("opens at %dx%d, want %dx%d", gotW, gotH, w, h)
+		}
+	}
+	again(1280, 800)
+	o.WindowWidth, o.WindowHeight = 1920, 1080
+	again(1920, 1080)
+	// The window of that size, made smaller by hand, stays so.
+	s.startSize()
+	s.win = window.NewPlugin(window.Config{Width: 1500, Height: 820})
+	again(1500, 820)
 }
 
 func TestChangeCountInTheCloseQuestion(t *testing.T) {

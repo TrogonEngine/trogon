@@ -664,7 +664,7 @@ func TestConfigErrors(t *testing.T) {
 	} {
 		cfg := DefaultConfig()
 		change(&cfg)
-		if err := New(cfg).Build(nil); err == nil || !strings.Contains(err.Error(), want) {
+		if err := NewPlugin(cfg).Build(nil); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v, want one about %q", err, want)
 		}
 	}

@@ -390,6 +390,42 @@ func TestReopen(t *testing.T) {
 	}
 }
 
+// A way that had to be relayed, and was silent for a while, is relayed again
+// at once: a player who dials several others in turn gives each less time than
+// PunchTimeout. It still becomes direct when the NATs let it.
+func TestRelayAfterSilence(t *testing.T) {
+	for _, symmetric := range []bool{true, false} {
+		l := newLab(t, true)
+		cut := !symmetric
+		inner := lossy{l.nat(symmetric).Host(), func(to netip.AddrPort, _ []byte) bool { return cut && to != serverAddr }}
+		a, b := l.client(inner, l.token(roomA)), l.client(l.nat(false).Host(), l.token(roomA))
+		l.run(time.Second, a, b)
+		pa, _ := b.c.Peer(a.key)
+		pb, ok := a.c.Peer(b.key)
+		if !ok {
+			t.Fatal("a does not find b")
+		}
+		_ = a.c.Send(l.now, pb, []byte{1})
+		l.run(12*time.Second, a, b)
+		cut, a.got, b.got = false, nil, nil
+		_ = a.c.Send(l.now, pb, []byte{2})
+		l.run(100*time.Millisecond, a, b)
+		_ = b.c.Send(l.now, pa, []byte{3})
+		l.run(100*time.Millisecond, a, b)
+		if len(a.got) != 1 || len(b.got) != 1 {
+			t.Fatalf("symmetric %v: %d and %d datagrams arrived", symmetric, len(a.got), len(b.got))
+		}
+		l.run(traverse.DefaultPunchTimeout, a, b)
+		want := traverse.Direct
+		if symmetric {
+			want = traverse.Relayed
+		}
+		if r, s := a.c.Route(pb), b.c.Route(pa); r != want || s != want {
+			t.Errorf("symmetric %v: routes %v and %v", symmetric, r, s)
+		}
+	}
+}
+
 // Relayed game traffic, at the rate a session sends, is held to the relay's
 // byte budget only. It leaves the control budget for the registrations and
 // introductions the member still has to send: here A introduces itself to a

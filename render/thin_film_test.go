@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // filmReference integrates the exact reflectance of a film on a flat base
@@ -74,10 +74,10 @@ type filmFixture struct {
 func newFilmFixture(t *testing.T) *filmFixture {
 	f := &filmFixture{impostorFixture: newImpostorFixture(t, render.Config{})}
 	var err error
-	if f.quad, err = f.r.CreateMesh(testscene.QuadMesh()); err != nil {
+	if f.quad, err = f.r.CreateMesh(shapes.QuadMesh()); err != nil {
 		t.Fatal(err)
 	}
-	if f.ball, err = f.r.CreateMesh(testscene.SphereMesh(32, 48)); err != nil {
+	if f.ball, err = f.r.CreateMesh(shapes.SphereMesh(32, 48)); err != nil {
 		t.Fatal(err)
 	}
 	f.k.Sun.Direction, f.k.Sun.Shadows, f.k.Sun.Ambient = mgl32.Vec3{0, 0, 1}, false, .7 // light from behind: only the surroundings show

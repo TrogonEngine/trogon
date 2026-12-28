@@ -8,7 +8,7 @@ packet.Environment.RayTracing = true
 packet.Environment.LightTracing.Mode = gfx.TracedFull // or gfx.TracedDirect
 ```
 
-- `TracedDirect` traces the sun and the lamps that reach visible surfaces. Each
+- `TracedDirect` traces the sun, the moon and the lamps that reach visible surfaces. Each
   pixel picks among all lamps of the packet, up to 4096, so many lamps with
   shadows cost little more than a few. Ambient light and reflections stay as
   they were.
@@ -25,8 +25,8 @@ GLES and in the browser. Hardware ray queries (build tag `trogon_rayquery`,
 Try it:
 
 ```sh
-go run -tags trogon_rayquery ./cmd/rays -scene gallery -light full
-go run -tags trogon_rayquery ./cmd/rays -scene market -light direct -lamps 800
+go run -tags trogon_rayquery ./examples/render/rays -scene gallery -light full
+go run -tags trogon_rayquery ./examples/render/rays -scene market -light direct -lamps 800
 ```
 
 ## Orthographic cameras
@@ -44,7 +44,8 @@ Panoramas and simulated lenses require a perspective camera.
 ## How it works
 
 1. A raster pass stores each pixel's material at full texture detail.
-2. `cs_direct` finds the light that arrives straight from the sun and one lamp.
+2. `cs_direct` finds the light that arrives straight from the sun,
+   the moon and one lamp.
    `cs_path` follows one path further.
 3. `cs_accumulate` blends the samples with the pixel's history. Reflections
    follow their mirror image. A difference that noise cannot explain, or a lamp
@@ -62,7 +63,8 @@ shares of transmitted and reflected light. The filter stores their RGB
 values, moments, ages, endpoint distances and receiver identities separately.
 A pane and an object seen through it can move independently. Reflections
 mirror the endpoint motion relative to the pane. This approximation works
-best on flat, polished glass.
+best on flat, polished glass. While neither the camera nor anything seen near
+a pixel moves, the pixel keeps its history on glass of any shape and roughness.
 
 Use stable `MotionID` values for moving parts. Untagged objects are matched
 by packet position, mesh, submesh and material. Skinning and morph changes
@@ -168,8 +170,8 @@ of the scenes above is among them. To make the weights again (about 20
 minutes of rendering and 25 of training) and to judge them:
 
 ```sh
-go run -tags trogon_rayquery ./cmd/rays -train pathdenoise/weights.bin
-go run -tags trogon_rayquery ./cmd/rays -judge -rooms 6 -width 640 -height 360
+go run -tags trogon_rayquery ./examples/render/rays -train pathdenoise/weights.bin
+go run -tags trogon_rayquery ./examples/render/rays -judge -rooms 6 -width 640 -height 360
 ```
 
 The pictures take 2.1 GB and stay in the folder that `-pairs` names, so an

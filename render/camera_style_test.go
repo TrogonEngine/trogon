@@ -11,7 +11,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func onVulkan() bool { return os.Getenv("GOD3_GFX_BACKEND") == "vulkan" }
@@ -166,7 +166,7 @@ func TestInkImage(t *testing.T) {
 func TestInkCreases(t *testing.T) {
 	sideBySide(t)
 	s := newStage(t, styleW, styleH, Config{AntiAliasing: AAOff})
-	mesh, white := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{1, 1, 1, 1})
+	mesh, white := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{1, 1, 1, 1})
 	ink := func(creases float32, tr mgl32.Mat4, area image.Rectangle) float32 {
 		s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: white, Color: mgl32.Vec4{.5, .5, .5, 1}, Transform: tr}}
 		s.post(PostProcess{})

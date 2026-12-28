@@ -40,6 +40,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
@@ -90,6 +91,7 @@ type Plugin struct {
 	places *places
 	crowd  *nav.Crowd
 	poser  *person.Poser
+	toSun  float64                 // the direction to the sun
 	pose   []world.GlobalTransform // scratch
 	end    core.StateHashRecord
 	ended  bool
@@ -98,8 +100,11 @@ type Plugin struct {
 // Allow 15 mm per person for braking between simulation ticks.
 func steering() nav.CrowdConfig { return nav.CrowdConfig{Padding: .015} }
 
-// New returns the game.
-func New(cfg Config) *Plugin { return &Plugin{cfg: cfg, line: speech.Greeting()} }
+// NewPlugin returns the game.
+func NewPlugin(cfg Config) *Plugin {
+	sun := testscene.Sun().Direction
+	return &Plugin{cfg: cfg, line: speech.Greeting(), toSun: atan2(-float64(sun[0]), -float64(sun[2]))}
+}
 
 // Terrain returns the configuration of the terrain plugin the game needs.
 // Nobody leaves the roads, so its trees need no colliders.

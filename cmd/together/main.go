@@ -7,7 +7,8 @@
 //	                                  the same, for players who reach this
 //	                                  machine under another address
 //	together -join INVITATION         play with the host; the same invitation
-//	                                  brings a player back who has left
+//	                                  brings a player back who has left, or
+//	                                  lets one in late, in the first 4.8 hours
 //	together ... -auto                walk by itself over the roads
 //	together ... -headless            without a window; implies -auto
 //	together ... -ticks 3600          quit at that tick and print its state
@@ -43,7 +44,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/together"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/core"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/rollback"
 	"github.com/trogonengine/trogon/physics"
@@ -133,7 +134,7 @@ func run() error {
 		return err
 	}
 
-	game := together.New(together.Config{Seed: me.seed, Players: len(me.keys)})
+	game := together.NewPlugin(together.Config{Seed: me.seed, Players: len(me.keys)})
 	src := assets.NewMemSource()
 	for _, b := range tour.Assets() {
 		if err := src.Put(b); err != nil {
@@ -141,27 +142,26 @@ func run() error {
 		}
 	}
 	scene := scenerender.Config{World: together.WorldName, Camera: together.Person(me.player).Camera, Log: log}
-	plugins := []core.Plugin{render.NewPlugin(render.Config{Logger: log}), worldplugin.New(),
-		assets.NewPlugin(assets.Config{Source: src, Log: log}), physics.New(), terrain.New(together.Terrain()), game}
+	plugins := []core.Plugin{render.NewPlugin(render.Config{Logger: log}), store.NewPlugin(),
+		assets.NewPlugin(assets.Config{Source: src, Log: log}), physics.NewPlugin(), terrain.NewPlugin(together.Terrain()), game}
 	p := &play{last: *ticks, start: time.Now(), game: game, auto: *auto || *headless, seat: together.Seat{Endpoint: end, Keys: me.keys, Local: me.player, Host: me.host}}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if *headless {
 		scene.Width, scene.Height = 64, 36
-		p.app = core.NewApp(append(plugins, null.NewPlugin(null.Config{}), scenerender.New(scene), p)...)
+		p.app = core.NewApp(append(plugins, null.NewPlugin(null.Config{}), scenerender.NewPlugin(scene), p)...)
 		if err = trogon.ParallelSystems(p.app, *workers); err == nil {
 			err = p.headless(ctx)
 		}
 	} else {
 		scene.Surface = true
-		win := window.New(window.Config{Title: fmt.Sprintf("Together: player %d of %d", me.player+1, len(me.keys)), Width: 960, Height: 540, Logger: log})
-		p.app = core.NewApp(append(plugins, win, wgpu.NewPlugin(wgpu.Config{}), scenerender.New(scene), p)...)
+		win := window.NewPlugin(window.Config{Title: fmt.Sprintf("Together: player %d of %d", me.player+1, len(me.keys)), Width: 960, Height: 540, Logger: log})
+		p.app = core.NewApp(append(plugins, win, wgpu.NewPlugin(wgpu.Config{}), scenerender.NewPlugin(scene), p)...)
 		if err = trogon.ParallelSystems(p.app, *workers); err == nil {
 			err = win.Drive(ctx, p.app)
 		}
 	}
-	end.Close() // tells the others
-	end.Flush(p.now())
+	leave(end, line, *delay, p.now)
 	if errors.Is(err, context.Canceled) {
 		err = nil
 	}
@@ -289,13 +289,29 @@ func (p *play) report() error {
 	return nil
 }
 
+// leave tells the others, and waits until that has left the simulated line. It
+// sends only when it is asked to receive. After the timeout they know anyway.
+func leave(end *netcode.Endpoint, line netcode.Transport, delay time.Duration, now func() time.Duration) {
+	end.Close()
+	var b [netcode.MTU]byte
+	for until := now() + min(delay+jitter(delay), netcode.DefaultTimeout); ; time.Sleep(time.Millisecond) {
+		at := now()
+		_, _, _ = line.Receive(at, b[:])
+		if at >= until {
+			return
+		}
+	}
+}
+
+func jitter(delay time.Duration) time.Duration { return delay / 10 }
+
 // Use the transport directly only for the default link. Invalid values
 // must fail before the host prints an invitation.
 func withLink(udp netcode.Transport, delay time.Duration, loss float64) (netcode.Transport, error) {
 	if delay == 0 && loss == 0 {
 		return udp, nil
 	}
-	link := netcode.Link{Delay: delay, Jitter: delay / 10, Loss: loss / 100}
+	link := netcode.Link{Delay: delay, Jitter: jitter(delay), Loss: loss / 100}
 	return netcode.OverLink(udp, uint64(time.Now().UnixNano()), link)
 }
 

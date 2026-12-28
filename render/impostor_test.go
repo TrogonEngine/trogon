@@ -16,7 +16,9 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -37,7 +39,7 @@ type impostorFixture struct {
 // lopsided is an object that looks different from every side.
 func lopsided(t *testing.T) []render.ImpostorPart {
 	box := func(at, half mgl32.Vec3, c mgl32.Vec4) render.ImpostorPart {
-		return render.ImpostorPart{Mesh: testscene.CubeMesh(), Color: c,
+		return render.ImpostorPart{Mesh: shapes.CubeMesh(), Color: c,
 			Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.Scale3D(half[0], half[1], half[2])),
 			Material:  gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .8}}}
 	}
@@ -120,7 +122,7 @@ func impostorFixtureFor(t *testing.T, cfg render.Config, parts []render.Impostor
 		t.Fatal(err)
 	}
 	f.quad = gfx.Instance{Entity: uuid.UUID{15: 100}, Mesh: made.Mesh, Material: made.Material, Transform: mgl32.Ident4(), Color: white}
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +410,7 @@ func TestBakeImpostorErrors(t *testing.T) {
 
 // Maps, a cutout and glow reach the atlas.
 func TestBakeImpostorTextures(t *testing.T) {
-	quad := testscene.QuadMesh()
+	quad := shapes.QuadMesh()
 	if quad.Format != gfx.MeshPosNormalUVTangent {
 		// Position, normal, UV, tangent: a unit square facing +Z.
 		quad = &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
@@ -455,6 +457,41 @@ func TestBakeImpostorTextures(t *testing.T) {
 				t.Fatal("black behind the outline")
 			}
 		}
+	}
+}
+
+// Vertex colours reach the pictures, and their alpha the cutout. A normal map
+// leans the same way on both sides of a leaf.
+func TestBakeImpostorVertices(t *testing.T) {
+	card := func(c mgl32.Vec4) *gfx.MeshData {
+		m := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangentUV1Color, Indices: []uint32{0, 1, 2, 0, 2, 3}}
+		for _, q := range [][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+			m.Vertices = append(m.Vertices, q[0], q[1], 0, 0, 0, 1, (q[0]+1)/2, (1-q[1])/2, 1, 0, 0, 1, 0, 0, c[0], c[1], c[2], c[3])
+		}
+		return m
+	}
+	bake := func(m *gfx.MeshData) *render.ImpostorData {
+		d, err := render.BakeImpostor([]render.ImpostorPart{{Mesh: m,
+			Material: gfx.MaterialDesc{DoubleSided: true, Alpha: gfx.AlphaMask, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}},
+			Textures: render.ImpostorTextures{Normal: &gfx.TextureData{Width: 1, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{128, 218, 218, 255}}}}}},
+			render.ImpostorConfig{Views: 3, Size: 32})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	// Picture (2, 0) looks along +Z, picture (0, 2) from behind.
+	texel := func(m *gfx.TextureData, cx, cy int) [4]byte { return [4]byte(m.Mips[0][((cy*32+16)*96+cx*32+16)*4:]) }
+	d := bake(card(mgl32.Vec4{1, 0, 2, 1}))
+	if c := texel(d.BaseColor, 2, 0); c != [4]byte{255, 0, 255, 255} {
+		t.Errorf("a purple vertex colour bakes as %v", c)
+	}
+	front, back := texel(d.Normal, 2, 0), texel(d.Normal, 0, 2)
+	if abs(int(front[1])-218) > 3 || abs(int(back[1])-218) > 3 {
+		t.Errorf("the up slope is %d in front and %d behind, want 218", front[1], back[1])
+	}
+	if c := texel(bake(card(mgl32.Vec4{1, 1, 1, .4})).BaseColor, 2, 0); c[3] != 0 {
+		t.Errorf("a vertex alpha below the cutoff leaves the cover %d", c[3])
 	}
 }
 
@@ -614,7 +651,7 @@ func TestImpostorWind(t *testing.T) {
 	}
 	mesh, card := middle(f.mesh...), middle(f.quad)
 	for _, sec := range []float32{.5, 2, 4} {
-		f.k.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
+		f.k.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
 		a, b := middle(f.mesh...)-mesh, middle(f.quad)-card
 		t.Logf("time %.1f s, horizontal displacement mesh %.2f grid %.2f px", sec, a, b)
 		if math.Abs(a-b) > 2 || sec == 2 && math.Abs(a) < 5 {

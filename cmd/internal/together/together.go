@@ -44,6 +44,11 @@ const (
 	apart   = 1  // m between the players at the start
 
 	delay = 2 // ticks before a command takes effect
+
+	// history is how many ticks the host keeps for those who join: 4.8 hours,
+	// the most there is. Who comes later than that is refused, because the
+	// world cannot be saved for them. It takes the host some tens of MB.
+	history = 1 << 20
 )
 
 // Command is what one player does in one tick.
@@ -108,8 +113,8 @@ func (p *Plugin) Game() (*Game, bool) {
 	return g, ok && g.Session != nil
 }
 
-// New returns the simulation. It waits for [Plugin.Join].
-func New(cfg Config) *Plugin { return &Plugin{cfg: cfg} }
+// NewPlugin returns the simulation. It waits for [Plugin.Join].
+func NewPlugin(cfg Config) *Plugin { return &Plugin{cfg: cfg} }
 
 // Terrain returns the configuration of the terrain plugin the game needs.
 func Terrain() terrain.Config {
@@ -298,7 +303,7 @@ func (p *Plugin) Join(seat Seat) error {
 	if err != nil {
 		return err
 	}
-	g, err := online.New(online.Config{Session: s, Endpoint: seat.Endpoint, Keys: seat.Keys, Local: seat.Local, Host: seat.Host, OnHash: seat.OnHash})
+	g, err := online.New(online.Config{Session: s, Endpoint: seat.Endpoint, Keys: seat.Keys, Local: seat.Local, Host: seat.Host, HistoryTicks: history, OnHash: seat.OnHash})
 	if err != nil {
 		return err
 	}

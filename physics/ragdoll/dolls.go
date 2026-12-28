@@ -169,6 +169,12 @@ func (c *Dolls) Fall(root uuid.UUID, blow Blow) error {
 		return c.wrap(root, core.Codef(core.CodeInvalid, "the blow %v at %v is not finite", blow.Impulse, blow.Point))
 	}
 	switch rd.State {
+	case Up:
+		// The end of a fall that lost a joint could not reach the links.
+		links := world.Write[Link](nil, s)
+		for _, e := range l.joints {
+			links.Get(e).forget()
+		}
 	case Down, Called:
 		if c.lies(s, l) {
 			rd.State, rd.Length = Down, 0

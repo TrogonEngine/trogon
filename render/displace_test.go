@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/binary"
 	"math"
 	"math/rand/v2"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // boxMesh is a cube of side 1 whose faces share no vertex and have texture
@@ -258,7 +260,7 @@ func TestDisplacementMovesTheOutline(t *testing.T) {
 	in.Transform = mgl32.Scale3D(4, 4, 4)
 	in.Material = reliefMaterial(t, s.r, height, gfx.SurfaceGraph{Displacement: .25})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-1, -1, 0}, Color: mgl32.Vec3{2, 2, 2}, Shadows: true}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{0, 0, .4}, Horizon: mgl32.Vec3{0, 0, .4}, Ground: mgl32.Vec3{0, 0, .4}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{0, 0, .4}, Horizon: mgl32.Vec3{0, 0, .4}, Ground: mgl32.Vec3{0, 0, .4}}
 	v := &s.p.Views[0]
 	v.View = mgl32.LookAtV(mgl32.Vec3{-6, .1, 0}, mgl32.Vec3{0, .1, 0}, mgl32.Vec3{0, 1, 0})
 	v.Proj = gfx.PerspectiveReverseZ(.7, 1, .1)
@@ -304,6 +306,65 @@ func TestDisplacementNormals(t *testing.T) {
 	}
 }
 
+// floorGrid is a level floor of n by n cells around the origin.
+func floorGrid(n int, size, tile float32) *gfx.MeshData {
+	m := &gfx.MeshData{Label: "floor", Format: gfx.MeshPosNormalUVTangent}
+	for z := range n + 1 {
+		for x := range n + 1 {
+			u, v := float32(x)/float32(n), float32(z)/float32(n)
+			m.Vertices = append(m.Vertices, (u-.5)*size, 0, (v-.5)*size, 0, 1, 0, u*tile, v*tile, 1, 0, 0, 1)
+			if x < n && z < n {
+				a := uint32(z*(n+1) + x)
+				b := a + uint32(n+1)
+				m.Indices = append(m.Indices, a, b, b+1, a, b+1, a+1)
+			}
+		}
+	}
+	return m
+}
+
+// Edges of one length all want the same level, so the cut shrinks and grows
+// in large steps. It must still fit at once, and settle.
+func TestDisplacementBudgetHolds(t *testing.T) {
+	d := floorGrid(40, 40, 40)
+	m := newDisplacedMesh(wordsOf(floatBytes(d.Vertices)), 12, 6, d.Indices, 1024, 0)
+	for half := float32(3); half < 14; half *= 1.05 {
+		r := &Renderer{}
+		r.limits.MaxComputeWorkgroupsPerDimension = 65535
+		r.limits.MaxStorageBufferBindingSize = 1 << 30
+		r.limits.MaxBufferSize = 1 << 30
+		s := &r.displaced
+		v := gfx.View{View: mgl32.LookAtV(mgl32.Vec3{0, 20, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1}), Proj: mgl32.Ident4()}
+		v.Proj[0], v.Proj[5], v.Proj[10], v.Proj[14] = 1/(half*1.78), 1/half, .01, 1
+		s.views, s.heights, s.epoch = []gfx.View{v}, []uint32{2160}, 1
+		draw := &displacedDraw{base: &displacedBase{mesh: m}, texels: 1024, relief: displacedSurface{amplitude: .1, scale: 1}, model: mgl32.Ident4()}
+		s.draws = []*displacedDraw{draw}
+		for frame := range 60 {
+			draw.changed = false
+			if err := s.fit(r); err != nil {
+				t.Fatal(err)
+			}
+			_, n := m.size(draw.levels)
+			if !draw.raised || n > DefaultDisplacementTriangles {
+				t.Fatalf("half height %.2f, frame %d: raised %v with %d triangles", half, frame, draw.raised, n)
+			}
+			if frame > 40 && draw.changed {
+				t.Errorf("half height %.2f, frame %d: the cut still changes", half, frame)
+			}
+		}
+		// Only meshes that do not fit uncut are drawn flat, for as long as
+		// they do not.
+		r.cfg.DisplacementTriangles = len(m.faces)
+		if err := s.fit(r); err != nil || draw.raised {
+			t.Fatalf("half height %.2f: raised %v over the limit, %v", half, draw.raised, err)
+		}
+		r.cfg.DisplacementTriangles = 0
+		if err := s.fit(r); err != nil || !draw.raised {
+			t.Fatalf("half height %.2f: raised %v with room again, %v", half, draw.raised, err)
+		}
+	}
+}
+
 func TestDisplacementBudget(t *testing.T) {
 	s := pictured(t)
 	needsCompute(t, s.r)
@@ -333,6 +394,156 @@ func TestDisplacementBudget(t *testing.T) {
 	}
 	if n := len(s.r.displaced.live) + len(s.r.displaced.bases); n != 0 {
 		t.Errorf("%d objects outlive their mesh", n)
+	}
+}
+
+// A displaced limb has the same motion vectors as one without relief, also
+// when it carries the extra attributes, and none once it rests.
+func TestDisplacementPoseMotion(t *testing.T) {
+	const w, h = 96, 64
+	for _, c := range []struct{ morph, extra bool }{{}, {morph: true}, {extra: true}} {
+		s := newStage(t, w, h, Config{AntiAliasing: AATemporal, NoBackgroundPrewarm: true})
+		r, p := s.r, s.p
+		needsCompute(t, r)
+		if err := r.PrewarmBuiltins(); err != nil {
+			t.Fatal(err)
+		}
+		d := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
+		if c.extra {
+			d.Format = gfx.MeshPosNormalUVTangentUV1Color
+		}
+		var shift gfx.MorphTarget
+		for i, at := range [][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+			d.Vertices = append(d.Vertices, at[0], at[1], 0, 0, 0, 1, at[0]/2+.5, at[1]/2+.5, 1, 0, 0, 1)
+			if c.extra {
+				d.Vertices = append(d.Vertices, 0, 0, 1, 1, 1, 1)
+			}
+			d.Skin = append(d.Skin, gfx.Influence{Weights: [4]float32{1}})
+			shift.Vertices, shift.Position = append(shift.Vertices, uint32(i)), append(shift.Position, [3]float32{1})
+		}
+		if c.morph {
+			d.Skin, d.Morphs = nil, []gfx.MorphTarget{shift}
+		}
+		mat := reliefMaterial(t, r, heightMap(t, r, 64, func(x, y int) byte { return byte(x * 8) }), gfx.SurfaceGraph{Displacement: .05})
+		if err := r.PrewarmMaterials(); err != nil {
+			t.Fatal(err)
+		}
+		p.Instances = []gfx.Instance{{Mesh: s.mesh(d), Material: mat, MotionID: 1, Transform: mgl32.Translate3D(0, 0, -2), Color: mgl32.Vec4{1, 1, 1, 1}}}
+		if c.morph {
+			p.Instances[0].Morphs = p.AddMorphs([]float32{1e-6})
+		} else {
+			p.Instances[0].Palette, _ = p.AddPalette(1)
+		}
+		pose := func(x float32) {
+			if c.morph {
+				p.Morphs[0].Weight = x
+			} else {
+				p.Joints[0] = mgl32.Translate3D(x, 0, 0)
+			}
+			p.Frame++
+			s.draw()
+		}
+		// Let the pipelines of a moving pose build before measuring.
+		for i := range 6 {
+			pose(float32(i%2)*.001 + 1e-6)
+		}
+		pose(1e-6)
+		step := float32(.125) / p.Views[0].Proj[0]
+		velocity := make([]byte, w*h*8)
+		for _, m := range []struct{ to, x float32 }{{2 * step, -.125}, {step, .0625}, {step, 0}, {1e-6, .0625}} {
+			pose(m.to)
+			if n := r.Stats().Displacement.Instances; n != 1 {
+				t.Fatalf("%+v: %d displaced", c, n)
+			}
+			if err := r.dev.ReadTextureRegion(r.views[0].taa.velocity, w, h, velocity); err != nil {
+				t.Fatal(err)
+			}
+			at := velocity[8*(32*w+48):]
+			x, tag := halfFloat(binary.LittleEndian.Uint16(at)), halfFloat(binary.LittleEndian.Uint16(at[6:]))
+			// The relief stands up to .05 nearer than the plate.
+			if math.Abs(float64(x-m.x)) > .005 || tag <= 0 {
+				t.Errorf("%+v, moved to %.3f: velocity %.4f tag %v, want %.4f", c, m.to, x, tag, m.x)
+			}
+		}
+	}
+}
+
+// heights reads the lowest and the highest vertex of what was displaced.
+func heights(t *testing.T, r *Renderer) (lo, hi float32) {
+	t.Helper()
+	lo, hi = float32(math.Inf(1)), float32(math.Inf(-1))
+	for _, d := range r.displaced.draws {
+		if !d.raised {
+			lo, hi = min(lo, 0), max(hi, 0)
+			continue
+		}
+		m, _ := r.meshes.Get(meshHandle(d.mesh))
+		n, _ := d.base.mesh.size(d.levels)
+		b := make([]byte, n*meshVertexStride)
+		if err := r.dev.(gfx.BufferReader).ReadBuffer(m.vbuf, 0, b); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < len(b); i += meshVertexStride {
+			y := math.Float32frombits(binary.LittleEndian.Uint32(b[i+4:]))
+			lo, hi = min(lo, y), max(hi, y)
+		}
+	}
+	return lo, hi
+}
+
+// The surface follows a height map that the program writes, in the frame of
+// the write and with a still camera.
+func TestDisplacementDynamicHeight(t *testing.T) {
+	s := pictured(t)
+	needsCompute(t, s.r)
+	id, err := s.r.CreateDynamicTexture("height", 64, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := s.add(0, 0, 0, 1, 1)
+	in.Transform = mgl32.Scale3D(4, 4, 4)
+	in.Material = reliefMaterial(t, s.r, id, gfx.SurfaceGraph{Displacement: .25})
+	pix := make([]byte, 4*64*64)
+	relieved(t, s)
+	for _, v := range []byte{0, 255, 0} {
+		for i := range pix {
+			pix[i] = v
+		}
+		if err := s.r.WriteDynamicTexture(id, pix); err != nil {
+			t.Fatal(err)
+		}
+		s.one(t)
+		want := .25 * float32(v) / 255
+		if lo, hi := heights(t, s.r); lo != want || hi != want {
+			t.Errorf("a map of %d puts the surface from %v to %v, want %v", v, lo, hi, want)
+		}
+		s.one(t)
+		if n := s.r.Stats().Displacement.Updates; n != 0 {
+			t.Errorf("a still map is cut %d times", n)
+		}
+	}
+}
+
+// Tracks leave the surface when their field is turned off.
+func TestDisplacementTracksOff(t *testing.T) {
+	for _, triplanar := range []bool{false, true} {
+		s := pictured(t)
+		needsCompute(t, s.r)
+		in := s.add(0, 0, 0, 1, 1)
+		in.Transform = mgl32.Scale3D(4, 1, 4)
+		black := heightMap(t, s.r, 64, func(x, y int) byte { return 0 })
+		in.Material = reliefMaterial(t, s.r, black, gfx.SurfaceGraph{Displacement: .1, Triplanar: triplanar, Trail: &gfx.TrailSurface{Depth: .3, Relief: true}})
+		s.p.Trails = gfx.TrailField{Size: 20}
+		s.p.TrailStamps = []gfx.TrailStamp{{Serial: 1, Shape: gfx.TrailRound, Half: mgl32.Vec2{.5}, Depth: .3}}
+		relieved(t, s)
+		if lo, _ := heights(t, s.r); lo > -.25 {
+			t.Errorf("triplanar %v: the track is %v deep", triplanar, -lo)
+		}
+		s.p.Trails, s.p.TrailStamps = gfx.TrailField{}, nil
+		relieved(t, s)
+		if lo, hi := heights(t, s.r); lo != 0 || hi != 0 {
+			t.Errorf("triplanar %v: without tracks the surface lies from %v to %v", triplanar, lo, hi)
+		}
 	}
 }
 

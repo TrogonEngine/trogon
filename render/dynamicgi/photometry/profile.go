@@ -42,7 +42,9 @@ func Gain(word uint32, beam, axis mgl32.Vec3, outer float32) float32 {
 			up = mgl32.Vec3{0, 0, 1}
 		}
 		right := axis.Cross(up).Normalize()
-		scale := 2 * outer / (max(c, 1e-5) * float32(math.Sqrt(float64(max(1e-6, 1-outer*outer)))))
+		// At 90 degrees the cutoff is 0. Keep the cells apart there.
+		edge := max(outer, 1e-3)
+		scale := 2 * edge / (max(c, 1e-5) * float32(math.Sqrt(float64(max(1e-6, 1-edge*edge)))))
 		col := uint32(min(3, max(0, 2+scale*beam.Dot(right))))
 		row := uint32(min(3, max(0, 2-scale*beam.Dot(right.Cross(axis)))))
 		if word&(1<<(16+4*row+col)) == 0 {

@@ -1,4 +1,4 @@
-// Package airlight computes how a [gfx.Air] filters and scatters sunlight.
+// Package airlight computes how a [weather.Air] filters and scatters sunlight.
 // It makes the two tables the renderer draws the sky from, and answers on
 // the CPU what a game or the renderer needs to know: the colour of the sun
 // at a height, and the light of the sky.
@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Sizes of the tables, which shaders/air.wgsl knows too.
@@ -30,7 +31,7 @@ type vec = [3]float64
 // sun, so a game keeps them for as long as the air stays the same. They are
 // safe for concurrent use.
 type Tables struct {
-	Air gfx.Air // resolved
+	Air weather.Air // resolved
 	// Through is the share of light that crosses the air from a height
 	// (rows) in a direction (columns) to space.
 	Through []mgl32.Vec3
@@ -46,7 +47,7 @@ type Tables struct {
 
 // New makes the tables of a, in some 20 ms of processor time spread over the
 // processors.
-func New(a gfx.Air) *Tables {
+func New(a weather.Air) *Tables {
 	a = a.Resolved()
 	t := &Tables{Air: a, radius: float64(a.Radius), top: float64(a.Thickness),
 		airFall: 1 / float64(a.AirHeight), hazeFall: 1 / float64(a.HazeDeep), hazeDir: float64(a.Anisotropy)}
@@ -273,6 +274,18 @@ func (t *Tables) Place(at mgl32.Vec3) (up mgl32.Vec3, height float64) {
 	return mgl32.Vec3{float32(d[0] / r), float32(d[1] / r), float32(d[2] / r)}, r*km - t.radius
 }
 
+// enter follows a ray from height h over the air to where it meets the air:
+// how far that is, and the height and the cosine to the zenith there.
+func (t *Tables) enter(h, mu float64) (d, height, cos float64, meets bool) {
+	r := t.radius + h
+	disc := r*r*mu*mu - (h-t.top)*(2*t.radius+t.top+h)
+	if mu >= 0 || disc < 0 {
+		return 0, h, mu, false
+	}
+	d = -r*mu - math.Sqrt(disc)
+	return d, t.top - 1e-6, (r*mu + d) / (t.radius + t.top), true
+}
+
 // Sunlight is the colour of a sun or a moon whose light crosses the air to
 // a point of the packet: white high in the sky, red as it sets, and nothing
 // behind the planet. Its Color is that above the air.
@@ -286,7 +299,17 @@ func (t *Tables) Sunlight(at mgl32.Vec3, l gfx.DirectionalLight) mgl32.Vec3 {
 		angle = gfx.DefaultSunAngle
 	}
 	up, h := t.Place(at)
-	through := t.sunlight(h, -float64(l.Direction.Dot(up)/length), float64(max(angle, 0))/2)
+	mus, size := -float64(l.Direction.Dot(up)/length), float64(max(angle, 0))/2
+	if h > t.top {
+		// Seen from farther away, the disc spans more of the air's edge.
+		edge := math.Sqrt(t.top * (2*t.radius + t.top))
+		size = min(size*math.Sqrt(h*(2*t.radius+h))/edge, edge/(t.radius+t.top))
+		var meets bool
+		if _, h, mus, meets = t.enter(h, mus); !meets {
+			return l.Color
+		}
+	}
+	through := t.sunlight(h, mus, size)
 	for i := range 3 {
 		l.Color[i] *= float32(through[i])
 	}
@@ -308,14 +331,11 @@ func (t *Tables) Look(from, toward mgl32.Vec3, light gfx.DirectionalLight) mgl32
 	skip := 0.
 	if h >= t.top {
 		// From space the ray first has to meet the air.
-		r := t.radius + h
-		disc := r*r*mu*mu - (h-t.top)*(2*t.radius+t.top+h)
-		if mu >= 0 || disc < 0 {
+		r, meets := t.radius+h, false
+		if skip, h, mu, meets = t.enter(h, mu); !meets {
 			return mgl32.Vec3{}
 		}
-		skip = -r*mu - math.Sqrt(disc)
-		r1 := t.radius + t.top
-		h, mu, mus = t.top-1e-6, (r*mu+skip)/r1, (r*mus+skip*nu)/r1
+		mus = (r*mus + skip*nu) / (t.radius + t.top)
 	}
 	reach, ground := t.reach(h, mu)
 	const steps = 32
@@ -354,10 +374,10 @@ func (t *Tables) Look(from, toward mgl32.Vec3, light gfx.DirectionalLight) mgl32
 	return narrow(out)
 }
 
-// Sky sums the sky up in the three colours of a [gfx.Sky], for what cannot
+// Sky sums the sky up in the three colours of a [weather.Sky], for what cannot
 // use the whole picture: light probes on the CPU, clouds and fog.
-func (t *Tables) Sky(at mgl32.Vec3, lights ...gfx.DirectionalLight) gfx.Sky {
-	var out gfx.Sky
+func (t *Tables) Sky(at mgl32.Vec3, lights ...gfx.DirectionalLight) weather.Sky {
+	var out weather.Sky
 	up, h := t.Place(at)
 	h = max(0, min(h, t.top))
 	side := up.Cross(mgl32.Vec3{0, 0, 1})
@@ -386,6 +406,6 @@ func (t *Tables) Sky(at mgl32.Vec3, lights ...gfx.DirectionalLight) gfx.Sky {
 }
 
 // Ambient is the mean light of a sky from all round.
-func Ambient(s gfx.Sky) mgl32.Vec3 {
+func Ambient(s weather.Sky) mgl32.Vec3 {
 	return s.Zenith.Mul(.3).Add(s.Horizon.Mul(.4)).Add(s.Ground.Mul(.3))
 }

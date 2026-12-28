@@ -23,9 +23,10 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -56,15 +57,15 @@ func studio(t *testing.T, file string, scripts map[string]characters.Script, eye
 	}
 	p := people(t)
 	src := assetsplugin.NewMemSource()
-	for _, b := range append(testscene.Assets(), p.Assets...) {
+	for _, b := range append(shapes.Assets(), p.Assets...) {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
 	}
 	cfg := p.Config()
 	cfg.Scripts = scripts
-	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), worldplugin.New(),
-		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.New(scenerender.Config{Width: width, Height: height}), presence.New(cfg))
+	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), store.NewPlugin(),
+		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.NewPlugin(scenerender.Config{Width: width, Height: height}), presence.NewPlugin(cfg))
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skip(err)
@@ -97,7 +98,7 @@ func studio(t *testing.T, file string, scripts map[string]characters.Script, eye
 	sun := spawn(2, world.Transform{Rotation: mgl32.QuatBetweenVectors(mgl32.Vec3{0, 0, -1}, mgl32.Vec3{-.45, -1, -.55}.Normalize()), Scale: one}, gfx.SunComponentID).(*gfx.Sun)
 	sun.Color, sun.Ambient, sun.Shadows = light.Color, light.Ambient*2.5, true
 	floor := spawn(3, world.Transform{Rotation: mgl32.QuatIdent(), Scale: mgl32.Vec3{20, 1, 20}}, gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
-	floor.Mesh, floor.Color = uuid.UUID(testscene.MeshGUID(testscene.ShapeFloor)), mgl32.Vec4{.3, .3, .3, 1}
+	floor.Mesh, floor.Color = uuid.UUID(shapes.MeshGUID(shapes.Floor)), mgl32.Vec4{.3, .3, .3, 1}
 	for i, k := range who {
 		c := spawn(byte(10+i), world.Transform{Position: mgl32.Vec3{float32(i)}, Rotation: mgl32.QuatRotate(k.yaw, mgl32.Vec3{0, 1, 0}), Scale: one}, presence.CharacterComponentID).(*presence.Character)
 		c.Preset, c.Script = core.MustText(k.preset), core.MustText(k.script)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 func sun(elevation float64) gfx.DirectionalLight {
@@ -16,7 +17,7 @@ func sun(elevation float64) gfx.DirectionalLight {
 func luma(c mgl32.Vec3) float32 { return .2126*c[0] + .7152*c[1] + .0722*c[2] }
 
 func TestSunReddensAndSets(t *testing.T) {
-	a := New(gfx.Air{Density: 1})
+	a := New(weather.Air{Density: 1})
 	noon, low := a.Sunlight(mgl32.Vec3{0, 0, 0}, sun(90)), a.Sunlight(mgl32.Vec3{0, 0, 0}, sun(3))
 	// The Earth lets about these shares of the overhead sun through.
 	for c, want := range [3]float32{.93, .87, .76} {
@@ -46,7 +47,7 @@ func TestSunReddensAndSets(t *testing.T) {
 }
 
 func TestSkyColours(t *testing.T) {
-	a := New(gfx.Air{Density: 1})
+	a := New(weather.Air{Density: 1})
 	up := mgl32.Vec3{0, 1, 0}
 	day := a.Look(mgl32.Vec3{0, 0, 0}, up, sun(60))
 	if !(day[2] > 2*day[0] && day[2] > day[1] && day[1] > day[0]) {
@@ -65,7 +66,7 @@ func TestSkyColours(t *testing.T) {
 	if !(dusk[2] > 1.5*dusk[0]) || luma(dusk) > .05*luma(day) || luma(dusk) <= 0 {
 		t.Errorf("zenith at dusk %v against %v by day", dusk, day)
 	}
-	hazy := New(gfx.Air{Density: 1, Haze: 8})
+	hazy := New(weather.Air{Density: 1, Haze: 8})
 	ratio := func(c mgl32.Vec3) float32 { return c[2] / c[0] }
 	side := mgl32.Vec3{0, .1, 1}
 	if ratio(hazy.Look(mgl32.Vec3{0, 0, 0}, side, sun(50))) >= ratio(a.Look(mgl32.Vec3{0, 0, 0}, side, sun(50))) {
@@ -74,7 +75,7 @@ func TestSkyColours(t *testing.T) {
 }
 
 func TestSpace(t *testing.T) {
-	a := New(gfx.Air{Density: 1})
+	a := New(weather.Air{Density: 1})
 	const high = 400_000
 	if got := a.Look(mgl32.Vec3{0, high, 0}, mgl32.Vec3{0, 1, 0}, sun(45)); got != (mgl32.Vec3{}) {
 		t.Errorf("sky above the air is %v, want black", got)
@@ -92,7 +93,7 @@ func TestSpace(t *testing.T) {
 }
 
 func TestTableMapping(t *testing.T) {
-	a := New(gfx.Air{Density: 1})
+	a := New(weather.Air{Density: 1})
 	for _, h := range []float64{.002, .3, 5, 40, 90} {
 		for _, mu := range []float64{1, .5, .1, .01} {
 			u, v := a.throughUV(h, mu)
@@ -111,9 +112,9 @@ func TestTableMapping(t *testing.T) {
 }
 
 func TestRoundPlanet(t *testing.T) {
-	flat := New(gfx.Air{Density: 1})
+	flat := New(weather.Air{Density: 1})
 	// The same planet seen from its side, at a hundredth of its size.
-	round := New(gfx.Air{Density: 1, Round: true, Scale: 100, Center: mgl32.Vec3{-63600, 7, 0}})
+	round := New(weather.Air{Density: 1, Round: true, Scale: 100, Center: mgl32.Vec3{-63600, 7, 0}})
 	l := sun(30)
 	turned := l
 	turned.Direction = mgl32.Vec3{l.Direction[1], -l.Direction[0], 0}
@@ -129,18 +130,46 @@ func TestRoundPlanet(t *testing.T) {
 
 func TestInvalidAir(t *testing.T) {
 	nan := float32(math.NaN())
-	for _, a := range []gfx.Air{{Density: nan}, {Density: -1}, {Density: 1, Radius: 100}, {Density: 1, Anisotropy: 1}, {Density: 1, SeaLevel: nan}, {Density: 1, Ground: mgl32.Vec3{2, 0, 0}}} {
+	for _, a := range []weather.Air{{Density: nan}, {Density: -1}, {Density: 1, Radius: 100}, {Density: 1, Anisotropy: 1}, {Density: 1, SeaLevel: nan}, {Density: 1, Ground: mgl32.Vec3{2, 0, 0}}} {
 		if a.Valid() {
 			t.Errorf("%+v passes as valid", a)
 		}
 	}
-	if !(gfx.Air{Density: 1}).Valid() {
+	if !(weather.Air{Density: 1}).Valid() {
 		t.Error("the Earth is not valid")
 	}
 }
 
 func BenchmarkTables(b *testing.B) {
 	for b.Loop() {
-		New(gfx.Air{Density: 1})
+		New(weather.Air{Density: 1})
+	}
+}
+
+// Above the air the sun shines until the planet or its air comes in the way,
+// which from high up is far below the horizontal.
+func TestSunInOrbit(t *testing.T) {
+	a := New(weather.Air{Density: 1})
+	for _, km := range []float64{101, 400, 2000, 20000} {
+		at := mgl32.Vec3{0, float32(km * 1000), 0}
+		r := 6360 + km
+		last := float32(1)
+		for down := 0.; down < 90; down += .005 {
+			got := luma(a.Sunlight(at, sun(-down)))
+			// How high over the ground the ray to the sun passes, and the
+			// share of that which the sun's disc blurs.
+			pass := r*math.Cos(down*math.Pi/180) - 6360
+			blur := r * math.Sin(down*math.Pi/180) * .005
+			if pass > 100+blur && got < .999 {
+				t.Fatalf("%v km up the sun %.2f degrees down is dimmed to %v, though its light passes %.0f km over the ground", km, down, got, pass)
+			}
+			if pass < -1.3*blur-5 && got != 0 {
+				t.Fatalf("%v km up the sun shines through the planet %.2f degrees down: %v", km, down, got)
+			}
+			if got > last+.002 || last-got > .2 {
+				t.Fatalf("%v km up the setting sun jumps from %v to %v at %.2f degrees down", km, last, got, down)
+			}
+			last = got
+		}
 	}
 }

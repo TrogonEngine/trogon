@@ -85,19 +85,25 @@ fn coord(i: u32) -> vec2<f32> {
     return bitcast<vec2<f32>>(vec2<u32>(maps[i],maps[i+1u]));
 }
 
+fn face_uv(first: u32, u: f32, v: f32) -> vec2<f32> {
+    return (1.0-u-v)*coord(first) + u*coord(first+2u) + v*coord(first+4u);
+}
+
 fn shade(t: Triangle, u: f32, v: f32, shadow: bool) -> Hit {
     var h = Hit(MISS,0.0,t.opacity,t.albedo,t.emission,0.0,-1.0,0.0,0.0);
     let m = t.material & ~FLAGS;
     if (m != 0u && (!shadow || t.cutoff != 0.0)) {
         var uv = vec2<f32>(0.0);
         let first = t.uv & 0x3fffffffu;
-        if (first != 0u) {
-            uv = (1.0-u-v)*coord(first) + u*coord(first+2u) + v*coord(first+4u);
-        }
-        let color = sampleMap(maps[m],uv);
+        if (first != 0u) { uv = face_uv(first,u,v); }
+        // The maps on the mesh's second UV set, as textureSet.second.
+        let second = maps[m+10u];
+        var uv1 = uv;
+        if (second != 0u) { uv1 = face_uv(first+6u,u,v); }
+        let color = sampleMap(maps[m],select(uv,uv1,(second&1u)!=0u));
         if (t.cutoff != 0.0) { h.alpha *= color.a; }
         if (!shadow) {
-            let mr = sampleMap(maps[m+2u],uv);
+            let mr = sampleMap(maps[m+2u],select(uv,uv1,(second&4u)!=0u));
             h.metal = bitcast<f32>(maps[m+3u])*mr.b;
             h.rough = bitcast<f32>(maps[m+4u]);
             if (h.rough >= 0.0) {
@@ -108,7 +114,7 @@ fn shade(t: Triangle, u: f32, v: f32, shadow: bool) -> Hit {
             } else {
                 h.albedo *= color.rgb*(1.0-h.metal);
             }
-            h.emission *= sampleMap(maps[m+1u],uv).rgb;
+            h.emission *= sampleMap(maps[m+1u],select(uv,uv1,(second&2u)!=0u)).rgb;
         }
     }
     if (t.cutoff>0.0) { h.alpha = select(0.0,1.0,h.alpha>=t.cutoff); }

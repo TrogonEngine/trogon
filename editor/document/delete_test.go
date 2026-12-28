@@ -10,11 +10,11 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestDeleteLeaf(t *testing.T) {
-	app := core.NewApp(store.New(), arraysPlugin{})
+	app := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, app.Start())
 	defer app.Shutdown()
 	root := t.TempDir()
@@ -42,7 +42,7 @@ func TestDeleteLeaf(t *testing.T) {
 }
 
 func TestDeleteWithDescendants(t *testing.T) {
-	app := core.NewApp(store.New(), arraysPlugin{})
+	app := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, app.Start())
 	defer app.Shutdown()
 	root := t.TempDir()

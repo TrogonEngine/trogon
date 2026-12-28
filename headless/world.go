@@ -9,9 +9,10 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -31,16 +32,16 @@ func memorySource(meshes [][]byte) (assets.Source, error) {
 func WorldPlugins(o Options) ([]core.Plugin, error) {
 	meshes := o.WorldAssets
 	if meshes == nil {
-		meshes = testscene.Assets()
+		meshes = shapes.Assets()
 	}
 	src, err := memorySource(meshes)
 	if err != nil {
 		return nil, err
 	}
 	return []core.Plugin{
-		worldplugin.New(),
+		store.NewPlugin(),
 		assets.NewPlugin(assets.Config{Source: src}),
-		scenerender.New(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}),
+		scenerender.NewPlugin(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}),
 	}, nil
 }
 

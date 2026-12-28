@@ -8,7 +8,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanNightStreet(t *testing.T) {
@@ -26,7 +27,7 @@ func TestVulkanNightStreet(t *testing.T) {
 	p := s.p
 	white := mgl32.Vec3{1, 1, 1}
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 6, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Scale3D(12, 1, 36), Color: white.Vec4(1)}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Scale3D(12, 1, 36), Color: white.Vec4(1)}}
 	lamp := gfx.Light{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 4, 0}, Direction: mgl32.Vec3{0, -1, 0}, Intensity: 18, Range: 12, Color: white, Inner: .65, Outer: .78}
 	p.Lights = []gfx.Light{lamp}
 	base := s.draw()
@@ -50,7 +51,7 @@ func TestVulkanNightStreet(t *testing.T) {
 		t.Fatal("profile", curve.NRGBAAt(64, 64), curve.NRGBAAt(100, 64))
 	}
 	p.Lights[0] = lamp
-	p.Environment.Fog = gfx.VolumetricFog{Density: .08, BaseHeight: 6, Distance: 20, Steps: 18}
+	p.Environment.Fog = weather.VolumetricFog{Density: .08, BaseHeight: 6, Distance: 20, Steps: 18}
 	dark := s.draw().NRGBAAt(56, 64).R
 	p.Lights[0].Volumetric = .05
 	bright := s.draw().NRGBAAt(56, 64).R
@@ -58,7 +59,7 @@ func TestVulkanNightStreet(t *testing.T) {
 		t.Fatal("volumetric scattering", dark, bright, s.r.frame.FogLampCount)
 	}
 	t.Logf("projected sides %d/%d, angular center %d, fog %d to %d", a, b, curve.NRGBAAt(64, 64).R, dark, bright)
-	p.Environment.Fog = gfx.VolumetricFog{}
+	p.Environment.Fog = weather.VolumetricFog{}
 	p.Lights = nil
 	for i := range 1536 {
 		l := lamp
@@ -87,7 +88,7 @@ func TestVulkanNightStreet(t *testing.T) {
 	if x := s.draw().NRGBAAt(64, 64); x.B < 100 || x.R > 5 {
 		t.Fatal("stale selection", x)
 	}
-	p.Environment.Fog = gfx.VolumetricFog{Density: .035, BaseHeight: 6, Distance: 20, Steps: 16}
+	p.Environment.Fog = weather.VolumetricFog{Density: .035, BaseHeight: 6, Distance: 20, Steps: 16}
 	for i := range p.Lights {
 		l := &p.Lights[i]
 		l.Position = mgl32.Vec3{float32(i%2)*4 - 2, 4, 2 - float32(i%48)/2}

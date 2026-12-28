@@ -27,6 +27,7 @@ type Status struct {
 	Building       bool
 	Build, Startup time.Duration
 	Problem        string
+	Ended          bool             // the game quit by itself, and nothing went wrong
 	Workers        []control.Status // immutable frame snapshot
 }
 
@@ -37,6 +38,8 @@ func (s Status) String() string {
 			return fmt.Sprintf("Keeping PID %d · %s", s.PID, s.Problem)
 		}
 		return "Go preview · " + s.Problem
+	case s.Ended:
+		return "The game has ended"
 	case s.Building:
 		if s.PID != 0 {
 			return fmt.Sprintf("Rebuilding · PID %d running", s.PID)
@@ -52,9 +55,10 @@ type Config struct {
 	WatchDir            string // optional source tree to monitor instead of just the main package
 	Dir, Project, Scene string
 	MaxMemoryBytes      uint64
-	// BuildLog and GameLog optionally receive all that the Go tool and the
-	// game write to stderr, from other goroutines.
-	BuildLog, GameLog io.Writer
+	// BuildLog and GameLog optionally make the writer that receives all that
+	// one run of the Go tool or of the game writes to stderr, from other
+	// goroutines. A rebuilt game gets a new one.
+	BuildLog, GameLog func() io.Writer
 }
 
 type Host struct {
@@ -70,6 +74,7 @@ type Host struct {
 	held    []core.InputEvent
 	pointer *core.InputEvent
 	pads    [core.MaxPads]core.InputEvent // how each gamepad was connected
+	axes    []core.InputEvent             // the sticks and triggers that are not at rest
 	active  *game
 	command framepipe.Command
 	sending bool
@@ -210,7 +215,7 @@ func (h *Host) Input(ev core.InputEvent) {
 		h.pointer = &ev
 	case core.InputReset, core.InputFocus:
 		if ev.Kind == core.InputReset || ev.X == 0 {
-			h.held = nil
+			h.held, h.axes = nil, nil
 		}
 	case core.InputPress, core.InputRelease, core.InputTouchCancel:
 		for i, p := range h.held {
@@ -219,15 +224,20 @@ func (h *Host) Input(ev core.InputEvent) {
 				break
 			}
 		}
-		if ev.Kind == core.InputPress && len(h.held) < framepipe.MaxEvents-2-core.MaxPads {
+		if ev.Kind == core.InputPress && len(h.held) < framepipe.MaxEvents-2-core.MaxPads*(1+core.GamepadAxes) {
 			h.held = append(h.held, ev)
 		}
 	case core.InputConnect:
 		h.pads[max(ev.Pad, 1)-1] = ev
 	case core.InputDisconnect:
 		h.pads[max(ev.Pad, 1)-1] = core.InputEvent{}
-		h.held = slices.DeleteFunc(h.held, func(p core.InputEvent) bool { return p.Device == ev.Device && p.Pad == ev.Pad })
+		same := func(p core.InputEvent) bool { return p.Device == ev.Device && p.Pad == ev.Pad }
+		h.held, h.axes = slices.DeleteFunc(h.held, same), slices.DeleteFunc(h.axes, same)
 	case core.InputAxis:
+		h.axes = slices.DeleteFunc(h.axes, func(p core.InputEvent) bool { return p.Pad == ev.Pad && p.Code == ev.Code })
+		if ev.X != 0 && ev.Code < core.GamepadAxes {
+			h.axes = append(h.axes, ev)
+		}
 		// The sticks report by turns, also while the game is paused.
 		for i := len(h.pending) - 1; i >= 0 && h.pending[i].Kind == ev.Kind; i-- {
 			if p := &h.pending[i]; p.Pad == ev.Pad && p.Code == ev.Code {
@@ -257,7 +267,7 @@ func (h *Host) resync() {
 	if h.pointer != nil {
 		h.pending = append(h.pending, *h.pointer)
 	}
-	h.pending = append(h.pending, h.held...)
+	h.pending = append(append(h.pending, h.axes...), h.held...)
 }
 
 func (h *Host) failed(err error) {
@@ -270,12 +280,33 @@ func (h *Host) failed(err error) {
 func (h *Host) build(ctx context.Context) {
 	h.mu.Lock()
 	h.status.Building = true
-	h.status.Problem = ""
+	h.status.Problem, h.status.Ended = "", false
 	size := h.size
 	h.mu.Unlock()
-	g, first, status, err := launch(ctx, h.cfg, size)
+	var (
+		g      *game
+		first  *image.RGBA
+		status Status
+		err    error
+	)
+	try, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		g, first, status, err = launch(try, h.cfg, size)
+	}()
+	select {
+	case <-done:
+	case <-h.changed: // this program is old already, and may take long to start
+		cancel()
+		<-done
+		h.Rebuild()
+	}
 	if err != nil {
-		h.failed(err)
+		if len(h.changed) == 0 {
+			h.failed(err)
+		}
 		return
 	}
 	h.mu.Lock()
@@ -351,7 +382,9 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 				h.status.Workers = nil
 				h.command = framepipe.Command{}
 				h.sending = false
-				h.status.Problem = g.diagnostic("game stopped", err).Error()
+				if h.status.Ended = g.ended(err); !h.status.Ended {
+					h.status.Problem = g.diagnostic("game stopped", err).Error()
+				}
 			}
 			h.mu.Unlock()
 			return nil

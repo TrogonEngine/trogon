@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -38,7 +39,7 @@ func seaStage(t *testing.T, w, h int, cfg OceanConfig) (*stage, *Ocean, gfx.Buff
 	}
 	t.Cleanup(func() { _ = o.Close() })
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.4, -.5, .2}, Color: mgl32.Vec3{3, 3, 3}}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.1, .3, .7}, Horizon: mgl32.Vec3{.6, .7, .8}, Ground: mgl32.Vec3{.05, .1, .1}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.1, .3, .7}, Horizon: mgl32.Vec3{.6, .7, .8}, Ground: mgl32.Vec3{.05, .1, .1}}
 	return s, o, dev.(gfx.BufferReader)
 }
 
@@ -179,5 +180,24 @@ func TestVulkanSeaReachesHorizon(t *testing.T) {
 	}
 	if edge == 0 {
 		t.Fatal("no horizon")
+	}
+}
+
+// A local patch ends at a shore or a wall, so it looks like water up to its
+// rim, and not like the sky as the open sea does.
+func TestVulkanSeaPatch(t *testing.T) {
+	s, o, _ := seaStage(t, 128, 128, OceanConfig{Grid: 64, CellSize: .5, Amplitude: .3, Sea: &SeaConfig{Wind: 5, Foam: -1}})
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 30, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	if err := o.Append(s.p, OceanFrame{Seconds: 5}); err != nil {
+		t.Fatal(err)
+	}
+	img := s.draw()
+	scale := 128 / (2 * 30 * math.Tan(.5)) // pixels a metre
+	middle := img.NRGBAAt(64, 64)
+	for _, at := range [][2]float64{{11, 0}, {0, 14}, {-15, 0}, {15, 15}} {
+		c := img.NRGBAAt(64+int(at[0]*scale), 64+int(at[1]*scale))
+		if d := max(math.Abs(float64(c.R)-float64(middle.R)), math.Abs(float64(c.G)-float64(middle.G)), math.Abs(float64(c.B)-float64(middle.B))); d > 25 {
+			t.Errorf("%v m from the middle the water is %v, and %v there", at, c, middle)
+		}
 	}
 }

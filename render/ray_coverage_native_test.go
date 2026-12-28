@@ -33,3 +33,24 @@ func TestNativeHybridReflectionPixels(t *testing.T) {
 	requireRayDevice(t, s)
 	hybridReflectionPixels(t, s, true)
 }
+
+func TestNativeRayScale(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan ray queries")
+	}
+	s := scaledStage(t, true)
+	requireRayDevice(t, s)
+	t.Run("normal map", func(t *testing.T) { rayNormalMapScale(t, s) })
+	t.Run("shadow", func(t *testing.T) { rayShadowScale(t, s) })
+}
+
+func TestNativeRayLiveTextures(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan ray queries")
+	}
+	rayLiveTextures(t, func() *stage {
+		s := causticStage(t, 96, 96, Config{HardwareRayQueries: true})
+		requireRayDevice(t, s)
+		return s
+	})
+}

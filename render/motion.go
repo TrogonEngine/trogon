@@ -140,6 +140,7 @@ func (s *motionStream) add(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, lo
 		}
 		valid = valid && s.snapshots.meshes[in.Mesh].ready
 	}
+	valid = valid && !m.priorLost
 	if !valid {
 		prev = motionPose{}
 	}
@@ -201,6 +202,33 @@ func motionKey() gfx.PipelineKey {
 	k := fullscreenKey(motionShader, 0, hdrFormat)
 	k.Depth = gfx.DepthState{Format: gfx.DepthFormatDefault, Compare: gfx.CompareEqual}
 	return k
+}
+
+// blendMotionKey draws the motion of a blended surface, which the opaque depth
+// does not hold. weighted adds up what several of them cover.
+func blendMotionKey(m *material, weighted bool) gfx.PipelineKey {
+	k := motionKey()
+	k.Depth, k.Cull = gfx.ReverseZDepth(false), m.lit.Cull
+	if weighted {
+		k.Blend, k.Features = gfx.BlendAdditive, 1
+	}
+	return k
+}
+
+// requestMotion queues what temporal anti-aliasing needs for a material
+// beside the built-in pipelines.
+func (r *Renderer) requestMotion(m *material) {
+	if !r.builtins || !m.blend && m.opacity == "" {
+		return
+	}
+	keys := []gfx.PipelineKey{motionKey()}
+	if m.blend {
+		keys = []gfx.PipelineKey{blendMotionKey(m, false), blendMotionKey(m, true)}
+	}
+	for _, k := range keys {
+		k = m.visibilityKey(k)
+		r.cache.Request(k, r.skinKey(k))
+	}
 }
 
 func (r *Renderer) ensureVelocity(t *viewTargets) error {
@@ -347,8 +375,11 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 				continue
 			}
 			key := motionKey()
-			snapshot := r.motion.snapshots.meshes[b.mesh]
-			if snapshot != nil && snapshot.ready {
+			prior := m.prior
+			if snapshot := r.motion.snapshots.meshes[b.mesh]; snapshot != nil && snapshot.ready {
+				prior = snapshot.buf
+			}
+			if prior != 0 {
 				key = streamMotionKey()
 			}
 			if mat.blend {
@@ -385,8 +416,8 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 			}
 			c.SetVertexBuffer(0, m.vbuf, 0)
 			c.SetVertexBuffer(1, r.motion.buf, uint64(b.first)*motionStride)
-			if snapshot != nil && snapshot.ready {
-				c.SetVertexBuffer(2, snapshot.buf, 0)
+			if prior != 0 {
+				c.SetVertexBuffer(2, prior, 0)
 			}
 			c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
 			s := batchRange(b, m)

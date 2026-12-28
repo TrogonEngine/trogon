@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -322,7 +322,7 @@ func (e *studio) shapePicture(mesh uuid.UUID) *image.RGBA {
 		return img
 	}
 	var img *image.RGBA
-	for _, data := range testscene.Assets() {
+	for _, data := range shapes.Assets() {
 		id, m, err := assets.DecodeMesh(data, assets.DefaultLimits())
 		if err == nil && id.UUID() == mesh {
 			img, _ = browser.MeshPicture(context.Background(), m, mgl32.Vec3{.6, .6, .6})

@@ -3,8 +3,8 @@ package mixer
 import (
 	"math"
 
-	"github.com/trogonengine/trogon/audio3d"
 	a "github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/mixer/audio3d"
 )
 
 const (
@@ -13,11 +13,16 @@ const (
 	teleport = 100 // metres per second
 	// dopplerGlide is how long the pitch takes to reach a new ratio.
 	dopplerGlide = .03 // seconds
+	// lull is how long commands may stay away before the frames count as
+	// ticks. A device can ask for a whole buffer at once, and the moves of
+	// that time then come late; the longest default buffer is this long.
+	lull = .25 // seconds
 )
 
 // motion follows the pose of a sound or of the listener, to give it a
-// velocity when its commands carry none. Only command ticks enter it, so
-// the result does not depend on when the device calls Render.
+// velocity when its commands carry none. Only command ticks enter it while
+// commands arrive, so the result does not depend on when the device calls
+// Render.
 type motion struct {
 	at    [3]float32 // the latest position
 	tick  uint64     // of at
@@ -89,7 +94,12 @@ func (m *Mixer) shift(v *voice) float64 {
 		return 1
 	}
 	rate, factor := float64(m.doppler.TickRate), float64(m.doppler.Factor)
-	heard, moving := m.heard.velocity(m.now, rate, factor), v.track.velocity(m.now, rate, factor)
+	now := m.now
+	if idle := float64(m.frames-m.nowAt)/float64(m.format.Rate) - lull; idle > 0 {
+		// The last move may have been the last command too.
+		now += uint64(idle * rate)
+	}
+	heard, moving := m.heard.velocity(now, rate, factor), v.track.velocity(now, rate, factor)
 	if heard == (audio3d.Vec3{}) && moving == (audio3d.Vec3{}) {
 		return 1
 	}

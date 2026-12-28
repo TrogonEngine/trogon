@@ -143,4 +143,70 @@ func TestClickAfterScroll(t *testing.T) {
 		}
 		frame()
 	}
+	m.selected, m.top = 0, 0
+	for i := range 4 { // a touchpad
+		frame(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, Y: -.25})
+		if want := i / 3; m.selected != want {
+			t.Errorf("row %d after %d quarters of a notch, want %d", m.selected, i+1, want)
+		}
+	}
+}
+
+// The menu works the same while the game is paused, and does not see the
+// input of the pause again after it.
+func TestPausedClock(t *testing.T) {
+	m := New(surface{}, manager.Options{Dir: t.TempDir()})
+	app := core.NewApp(drawing{}, m)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Shutdown() }()
+	frames := func(events ...core.InputEvent) {
+		t.Helper()
+		for _, ev := range events {
+			if !app.Input().Push(ev) {
+				t.Fatalf("refused %+v", ev)
+			}
+		}
+		for range 3 {
+			if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	tap := func(k platform.Key) {
+		t.Helper()
+		press := core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: k}
+		frames(press, press, core.InputEvent{Kind: core.InputRelease, Device: core.DeviceKeyboard, Code: k})
+	}
+	expect := func(when string, visible bool, selected int) {
+		t.Helper()
+		if m.Visible != visible || m.selected != selected {
+			t.Errorf("%s: visible %t, row %d", when, m.Visible, m.selected)
+		}
+	}
+	tap(platform.KeyF1)
+	expect("F1", true, 0)
+	app.Clock().SetPaused(true)
+	tap(platform.KeyEscape)
+	expect("paused, Escape", false, 0)
+	tap(platform.KeyF1)
+	expect("paused, F1", true, 0)
+	m.items = make([]manager.Info, 5)
+	tap(platform.KeyDown)
+	expect("paused, arrow", true, 1)
+	for range 2 {
+		frames(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, Y: -1})
+	}
+	expect("paused, wheel", true, 3)
+	at := row(2).Min.Add(image.Pt(4, 4))
+	frames(core.InputEvent{Kind: core.InputPointer, Device: core.DeviceMouse, X: float32(at.X), Y: float32(at.Y)},
+		core.InputEvent{Kind: core.InputPress, Device: core.DeviceMouse, Code: platform.MouseLeft},
+		core.InputEvent{Kind: core.InputRelease, Device: core.DeviceMouse, Code: platform.MouseLeft})
+	expect("paused, click", true, 2)
+	app.Clock().SetPaused(false)
+	frames()
+	expect("running again", true, 2)
+	tap(platform.KeyDown)
+	expect("running, arrow", true, 3)
 }

@@ -9,7 +9,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/map2d"
 )
 
@@ -30,7 +30,7 @@ func platformMap(t *testing.T) string {
 
 func openPlatform(t *testing.T, root string) author {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

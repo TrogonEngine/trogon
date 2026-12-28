@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A neutral card faces the eye. A soap film faces the sun, out of
@@ -27,10 +27,10 @@ func TestFilmShadowSpectrum(t *testing.T) {
 		}
 		return id
 	}
-	pane := gfx.Instance{Mesh: mesh(testscene.QuadMesh()), Color: white, Transform: mgl32.Translate3D(-2.9, 0, -3).Mul4(mgl32.HomogRotate3DY(-math.Pi / 4)).Mul4(mgl32.HomogRotate3DX(math.Pi / 2))}
+	pane := gfx.Instance{Mesh: mesh(shapes.QuadMesh()), Color: white, Transform: mgl32.Translate3D(-2.9, 0, -3).Mul4(mgl32.HomogRotate3DY(-math.Pi / 4)).Mul4(mgl32.HomogRotate3DX(math.Pi / 2))}
 	p := &gfx.FramePacket{Views: []gfx.View{{Width: 17, Height: 17, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 1, .1)}},
 		Sun:       gfx.DirectionalLight{Direction: mgl32.Vec3{1, 0, -1}.Normalize(), Color: white.Vec3(), Shadows: true, Angle: -1},
-		Instances: []gfx.Instance{{Mesh: mesh(testscene.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(4, 4, .1))}, pane}}
+		Instances: []gfx.Instance{{Mesh: mesh(shapes.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(4, 4, .1))}, pane}}
 	for _, spectral := range []bool{false, true} {
 		read := func(strength, nm float32) mgl32.Vec3 {
 			m, err := f.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, DoubleSided: true, Params: gfx.MaterialParams{BaseColor: white, GlassIOR: 1, Optics: gfx.MaterialOptics{Film: strength, FilmIOR: 1.5, FilmThickness: nm}}})

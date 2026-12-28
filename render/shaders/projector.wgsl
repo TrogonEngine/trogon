@@ -21,7 +21,7 @@ fn projector_gain(light:Light,dir:vec3<f32>)->f32{
         uv=vec2<f32>(fract(atan2(q.y,q.x+1e-9)/6.2831853+1.0),acos(c)/3.14159265);
     }else{
         if c<=0.0||light.direction_type.w<0.5{return 0.0;}
-        let co=light.cone.x;
+        let co=max(light.cone.x,1e-3); // 0 at 90 degrees would show one point
         uv+=q*0.5*co/(c*sqrt(max(1e-6,1.0-co*co)));
     }
     let st=clamp(uv,vec2<f32>(0.0),vec2<f32>(1.0))*255.0;

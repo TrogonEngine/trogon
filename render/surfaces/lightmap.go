@@ -164,15 +164,17 @@ func BakeLightmap(m *gfx.MeshData, size int, shade Irradiance) (Lightmap, error)
 	if err != nil {
 		return Lightmap{}, err
 	}
-	// Extend chart boundaries into a one-texel gutter for bilinear reads.
+	// Extend chart boundaries into a one-texel gutter for bilinear reads,
+	// which reach over the corners of a chart too.
 	for i := range size * size {
 		j := 4 * i
 		if dirs[j+3] != 0 {
 			continue
 		}
-		for _, off := range []int{-1, 1, -size, size} {
-			k := i + off
-			if k < 0 || k >= size*size || off == -1 && i%size == 0 || off == 1 && i%size == size-1 || dirs[4*k+3] != 255 {
+		for _, off := range [...][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
+			x, y := i%size+off[0], i/size+off[1]
+			k := y*size + x
+			if min(x, y) < 0 || max(x, y) >= size || dirs[4*k+3] != 255 {
 				continue
 			}
 			copy(rgb[j:j+4], rgb[k*4:k*4+4])

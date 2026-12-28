@@ -86,6 +86,14 @@ func (e *studio) assetSoon(do func()) {
 	do()
 }
 
+// assetJob is assetOp for what the user asked for: it waits for a scan.
+func (e *studio) assetJob(note string, work func(ctx context.Context, root *os.Root, res *assetResult, step func(assetStep)) error) {
+	if e.assetPanel.done != nil {
+		e.assetPanel.say(note, false)
+	}
+	e.assetSoon(func() { e.assetOp(note, work) })
+}
+
 // inUse reports whether a move may not touch a file now. The settings file is
 // always open, but only a form with changes in it stands in the way: Studio
 // reads the file again after a move.

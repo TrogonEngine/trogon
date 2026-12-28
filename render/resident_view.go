@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // A caller revision covers the bulk scene arrays. Keep the cheap, per-view
@@ -13,17 +14,20 @@ type residentViewKey struct {
 	effectAlpha                                 float32
 	revision, world, reloads, irradiance, grain uint64
 	sun, moon                                   gfx.DirectionalLight
-	fog                                         gfx.Fog
+	fog                                         weather.Fog
 	environment                                 gfx.Environment
 	gi                                          GIConfig
 	passes                                      int
 	hardware, geometry, virtual                 bool
 	portals                                     uint64
 	play                                        float64
+	trails                                      gfx.TrailField
+	grass                                       gfx.GrassField
 }
 
 type residentViewCache struct {
 	inputs         []*viewDependency
+	invalidations  uint64 // of the packets, at the last NeedsFrame
 	valid, surface bool
 	key            residentViewKey
 	views          []gfx.View
@@ -50,8 +54,9 @@ func (r *Renderer) InvalidateViewCache() {
 // Use the same nonzero revision only while all scene slices other than Views,
 // their resources and any custom pass inputs are unchanged. This includes
 // changes due to interpolation or animation. Views, packet Revision, sun,
-// fog and environment are compared separately. Frame numbers alone do not
-// cause a redraw unless film grain is active.
+// fog, environment and the fields of tracks and plants are compared
+// separately. Frame numbers alone do not cause a redraw unless film grain is
+// active.
 //
 // Window targets always follow Render. Pending captures, pipelines and GI
 // keep drawing. Static temporal effects get a full sampling cycle before
@@ -133,6 +138,8 @@ func (r *Renderer) viewKey(p *gfx.FramePacket, revision uint64) residentViewKey 
 		k.irradiance = v.Version
 	}
 	k.portals = r.portals.observe(p)
+	k.trails, k.grass = p.Trails, p.Grass
+	k.trails.Seconds, k.grass.Seconds = r.trails.clock(&p.Trails), r.grass.clock(&p.Grass)
 	if len(p.Plays) > 0 {
 		k.play = p.PlaySeconds
 	}
@@ -158,6 +165,9 @@ func (r *Renderer) reusableOutputs(p *gfx.FramePacket) bool {
 	if r.liquids.late {
 		return false // the last step of a liquid is still to show
 	}
+	if r.trails.waits {
+		return false // more tracks than one frame presses
+	}
 	if remaining, active := r.GIProgress(); active && remaining != 0 {
 		return false
 	}
@@ -181,6 +191,9 @@ func (r *Renderer) reusableOutputs(p *gfx.FramePacket) bool {
 		if v.Target != gfx.TargetOffscreen {
 			if !t.surface || t.nativeW == 0 || t.nativeH == 0 {
 				return false
+			}
+			if s := &r.portals; v.Target == gfx.TargetSurface && i < len(s.planned) && s.planned[i] != [2]uint32{t.nativeW, t.nativeH} {
+				return false // the views in its mirrors are still for the old size
 			}
 			continue
 		}
@@ -251,6 +264,9 @@ func (r *Renderer) NeedsFrame(pk *gfx.Packets) bool {
 	r.animation.observe(r, p)
 	c := &r.viewCache
 	c.pollInputs()
+	if n := pk.Invalidations(); n != c.invalidations {
+		c.valid, c.invalidations = false, n
+	}
 	if !c.valid || r.viewKey(p, 1) != c.key || !slices.Equal(c.views, p.Views) || !r.reusableOutputs(p) || c.stable < r.stableFrames(p) {
 		return true
 	}

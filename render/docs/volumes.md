@@ -36,7 +36,7 @@ id, err := r.CreateVolume(frame)
 err = r.UpdateVolume(id, nextFrame) // for each frame after it
 ```
 
-A fire of 85x112x72 cells that Blender simulated took 320 kB a frame on disk and 1.2 MB on the GPU. It unpacked in 3 ms, and took 1.2 ms to draw with its shadows at 1920x1080 on an RTX 3070 Ti. `go run ./cmd/water -scene 04-volumes` draws a sequence made in code, and `-clip file` a baked one.
+A fire of 85x112x72 cells that Blender simulated took 320 kB a frame on disk and 1.2 MB on the GPU. It unpacked in 3 ms, and took 1.2 ms to draw with its shadows at 1920x1080 on an RTX 3070 Ti. `go run ./examples/render/water -scene 04-volumes` draws a sequence made in code, and `-clip file` a baked one.
 
 ## How it is drawn
 
@@ -64,7 +64,7 @@ The extra allocation covers all 16 volumes. It takes 864 KiB for addresses plus 
 
 ## Lighting history for moving smoke
 
-`render.Config.VolumeLightHistory` sets the maximum fraction of light carried from the previous simulation tick. Zero disables history. Try `-light-history 0.8` with the smoke demo. The solver saves the velocity after pressure projection, scaled to one tick in grid coordinates. A separate pass follows this displacement backwards and interpolates the previous lighting. The cache follows the volume handle when the packet order changes. Changes in density, temperature and illumination reduce trust in the old samples. A reset, skipped simulation tick or multiple views disable reuse.
+`render.Config.VolumeLightHistory` sets the maximum fraction of light carried from the previous simulation tick. Zero disables history. Try `-light-history 0.8` with the smoke demo. The solver saves the velocity after pressure projection, scaled to one tick in grid coordinates. A separate pass follows this displacement backwards and interpolates the previous lighting. The cache follows the volume handle when the packet order changes. Changes in density, temperature and illumination reduce trust in the old samples. A reset, skipped simulation tick or multiple views disable reuse. Further frames of the same tick keep its light, unless the lighting changes: local light by more than 8 %, or the share of sun and sky that arrives by more than 0.03.
 
 The history stores the base grid before additional scattering. It costs 2.53 MiB for sixteen 24³ grids plus eight bytes per voxel of simulated smoke. Static baked volumes have no motion field. A high weight can soften gradual lighting changes.
 
@@ -76,7 +76,7 @@ Each additional pass gathers the previous order along 32 paired directions in wo
 
 The pass runs per view with a selected lamp or fire. Two orders add 1.69 MiB on first volume allocation. Three or more add a further 0.84 MiB to alternate sources between dispatches. The renderer always spends the configured number of orders. For example, use `-scattering-orders 4` to gather three times after the direct pass.
 
-Run `go run ./render/cmd/water -scene afterglow -multiple-scattering -out pictures` from the repository root to try it. The flag also applies to the smoke and volume scenes.
+Run `go run ./examples/render/water -scene afterglow -multiple-scattering -out pictures` from the repository root to try it. The flag also applies to the smoke and volume scenes.
 
 ## Offline volume paths
 
@@ -91,6 +91,6 @@ For focused light passing through fog, enable [photon beams](caustics.md#beams-i
 - Desktop compute only (Vulkan, DX12, Metal). Elsewhere `CreateVolume` returns `gfx.ErrUnsupported`.
 - 16 volumes in a frame; a ray crosses up to 8 at once.
 - GPU emitters on devices with indirect first-instance support draw at the nearest of nine depth boundaries spanning the visible volumes. Widely separated volumes reduce depth precision. Other devices draw the emitter as a whole.
-- Mirrors and portals show volumes. On devices with ten storage buffer bindings per shader stage, the first leg of glossy reflections and each offline path segment also integrate the sparse grids. With fewer bindings, glossy rays omit smoke and reference capture reports `gfx.ErrUnsupported` for scenes with volumes.
+- Mirrors and portals show volumes, cut at the glass, and `View.Clip` cuts them too. Orthographic views show them without the fog of `FogVolumes`. On devices with ten storage buffer bindings per shader stage, the first leg of glossy reflections and each offline path segment also integrate the sparse grids. With fewer bindings, glossy rays omit smoke and reference capture reports `gfx.ErrUnsupported` for scenes with volumes.
 - The default traced integration divides the path at box boundaries, shares extinction across all overlapping grids and samples up to 48 times per interval. It accounts for emission and single scattering plus the optional extra orders in the light grid. The sun uses geometry visibility and the other sources use the volume light grid. The offline capture includes these contributions in the indirect pass.
 - The spacing of the lighting samples limits how sharp a shadow can be within smoke.

@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
 )
@@ -49,6 +50,26 @@ func TestRainFilm(t *testing.T) {
 	}
 }
 
+// The map leans as glTF maps do: green is the lean against V.
+func TestRainFilmNormals(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	film, _ := NewRainFilm(mgl32.Vec2{1, 1}, 33, 33)
+	if err := film.Drop(mgl32.Vec2{.5, .5}, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := film.NormalTexture(r); err != nil {
+		t.Fatal(err)
+	}
+	at := func(x, y int) []byte { return film.rgba[4*(y*33+x):] }
+	if above, below := at(16, 15)[1], at(16, 17)[1]; above <= 128 || below >= 128 {
+		t.Errorf("green is %d above the drop and %d below", above, below)
+	}
+	if left, right := at(15, 16)[0], at(17, 16)[0]; left >= 128 || right <= 128 {
+		t.Errorf("red is %d left of the drop and %d right", left, right)
+	}
+}
+
 func TestVulkanRainFilm(t *testing.T) {
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("Vulkan")
@@ -69,13 +90,13 @@ func TestVulkanRainFilm(t *testing.T) {
 		if i%2 == 0 {
 			m.Emissive = mgl32.Vec3{.9, .4, .2}
 		}
-		s.put(testscene.CubeMesh(), m, mgl32.Vec3{float32(i) * .32, 0, -3}, mgl32.Vec3{.16, 2, .05})
+		s.put(shapes.CubeMesh(), m, mgl32.Vec3{float32(i) * .32, 0, -3}, mgl32.Vec3{.16, 2, .05})
 	}
 	mesh := gfx.MeshData{Label: "wet panel", Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}, Vertices: []float32{
-		-1, -1, -2, 0, 0, 1, 0, 1, 1, 0, 0, -1,
-		1, -1, -2, 0, 0, 1, 1, 1, 1, 0, 0, -1,
-		1, 1, -2, 0, 0, 1, 1, 0, 1, 0, 0, -1,
-		-1, 1, -2, 0, 0, 1, 0, 0, 1, 0, 0, -1}}
+		-1, -1, -2, 0, 0, 1, 0, 1, 1, 0, 0, 1,
+		1, -1, -2, 0, 0, 1, 1, 1, 1, 0, 0, 1,
+		1, 1, -2, 0, 0, 1, 1, 0, 1, 0, 0, 1,
+		-1, 1, -2, 0, 0, 1, 0, 0, 1, 0, 0, 1}}
 	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(&mesh), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()})
 	dry := s.draw()
 	for i := 1; i < 9; i++ {

@@ -156,7 +156,7 @@ func (e *studio) paintAssetEdge(p painter, r image.Rectangle) {
 
 func (e *studio) paintAssetBar(p painter, r image.Rectangle) {
 	ui := e.assetPanel
-	busy, narrow := ui.done != nil && ui.note != "", r.Dx() < assetNarrow
+	busy, narrow := ui.busy(), r.Dx() < assetNarrow
 	x, y0, y1 := r.Max.X-8, r.Min.Y+3, r.Max.Y-3
 	put := func(id, icon, label, name, tip string, off bool, do func(at image.Point)) {
 		w := y1 - y0
@@ -501,7 +501,7 @@ func (e *studio) paintAssetFoot(p painter, r image.Rectangle) {
 		p.register(bar, button{name: "Import", role: "progressbar", value: s.text, field: "assets/progress", disabled: true})
 		return
 	}
-	busy := ui.done != nil && ui.note != ""
+	busy := ui.busy()
 	picks := ui.picks()
 	if _, ok := ui.item(ui.file); ok {
 		put := func(id, label, tip string, primary bool, do func()) {
@@ -606,7 +606,7 @@ func (e *studio) fileMenu(at image.Point) {
 		items = append(items, popupItem{action{icon: icon, label: label, off: off}, do})
 	}
 	title := "Assets"
-	busy := ui.done != nil && ui.note != ""
+	busy := ui.busy()
 	picks := ui.picks()
 	if _, ok := ui.item(ui.file); ok {
 		title = path.Base(ui.file)
@@ -659,7 +659,7 @@ func (e *studio) fileMenu(at image.Point) {
 		add("undo", "Undo "+e.fileSteps[n-1].what(), busy, e.undoFiles)
 	}
 	add("selection", "Select all files here", ui.index == nil, ui.markAll)
-	add("refresh", "Read the project again", busy, func() { e.assetOp("Reading the project…", nil) })
+	add("refresh", "Read the project again", busy, func() { e.assetJob("Reading the project…", nil) })
 	e.assetMenu(title, at, items)
 }
 

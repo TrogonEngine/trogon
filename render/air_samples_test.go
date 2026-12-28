@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -14,7 +15,7 @@ func TestAtmosphereSampleTargets(t *testing.T) {
 	r, dev := newRenderer(t, null.Config{}, Config{SampleAtmosphere: true, AntiAliasing: AAQuality})
 	defer closeAll(t, r, dev)
 	p := packet(nil, 0)
-	p.Environment.Fog = gfx.VolumetricFog{Density: .02}
+	p.Environment.Fog = weather.VolumetricFog{Density: .02}
 	for _, tc := range []struct {
 		preset string
 		aa     AntiAliasing
@@ -84,7 +85,7 @@ func TestAtmosphereSampleImage(t *testing.T) {
 	p.Instances[0].Color = mgl32.Vec4{1, 0, 0, 1}
 	p.Instances[0].Material = mat
 	p.Environment = gfx.Environment{NoBloom: true, NoAO: true, NoContactShadows: true}
-	draw := func(fog gfx.VolumetricFog) []byte {
+	draw := func(fog weather.VolumetricFog) []byte {
 		t.Helper()
 		p.Environment.Fog = fog
 		p.Frame++
@@ -99,10 +100,10 @@ func TestAtmosphereSampleImage(t *testing.T) {
 	}
 	for _, f := range []float32{.25, .5, .75} {
 		p.Instances[0].Fade = f
-		clear := draw(gfx.VolumetricFog{})
+		clear := draw(weather.VolumetricFog{})
 		for _, half := range []bool{false, true} {
 			p.Environment.HalfResolutionAtmosphere = half
-			fog := draw(gfx.VolumetricFog{Density: 1, Color: mgl32.Vec3{0, 0, 1}, Start: 4, Distance: 50})
+			fog := draw(weather.VolumetricFog{Density: 1, Color: mgl32.Vec3{0, 0, 1}, Start: 4, Distance: 50})
 			for y := 17; y <= 20; y++ {
 				for x := 26; x <= 30; x++ {
 					i := 4 * (y*64 + x)

@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPhotonFootprints(t *testing.T) {
@@ -58,7 +58,7 @@ func cylinderLens() *gfx.MeshData {
 func TestReferenceCausticFilament(t *testing.T) {
 	s := causticStage(t, 192, 192, Config{HardwareRayQueries: true})
 	s.looksDown(5)
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.8, -.6, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, Angle: -1}
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.35, Optics: gfx.MaterialOptics{SolidGlass: true}}
 	s.put(cylinderLens(), glass, mgl32.Vec3{.7, .52, 0}, mgl32.Vec3{.46, .46, .86})

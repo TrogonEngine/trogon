@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -16,7 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/layout"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -34,7 +35,7 @@ func must(t *testing.T, err error) {
 // open returns an empty scene in a new project.
 func open(t *testing.T) *project.Scene {
 	t.Helper()
-	a := core.NewApp(store.New(), map2d.Plugin{})
+	a := core.NewApp(store.NewPlugin(), map2d.Plugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { _ = a.Shutdown() })
 	root := t.TempDir()
@@ -444,5 +445,61 @@ func TestLockedKeyPublication(t *testing.T) {
 	}
 	if got := checkWalks(t, s); !slices.Equal(got, want) {
 		t.Fatal("last good route changed", got, want)
+	}
+}
+
+// TestLockedRoomsCutNothingOff lays out random levels around rooms locked by
+// hand. The player reaches every room and key, and the level does not end
+// where it starts.
+func TestLockedRoomsCutNothingOff(t *testing.T) {
+	check := func(l *layout.Layout) {
+		t.Helper()
+		seen, held := map[layout.Cell]bool{l.Spawn: true}, map[int]bool{-1: true}
+		for range len(l.Doors) + len(l.Keys) + 1 {
+			for k, c := range l.Keys {
+				held[k] = held[k] || seen[c]
+			}
+			for _, d := range l.Doors {
+				if held[d.Lock] && (seen[d.A] || seen[d.B]) {
+					seen[d.A], seen[d.B] = true, true
+				}
+			}
+		}
+		for k, c := range l.Keys {
+			if !seen[c] {
+				t.Errorf("seed %d, locked %v: nobody can reach key %d", l.Seed, l.Locked, k)
+			}
+		}
+		if rooms := int(l.Config.Width * l.Config.Depth); len(seen) != rooms || l.Spawn == l.Objective {
+			t.Errorf("seed %d, locked %v: %d of %d rooms can be reached, spawn %v, objective %v", l.Seed, l.Locked, len(seen), rooms, l.Spawn, l.Objective)
+		}
+	}
+	first, err := layout.Generate(t.Context(), nil, 1, layout.DefaultConfig())
+	must(t, err)
+	must(t, first.SetLocked(layout.Cell{}, true))
+	for seed := range uint64(40) {
+		if l, err := layout.Generate(t.Context(), first, 2+seed, first.Config); err == nil {
+			check(l)
+		} else if _, ok := errors.AsType[*worlds.Diagnostic](err); !ok {
+			t.Fatal(err)
+		}
+	}
+	r, made := rand.New(rand.NewPCG(1, 2)), 0
+	for range 400 {
+		cfg := layout.Config{Width: 2 + r.Int32N(5), Depth: 2 + r.Int32N(5), RoomSize: 6, Locks: r.IntN(4), Loops: r.IntN(6)}
+		l, err := layout.Generate(t.Context(), nil, r.Uint64(), cfg)
+		if err != nil {
+			continue
+		}
+		for range r.IntN(5) {
+			must(t, l.SetLocked(layout.Cell{X: r.Int32N(cfg.Width), Z: r.Int32N(cfg.Depth)}, true))
+		}
+		if l, err = layout.Generate(t.Context(), l, r.Uint64(), cfg); err == nil {
+			made++
+			check(l)
+		}
+	}
+	if made < 200 {
+		t.Error("only", made, "levels")
 	}
 }

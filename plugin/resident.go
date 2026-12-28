@@ -78,7 +78,7 @@ func (p *Process) watchResident() error {
 					case <-ctx.Done():
 					case p.gate <- struct{}{}:
 						defer func() { <-p.gate }()
-						p.finishReap(cmd.Wait())
+						p.finishReap(p.wait())
 					}
 					return nil
 				}
@@ -107,25 +107,28 @@ func (p *Process) sampleResident() error {
 	return w.failure
 }
 
-// A caller can observe a final memory sample and request a restart before
-// the idle reaper acquires the gate. Finish that failed child here.
-func (p *Process) reapFailedWatch() {
+// reapDead cleans up after a child that ended between calls. A caller can also
+// observe a final memory sample and request a restart before the idle reaper
+// acquires the gate. Finish that failed child here too.
+func (p *Process) reapDead() {
 	if p.cmd == nil {
 		// An idle monitor can reap its own child but cannot join itself.
 		// Finish the group here before a restart or shutdown.
 		p.memory.stopMonitor()
 		return
 	}
-	if p.memory.status == nil {
-		return
-	}
 	p.memory.mu.Lock()
-	failed := p.memory.failure != nil
+	failed := p.memory.status != nil && p.memory.failure != nil
 	p.memory.mu.Unlock()
-	if failed {
+	select {
+	case <-p.exit.done:
+	default:
+		if !failed {
+			return
+		}
 		p.cmd.Process.Kill()
-		p.reap()
 	}
+	p.reap()
 }
 
 func (w *residentWatch) stopMonitor() error {
@@ -140,7 +143,7 @@ func (w *residentWatch) stopMonitor() error {
 // Hold the exchange gate through Wait and join the monitor before releasing
 // its status file. A failing monitor can still interrupt a blocked child.
 func (p *Process) reap() error {
-	err := p.cmd.Wait()
+	err := p.wait()
 	if fault := p.memory.stopMonitor(); fault != nil {
 		err = errors.Join(err, fault)
 	}

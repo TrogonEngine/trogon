@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"math/rand/v2"
 	"testing"
@@ -47,7 +47,7 @@ func TestConfidenceCoverage(t *testing.T) {
 func TestConfidenceMaps(t *testing.T) {
 	s := referenceCausticStage(t)
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 12}}
-	s.put(testscene.SphereMesh(24, 48), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
+	s.put(shapes.SphereMesh(24, 48), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
 	const passes = 6
 	c := ReferenceSettings{Samples: 8, Bounces: 1, Seed: 7, Centred: true, ResetHistory: true, DenoisePasses: passes, Confidence: true, Caustics: ReferenceCaustics{Photons: 1 << 14, Radius: .12}}
 	frame := captureCaustics(t, s, c)

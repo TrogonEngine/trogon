@@ -47,7 +47,7 @@ type Quad struct {
 // scene drawn with it can be hit-tested pixel for pixel. Later quads cover
 // earlier ones. [Pass.Show] adds light and particle effects. On an HDR output
 // white has the UI luminance of the display, and the scene blends as in SDR,
-// which takes two textures of the view's size over a 3D view and one without.
+// which takes two textures of the view's size.
 type Pass struct {
 	r       gfx.Renderer
 	quads   []Quad
@@ -98,6 +98,7 @@ type Pass struct {
 
 	last  shown // the content before the last Show or Set
 	edits uint64
+	frame uint64 // the last one begun
 }
 
 // shown is what the pass draws. A tile map's tiles are in it as tileBuilds.
@@ -300,7 +301,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	if p.group == 0 {
 		return gfx.ErrClosed
 	}
-	if ctx.ViewIndex == 0 {
+	if ctx.Frame != p.frame {
 		views := len(ctx.Packet.Views)
 		if err := p.grow(&p.buf, len(p.quads)*views); err != nil {
 			return err
@@ -311,7 +312,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 		if err := p.uploadLights(); err != nil {
 			return err
 		}
-		p.tileAt = 0
+		p.tileAt, p.frame = 0, ctx.Frame
 	}
 	if (ctx.ViewIndex+1)*len(p.quads) > p.buf.cap || (ctx.ViewIndex+1)*len(p.particles) > p.partBuf.cap {
 		return errors.New("scene2d: the scene changed inside a frame")

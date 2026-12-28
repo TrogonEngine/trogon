@@ -11,7 +11,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/internal/physical"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Run exactly this test on a machine with the selected backend. A software
@@ -32,7 +32,7 @@ func TestPlatformDelivery(t *testing.T) {
 		caps.Features.Has(gfx.FeatureTimestampQuery), caps.Features.Has(gfx.FeatureIndirectFirstInstance),
 		caps.Features.Has(gfx.FeatureMultiDrawIndirect), caps.Features.Has(gfx.FeatureTextureCompressionBC),
 		caps.Features.Has(gfx.FeatureTextureCompressionETC2), caps.Features.Has(gfx.FeatureTextureCompressionASTC))
-	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	bad := TemporalAdapter{Name: "unsupported", Backend: gfx.BackendSoftware, Generate: func(*gfx.CommandList, TemporalDispatch) error { return nil }}
 	if !errors.Is(r.SetTemporalAdapter(&bad), gfx.ErrUnsupported) {
 		t.Fatal("backend filter")

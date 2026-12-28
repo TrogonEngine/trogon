@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPixelGIOwners(t *testing.T) {
@@ -41,12 +41,12 @@ func TestPixelGIMotion(t *testing.T) {
 	for i, x := range []float32{-1.18, 1.18} {
 		m := matte(0)
 		m.Emissive[2*i] = 5
-		s.put(testscene.CubeMesh(), m, mgl32.Vec3{x, 1.2, 0}, mgl32.Vec3{.04, 1.25, 2})
+		s.put(shapes.CubeMesh(), m, mgl32.Vec3{x, 1.2, 0}, mgl32.Vec3{.04, 1.25, 2})
 	}
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{0, 1.2, 0}, mgl32.Vec3{.04, 1.25, 3})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{0, 1.2, 0}, mgl32.Vec3{.04, 1.25, 3})
 	const side, half = float32(.56), float32(.32)
 	position := func(x float32) mgl32.Mat4 { return mgl32.Translate3D(x, 0, 0).Mul4(mgl32.Scale3D(half, 1, .42)) }
-	quad := testscene.QuadMesh()
+	quad := shapes.QuadMesh()
 	quad.Morphs = []gfx.MorphTarget{{Vertices: []uint32{0, 1, 2, 3}, Position: [][3]float32{{1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}}}}
 	receiver := gfx.Instance{Mesh: s.mesh(quad), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.surface(matte(.9)), MotionID: 514, Transform: position(-side)}
 	p.Instances = append(p.Instances, receiver)

@@ -17,16 +17,22 @@ type textureSet struct {
 	metallic, roughness, coat, ior float32
 	absorption                     mgl32.Vec3
 	specular                       bool
+	second                         uint32 // the maps on the second UV set, bit 0 base, 1 emission, 2 metal
 }
 
-func resolveTextures(src Sources, material gfx.MaterialID, d *gfx.MaterialDesc) (textureSet, error) {
+func resolveTextures(src Sources, material gfx.MaterialID, d *gfx.MaterialDesc, f gfx.MeshFormat) (textureSet, error) {
 	var set textureSet
+	uv1 := [...]gfx.TextureSet{gfx.TexBaseColor, gfx.TexEmissive, gfx.TexMetallicRoughness}
 	ids := [...]gfx.TextureID{d.Textures.BaseColor, d.Textures.Emissive, d.Textures.MetallicRoughness}
 	for i, dst := range [...]**gfx.TextureData{&set.base, &set.emission, &set.metal} {
 		if id := ids[i]; id != 0 {
 			*dst = src.Textures[id]
 			if *dst == nil {
 				return set, fmt.Errorf("missing texture %d", id)
+			}
+			// A mesh without a second set samples the first for all of them.
+			if d.Textures.UV1&uv1[i] != 0 && f == gfx.MeshPosNormalUVTangentUV1Color {
+				set.second |= 1 << i
 			}
 		}
 	}
@@ -94,8 +100,9 @@ func (t *textureTable) addTexture(data *gfx.TextureData) (uint32, error) {
 	return off, nil
 }
 
-func (t *textureTable) addUVs(m *gfx.MeshData, submesh uint32) (uint32, error) {
-	// UV set 0, at the same place in both formats that have one.
+// addUVs packs each triangle's three corners of the first UV set, and then,
+// with second, those of the second.
+func (t *textureTable) addUVs(m *gfx.MeshData, submesh uint32, second bool) (uint32, error) {
 	stride := m.Format.Floats()
 	if m.Format != gfx.MeshPosNormalUVTangent && m.Format != gfx.MeshPosNormalUVTangentUV1Color {
 		return 0, nil
@@ -104,21 +111,34 @@ func (t *textureTable) addUVs(m *gfx.MeshData, submesh uint32) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	if uint64(len(*t))+2*uint64(len(indices)) > maxTableWords {
+	// Where the sets are in a vertex.
+	sets := [2]int{6, gfx.MeshFullVertexFloats}
+	used := sets[:1]
+	if second {
+		used = sets[:]
+	}
+	if len(indices)%3 != 0 {
+		return 0, fmt.Errorf("invalid triangle data")
+	}
+	if uint64(len(*t))+2*uint64(len(used))*uint64(len(indices)) > maxTableWords {
 		return 0, fmt.Errorf("texture table too large")
 	}
 	off := uint32(len(*t))
-	*t = slices.Grow(*t, 2*len(indices))
-	for _, i := range indices {
-		if uint64(i) >= uint64(len(m.Vertices)/stride) {
-			return 0, fmt.Errorf("invalid UV index")
+	*t = slices.Grow(*t, 2*len(used)*len(indices))
+	for ; len(indices) > 0; indices = indices[3:] {
+		for _, at := range used {
+			for _, i := range indices[:3] {
+				if uint64(i) >= uint64(len(m.Vertices)/stride) {
+					return 0, fmt.Errorf("invalid UV index")
+				}
+				j := int(i)*stride + at
+				u, v := m.Vertices[j], m.Vertices[j+1]
+				if !finite(u) || !finite(v) {
+					return 0, fmt.Errorf("invalid UV coordinates")
+				}
+				*t = append(*t, math.Float32bits(u), math.Float32bits(v))
+			}
 		}
-		j := int(i)*stride + 6
-		u, v := m.Vertices[j], m.Vertices[j+1]
-		if !finite(u) || !finite(v) {
-			return 0, fmt.Errorf("invalid UV coordinates")
-		}
-		*t = append(*t, math.Float32bits(u), math.Float32bits(v))
 	}
 	return off, nil
 }
@@ -127,6 +147,7 @@ func packTextures(parts []part) (textureTable, error) {
 	type meshPart struct {
 		mesh    *gfx.MeshData
 		submesh uint32
+		second  bool
 	}
 	var table textureTable
 	images := make(map[*gfx.TextureData]uint32)
@@ -158,7 +179,7 @@ func packTextures(parts []part) (textureTable, error) {
 					images[image] = off
 				}
 			}
-			if len(table) > maxTableWords-10 {
+			if len(table) > maxTableWords-11 {
 				return nil, fmt.Errorf("texture table too large")
 			}
 			sets[p.maps] = uint32(len(table))
@@ -171,15 +192,16 @@ func packTextures(parts []part) (textureTable, error) {
 			for _, coefficient := range p.maps.absorption {
 				table = append(table, math.Float32bits(coefficient))
 			}
+			table = append(table, p.maps.second)
 		}
 		p.material = sets[p.maps]
 		if p.maps.base == nil && p.maps.emission == nil && p.maps.metal == nil {
 			p.uv = 0
 			continue
 		}
-		key := meshPart{p.mesh, p.Submesh}
+		key := meshPart{p.mesh, p.Submesh, p.maps.second != 0}
 		if _, ok := coords[key]; !ok {
-			off, err := table.addUVs(p.mesh, p.Submesh)
+			off, err := table.addUVs(p.mesh, p.Submesh, key.second)
 			if err != nil {
 				return nil, fmt.Errorf("instance %d: %w", i, err)
 			}

@@ -143,6 +143,34 @@ func TestCloudEmptyFile(t *testing.T) {
 	}
 }
 
+// TestCloudUnreadableFile syncs next to a file that Steam cannot read.
+func TestCloudUnreadableFile(t *testing.T) {
+	c := openClient(t)
+	ctx := t.Context()
+	cloud := c.Cloud()
+	one, first := save(t, "1")
+	ok(t, cloud.Upload(ctx, "bad", first, one, ""))
+	ok(t, cloud.Upload(ctx, "slot-1", first, one, ""))
+	s := store(t)
+	_, err := s.Save("auto", saves.Meta{}, []byte("gold 5"))
+	ok(t, err)
+	y, err := online.NewSyncer(s, c.Cloud())
+	ok(t, err)
+	fake(t, c, "unreadable", "saves/bad.save")
+	r, err := y.Sync(ctx)
+	ok(t, err)
+	if !slices.Equal(r.Uploaded, []string{"auto"}) || !slices.Equal(r.Downloaded, []string{"slot-1"}) ||
+		len(r.Failed) != 1 || r.Failed[0].Slot != "bad" || !errors.Is(r.Failed[0].Err, Result(37)) {
+		t.Errorf("the sync did %+v", r)
+	}
+	fake(t, c, "unreadable", "none")
+	r, err = y.Sync(ctx)
+	ok(t, err)
+	if !slices.Equal(r.Downloaded, []string{"bad"}) || len(r.Failed) > 0 {
+		t.Errorf("the next sync did %+v", r)
+	}
+}
+
 // TestCloudSameSecond changes a slot faster than the times of its file tell.
 func TestCloudSameSecond(t *testing.T) {
 	c := openClient(t)

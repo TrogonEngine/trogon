@@ -26,16 +26,17 @@ import (
 	contract "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/preview"
 	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
 )
@@ -119,25 +120,43 @@ func run(root string, rules []core.Plugin) error {
 		return err
 	}
 	defer files.close()
-	s := f.Values
-	name := cmp.Or(s.Name, "Game")
+	g, app, err := compose(root, scene, guid, f.Values, files, inStudio(), rules)
+	if err != nil {
+		return err
+	}
+	if g.win == nil {
+		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
+	}
+	return g.win.Drive(context.Background(), app)
+}
+
+// compose puts the game together with the settings of the project. Studio takes
+// pictures of it; otherwise it has a window.
+func compose(root, scene string, guid contract.GUID, s project.Settings, source assets.Source, studio bool, rules []core.Plugin) (*game, *core.App, error) {
+	frame, graphics, err := launch.Config(s)
+	if err != nil {
+		return nil, nil, err
+	}
 	g := &game{root: root, scene: scene, first: scene}
 	if s.Startup.Screen != nil {
 		g.startup = *s.Startup.Screen
 	}
-	plugins := []core.Plugin{store.New(), types{}, assets.NewPlugin(assets.Config{Source: files}), physics.New()}
-	view := scenerender.Config{World: project.PlayWorld(guid), Surface: true}
-	if inStudio() {
-		view.Surface = false // Studio asks for each picture; see picture
-		g.view = scenerender.New(view)
-		plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), g.view, g)
-		app := core.NewApp(append(plugins, rules...)...)
-		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
+	g.view = scenerender.NewPlugin(scenerender.Config{World: project.PlayWorld(guid), Surface: !studio})
+	var plugins []core.Plugin
+	if studio {
+		graphics.RedrawOnChange = false // Studio asks for each picture; see picture
+	} else {
+		frame.Title = cmp.Or(frame.Title, "Game")
+		if frame.RedrawOnChange {
+			frame.NeedsDraw = g.screensChanged
+		}
+		g.win = window.NewPlugin(frame)
+		g.lock = g.win.SetPointerLocked
+		plugins = append(plugins, g.win)
 	}
-	win := window.New(window.Config{Title: name, Width: s.Window.Width, Height: s.Window.Height, Fixed: !s.Window.Resizable, NoVSync: !s.Window.VSync, MaxFPS: s.Window.MaxFPS})
-	g.lock, g.win, g.view = win.SetPointerLocked, win, scenerender.New(view)
-	plugins = append([]core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{})}, append(plugins, g.view, g)...)
-	return win.Drive(context.Background(), core.NewApp(append(plugins, rules...)...))
+	plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(graphics),
+		store.NewPlugin(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(), g.view, g)
+	return g, core.NewApp(append(plugins, rules...)...), nil
 }
 
 // types are the components of 2D maps that the physics plugin does not know.
@@ -158,16 +177,21 @@ type game struct {
 	first   string // the scene that the game starts with
 	startup string // the screen that opens first
 	ui      *gameui.UI
+	events  []core.InputEvent // of the ticks since the screens last had input
 	last    time.Time
 	win     *window.Plugin
 	view    *scenerender.Plugin
+	over    overlay
 }
 
 func (*game) ID() string                  { return "starter.game" }
 func (*game) Requires() []core.Capability { return []core.Capability{world.Capability} }
 
 func (g *game) Build(a *core.App) error {
-	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.input}); err != nil {
+	if err := a.AddSystem(core.FixedUpdate, core.System{Name: "starter.events", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.collect}); err != nil {
+		return err
+	}
+	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", Run: g.input}); err != nil {
 		return err
 	}
 	if g.win != nil {
@@ -221,7 +245,7 @@ func (g *game) picture(a *core.App, img *image.RGBA) error {
 	if err := r.(*render.Renderer).ReadView(0, img.Pix); err != nil {
 		return err
 	}
-	g.overlay(img)
+	g.paintScreens(img)
 	return nil
 }
 
@@ -233,7 +257,7 @@ type files struct {
 
 func openFiles(root string) (*files, error) {
 	f := &files{MemSource: assets.NewMemSource()}
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := f.Put(b); err != nil {
 			return nil, err
 		}

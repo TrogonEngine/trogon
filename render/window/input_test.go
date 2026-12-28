@@ -54,6 +54,54 @@ func TestHIDKeys(t *testing.T) {
 	}
 }
 
+// wheel is a window that sends both kinds of scroll event, as gogpu does.
+type wheel struct {
+	gpucontext.NullEventSource
+	plain  func(dx, dy float64)
+	detail func(gpucontext.ScrollEvent)
+}
+
+func (w *wheel) OnScroll(f func(dx, dy float64))              { w.plain = f }
+func (w *wheel) OnScrollEvent(f func(gpucontext.ScrollEvent)) { w.detail = f }
+
+func (w *wheel) turn(dx, dy float64, mode gpucontext.ScrollDeltaMode) {
+	if w.detail != nil {
+		w.detail(gpucontext.ScrollEvent{DeltaX: dx, DeltaY: dy, DeltaMode: mode})
+	}
+	if w.plain != nil {
+		w.plain(dx, dy)
+	}
+}
+
+// A touchpad reports pixels and a wheel lines. The game gets lines.
+func TestScrollInLines(t *testing.T) {
+	app := core.NewApp()
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Shutdown() }()
+	es := &wheel{}
+	NewPlugin(Config{}).bindEvents(es, app.Input())
+	for _, c := range []struct {
+		dx, dy       float64
+		mode         gpucontext.ScrollDeltaMode
+		wantX, wantY float32
+	}{
+		{0, 1, gpucontext.ScrollDeltaLine, 0, 1},
+		{-2, 0, gpucontext.ScrollDeltaLine, -2, 0},
+		{-3, 30, gpucontext.ScrollDeltaPixel, -.2, 2},
+		{0, -1, gpucontext.ScrollDeltaPage, 0, -20},
+	} {
+		es.turn(c.dx, c.dy, c.mode)
+		if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		if x, y := app.Input().Snapshot().Scroll(); x != c.wantX || y != c.wantY {
+			t.Errorf("%v %v in %v scrolls %v, %v lines, want %v, %v", c.dx, c.dy, c.mode, x, y, c.wantX, c.wantY)
+		}
+	}
+}
+
 func TestWindowInputOverflow(t *testing.T) {
 	app := core.NewApp()
 	if err := app.Start(); err != nil {

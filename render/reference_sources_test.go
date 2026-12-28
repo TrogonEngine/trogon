@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReferenceSources(t *testing.T) {
@@ -18,7 +18,7 @@ func TestReferenceSources(t *testing.T) {
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, HardwareRayQueries: true})
 	p := s.p
 	w := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	panel := func(x, y, z, width, height float32) gfx.Instance {
 		return gfx.Instance{Mesh: cube, Color: w, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(width, height, .01))}
 	}
@@ -28,7 +28,7 @@ func TestReferenceSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	sign := panel(0, 0, 1, .52, .52)
-	sign.Mesh = s.mesh(testscene.QuadMesh())
+	sign.Mesh = s.mesh(shapes.QuadMesh())
 	sign.Material = glow
 	sign.Transform = mgl32.Translate3D(0, 0, 1).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)).Mul4(mgl32.Scale3D(.52, 1, .52))
 	p.Instances = append(p.Instances, sign)
@@ -73,7 +73,7 @@ func TestReferenceSources(t *testing.T) {
 	compare(ReferenceSources{Emissive: true})
 	// The rest pose misses the receiver by many metres. The sample
 	// positions and the complementary hit density must both follow skinning.
-	mesh := testscene.QuadMesh()
+	mesh := shapes.QuadMesh()
 	mesh.Skin = make([]gfx.Influence, len(mesh.Vertices)/mesh.Format.Floats())
 	for i := range mesh.Skin {
 		mesh.Skin[i].Weights[0] = 1
@@ -114,7 +114,7 @@ func TestCausticSources(t *testing.T) {
 	p.Sun = gfx.DirectionalLight{}
 	white := mgl32.Vec3{1, 1, 1}
 	glass := gfx.MaterialParams{BaseColor: white.Vec4(1), GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.SphereMesh(40, 80), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
+	s.put(shapes.SphereMesh(40, 80), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
 	cfg := ReferenceSettings{Bounces: 1, Samples: 1, Centred: true, Seed: 17, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 16, Radius: .08}}
 	check := func(name string, enabled bool) float32 {
 		t.Helper()
@@ -148,7 +148,7 @@ func TestCausticSources(t *testing.T) {
 	p.Lights = nil
 	emitter := matte(0)
 	emitter.Emissive = white.Mul(200)
-	s.put(testscene.QuadMesh(), emitter, pos, mgl32.Vec3{.2, 1, .2})
+	s.put(shapes.QuadMesh(), emitter, pos, mgl32.Vec3{.2, 1, .2})
 	cfg.Caustics.Emissive = true
 	check("mesh", true)
 	p.Environment.Caustics = gfx.Caustics{Photons: 16384, Emissive: true}

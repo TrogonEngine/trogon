@@ -38,14 +38,21 @@ func (a vec) dot(b vec) float64 { return float64(a.x*b.x) + float64(a.y*b.y) + f
 
 func (a vec) len() float64 { return math.Sqrt(a.dot(a)) }
 
-// open reports whether no wall is between two points.
-func open(space Caster, a, b mgl32.Vec3, far float64, walls uint32) bool {
+// open reports whether no wall is between a point and a thing at b. The
+// collider of the thing itself is none, nor is what it lies on: rays end a
+// hair before or behind the surface of a floor.
+func open(space Caster, a, b mgl32.Vec3, far float64, walls uint32, thing uuid.UUID) bool {
 	if far == 0 || walls == 0 {
 		return true
 	}
 	d := between(a, b)
-	_, hit := space.RayCast(a, mgl32.Vec3{float32(d.x), float32(d.y), float32(d.z)}, float32(far), walls)
-	return !hit
+	hit, ok := space.RayCast(a, mgl32.Vec3{float32(d.x), float32(d.y), float32(d.z)}, float32(far), walls)
+	if !ok || hit.Entity == thing && thing != (uuid.UUID{}) {
+		return true
+	}
+	const skin = .01 // metres
+	under := -between(mgl32.Vec3{}, hit.Normal).dot(d) * (1 - float64(hit.Distance)/far)
+	return hit.Normal != (mgl32.Vec3{}) && under <= skin
 }
 
 // ascending checks the order that decides who gets a ray first.

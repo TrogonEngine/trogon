@@ -18,7 +18,9 @@ struct MotionOut {
     @location(5) @interpolate(flat) owner: f32,
 #ifdef TROGON_VERTEX_EXTRA
 #ifndef MORPHED
+#ifndef STREAM_MOTION
     @location(4) uv1: vec2<f32>,
+#endif
 #endif
 #endif
 };
@@ -32,9 +34,12 @@ struct MotionOut {
 #endif
 #ifdef TROGON_VERTEX_EXTRA
 #ifndef MORPHED
-                   // Morphed, every location is taken: the alpha test
-                   // then reads UV set 0 and no vertex colour.
+#ifndef STREAM_MOTION
+                   // Morphed or with a prior position, every location is
+                   // taken: the alpha test then reads UV set 0 and no
+                   // vertex colour.
                    @location(15) extra:vec4<u32>,
+#endif
 #endif
 #endif
 #ifdef STREAM_MOTION
@@ -81,8 +86,10 @@ struct MotionOut {
     v.alpha=in.color.a;
 #ifdef TROGON_VERTEX_EXTRA
 #ifndef MORPHED
+#ifndef STREAM_MOTION
     v.uv1=extra_uv1(extra);
     v.alpha*=extra_color(extra).a;
+#endif
 #endif
 #endif
     v.fade=in.fade;
@@ -98,14 +105,13 @@ struct MotionOut {
 // XY is current-to-previous displacement in stable NDC. Z is expected
 // reverse depth there. W distinguishes valid, untracked and new parts.
 @fragment fn fs_main(v:MotionOut) -> @location(0) vec4<f32> {
+    var uv = v.uv;
 #ifdef TROGON_VERTEX_EXTRA
 #ifndef MORPHED
-    let uv = material_uv(v.uv,v.uv1,0u);
-#else
-    let uv = v.uv;
+#ifndef STREAM_MOTION
+    uv = material_uv(v.uv,v.uv1,0u);
 #endif
-#else
-    let uv = v.uv;
+#endif
 #endif
 #ifdef TROGON_IMPOSTOR
     let alpha = material.base_color.a*v.alpha*picture_sample(base_color_tex,v.picture_a,v.picture_b,v.picture_mix).a;

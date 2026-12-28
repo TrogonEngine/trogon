@@ -69,13 +69,22 @@ func (g *game) openScreens(a *core.App, startup string) error {
 // covered reports whether a screen has the input, and not the player.
 func (g *game) covered() bool { return g.ui != nil && g.ui.Top() != "" }
 
-func (g *game) input(ctx *core.SystemCtx) {
+// collect keeps the events of a tick for the screens. A frame can run several
+// ticks or none, while the snapshot only has the events of the last one.
+func (g *game) collect(ctx *core.SystemCtx) {
+	if g.ui != nil {
+		g.events = append(g.events, ctx.MustResource[*core.InputSnapshot]().Events()...)
+	}
+}
+
+func (g *game) input(*core.SystemCtx) {
 	if g.ui == nil {
 		return
 	}
-	for _, ev := range ctx.MustResource[*core.InputSnapshot]().Events() {
+	for _, ev := range g.events {
 		g.ui.Input(ev)
 	}
+	g.events = g.events[:0]
 	now := time.Now()
 	if !g.last.IsZero() {
 		g.ui.Step(now.Sub(g.last))
@@ -111,6 +120,35 @@ func (g *game) change(a *core.App, name string) error {
 	return nil
 }
 
+// overlay is the picture of the screens for the window.
+type overlay struct {
+	img    *image.RGBA     // nil without screens
+	damage image.Rectangle // what the window does not have yet
+	stale  bool            // the window shows an older picture
+}
+
+// update draws the screens at the size of the window.
+func (o *overlay) update(u *gameui.UI, w, h int) {
+	u.Resize(w, h)
+	img, changed := u.Image()
+	if img != o.img {
+		o.img, o.damage = img, image.Rectangle{} // the window takes all of a new picture
+	}
+	o.damage = o.damage.Union(u.Damage())
+	o.stale = o.stale || changed
+}
+
+// screensChanged reports whether the window needs a frame for the screens,
+// also while the scene stands still.
+func (g *game) screensChanged() bool {
+	w, h := g.win.FramebufferSize()
+	if g.ui == nil || w < 1 || h < 1 {
+		return false
+	}
+	g.over.update(g.ui, w, h)
+	return g.over.stale
+}
+
 // addOverlay draws the screens over the scene in the game's own window.
 func (g *game) addOverlay(a *core.App, win *window.Plugin) error {
 	return a.AddSystem(core.Render, core.System{Name: "starter.screens", After: []string{render.SystemDraw}, WritesRes: core.Types(core.T[gfx.Renderer]()), Run: func(*core.SystemCtx) {
@@ -121,19 +159,20 @@ func (g *game) addOverlay(a *core.App, win *window.Plugin) error {
 		if w < 1 || h < 1 {
 			return
 		}
-		g.ui.Resize(w, h)
-		img, _ := g.ui.Image()
+		g.over.update(g.ui, w, h)
+		img, damage := g.over.img, g.over.damage
+		g.over.damage, g.over.stale = image.Rectangle{}, false
 		if img == nil {
 			return
 		}
-		if err := win.DrawOverlayRegion(img, g.ui.Damage()); err != nil {
+		if err := win.DrawOverlayRegion(img, damage); err != nil {
 			slog.Error("the screens cannot be drawn", "error", err)
 		}
 	}})
 }
 
-// overlay puts the screens on a picture for Studio.
-func (g *game) overlay(img *image.RGBA) {
+// paintScreens puts the screens on a picture for Studio.
+func (g *game) paintScreens(img *image.RGBA) {
 	if g.ui == nil {
 		return
 	}

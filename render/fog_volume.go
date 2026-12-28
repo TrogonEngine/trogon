@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/airlight"
 )
 
@@ -116,7 +117,7 @@ func (r *Renderer) fogVolumeKeys() [4]gfx.PipelineKey {
 // beginFogVolumes decides whether the frame has any. The first that does
 // gives the views another texture, which their groups hold from then on.
 func (r *Renderer) beginFogVolumes(p *gfx.FramePacket) error {
-	r.stats.FogVolumes = gfx.FogVolumeStats{}
+	r.stats.FogVolumes = weather.FogVolumeStats{}
 	s := &r.fogVolumes
 	s.on = false
 	c := &p.Environment.FogVolumes
@@ -126,7 +127,7 @@ func (r *Renderer) beginFogVolumes(p *gfx.FramePacket) error {
 	if !finite(c.Distance, c.Indoors, c.Anisotropy) || c.Distance < 0 {
 		return fmt.Errorf("render: invalid FogVolumes settings %+v", *c)
 	}
-	s.on = slices.ContainsFunc(p.FogVolumes, func(v gfx.FogVolume) bool { return v.Density > 0 && v.Valid() })
+	s.on = slices.ContainsFunc(p.FogVolumes, func(v weather.FogVolume) bool { return v.Density > 0 && v.Valid() })
 	s.anisotropy = c.Anisotropy
 	s.reach = min(max(cmp.Or(c.Distance, defaultFogDistance), 4*fogNear), 1e5)
 	s.light = airlight.Ambient(skyOf(p)).Mul(orOne(p.Environment.Intensity) * (1 - min(max(c.Indoors, 0), 1)))
@@ -177,7 +178,7 @@ func (g *fogTargets) create(r *Renderer, t *viewTargets, label string) (err erro
 		Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
 		return err
 	}
-	if g.cells, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".fog_cells", Size: gfx.MaxFogVolumes * fogSlices * fogVolumeStride,
+	if g.cells, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".fog_cells", Size: weather.MaxFogVolumes * fogSlices * fogVolumeStride,
 		Usage: gfx.BufferVertex | gfx.BufferCopyDst, Tag: gfx.MemInstance}); err != nil {
 		return err
 	}
@@ -225,9 +226,10 @@ func (r *Renderer) blendedGroup(t *viewTargets, group gfx.BindGroupID) gfx.BindG
 	return g.blended[k]
 }
 
-// groupFor is blendedGroup for a material, whose shader may be its own.
+// groupFor is blendedGroup for a material. A shader of its own that does not
+// look for the fog may read the ambient occlusion.
 func (r *Renderer) groupFor(t *viewTargets, m *material, group gfx.BindGroupID) gfx.BindGroupID {
-	if m.lit.Shader != LitShader {
+	if !t.fogVolumes.on || !r.cache.showsVolumes(m.lit.Shader) {
 		return group
 	}
 	return r.blendedGroup(t, group)
@@ -261,7 +263,7 @@ func (r *Renderer) prepareFogVolumes(p *gfx.FramePacket, v *gfx.View, t *viewTar
 		return err
 	}
 	r.stats.FogVolumes.Drawn += g.count
-	r.stats.FogVolumes.Overflow += max(0, len(g.order)-gfx.MaxFogVolumes)
+	r.stats.FogVolumes.Overflow += max(0, len(g.order)-weather.MaxFogVolumes)
 	g.on = true
 	return firstError(r.dev.WriteBuffer(g.volumes, 0, g.table), r.dev.WriteBuffer(g.cells, 0, g.data))
 }
@@ -310,7 +312,7 @@ func (g *fogTargets) rank(p *gfx.FramePacket, v *gfx.View, reach float32) bool {
 	})
 	g.table = slices.Grow(g.table[:0], gpuFogVolumesSize)[:gpuFogVolumesSize]
 	g.data, g.count = g.data[:0], 0
-	for n, o := range g.order[:min(len(g.order), gfx.MaxFogVolumes)] {
+	for n, o := range g.order[:min(len(g.order), weather.MaxFogVolumes)] {
 		f := &p.FogVolumes[o.index]
 		rec := packFogVolume(f)
 		rec.Encode(g.table[n*gpuFogVolumeSize:])
@@ -357,7 +359,7 @@ func (s *fogState) forReflections(f *gpuFrame, p *gfx.FramePacket) {
 	f.FogAmbient[3] = min(.9, max(-.9, s.anisotropy))
 }
 
-func fogRadius(f *gfx.FogVolume) float32 {
+func fogRadius(f *weather.FogVolume) float32 {
 	var sum float32
 	for i := range 3 {
 		sum += f.Transform.Col(i).Vec3().LenSqr()
@@ -366,7 +368,7 @@ func fogRadius(f *gfx.FogVolume) float32 {
 }
 
 // fogBounds are the cells of the view a volume's box covers.
-func fogBounds(f *gfx.FogVolume, clip mgl32.Mat4) (x0, y0, x1, y1 float32) {
+func fogBounds(f *weather.FogVolume, clip mgl32.Mat4) (x0, y0, x1, y1 float32) {
 	x0, y0 = 1, 1
 	x1, y1 = -1, -1
 	m := clip.Mul4(f.Transform)
@@ -384,7 +386,7 @@ func fogBounds(f *gfx.FogVolume, clip mgl32.Mat4) (x0, y0, x1, y1 float32) {
 	return cell(x0, fogCellsX, -1), cell(-y1, fogCellsY, -1), cell(x1, fogCellsX, 2), cell(-y0, fogCellsY, 2)
 }
 
-func packFogVolume(f *gfx.FogVolume) gpuFogVolume {
+func packFogVolume(f *weather.FogVolume) gpuFogVolume {
 	size := mgl32.Vec4{f.Transform.Col(0).Vec3().Len(), f.Transform.Col(1).Vec3().Len(), f.Transform.Col(2).Vec3().Len(), float32(f.Shape)}
 	var cells float32
 	if f.Noise > 0 {
@@ -429,7 +431,9 @@ func (g *fogTargets) fillFrame(r *Renderer, v *gfx.View) {
 	}
 	f.FogPriorEye[3] = float32(g.rays.flags)
 	if g.rays.changed {
+		// Without history nothing averages the shifts out.
 		f.FogGrid[3] = 0
+		f.FogShift = mgl32.Vec4{.5, .5, .5, f.FogShift[3]}
 	}
 }
 

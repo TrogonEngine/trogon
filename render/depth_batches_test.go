@@ -11,6 +11,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type rejectCasterBuffer struct{ gfx.Device }
@@ -116,6 +117,62 @@ func TestDepthSubmeshes(t *testing.T) {
 	check(3)
 	m.submeshes[1].First = 0 // overlapping
 	check(3)
+}
+
+// A vertex material moves its part in the depth and shadow passes too, so
+// the part must not be drawn with its neighbour's material there.
+func TestDepthVertexMaterial(t *testing.T) {
+	s := newStage(t, 96, 96, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	for name, shift := range map[string]string{"up": "0.8", "down": "-0.8"} {
+		if err := s.r.RegisterVertexMaterial(name, `fn deform(v: VSIn, prior: bool) -> VSIn { var out = v; out.pos.y += `+shift+`; out.pos.z -= 1.0; return out; }`, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sheet := &gfx.MeshData{Submeshes: []gfx.IndexRange{{Count: 6}, {First: 6, Count: 6}}}
+	for i, x := range []float32{-1, .2} {
+		for _, p := range [][2]float32{{x, -.5}, {x + .5, -.5}, {x + .5, .5}, {x, .5}} {
+			sheet.Vertices = append(sheet.Vertices, p[0], p[1], 0, 0, 0, 1)
+		}
+		k := uint32(4 * i)
+		sheet.Indices = append(sheet.Indices, k, k+1, k+2, k, k+2, k+3)
+	}
+	moved := func(shader string) gfx.MaterialID {
+		id, err := s.r.CreateMaterial(&gfx.MaterialDesc{Shader: shader, Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 0, 0, 1}, Roughness: 1}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	mesh, wall := s.mesh(sheet), s.mesh(shapes.CubeMesh())
+	plain, up, down := s.unlit(mgl32.Vec4{0, 0, 1, 1}), moved("up"), moved("down")
+	// The wall behind is lit, so it shows the shadows too.
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -.3, -1}.Normalize(), Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
+	for _, c := range []struct {
+		name          string
+		first, second gfx.MaterialID
+		joined        bool
+	}{
+		{"plain", plain, plain, true}, {"after a plain part", plain, up, false}, {"before a plain part", up, plain, false}, {"two programs", up, down, false}, {"one material", up, up, true},
+	} {
+		draw := func(apart float32) []byte {
+			at := mgl32.Translate3D(0, 0, -3)
+			white := mgl32.Vec4{1, 1, 1, 1}
+			s.p.Instances = []gfx.Instance{
+				{Mesh: mesh, Material: c.first, Color: white, Transform: at},
+				{Mesh: mesh, Submesh: 1, Material: c.second, Color: white, Transform: mgl32.Translate3D(apart, 0, 0).Mul4(at)},
+				{Mesh: wall, Color: mgl32.Vec4{0, 1, 0, 1}, Transform: mgl32.Translate3D(0, 0, -8).Mul4(mgl32.Scale3D(9, 9, 1))},
+			}
+			return slices.Clone(s.draw().Pix)
+		}
+		// Parts that are not quite in one place are never joined.
+		want, got := draw(1e-6), draw(0)
+		if joined := len(s.r.depthBatches) == 2; joined != c.joined {
+			t.Errorf("%s: %d depth batches", c.name, len(s.r.depthBatches))
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s: the picture depends on how depth is batched", c.name)
+		}
+	}
 }
 
 // Two skinned characters of one mesh: each part's batch holds both, and

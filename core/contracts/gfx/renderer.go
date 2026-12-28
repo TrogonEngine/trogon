@@ -1,6 +1,9 @@
 package gfx
 
-import "fmt"
+import (
+	"fmt"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+)
 
 // PassOrder places a pass in the frame. Lower runs first.
 type PassOrder int
@@ -48,6 +51,10 @@ type PassContext struct {
 	Packet    *FramePacket
 	View      *View
 	ViewIndex int
+	// Frame counts the renderer's frames from 1. Views come in any order and
+	// some not at all, so a pass starts its work for a frame when Frame
+	// changes, not at view 0.
+	Frame uint64
 	// Cmds is the frame's command list. A pass appends draws; it does not
 	// begin or end render passes.
 	Cmds      *CommandList
@@ -229,7 +236,7 @@ type RenderStats struct {
 	CulledCasters uint64
 	Capsules      CapsuleStats
 	Portals       PortalStats
-	FogVolumes    FogVolumeStats
+	FogVolumes    weather.FogVolumeStats
 	// Displacement counts the surfaces moved by a height map.
 	Displacement DisplacementStats
 	Volumes      VolumeStats

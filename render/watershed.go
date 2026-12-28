@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"math"
 )
 
@@ -123,7 +124,7 @@ func (f OceanFrame) immerse(p *gfx.FramePacket, eye mgl32.Vec3, height func(floa
 	for i := range p.Views {
 		v := &p.Views[i]
 		// A single camera uses Climate directly, including later edits.
-		v.Water = gfx.WaterMedium{}
+		v.Water = weather.WaterMedium{}
 		if len(p.Views) > 1 {
 			at := v.View.Inv().Col(3).Vec3()
 			v.Water = f.medium(at, height)
@@ -131,7 +132,7 @@ func (f OceanFrame) immerse(p *gfx.FramePacket, eye mgl32.Vec3, height func(floa
 	}
 }
 
-func (f OceanFrame) medium(eye mgl32.Vec3, height func(float32, float32) float32) gfx.WaterMedium {
+func (f OceanFrame) medium(eye mgl32.Vec3, height func(float32, float32) float32) weather.WaterMedium {
 	level := height(eye[0], eye[2])
 	a := max(0, min(1, .5+(level-eye[1])*5))
 	dry := f.Bed != nil && f.Bed(eye[0], eye[2]) >= level
@@ -157,6 +158,6 @@ func (f OceanFrame) medium(eye mgl32.Vec3, height func(float32, float32) float32
 	if f.Water != nil {
 		mud = f.Water.Turbidity(eye[0], eye[2])
 	}
-	return gfx.WaterMedium{Active: true, Profile: profile, Submerged: a * a * (3 - 2*a), Level: level,
+	return weather.WaterMedium{Active: true, Profile: profile, Submerged: a * a * (3 - 2*a), Level: level,
 		Absorption: mgl32.Vec3{.38, .12, .062}.Add(mgl32.Vec3{.85, 1.45, 2.3}.Mul(mud)), Inscatter: mgl32.Vec3{.007, .085, .12}.Add(mgl32.Vec3{.14, .008, -.084}.Mul(mud)), Caustics: .55 * (1 - mud)}
 }

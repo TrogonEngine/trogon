@@ -4,8 +4,9 @@ Advance a WeatherCycle on simulation ticks with the active Forecast. Apply
 to a fresh packet once after setting the primary camera. The sun, sky
 radiance, exposure, clouds, fog, wind and GPU precipitation use this one
 forecast. Enable DynamicGI when creating the renderer to propagate sky
-and sun changes through its probe budget. Preserve the cycle's wetness,
-puddles and snow with a simulation checkpoint for replay. The built-in
+and sun changes through its probe budget. The cycle also adds up how far
+the winds have carried the clouds, so advance it whenever the wind changes.
+Preserve the whole cycle with a simulation checkpoint for replay. The built-in
 opaque PBR shader distributes coverage by surface orientation and world
 position. `Climate.Rain` controls current rainfall independently of the
 retained `Wetness` and `Puddles`. Set rain to zero to stop new ripple
@@ -39,7 +40,7 @@ For a bounded scene with explicit overhead cover, supply the climate
 directly and use `RainField` in place of that emitter.
 
 ```go
-p.Environment.Climate = gfx.Climate{Rain: .8, Wetness: .6, Puddles: .55, Seconds: seconds}
+p.Environment.Climate = weather.Climate{Rain: .8, Wetness: .6, Puddles: .55, Seconds: seconds}
 p.Environment.Wind.Velocity = mgl32.Vec2{1, .33}
 rain := render.RainField{
     Min: mgl32.Vec3{-4, 0, -12}, Max: mgl32.Vec3{4, 8, 12},
@@ -241,7 +242,7 @@ mesh.
 
 A sea takes 32 MB of GPU memory. On an RTX 3070 Ti it costs 0.23 ms for the
 waves and 0.2 to 0.5 ms more for the water's pixels at 1920x1080.
-`go run ./cmd/water -out captures -scene sea-storm` draws one.
+`go run ./examples/render/water -out captures -scene sea-storm` draws one.
 
 ## Coastal terrain
 

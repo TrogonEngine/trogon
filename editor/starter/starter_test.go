@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/physics"
 )
@@ -42,7 +42,7 @@ func TestFirstPersonTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &game{root: root, scene: project.FirstScene}
-	a := core.NewApp(store.New(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.New(), g)
+	a := core.NewApp(store.NewPlugin(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.NewPlugin(), g)
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

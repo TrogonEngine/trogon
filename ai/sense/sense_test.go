@@ -1,6 +1,7 @@
 package sense_test
 
 import (
+	"errors"
 	"math"
 	"slices"
 	"testing"
@@ -232,6 +233,48 @@ func TestHearing(t *testing.T) {
 	}
 	if h.Emit(sense.Sound{Carry: 1}) || ears(t).Emit(sense.Sound{}) {
 		t.Error("queued a sound too many, or a silent one")
+	}
+}
+
+// ground is a floor at height 0. With a hatch there is only that instead: a
+// collider that every ray meets half a metre before it ends.
+type ground struct{ hatch uuid.UUID }
+
+func (g ground) RayCast(o, d mgl32.Vec3, far float32, _ uint32) (physics.Hit, bool) {
+	if g.hatch != (uuid.UUID{}) {
+		return physics.Hit{Entity: g.hatch, Normal: d.Normalize().Mul(-1), Distance: far - .5}, true
+	}
+	k := -o[1] / d[1] // rays that end on the floor meet it, give or take rounding
+	return physics.Hit{Entity: uuid.UUID{8}, Normal: mgl32.Vec3{0, 1, 0}, Distance: far * min(k, 1)}, k > 0 && k <= 1.001
+}
+
+// The floor under a thing does not hide it, and nor does its own collider.
+func TestThingsAreNoWalls(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		space ground
+		at    mgl32.Vec3
+		open  bool
+	}{
+		{"on the floor", ground{}, mgl32.Vec3{3, 0, 1}, true},
+		{"a hair under it", ground{}, mgl32.Vec3{3, -.004, 1}, true},
+		{"below it", ground{}, mgl32.Vec3{3, -.5, 1}, false},
+		{"in its own collider", ground{foe}, mgl32.Vec3{3, 0, 1}, true},
+		{"in another collider", ground{uuid.UUID{8}}, mgl32.Vec3{3, 0, 1}, false},
+	} {
+		h, s := ears(t), see(t, eyes)
+		eye := mgl32.Vec3{0, 1.6, 0}
+		h.Emit(sense.Sound{foe, tt.at, 20, 1})
+		l, w := []sense.Listener{{ID: me, At: eye}}, []sense.Watcher{{ID: me, Eye: eye, Forward: mgl32.Vec3{1}}}
+		if err := errors.Join(h.Step(tt.space, l), s.Step(1, tt.space, w, []sense.Target{{foe, tt.at}})); err != nil {
+			t.Fatal(err)
+		}
+		if clear := l[0].Heard.Strength > .8; clear != tt.open {
+			t.Errorf("%s: heard at %v", tt.name, l[0].Heard.Strength)
+		}
+		if seen := len(w[0].Seen) == 1; seen != tt.open {
+			t.Errorf("%s: seen %t", tt.name, seen)
+		}
 	}
 }
 

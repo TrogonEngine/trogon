@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/playtest"
 )
 
@@ -233,7 +233,7 @@ func TestTestRunInWorkspace(t *testing.T) {
 	}
 	files := append(allScopes(), agent.ScopeFiles)
 	tokens := []agentapi.Token{{AgentID: "a", Token: tokenA, Scopes: files}, {AgentID: "b", Token: tokenB, Scopes: files}}
-	h := newHarness(t, agentapi.Config{Tokens: tokens, Scenarios: scenarios}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: tokens, Scenarios: scenarios}, store.NewPlugin())
 	openDoc(t, h)
 	a, b := h.session("a", tokenA), h.session("b", tokenB)
 	a.ok(agent.MethodWorkspaceFork, agent.ForkParams{World: "edit:room.scene", Workspace: "ws:a"}, nil)

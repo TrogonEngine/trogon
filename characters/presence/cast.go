@@ -34,6 +34,7 @@ type Cast struct {
 type refusal struct {
 	entity         uuid.UUID
 	preset, script core.Text
+	motion         core.Text // only one that is unknown
 }
 
 // Of returns the Cast of a world, which every world has once the plugin

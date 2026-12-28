@@ -11,7 +11,7 @@ import (
 	contract "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/worlds/terrain"

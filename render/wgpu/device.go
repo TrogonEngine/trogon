@@ -151,6 +151,7 @@ type Device struct {
 	stats      gfx.DeviceStats
 	uploaded   atomic.Uint64
 	waited     atomic.Int64
+	last       atomic.Uint64 // the submission completed last, once closed
 	heap       heapReport
 
 	// Render-thread state, used by Submit, Wait and ReadTexture.
@@ -496,19 +497,20 @@ func (d *Device) rebuild(request func(*gw.DeviceDescriptor) (*gw.Device, error))
 	// A failed request must leave the adapter alive for the next attempt.
 	dev, err := request(&d.devDesc)
 	if err != nil {
-		return fmt.Errorf("wgpu: rebuild: request device: %w", err)
+		err = fmt.Errorf("wgpu: rebuild: request device: %w", err)
+		if waitErr != nil {
+			err = errors.Join(err, fmt.Errorf("wgpu: rebuild: wait idle: %w", waitErr))
+		}
+		return err
 	}
 	d.dev.Release()
 	d.dev, d.queue = dev, dev.Queue()
 	d.state.reset()
-	var errs []error
-	if waitErr != nil {
-		errs = append(errs, fmt.Errorf("wgpu: rebuild: wait idle: %w", waitErr))
-	}
+	// A lost device cannot wait. That says nothing about its replacement.
 	if live.Total() != 0 {
-		errs = append(errs, fmt.Errorf("%w: %s", gfx.ErrLeakedHandles, live))
+		return fmt.Errorf("%w: %s", gfx.ErrLeakedHandles, live)
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 // backendName maps the library's backend to the engine's name.
@@ -1116,12 +1118,27 @@ func (d *Device) Stats() gfx.DeviceStats {
 	return s
 }
 
-// Completed implements [gfx.Device].
-func (d *Device) Completed() gfx.SubmissionIndex { return gfx.SubmissionIndex(d.queue.Poll()) }
+// Completed implements [gfx.Device]. Close releases the queue, so a closed
+// device keeps the last answer.
+func (d *Device) Completed() gfx.SubmissionIndex {
+	if d.isClosed() {
+		return gfx.SubmissionIndex(d.last.Load())
+	}
+	return gfx.SubmissionIndex(d.queue.Poll())
+}
+
+func (d *Device) isClosed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.closed
+}
 
 // Wait implements [gfx.Device]. Wait only for the oldest required
 // submission on timeline devices so newer frames stay in flight.
 func (d *Device) Wait(i gfx.SubmissionIndex) error {
+	if d.isClosed() {
+		return gfx.ErrClosed
+	}
 	if d.Completed() < i {
 		start := time.Now()
 		err := d.dev.WaitSubmission(uint64(i))
@@ -1165,6 +1182,7 @@ func (d *Device) Close() error {
 		d.dev.FreeCommandBuffer(c.cb)
 	}
 	d.cbs = nil
+	d.last.Store(d.queue.Poll())
 
 	d.mu.Lock()
 	live := d.releaseAllLocked()

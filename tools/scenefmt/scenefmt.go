@@ -35,7 +35,7 @@
 // world.ParseScene keeps them.
 //
 // With -merge scenefmt is git's merge driver for scene and prefab files
-// (blueprint §7, "Structural Merge"; see docs/scene-merge.md):
+// (blueprint §7, "Structural Merge"; see docs/guides/scene-merge.md):
 //
 //	scenefmt -merge base ours theirs [-path name]
 //

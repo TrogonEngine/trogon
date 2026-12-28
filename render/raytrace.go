@@ -748,7 +748,12 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		s.shadowless, reuse = want, false
 	}
 	if previous && reuse && len(s.cuts) == 0 && scene != nil && scene.tail == 0 && !scene.full && !pending && !s.dirty && s.delta.native == (native != nil) && len(s.delta.index) == len(p.Instances) {
-		if ok, err := r.patchRayScene(p, scene, native); ok || err != nil {
+		ok, err := r.patchRayScene(p, scene, native)
+		if !ok {
+			// A patch can stop between a leaf and the boxes above it.
+			s.tlas.nodes = s.tlas.nodes[:0]
+		}
+		if ok || err != nil {
 			s.sparse = err == nil
 			if err != nil {
 				s.poses.valid = 0
@@ -964,14 +969,24 @@ func (r *Renderer) uploadRayInstances(p *gfx.FramePacket) error {
 	return writeResidentRecords(r.dev, s.instances, &s.instanceData, s.scratch, gpuRtInstanceSize)
 }
 
+// boxAxis orders the endpoints before multiplication, so the corner
+// transform can use the same fused multiply-adds as Mat4.Mul4x1.
+func boxAxis(k, lo, hi float32) (float32, float32) {
+	if math.Float32bits(k)>>31 != 0 {
+		return hi, lo
+	}
+	return lo, hi
+}
+
 // transformBox returns the world box of an object box under m.
 func transformBox(m mgl32.Mat4, lo, hi mgl32.Vec3) (wlo, whi mgl32.Vec3) {
-	// Each axis is a sum of independent terms. Pick the smaller and
-	// larger product per column, keeping the corner transform's sum order.
 	for a := range 3 {
 		x, y, z := m[a], m[4+a], m[8+a]
-		wlo[a] = min(x*lo[0], x*hi[0]) + min(y*lo[1], y*hi[1]) + min(z*lo[2], z*hi[2]) + m[12+a]
-		whi[a] = max(x*lo[0], x*hi[0]) + max(y*lo[1], y*hi[1]) + max(z*lo[2], z*hi[2]) + m[12+a]
+		x0, x1 := boxAxis(x, lo[0], hi[0])
+		y0, y1 := boxAxis(y, lo[1], hi[1])
+		z0, z1 := boxAxis(z, lo[2], hi[2])
+		wlo[a] = x*x0 + y*y0 + z*z0 + m[12+a]
+		whi[a] = x*x1 + y*y1 + z*z1 + m[12+a]
 	}
 	if !finite(wlo[:]...) || !finite(whi[:]...) {
 		return transformBoxCorners(m, lo, hi)
@@ -1042,6 +1057,7 @@ func (s *rtScene) free(r *Renderer) {
 	r.Defer(s.coverage.tiles.words.Resource())
 	r.Defer(s.coverage.tiles.filmLayout.Resource())
 	r.Defer(s.coverage.tiles.layout.Resource())
+	s.coverage.tiles.unfollow(r)
 	s.alpha, s.coverage = nil, rayCoverage{}
 	if s.pipe != 0 {
 		r.Defer(s.pipe.Resource())
@@ -1074,6 +1090,7 @@ type rayTraceGroup struct {
 	id              gfx.BindGroupID
 	sceneGen, giGen uint64
 	depth, velocity gfx.TextureID
+	refl            gfx.TextureID
 	lights          gfx.BufferID
 }
 
@@ -1096,22 +1113,23 @@ func (r *Renderer) rayGroup(t *viewTargets, slots *[2]rayTraceGroup, out gfx.Buf
 	if velocity == 0 {
 		velocity = r.shared.whiteLinear
 	}
+	refl := pick(t.priorRefl, t.rtRefl)
 	slot := &slots[prev]
-	if slot.id != 0 && slot.velocity == velocity && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.depth == depth && slot.lights == t.lb.lights {
+	if slot.id != 0 && slot.velocity == velocity && slot.refl == refl && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.depth == depth && slot.lights == t.lb.lights {
 		return slot.id, nil
 	}
 	probes, err := r.giBuffer()
 	if err != nil {
 		return 0, err
 	}
-	b := rtComputeBindings{RtNeural: pick(r.neural.atlas, r.shared.whiteLinear), RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: t.rtRefl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
+	b := rtComputeBindings{RtNeural: pick(r.neural.atlas, r.shared.whiteLinear), RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: refl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
 		RtInstances: s.instances, RtOut: out, RtIrradiance: env, RtSampler: r.shared.clampSampler}
 	g, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "rt.trace", Layout: r.lay.rtCompute, Entries: b.entries()})
 	if err != nil {
 		return 0, err
 	}
 	r.Defer(slot.id.Resource())
-	*slot = rayTraceGroup{id: g, velocity: velocity, sceneGen: s.gen, giGen: r.gi.gen, depth: depth, lights: t.lb.lights}
+	*slot = rayTraceGroup{id: g, velocity: velocity, sceneGen: s.gen, giGen: r.gi.gen, depth: depth, refl: refl, lights: t.lb.lights}
 	return g, nil
 }
 

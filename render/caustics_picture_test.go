@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Project a two-colour slide through an index-one aperture. Swapping the
@@ -23,8 +23,8 @@ func TestReferenceCausticPicture(t *testing.T) {
 	s := causticStage(t, 128, 128, Config{LightImages: []*LightImage{image}, HardwareRayQueries: true})
 	s.looksDown(6)
 	s.p.Sun = gfx.DirectionalLight{}
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}, mgl32.Vec3{.9, 1.2, 0}, mgl32.Vec3{.55, .02, .65})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}, mgl32.Vec3{.9, 1.2, 0}, mgl32.Vec3{.55, .02, .65})
 	s.p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{3, 4, 0}, Direction: mgl32.Vec3{-.6, -.8, 0}, Outer: .55, Inner: .43, Color: mgl32.Vec3{1, 1, 1}, Intensity: 40, Range: 20, Radius: -1, Shadows: true, Image: 1}}
 	c := ReferenceSettings{Samples: 1, Bounces: 1, Seed: 17, Centred: true, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 17, Radius: .095}}
 	capture := func(frame int, photons uint32) [2]mgl32.Vec3 {

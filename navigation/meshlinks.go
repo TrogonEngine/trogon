@@ -121,6 +121,14 @@ func (m Mesh) Links() []MeshLink {
 	return slices.Clone(m.links.links)
 }
 
+// LinkCount returns the number of links.
+func (m Mesh) LinkCount() int {
+	if m.links == nil {
+		return 0
+	}
+	return len(m.links.links)
+}
+
 // LinkEnds returns where the ends of a link lie on the mesh. It is false
 // when an end has no ground, or when both lie in one polygon, which an
 // agent crosses on foot.
@@ -133,6 +141,33 @@ func (m Mesh) LinkEnds(link int) (from, to Vec3, ok bool) {
 		return Vec3{}, Vec3{}, false
 	}
 	return m.st.world(e.a), m.st.world(e.b), true
+}
+
+// WayOut returns where an agent at p, in the middle of a link, gets back to
+// the mesh: at the nearer end, or at the far one if the link only goes there.
+// It is false where no link passes within the agent's radius.
+func (m Mesh) WayOut(p Vec3) (Vec3, bool) {
+	if m.links == nil || !p.finite() {
+		return Vec3{}, false
+	}
+	out, found := Vec3{}, false
+	least := m.st.cfg.AgentRadius + m.st.cs
+	for i := range m.links.links {
+		a, b, ok := m.LinkEnds(i)
+		if !ok {
+			continue
+		}
+		d := b.sub(a)
+		t := min(max(p.sub(a).dot(d)/d.dot(d), 0), 1)
+		off := p.sub(a.add(d.scale(t)))
+		if side := math.Sqrt(off.dot(off)); side < least {
+			out, least, found = b, side, true
+			if m.links.links[i].TwoWay && t < .5 {
+				out = a
+			}
+		}
+	}
+	return out, found
 }
 
 // touch gives a tile a new revision.

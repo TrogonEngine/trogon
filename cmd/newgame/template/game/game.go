@@ -148,6 +148,12 @@ func (g *Game) Init(app *core.App) error {
 	if err := g.initMods(app, store); err != nil {
 		return err
 	}
+	// Between the floors or inside a barrier the player could not take a step,
+	// nor continue from a save.
+	at := store.Get(g.Player, world.TransformComponentID).(*world.Transform).Position
+	if !g.clear(at, at) {
+		return fmt.Errorf("the level's Player is at %v: with barriers it must stand on a floor, at height 0 or 3, clear of them", at)
+	}
 	if g.SaveSlot != "" {
 		if err := g.loadSlot(app); err != nil {
 			return err

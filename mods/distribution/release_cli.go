@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"runtime"
 	"strconv"
 	"strings"
@@ -40,7 +41,10 @@ func (o Client) Command(w io.Writer, args ...string) error {
 	}
 	switch action {
 	case "fetch":
-		return o.Fetch(context.Background(), args[0], args[1], version, args[3])
+		// Ctrl-C stops the download, which then removes its partial files.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return o.Fetch(ctx, args[0], args[1], version, args[3])
 	case "sign":
 		key, err := readSigningKey(args[3])
 		if err != nil {

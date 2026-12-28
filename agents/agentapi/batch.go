@@ -95,9 +95,16 @@ func (p *Plugin) cmdBatch(ctx context.Context, c *conn, params json.RawMessage) 
 
 	res := &agent.BatchResult{}
 	err = p.do(ctx, func() error {
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
+		}
 		w, ws, err := p.world(prm.World)
 		if err != nil {
 			return err
+		}
+		if kind == agent.WorldWorkspace && ws.owner != s.id {
+			// Its owner may merge it under its own name and edit scope.
+			return errorf(core.CodeDenied, "workspace %s belongs to another session", prm.World)
 		}
 		res.Revision = ws.rev
 		before := ws.rev
@@ -609,11 +616,12 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 		if !e.Has(op.entity) {
 			return core.Codef(core.CodeNotFound, "entity %s does not exist", op.entity)
 		}
-		for a := op.parent; a != (uuid.UUID{}); a = e.Parent(a) {
+		for a, n := op.parent, 0; a != (uuid.UUID{}); a, n = e.Parent(a), n+1 {
 			if !e.Has(a) {
 				return core.Codef(core.CodeNotFound, "parent %s does not exist", a)
 			}
-			if a == op.entity {
+			// A scene can hold a cycle that this entity is not on.
+			if a == op.entity || n > e.Len() {
 				return core.Codef(core.CodeInvalid, "reparenting %s under %s would make a cycle", op.entity, op.parent)
 			}
 		}
@@ -625,10 +633,15 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 			*sets, *warns = append(*sets, writes...), append(*warns, warnings...)
 		}
 		old := e.Parent(op.entity)
+		back := func() error { return e.SetParent(op.entity, old) }
+		if a, ok := e.(*storeEntities); ok {
+			props := a.properties(op.entity)
+			back = func() error { return a.restoreProperties(op.entity, props) }
+		}
 		if err := e.SetParent(op.entity, op.parent); err != nil {
 			return err
 		}
-		*undo = append(*undo, func() error { return e.SetParent(op.entity, old) })
+		*undo = append(*undo, back)
 		change.Parent = op.parent
 	}
 	ws.pending = append(ws.pending, change)
@@ -645,8 +658,14 @@ func (ws *worldState) subtree(root uuid.UUID) []uuid.UUID {
 		return true
 	})
 	order := []uuid.UUID{root}
+	seen := map[uuid.UUID]bool{root: true} // a scene can hold a parent cycle
 	for i := 0; i < len(order); i++ {
-		order = append(order, children[order[i]]...)
+		for _, id := range children[order[i]] {
+			if !seen[id] {
+				seen[id] = true
+				order = append(order, id)
+			}
+		}
 	}
 	slices.Reverse(order)
 	return order
@@ -656,6 +675,7 @@ func (ws *worldState) subtree(root uuid.UUID) []uuid.UUID {
 type entitySnapshot struct {
 	id, parent uuid.UUID
 	name       string
+	props      properties // of a world store, in place of parent and name
 	rev        uint64
 	comps      []core.ComponentID
 	values     [][]core.Value
@@ -667,6 +687,9 @@ func (ws *worldState) snapshot(id uuid.UUID) (*entitySnapshot, error) {
 		return nil, err
 	}
 	s := &entitySnapshot{id: id, parent: ws.ents.Parent(id), name: ws.ents.Name(id), rev: rev, comps: ws.ents.Components(id)}
+	if a, ok := ws.ents.(*storeEntities); ok {
+		s.parent, s.name, s.props = uuid.UUID{}, "", a.properties(id)
+	}
 	for _, c := range s.comps {
 		vals, err := ws.fieldValues(id, c)
 		if err != nil {
@@ -680,6 +703,11 @@ func (ws *worldState) snapshot(id uuid.UUID) (*entitySnapshot, error) {
 func (ws *worldState) restore(s *entitySnapshot) error {
 	if err := ws.ents.Spawn(s.id, s.parent, s.name, s.rev); err != nil {
 		return err
+	}
+	if a, ok := ws.ents.(*storeEntities); ok {
+		if err := a.restoreProperties(s.id, s.props); err != nil {
+			return err
+		}
 	}
 	for i, c := range s.comps {
 		if err := ws.restoreComponent(s.id, c, s.values[i]); err != nil {

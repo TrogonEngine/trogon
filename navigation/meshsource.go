@@ -57,7 +57,8 @@ const (
 	SolidCapsule                   // Radius, Height: a segment along local Y, centred
 	// SolidMesh is the triangles Indices of Vertices. Each is a surface
 	// with no inside, walkable on the side from which its corners run
-	// counter-clockwise, as in glTF.
+	// counter-clockwise, as in glTF. A Transform that mirrors the solid
+	// keeps the same side walkable.
 	SolidMesh
 	// SolidGround is a height field, solid from its surface down: sample
 	// (i, j) is Heights[j*Width+i], at local (i·Spacing, height, j·Spacing).
@@ -308,8 +309,12 @@ func (s *Solid) prepare(st *meshSetup, area uint8, cos2 float64, r *tileReach) p
 		p.area = 0
 	}
 	var centre Vec3
-	if mode == rasterConvex {
+	mirrored := false
+	switch axes := s.Transform.Axes; mode {
+	case rasterConvex:
 		centre = s.Transform.apply(Vec3{})
+	case rasterSurface: // turns the corners of each triangle the other way
+		mirrored = axes[0].cross(axes[1]).dot(axes[2]) < 0
 	}
 	first := true
 	s.triangles(st, r, func(a, b, c Vec3) {
@@ -327,6 +332,10 @@ func (s *Solid) prepare(st *meshSetup, area uint8, cos2 float64, r *tileReach) p
 			}
 		case rasterGround:
 			n.Y = math.Abs(n.Y)
+		case rasterSurface:
+			if mirrored {
+				n = n.scale(-1)
+			}
 		}
 		t.walk = n.Y > 0 && float64(n.Y*n.Y) >= float64(cos2*n.dot(n))
 		if first {

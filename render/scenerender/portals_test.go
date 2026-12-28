@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/video"
 )
 
@@ -42,9 +42,9 @@ func (d *displays) DestroyMaterial(id gfx.MaterialID) error { delete(d.materials
 func portalScene(t *testing.T) (*Plugin, *displays, *entities) {
 	t.Helper()
 	data, _ := post()
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	d := &displays{textures: map[gfx.TextureID][2]uint32{}, materials: map[gfx.MaterialID]gfx.MaterialDesc{}}
-	p.r, p.reg, p.log, p.alpha, p.viewRect = d, &meshes{mesh: testscene.MeshAsset(&data), rev: 1}, p.cfg.Log, 1, image.Rect(0, 0, 64, 36)
+	p.r, p.reg, p.log, p.alpha, p.viewRect = d, &meshes{mesh: shapes.MeshAsset(&data), rev: 1}, p.cfg.Log, 1, image.Rect(0, 0, 64, 36)
 	s := &entities{types: world.NewTypes()}
 	for _, c := range []world.ComponentType{world.Define[gfx.MeshInstance](gfx.MeshInstance{}), world.Define[gfx.CapsuleShadow](gfx.DefaultCapsuleShadow()), world.Define[gfx.SceneClipPlay](gfx.DefaultSceneClipPlay()), world.Define[gfx.SceneCloth](gfx.DefaultSceneCloth()), world.Define[gfx.SceneClothCollider](gfx.DefaultSceneClothCollider()), world.Define[gfx.SceneTracks](gfx.DefaultSceneTracks()), world.Define[gfx.SceneTrackSource](gfx.DefaultSceneTrackSource()), world.Define[gfx.SceneGrass](gfx.DefaultSceneGrass()), world.Define[gfx.SceneGrassPusher](gfx.DefaultSceneGrassPusher()), world.Define[gfx.SceneHairVolume](gfx.DefaultSceneHairVolume()), world.Define[gfx.ScenePortal](gfx.DefaultScenePortal()), world.Define[gfx.SceneScreen](gfx.DefaultSceneScreen()), world.Define[gfx.SceneVideo](gfx.DefaultSceneVideo()), world.Define[gfx.SceneVolume](gfx.DefaultSceneVolume()),
 		world.Define[gfx.SceneLight](gfx.SceneLight{}), world.Define[gfx.Camera](gfx.Camera{}), world.Define[gfx.Sun](gfx.Sun{}), world.Define[gfx.SceneFog](gfx.SceneFog{}),
@@ -211,5 +211,38 @@ func TestVideoComponent(t *testing.T) {
 	}
 	if len(d.textures) != 0 || len(d.materials) != 0 || out.Instances[0].Material != 0 {
 		t.Errorf("left %v and %v", d.textures, d.materials)
+	}
+}
+
+// A film that has ended plays again from a new start, and once it loops.
+func TestVideoAgain(t *testing.T) {
+	p, d, s := portalScene(t)
+	p.cfg.Video = func(uuid.UUID) (video.Decoder, error) { return numbers{make(chan struct{})}, nil }
+	mi, v := gfx.DefaultMeshInstance(), gfx.DefaultSceneVideo()
+	mi.Mesh[15], v.Video, v.Loop = 1, uuid.UUID{9}, false
+	s.at(mgl32.Vec3{}, gfx.MeshInstanceComponentID, &mi)[gfx.SceneVideoComponentID] = &v
+	out := &gfx.FramePacket{}
+	draw := func(step time.Duration) *video.Player {
+		out.Reset()
+		p.filmStep = step
+		p.draw(nil, d, s, out)
+		p.extracted++
+		return p.Film(uuid.UUID{})
+	}
+	draw(0)
+	if f := draw(time.Hour); !f.Ended() {
+		t.Fatal("the film has no end")
+	}
+	if f := draw(time.Second); !f.Ended() {
+		t.Error("the film began again by itself")
+	}
+	v.Start = .1
+	if f := draw(50 * time.Millisecond); !f.Playing() || f.Time().Round(time.Millisecond) != 150*time.Millisecond {
+		t.Errorf("after a new start the film is at %v and plays: %v", f.Time(), f.Playing())
+	}
+	draw(time.Hour)
+	v.Loop = true
+	if f := draw(50 * time.Millisecond); !f.Playing() || f.Time() != 50*time.Millisecond {
+		t.Errorf("in a loop the film is at %v and plays: %v", f.Time(), f.Playing())
 	}
 }

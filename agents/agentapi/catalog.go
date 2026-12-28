@@ -92,11 +92,14 @@ func (p *Plugin) assetsMove(ctx context.Context, _ *conn, params json.RawMessage
 		return nil, err
 	}
 	return p.withAsset(ctx, q.Asset, func(root *os.Root, item browser.Item) (any, error) {
-		moved, err := browser.Move(root, item, to)
-		if err != nil {
+		if to == item.Path {
+			return assetEntry(item), nil
+		}
+		if err := browser.MoveAll(ctx, root, []browser.Moved{{From: item.Path, To: to}}, nil, nil); err != nil {
 			return nil, errorf(core.CodeConflict, "move: %v", err)
 		}
-		return assetEntry(moved), nil
+		item.Path = to
+		return assetEntry(item), nil
 	})
 }
 
@@ -108,6 +111,18 @@ func (p *Plugin) assetsDelete(ctx context.Context, _ *conn, params json.RawMessa
 	return p.withAsset(ctx, q.Asset, func(root *os.Root, item browser.Item) (any, error) {
 		if item.Path != q.Path {
 			return nil, errorf(core.CodeConflict, "asset path changed")
+		}
+		// Archive looks for GUIDs in documents, and the index knows the links
+		// by path too.
+		index, err := browser.Inspect(ctx, root)
+		if err == nil {
+			err = index.Complete()
+		}
+		if err != nil {
+			return nil, errorf(core.CodeConflict, "delete: %v", err)
+		}
+		if users := index.Consumers[item.Path]; len(users) > 0 {
+			return nil, errorf(core.CodeConflict, "delete: %v", &browser.UsedError{Path: item.Path, By: users[0].From})
 		}
 		dst, err := browser.Archive(ctx, root, item, func(ids browser.References) error {
 			return p.do(ctx, func() error {

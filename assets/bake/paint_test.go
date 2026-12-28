@@ -289,6 +289,10 @@ func TestAseprite(t *testing.T) {
 		"old palette": {file(8).chunk(0x0004, append(u16s(1), 1, 1, 255, 0, 0)).layer(1, 0, 0, 0, 255, "a").cel(0, 0, 0, 255, 2, 0, packed(2, 1, 1, 0)...), [][]byte{red, none}},
 		"frames": {file(32).layer(1, 0, 0, 0, 255, "a").cel(0, 0, 0, 255, 2, 0, packed(1, 1, red...)...).
 			frame().cel(0, 1, 0, 255, 1, 0, u16s(0)...).frame(), [][]byte{red, none, none, red, none, none}},
+		// The third frame keeps the palette of the second, also for a cel
+		// that is linked to the first.
+		"palette per frame": {(&ase{w: 1, h: 1, depth: 8}).frame().chunk(0x0004, append(u16s(1), 1, 1, 255, 0, 0)).layer(1, 0, 0, 0, 255, "a").cel(0, 0, 0, 255, 2, 0, packed(1, 1, 1)...).
+			frame().chunk(0x0004, append(u16s(1), 1, 1, 0, 0, 255)).cel(0, 0, 0, 255, 2, 0, packed(1, 1, 1)...).frame().cel(0, 0, 0, 255, 1, 0, u16s(0)...), [][]byte{red, blue, blue}},
 	} {
 		if pix, w, h := decodeOK(t, c.file.bytes()); h != 1 || w != len(c.want) || !bytes.Equal(pix, slices.Concat(c.want...)) {
 			t.Errorf("%s: got %dx%d %v, want %v", name, w, h, pix, c.want)

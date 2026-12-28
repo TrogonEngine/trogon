@@ -35,8 +35,9 @@ func (d *Document) CanKeep(ref core.FieldRef, v core.Value) error {
 }
 
 // KeepPlay takes the chosen changes of a running copy into the scene, all of
-// them as one undo step or none. A spawned entity needs its parent in the
-// scene or among the chosen ones. It returns the new ID of each.
+// them as one undo step or none. A spawned entity that a chosen change names,
+// as a parent or in another field, must be among the chosen ones. It returns
+// the new ID of each.
 func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid.UUID, error) {
 	edit, _ := world.StoreOf(d.w)
 	wanted := make(map[uuid.UUID]bool, len(c.Spawned))
@@ -75,6 +76,9 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 	if len(wanted) > 0 {
 		sc := world.Capture(play, core.BakedPersist)
 		sc.Entities = slices.DeleteFunc(sc.Entities, func(e world.SceneEntity) bool { return !wanted[e.ID] })
+		if err := checkPlayTargets(edit, play, sc.Entities, nil, wanted); err != nil {
+			return nil, err
+		}
 		var err error
 		if ids, err = sc.RemintChecked(uuid.NewV7, nil); err != nil {
 			return nil, err
@@ -85,15 +89,17 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 		if err := d.CanKeep(cmd.Field, cmd.Value); err != nil {
 			return nil, fmt.Errorf("%s: %w", cmd.Field, err)
 		}
-		if cmd.Value.Kind() == core.KindUUID {
-			if id, ok := ids[cmd.Value.UUID()]; ok {
-				cmd.Value = core.UUIDValue(id)
-			}
+		if removed[cmd.Field.Entity] {
+			continue
+		}
+		if err := checkPlayTargets(edit, play, nil, &cmd, wanted); err != nil {
+			return nil, err
+		}
+		var err error
+		if cmd.Value, err = world.RemapUUIDs(cmd.Value, func(id uuid.UUID) (uuid.UUID, bool) { n, ok := ids[id]; return n, ok }); err != nil {
+			return nil, err
 		}
 		batch.Commands = append(batch.Commands, cmd)
-	}
-	if len(out) > 0 {
-		batch.Commands = slices.DeleteFunc(batch.Commands, func(cmd core.Command) bool { return removed[cmd.Field.Entity] })
 	}
 	if len(come)+len(out) == 0 {
 		if len(batch.Commands) == 0 {
@@ -107,17 +113,9 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 // checkPlayParents follows just the affected chains in the proposed tree,
 // before reminting. Two valid trees can form a cycle when combined.
 func checkPlayParents(edit, play world.Store, c PlayChanges, wanted, removed map[uuid.UUID]bool) error {
-	parentOf := func(st world.Store, id uuid.UUID) uuid.UUID {
-		if obj, ok := st.Lookup(id); ok {
-			if p, ok := st.Get(obj, world.ParentComponentID).(*world.Parent); ok {
-				return p.Entity
-			}
-		}
-		return uuid.UUID{}
-	}
 	parents := make(map[uuid.UUID]uuid.UUID, len(wanted))
 	for _, id := range c.Spawned {
-		parents[id] = parentOf(play, id)
+		parents[id] = parentID(play, id)
 	}
 	for _, cmd := range c.Fields {
 		ref := cmd.Field
@@ -134,28 +132,61 @@ func checkPlayParents(edit, play world.Store, c PlayChanges, wanted, removed map
 			return fmt.Errorf("keep parent %s as well", id)
 		}
 	}
-	// Memoize completed chains so that long shared paths are linear.
-	done := make(map[uuid.UUID]bool)
-	var path []uuid.UUID
-	for start := range parents {
-		path = path[:0]
-		for id := start; id != (uuid.UUID{}); {
-			if finished, seen := done[id]; seen {
-				if !finished {
-					return fmt.Errorf("choose parent changes together to avoid a cycle")
-				}
-				break
-			}
-			done[id] = false
-			path = append(path, id)
-			p, changed := parents[id]
-			if !changed {
-				p = parentOf(edit, id)
-			}
-			id = p
+	if len(parentCycles(edit, parents)) > 0 {
+		return fmt.Errorf("choose parent changes together to avoid a cycle")
+	}
+	return nil
+}
+
+// PlayTargets returns the entities that a field value names and only the
+// running copy has. The value is of no use in the scene without them.
+func PlayTargets(edit, play world.Store, f core.FieldSchema, v core.Value) []uuid.UUID {
+	if f.Reference != "entity" || play == nil {
+		return nil
+	}
+	var out []uuid.UUID
+	for id := range entityRefs(v) {
+		if _, ok := edit.Lookup(id); ok {
+			continue
 		}
-		for _, id := range path {
-			done[id] = true
+		if _, ok := play.Lookup(id); ok {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// checkPlayTargets reports a new object that the spawned entities or the
+// command name and that was not chosen.
+func checkPlayTargets(edit, play world.Store, spawned []world.SceneEntity, cmd *core.Command, wanted map[uuid.UUID]bool) error {
+	check := func(ct *world.ComponentType, id core.FieldID, v core.Value) error {
+		f, ok := ct.Schema().Field(id)
+		if !ok {
+			return nil
+		}
+		for _, to := range PlayTargets(edit, play, *f, v) {
+			if !wanted[to] {
+				return fmt.Errorf("keep %s as well: %s of a chosen change names it", to, f.Name)
+			}
+		}
+		return nil
+	}
+	if cmd != nil {
+		if ct, ok := edit.Types().ByID(cmd.Field.Component); ok {
+			return check(ct, cmd.Field.Field, cmd.Value)
+		}
+	}
+	for _, e := range spawned {
+		for _, c := range e.Components {
+			ct, ok := edit.Types().ByName(c.Name)
+			if !ok {
+				continue
+			}
+			for _, f := range c.Fields {
+				if err := check(ct, f.ID, f.Value); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil

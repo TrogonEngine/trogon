@@ -62,8 +62,8 @@ func TestNativeGraphicsCoverage(t *testing.T) {
 				"TestTemporalTransparentLayers", "TestTemporalTransparentTransitions", "TestTemporalTransparentMixed",
 				"TestTemporalTransparentFourLayers", "TestTemporalTransparentLayerLimit", "TestTemporalTransparentMixedOverflow",
 			},
-			"./dynamicgi":          {prefix + "ProbeEnvironment", prefix + "DeformStreams", prefix + "WindDeformation"},
-			"./dynamicgi/cmd/room": {prefix + "AutomaticRoom", prefix + "MeshLighting", prefix + "DiagonalPartition"},
+			"./dynamicgi":             {prefix + "ProbeEnvironment", prefix + "DeformStreams", prefix + "WindDeformation"},
+			"../examples/render/room": {prefix + "AutomaticRoom", prefix + "MeshLighting", prefix + "DiagonalPartition"},
 		} {
 			for _, name := range required {
 				if byPkg[pkg][name] != 1 {

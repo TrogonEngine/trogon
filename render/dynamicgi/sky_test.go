@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Use a different red value on each face and two independent gradients.
@@ -78,7 +79,7 @@ func TestProbeSkyTransport(t *testing.T) {
 	mat.Alpha = gfx.AlphaBlend
 	mat.Params.BaseColor[3] = .25
 	check(1, vec{.375, .75, 1.5}) // Uncovered sky is visible through a partial hit.
-	p.Environment.Sky = gfx.Sky{Horizon: vec{1, 0, 0}, Zenith: vec{0, 1, 0}, Ground: vec{0, 0, 1}}
+	p.Environment.Sky = weather.Sky{Horizon: vec{1, 0, 0}, Zenith: vec{0, 1, 0}, Ground: vec{0, 0, 1}}
 	check(1, vec{1.5, 0, 0})
 	p.Environment.IBL = probeSkyCube(1)
 	check(1, vec{9, .65625, .65625}) // -Z at the centre of a face.
@@ -88,7 +89,7 @@ func TestProbeSkyInvalidation(t *testing.T) {
 	s := sceneForTest(t, 2)
 	src := Sources{Sky: true}
 	var p gfx.FramePacket
-	p.Environment.Sky = gfx.Sky{Zenith: vec{1, 2, 3}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{1, 2, 3}}
 	if left, err := s.Update(&p, src, 3); err != nil || left != 0 || s.Volume().SH[0][0][0] <= 0 {
 		t.Fatal(left, err, s.Volume().SH[0])
 	}
@@ -139,7 +140,7 @@ func checkProbeEnvironment(t *testing.T, backend gfx.Backend) {
 	src.Materials[1].Textures.BaseColor = 1
 	src.Textures[1] = sheetMap(1, 1, 128, 102, 64, 255)
 	p.Instances[0].Transform = mgl32.Translate3D(-1, -1, -.4)
-	p.Environment.Sky = gfx.Sky{Zenith: vec{1, .5, .25}, Horizon: vec{.5, 1, .2}, Ground: vec{.1, .1, .5}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{1, .5, .25}, Horizon: vec{.5, 1, .2}, Ground: vec{.1, .1, .5}}
 	p.Environment.Intensity = .8
 	check := func(stage string) {
 		t.Helper()

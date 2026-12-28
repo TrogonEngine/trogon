@@ -100,6 +100,9 @@ var keyboard = map[platform.Key]game.Button{
 func (u *UI) Input(ev core.InputEvent) bool {
 	down := ev.Kind == core.InputPress
 	switch {
+	case ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0:
+		u.releaseAll()
+		return false // the game has to know too
 	case ev.Kind == core.InputPointer:
 		return u.Pointer(ev.X, ev.Y)
 	case ev.Kind == core.InputScroll:
@@ -118,6 +121,17 @@ func (u *UI) Input(ev core.InputEvent) bool {
 		return u.key(ev.Code, down)
 	}
 	return u.Top() != ""
+}
+
+// releaseAll lets go of everything that is held. The window sends no releases
+// after it has lost the focus.
+func (u *UI) releaseAll() {
+	u.shift = false
+	clear(u.held)
+	for b := range game.SelectAll + 1 {
+		u.Button(b, false)
+	}
+	u.Click(false)
 }
 
 func (u *UI) key(code platform.Key, down bool) bool {

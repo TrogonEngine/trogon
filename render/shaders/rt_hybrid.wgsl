@@ -84,16 +84,18 @@ fn mapped_hit_normal(hit:Hit, normal_xy:vec2<f32>)->vec3<f32>{
     let a=corner_uv(k+stride)-uv;
     let b=corner_uv(k+stride*2u)-uv;
     let det=a.x*b.y-a.y*b.x;
-    if abs(det)<1e-7 {return n;}
+    // Meshes in centimetres and dense grids have tiny edges. Compare with
+    // the edges, not with a fixed size.
+    if abs(det)<=1e-6*length(a)*length(b) {return n;}
     let i=hit.tri*3u;
     let e1=blas_tris[i+1u].xyz-blas_tris[i].xyz;
     let e2=blas_tris[i+2u].xyz-blas_tris[i].xyz;
     let inverse_rows=mat3x3<f32>(cross(inst.inv1.xyz,inst.inv2.xyz),cross(inst.inv2.xyz,inst.inv0.xyz),cross(inst.inv0.xyz,inst.inv1.xyz));
     let orientation=sign(dot(inst.inv0.xyz,inverse_rows[0]))*sign(det);
-    let tangent=inverse_rows*(e1*b.y-e2*a.y)*orientation;
+    let tangent=inverse_rows*normalize(e1*b.y-e2*a.y)*orientation;
     let other=inverse_rows*(e2*a.x-e1*b.x)*orientation;
     let projected=tangent-dot(tangent,n)*n;
-    if dot(projected,projected)<1e-10 {return n;}
+    if !(dot(projected,projected)>1e-6*dot(tangent,tangent)) {return n;}
     let t=normalize(projected);
     let green=select(1.0,-1.0,(rt_coverage[header+6u]&0x00020000u)!=0u);
     let bitangent=cross(n,t)*(green*sign(dot(cross(n,t),other)));

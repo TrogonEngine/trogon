@@ -135,7 +135,7 @@ func watchdogConfig(t *testing.T, stderr *syncBuffer) Config {
 
 func TestWatchdogReportsAHungFrame(t *testing.T) {
 	var stderr syncBuffer
-	d := New(watchdogConfig(t, &stderr))
+	d := NewPlugin(watchdogConfig(t, &stderr))
 	others := &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.Update: {{Name: "t.hang", Run: func(c *core.SystemCtx) {
 			if c.Time().Frame == 3 {
@@ -178,7 +178,7 @@ func TestWatchdogIsQuietDuringLegitimatePauses(t *testing.T) {
 	const pause = 400 * time.Millisecond
 	t.Run("suspended mid-frame", func(t *testing.T) {
 		var stderr syncBuffer
-		d := New(watchdogConfig(t, &stderr))
+		d := NewPlugin(watchdogConfig(t, &stderr))
 		var app *core.App
 		others := &systemsPlugin{systems: map[core.Stage][]core.System{
 			// Like a window plugin draining host events in PreUpdate.
@@ -206,7 +206,7 @@ func TestWatchdogIsQuietDuringLegitimatePauses(t *testing.T) {
 	for _, state := range []core.AppState{core.AppOccluded, core.AppActive} {
 		t.Run("idle between frames, "+state.String(), func(t *testing.T) {
 			var stderr syncBuffer
-			d := New(watchdogConfig(t, &stderr))
+			d := NewPlugin(watchdogConfig(t, &stderr))
 			app := start(t, d)
 			if err := app.SetAppState(state); err != nil {
 				t.Fatal(err)
@@ -290,7 +290,7 @@ func TestStallReport(t *testing.T) {
 			var stderr syncBuffer
 			cfg := watchdogConfig(t, &stderr)
 			cfg.StallLimit = limit
-			d := New(cfg)
+			d := NewPlugin(cfg)
 			app := start(t, d)
 			drv := core.ManualDriver{}
 			for range 2 {

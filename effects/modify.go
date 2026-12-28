@@ -38,7 +38,7 @@ func (e Effect) Fields() []Field {
 	}
 	for i := range e.Sources {
 		s := &e.Sources[i]
-		at := "sources." + s.Name + "."
+		at := "sources." + pathName(s.Name, i) + "."
 		whole(at+"count", s.Count, 0, maxCount)
 		whole(at+"duration", int(s.Duration), 1, maxTicks)
 		whole(at+"lifetime", int(s.Lifetime), 1, maxTicks)
@@ -49,15 +49,25 @@ func (e Effect) Fields() []Field {
 	}
 	for i := range e.Glows {
 		g := &e.Glows[i]
-		at := "glows." + g.Name + "."
+		at := "glows." + pathName(g.Name, i) + "."
 		whole(at+"life", int(g.Life), 0, maxTicks)
 		add(at, g.limits())
 	}
 	return out
 }
 
+// pathName is how a path names an element of a list. A name with a dot would
+// read as two steps of the path, so its number stands for it.
+func pathName(name string, i int) string {
+	if strings.Contains(name, ".") {
+		return strconv.Itoa(i)
+	}
+	return name
+}
+
 // Set returns a copy of the effect with one value changed. The path follows
-// the JSON names, with a source, glow or shader by its name or number:
+// the JSON names, with a source, glow or shader by its name or number, and by
+// its number alone if the name has a dot:
 // "sources.flame.speed", "sources.0.bursts.1.count", "sources.smoke.look".
 // The value is what JSON holds there, such as 2.5, "ground" or a whole object
 // as a [Look]. An index one past the end of a list adds to it. Set refuses a

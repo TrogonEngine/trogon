@@ -106,7 +106,7 @@ func TestImportInvalidPunctualLights(t *testing.T) {
 		{"directional range", `"point"`, `"directional","range":1`},
 		{"missing spot", `"point"`, `"spot"`},
 		{"unexpected cone", `"point"`, `"point","spot":{}`},
-		{"equal angles", `"point"`, `"spot","spot":{"innerConeAngle":1,"outerConeAngle":1}`},
+		{"negative inner", `"point"`, `"spot","spot":{"innerConeAngle":-1,"outerConeAngle":1}`},
 		{"zero outer", `"point"`, `"spot","spot":{"outerConeAngle":0}`},
 		{"large outer", `"point"`, `"spot","spot":{"outerConeAngle":2}`},
 		{"invalid unused", `"point"`, `"point"},{"type":"spot"`},
@@ -118,6 +118,22 @@ func TestImportInvalidPunctualLights(t *testing.T) {
 				t.Fatalf("expected a corrupt light before emitting any assets, got %v", err)
 			}
 		})
+	}
+}
+
+// Blender writes equal angles for a spot light with a hard edge.
+func TestImportHardSpotLight(t *testing.T) {
+	for inner, warnings := range map[string]int{"0.39269909262657166": 0, "0.5": 1} {
+		src := strings.Replace(pointLightGLTF, `"point"`, `"spot","spot":{"innerConeAngle":`+inner+`,"outerConeAngle":0.39269909262657166}`, 1)
+		in, err := importBytes(t, "spot.gltf", []byte(src), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		outer := float32(0.39269909262657166)
+		l := decoded(t, in)[""].(*assets.Model).Nodes[0].Light
+		if l.Outer != outer || l.Inner != math.Nextafter32(outer, 0) || len(in.Warnings()) != warnings {
+			t.Errorf("inner angle %s: %+v, warnings %q", inner, l, in.Warnings())
+		}
 	}
 }
 

@@ -1,6 +1,9 @@
 package surfaces
 
-import "github.com/trogonengine/trogon/core/contracts/gfx"
+import (
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+)
 
 // Lighting is a starting point for a look. The scene retains ownership of
 // local lights, probes, fog volumes and grading.
@@ -12,7 +15,7 @@ type Lighting struct {
 
 func LightingPresets() []Lighting {
 	makeLook := func(name string, dir, sun, top, sky, ground vec, gain float32) Lighting {
-		return Lighting{name, gfx.DirectionalLight{Direction: dir.Normalize(), Color: sun, Shadows: true}, gfx.Environment{Sky: gfx.Sky{Zenith: top, Horizon: sky, Ground: ground}, Exposure: gain, AO: gfx.AmbientOcclusion{Horizon: true, Strength: .75}, Bloom: .035}}
+		return Lighting{name, gfx.DirectionalLight{Direction: dir.Normalize(), Color: sun, Shadows: true}, gfx.Environment{Sky: weather.Sky{Zenith: top, Horizon: sky, Ground: ground}, Exposure: gain, AO: gfx.AmbientOcclusion{Horizon: true, Strength: .75}, Bloom: .035}}
 	}
 	return []Lighting{
 		makeLook("Overcast", vec{.35, -1, -.5}, vec{.8, .86, .97}, vec{.42, .56, .78}, vec{.7, .78, .86}, vec{.14, .13, .12}, 1),

@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/character"
 )
 
@@ -19,7 +19,7 @@ func TestMeshCharacter(t *testing.T) {
 	if err := os.CopyFS(root, os.DirFS("../character/testdata")); err != nil {
 		t.Fatal(err)
 	}
-	app := core.NewApp(store.New(), previewTypes{})
+	app := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

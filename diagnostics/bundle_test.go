@@ -29,7 +29,7 @@ func TestCrashBundleChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Fprintf(log, "level=INFO msg=\"settings loaded\" path=%s/.config/game/settings.json user=%s\n", home, os.Getenv("USER"))
-	d := New(Config{
+	d := NewPlugin(Config{
 		Dir: dir, FatalOutput: true, HitchThreshold: -1, FlightTrace: true,
 		Bundles: true, Redact: true, Version: "v0.6.0-test",
 		LogTail:      func() []byte { return log.Tail(64 << 10) },
@@ -140,6 +140,81 @@ func TestCrashBundleRedactsHome(t *testing.T) {
 	}
 }
 
+const fatalChildEnv = "GOD3_DIAG_FATAL_CHILD"
+
+// fatalConfig is the setup of a release game that dies in a way ReportPanic
+// does not see.
+func fatalConfig(dir string) Config {
+	return Config{Dir: dir, FatalOutput: true, Bundles: true, Redact: true, KeepBundles: 2, HitchThreshold: -1}
+}
+
+// TestFatalBundleChild is the child of TestFatalBundles.
+func TestFatalBundleChild(t *testing.T) {
+	dir := os.Getenv(fatalChildEnv)
+	if dir == "" {
+		t.Skip("runs only as the child of TestFatalBundles")
+	}
+	if err := core.NewApp(NewPlugin(fatalConfig(dir))).Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { panic(errors.New("cannot open " + os.Getenv("HOME") + "/saves/x")) }()
+	select {}
+}
+
+// TestFatalBundles: the runtime's crash output is redacted at the next start
+// and before an upload, and no more than KeepBundles stay.
+func TestFatalBundles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a subprocess")
+	}
+	dir := t.TempDir()
+	home := filepath.Join(t.TempDir(), "marisol")
+	t.Setenv("HOME", home)
+	t.Setenv("USER", "marisol")
+	for range 4 {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestFatalBundleChild$", "-test.count=1")
+		cmd.Env = append(os.Environ(), fatalChildEnv+"="+dir)
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Fatalf("the child lived:\n%s", out)
+		}
+	}
+	cfg := fatalConfig(dir)
+	sent := ""
+	cfg.Upload = func(dir string) error {
+		b, err := os.ReadFile(filepath.Join(dir, BundleFatalOutput))
+		sent = string(b)
+		return err
+	}
+	d := NewPlugin(cfg)
+	check := func(what, text string) {
+		t.Helper()
+		if !strings.Contains(text, "panic: cannot open ~/saves/x") || strings.Contains(text, "marisol") {
+			t.Errorf("%s:\n%s", what, text)
+		}
+	}
+	if err := d.Upload(d.Bundles()[0]); err != nil {
+		t.Fatal(err)
+	}
+	check("uploaded without a start", sent)
+
+	app := core.NewApp(d)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer app.Shutdown()
+	got := d.Bundles()
+	if len(got) != 2 {
+		t.Errorf("%d bundles, want the 2 newest: %v", len(got), got)
+	}
+	for _, b := range got {
+		text, err := os.ReadFile(filepath.Join(b, BundleFatalOutput))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check("after a start", string(text))
+	}
+}
+
 func TestRedactPersonal(t *testing.T) {
 	for _, c := range []struct{ in, home, user, want string }{
 		{"/home/ana/x and /home/ana", "/home/ana", "ana", "~/x and ~"},
@@ -149,6 +224,7 @@ func TestRedactPersonal(t *testing.T) {
 		{`path="C:\\Users\\maria\\x.json"`, `C:\Users\maria`, "Maria Silva", `path="~\\x.json"`},
 		{"\tC:/Users/maria/game/main.go:12", `C:\Users\maria`, "Maria Silva", "\t~/game/main.go:12"},
 		{`C:\\Users\\Al\\x and C:/Users/Al`, `C:\Users\Al\`, "Al", `~\\x and ~`},
+		{"/home/user/x of <user> and user", "/home/user", "user", "~/x of <user> and <user>"},
 		{"nothing", "", "", "nothing"},
 		{"/home/ana/", "/home/ana/", "", "~/"},
 	} {
@@ -165,7 +241,7 @@ func TestRetentionRequiresOwnedBundle(t *testing.T) {
 	if err := writeFile(sentinel, []byte("unrelated")); err != nil {
 		t.Fatal(err)
 	}
-	p := New(Config{Dir: dir, Bundles: true, KeepBundles: 1})
+	p := NewPlugin(Config{Dir: dir, Bundles: true, KeepBundles: 1})
 	p.cfg = p.cfg.withDefaults()
 	at := time.Now()
 	for i := range 2 {
@@ -183,7 +259,7 @@ func TestRetentionRequiresOwnedBundle(t *testing.T) {
 
 func TestCrashBundlesCapped(t *testing.T) {
 	dir := t.TempDir()
-	p := New(Config{Dir: dir, Bundles: true, KeepBundles: 3})
+	p := NewPlugin(Config{Dir: dir, Bundles: true, KeepBundles: 3})
 	p.cfg = p.cfg.withDefaults()
 	at := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	var last string
@@ -204,11 +280,11 @@ func TestCrashBundlesCapped(t *testing.T) {
 
 // TestConsentOnlyWithUploadHook: without an upload hook nothing asks.
 func TestConsentOnlyWithUploadHook(t *testing.T) {
-	if New(Config{}).ConsentNeeded() {
+	if NewPlugin(Config{}).ConsentNeeded() {
 		t.Fatal("consent asked without an upload hook")
 	}
 	var sent string
-	p := New(Config{Upload: func(dir string) error { sent = dir; return nil }})
+	p := NewPlugin(Config{Upload: func(dir string) error { sent = dir; return nil }})
 	if !p.ConsentNeeded() {
 		t.Fatal("no consent asked with an upload hook")
 	}

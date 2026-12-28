@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/exact/exacttest"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -76,11 +76,11 @@ func (p *party) turnOn(player int) *machine {
 			p.t.Fatal(err)
 		}
 	}
-	m := &machine{game: together.New(together.Config{Seed: p.seed, Players: len(p.all)}), hashes: map[uint64]uint64{}}
+	m := &machine{game: together.NewPlugin(together.Config{Seed: p.seed, Players: len(p.all)}), hashes: map[uint64]uint64{}}
 	m.app = core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}),
-		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: together.WorldName, Width: 64, Height: 36, Camera: together.Person(player).Camera}),
-		physicsplugin.New(), terrain.New(together.Terrain()), m.game)
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{World: together.WorldName, Width: 64, Height: 36, Camera: together.Person(player).Camera}),
+		physicsplugin.NewPlugin(), terrain.NewPlugin(together.Terrain()), m.game)
 	if err := m.app.Start(); err != nil {
 		p.t.Fatal(err)
 	}
@@ -184,6 +184,27 @@ func TestTogether(t *testing.T) {
 			}
 			t.Logf("walked %.0f m, tick %d: hash %016x; host %+v, guest %+v", p.walked, end, host.hashes[end], host.s.Stats(), guest.s.Stats())
 		})
+	}
+}
+
+// A friend who comes late in a long game, with a program that knows nothing of
+// it, is let in and ends with the same state.
+func TestTogetherLate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("plays for more than two minutes of the game's time")
+	}
+	t.Parallel()
+	p := newParty(t, 42, 2, netcode.Link{Delay: 20 * time.Millisecond})
+	host := p.turnOn(0)
+	p.play((online.DefaultHistoryTicks + 60) * frame)
+	guest := p.turnOn(1)
+	p.play(10 * time.Second)
+	if guest.online.Behind() != 0 || !host.online.Connected(1) {
+		t.Fatalf("the guest is %d ticks behind", guest.online.Behind())
+	}
+	end := min(host.s.Confirmed(), guest.s.Confirmed()) / rollback.DefaultHashEvery * rollback.DefaultHashEvery
+	if h := host.hashes[end]; h == 0 || h != guest.hashes[end] {
+		t.Errorf("tick %d: hash %016x at the host, %016x at the guest", end, h, guest.hashes[end])
 	}
 }
 

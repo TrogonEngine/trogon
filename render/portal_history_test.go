@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A bright letter H reaches the camera via a small rotating mirror
@@ -29,7 +29,7 @@ func TestNestedMirrorHistory(t *testing.T) {
 			if j == 0 {
 				width, height = .5, .19
 			}
-			s.put(testscene.CubeMesh(), glow, mgl32.Vec3{4, 0, 3 + z}, mgl32.Vec3{.01, height, width})
+			s.put(shapes.CubeMesh(), glow, mgl32.Vec3{4, 0, 3 + z}, mgl32.Vec3{.01, height, width})
 			if moving {
 				p.Instances[j].MotionID = uint64(j + 1)
 			}

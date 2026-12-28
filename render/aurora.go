@@ -8,9 +8,10 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
-// The aurora (gfx.Aurora). Once a frame a small picture of the shape of its
+// The aurora (weather.Aurora). Once a frame a small picture of the shape of its
 // curtains is drawn (god3.aurora_shape). Each view follows its rays through
 // them at half its size, without noise, so that nothing swims or flickers,
 // and adds that to the sky under the clouds.
@@ -28,7 +29,7 @@ const (
 
 type auroraStamp struct {
 	drawn bool
-	look  gfx.Aurora
+	look  weather.Aurora
 	power float32
 }
 
@@ -92,7 +93,7 @@ func (r *Renderer) beginAurora(p *gfx.FramePacket) error {
 	s := &r.aurora
 	s.on, s.stamp = false, auroraStamp{}
 	a := p.Environment.Aurora
-	if a == (gfx.Aurora{}) || !r.builtins || p.Environment.IBL != nil {
+	if a == (weather.Aurora{}) || !r.builtins || p.Environment.IBL != nil {
 		return nil
 	}
 	if !a.Valid() {

@@ -1,5 +1,5 @@
 // Package bc encodes and decodes the block-compressed texture formats of
-// the bake format: BC1, BC4, BC5 and BC7 (mode 6 only).
+// the bake format: BC1, BC4, BC5 and BC7 (encoded in mode 6 only).
 //
 // Decision 0003 is open; this follows its working assumption (option A):
 // pure-Go BC1/4/5 plus single-mode BC7, in the bake library.
@@ -11,9 +11,9 @@
 // and either inset or not, whichever fits the block better, and every
 // texel then takes its nearest palette entry.
 //
-// The decoders exist for tests and for the loader's fallback on a device
-// without BC support. The BC7 decoder reads mode 6 blocks only, which is
-// every block this encoder writes.
+// The decoders serve the import of files that need a new bake and the
+// loader's fallback on a device without BC support. They read every mode of
+// their formats, as other tools write them all.
 package bc
 
 import (
@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
 
 // Encode compresses a w by h RGBA8 image (4 bytes a texel, rows packed)
@@ -91,8 +92,12 @@ func Decode(f assets.TextureFormat, data []byte, w, h int) ([]byte, error) {
 				decodeBC4(&px, b[8:], 1)
 				setAlpha(&px)
 			case assets.TexBC7, assets.TexBC7SRGB:
-				if err := decodeBC7(&px, b); err != nil {
+				texels, err := texcodec.DecodeBC7(b)
+				if err != nil {
 					return nil, fmt.Errorf("bc: block %d,%d: %w", bx, by, err)
+				}
+				for i, p := range texels {
+					copy(px[4*i:], p[:])
 				}
 			}
 			for y := range 4 {
@@ -320,19 +325,6 @@ func (b *bits128) put(pos, n int, v uint64) {
 	}
 }
 
-func (b *bits128) get(pos, n int) uint64 {
-	var v uint64
-	if pos >= 64 {
-		v = b.hi >> (pos - 64)
-	} else {
-		v = b.lo >> pos
-		if pos+n > 64 {
-			v |= b.hi << (64 - pos)
-		}
-	}
-	return v & (1<<n - 1)
-}
-
 // quantize7 picks the 7-bit values and shared p-bit for one endpoint that
 // best reproduce its 8-bit channels; the endpoint expands to (v<<1)|p.
 func quantize7(e [4]int) (q [4]int, p int) {
@@ -427,37 +419,4 @@ func encodeBC7With(dst []byte, px *[64]byte, inset bool) int {
 	binary.LittleEndian.PutUint64(dst, b.lo)
 	binary.LittleEndian.PutUint64(dst[8:], b.hi)
 	return total
-}
-
-func decodeBC7(px *[64]byte, blk []byte) error {
-	b := bits128{binary.LittleEndian.Uint64(blk), binary.LittleEndian.Uint64(blk[8:])}
-	if b.get(0, 7) != 1<<6 {
-		return fmt.Errorf("BC7 mode other than 6 (first byte %#02x)", blk[0])
-	}
-	var q0, q1 [4]int
-	pos := 7
-	for c := range 4 {
-		q0[c] = int(b.get(pos, 7))
-		q1[c] = int(b.get(pos+7, 7))
-		pos += 14
-	}
-	p0, p1 := int(b.get(pos, 1)), int(b.get(pos+1, 1))
-	pos += 2
-	var e0, e1 [4]int
-	for c := range 4 {
-		e0[c], e1[c] = q0[c]<<1|p0, q1[c]<<1|p1
-	}
-	pal := bc7Palette(e0, e1)
-	for i := range 16 {
-		n := 4
-		if i == 0 {
-			n = 3
-		}
-		k := int(b.get(pos, n))
-		pos += n
-		for c := range 4 {
-			px[i*4+c] = byte(pal[k][c])
-		}
-	}
-	return nil
 }

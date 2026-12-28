@@ -262,7 +262,7 @@ func (s *session) current() node {
 }
 
 func (s *session) toggle() error {
-	s.logic.paused, s.held = false, false
+	s.held = false
 	s.logic.wire = 0
 	if s.play == nil {
 		step := s.script
@@ -324,6 +324,23 @@ func (s *session) place(id uuid.UUID, local mgl32.Vec3) error {
 		return s.graph.handEdit(s.scene.Document, n.key, local)
 	}
 	return s.scene.Document.Edit("Move object", core.SetField(id, world.TransformComponentID, 1, core.Vec3Value(local)))
+}
+
+// localAt is the local position that puts a node at a place in the world.
+func (s *session) localAt(id uuid.UUID, at mgl32.Vec3) (mgl32.Vec3, error) {
+	st := s.store()
+	obj, _ := st.Lookup(id) // none for a preview instance of the graph, which has no parent
+	link, ok := st.Get(obj, world.ParentComponentID).(*world.Parent)
+	if !ok {
+		return at, nil
+	}
+	up, _ := st.Lookup(link.Entity)
+	parent, ok := world.WorldTransform(st, up)
+	if !ok {
+		return at, nil
+	}
+	local, _, err := world.KeepWorld(parent, world.GlobalTransform{Position: at, Rotation: parent.Rotation, Scale: parent.Scale})
+	return local.Position, err
 }
 
 func (s *session) find(id uuid.UUID) (node, bool) {

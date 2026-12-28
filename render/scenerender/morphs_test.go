@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // meshes is a registry with one mesh, and a renderer that takes it.
@@ -39,7 +39,7 @@ func (*uploads) DestroyMesh(gfx.MeshID) error                     { return nil }
 // default weight.
 func face(t testing.TB, names []string, defaults []float32) *assets.Mesh {
 	t.Helper()
-	m := testscene.MeshAsset(&gfx.MeshData{Label: "face", Vertices: []float32{0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1}, Indices: []uint32{0, 1, 2, 0, 1, 2}})
+	m := shapes.MeshAsset(&gfx.MeshData{Label: "face", Vertices: []float32{0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1}, Indices: []uint32{0, 1, 2, 0, 1, 2}})
 	m.Submeshes = []assets.Submesh{{IndexCount: 3, Bounds: m.Bounds}, {FirstIndex: 3, IndexCount: 3, Bounds: m.Bounds}}
 	for i, n := range names {
 		mt, err := assets.NewMorphTarget(n, defaults[i], [][3]float32{{0, 1, 0}, {}, {0, 0, 1}}, nil, nil)
@@ -55,7 +55,7 @@ func morphScene(t testing.TB, m *assets.Mesh) (*meshes, func() *gfx.FramePacket,
 	t.Helper()
 	reg := &meshes{mesh: m, rev: 1}
 	r := &uploads{}
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log, p.alpha = reg, p.cfg.Log, 1
 	s := &entities{types: world.NewTypes()}
 	for _, c := range append(skyComponents(), []world.ComponentType{world.Define[gfx.MeshInstance](gfx.MeshInstance{}), world.Define[gfx.SceneLight](gfx.DefaultSceneLight()),

@@ -43,6 +43,9 @@ type passQueries interface {
 }
 
 func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.SubmissionIndex, error) {
+	if d.isClosed() {
+		return 0, gfx.ErrClosed
+	}
 	d.freeCommandBuffers()
 	d.mu.Lock()
 	defer d.mu.Unlock()

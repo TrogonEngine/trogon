@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
@@ -37,7 +37,7 @@ type scene struct {
 
 func newScene(t testing.TB, extra ...core.Plugin) *scene {
 	t.Helper()
-	app := core.NewApp(append([]core.Plugin{worldplugin.New(), physicsplugin.New()}, extra...)...)
+	app := core.NewApp(append([]core.Plugin{store.NewPlugin(), physicsplugin.NewPlugin()}, extra...)...)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -576,5 +576,41 @@ func TestSleeperNearbyHidesNoContacts(t *testing.T) {
 	}
 	if a, b := sc.pos(low), sc.pos(high); !near(a[1], .5, .02) || !near(b[1], 1.5, .02) {
 		t.Errorf("boxes at %v and %v, want one on the other", a, b)
+	}
+}
+
+func (sc *scene) lookup(n int) world.Entity {
+	sc.t.Helper()
+	e, ok := sc.s.Lookup(id(n))
+	if !ok {
+		sc.t.Fatalf("no entity %d", n)
+	}
+	return e
+}
+
+// A body whose friction goes to 0 while it touches, as on ice, glides on at
+// its speed, and slides off a slope it was resting on.
+func TestFrictionTakenAway(t *testing.T) {
+	sc := newScene(t)
+	sc.floor()
+	e := sc.body(1, vec3{0, .5, 0}, ident(), cube(.5), func(b *physics.RigidBody) { b.LinearVelocity = vec3{5, 0, 0} })
+	sc.tick(20)
+	v := sc.rigid(e).LinearVelocity[0]
+	sc.rigid(e).Friction = 0
+	sc.tick(60)
+	if got := sc.rigid(e).LinearVelocity[0]; !near(got, v, .01) {
+		t.Errorf("glides at %v m/s, was at %v", got, v)
+	}
+
+	sc = newScene(t)
+	tilt := mgl32.QuatRotate(.3, vec3{0, 0, 1})
+	sc.solid(9000, tilt.Rotate(vec3{0, -.5, 0}), tilt, box(vec3{50, .5, 50}))
+	e = sc.body(1, tilt.Rotate(vec3{0, .5, 0}), tilt, cube(.5), nil)
+	sc.tick(20)
+	at := sc.pos(e)
+	sc.rigid(e).Friction = 0
+	sc.tick(60)
+	if d := sc.pos(e).Sub(at).Len(); d < 1 { // g sin(.3) / 2 is 1.45 m
+		t.Errorf("slid %v m in a second", d)
 	}
 }

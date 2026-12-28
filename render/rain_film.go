@@ -95,13 +95,13 @@ func (s *RainFilm) NormalTexture(r *Renderer) (gfx.TextureID, error) {
 	return id, err
 }
 
-// Upload writes a tangent-space normal map. Mips update before the next draw.
+// Upload writes a tangent-space normal map with +Y against V. Mips update before the next draw.
 func (s *RainFilm) Upload(r *Renderer, id gfx.TextureID) error {
 	sample := func(x, y int) float32 { return s.depth[min(s.h-1, max(0, y))*s.w+min(s.w-1, max(0, x))] }
 	for i := range s.depth {
 		x, y := i%s.w, i/s.w
 		dx := (sample(x-1, y) - sample(x+1, y)) * .0005 * float32(s.w-1) / s.size[0]
-		dy := (sample(x, y-1) - sample(x, y+1)) * .0005 * float32(s.h-1) / s.size[1]
+		dy := (sample(x, y+1) - sample(x, y-1)) * .0005 * float32(s.h-1) / s.size[1]
 		scale := 127.5 / float32(math.Sqrt(float64(1+dx*dx+dy*dy)))
 		b := s.rgba[4*i:]
 		b[0], b[1], b[2], b[3] = byte(128+scale*dx), byte(128+scale*dy), byte(128+scale), 255

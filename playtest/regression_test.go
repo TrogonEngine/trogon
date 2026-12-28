@@ -153,6 +153,37 @@ func TestRedactor(t *testing.T) {
 	}
 }
 
+// A secret in quotes goes up to the quote that closes it, also in JSON that is
+// a string in other JSON.
+func TestRedactorQuotedSecrets(t *testing.T) {
+	r := &redactor{}
+	for in, want := range map[string]string{
+		`{"user":"al","password":"correct horse battery staple","n":1}`:           `{"user":"al","password":"[redacted]","n":1}`,
+		`password: "hunter2, swordfish" ok`:                                       `password: "[redacted]" ok`,
+		`{'secret': 'two words', 'n': 1}`:                                         `{'secret': '[redacted]', 'n': 1}`,
+		`{"token":"abc\"def ghi","n":1}`:                                          `{"token":"[redacted]","n":1}`,
+		`body "{\"token\":\"hunter2hunter2\",\"n\":\"x\"}"`:                       `body "{\"token\":\"[redacted]\",\"n\":\"x\"}"`,
+		`"{\\\"token\\\": \\\"a b\\\", \\\"n\\\": 1}"`:                            `"{\\\"token\\\": \\\"[redacted]\\\", \\\"n\\\": 1}"`,
+		`body "{\"token\":12345}"`:                                                `body "{\"token\":[redacted]"`,
+		`{"password":"","n":"x"}`:                                                 `{"password":"","n":"x"}`,
+		`{"password":"cut of`:                                                     `{"password":"[redacted]`,
+		"token: Bearer abcdefgh.hunter2":                                          "token: [redacted] [redacted]",
+		"secret: \"-----BEGIN PRIVATE KEY-----\nMII\n-----END PRIVATE KEY-----\"": `secret: "[redacted]"`,
+		"password=hunter2; token=swordfish&n=1":                                   "password=[redacted]; token=[redacted]&n=1",
+		`DB_PASSWORD="correct horse" next`:                                        `DB_PASSWORD=[redacted] next`,
+		`{"Authorization":"Token hunter2","n":1}`:                                 `{"Authorization":"[redacted]","n":1}`,
+		`{"password":"a b","api_key":"c d"}`:                                      `{"password":"[redacted]","api_key":"[redacted]"}`,
+	} {
+		got := r.Text(in)
+		if got != want {
+			t.Errorf("Text(%s)\n got %s\nwant %s", in, got, want)
+		}
+		if again := r.Text(got); again != got {
+			t.Errorf("Text(%s) = %s, want no change", got, again)
+		}
+	}
+}
+
 // TestRedactorWindowsPaths finds the project and the home directory of a
 // Windows computer as they are and in JSON.
 func TestRedactorWindowsPaths(t *testing.T) {

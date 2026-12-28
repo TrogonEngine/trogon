@@ -499,9 +499,12 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 		return err
 	}
 	if ctx.ColorLoad == gfx.LoadClear { // nothing has drawn
-		ctx.Cmds.BeginPass(gfx.RenderPassDesc{Label: "screenui.clear", Color: gfx.ColorAttachment{Target: p.screen, Load: gfx.LoadClear, Clear: ctx.ClearColor}})
+		// The clear colour is a value of the output, not one of the screen.
+		ctx.Cmds.BeginPass(gfx.RenderPassDesc{Label: "screenui.clear", Color: gfx.ColorAttachment{Target: ctx.Color, Load: gfx.LoadClear, Clear: ctx.ClearColor}})
 		ctx.Cmds.EndPass()
-	} else if err := p.copy(ctx, "screenui.frame", p.screen, ctx.Width, ctx.Height, inKey(ctx.ColorFormat), ctx.Color); err != nil {
+		ctx.ColorLoad = gfx.LoadKeep
+	}
+	if err := p.copy(ctx, "screenui.frame", p.screen, ctx.Width, ctx.Height, inKey(ctx.ColorFormat), ctx.Color); err != nil {
 		return err
 	}
 	slot := p.shown

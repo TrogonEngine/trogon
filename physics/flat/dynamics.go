@@ -365,7 +365,11 @@ func (s *Space) rest(dt float64) {
 	d.parent, d.calm = d.parent[:0], d.calm[:0]
 	for k, i := range d.awake {
 		b := &d.bodies[i]
-		if b.CanSleep && length(b.v)+float64(math.Abs(b.w)*b.reach) < sleepSpeed {
+		// What pushes a body out of something, or hauls it in, moves it and
+		// leaves it no speed.
+		sl := &d.slots[k]
+		if b.CanSleep && length(b.v)+float64(math.Abs(b.w)*b.reach) < sleepSpeed &&
+			length(sl.dp)+float64(math.Abs(sl.da)*b.reach) < float64(sleepSpeed*dt) {
 			b.still += dt
 		} else {
 			b.still = 0
@@ -389,7 +393,13 @@ func (s *Space) rest(dt float64) {
 	for i := range d.joints {
 		j := &d.joints[i]
 		a := &d.bodies[s.items[j.a].body-1]
-		if a.Sleeping || j.b < 0 {
+		if a.Sleeping {
+			continue
+		}
+		if j.runs() {
+			a.still = 0
+		}
+		if j.b < 0 {
 			continue
 		}
 		if n := s.items[j.b].body; n > 0 {

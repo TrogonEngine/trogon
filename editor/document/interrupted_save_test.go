@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/merge"
 )
 
@@ -64,7 +64,7 @@ func openRooms(t *testing.T, app *core.App, root, name string, recoverEdits bool
 
 func startApp(t *testing.T) *core.App {
 	t.Helper()
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	must(t, a.Start())
 	t.Cleanup(func() { _ = a.Shutdown() })
 	return a
@@ -91,6 +91,28 @@ func TestInterruptedSaveAll(t *testing.T) {
 	}
 }
 
+// stopSave ends the process, in effect, after Save All published so many files.
+func stopSave(t *testing.T, published int, docs ...*Document) {
+	t.Helper()
+	files := 0
+	beforePublish = func(string) {
+		if files == published {
+			panic(crash{})
+		}
+		files++
+	}
+	t.Cleanup(func() { beforePublish = nil })
+	func() {
+		defer func() {
+			if r := recover(); r != (crash{}) {
+				t.Fatal("save was not interrupted", r)
+			}
+		}()
+		_ = SaveAll(docs)
+	}()
+	beforePublish = nil
+}
+
 func interruptSaveAll(t *testing.T, published, saveAt int) {
 	root, guids := rooms(t)
 	a := startApp(t)
@@ -114,23 +136,7 @@ func interruptSaveAll(t *testing.T, published, saveAt int) {
 		t.Fatalf("no prefab override:\n%s", states[3][1])
 	}
 
-	files := 0
-	beforePublish = func(string) {
-		if files == published {
-			panic(crash{})
-		}
-		files++
-	}
-	t.Cleanup(func() { beforePublish = nil })
-	func() {
-		defer func() {
-			if r := recover(); r != (crash{}) {
-				t.Fatal("save was not interrupted", r)
-			}
-		}()
-		_ = SaveAll([]*Document{da, db})
-	}()
-	beforePublish = nil
+	stopSave(t, published, da, db)
 
 	// Drop the app and both documents without closing them.
 	b := startApp(t)
@@ -268,4 +274,70 @@ func TestRecoveredConflictChoice(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The two halves of a room move reach the disk apart. When the process ends
+// between them, the half that is there restores the other.
+func TestHalfWrittenMove(t *testing.T) {
+	for _, lost := range []string{"a", "b"} {
+		for crossings := 1; crossings <= 3; crossings++ {
+			for _, first := range []string{"a", "b"} {
+				t.Run(fmt.Sprint("lost=", lost, " crossings=", crossings, " first=", first), func(t *testing.T) {
+					halfWrittenMove(t, lost, crossings, first)
+				})
+			}
+		}
+	}
+}
+
+func halfWrittenMove(t *testing.T, lost string, crossings int, first string) {
+	root, _ := rooms(t)
+	a := startApp(t)
+	da, db := openRooms(t, a, root, "a", false), openRooms(t, a, root, "b", false)
+	docs := []*Document{da, db}
+	before := [2][]byte{snapshot(t, da), snapshot(t, db)}
+	log := map[string]string{"a": da.journal.path, "b": db.journal.path}[lost]
+	var size int64
+	var moved [2][]byte
+	for i := range crossings {
+		if info, err := os.Stat(log); err == nil {
+			size = info.Size()
+		}
+		if i == 0 {
+			must(t, da.MoveTo(db, []uuid.UUID{roomM}, world.NewRefIndex(), false))
+			moved = [2][]byte{snapshot(t, da), snapshot(t, db)}
+		} else {
+			must(t, Navigate(docs, i == 2))
+		}
+	}
+	must(t, os.Truncate(log, size))
+
+	b := startApp(t)
+	open := map[string]*Document{}
+	for _, name := range []string{first, map[string]string{"a": "b", "b": "a"}[first]} {
+		open[name] = openRooms(t, b, root, name, true)
+	}
+	docs = []*Document{open["a"], open["b"]}
+	check := func(what string, want [2][]byte) {
+		t.Helper()
+		if a, b := snapshot(t, docs[0]), snapshot(t, docs[1]); !bytes.Equal(a, want[0]) || !bytes.Equal(b, want[1]) {
+			t.Fatalf("%s:\n%s\n%s", what, a, b)
+		}
+	}
+	there := crossings != 2
+	if there {
+		check("recovered", moved)
+	} else {
+		check("recovered", before)
+	}
+	must(t, Navigate(docs, !there))
+	must(t, Navigate(docs, there))
+	must(t, docs[0].Edit("later", place(roomR, 77)))
+	must(t, SaveAll(docs))
+	must(t, Navigate(docs, false))
+	if there {
+		must(t, Navigate(docs, false))
+		check("undone", before)
+	}
+	must(t, SaveAll(docs))
 }

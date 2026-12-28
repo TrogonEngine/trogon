@@ -6,22 +6,6 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 )
 
-// Fog is exponential height fog: Density at Height, thinning by a factor of
-// e every 1/Falloff metres above it and thickening below. It covers the
-// scene, the background and the particles alike. A zero Density is no fog.
-type Fog struct {
-	Color   mgl32.Vec3 // linear RGB radiance of fog too thick to see through
-	Density float32    // extinction per metre at Height
-	Falloff float32    // per metre; 0 is the same density everywhere
-	Height  float32    // world Y
-	Start   float32    // metres from the camera that stay clear
-	// MaxOpacity is the most the fog covers. 0 means 1.
-	MaxOpacity float32
-	// Sun is how much of the sun's colour the fog scatters to a camera that
-	// looks towards it, from 0 to 1.
-	Sun float32
-}
-
 // Lens is how a view's image is exposed and focused. The zero value changes
 // nothing.
 type Lens struct {
@@ -50,7 +34,8 @@ type Lens struct {
 	Contrast, Vibrance float32
 
 	// AutoExposure scales the image so that its average luminance becomes
-	// middle grey, on top of [Environment.Exposure]. The factor stays between
+	// middle grey, on top of [Environment.Exposure]. The light of fog, clouds
+	// and water before the scene counts too. The factor stays between
 	// 2^MinEV and 2^MaxEV; both 0 mean -4 and 4. The first frame of a view
 	// is exposed at once; later ones follow at SpeedUp towards a brighter
 	// scene and SpeedDown towards a darker one, by the packet's Elapsed.

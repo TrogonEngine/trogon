@@ -97,7 +97,8 @@ func (d *Desk) Paste() error {
 	return d.insert(all, nil, "paste")
 }
 
-// Duplicate adds copies after the selected widgets, without their ids.
+// Duplicate adds copies after the selected widgets, without their ids. Only
+// what others in the copy stand relative to gets a new one.
 func (d *Desk) Duplicate() error {
 	if n := d.ed.Selected(); n != nil && d.isEffect(n) {
 		return d.ed.Duplicate()
@@ -110,7 +111,14 @@ func (d *Desk) Duplicate() error {
 				continue
 			}
 			c := n.Clone()
-			c.Walk(func(x *screen.Node) bool { x.Unset("id"); return true })
+			targets := targetsIn(c)
+			c.Walk(func(x *screen.Node) bool {
+				if !targets[x.Get("id").Text] {
+					x.Unset("id")
+				}
+				return true
+			})
+			freeIDs(f, c)
 			if freeIn(parent.Type) {
 				d.nudgeCopy(f, n, c)
 			}
@@ -124,7 +132,8 @@ func (d *Desk) Duplicate() error {
 	})
 }
 
-// nudgeCopy keeps a copy from hiding what it was made from.
+// nudgeCopy keeps a copy from hiding what it was made from, at every size of
+// the screen.
 func (d *Desk) nudgeCopy(f *screen.File, n, c *screen.Node) {
 	const by = 16
 	ax, ay := d.anchorSide(f, n)
@@ -134,7 +143,14 @@ func (d *Desk) nudgeCopy(f *screen.File, n, c *screen.Node) {
 		} else {
 			side = 1
 		}
-		d.put(c, prop, screen.NumberValue(d.value(n, prop).Num()+float64(by*side)))
+		c.Set(prop, screen.NumberValue(c.Get(prop).Num()+float64(by*side)))
+		for _, it := range c.Items {
+			if it.When != nil {
+				if x := ownItem(it.When.Values, prop); x != nil {
+					x.Value = screen.NumberValue(x.Value.Num() + float64(by*side))
+				}
+			}
+		}
 	}
 	move("x", ax)
 	move("y", ay)
@@ -171,8 +187,9 @@ func clearPlace(n *screen.Node) { movePlace(n, &screen.Node{}, freeProps()) }
 func movePlace(from, to *screen.Node, props []string) {
 	move := func(from, to *screen.Node) {
 		for _, p := range props {
-			if v := from.Get(p); v.Kind != screen.NoValue {
-				to.Set(p, v)
+			if it := ownItem(from, p); it != nil {
+				to.Set(p, it.Value)
+				ownItem(to, p).After = it.After
 				from.Unset(p)
 			}
 		}

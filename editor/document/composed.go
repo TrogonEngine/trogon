@@ -3,6 +3,9 @@ package document
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -27,6 +30,12 @@ func (d *Document) nextOrder() int64 {
 }
 
 func (d *Document) observeOrder(r record) {
+	if r.Peer != "" {
+		if d.crossings == nil {
+			d.crossings = map[int64]int{}
+		}
+		d.crossings[r.Order]++
+	}
 	if r.Direction == 0 {
 		d.lastEdit = r.Order
 	}
@@ -141,17 +150,17 @@ func transfer(a, b *Document, ra, rb record, dir int, branch int64) error {
 		return ErrPaired
 	}
 	ra.Direction, rb.Direction = dir, dir
-	target := func(d *Document) (uint64, error) {
-		if dir == 0 {
-			return uint64(d.journal.end) + 1, nil
-		}
-		return d.revisionAt(d.history.cursor + dir)
+	if dir == 0 {
+		pa, pb := ra, rb
+		ra.Pair, rb.Pair = &pb, &pa
+	} else {
+		ra.Pair, rb.Pair = nil, nil // the first record holds it
 	}
-	ta, err := target(a)
+	ta, err := a.stepRevision(dir)
 	if err != nil {
 		return err
 	}
-	tb, err := target(b)
+	tb, err := b.stepRevision(dir)
 	if err != nil {
 		return err
 	}
@@ -169,4 +178,96 @@ func transfer(a, b *Document, ra, rb record, dir int, branch int64) error {
 	b.startBranch(branch)
 	// Even on a disk failure both in-memory journals must advance together.
 	return errors.Join(a.appendRecord(ra), b.appendRecord(rb))
+}
+
+// stepRevision is the revision of d after a new step, an undo or a redo.
+func (d *Document) stepRevision(dir int) (uint64, error) {
+	if dir == 0 {
+		return uint64(d.journal.end) + 1, nil
+	}
+	return d.revisionAt(d.history.cursor + dir)
+}
+
+// completeMoves gives a room the half of a move that only the journal of the
+// other room holds, once both are open: the process can end between the two
+// writes.
+func (d *Document) completeMoves() error {
+	for _, w := range d.w.App().Worlds() {
+		peer, ok := Of(w)
+		if !ok || peer == d || filepath.Dir(peer.journal.path) != filepath.Dir(d.journal.path) {
+			continue
+		}
+		if err := errors.Join(d.followMoves(peer), peer.followMoves(d)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *Document) followMoves(peer *Document) error {
+	// An undo that only one room holds leaves the move pending in the other.
+	unsaved := map[int64]bool{}
+	for order, name := range peer.pendingMoves {
+		if name == d.w.Name() {
+			unsaved[order] = true
+		}
+	}
+	for order, name := range d.pendingMoves {
+		if name == peer.w.Name() {
+			unsaved[order] = true
+		}
+	}
+	for _, order := range slices.Sorted(maps.Keys(unsaved)) {
+		if peer.crossings[order] <= d.crossings[order] {
+			continue
+		}
+		if err := d.followMove(peer, order); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// followMove brings one room move to the state it has in peer. Where that is
+// not possible both stay as they are, and a save asks for both histories.
+func (d *Document) followMove(peer *Document, order int64) error {
+	done, theirs, err := peer.findMove(order, d.w.Name())
+	if err != nil {
+		return err
+	}
+	have, _, err := d.findMove(order, peer.w.Name())
+	if err != nil || have == done {
+		return err
+	}
+	var r record
+	dir := 0
+	if have {
+		dir = -1
+	} else if d.history.cursor < d.history.count {
+		dir = 1
+	}
+	if dir != 0 {
+		r, err = d.adjacent(dir)
+		if err != nil {
+			return err
+		}
+	}
+	switch {
+	case r.Order == order && r.Peer == peer.w.Name():
+		r.Remove = r.Remove != have
+		r.Direction, r.Pair = dir, nil
+	case done && theirs.Pair != nil:
+		r, dir = *theirs.Pair, 0
+	default:
+		return nil
+	}
+	target, err := d.stepRevision(dir)
+	if err != nil {
+		return err
+	}
+	if d.applyEntities(r) != nil {
+		return nil
+	}
+	d.current = target
+	return d.appendRecord(r)
 }

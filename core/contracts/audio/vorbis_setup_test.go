@@ -13,19 +13,20 @@ func TestVorbisSetupBounds(t *testing.T) {
 	}
 	src := bytes.NewReader(data)
 	buf := make([]byte, OggPageSize)
-	if _, err := ReadOggPage(src, buf); err != nil {
-		t.Fatal(err)
-	}
 	page, err := ReadOggPage(src, buf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	setup := page.Data[int(page.Lacing[0]):]
-	if err := ValidateVorbisSetup(setup); err != nil {
+	id := bytes.Clone(page.Data)
+	if page, err = ReadOggPage(src, buf); err != nil {
 		t.Fatal(err)
 	}
-	for _, at := range []int{0, 8, 11, 16, len(setup) / 2} {
-		if err := ValidateVorbisSetup(setup[:at]); err == nil {
+	setup := page.Data[int(page.Lacing[0]):]
+	if _, err := NewVorbisFrames(id, setup); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []int{0, 8, 11, 16, len(setup) / 2, len(setup) - 1} {
+		if _, err := NewVorbisFrames(id, setup[:at]); err == nil {
 			t.Fatalf("accepted %d-byte setup", at)
 		}
 	}
@@ -37,7 +38,7 @@ func TestVorbisSetupBounds(t *testing.T) {
 	} {
 		broken := bytes.Clone(setup)
 		copy(broken[field.at:], field.data)
-		if err := ValidateVorbisSetup(broken); err == nil {
+		if _, err := NewVorbisFrames(id, broken); err == nil {
 			t.Fatal("accepted invalid codebook", field)
 		}
 	}

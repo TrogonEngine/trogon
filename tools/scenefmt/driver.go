@@ -8,7 +8,7 @@ import (
 )
 
 // DriverName is the merge driver .gitattributes names for scenes and
-// prefabs (docs/scene-merge.md).
+// prefabs (docs/guides/scene-merge.md).
 const DriverName = "trogon-scene"
 
 // checkDriver reports a clone whose .gitattributes sends scenes or
@@ -33,7 +33,7 @@ func checkDriver(dir string, stderr io.Writer) int {
 	if driver, err := git("config", "--get", "merge."+DriverName+".driver"); err == nil && driver != "" {
 		return 0
 	}
-	fmt.Fprintf(stderr, "scenefmt: .gitattributes uses merge=%s but git config does not define it; scenes would get line merges. Install it (docs/scene-merge.md):\n"+
+	fmt.Fprintf(stderr, "scenefmt: .gitattributes uses merge=%s but git config does not define it; scenes would get line merges. Install it (docs/guides/scene-merge.md):\n"+
 		"  git config merge.%s.driver \"scenefmt -merge %%O %%A %%B -path %%P\"\n", DriverName, DriverName)
 	return 1
 }

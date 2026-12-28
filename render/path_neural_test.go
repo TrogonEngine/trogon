@@ -8,21 +8,22 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/pathdenoise"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func neuralStage(t *testing.T) *stage {
 	t.Helper()
 	s := causticStage(t, 96, 72, Config{})
 	s.p.Environment.Exposure = 1.3
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.6, .6, .7}, Ground: mgl32.Vec3{.2, .2, .2}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.6, .6, .7}, Ground: mgl32.Vec3{.2, .2, .2}}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{.4, 1.6, 4}, mgl32.Vec3{0, .5, 0}, mgl32.Vec3{0, 1, 0})
 	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.8, float32(s.w)/float32(s.h), .05)
-	s.put(testscene.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{3, .1, 3})
-	s.put(testscene.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .6, .2, 1}, Metallic: 1, Roughness: .3}, mgl32.Vec3{-.8, .5, 0}, mgl32.Vec3{.5, .5, .5})
-	s.put(testscene.CubeMesh(), matte(.3), mgl32.Vec3{.5, .4, -.6}, mgl32.Vec3{.3, .4, .3})
-	s.put(testscene.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}},
+	s.put(shapes.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{3, .1, 3})
+	s.put(shapes.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .6, .2, 1}, Metallic: 1, Roughness: .3}, mgl32.Vec3{-.8, .5, 0}, mgl32.Vec3{.5, .5, .5})
+	s.put(shapes.CubeMesh(), matte(.3), mgl32.Vec3{.5, .4, -.6}, mgl32.Vec3{.3, .4, .3})
+	s.put(shapes.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}},
 		mgl32.Vec3{.9, .4, .8}, mgl32.Vec3{.4, .4, .4})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.5, -.8, -.3}.Normalize(), Color: mgl32.Vec3{2, 1.8, 1.5}, Shadows: true}
 	return s
@@ -30,10 +31,16 @@ func neuralStage(t *testing.T) *stage {
 
 // The shader computes what the package trains. Both smooth the same noise:
 // the frame counter decides it, and two renderers count alike.
-func TestNeuralFilter(t *testing.T) {
+func TestNeuralFilter(t *testing.T) { checkNeuralFilter(t, false) }
+
+// What shines through glass is smoothed too when it has its own history.
+func TestNeuralSplitGlass(t *testing.T) { checkNeuralFilter(t, true) }
+
+func checkNeuralFilter(t *testing.T, split bool) {
+	t.Helper()
 	shoot := func(smoothed bool) *pathdenoise.Image {
 		s := neuralStage(t)
-		s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Neural: true}
+		s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Neural: true, SplitGlass: split}
 		s.traced(gfx.TracedFull, 2)
 		for s.r.stats.Frames < 90 {
 			s.settle(1)
@@ -55,6 +62,7 @@ func TestNeuralFilter(t *testing.T) {
 	}
 	want := m.Filter(noisy)
 	kinds, sum, off, changed := [2]int{}, 0., 0., 0.
+	through, spread := 0., 0.
 	for i := range want {
 		s := &noisy.Surface[i]
 		if s.Z <= 0 {
@@ -73,11 +81,18 @@ func TestNeuralFilter(t *testing.T) {
 			sum += float64(a[k])
 			off += math.Abs(float64(a[k] - b[k]))
 			changed += math.Abs(float64(a[k] - c[k]))
+			if s.Glass {
+				through += float64(want[i].Diffuse[k])
+				spread += math.Abs(float64(want[i].Diffuse[k] - noisy.Light[i].Diffuse[k]))
+			}
 		}
 	}
 	t.Logf("%v opaque and glass pixels, %.3f%% apart, smoothing changed %.1f%%", kinds, 100*off/sum, 100*changed/sum)
 	if kinds[0] < 1000 || kinds[1] < 100 {
 		t.Error("the scene does not show both kinds of surface")
+	}
+	if split && spread < .05*through {
+		t.Errorf("light through glass changed by %.2f%% only", 100*spread/through)
 	}
 	// Parameters have eight bits on the GPU, and light half precision.
 	if off > .01*sum || changed < 5*off {

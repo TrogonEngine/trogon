@@ -5,7 +5,7 @@ package headless
 // A release build of headless has no agent API (blueprint §10,
 // compile-time exclusion): the flags exist so that asking for it says how
 // to get it, and nothing of plugins/agentapi is linked
-// (arch_agentapi_test.go checks the build graph and the symbol table).
+// (internal/arch/agentapi_test.go checks the build graph and the symbol table).
 
 import (
 	"errors"

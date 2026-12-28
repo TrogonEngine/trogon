@@ -30,7 +30,6 @@ type logicPanel struct {
 	route     signalMap
 	problem   error
 	wire      int // +/- one-based source. A negative number means the false output.
-	paused    bool
 	signals   signalLinks
 	review    *ruleReview
 	checks    *graphChecks
@@ -342,7 +341,7 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 				e.fail(err)
 				return
 			}
-			ui.paused, e.held = true, true
+			e.held = true
 			e.refresh(id)
 			e.status = "Play paused    /    Step once or resume"
 		})
@@ -374,18 +373,11 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 	}
 	if live {
 		label := "Pause"
-		if ui.paused {
+		if e.held {
 			label = "Resume"
 		}
-		btn(image.Rect(x, y, mid-2, y+ctlH), "pause", label, false, func() { ui.paused = !ui.paused; e.held = ui.paused })
-		btn(image.Rect(mid+2, y, z, y+ctlH), "step", "Step", !ui.paused, func() {
-			if e.play == play && ui.paused {
-				ui.paused, e.held = false, false
-				e.advance(1)
-				ui.paused = e.play != nil
-				e.held = ui.paused
-			}
-		})
+		btn(image.Rect(x, y, mid-2, y+ctlH), "pause", label, false, e.togglePause)
+		btn(image.Rect(mid+2, y, z, y+ctlH), "step", "Step", !e.held, e.stepPlay)
 		y += ctlH + 6
 	}
 	if e.program != nil {

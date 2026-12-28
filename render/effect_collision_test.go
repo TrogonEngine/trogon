@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanEmitterWorld(t *testing.T) {
@@ -19,7 +19,7 @@ func TestVulkanEmitterWorld(t *testing.T) {
 	p := s.p
 	e := gfx.GPUEmitter{WorldCollision: true, Count: 8, Lifetime: 120, Burst: true, Origin: mgl32.Vec3{0, 0, -2}, Velocity: mgl32.Vec3{0, 0, -4}, Start: mgl32.Vec2{.1, .1}, End: mgl32.Vec2{.1, .1}, Restitution: .5, Color: mgl32.Vec4{1, 1, 1, 1}}
 	p.GPUEmitters = []gfx.GPUEmitter{e}
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: e.Color, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(2, 2, .005))}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: e.Color, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(2, 2, .005))}}
 	p.Tick = 60
 	check := func(visible uint32) {
 		t.Helper()
@@ -96,4 +96,32 @@ func TestVulkanEmitterImpacts(t *testing.T) {
 	run(64, 600, 0)
 	run(28, 0, 0)
 	run(45, 600, 257)
+}
+
+// The parts of one model share a box, which takes one slot of the eight.
+func TestVulkanEmitterModelParts(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("select Vulkan")
+	}
+	s, _ := newParityStage(t, 64, 64, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
+	p, white := s.p, mgl32.Vec4{1, 1, 1, 1}
+	part := particlePanels()
+	for len(part.Submeshes) < 8 {
+		part.Submeshes = append(part.Submeshes, part.Submeshes[0])
+	}
+	model, floor, mat := s.mesh(part), s.mesh(shapes.QuadMesh()), s.unlit(white)
+	p.Instances = []gfx.Instance{{Mesh: floor, Material: mat, Color: white, Transform: mgl32.Translate3D(0, -1, -3).Mul4(mgl32.Scale3D(5, 1, 5))}}
+	for i := range uint32(16) {
+		p.Instances = append(p.Instances, gfx.Instance{Mesh: model, Submesh: i % 8, Material: mat, Color: white, Transform: mgl32.Translate3D(1.2*float32(i/8), 0, -3.6).Mul4(mgl32.Scale3D(.2, .2, .2))})
+	}
+	p.GPUEmitters = []gfx.GPUEmitter{{WorldCollision: true, Count: 8, Lifetime: 120, Burst: true, Origin: mgl32.Vec3{0, 0, -3}, Velocity: mgl32.Vec3{0, -2, 0}, Start: mgl32.Vec2{.05, .05}, End: mgl32.Vec2{.05, .05}, Color: white}}
+	p.Tick = 45
+	p.Frame++
+	s.draw()
+	if _, n := s.r.effectSolids(p, &p.GPUEmitters[0]); n != 3 {
+		t.Errorf("%d solids, want two models and a floor", n)
+	}
+	if st, err := s.r.ReadEffectStats(0); err != nil || len(st) != 1 || st[0].Contacts != 8 {
+		t.Errorf("the particles miss the floor: %+v %v", st, err)
+	}
 }

@@ -171,7 +171,11 @@ func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
 			label += "    /    " + e.drag.note
 		case stretchHandle:
 			a := g.axes[h.axis]
-			scale = max(.01, at.Sub(g.pivot).Dot(a)/d.anchor.Sub(g.pivot).Dot(a))
+			arm := d.anchor.Sub(g.pivot).Dot(a)
+			if abs(arm) < g.radius/2 {
+				arm = g.radius // a drag from the middle has no length of its own to compare with
+			}
+			scale = max(.01, 1+at.Sub(d.anchor).Dot(a)/arm)
 			if e.snapping() {
 				scale = snapFactor(scale)
 			}

@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A low step lit at a grazing angle must cast a shadow on the floor
@@ -18,7 +18,7 @@ func TestLowCasterContact(t *testing.T) {
 			p := &gfx.FramePacket{Environment: gfx.Environment{NoAO: true, NoContactShadows: true, NoBloom: true, Intensity: .001}}
 			s := stage{t, r, p, 96, 96}
 			p.Views = []gfx.View{{Width: 96, Height: 96, View: mgl32.LookAtV(mgl32.Vec3{0, .75, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1}), Proj: gfx.PerspectiveReverseZ(1.2, 1, .1)}}
-			floor := gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}
+			floor := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}
 			step := floor
 			step.Transform = mgl32.Translate3D(-1, .038, 0)
 			light := mgl32.Vec3{1, -.5, 0}.Normalize()
@@ -53,8 +53,8 @@ func TestWallFootStaysLit(t *testing.T) {
 	s := stage{t, r, p, 480, 270}
 	p.Views = []gfx.View{{Width: 480, Height: 270, View: mgl32.LookAtV(mgl32.Vec3{0, 2.5, 4.5}, mgl32.Vec3{0, .5, 0}, mgl32.Vec3{0, 1, 0}), Proj: gfx.PerspectiveReverseZ(.96, 480./270, .1)}}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Color: white, Transform: mgl32.Scale3D(30, 1, 30)}}
+	cube := s.mesh(shapes.CubeMesh())
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Color: white, Transform: mgl32.Scale3D(30, 1, 30)}}
 	for x := range 3 {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Color: white,
 			Transform: mgl32.Translate3D(float32(x-1)*1.5, 1, 0).Mul4(mgl32.Scale3D(.6, 2, .6))})

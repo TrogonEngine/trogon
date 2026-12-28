@@ -2,6 +2,7 @@ package dynamicgi
 
 import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // A probe remembers 96 bits of path dependencies. Four consecutive
@@ -12,7 +13,7 @@ type dependencies [4]uint32
 // Only reuse converged results if all changes are opaque tint, emission
 // or reflectance. Motion, new occluders, maps, glass and changes in the
 // directional sampling distribution all require a normal sweep.
-func (s *Scene) changedSurfaces(p *gfx.FramePacket, wind gfx.Wind) (mask dependencies) {
+func (s *Scene) changedSurfaces(p *gfx.FramePacket, wind weather.Wind) (mask dependencies) {
 	c := s.gpu
 	if c == nil || !c.selective || s.grid.pending != 0 || c.submitted == 0 || len(s.parts) != len(s.staging) || s.wind != wind || len(s.skinRecords) > 0 || len(p.Joints)+len(p.Morphs) > 0 {
 		return

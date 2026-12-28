@@ -134,6 +134,7 @@ func (s Set) Displace(src gfx.MeshData, scale, mid float32) (gfx.MeshData, error
 		pos := mgl32.Vec3(a[:3]).Add(normal.Normalize().Mul((float32(height) - mid) * scale))
 		copy(a, pos[:])
 	}
+	smooth := smoothGroups(src.Vertices, stride)
 	for i := 0; i < len(src.Indices); i += 3 {
 		tri := src.Indices[i : i+3]
 		var p [3]mgl32.Vec3
@@ -145,10 +146,11 @@ func (s Set) Displace(src gfx.MeshData, scale, mid float32) (gfx.MeshData, error
 		}
 		face := p[1].Sub(p[0]).Cross(p[2].Sub(p[0]))
 		for _, k := range tri {
-			normals[k] = normals[k].Add(face)
+			normals[smooth[k]] = normals[smooth[k]].Add(face)
 		}
 	}
-	for i, normal := range normals {
+	for i := range normals {
+		normal := normals[smooth[i]]
 		if normal.LenSqr() < 1e-18 {
 			continue
 		}
@@ -169,4 +171,35 @@ func (s Set) Displace(src gfx.MeshData, scale, mid float32) (gfx.MeshData, error
 	}
 	src.Vertices = v
 	return src, nil
+}
+
+// smoothGroups gives each vertex the first one with its place and normal. A
+// UV seam parts such vertices, but the surface goes on. A hard edge has other
+// normals. Rounding joins places that differ only by an error of the sines.
+func smoothGroups(v []float32, stride int) []uint32 {
+	var size float32
+	for i := 0; i < len(v); i += stride {
+		size = max(size, mgl32.Abs(v[i]), mgl32.Abs(v[i+1]), mgl32.Abs(v[i+2]))
+	}
+	if size == 0 {
+		size = 1
+	}
+	first := make(map[[6]int32]uint32, len(v)/stride)
+	groups := make([]uint32, len(v)/stride)
+	for i := range groups {
+		a := v[i*stride:]
+		n := mgl32.Vec3(a[3:6]).Normalize()
+		var key [6]int32
+		for k := range 3 {
+			key[k] = int32(math.Round(float64(a[k]) / float64(size) * (1 << 20)))
+			key[3+k] = int32(math.Round(float64(n[k]) * (1 << 12)))
+		}
+		g, ok := first[key]
+		if !ok {
+			g = uint32(i)
+			first[key] = g
+		}
+		groups[i] = g
+	}
+	return groups
 }

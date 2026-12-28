@@ -1,64 +1,16 @@
 package testscene
 
 import (
-	"encoding/binary"
 	"fmt"
-	"math"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/render/shapes"
 )
-
-// MeshGUID returns the asset GUID of a shape's mesh in [Assets].
-func MeshGUID(s Shape) assets.GUID {
-	return assets.MustParseGUID(fmt.Sprintf("0193a000-0000-7000-8000-%012x", int(s)+1))
-}
-
-// Assets returns the scene's meshes as baked assets, for an asset source.
-func Assets() [][]byte {
-	return [][]byte{
-		assets.EncodeMesh(MeshGUID(ShapeCube), MeshAsset(CubeMesh())),
-		assets.EncodeMesh(MeshGUID(ShapeSphere), MeshAsset(SphereMesh(24, 32))),
-		assets.EncodeMesh(MeshGUID(ShapeFloor), MeshAsset(QuadMesh())),
-	}
-}
-
-// MeshAsset converts a position-and-normal mesh to a mesh asset with one
-// submesh. It uses 16-bit indices when they fit.
-func MeshAsset(m *gfx.MeshData) *assets.Mesh {
-	n := len(m.Vertices) / gfx.MeshVertexFloats
-	a := &assets.Mesh{Name: m.Label, Layout: assets.AttrPosition | assets.AttrNormal, VertexCount: uint32(n)}
-	a.Vertices = make([]byte, 0, len(m.Vertices)*4)
-	b := assets.AABB{Min: [3]float32{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32},
-		Max: [3]float32{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}}
-	for i, f := range m.Vertices {
-		a.Vertices = binary.LittleEndian.AppendUint32(a.Vertices, math.Float32bits(f))
-		if c := i % gfx.MeshVertexFloats; c < 3 {
-			b.Min[c], b.Max[c] = min(b.Min[c], f), max(b.Max[c], f)
-		}
-	}
-	a.IndexFormat = assets.Index32
-	if n <= math.MaxUint16 {
-		a.IndexFormat = assets.Index16
-	}
-	for _, i := range m.Indices {
-		if a.IndexFormat == assets.Index16 {
-			a.Indices = binary.LittleEndian.AppendUint16(a.Indices, uint16(i))
-		} else {
-			a.Indices = binary.LittleEndian.AppendUint32(a.Indices, i)
-		}
-	}
-	a.Submeshes = []assets.Submesh{{IndexCount: uint32(len(m.Indices)), Bounds: b}}
-	a.Materials = []assets.GUID{{}} // the zero GUID: the default material
-	a.Bounds = b
-	a.Meshlets = m.Meshlets
-	return a
-}
 
 // EntityID returns the stable ID of placement i in a world made by [Spawn].
 func EntityID(i int) uuid.UUID {
@@ -74,7 +26,7 @@ func Spawn(s world.Store) error {
 	if err := spawnCameraAndSun(s); err != nil {
 		return err
 	}
-	names := [...]string{ShapeCube: "cube", ShapeSphere: "sphere", ShapeFloor: "floor"}
+	names := [...]string{shapes.Cube: "cube", shapes.Sphere: "sphere", shapes.Floor: "floor"}
 	for i, p := range Placements() {
 		e, err := s.Spawn(EntityID(i))
 		if err != nil {
@@ -96,7 +48,7 @@ func Spawn(s world.Store) error {
 		if err != nil {
 			return err
 		}
-		*mi.(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: uuid.UUID(MeshGUID(p.Shape)), Color: p.Color}
+		*mi.(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: uuid.UUID(shapes.MeshGUID(p.Shape)), Color: p.Color}
 	}
 	return nil
 }

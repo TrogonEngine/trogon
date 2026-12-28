@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,82 @@ func TestViewportDescribe(t *testing.T) {
 		t.Errorf("session camera not kept: %+v", d.Camera)
 	}
 	c.fail(agent.MethodViewportDescribe, agent.ViewportParams{World: "edit:room1", Camera: &agent.Camera{}}, core.CodeInvalid)
+}
+
+// Straight down is the usual way to look at a plan. The top of the picture is
+// then -Z, and +Z in a look straight up.
+func TestCameraLooksStraightDown(t *testing.T) {
+	fr := &fakeRenderer{}
+	_, c := selectionRoom(t, agentapi.Config{}, rendererPlugin{r: fr})
+	for _, y := range []float32{10, -10} {
+		cam := &agent.Camera{Eye: [3]float32{0, y, 0}}
+		var d agent.DescribeResult
+		c.ok(agent.MethodViewportDescribe, agent.ViewportParams{World: selWorld, Camera: cam}, &d)
+		if len(d.Visible) != 3 || d.Camera.Up != [3]float32{0, 0, -y / 10} {
+			t.Errorf("from %g: %d entities in view with up %v", y, len(d.Visible), d.Camera.Up)
+		}
+		var s agent.SelectionResult
+		c.ok(agent.MethodSelectionSet, agent.SelectionSetParams{World: selWorld, Camera: cam, Rect: &agent.Rect{W: 320, H: 180}}, &s)
+		if len(s.Selection) != 3 {
+			t.Errorf("from %g: %d selected, want 3", y, len(s.Selection))
+		}
+		c.ok(agent.MethodViewportCapture, agent.ViewportParams{World: selWorld, Camera: cam}, nil)
+		for _, x := range fr.frames[len(fr.frames)-1].Views[0].View {
+			if x != x {
+				t.Fatalf("from %g: the view has NaN", y)
+			}
+		}
+	}
+	for _, up := range [][3]float32{{0, 1, 0}, {0, -2, 0}} {
+		c.fail(agent.MethodViewportDescribe, agent.ViewportParams{World: selWorld, Camera: &agent.Camera{Eye: [3]float32{0, 10, 0}, Up: up}}, core.CodeInvalid)
+	}
+}
+
+// The box of a floor that goes on behind the camera ends at the edge of the
+// picture. It hides nothing that stands on it, and a pixel is of what is
+// nearest there.
+func TestFloorUnderTheCamera(t *testing.T) {
+	_, c := selectionRoom(t, agentapi.Config{})
+	one := [3]float32{1, 1, 1}
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: selWorld, Commands: []agent.BatchCommand{
+		placed(50, "floor", uuid.UUID{}, [3]float32{0, -1, 0}, upright, [3]float32{100, 1, 100}),
+		placed(51, "crate", uuid.UUID{}, [3]float32{0, 0, -8}, upright, one),
+		placed(52, "cellar", uuid.UUID{}, [3]float32{0, -4, -8}, upright, one),
+	}}, nil)
+	cam := &agent.Camera{Eye: [3]float32{0, 1.7, 0}, Target: [3]float32{0, 1, -10}}
+	var d agent.DescribeResult
+	c.ok(agent.MethodViewportDescribe, agent.ViewportParams{World: selWorld, Camera: cam}, &d)
+	boxes := map[uuid.UUID]agent.ScreenBox{}
+	for _, b := range d.Visible {
+		boxes[b.Entity] = b
+	}
+	if b := boxes[id(50)].Box; b.X != 0 || b.W != 320 || b.Y < 70 || b.Y > 90 || b.Y+b.H != 180 {
+		t.Errorf("the floor is at %+v, want from the horizon to the lower edge", b)
+	}
+	if b := boxes[id(51)]; b.Occlusion != "none" {
+		t.Errorf("the crate on the floor: %+v", b)
+	}
+	if b := boxes[id(52)]; b.Occlusion != "full" || !slices.Equal(b.OccludedBy, []uuid.UUID{id(50)}) {
+		t.Errorf("the crate below the floor: %+v", b)
+	}
+	crate := boxes[id(51)].Box
+	for _, tc := range []struct {
+		at   [2]int
+		want int
+	}{
+		{[2]int{300, 100}, 50}, {[2]int{300, 170}, 50}, {[2]int{300, 20}, 0},
+		{[2]int{crate.X + crate.W/2, crate.Y + crate.H/2}, 51},
+	} {
+		var s agent.SelectionResult
+		c.ok(agent.MethodSelectionSet, agent.SelectionSetParams{World: selWorld, Camera: cam, At: &tc.at}, &s)
+		want := []uuid.UUID{}
+		if tc.want != 0 {
+			want = append(want, id(tc.want))
+		}
+		if got := selectedIDs(s.Selection); !slices.Equal(got, want) {
+			t.Errorf("pixel %v: %v, want %v", tc.at, got, want)
+		}
+	}
 }
 
 func TestViewportCapture(t *testing.T) {

@@ -79,7 +79,7 @@ Check `Baker.Problems()` even when opening succeeds. It reports problems such as
 
 Watchers deliver debounced change batches. At the quiet deadline the native watcher drains the events already queued in its 256-entry buffer. Both modes check the tree at this boundary for changes in file size or modification time, including companion renames whose events have yet to arrive. Native watching scans once per quiet boundary and does no idle scans. Further changes extend the quiet period up to MaxDelay. If a tool must guarantee a single transaction across widely separated saves, submit the complete set of changes directly with automatic watching disabled.
 
-Invalidate the changed GUIDs together. At Apply the registry connects staged results through both live and proposed dependency edges. It publishes a ready connected group in one critical section, even if that group alone exceeds the frame budget. Unrelated ready groups can advance independently. An invalid texture, material or sidecar leaves the previous good versions available. The registry keeps the failed identities for retry, so saving only the repaired source retries its rejected group. Edits separated into different batches after a successful publication are separate transactions.
+Invalidate the changed GUIDs together. At Apply the registry connects staged results through both live and proposed dependency edges. It publishes a ready connected group in one critical section, even if that group alone exceeds the frame budget. Unrelated ready groups can advance independently. An invalid texture, material or sidecar leaves the previous good versions available. The registry keeps the failed identities for retry, so saving only the repaired source retries its rejected group. A good asset in its first load has no version to keep, so it loads even if a reload that uses it is rejected. Edits separated into different batches after a successful publication are separate transactions.
 
 A scope retains dependencies reachable from explicit requests and pending bindings. Replacing a dependency drops its automatic hold once it is unreachable. Other scopes and explicit requests retain their own holds. A lost watcher stream triggers a rescan and polling. Cancel and join Run before using the watcher again.
 
@@ -181,6 +181,8 @@ The importer reads float grids (`Tree_float_5_4_3`, also stored as half floats) 
 - Level sets. Convert them to fog volumes first.
 - Vector grids, double precision, instanced grids and frustum transforms. Other grids in the file, such as velocity, do no harm.
 
+Voxels that are not finite, as an unstable simulation writes them, are read as 0, and a warning says how many there were.
+
 ### Colour tables
 
 A `.cube` file from DaVinci Resolve, Photoshop or another grading program becomes a `gfx.ColorTable`. The asset registry loads it as a blob, and `gfx.OpenColorTable` opens that. A scene uses it with the `gfx.post_volume` component. See the render module's `docs/camera-looks.md` for the colour space that it must be made for.
@@ -206,6 +208,11 @@ You need only the programs of the files you have; it is checked with Blender
 5.3, Inkscape 1.4 and FFmpeg. Commit the results: a game
 or a build server then needs none of the programs. `-once` converts and stops,
 and `-to` puts the results in another folder.
+
+A committed result counts as up to date in a fresh checkout. The first time that
+you change another file there, a texture for example, `assetlink` runs Blender
+once for each model to learn which files it reads, and converts the models that
+read this one. Without Blender it says so and leaves the results alone.
 
 In Blender you can skip even the save. `assetlink -install-blender` adds a
 **Trogon** tab to the sidebar of the 3D view (press N). **Send** exports the
@@ -288,9 +295,10 @@ To see a document, run `go run ./examples/materialx file.mtlx` in the SDK.
 ## glTF support
 
 Meshes keep a second UV set (`TEXCOORD_1`) and vertex colours (`COLOR_0`), and
-textures remember which UV set they use. The renderer draws only the first UV
-set and no vertex colours yet. A vertex keeps its four largest skin
-influences: extra `JOINTS_1`/`WEIGHTS_1` sets are read, and the import warns
+textures remember which UV set they use. Vertex colours multiply the base
+colour. Dynamic GI also uses the UV set and vertex colours for bounced light.
+A vertex keeps its four largest skin influences. The importer reads extra
+`JOINTS_1`/`WEIGHTS_1` sets and warns
 when it drops a non-zero weight.
 
 | Extension | What the import does |
@@ -325,7 +333,9 @@ Light rigs can be imported on their own. Each light inherits its node's
 position and rotation. Spot and directional lights shine along local −Z.
 The `scale` import setting converts explicit light ranges to metres. Node
 scale leaves the range and intensity unchanged. The model stores intensity
-in candela for point and spot lights and lux for directional lights.
+in candela for point and spot lights and lux for directional lights. A spot
+light whose two cone angles are equal, such as Blender's with a blend of 0,
+gets a hard edge.
 
 Rebake existing materials and glTF sources after the material layout change.
 The importer packs scalar maps in linear space before mip generation.

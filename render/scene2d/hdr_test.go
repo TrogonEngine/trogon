@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -26,6 +27,20 @@ func newHDRStage(t *testing.T, format gfx.TextureFormat, ui float32) *stage {
 		t.Fatal(err)
 	}
 	return &stage{t: t, r: r, p: p, w: 64, h: 64}
+}
+
+// A pipeline has the format of the texture that it draws into.
+func TestGlowFormats(t *testing.T) {
+	for _, s := range []glowStep{glowDown, glowUp} {
+		if got := s.key(glowFormat).ColorFormat; got != glowFormat {
+			t.Errorf("%s draws into %v with a pipeline for %v", s, glowFormat, got)
+		}
+	}
+	for _, out := range hdrFormats {
+		if got := glowOut.key(out).ColorFormat; got != canvasFormat {
+			t.Errorf("the glow of an output of %v draws on the canvas with a pipeline for %v", out, got)
+		}
+	}
 }
 
 // White of a sprite or a tile has the UI luminance of an HDR display, and grey
@@ -127,7 +142,7 @@ func TestBrightFrameStays(t *testing.T) {
 			s.p.Show(scene, nil, fx...)
 			s.frame++
 			if err := s.r.Render(&gfx.FramePacket{Frame: s.frame, Views: []gfx.View{{Width: 64, Height: 64, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 1, .1)}},
-				Environment: gfx.Environment{Sky: gfx.Sky{Zenith: mgl32.Vec3{1, 2, 9}, Horizon: mgl32.Vec3{40, 30, 9}, Ground: mgl32.Vec3{.1, .1, .1}}}}); err != nil {
+				Environment: gfx.Environment{Sky: weather.Sky{Zenith: mgl32.Vec3{1, 2, 9}, Horizon: mgl32.Vec3{40, 30, 9}, Ground: mgl32.Vec3{.1, .1, .1}}}}); err != nil {
 				t.Fatal(err)
 			}
 			img, err := s.r.(*render.Renderer).ReadLinearView(0)

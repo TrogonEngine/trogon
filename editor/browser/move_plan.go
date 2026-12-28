@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json/v2"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -59,7 +60,8 @@ func ReviewMove(ctx context.Context, root *os.Root, from, to string) (MovePlan, 
 }
 
 // apart refuses moves that part a screen from a picture it shows, or from a
-// screen it uses as a widget. A screen opens only pictures in its own folder and
+// screen it uses as a widget, or a volume from the later frames of its sequence.
+// A screen opens only pictures in its own folder and
 // those below it, and finds widgets by their names beside it.
 func apart(links []Binding, moves []Moved) error {
 	to := map[string]string{}
@@ -71,7 +73,7 @@ func apart(links []Binding, moves []Moved) error {
 		return dir == "." || strings.HasPrefix(file, dir+"/")
 	}
 	for _, l := range links {
-		if !strings.EqualFold(path.Ext(l.From), ".screen") || !reaches(l.From, l.Target) {
+		if !strings.EqualFold(path.Ext(l.From), ".screen") && !l.form || !reaches(l.From, l.Target) {
 			continue
 		}
 		from, target := cmp.Or(to[l.From], l.From), cmp.Or(to[l.Target], l.Target)
@@ -189,6 +191,15 @@ func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, e
 		if _, err = pathLinks(dst, after); err != nil {
 			return nil, err
 		}
+		if dst == projectcfg.SettingsFile {
+			// Settings refuse some names that a file may have, such as one
+			// with a comma.
+			if _, err := projectcfg.ParseSettings(data); err == nil {
+				if _, err = projectcfg.ParseSettings(after); err != nil {
+					return nil, fmt.Errorf("the project settings name this file and cannot hold the new name: %w", err)
+				}
+			}
+		}
 		w.edits = append(w.edits, rewrite{dst, data, after})
 		w.Rewrites = append(w.Rewrites, dst)
 		fmt.Fprintf(hash, "%q %x\n", dst, sha256.Sum256(after))
@@ -227,6 +238,12 @@ func replaceLinks(name string, data []byte, changes []replacement) ([]byte, erro
 		out.Write(body[pos:change.start])
 		if strings.EqualFold(path.Ext(name), ".wgsl") {
 			out.WriteString(strconv.Quote(change.value))
+		} else if strings.EqualFold(path.Ext(name), ".mtlx") {
+			out.WriteByte('"')
+			if err := xml.EscapeText(&out, []byte(change.value)); err != nil {
+				return nil, err
+			}
+			out.WriteByte('"')
 		} else {
 			encoded, err := json.Marshal(change.value)
 			if err != nil {

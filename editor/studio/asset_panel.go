@@ -40,6 +40,7 @@ type assetPanel struct {
 	done   chan assetResult
 	cancel context.CancelFunc
 	step   atomic.Pointer[assetStep]
+	silent bool   // a scan that nobody asked for
 	commit bool   // it cannot be stopped half-way
 	soon   func() // starts when the job is done
 
@@ -300,6 +301,10 @@ func (e *studio) closeAssets() {
 // assetsBusy reports whether files are being changed right now.
 func (e *studio) assetsBusy() bool { return e.assetPanel != nil && e.assetPanel.done != nil }
 
+// busy reports whether a job that the user asked for runs. A silent scan does
+// not count: see assetJob.
+func (ui *assetPanel) busy() bool { return ui.done != nil && (!ui.silent || ui.soon != nil) }
+
 // assetsChanged has the open panel and the tile maps read the project again.
 func (e *studio) assetsChanged() {
 	e.tiles.forget()
@@ -311,13 +316,14 @@ func (e *studio) assetsChanged() {
 // assetOp runs a file operation off the app thread, serialized with the
 // converter and the file watcher, and then scans the project again, also
 // after a partial failure. Without a note it is a silent scan. work may be
-// nil, and may report its progress with step.
+// nil, and may report its progress with step. While another operation runs it
+// does nothing: assetJob waits for that one.
 func (e *studio) assetOp(note string, work func(ctx context.Context, root *os.Root, res *assetResult, step func(assetStep)) error) {
 	ui := e.assetPanel
 	if ui == nil || ui.done != nil || e.library == nil || e.library.group == nil {
 		return
 	}
-	if note != "" {
+	if ui.silent = note == ""; !ui.silent {
 		ui.say(note, false)
 	}
 	ui.outdated = false

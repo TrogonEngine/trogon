@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestAsphericIntercept(t *testing.T) {
@@ -130,7 +130,7 @@ func lensStage(t *testing.T, w, h int) *stage {
 		t.Skip("desktop GPU")
 	}
 	s := newStage(t, w, h, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -2).Mul4(mgl32.Scale3D(12, 12, .01)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -2).Mul4(mgl32.Scale3D(12, 12, .01)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: mgl32.Vec3{1, 1, 1}}
 	return s
 }

@@ -255,7 +255,11 @@ func (d *Document) SetEmission(v [3]float32) error {
 // the files of paint programs by their names, because each one has to be read
 // whole to know its picture; with read set that is done too.
 func texture(root *os.Root, name string, read bool) (assets.GUID, error) {
-	if !fs.ValidPath(name) || !strings.HasPrefix(name, "assets/") || !slices.Contains((bake.TextureImporter{}).Extensions(), strings.ToLower(filepath.Ext(name))) {
+	importer := (bake.TextureImporter{}).Name()
+	if isKTX2(name) {
+		importer = (bake.KTX2Importer{}).Name()
+	}
+	if !fs.ValidPath(name) || !strings.HasPrefix(name, "assets/") || !isKTX2(name) && !slices.Contains((bake.TextureImporter{}).Extensions(), strings.ToLower(filepath.Ext(name))) {
 		return assets.GUID{}, fmt.Errorf("expected a project texture")
 	}
 	f, err := root.Open(name)
@@ -263,7 +267,7 @@ func texture(root *os.Root, name string, read bool) (assets.GUID, error) {
 		return assets.GUID{}, err
 	}
 	defer f.Close()
-	id, err := metadata(root, name, "texture")
+	id, err := metadata(root, name, importer)
 	if err != nil {
 		return assets.GUID{}, err
 	}
@@ -277,7 +281,12 @@ func texture(root *os.Root, name string, read bool) (assets.GUID, error) {
 		if err != nil {
 			return assets.GUID{}, err
 		}
-		if _, _, _, err := bake.DecodeImage(data, assets.DefaultLimits()); err != nil {
+		if isKTX2(name) {
+			_, err = DecodeKTX2(name, data, bake.TextureSettings{})
+		} else {
+			_, _, _, err = bake.DecodeImage(data, assets.DefaultLimits())
+		}
+		if err != nil {
 			return assets.GUID{}, err
 		}
 	}
@@ -285,7 +294,7 @@ func texture(root *os.Root, name string, read bool) (assets.GUID, error) {
 }
 
 // painted reports whether a texture is in a format that only the baker reads,
-// such as Photoshop's, Krita's or Aseprite's.
+// such as Photoshop's, Krita's, Aseprite's or KTX2.
 func painted(name string) bool {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".png", ".jpg", ".jpeg":

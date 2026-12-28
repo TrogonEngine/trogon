@@ -6,14 +6,15 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestMaterialOpticsPixels(t *testing.T) {
 	s := newStage(t, 49, 49, Config{AntiAliasing: AAOff})
 	white := mgl32.Vec3{1, 1, 1}
-	s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
+	s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
 	m := assets.DefaultMaterial()
 	m.AlphaMode = assets.AlphaBlend
 	m.GlassIOR, m.Roughness = 1.5, 0
@@ -36,8 +37,8 @@ func TestMaterialOpticsPixels(t *testing.T) {
 func TestPackedLayerPixels(t *testing.T) {
 	s := newStage(t, 49, 49, Config{AntiAliasing: AAOff})
 	white := mgl32.Vec3{1, 1, 1}
-	s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
+	s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
 	tex, err := s.r.UploadTexture(&gfx.TextureData{Label: "layers", Width: 1, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{128, 255, 255, 128}}})
 	if err != nil {
 		t.Fatal(err)

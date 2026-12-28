@@ -1,6 +1,6 @@
 # Character assembly and facial animation
 
-Choose compatible parts, then drive expressions, blinks, gaze and speech from the audio cursor. The [dialogue example](examples/dialogue/main.go) runs without a renderer or audio device.
+Choose compatible parts, then drive expressions, blinks, gaze and speech from the audio cursor. The [dialogue example](../examples/dialogue/main.go) runs without a renderer or audio device.
 
 ## Install
 
@@ -12,7 +12,7 @@ Needs Go 1.27 or later.
 
 ## Sample a line of dialogue
 
-Run this [example](examples/dialogue/main.go) from the repository root with Go 1.27 or later.
+Run this [example](../examples/dialogue/main.go) from the repository root with Go 1.27 or later.
 
 ```sh
 go run ./examples/dialogue
@@ -44,7 +44,7 @@ cfg.Rigs = []presence.Rig{{Rig: rig, Joints: joints}} // presence.Joints(model) 
 cfg.Parts = []presence.Part{{Part: coat, Mesh: coatMesh, Skin: heroModel}, {Part: face, Mesh: faceMesh, Skin: heroModel}}
 cfg.Presets = []presence.Preset{{Rig: rig.ID, Preset: guide}}
 cfg.Scripts = map[string]characters.Script{"greet": greet}
-app := core.NewApp(world.New(), assets, render, scenerender.New(...), presence.New(cfg))
+app := core.NewApp(store.NewPlugin(), assets, render, scenerender.NewPlugin(...), presence.NewPlugin(cfg))
 ```
 
 Give an entity with a transform a `characters.character` that names the preset and a script ([example](presence/example_test.go)). Then:
@@ -52,7 +52,7 @@ Give an entity with a transform a `characters.character` that names the preset a
 - Each part is an ordinary `gfx.mesh_instance` entity. Another preset replaces only the parts that differ. One that the game destroys stays gone. Without its character a part goes in the next tick.
 - Each tick moves the script's cursor on and writes its weights to the `gfx.morph_weights` of every part, by name. `Play`, `Seek`, `Playing` and `Loop` control it. The cursor is in the component and counts ticks, so replays, saves and restored checkpoints give the same weights, with a renderer or without.
 - Each joint is an entity with a `world.transform` relative to its parent. Rigid parts hang on the joint of their slot's `attach`.
-- A rig with clips plays them: set `Motion: presence.Motion(model)` next to `Joints`. Characters stand in their `idle`, and blend to `walk` and `run` by the component's `speed` in metres per second; `Gait` names other clips and speeds. Set `motion` to a clip's name, such as a wave, to play it over the gait, once or for as long as `motion` names it if the clip loops. It fades in, and fades out at its end or when `motion` changes; `Cast.MotionDone` says when it is over. The pose comes from package anim in `characters.animate`, after `world.propagate`: it writes where the joints and the parts on them are in the world, which is not state. Entities of your own that hang on a joint follow its rest pose.
+- A rig with clips plays them: set `Motion: presence.Motion(model)` next to `Joints`. Characters stand in their `idle`, and blend to `walk` and `run` by the component's `speed` in metres per second; `Gait` names other clips and speeds. Set `motion` to a clip's name, such as a wave, to play it over the gait, once or for as long as `motion` names it if the clip loops. It fades in, and fades out at its end or when `motion` changes; `Cast.MotionDone` says when it is over. The pose comes from package anim in `characters.animate`, after `world.propagate`: it writes where the joints and the parts on them are in the world, which is not state. Entities of your own that hang on a joint follow its rest pose. It runs before `physics.step`; name other systems that use where things are in the world there, such as `terrain.ground`, in `cfg.AnimateAfter`. A character with a `physics.ragdoll` falls from this pose and gets up into it.
 - Without clips, or with `cfg.Still`, the joints stay at rest for your own animator: move them after `characters.perform` and before `world.propagate`; `Cast.Joints` finds them.
 - The gaze is in the component's `eyes` and `head`, yaw and pitch. `presence.Turn` makes a rotation of either, for you to put on the joints.
 - By default, skinned parts use one joint palette per character and the LODs of their mesh. A frame has room for `gfx.MaxFrameJoints`, about 1,000 characters of 60 joints; of more the nearest are posed and the rest stand at rest. Far characters cost less: joints that show smaller than `cfg.Detail` pixels follow the ones above them, and beyond some 100 m a new pose comes every two to four ticks. Name other systems that fill the frame packet, such as `terrain.draw`, in `cfg.DrawAfter`.
@@ -121,7 +121,7 @@ and morph targets of the skin under each hair. A hair is thinner than a pixel,
 so the renderer draws it about a pixel wide and as much fainter. Farther away
 fewer hairs stand for the rest, and where a pixel covers 8 mm there are none.
 The mesh has at most 250,000 hairs of six vertices. The
-[fuzz example](examples/fuzz/main.go) grows it on a baked mesh file.
+[fuzz example](../examples/fuzz/main.go) grows it on a baked mesh file.
 
 Use Crowd.Append with a Wardrobe of local prototypes and keep the Crowd
 value on the actor. Its animation callback refreshes every 1, 2 or 4 ticks

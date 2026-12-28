@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
@@ -61,7 +61,7 @@ func TestGameExportButton(t *testing.T) {
 		}
 		return "demo.zip", nil
 	}
-	app := core.NewApp(store.New(), previewTypes{}, exportHost{editor: e})
+	app := core.NewApp(store.NewPlugin(), previewTypes{}, exportHost{editor: e})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The game's own materials. Any fixed IDs do.
@@ -64,7 +64,7 @@ func (v *view) scenery(store world.Store) error {
 	}
 	store.Get(ground, world.TransformComponentID).(*world.Transform).Scale = mgl32.Vec3{3000, 1, 3000}
 	*store.Get(ground, gfx.MeshInstanceComponentID).(*gfx.MeshInstance) = gfx.MeshInstance{
-		Mesh: testscene.MeshGUID(testscene.ShapeFloor).UUID(), Material: groundLook.UUID(), Color: mgl32.Vec4{.12, .16, .15, 1}}
+		Mesh: shapes.MeshGUID(shapes.Floor).UUID(), Material: groundLook.UUID(), Color: mgl32.Vec4{.12, .16, .15, 1}}
 	return nil
 }
 

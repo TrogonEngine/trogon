@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // ShadowCacheStats counts camera shadow maps in the latest frame. Probe
@@ -50,7 +51,7 @@ type shadowCache struct {
 	stats                 ShadowCacheStats
 	enabled, customShader bool
 	mutable               bool
-	wind                  gfx.Wind
+	wind                  weather.Wind
 }
 
 func (s *shadowCache) invalidate() {

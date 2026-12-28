@@ -1648,7 +1648,8 @@
           "id": 1,
           "name": "volume",
           "kind": "uuid",
-          "class": "authored"
+          "class": "authored",
+          "reference": "asset:blob"
         },
         {
           "id": 2,
@@ -2142,7 +2143,8 @@
           "id": 16,
           "name": "table",
           "kind": "uuid",
-          "class": "authored"
+          "class": "authored",
+          "reference": "asset:blob"
         },
         {
           "id": 17,

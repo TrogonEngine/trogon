@@ -3,6 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"math"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestSedimentCurrent(t *testing.T) {
 		}
 	}
 	f := OceanFrame{Water: h}
-	medium := func(x float32) gfx.WaterMedium { return f.medium(mgl32.Vec3{x, -.2, 6}, f.Surface) }
+	medium := func(x float32) weather.WaterMedium { return f.medium(mgl32.Vec3{x, -.2, 6}, f.Surface) }
 	clear := medium(7)
 	for range 24 {
 		if err := h.Step(1./30, Forecast{}, nil, 0); err != nil {
@@ -43,7 +44,7 @@ func TestSedimentCurrent(t *testing.T) {
 		}
 	}
 	muddy := medium(at)
-	trans := func(m gfx.WaterMedium, d float64) float64 { return math.Exp(-float64(m.Absorption[2]) * d) }
+	trans := func(m weather.WaterMedium, d float64) float64 { return math.Exp(-float64(m.Absorption[2]) * d) }
 	t.Logf("kg %.6f, centroid 3.5 → %.3f m, peak %.4f, blue transmittance at .5/3m: clear %.3f/%.3f muddy %.3f/%.3f", total*.0625, cx/total, peak, trans(clear, .5), trans(clear, 3), trans(muddy, .5), trans(muddy, 3))
 	if math.Abs(total-9) > .0001 || cx/total < 4.2 || trans(muddy, 3) > trans(clear, 3)*.4 || muddy.Inscatter[0] <= clear.Inscatter[0] || trans(muddy, .5) <= trans(muddy, 3) {
 		t.Fatal("sediment did not advect or attenuate")

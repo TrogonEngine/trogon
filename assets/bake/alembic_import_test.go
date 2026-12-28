@@ -190,6 +190,7 @@ func TestAlembicRefuses(t *testing.T) {
 		"no mesh":        {abctest.Write(nil, abctest.Object{Name: "a"}), `{}`, assets.ErrUnsupported, "no polygon mesh"},
 		"a stray corner": {abctest.Write(nil, abctest.Mesh("m", 0, []int32{4}, []int32{0, 1, 2, 9}, nil, sheetAt(0, 0))), `{}`, assets.ErrCorrupt, "point 9"},
 		"a wrong clip":   {abctest.Write([]abctest.Times{{Step: 1}}, abctest.Mesh("m", 1, []int32{4}, sheetFaces, nil, sheetAt(0, 0), sheetAt(0, 1))), `{"clips":[{"name":"x","start":5,"end":6}]}`, assets.ErrUnsupported, `"x"`},
+		"a NaN":          {abctest.Write(nil, abctest.Mesh("m", 0, []int32{4}, sheetFaces, nil, abctest.F32(0, 0, 0, 1, 0, 0, 1, float32(math.NaN()), 0, 0, 1, 0))), `{}`, assets.ErrCorrupt, "/m: point 2"},
 		"a wrong name":   {nil, `{"rat":1}`, assets.ErrUnsupported, "rat"},
 	} {
 		_, _, err := importABC(t, c.b, c.settings)

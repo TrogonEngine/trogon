@@ -71,6 +71,9 @@ func TestPeer(t *testing.T) {
 		}
 		os.Stdout.Write(header[:])
 		os.Stdout.Write(data)
+		if mode == "idle-exit" {
+			os.Exit(26)
+		}
 		if op == 1 {
 			if mode == "ignore-exit" {
 				time.Sleep(time.Minute)
@@ -196,6 +199,52 @@ func TestBrokenProcess(t *testing.T) {
 	}
 }
 
+// A child that ends between calls can be started again right away.
+func TestRestartAfterIdleExit(t *testing.T) {
+	p, app := peer(t, "idle-exit")
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		err := p.Restart()
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+	}
+	if _, err := p.Call(t.Context(), 2, nil); err == nil { // the new one has ended too
+		t.Fatal("a child that has ended answered")
+	}
+	assertClosed(t, p)
+}
+
+// A host that watches the process ID learns of the end without a call.
+func TestIdleExitClearsPID(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := plugin.NewLive(plugin.Config{ID: "test.pid", Path: exe, Args: []string{"-test.run=^TestPeer$"},
+		Env: []string{"TROGON_TEST_PEER=idle-exit", "GORACE=atexit_sleep_ms=0"}}, t.TempDir(), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(live)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); live.PreviewStatus().PID != 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("still names a process that has ended")
+		}
+	}
+	if err := app.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // frame encodes one TGP1 request.
 func frame(seq, op uint32, payload string) []byte {
 	b := binary.LittleEndian.AppendUint32([]byte("TGP1"), seq)
@@ -248,8 +297,8 @@ func TestExamplePlugins(t *testing.T) {
 		args           []string
 	}{
 		{"Go", "go", []string{"build", "-o"}},
-		{"Rust", "rustc", []string{"--edition=2021", "examples/rust/main.rs", "-o"}},
-		{"C++", "c++", []string{"-std=c++17", "examples/cpp/main.cpp", "-o"}},
+		{"Rust", "rustc", []string{"--edition=2021", "../examples/plugin/rust/main.rs", "-o"}},
+		{"C++", "c++", []string{"-std=c++17", "../examples/plugin/cpp/main.cpp", "-o"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			compiler, err := exec.LookPath(tc.compiler)
@@ -262,7 +311,7 @@ func TestExamplePlugins(t *testing.T) {
 			}
 			args := append(tc.args, exe)
 			if tc.name == "Go" {
-				args = append(args, "./examples/go")
+				args = append(args, "../examples/plugin/go")
 			}
 			if out, err := exec.CommandContext(t.Context(), compiler, args...).CombinedOutput(); err != nil {
 				t.Fatalf("compile: %v\n%s", err, out)
@@ -339,7 +388,7 @@ func TestSavesPlugin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
-	if out, err := exec.CommandContext(t.Context(), compiler, "-std=c++17", "examples/saves/main.cpp", "-lsqlite3", "-o", exe).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), compiler, "-std=c++17", "../examples/plugin/saves/main.cpp", "-lsqlite3", "-o", exe).CombinedOutput(); err != nil {
 		if bytes.Contains(out, []byte("sqlite3")) {
 			t.Skipf("SQLite development files missing:\n%s", out)
 		}

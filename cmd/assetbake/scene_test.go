@@ -21,7 +21,7 @@ import (
 	"github.com/trogonengine/trogon/assets/pak"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestScenePackage(t *testing.T) {
@@ -170,14 +170,14 @@ func TestScenePackage(t *testing.T) {
 		if !ok {
 			t.Fatal("missing scene or prefab", guid)
 		}
-		store := world.NewStore(types)
-		if err := world.LoadScene(store, scene); err != nil {
+		st := store.NewStore(types)
+		if err := store.LoadScene(st, scene); err != nil {
 			t.Fatal(err)
 		}
-		if store.Len() != 1 {
-			t.Fatal("missing instantiated prefab", store.Len())
+		if st.Len() != 1 {
+			t.Fatal("missing instantiated prefab", st.Len())
 		}
-		instance, ok := store.Get(store.At(0), gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
+		instance, ok := st.Get(st.At(0), gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
 		if !ok || instance.Mesh != mesh.UUID() || instance.Material != id(3).UUID() {
 			t.Fatal("scene references changed", instance)
 		}

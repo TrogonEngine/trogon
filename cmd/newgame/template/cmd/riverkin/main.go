@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/assets/pak"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type vec = mgl32.Vec3
@@ -184,7 +184,7 @@ func bake() ([]byte, error) {
 		}
 		subs = append(subs, sub)
 	}
-	mesh := testscene.MeshAsset(&data)
+	mesh := shapes.MeshAsset(&data)
 	mesh.Materials, mesh.Submeshes = materials, subs
 	meshID, modelID := guid(1), guid(2)
 	entries = append(entries, pak.Entry{GUID: meshID, Data: assets.EncodeMesh(meshID, mesh)})

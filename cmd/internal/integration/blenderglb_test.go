@@ -18,9 +18,10 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -59,7 +60,7 @@ func TestBlenderGLBLitAndShadowed(t *testing.T) {
 			model = a.(*assets.Model)
 		}
 	}
-	for _, b := range testscene.Assets() { // the floor
+	for _, b := range shapes.Assets() { // the floor
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
@@ -67,8 +68,8 @@ func TestBlenderGLBLitAndShadowed(t *testing.T) {
 
 	const width, height = 320, 180
 	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{Backend: gfx.BackendSoftware}), render.NewPlugin(render.Config{}),
-		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{Width: width, Height: height}))
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{Width: width, Height: height}))
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no software adapter: %v", err)
@@ -119,7 +120,7 @@ func TestBlenderGLBLitAndShadowed(t *testing.T) {
 	floorTr.Scale = mgl32.Vec3{4, 1, 4}
 	floor := spawn(1, floorTr)
 	*add(floor, gfx.MeshInstanceComponentID).(*gfx.MeshInstance) = gfx.MeshInstance{
-		Mesh: testscene.MeshGUID(testscene.ShapeFloor).UUID(), Color: mgl32.Vec4{0.7, 0.7, 0.7, 1}}
+		Mesh: shapes.MeshGUID(shapes.Floor).UUID(), Color: mgl32.Vec4{0.7, 0.7, 0.7, 1}}
 
 	// The sun comes from the left and the front: it lights the crate's
 	// front, and the crate's shadow falls behind it, to the right.

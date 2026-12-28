@@ -10,7 +10,7 @@ These effects are fields of `gfx.PostProcess`, next to the exposure and grading 
 
 A packet can bring volumes too: `FramePacket.PostVolumes` blend by priority after the renderer's own. In a scene, add a `gfx.post_volume` component.
 
-`go run ./cmd/camera -out pictures` draws them all. Add `-time` for what they cost, and `-aa` to compare anti-aliasing modes. The costs below are for 1920x1080 on an RTX 3070 Ti.
+`go run ./examples/render/camera -out pictures` draws them all. Add `-time` for what they cost, and `-aa` to compare anti-aliasing modes. The costs below are for 1920x1080 on an RTX 3070 Ti.
 
 ## Lens flare
 
@@ -25,7 +25,7 @@ look.Flare = gfx.Flare{Strength: 1}
 - The sources are found in the picture. So a flare fades with what clouds, fog, smoke or a wall leave of its source, over the source's own width. A source outside the picture makes none.
 - The twelve strongest sources show. The light of the next one is taken off them, so that a source which joins or leaves does not pop.
 - The sky draws the sun much darker than it is. The flare makes up for that where the disc shows.
-- The arc is not the halo of `gfx.SkyOptics`: ice in the air makes that one, around the sun, and the lens this one, on the other side. Both can be on.
+- The arc is not the halo of `weather.Optics`: ice in the air makes that one, around the sun, and the lens this one, on the other side. Both can be on.
 
 It took 0.26 ms with the sun in view.
 
@@ -56,7 +56,7 @@ Air of uneven heat bends light: the shimmer over a fire, a road in the sun or be
 
 ```go
 packet.HeatVolumes = append(packet.HeatVolumes, gfx.HeatVolume{
-	Shape:     gfx.FogCylinder,
+	Shape:     weather.FogCylinder,
 	Transform: mgl32.Translate3D(0, 2, -5).Mul4(mgl32.Scale3D(1.5, 3, 1.5)),
 	Strength:  1, // 0.2 for hot asphalt
 	Edge:      .5,

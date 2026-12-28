@@ -86,6 +86,8 @@ p.Views = append(p.Views, gfx.View{Target: gfx.TargetTexture, Texture: feed,
 
 The picture is ready in the same frame, wherever the view is in the list. A camera may look at its own screen: there it sees the picture of the frame before. `Interval` limits how often the view draws, and `WhenSeen` skips it while no other view has the screen in sight. The texture gets new mip levels with each picture, so a small screen far away does not shimmer. The picture is tone-mapped, as a real camera's is. Give the material an emissive strength near 1.
 
+Traced reflections and traced light follow the picture too, also that of a film or of the program. They see it with 128 by 128 texels. `WhenSeen` does not count a screen that shows only in them.
+
 On an entity, `gfx.screen` does all this. It shows the `gfx.camera` of another entity in place of the mesh's material.
 
 `View.Clip` cuts a view at a plane, for a game that builds its own mirrors or cutaways. Fog on the sky is approximate there, and depth of field is off.
@@ -125,4 +127,4 @@ For another format, implement `video.Decoder`: a size, the time of each frame, a
 
 On an entity, `gfx.video` plays a film in place of the mesh's material. `scenerender.Config.Video` opens the film that the component names, and `Plugin.Film` returns its player.
 
-`go run ./cmd/materials -out captures -scene mirrors` draws an example. So do the scenes `portal`, `monitors` and `video`.
+`go run ./examples/render/materials -out captures -scene mirrors` draws an example. So do the scenes `portal`, `monitors` and `video`.

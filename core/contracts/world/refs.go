@@ -489,7 +489,9 @@ func ApplyDelete(s Store, scene uuid.UUID, p *DeletePlan) error {
 // its references set to none, directly. An entity that comes from a
 // prefab instance is removed by adding it to the instance's Removed list,
 // and a reference it holds is set to none by an override, so the prefab
-// itself is not changed; src serves the prefabs to find them. It reports
+// itself is not changed; src serves the prefabs to find them. An instance
+// that loses its last entity goes as a whole: a part that the prefab gains
+// later must not appear where it was. It reports
 // whether sc changed. An entity or reference the plan names that sc does
 // not hold fails with core.CodeConflict (the index was stale), and sc may
 // then be partly changed: apply to a copy, or reparse.
@@ -535,19 +537,24 @@ func ApplyDeleteToScene(sc *Scene, scene uuid.UUID, p *DeletePlan, src PrefabSou
 	if err := direct(&sc.Entities, uuid.UUID{}); err != nil {
 		return true, err
 	}
+	lost := make([]bool, len(sc.Instances)) // instances with a deleted entity
 	for i := range sc.Instances {
-		if err := direct(&sc.Instances[i].Added, sc.Instances[i].ID); err != nil {
+		in := &sc.Instances[i]
+		before := len(in.Added)
+		if err := direct(&in.Added, in.ID); err != nil {
 			return true, err
 		}
+		lost[i] = len(in.Added) < before
 	}
 	pending := func() bool {
 		return len(done) < len(del) || len(nulled) < len(nulls)
 	}
+	empty := map[uuid.UUID]bool{} // instances without entities
 	for i := range sc.Instances {
-		if !pending() {
-			break
-		}
 		in := &sc.Instances[i]
+		if !pending() && (!lost[i] || len(in.Added) > 0) {
+			continue
+		}
 		// Entities from the prefab, by their ID in the scene.
 		prefab, ok := src(in.Prefab)
 		if !ok {
@@ -562,6 +569,7 @@ func ApplyDeleteToScene(sc *Scene, scene uuid.UUID, p *DeletePlan, src PrefabSou
 			if del[id] && !done[id] {
 				in.Removed = append(in.Removed, pe.ID)
 				done[id] = true
+				lost[i] = true
 			}
 			for _, r := range nulls {
 				if r.From.ID != id || nulled[r.Reference] {
@@ -585,7 +593,11 @@ func ApplyDeleteToScene(sc *Scene, scene uuid.UUID, p *DeletePlan, src PrefabSou
 				nulled[r.Reference] = true
 			}
 		}
+		if lost[i] && len(in.Added) == 0 && !slices.ContainsFunc(flat.Entities, func(e SceneEntity) bool { return !slices.Contains(in.Removed, e.ID) }) {
+			empty[in.ID] = true
+		}
 	}
+	sc.Instances = slices.DeleteFunc(sc.Instances, func(in Instance) bool { return empty[in.ID] })
 	sc.Sort()
 	for id := range del {
 		if !done[id] {

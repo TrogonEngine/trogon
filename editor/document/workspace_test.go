@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 type labPlugin struct{ core.BasePlugin }
@@ -42,7 +43,7 @@ func lampIntensity(v float32) core.Command {
 // prefab source reads *prefab, so a test can change the prefab's document.
 func labRoom(t *testing.T, prefab *string) *Document {
 	t.Helper()
-	a := core.NewApp(store.New(), labPlugin{})
+	a := core.NewApp(store.NewPlugin(), labPlugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root := t.TempDir()
@@ -90,7 +91,7 @@ func readField(t *testing.T, w *core.World, ref core.FieldRef) core.Value {
 // TestWorkspaceForkAt10k forks a 10,000-entity room within the Stage A
 // budget and leaves the edit world as it was.
 func TestWorkspaceForkAt10k(t *testing.T) {
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root := t.TempDir()
@@ -405,7 +406,7 @@ func TestWorkspaceMergeAddedConflicts(t *testing.T) {
 func TestWorkspaceRebuiltReferences(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprint("external=", external), func(t *testing.T) {
-			app := core.NewApp(store.New(), arraysPlugin{})
+			app := core.NewApp(store.NewPlugin(), arraysPlugin{})
 			must(t, app.Start())
 			defer app.Shutdown()
 			root := t.TempDir()
@@ -443,5 +444,47 @@ func TestWorkspaceRebuiltReferences(t *testing.T) {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+// TestWorkspaceMergeParentCycle: the fork hangs the lamp from the body while
+// the person hangs the body from the lamp. Each tree is valid alone.
+func TestWorkspaceMergeParentCycle(t *testing.T) {
+	prefab := prefabDoc(1)
+	for _, held := range []bool{false, true} { // have parents before the fork
+		d := labRoom(t, &prefab)
+		root := worldtest.ID(9)
+		if held {
+			_, err := d.ApplyBatch(Batch{AgentID: "a", Put: []world.SceneEntity{{ID: root, Components: []world.SceneComponent{{Name: "world.transform"}}}}})
+			must(t, err)
+			_, err = d.Reparent([]uuid.UUID{lampID, bodyID}, root)
+			must(t, err)
+		}
+		ws, err := d.Fork("ws:1")
+		must(t, err)
+		st, _ := world.StoreOf(ws.World())
+		if !held {
+			e, _ := st.Lookup(lampID)
+			_, err = st.Add(e, world.ParentComponentID)
+			must(t, err)
+		}
+		hang := core.SetField(lampID, world.ParentComponentID, 1, core.UUIDValue(bodyID))
+		_, err = ws.World().Commands().Apply(&core.Batch{Author: core.Author{Kind: core.AuthorAgent, ID: 1}, Commands: []core.Command{hang}})
+		must(t, err)
+		_, err = d.Reparent([]uuid.UUID{bodyID}, lampID)
+		must(t, err)
+		before := snapshot(t, d)
+		b := Batch{AgentID: "a", IdempotencyKey: "m", SessionID: 1}
+		_, err = d.Merge(ws, b)
+		if got := mergeConflicts(t, err); len(got) != 2 || !slices.Contains(got, MergeConflict{Entity: lampID, Reason: "cycle"}) || !slices.Contains(got, MergeConflict{Entity: bodyID, Reason: "cycle"}) {
+			t.Fatal(held, got)
+		}
+		if !bytes.Equal(snapshot(t, d), before) {
+			t.Fatal("a refused merge changed the scene")
+		}
+		// Without the person's move the same fork lands.
+		must(t, d.Undo())
+		_, err = d.Merge(ws, b)
+		must(t, err)
 	}
 }

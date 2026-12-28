@@ -10,7 +10,9 @@ import (
 
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/widget"
 )
 
 // row returns the middle of a switch in Structure.
@@ -81,6 +83,76 @@ func TestHideInStructure(t *testing.T) {
 	}
 }
 
+// The eye puts back what a widget was shown by, and hides it also where a
+// size of the screen says otherwise.
+func TestHideKeepsWhatShows(t *testing.T) {
+	b := setup(t, `Column {
+    Text {
+        id: a
+        text: "Paused"
+        visible: game.paused
+    }
+    Text {
+        id: b
+        text: "Phone"
+        visible: false // on large screens
+        when width < 2000 {
+            visible: true
+            style: title
+        }
+    }
+    Text {
+        id: c
+        text: "Both"
+        when width < 600 {
+            visible: false
+        }
+        when width < 2000 {
+            visible: game.phone
+        }
+    }
+}
+`)
+	was := b.ed.Text()
+	paths := []screen.Path{{0}, {1}, {2}}
+	hidden := func() bool { return b.Hidden(paths[0]) && b.Hidden(paths[1]) && b.Hidden(paths[2]) }
+	for range 2 {
+		if err := b.SetHidden(paths, true); err != nil || !hidden() {
+			t.Fatal("not hidden: ", err, b.ed.Text())
+		}
+	}
+	b.ed.SetSize(geometry.Sz(3000, 720))
+	if !hidden() {
+		t.Error("still shown on large screens:\n", b.ed.Text())
+	}
+	b.ed.SetSize(geometry.Sz(1280, 720))
+	if err := b.SetHidden(paths, false); err != nil || b.ed.Text() != was {
+		t.Fatal("hide and show changed what shows it: ", err, b.ed.Text())
+	}
+
+	// What somebody hid by hand is shown at this size, and stays at others.
+	b.ed.SetSize(geometry.Sz(3000, 720))
+	if err := b.SetHidden(paths[1:2], false); err != nil || b.Hidden(paths[1]) || strings.Contains(b.ed.Text(), "large") || strings.Count(b.ed.Text(), "visible: false") != 1 {
+		t.Error(err, b.ed.Text())
+	}
+
+	// A hidden widget can become a part, and be shown again.
+	files := b.ed.Options().Files.(fstest.MapFS)
+	if err := b.SetHidden(paths[:1], true); err != nil {
+		t.Fatal(err)
+	}
+	b.Select(paths[0])
+	if err := b.MakePart("Paused", func(text string) error {
+		files["ui/Paused.screen"] = &fstest.MapFile{Data: []byte(text)}
+		return nil
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetHidden(paths[:1], false); err != nil || b.node("a").Get("visible").Text != "game.paused" {
+		t.Error(err, b.ed.Text())
+	}
+}
+
 func partBench(t *testing.T) (*bench, fstest.MapFS) {
 	b := setup(t, harbor)
 	files := b.ed.Options().Files.(fstest.MapFS)
@@ -102,7 +174,7 @@ func TestMakePart(t *testing.T) {
 	if err := b.MakePart("StatusBox", func(text string) error {
 		files["ui/StatusBox.screen"] = &fstest.MapFile{Data: []byte(text)}
 		return nil
-	}); err != nil {
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 	b.frame()
@@ -126,12 +198,105 @@ func TestMakePart(t *testing.T) {
 	if err := b.MakePart("Choice", func(text string) error {
 		files["ui/Choice.screen"] = &fstest.MapFile{Data: []byte(text)}
 		return nil
-	}); err != nil {
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 	b.frame()
 	if b.ed.Err() != nil || strings.Contains(b.ed.Text(), "Button") {
 		t.Fatal(b.ed.Err(), b.ed.Text())
+	}
+}
+
+// A part means the same as the widgets did, also where the texts, the values
+// of the game, of the file and of a row have the same names.
+func TestMakePartKeepsValues(t *testing.T) {
+	for _, x := range []struct{ name, file, want string }{
+		{"value of the game", `Column {
+    Column { id: box
+        Text { id: score; text: "Score" }
+        Text { id: n; text: score }
+        ProgressBar { value: health; width: 200 }
+        Text { id: health; text: "Health"; when width < 600 { visible: full } }
+        Text { id: full; text: "Full" }
+    }
+}
+`, "Score,4711,Health,Full"},
+		{"property of the file", `Column {
+    property hp: 0.5
+    property title: "Bar"
+    property width: 40
+    Column { id: box
+        ProgressBar { value: hp; width: 200; height: width }
+        Text { id: hp; text: "Life" }
+        Text { text: title; style: title }
+    }
+}
+`, "Life,Bar"},
+		{"row of a List", `Column {
+    List { items: bag
+        Column { id: box
+            Text { id: name; text: item.name }
+            Text { id: word; text: "Name" }
+            List { items: item.in; Text { text: item.name } }
+        }
+    }
+}
+`, "Rope,Name,Knot"},
+	} {
+		b := setup(t, x.file)
+		files := b.ed.Options().Files.(fstest.MapFS)
+		inGame := func() string {
+			t.Helper()
+			files["ui/test.screen"] = &fstest.MapFile{Data: []byte(b.ed.Text())}
+			v, err := screen.Load("ui/test.screen", screen.Options{Files: files, Look: b.ed.Options().Look, Data: screen.Data{Values: map[string]any{
+				"score": "4711", "health": .5, "full": true, "bag": screen.Items{{"name": "Rope", "in": screen.Items{{"name": "Knot"}}}},
+			}}})
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", x.name, err, b.ed.Text())
+			}
+			widget.LayoutChild(v.Root, widget.NewContext(), geometry.Tight(geometry.Sz(1280, 720)))
+			var texts []string
+			for _, w := range all[*primitives.TextWidget](v.Root) {
+				texts = append(texts, w.AccessibilityLabel())
+			}
+			return strings.Join(texts, ",")
+		}
+		if got := inGame(); got != x.want {
+			t.Fatalf("%s: shows %q before", x.name, got)
+		}
+		p, _ := b.ed.File().PathOf(b.node("box"))
+		b.Select(p)
+		if err := b.MakePart("Box1", func(text string) error {
+			files["ui/Box1.screen"] = &fstest.MapFile{Data: []byte(text)}
+			return nil
+		}, nil); err != nil {
+			t.Fatal(x.name, err)
+		}
+		if got := inGame(); got != x.want {
+			t.Errorf("%s: shows %q, want %q\n%s\n%s", x.name, got, x.want, b.ed.Text(), files["ui/Box1.screen"].Data)
+		}
+		if _, err := screen.Load("ui/Box1.screen", screen.Options{Files: files, Look: b.ed.Options().Look, Data: screen.Data{Preview: true}}); err != nil {
+			t.Errorf("%s: the part alone: %v", x.name, err)
+		}
+	}
+}
+
+// A part that the screen cannot use leaves no file behind, which would keep
+// its name from being used again.
+func TestMakePartRemovesFile(t *testing.T) {
+	b, files := partBench(t)
+	was := b.ed.Text()
+	p, _ := b.ed.File().PathOf(b.node("box"))
+	b.Select(p)
+	err := b.MakePart("Box1", func(string) error {
+		files["ui/Box1.screen"] = &fstest.MapFile{Data: []byte("Column {")}
+		return nil
+	}, func() error { delete(files, "ui/Box1.screen"); return nil })
+	if err == nil || len(files) != 0 || b.ed.Text() != was || b.selected() != "box" {
+		t.Error(err, len(files), b.selected(), b.ed.Text())
+	}
+	if b.ed.Message() == "" {
+		t.Error("no message")
 	}
 }
 
@@ -161,11 +326,11 @@ func TestMakePartKeepsPlacesForSizes(t *testing.T) {
 	}
 	wide, small := b.at("go", 1280), b.at("go", 600)
 	b.Select(screen.Path{0}, screen.Path{1})
-	if err := b.MakePart("GoButton", write); err == nil || len(files) != 0 {
+	if err := b.MakePart("GoButton", write, nil); err == nil || len(files) != 0 {
 		t.Fatal("one part of two widgets that move on their own: ", err)
 	}
 	b.Select(screen.Path{0})
-	if err := b.MakePart("GoButton", write); err != nil {
+	if err := b.MakePart("GoButton", write, nil); err != nil {
 		t.Fatal(err)
 	}
 	b.frame()

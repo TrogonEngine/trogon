@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanVolumeRefinement(t *testing.T) {
@@ -27,7 +27,7 @@ func TestVulkanVolumeRefinement(t *testing.T) {
 			s.p.Environment.Intensity = .00001
 			s.p.Environment.Exposure = 1
 			for _, sign := range []float32{-1, 1} {
-				s.put(testscene.CubeMesh(), matte(.01), mgl32.Vec3{1.3, 0, sign * .828}, mgl32.Vec3{.03, 2, .8})
+				s.put(shapes.CubeMesh(), matte(.01), mgl32.Vec3{1.3, 0, sign * .828}, mgl32.Vec3{.03, 2, .8})
 			}
 			dev := s.r.dev
 			s.r.dev = readableStorage{dev}

@@ -343,13 +343,17 @@ fn strand_panel(k:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,pigment:vec3<f32>,
     let slot=light.color_shadow.w;
     var open=1.0;
     if slot>=0.0 {
+        var out=vec3<f32>(0.0);
+#ifdef DEEP_HAIR
+        out=normalize(delta)*min(hair_exit(normalize(delta)),0.95*length(delta));
+#endif
 #ifdef TROGON_LIGHT_EXTRAS
         if tube {
-            open=tube_shadow(slot,-delta,right,world,n,spin);
+            open=tube_shadow(slot,out-delta,right,world+out,n,spin);
         } else
 #endif
         {
-            open=slot_shadow(u32(slot)+select(1u,0u,front),world,n,length(delta),spin);
+            open=slot_shadow(u32(slot)+select(1u,0u,front),world+out,n,length(delta-out),spin);
         }
     }
     if open<=0.0 {return vec4<f32>(0.0);}

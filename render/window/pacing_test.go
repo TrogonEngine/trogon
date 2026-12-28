@@ -6,7 +6,7 @@ import (
 )
 
 func TestMaxFPSAtRunTime(t *testing.T) {
-	p := New(Config{MaxFPS: 30})
+	p := NewPlugin(Config{MaxFPS: 30})
 	if p.MaxFPS() != 30 {
 		t.Fatal(p.MaxFPS())
 	}
@@ -18,7 +18,7 @@ func TestMaxFPSAtRunTime(t *testing.T) {
 }
 
 func TestLimitAtFirstDraw(t *testing.T) {
-	p := New(Config{MaxFPS: 60, SwapchainPacing: true, NoVSync: true})
+	p := NewPlugin(Config{MaxFPS: 60, SwapchainPacing: true, NoVSync: true})
 	if !p.limitAtDraw(true) {
 		t.Fatal("first presentation must set the limiter deadline")
 	}
@@ -39,7 +39,7 @@ func TestLimitAtFirstDraw(t *testing.T) {
 		{SwapchainPacing: true, NoVSync: true, RedrawOnChange: true},
 		{SwapchainPacing: true, NoVSync: true, NeedsDraw: func() bool { return true }},
 	} {
-		other := New(cfg)
+		other := NewPlugin(cfg)
 		if other.limitAtDraw(true) {
 			t.Fatal("first draw changed the limiter for", cfg)
 		}

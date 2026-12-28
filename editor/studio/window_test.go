@@ -10,8 +10,9 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/ui/event"
 )
 
 func TestWindowControls(t *testing.T) {
@@ -187,7 +188,7 @@ func TestWindowCloseCharacter(t *testing.T) {
 	if err := os.CopyFS(root, os.DirFS("../character/testdata")); err != nil {
 		t.Fatal(err)
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -206,5 +207,22 @@ func TestWindowCloseCharacter(t *testing.T) {
 	e.confirmClose(false)
 	if !e.finishClose() || e.unsaved() {
 		t.Fatal(e.closing)
+	}
+}
+
+// The question about unsaved work takes the release of the keys that asked
+// for it, such as Alt+F4.
+func TestCloseQuestionDropsModifiers(t *testing.T) {
+	e := hierarchyStudio(t)
+	e.execute(platform.KeyN, true)
+	e.ctrl, e.access.shift, e.alt, e.design.mods = true, true, true, event.ModAlt
+	e.deferClose()
+	if e.finishClose() || e.closing == nil {
+		t.Fatal("no question")
+	}
+	e.closeInput(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceKeyboard, Code: platform.KeyLeftAlt}, 0, 0)
+	e.closeInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: platform.KeyEscape}, 0, 0)
+	if e.closing != nil || e.ctrl || e.access.shift || e.alt || e.design.mods != 0 {
+		t.Fatal("a key is still held", e.ctrl, e.access.shift, e.alt, e.design.mods)
 	}
 }

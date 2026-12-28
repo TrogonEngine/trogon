@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPortalRackFocus(t *testing.T) {
@@ -31,7 +31,7 @@ func TestPortalRackFocus(t *testing.T) {
 		}
 		mat := matte(0)
 		mat.Emissive[j] = 1
-		s.put(testscene.CubeMesh(), mat, at, mgl32.Vec3{2 * z / n / v.Proj[0], .3 * z, .0001})
+		s.put(shapes.CubeMesh(), mat, at, mgl32.Vec3{2 * z / n / v.Proj[0], .3 * z, .0001})
 	}
 	// Use the same stripes without a doorway to account for pixel
 	// coverage and the half-resolution gather at a silhouette.

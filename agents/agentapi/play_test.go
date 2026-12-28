@@ -266,6 +266,41 @@ func TestPlayHoldsAgainstSteps(t *testing.T) {
 	a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
 }
 
+// Nor does the input, the reset or the restore of a play world. The player may
+// still do these, and a run with a jump of the clock in it cannot be saved.
+func TestPlayHoldsAgainstSimCalls(t *testing.T) {
+	h := newHarness(t, agentapi.Config{PlaysDir: t.TempDir(), Limits: agent.Limits{MaxPlayWorlds: 2}}, &corridor{})
+	a, b := h.session("a", tokenA), h.session("b", tokenB)
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "pie"}, nil)
+	b.ok(agent.MethodSimStep, agent.StepParams{World: "pie", Ticks: 2}, nil)
+	var snap agent.SimResult
+	b.ok(agent.MethodSimSnapshot, agent.SnapshotParams{World: "pie"}, &snap)
+	was := a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 3}))
+
+	press := agent.InjectParams{World: "pie", Events: []agent.InputEvent{{Kind: "press", Device: "keyboard", Code: 41}}}
+	b.fail(agent.MethodSimInjectInput, press, core.CodeBusy)
+	b.fail(agent.MethodSimReset, agent.ResetParams{World: "pie"}, core.CodeBusy)
+	b.fail(agent.MethodSimRestore, agent.RestoreParams{World: "pie", Snapshot: snap.Snapshot}, core.CodeBusy)
+	now := a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	if now.Tick != was.Tick+1 || now.Seen.Taps != 0 {
+		t.Errorf("the held game went from %+v to %+v", was, now)
+	}
+	expect := agent.PlaySaveParams{Name: "run", Replace: true, Expect: []agent.PlayTest{*until("/Taps", "eq", "0")}}
+	a.ok(agent.MethodPlaySave, expect, nil)
+
+	// A workspace that has its own ticks and input is nobody else's business.
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:b"}, nil)
+	own := press
+	own.World = "ws:b"
+	b.ok(agent.MethodSimInjectInput, own, nil)
+	b.ok(agent.MethodSimReset, agent.ResetParams{World: "ws:b"}, nil)
+
+	a.play(agent.MethodPlayRelease, map[string]any{})
+	b.ok(agent.MethodSimReset, agent.ResetParams{World: "pie"}, nil)
+	a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	a.fail(agent.MethodPlaySave, expect, core.CodeConflict)
+}
+
 // The ticks of a step before sim.reset do not keep an agent from playing.
 func TestPlayAfterReset(t *testing.T) {
 	h := newHarness(t, agentapi.Config{}, &corridor{}, slowTicks{})
@@ -284,6 +319,30 @@ func (slowTicks) ID() string { return "test.slow" }
 
 func (slowTicks) Build(app *core.App) error {
 	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.slow", Run: func(*core.SystemCtx) { time.Sleep(time.Millisecond) }})
+}
+
+// What the person presses while the agent thinks does not act after it either.
+func TestPlayIgnoresThePerson(t *testing.T) {
+	g := &corridor{}
+	h := newFreeHarness(t, agentapi.Config{}, g)
+	c := h.session("a", tokenA)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	h.app.Input().Push(core.InputEvent{Kind: core.InputPress, Code: 41})
+	h.app.Input().Push(core.InputEvent{Kind: core.InputRelease, Code: 41})
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	var from, now uint64
+	onApp(t, h, func() { from = h.app.Clock().Tick() })
+	for end := time.Now().Add(10 * time.Second); now < from+2; time.Sleep(5 * time.Millisecond) {
+		onApp(t, h, func() { now = h.app.Clock().Tick() })
+		if time.Now().After(end) {
+			t.Fatal("the game stands still")
+		}
+	}
+	onApp(t, h, func() {
+		if g.Taps != 0 || g.Menu {
+			t.Errorf("a key from the agent's turn acted after it: %+v", g.corridorState)
+		}
+	})
 }
 
 func TestPlayHoldsTheClock(t *testing.T) {
@@ -649,6 +708,90 @@ func TestPlaySaveKeepsTheMouse(t *testing.T) {
 	if err := errors.Join(app.Start(), rec.Play(app), app.Shutdown()); err != nil {
 		t.Error(err)
 	}
+}
+
+// A game that pauses behind another window does so in the saved run too, also
+// when it was there before the agent came. The sticks work again after that.
+func TestPlaySaveKeepsTheFocus(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{PlaysDir: t.TempDir()}, &drifter{})
+	c := h.session("a", tokenA)
+	var s struct{ Awake, Asleep, Went int }
+	call := func(method string, params any) {
+		t.Helper()
+		var r agent.PlayResult
+		c.ok(method, params, &r)
+		if err := json.Unmarshal(r.State, &s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sleep := func() {
+		t.Helper()
+		for from, end := s.Asleep, time.Now().Add(10*time.Second); s.Asleep < from+3; time.Sleep(time.Millisecond) {
+			if call(agent.MethodPlayLook, map[string]any{}); time.Now().After(end) {
+				t.Fatal("the game does not pause")
+			}
+		}
+	}
+	h.app.Input().Push(core.InputEvent{Kind: core.InputFocus, X: 0}) // the person is at the agent's terminal
+	sleep()
+	walk := steps(agent.PlayStep{Move: &[2]float32{0, 1}, Ticks: 3})
+	call(agent.MethodPlayDo, walk)
+	call(agent.MethodPlayRelease, map[string]any{})
+	sleep()
+	call(agent.MethodPlayDo, walk)
+	// Behind another window for a moment, which the agent takes back.
+	var m agent.PlayResult
+	c.ok(agent.MethodPlayMark, map[string]any{}, &m)
+	call(agent.MethodPlayDo, steps(agent.PlayStep{Away: true, Ticks: 2}))
+	call(agent.MethodPlayBack, agent.PlayBackParams{Mark: m.Mark})
+	call(agent.MethodPlayDo, walk)
+	if s.Went != 9 {
+		t.Errorf("it went %d steps, want 9", s.Went)
+	}
+
+	var saved agent.PlaySaveResult
+	c.ok(agent.MethodPlaySave, agent.PlaySaveParams{Name: "away", Expect: []agent.PlayTest{*until("/Awake", "eq", fmt.Sprint(s.Awake)), *until("/Asleep", "eq", fmt.Sprint(s.Asleep)), *until("/Went", "eq", "9")}}, &saved)
+	rec, err := plays.Load(saved.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(&drifter{})
+	if err := errors.Join(app.Start(), rec.Play(app), app.Shutdown()); err != nil {
+		t.Error(err)
+	}
+}
+
+// drifter walks with the stick and sleeps while its window has no focus.
+type drifter struct {
+	core.BasePlugin
+	state struct{ Awake, Asleep, Went int }
+}
+
+func (*drifter) ID() string { return "test.drifter" }
+
+func (g *drifter) Build(app *core.App) error {
+	controls, err := core.ParseActionMap([]byte(`{"move_axes": [0, 1], "contexts": [{"name": "play", "enabled": true}]}`))
+	if err != nil {
+		return err
+	}
+	app.SetResource(&agent.Playable{About: "Drift.", Controls: controls, See: func() any { return g.state },
+		Mark: func() (func() error, error) {
+			was := g.state
+			return func() error { g.state = was; return nil }, nil
+		}})
+	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.drifter", ReadsRes: core.Types(core.T[*core.InputSnapshot]()),
+		Run: func(ctx *core.SystemCtx) {
+			in := ctx.MustResource[*core.InputSnapshot]()
+			a := controls.Step(in, core.InputCapture{})
+			if !in.Focused() {
+				g.state.Asleep++
+				return
+			}
+			g.state.Awake++
+			if a.MoveY > 0 {
+				g.state.Went++
+			}
+		}})
 }
 
 // The game comes back from a try even if the host ends the session or takes

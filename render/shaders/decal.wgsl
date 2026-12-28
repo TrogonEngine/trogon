@@ -109,7 +109,12 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
     let uy = vec2<f32>(dot(in.inv0.xyz, dy), -dot(in.inv1.xyz, dy));
     // Materials repeat their textures: stay half a texel of the mip in use
     // inside, or the opposite edge would show.
-    let texel = 1.0 / vec2<f32>(textureDimensions(base_color_tex));
+    var size = textureDimensions(base_color_tex);
+    if ((material.uv_sets.w & 32u) != 0u) {
+        // The binding holds the words of the model, whose header has the size.
+        size = vec2<u32>(packed_word(base_color_tex, material.uv_sets.y + 1u), packed_word(base_color_tex, material.uv_sets.y + 2u));
+    }
+    let texel = 1.0 / vec2<f32>(size);
     let inset = min(0.5 * max(texel, max(abs(ux), abs(uy))), vec2<f32>(0.5));
     let uv = clamp(vec2<f32>(local.x + 0.5, 0.5 - local.y), inset, 1.0 - inset);
     let channels = u32(in.params.w);

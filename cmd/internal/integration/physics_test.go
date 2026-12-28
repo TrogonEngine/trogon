@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
@@ -28,7 +28,7 @@ type physicsWorld struct {
 
 func startPhysics(t *testing.T) *physicsWorld {
 	t.Helper()
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestInteractableTie(t *testing.T) {
 func TestKinematicPushAndCrush(t *testing.T) {
 	for _, blocked := range []bool{false, true} {
 		pw := startPhysics(t)
-		door := pw.box(1, mgl32.Vec3{-2, 1, 0}, mgl32.Vec3{.1, 1, 1}, mgl32.QuatIdent())
+		door := pw.box(1, mgl32.Vec3{-.95, 1, 0}, mgl32.Vec3{.1, 1, 1}, mgl32.QuatIdent())
 		pw.s.Get(door, physics.ColliderComponentID).(*physics.Collider).Motion = physics.MotionKinematic
 		ch := pw.character(2, mgl32.Vec3{})
 		if blocked {
@@ -381,14 +381,15 @@ func TestKinematicPushAndCrush(t *testing.T) {
 		}
 		pw.tick()
 		// A fast door passes through the whole original capsule in one tick.
-		pw.s.Get(door, world.TransformComponentID).(*world.Transform).Position[0] = 1.5
+		// One that moved more than 2 m would have jumped, and pushes nobody.
+		pw.s.Get(door, world.TransformComponentID).(*world.Transform).Position[0] = .95
 		pw.tick()
 		ev := pw.sp.Crushed()
 		if blocked {
 			if len(ev) != 1 || ev[0] != (physics.Crushed{Character: id(2), Pusher: id(1), Obstacle: id(3)}) || pw.pos(ch)[0] > .601 {
 				t.Fatal("blocked", ev, pw.pos(ch))
 			}
-		} else if len(ev) != 0 || pw.pos(ch)[0] < 1.9 {
+		} else if len(ev) != 0 || pw.pos(ch)[0] < 1.35 {
 			t.Fatal("missed push", ev, pw.pos(ch))
 		}
 		pw.tick()

@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -63,7 +64,7 @@ func TestImpostorBranches(t *testing.T) {
 	}
 	orig, base := center(f.mesh...), center(rich)
 	for _, sec := range []float32{.5, 2, 4} {
-		f.k.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
+		f.k.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
 		mesh, baked := center(f.mesh...), center(rich)
 		t.Logf("gust %.1f mesh tip %.2f relief tip %.2f static branch %.2f", sec, mesh[0]-orig[0], baked[0]-base[0], baked[1]-base[1])
 		if math.Abs((mesh[0]-orig[0])-(baked[0]-base[0])) > 2 || math.Abs(baked[1]-base[1]) > 1 || sec == 2 && math.Abs(baked[0]-base[0]) < 5 {

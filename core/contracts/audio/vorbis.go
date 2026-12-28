@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // Vorbis describes one compressed, single-stream Ogg Vorbis asset. Data
@@ -91,17 +92,23 @@ func inspectVorbis(data []byte) (Format, int, error) {
 }
 
 // Only the comment and setup packets may need reassembly. For audio,
-// validate the packet type, lengths and maximum possible sample count.
+// validate the packet type and lengths, and that each page stands where the
+// frames of its packets put it: a stream decoder ends at any other page.
 type vorbisScan struct {
-	format              Format
-	header              []byte
-	headers             int
-	size                int
-	packets, maxAdvance int64
+	format     Format
+	first      [30]byte // the identification
+	header     []byte
+	headers    int
+	size       int
+	frames     VorbisFrames
+	add        int64 // frames of the packet being read
+	before, at int64 // the position around the last whole packet
+	placed     bool  // a page has given a position
 }
 
 func (s *vorbisScan) accept(page OggPage) error {
-	if s.headers < 3 && page.Granule != 0 {
+	// A page on which no packet ends has no position. OggSequence checks that.
+	if s.headers < 3 && page.Granule != 0 && slices.ContainsFunc(page.Lacing, func(n byte) bool { return n < 255 }) {
 		return errors.New("invalid Vorbis header granule")
 	}
 	if s.headers == 0 {
@@ -113,11 +120,11 @@ func (s *vorbisScan) accept(page OggPage) error {
 			return err
 		}
 		s.format, s.headers = f, 1
-		large := page.Data[28] >> 4
-		s.maxAdvance = 1 << (large - 1)
+		copy(s.first[:], page.Data)
 		return nil
 	}
 	data := page.Data
+	whole := false // an audio packet ends on this page
 	for i, n := range page.Lacing {
 		part := data[:int(n)]
 		data = data[int(n):]
@@ -126,8 +133,11 @@ func (s *vorbisScan) accept(page OggPage) error {
 		}
 		if s.headers < 3 {
 			s.header = append(s.header, part...)
-		} else if s.size == 0 && (len(part) == 0 || part[0]&1 != 0) {
-			return errors.New("invalid Vorbis audio packet")
+		} else if s.size == 0 {
+			var err error
+			if s.add, err = s.frames.Next(part); err != nil {
+				return err
+			}
 		}
 		s.size += len(part)
 		if n == 255 {
@@ -145,18 +155,32 @@ func (s *vorbisScan) accept(page OggPage) error {
 			if i != len(page.Lacing)-1 {
 				return errors.New("Vorbis setup must end its page")
 			}
-			if err := ValidateVorbisSetup(s.header); err != nil {
+			var err error
+			if s.frames, err = NewVorbisFrames(s.first[:], s.header); err != nil {
 				return err
 			}
 			s.header = nil
 			s.headers++
 		default:
-			s.packets++
+			s.before, s.at = s.at, s.at+s.add
+			whole = true
 		}
 	}
-	// The first packet primes the overlap window and produces no frames.
-	if page.Granule > 0 && page.Granule > (s.packets-1)*s.maxAdvance {
-		return errors.New("impossible Vorbis frame count")
+	if !whole {
+		return nil
 	}
+	switch {
+	case page.Flags&4 != 0:
+		// The last packet can hold padding beyond the end.
+		if page.Granule < s.before || page.Granule > s.at {
+			return errors.New("impossible Vorbis frame count")
+		}
+	case !s.placed && page.Granule < s.at:
+		// The first frames of a stream cut out of a longer one do not play.
+		s.at = page.Granule
+	case page.Granule != s.at:
+		return errors.New("inconsistent Vorbis page granule")
+	}
+	s.placed = true
 	return nil
 }

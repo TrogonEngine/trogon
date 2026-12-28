@@ -368,13 +368,13 @@ func (l *Log) write(e entry, f file) error {
 
 // trim drops the oldest changes over the limits.
 func (l *Log) trim() error {
+	// Rewriting the store takes time, so each limit makes room for a while.
 	drop := max(0, len(l.records)-l.cfg.MaxRecords)
 	if l.store != nil {
-		drop = max(drop, l.over())
 		if drop > 0 {
-			// Rewriting the store takes time: make room for a while.
 			drop = min(len(l.records), max(drop, l.cfg.MaxRecords/10))
 		}
+		drop = max(drop, l.over())
 	}
 	if drop > 0 {
 		for i := range l.records[:drop] {
@@ -402,13 +402,15 @@ func (l *Log) trim() error {
 	return nil
 }
 
-// over returns how many of the oldest records have to go until the contents
-// fit. The files as they are now always stay.
+// over returns how many of the oldest records have to go when the contents
+// are over their limit: until they fit with a tenth of the room for old
+// versions free. The files as they are now always stay.
 func (l *Log) over() int {
 	excess := l.store.bytes - l.cfg.MaxBytes
 	if excess <= 0 {
 		return 0
 	}
+	excess += (l.cfg.MaxBytes - l.store.current) / 10
 	// Contents are needed until the next change of their file is dropped.
 	last := map[string]int{}
 	size := map[string]int64{}

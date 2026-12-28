@@ -6,12 +6,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestRainbowRidge(t *testing.T) {
 	s := opticsStage(t)
-	s.p.Environment.Optics = gfx.SkyOptics{Rainbow: 1, Rain: 1}
+	s.p.Environment.Optics = weather.Optics{Rainbow: 1, Rain: 1}
 	s.p.Environment.RainShadows = true
 	s.settle(3)
 	// Two points on the primary ring. A ridge behind the observer
@@ -21,7 +22,7 @@ func TestRainbowRidge(t *testing.T) {
 	dir[0] = float32(math.Sqrt(1-.85*.85) * math.Sin(theta))
 	red := func(d mgl32.Vec3) float32 { return s.toward(d)[0] }
 	clear := red(dir)
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: placed(mgl32.Vec3{3000, 3000, 300}, mgl32.Vec3{3000, 3000, 50})}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: placed(mgl32.Vec3{3000, 3000, 300}, mgl32.Vec3{3000, 3000, 50})}}
 	blocked := red(dir)
 	dir[0] *= -1
 	lit := red(dir)

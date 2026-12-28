@@ -3,6 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"testing"
 )
 
@@ -28,10 +29,10 @@ func TestMovingFogBeam(t *testing.T) {
 	p := s.p
 	p.Views[0].Lens.Cut = false
 	p.Instances[0].Material = s.unlit(mgl32.Vec4{0, 0, 0, 1})
-	p.Environment.Sky = gfx.Sky{}
+	p.Environment.Sky = weather.Sky{}
 	p.Environment.Intensity = .025
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{.2, .2, .2}}
-	f := s.fog(gfx.FogBox, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{15, 15, 3}, .42)
+	f := s.fog(weather.FogBox, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{15, 15, 3}, .42)
 	f.Color, f.Noise, f.NoiseSize = mgl32.Vec3{1, 1, 1}, .65, .7
 	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{-1.55, 0, -2}, Direction: mgl32.Vec3{0, 0, -1}, Inner: .085, Outer: .16, Intensity: 36, Color: mgl32.Vec3{1, 0, 0}, Range: 8, Volumetric: 1}}
 	sample := func() (left, right, background float32) {

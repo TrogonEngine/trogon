@@ -26,9 +26,9 @@ import (
 // its path under the root (importers name outputs and resolve includes by
 // it), its target, limits, canonical settings and bytes (§11: an importer change
 // re-bakes).
-// A manifest also lists every file the import read with its hash; it is
-// used only while they all still match (§15.15: hash the full dependency
-// graph).
+// A manifest also lists every file the import read with its hash, and those
+// it missed; it is used only while they all still match (§15.15: hash the
+// full dependency graph).
 type cache struct{ dir string }
 
 // ManifestSchemaVersion is the schema_version of bake manifests.
@@ -52,8 +52,8 @@ type manifestOutput struct {
 }
 
 type manifestDep struct {
-	Path   string `json:"path"`
-	SHA256 string `json:"sha256"`
+	Path   string `json:"path"`   // or guidDep
+	SHA256 string `json:"sha256"` // "" when it was missing
 }
 
 func bakeKey(target string, limits assets.Limits, imp Importer, g assets.GUID, p string, settings jsontext.Value, src []byte) (string, error) {

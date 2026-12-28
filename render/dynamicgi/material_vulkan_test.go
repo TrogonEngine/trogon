@@ -124,6 +124,21 @@ func checkTexturedPanel(t *testing.T, backend gfx.Backend) {
 		255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
 		0, 0, 0, 255, 255, 255, 0, 255, 255, 255, 255, 255)
 	check("wrapped emissive texture", true)
+	// The same panel with a second UV set and vertex colours.
+	full := gfx.MeshData{Format: gfx.MeshPosNormalUVTangentUV1Color, Indices: panel.Indices}
+	for i := 0; i < len(panel.Vertices); i += gfx.MeshFullVertexFloats {
+		v := panel.Vertices[i:][:gfx.MeshFullVertexFloats]
+		full.Vertices = append(full.Vertices, v...)
+		full.Vertices = append(full.Vertices, .3-2*v[6], v[7]+.4, .9, .6, .3, .8)
+	}
+	src.Meshes[2] = &full
+	check("vertex colours", true)
+	for _, set := range []gfx.TextureSet{gfx.TexBaseColor, gfx.TexEmissive, gfx.TexMetallicRoughness | gfx.TexEmissive} {
+		material := *src.Materials[3]
+		material.Textures.UV1 = set
+		src.Materials[3] = &material
+		check("second UV set", true)
+	}
 	if !(open > cutout+.1 && cutout > solid+.1 && solid+.1 < blend && blend+.1 < faded && faded < open && moved > faded+.03) {
 		t.Fatalf("red irradiance: open %g cutout %g solid %g blend %g faded %g moved %g", open, cutout, solid, blend, faded, moved)
 	}

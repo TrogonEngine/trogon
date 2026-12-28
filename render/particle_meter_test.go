@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
 )
@@ -35,7 +35,7 @@ func TestVulkanParticleOverdraw(t *testing.T) {
 	if full.Peak != 6 || full.Fragments != uint64(6*full.Covered) || full.Fragments >= uint64(stats[0].PixelArea) || full.Saturated != 0 {
 		t.Fatal("missing mask")
 	}
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(-1, 0, -2).Mul4(mgl32.Scale3D(1, 1, .1)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(-1, 0, -2).Mul4(mgl32.Scale3D(1, 1, .1)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	half := read()
 	if half.Peak != 6 || abs32(float32(half.Fragments)/float32(full.Fragments)-.5) > .02 || half.Counts[48*96+44] != 0 || half.Counts[48*96+52] != 6 {
 		t.Fatal("depth not applied")

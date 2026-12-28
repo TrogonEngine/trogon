@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -123,6 +124,18 @@ func jsonFieldProperty(f *FieldSchema) jsonProperty {
 	}
 	if f.HasMax {
 		hi = new(f.Max)
+	}
+	if f.Bits != 0 && f.Enum == "" && f.Flags == "" { // those are narrower still
+		least, most := 0.0, math.Ldexp(1, int(f.Bits))-1
+		if f.Kind == KindInt {
+			least, most = -math.Ldexp(1, int(f.Bits)-1), math.Ldexp(1, int(f.Bits)-1)-1
+		}
+		if lo == nil || *lo < least {
+			lo = &least
+		}
+		if hi == nil || *hi > most {
+			hi = &most
+		}
 	}
 	switch f.Kind {
 	case KindArray:

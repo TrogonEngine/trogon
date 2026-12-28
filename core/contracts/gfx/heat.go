@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // MaxHeatVolumes bounds the volumes of hot air one view draws, nearest first.
@@ -13,7 +14,7 @@ const MaxHeatVolumes = 16
 // shimmer over a fire, a road in the sun or an engine. What stands in front of
 // it stays still, and what touches it hardly moves.
 type HeatVolume struct {
-	Shape FogShape
+	Shape weather.FogShape
 	// Transform places a unit cube around the shape in the world.
 	Transform mgl32.Mat4
 	// Strength is how much a metre of the air bends the light. 1 is the air
@@ -38,5 +39,5 @@ func (v *HeatVolume) Valid() bool {
 	}
 	sum += v.Offset[0] + v.Offset[1] + v.Offset[2]
 	return sum-sum == 0 && v.Strength >= 0 && v.Size >= 0 && v.Edge >= 0 && v.Falloff >= 0 &&
-		v.Shape < NumFogShapes && math.Abs(float64(v.Transform.Mat3().Det())) > 1e-12
+		v.Shape < weather.NumFogShapes && math.Abs(float64(v.Transform.Mat3().Det())) > 1e-12
 }

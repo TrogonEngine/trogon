@@ -57,7 +57,9 @@ type Options struct {
 	// FarmTicks estimates one seed's ticks for sim.farm's tick quota
 	// (agentapi.Farm.Ticks); nil charges max_step_ticks per seed.
 	FarmTicks func(ctx context.Context, name string, data []byte) (int64, error)
-	// Plugins are started alongside the device, renderer and optional world.
+	// Plugins are started alongside the device, renderer and optional world,
+	// and by the agent host, where one takes the place of a plugin of the host
+	// with the same ID.
 	Plugins       []core.Plugin
 	Backend       gfx.Backend
 	Width, Height int

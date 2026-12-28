@@ -171,7 +171,7 @@ func (e *studio) cellUnder(n node, m *tilemap.Map, pt, size image.Point) (tilema
 // of the plane, or -1.
 func (e *studio) pickTileMap(at vec) int {
 	for i := len(e.nodes) - 1; i >= 0; i-- {
-		if n := e.nodes[i]; n.tiles {
+		if n := e.nodes[i]; n.tiles && !n.guarded() {
 			if m, err := e.tileMap(n.id); err == nil {
 				if _, in := m.CellAt(origin(n), at[0], at[1]); in {
 					return i
@@ -333,7 +333,8 @@ func tileColor(t tilemap.Tile, s *tileSheet) uint32 {
 }
 
 // beginTiles starts a stroke at pt when it is over the selected map. With
-// ctrl, or the Pick tool, it picks the tile under pt instead.
+// ctrl, or the Pick tool, it picks the tile under pt instead. A hidden or
+// locked map takes no stroke, and lets go of a press on another object.
 func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 	n, m, ok := e.tileTarget()
 	if !ok {
@@ -342,6 +343,17 @@ func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 	at, in := e.cellUnder(n, m, pt, size)
 	if !in {
 		return false
+	}
+	if n.guarded() {
+		if e.pickFlat(e.viewRect(size), pt) >= 0 {
+			return false
+		}
+		state := "locked"
+		if n.hidden {
+			state = "hidden"
+		}
+		e.fail(fmt.Errorf("%s is %s", n.name, state))
+		return true
 	}
 	t := &e.tiles
 	if ctrl || t.tool == tilePick {
@@ -453,11 +465,7 @@ func (e *studio) tileKey(key platform.Key) bool {
 		return false
 	}
 	if key == platform.KeyF {
-		o := origin(n)
-		w, h := m.Bounds()
-		vp := e.viewRect(e.layerSize())
-		e.view.focus = vec{o[0] + w/2, o[1] + h/2, 0}
-		e.view.distance = min(1000, max(4, h+2, (w+2)*float32(vp.Dy())/float32(max(1, vp.Dx()))))
+		e.framePlane(mapBox(n, m), e.layerSize())
 		e.status = "Framed " + n.name
 		return true
 	}
@@ -503,7 +511,7 @@ func (e *studio) paintTileMaps(p painter, vp image.Rectangle) {
 	c := e.camera2D(vp)
 	for _, id := range ids {
 		n, ok := e.find(id)
-		if !ok {
+		if !ok || n.hidden {
 			continue
 		}
 		if m, err := e.tileMap(id); err == nil {
@@ -516,7 +524,7 @@ func (e *studio) paintTileMaps(p painter, vp image.Rectangle) {
 // pointer, with the brush's tile where it would paint.
 func (e *studio) paintTileCursor(p painter, vp image.Rectangle) {
 	n, m, ok := e.tileTarget()
-	if !ok || !e.options().Highlight {
+	if !ok || n.hidden || !e.options().Highlight {
 		return
 	}
 	p = windowLayer(p)
@@ -524,6 +532,9 @@ func (e *studio) paintTileCursor(p painter, vp image.Rectangle) {
 	clip := func(r image.Rectangle, col uint32) { p.fill(r.Intersect(vp), col) }
 	o := origin(n)
 	outline(clip, c.Pixels(mapRect(o, m)), theme.Jade, 1)
+	if n.locked {
+		return
+	}
 	if m.Grid != map2d.Square {
 		e.paintGridCursor(p, vp, c, n, m)
 		return

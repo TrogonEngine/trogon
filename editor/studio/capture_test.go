@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // TestCaptureViews writes every Studio view as a PNG for visual review. The
@@ -68,7 +68,7 @@ func TestCaptureViews(t *testing.T) {
 		{"character", "scenes/marker.scene", []press{{keyCharacter, false}}},
 		{"audition", "scenes/marker.scene", []press{{keyCharacter, false}, {keyPlay, false}}},
 	} {
-		a := core.NewApp(store.New(), previewTypes{}, &lift{})
+		a := core.NewApp(store.NewPlugin(), previewTypes{}, &lift{})
 		must(a.Start())
 		s := &studio{root: root, path: v.scene, screenPath: "screens/hud.screen", charPath: "guide.character"}
 		if v.name == "translation" || v.name == "rig" || v.name == "lighting" || v.name == "face" || v.name == "keys" || v.name == "beacon" || v.name == "dialogue" || v.name == "motion" || v.name == "clips" {

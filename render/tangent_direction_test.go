@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // uprightWall faces +Z with V down the picture. With w 1 the green of a
@@ -105,8 +105,8 @@ func TestRayNormalsFollowTangents(t *testing.T) {
 		p.Emissive = c
 		return p
 	}
-	s.put(testscene.CubeMesh(), glow(mgl32.Vec3{1, 0, 0}), mgl32.Vec3{0, 5, -3}, mgl32.Vec3{4, .1, 4})
-	s.put(testscene.CubeMesh(), glow(mgl32.Vec3{0, 0, 1}), mgl32.Vec3{0, -5, -3}, mgl32.Vec3{4, .1, 4})
+	s.put(shapes.CubeMesh(), glow(mgl32.Vec3{1, 0, 0}), mgl32.Vec3{0, 5, -3}, mgl32.Vec3{4, .1, 4})
+	s.put(shapes.CubeMesh(), glow(mgl32.Vec3{0, 0, 1}), mgl32.Vec3{0, -5, -3}, mgl32.Vec3{4, .1, 4})
 	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.3, 1, .1)
 	s.p.Views[0].View = mgl32.Ident4()
 	for _, w := range []float32{1, -1} {

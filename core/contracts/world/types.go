@@ -40,6 +40,7 @@ type Schemed interface {
 // allocate.
 type ComponentType struct {
 	schema core.ComponentSchema
+	state  core.ComponentSchema // schema without bounds, for loading a world that ran
 	// classes holds the persistence classes of the persisted fields; tag
 	// marks a component without fields.
 	classes   core.ClassMask
@@ -265,6 +266,11 @@ func (t *Types) Add(ct ComponentType) error {
 		return fmt.Errorf("%w: %w: component %q may encode to %d bytes (limit %d)", ErrComponent, core.ErrSchema, ct.Name(), size, limit)
 	}
 	ct.byteLimit = max(MaxComponentBytes, size)
+	ct.state = ct.schema
+	ct.state.Fields = slices.Clone(ct.schema.Fields)
+	for i := range ct.state.Fields {
+		ct.state.Fields[i].HasMin, ct.state.Fields[i].HasMax = false, false
+	}
 	p := &ct
 	t.list = slices.Insert(t.list, i, p)
 	t.byKey[ct.key] = p

@@ -42,13 +42,19 @@ type CallRecord struct {
 	Deleted   int    `json:"deleted,omitempty"`
 }
 
-// logCall writes r to the audit log and hands it to Config.OnCall.
+// logCall writes r to the audit log and hands it to Config.OnCall. A log
+// that fails is reported once, until it takes a record again.
 func (c *conn) logCall(r CallRecord) {
 	if w := c.p.cfg.Audit; w != nil {
 		b, _ := json.Marshal(r)
 		c.p.auditMu.Lock()
-		_, _ = w.Write(append(b, '\n'))
+		_, err := w.Write(append(b, '\n'))
+		first := err != nil && !c.p.auditFail
+		c.p.auditFail = err != nil
 		c.p.auditMu.Unlock()
+		if first {
+			c.p.log.Error("agentapi: writing the audit log", "err", err)
+		}
 	}
 	if fn := c.p.cfg.OnCall; fn != nil {
 		fn(r)

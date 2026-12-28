@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestWaterPolarizer(t *testing.T) {
@@ -15,7 +15,7 @@ func TestWaterPolarizer(t *testing.T) {
 	p.Sun.Color = mgl32.Vec3{}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	const ior = 1.333
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	water := s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: ior, Optics: gfx.MaterialOptics{SolidGlass: true}})
 	lamp := p.Instances[0]
 	lamp.Material = s.surface(gfx.MaterialParams{BaseColor: white, Emissive: white.Vec3()})

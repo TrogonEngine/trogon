@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Hot air bends the light through it (gfx.HeatVolume, gfx.ParticleLook.Heat).
@@ -94,7 +95,7 @@ func (r *Renderer) prepareHeat(g *gpuCameraLook, p *gfx.FramePacket, v *gfx.View
 	h.order = h.order[:0]
 	for k := range p.HeatVolumes {
 		if w := &p.HeatVolumes[k]; w.Strength > 0 && w.Valid() {
-			radius, centre := fogRadius(&gfx.FogVolume{Transform: w.Transform}), w.Transform.Col(3).Vec3()
+			radius, centre := fogRadius(&weather.FogVolume{Transform: w.Transform}), w.Transform.Col(3).Vec3()
 			if frustum.contains(centre.Vec4(radius)) {
 				h.order = append(h.order, fogRank{k, max(0, centre.Sub(eye).Len()-radius)})
 			}
@@ -137,7 +138,7 @@ func (r *Renderer) prepareHeat(g *gpuCameraLook, p *gfx.FramePacket, v *gfx.View
 	for n, o := range h.order[:h.volumes] {
 		w := &p.HeatVolumes[o.index]
 		// The same cube, shapes and edges as fog.
-		out.Volumes[n] = packFogVolume(&gfx.FogVolume{Shape: w.Shape, Transform: w.Transform, Density: w.Strength, Edge: w.Edge, Falloff: w.Falloff,
+		out.Volumes[n] = packFogVolume(&weather.FogVolume{Shape: w.Shape, Transform: w.Transform, Density: w.Strength, Edge: w.Edge, Falloff: w.Falloff,
 			Noise: 1, NoiseSize: cmp.Or(w.Size, .15), Offset: w.Offset})
 	}
 	out.Encode(h.table[:])

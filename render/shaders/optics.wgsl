@@ -1,4 +1,4 @@
-// Rainbows and ice halos (gfx.SkyOptics). optics_table.go traces the light
+// Rainbows and ice halos (weather.Optics). optics_table.go traces the light
 // through drops and crystals. What is here finds the drops: rain that the
 // sun shines on, or ice high up. Both scatter light once.
 #include "optics_pass.wgsl"

@@ -167,16 +167,16 @@ func (s *patches) convex(a, b *contactHull, n vec3, depth, margin float32) {
 				}
 			}
 		}
-		if hit {
-			return
+		if hit || depth < 0 {
+			return // apart and not one over the other: they only pass
 		}
 	}
-	// An edge cross axis (or a speculative near miss at a corner)
+	// An edge cross axis (or a corner that overlaps beside the face)
 	// contributes one point between the two supporting features.
 	p, q := a.supportEdge(neg(n))
 	u, v := b.supportEdge(n)
 	x, y := closestSegments(p, q, u, v)
-	s.add(n, scale(add(x, y), .5), -depth)
+	s.edges(n, x, y, -depth)
 }
 
 // supportEdge finds both ends of the extreme edge. A vertex alone gives

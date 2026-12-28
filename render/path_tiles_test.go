@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPathLayout(t *testing.T) {
@@ -99,7 +99,7 @@ func TestPathTiles4K(t *testing.T) {
 	s := causticStage(t, 3840, 2160, Config{})
 	s.r.limits.MaxStorageBufferBindingSize = min(s.r.limits.MaxStorageBufferBindingSize, 256<<20)
 	s.looksDown(4)
-	s.put(testscene.CubeMesh(), matte(.7), mgl32.Vec3{}, mgl32.Vec3{5, .1, 5})
+	s.put(shapes.CubeMesh(), matte(.7), mgl32.Vec3{}, mgl32.Vec3{5, .1, 5})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{2, 2, 2}}
 	s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 1}
 	s.finish()

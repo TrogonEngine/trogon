@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestPrefabRoot(t *testing.T) {
@@ -25,7 +25,7 @@ func TestPrefabRoot(t *testing.T) {
 	// The prefab: r > c > g, and a second root s.
 	prefab := fmt.Sprintf(`{"schema_version":1,"entities":[%s,%s,%s,%s]}`, ent(r, uuid.UUID{}), ent(c, r), ent(g, c), ent(s, uuid.UUID{}))
 	open := func(t *testing.T, instance string) *Document {
-		a := core.NewApp(store.New(), labPlugin{})
+		a := core.NewApp(store.NewPlugin(), labPlugin{})
 		must(t, a.Start())
 		t.Cleanup(func() { must(t, a.Shutdown()) })
 		root := t.TempDir()

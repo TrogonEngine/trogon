@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // giScene is a closed room lit by the sun through a slot in its ceiling,
@@ -27,7 +27,7 @@ func giScene(bake bool) Scene {
 		p.Sun.ShadowDistance = 20
 
 		b := giBuilder{r: r, p: p}
-		box, err := b.mesh(testscene.CubeMesh())
+		box, err := b.mesh(shapes.CubeMesh())
 		if err != nil {
 			return nil, err
 		}

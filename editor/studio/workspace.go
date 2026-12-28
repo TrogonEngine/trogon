@@ -150,18 +150,22 @@ func (e *studio) scrollView(pt image.Point, dy float32) {
 		return
 	}
 	if e.logicCanvas() {
-		if dy > 0 {
-			e.selectLogicStep(-1)
-		} else {
-			e.selectLogicStep(1)
+		if n := e.notches(dy); n != 0 {
+			e.selectLogicStep(-n)
 		}
 		return
 	}
 	if !e.tools().WheelZoom {
 		return
 	}
+	n := e.notches(dy)
+	if n == 0 {
+		return
+	}
 	// The wheel counts down the page: away from the user is negative.
-	e.zoomAt(pt, (dy < 0) != e.tools().ReverseWheel)
+	for range max(n, -n) {
+		e.zoomAt(pt, (n < 0) != e.tools().ReverseWheel)
+	}
 	e.redraw()
 }
 
@@ -175,19 +179,21 @@ func (e *studio) functionShortcut(code platform.Key) {
 	if e.char.draft != nil || e.char.reimport != nil || e.char.machine != nil {
 		return
 	}
-	n := int(code-platform.KeyF1) + 1
+	// The keys of the settings are those without modifiers.
+	n := e.pressed(code, e.ctrl).function()
 	s := e.options()
-	if n == s.SettingsKey {
+	if n > 0 && n == s.SettingsKey {
 		e.toggleSettings()
 		return
 	}
 	if e.panelOpen {
 		return
 	}
-	if own := n == s.PlayKey || n == s.SaveKey || n == s.UndoKey || n == s.RedoKey; !own && e.pressKey(code, e.ctrl) {
+	if own := n > 0 && (n == s.PlayKey || n == s.SaveKey || n == s.UndoKey || n == s.RedoKey); !own && e.pressKey(code, e.ctrl) {
 		return
 	}
 	switch n {
+	case 0:
 	case s.PlayKey:
 		e.execute(keyPlay, false)
 	case s.SaveKey:

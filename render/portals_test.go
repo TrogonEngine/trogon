@@ -7,7 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // viewStage is a box-built set in even light, seen by a camera at eye height.
@@ -20,7 +21,7 @@ type viewStage struct {
 func newViewStage(t *testing.T) *viewStage {
 	t.Helper()
 	r := areaShadowRenderer(t, false)
-	id, err := r.CreateMesh(testscene.CubeMesh())
+	id, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestMirrorShowsTwin(t *testing.T) {
 		s := newViewStage(t)
 		toys := s.toys()
 		if mode == "fog" {
-			s.p.Environment.Fog = gfx.VolumetricFog{Density: .12, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
+			s.p.Environment.Fog = weather.VolumetricFog{Density: .12, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
 		}
 		q := gfx.Portal{Transform: mgl32.Translate3D(0, 1, 0), Size: mgl32.Vec2{3, 2.4}}
 		// Something behind the mirror must not show in it.
@@ -258,7 +259,7 @@ func TestClipKeepsShading(t *testing.T) {
 	s.p.Instances[0].Transform = mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(9, .1, 1.9))
 	s.box(mgl32.Vec3{.5, .4, .3}, mgl32.Vec3{0, 2, -1}, mgl32.Vec3{9, 9, .1})
 	s.p.Environment.NoAO = false
-	s.p.Environment.Fog = gfx.VolumetricFog{Density: .05, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
+	s.p.Environment.Fog = weather.VolumetricFog{Density: .05, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
 	for _, horizon := range []bool{false, true} {
 		s.p.Environment.AO.Horizon = horizon
 		v := &s.p.Views[0]
@@ -366,7 +367,7 @@ func TestVulkanRoughMirrorDistance(t *testing.T) {
 	s.p.Environment.Intensity = .00001
 	s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 0, -3), Size: mgl32.Vec2{7, 4}, Roughness: .38}}
 	mat := s.unlit(mgl32.Vec4{1, 0, 0, 1})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	for i, d := range []float32{4, 10} {
 		x := d * .38
 		if i == 0 {
@@ -396,7 +397,7 @@ func TestVulkanReflectedMotion(t *testing.T) {
 	for _, moving := range []bool{false, true} {
 		s := newStage(t, 64, 64, Config{AntiAliasing: AATemporal, NoBackgroundPrewarm: true, DisableRayTracing: true})
 		s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 0, -3), Size: mgl32.Vec2{2.3, 2.4}}}
-		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, 1).Mul4(mgl32.Scale3D(1, 1, .01)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, 1).Mul4(mgl32.Scale3D(1, 1, .01)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 		if moving {
 			s.p.Instances[0].MotionID = 70
 		}
@@ -433,10 +434,10 @@ func TestVulkanPortalTransport(t *testing.T) {
 		if !diffuse {
 			floor.Metallic, floor.Roughness = 1, .06
 		}
-		s.put(testscene.QuadMesh(), floor, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+		s.put(shapes.QuadMesh(), floor, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
 		panel := matte(0)
 		panel.Emissive = mgl32.Vec3{5, 0, 0}
-		s.put(testscene.CubeMesh(), panel, mgl32.Vec3{50, 4, 0}, mgl32.Vec3{5, .1, 5})
+		s.put(shapes.CubeMesh(), panel, mgl32.Vec3{50, 4, 0}, mgl32.Vec3{5, .1, 5})
 		portal := gfx.Portal{Transform: mgl32.Translate3D(0, 2, 0).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Exit: mgl32.Translate3D(50, 2, 0).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)), Size: mgl32.Vec2{4, 4}, Round: true}
 		look := func(openings ...gfx.Portal) float32 {
 			s.p.Portals = openings

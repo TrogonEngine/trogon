@@ -41,6 +41,8 @@ func (e *Endpoint) Close() error { return e.close() }
 
 // Open discovers the mapped address on the same socket used for play.
 // With NewClient configured it returns a bidirectional relayed transport.
+// Its Send never waits for the TURN server: until that has admitted a new
+// peer, only the first datagram to it is kept.
 func Open(cfg Config) (*Endpoint, error) {
 	if cfg.STUN == "" {
 		return nil, errors.New("relay: missing STUN server")
@@ -75,15 +77,16 @@ func Open(cfg Config) (*Endpoint, error) {
 	if err = client.Listen(); err != nil {
 		return fail(err)
 	}
-	relay, err := client.Allocate()
+	conn, err := client.Allocate()
 	if err != nil {
 		return fail(err)
 	}
+	relay := newAllocation(conn)
 	u := netcode.NewUDP(relay)
 	return &Endpoint{u, mapped, sync.OnceValue(func() error {
 		err := u.Close()
 		client.Close()
 		socket.Close()
-		return err
+		return errors.Join(err, relay.wait())
 	})}, nil
 }

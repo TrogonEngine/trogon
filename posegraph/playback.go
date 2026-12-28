@@ -29,7 +29,14 @@ type span struct {
 // Use Graph.Start and Graph.Advance to drive each actor. Treat the rig and
 // compiled graph as immutable. Use one Playback per rendering thread.
 type Playback struct {
-	Graph  *anim.Graph
+	Graph *anim.Graph
+	// Adjust has a function for each actor that changes the pose of its graph,
+	// such as for inverse kinematics, aiming or an inertialized transition. It
+	// may be shorter than the actors. One without a function, or with nil,
+	// keeps the graph's pose and can play from the table.
+	Adjust []func(anim.Pose)
+
+	shared int
 	clip   *render.PoseClip
 	frames map[string]span
 	tracks []render.PoseTrack
@@ -37,10 +44,10 @@ type Playback struct {
 	model  []mgl32.Mat4
 }
 
-// Compile samples integer clip ticks, including the held final frame.
+// Compile samples every clip tick, including the held final frame.
 // maxBytes limits the shared matrix table. Pass the device storage binding
-// limit, a smaller application budget, or zero for exact host sampling only.
-// Blend spaces and states that do not fit stay available through Graph.Pose.
+// limit, a smaller application budget, or zero to evaluate every pose.
+// Blend spaces and states that do not fit are evaluated in each frame.
 func Compile(spec anim.GraphSpec, rig *anim.Rig, maxBytes uint64) (*Playback, error) {
 	graph, err := spec.Compile(rig)
 	if err != nil {
@@ -101,58 +108,89 @@ func (b *Playback) sample(s *anim.GraphState, skin []mgl32.Mat4) {
 	b.Graph.Rig().Matrices(b.pose, b.model, skin)
 }
 
-func (b *Playback) track(s *anim.GraphState) (render.PoseTrack, bool) {
-	if s.Playing != 1 {
+// track finds an actor's pose in the table. Between two ticks of a clip the
+// pose is a mix of their matrices.
+func (b *Playback) track(actor int, s *anim.GraphState) (render.PoseTrack, bool) {
+	if s.Playing != 1 || actor < len(b.Adjust) && b.Adjust[actor] != nil {
 		return render.PoseTrack{}, false
 	}
 	h := s.Heads[0]
 	f, ok := b.frames[b.Graph.Current(s)]
-	if !ok || h.Length != f.length || h.Time%uint32(anim.One) != 0 {
+	if !ok || h.Length != f.length {
 		return render.PoseTrack{}, false
 	}
-	return render.PoseTrack{Frame: float32(f.first + int(h.Time/uint32(anim.One)))}, true
+	return render.PoseTrack{Frame: float32(float64(f.first) + float64(h.Time)/float64(anim.One))}, true
 }
 
-// Apply owns the renderer playback binding and the packet's entire palette
-// array. Start with empty Palettes and Joints. Actor i uses palette i+1.
-// A true result selects the shared clip. The renderer may still sample it
-// on the CPU on unsupported devices. If any actor needs a fade, fractional
-// tick or unsampled state, the whole batch uses exact graph matrices.
-// Call Apply with an empty state slice to release the playback binding.
-func (b *Playback) Apply(r Player, p *gfx.FramePacket, actors []anim.GraphState) (bool, error) {
+// Shared returns how many actors the renderer plays from the table since the
+// last Apply. The others have their own matrices in the packet.
+func (b *Playback) Shared() int { return b.shared }
+
+// Apply adds a palette for each actor and returns the first: actor i has
+// palette first+i. It owns the renderer's playback binding.
+//
+// Call it before anything else adds a palette. Each actor that plays one clip
+// then comes from the shared table, and one in a fade, in a blend space, in a
+// state outside the table or with an Adjust function has its own matrices, in
+// the same frame. Other characters can add their palettes afterwards. In a
+// packet that already has palettes, the actors' matrices are all written into
+// the packet, which looks the same and costs more to upload.
+//
+// Keep the order of the actors from frame to frame. Call Apply without actors
+// to release the playback binding.
+func (b *Playback) Apply(r Player, p *gfx.FramePacket, actors []anim.GraphState) (first uint32, err error) {
 	if b == nil || b.Graph == nil || len(b.model) == 0 {
-		return false, errors.New("posegraph: call Compile before Apply")
+		return 0, errors.New("posegraph: call Compile before Apply")
 	}
 	n := len(b.model)
-	if r == nil || p == nil || len(p.Palettes) != 0 || len(p.Joints) != 0 || len(actors) > gfx.MaxFrameJoints/n {
-		return false, errors.New("posegraph: expected a renderer and empty palette arrays with enough joint capacity")
+	if r == nil || p == nil {
+		return 0, errors.New("posegraph: expected a renderer and a packet")
+	}
+	if len(actors) > (gfx.MaxFrameJoints-min(len(p.Joints), gfx.MaxFrameJoints))/n {
+		return 0, fmt.Errorf("posegraph: %d actors with %d joints do not fit the packet", len(actors), n)
 	}
 	b.tracks = slices.Grow(b.tracks[:0], len(actors))
-	shared := len(actors) > 0 && b.clip != nil
+	found := 0
 	for i := range actors {
 		if err := b.Graph.Check(&actors[i]); err != nil {
-			return false, fmt.Errorf("posegraph: actor %d: %w", i, err)
+			return 0, fmt.Errorf("posegraph: actor %d: %w", i, err)
 		}
-		track, ok := b.track(&actors[i])
-		shared = shared && ok
+		track, ok := b.track(i, &actors[i])
+		if ok {
+			found++
+		} else {
+			track.Packet = true
+		}
 		b.tracks = append(b.tracks, track)
 	}
-	var err error
-	if shared {
+	b.shared = 0
+	play := len(actors) > 0 && b.clip != nil && len(p.Palettes) == 0 && len(p.Joints) == 0
+	if play {
 		err = r.SetPosePlayback(b.clip, b.tracks)
 	} else {
 		err = r.SetPosePlayback(nil, nil)
 	}
 	if err != nil {
-		return false, err
+		return 0, err
 	}
+	if play {
+		b.shared = found
+	}
+	first = uint32(len(p.Palettes)) + 1
 	for i := range actors {
 		_, joints := p.AddPalette(n)
-		if shared {
+		switch track := b.tracks[i]; {
+		case track.Packet:
+			b.Graph.Pose(&actors[i], b.pose)
+			if i < len(b.Adjust) && b.Adjust[i] != nil {
+				b.Adjust[i](b.pose)
+			}
+			b.Graph.Rig().Matrices(b.pose, b.model, joints)
+		case play:
 			clear(joints)
-		} else {
-			b.sample(&actors[i], joints)
+		default:
+			b.clip.Sample(track, joints)
 		}
 	}
-	return shared, nil
+	return first, nil
 }

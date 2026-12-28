@@ -394,10 +394,12 @@ fn fx_simulate(i:u32,lane:u32){
     let tangent=fx_axis[index];
     let u=point.w/life;
     let at=(i*256u+lane)*25u;
-    let tint=fx_sources[i].tint;
+    var tint=fx_sources[i].tint;
     let size=mix(fx_sources[i].size.xy,fx_sources[i].size.zw,u);
     var opacity=tint.w*(1.0-u);
     if (ribbon){opacity=tint.w;}
+    // A premultiplied colour fades with its alpha.
+    else if (fx_sources[i].shading.x&0x40000000u)!=0u {tint=vec4<f32>(tint.xyz*(1.0-u),tint.w);}
     if (control.w!=0u){
         for(var j=0u;j<25u;j++){fx_vertices[at+j]=0u;}
         if (flags&8u)!=0u {opacity=tint.w;}

@@ -180,6 +180,56 @@ func TestOggMutations(t *testing.T) {
 	}
 }
 
+// lacing is the table of one whole packet.
+func lacing(n int) []byte { return append(bytes.Repeat([]byte{255}, n/255), byte(n%255)) }
+
+// Cover art fills whole pages of the comment header. No packet ends on them,
+// so they have the granule -1.
+func TestVorbisLargeComment(t *testing.T) {
+	src := vorbisTone(t)
+	r := bytes.NewReader(src)
+	var pages [3]OggPage
+	for i := range pages {
+		p, err := ReadOggPage(r, make([]byte, OggPageSize))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages[i] = p
+	}
+	old := int(pages[1].Lacing[0])
+	comment := []byte("\x03vorbis\x00\x00\x00\x00\x01\x00\x00\x00")
+	art := "METADATA_BLOCK_PICTURE=" + strings.Repeat("QUJD", 40000)
+	comment = binary.LittleEndian.AppendUint32(comment, uint32(len(art)))
+	comment = append(append(comment, art...), 1)
+	segments := lacing(len(comment))
+	setup := pages[1].Data[old:]
+	build := func(middle, last int64) []byte {
+		out, data, seq := bytes.Clone(src[:58]), comment, uint32(1)
+		left := segments
+		flags := byte(0)
+		for ; len(left) > 255; left = left[255:] {
+			out = append(out, testOggPage(seq, flags, middle, left[:255], data[:255*255])...)
+			data = data[255*255:]
+			seq, flags = seq+1, 1
+		}
+		out = append(out, testOggPage(seq, flags, last, left, data)...)
+		out = append(out, testOggPage(seq+1, 0, 0, pages[1].Lacing[1:], setup)...)
+		return append(out, testOggPage(seq+2, 4, 12000, pages[2].Lacing, pages[2].Data)...)
+	}
+	for _, granule := range []int64{-1, 0} {
+		b, err := EncodeVorbis(build(granule, 0), 0, 0)
+		if err != nil {
+			t.Fatal(granule, err)
+		}
+		if v, err := DecodeVorbis(b); err != nil || v.Frames != 12000 {
+			t.Fatal(granule, err)
+		}
+	}
+	if _, err := EncodeVorbis(build(-1, -1), 0, 0); err == nil {
+		t.Fatal("a comment ends without a position")
+	}
+}
+
 func TestOggSequence(t *testing.T) {
 	var s OggSequence
 	p := OggPage{Serial: 7, Flags: 2, Lacing: []byte{30}}

@@ -332,12 +332,15 @@ type mesh struct {
 	ripples     *rippleField
 	sea         *oceanSea
 	storage     bool
-	dynamic     bool // vertex buffer can change after upload
-	cut         bool // a relief, whose triangles change (displace.go)
-	extra       bool // the vertices have a second UV set and colors (extraLayout)
+	dynamic     bool         // vertex buffer can change after upload
+	cut         bool         // a relief, whose triangles change (displace.go)
+	prior       gfx.BufferID // where a cut had its vertices in the frame before, if elsewhere
+	priorLost   bool         // they were elsewhere, but nothing says where
+	extra       bool         // the vertices have a second UV set and colors (extraLayout)
 	joints      uint32
 	morphs      *meshMorphs // nil without morph targets
 	vbuf, ibuf  gfx.BufferID
+	rayVerts    gfx.BufferID     // zero unless rays trace a proxy with other vertices
 	submeshes   []gfx.IndexRange // at least one
 	// levels are the mesh's levels of detail, level 0 the full mesh;
 	// empty without LODs or meshlets.
@@ -505,6 +508,7 @@ type Renderer struct {
 
 	cmds      gfx.CommandList
 	ctx       gfx.PassContext
+	encoded   uint64 // frames begun, for PassContext.Frame
 	frame     gpuFrame
 	frameData [gpuFrameSize]byte
 	smallData [gpuEnvPassSize]byte
@@ -911,10 +915,10 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 			keys = append(keys, r.skinKey(k))
 		}
 	}
-	if r.temporal() {
+	if r.temporal() || r.allSettings {
 		keys = append(keys, temporalKey(), particleMotionKey())
 	}
-	if r.objectMotion() {
+	if r.objectMotion() || r.allSettings {
 		keys = append(keys, motionKey(), streamMotionKey(), r.skinKey(motionKey()))
 	}
 	if r.cfg.TemporalAtmosphere {
@@ -922,9 +926,9 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 	}
 	if r.spatial() {
 		keys = append(keys, r.edgeInputKey())
-		if r.fsr() {
-			keys = append(keys, easuKey())
-		}
+	}
+	if r.fsr() {
+		keys = append(keys, easuKey())
 	}
 	if r.morphs.registered {
 		keys = append(keys, r.morphSceneKeys()...)
@@ -933,13 +937,25 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 		keys = append(keys, r.msKeys()...)
 	}
 	if r.allSettings {
-		for _, f := range append([]gfx.TextureFormat{r.cfg.ColorFormat}, outputs...) {
-			for _, fxaa := range []bool{false, true} {
-				if k := tonemapKey(f, fxaa); !slices.Contains(keys, k) {
+		for _, f := range []uint32{0, layerCompose, layerReset, layerMerge} { // a transparent surface that moves
+			keys = append(keys, fullscreenKey(layerShader, f, hdrFormat))
+		}
+		aa := r.aa
+		for _, r.aa = range r.settingModes() {
+			var more []gfx.PipelineKey
+			if r.spatial() {
+				more = append(more, r.edgeInputKey())
+			}
+			for _, f := range append([]gfx.TextureFormat{r.cfg.ColorFormat}, outputs...) {
+				more = append(append(more, r.tonemapKey(f)), r.setStyleKeys(f)...)
+			}
+			for _, k := range more {
+				if !slices.Contains(keys, k) {
 					keys = append(keys, k)
 				}
 			}
 		}
+		r.aa = aa
 	}
 	for _, f := range outputs {
 		for _, k := range []gfx.PipelineKey{r.tonemapKey(f), blitKey(f)} {
@@ -1119,6 +1135,14 @@ func (u *MeshUpload) publish(staticGeometry bool, rays *gfx.MeshData) (gfx.MeshI
 	if msh.extra {
 		r.requestExtras(msh.joints != 0)
 	}
+	if rays != nil && msh.storage {
+		// The native deformer indexes the vertices of the traced geometry.
+		var err error
+		if msh.rayVerts, err = r.rayVertices(rays); err != nil {
+			u.release()
+			return 0, err
+		}
+	}
 	id := gfx.MeshID(r.meshes.Insert(msh))
 	r.autoGI.mesh(id, m)
 	if staticGeometry && r.builtins {
@@ -1133,6 +1157,19 @@ func (u *MeshUpload) publish(staticGeometry bool, rays *gfx.MeshData) (gfx.MeshI
 		}
 	}
 	return id, nil
+}
+
+func (r *Renderer) rayVertices(m *gfx.MeshData) (gfx.BufferID, error) {
+	data := widenVertices(m)
+	b, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: m.Label + ".vertices", Size: uint64(len(data)), Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemMesh})
+	if err != nil {
+		return 0, err
+	}
+	if err := r.dev.WriteBuffer(b, 0, data); err != nil {
+		_ = r.dev.Release(b.Resource())
+		return 0, err
+	}
+	return b, nil
 }
 
 // widenVertices returns the mesh's vertices in the drawn layout (position,
@@ -1192,7 +1229,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 	if !ok {
 		return fmt.Errorf("%w: mesh %x", gfx.ErrInvalidHandle, uint64(id))
 	}
-	vb, ib, shapes := m.vbuf, m.ibuf, m.morphs
+	vb, ib, rays, shapes := m.vbuf, m.ibuf, m.rayVerts, m.morphs
 	m.deformation.free(r)
 	m.cloth.free(r)
 	m.ripples.free(r)
@@ -1213,6 +1250,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 	r.cull.removeMesh(id)
 	r.Defer(vb.Resource())
 	r.Defer(ib.Resource())
+	r.Defer(rays.Resource())
 	shapes.free(r)
 	return nil
 }
@@ -1350,6 +1388,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 		return gfx.ErrClosed
 	}
 	r.ctx.Packet = nil
+	r.encoded++
 	if err := r.throttle(); err != nil {
 		return err
 	}
@@ -1420,14 +1459,15 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	}
 	defer r.beginStrikes(p)()
 	r.autoGI.active = false
-	if r.cfg.DynamicGI.Enabled && r.builtins && !r.low() && len(p.Instances) > 0 && r.dev.Caps().Backend.DesktopCompute() {
+	if len(p.Instances) > 0 && r.automaticGI() {
 		original := p.Environment.Irradiance
 		defer func() { p.Environment.Irradiance = original }()
 		if e := r.updateAutomaticGI(p); e != nil {
 			p.Environment.Irradiance = original
-			if !errors.Is(e, gfx.ErrUnsupported) {
+			if errors.Is(e, gfx.ErrDeviceLost) {
 				return fmt.Errorf("render: dynamic GI: %w", e)
 			}
+			// Whether a scene can be drawn must not hang on this setting.
 			if !r.autoGI.warned {
 				r.log.Warn("render: dynamic GI unavailable, using packet lighting", "err", e)
 				r.autoGI.warned = true
@@ -1444,9 +1484,11 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	defer func() {
 		// Encoded layers may never have reached the device.
 		if err != nil {
+			r.live.retry(p)
 			r.resident.invalidate()
 			r.shadowCache.invalidate()
 			r.shadowCache.enabled = false // Packing may have advanced past the saved poses.
+			r.clouds.shaded, r.clouds.brdf = cloudStamp{}, 0
 			for i := range r.views {
 				if g := r.views[i].lb.gpu; g != nil {
 					g.valid = false
@@ -1687,6 +1729,11 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if len(r.feedback.streams) > 0 {
 		r.feedback.observe(p, r.animation.gpu && r.animation.changed)
 	}
+	if len(p.Views) > 0 {
+		// The preparations may have dropped every slot. None moves while the
+		// views are encoded, and openings may show a view that is not drawn.
+		r.slot(len(p.Views) - 1)
+	}
 	for _, i := range r.portals.order {
 		if err := r.encodeView(p, int(i)); err != nil {
 			r.ctx.Packet = nil
@@ -1715,6 +1762,9 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	}
 	idx, err := r.submitFrame()
 	r.motion.snapshots.finish(err == nil)
+	if err == nil {
+		r.live.finish()
+	}
 	if err == nil && r.decals.surface.count != 0 {
 		r.decals.surface.sheet.pending = false
 	}
@@ -1929,7 +1979,7 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 				// A convex blend stays inside a sphere enclosing every
 				// transformed bind sphere. Include moving extremities when
 				// deciding which cascades can skip this caster.
-				radius, stretch = r.animation.bounds(m, joints, bind, radius, stretch)
+				radius, stretch = r.animation.bounds(m, in.Palette, joints, bind, radius, stretch)
 				shape.grow = radius - m.radius
 			}
 			t := &in.Transform
@@ -2300,6 +2350,8 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 	}
 	v := &p.Views[i]
 	r.slot(i).kept = false
+	// A window view may take the slot of one that was behind a portal.
+	r.setRole(r.slot(i), r.portals.role(i, v))
 	if err := r.preparePuddle(r.slot(i), p, v, v.Water.Apply(p.Environment.Climate)); err != nil {
 		return err
 	}
@@ -2341,7 +2393,6 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		r.stats.SkippedViews++
 		return nil
 	} else {
-		r.setRole(r.slot(i), r.portals.role(i, v))
 		r.skinBorder(i, v, v.Width, v.Height)
 		if t, err = r.viewTargets(i, v.Width, v.Height); err != nil {
 			return err
@@ -2449,7 +2500,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		color, format = t.hdr, hdrFormat
 	}
 	r.ctx = gfx.PassContext{Samples: 1,
-		Packet: p, View: v, ViewIndex: i, Cmds: &r.cmds, Pipelines: r.cache,
+		Packet: p, View: v, ViewIndex: i, Frame: r.encoded, Cmds: &r.cmds, Pipelines: r.cache,
 		FrameGroup: t.frameGroup, ColorFormat: format, Depth: gfx.ReverseZDepth(true),
 		Width: t.w, Height: t.h, Color: color, DepthTarget: t.depth,
 		ColorLoad: gfx.LoadClear, DepthLoad: gfx.LoadClear, ClearColor: v.Clear,
@@ -2647,6 +2698,7 @@ func (r *Renderer) Close() error {
 		m.sea.free(r)
 		r.Defer(m.vbuf.Resource())
 		r.Defer(m.ibuf.Resource())
+		r.Defer(m.rayVerts.Resource())
 		m.morphs.free(r)
 		handles = append(handles, h)
 	}
@@ -2664,13 +2716,14 @@ func (r *Renderer) Close() error {
 	r.defMat.free(r)
 	r.stereo.release(r)
 	r.table.release(r)
+	// The puddle mirrors of the views take their textures out of r.textures.
+	for i := range r.views {
+		r.freeTargets(&r.views[i], false)
+	}
 	for id := range r.textures {
 		r.Defer(id.Resource())
 	}
 	clear(r.textures)
-	for i := range r.views {
-		r.freeTargets(&r.views[i], false)
-	}
 	r.Defer(r.hud.texture.Resource())
 	r.looks.free(r)
 	r.look.free(r)

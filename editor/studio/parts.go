@@ -218,14 +218,10 @@ func (e *studio) scrollParts(pt image.Point, dy float32) bool {
 	if dy == 0 || e.drag != nil {
 		return false
 	}
-	by := 1
-	if dy < 0 {
-		by = -1
-	}
 	if e.menu != nil {
 		l, ok := e.menu.body.(interface{ scroll(by int) })
 		if ok {
-			l.scroll(3 * by)
+			l.scroll(e.notches(dy * 3))
 			e.painted = image.Point{}
 		}
 		return ok
@@ -233,8 +229,17 @@ func (e *studio) scrollParts(pt image.Point, dy float32) bool {
 	if !pt.In(e.parts.r) || !e.partsShown() {
 		return false
 	}
-	e.rollParts(2 * by)
+	e.rollParts(e.notches(dy * 2))
 	return true
+}
+
+// notches adds a turn of the wheel to the last ones and returns the whole
+// steps in them: a touchpad turns by a part of one in each event.
+func (e *studio) notches(dy float32) int {
+	e.wheel += dy
+	n := int(e.wheel)
+	e.wheel -= float32(n)
+	return n
 }
 
 // flatParts reports whether an object in the 2D view is one that the map

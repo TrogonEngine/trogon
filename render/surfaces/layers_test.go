@@ -29,7 +29,7 @@ func TestHeightLayersAndDisplacement(t *testing.T) {
 	}
 	src := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2}}
 	for i, p := range []mgl32.Vec3{{}, {0, 0, 1}, {1, 0, 0}} {
-		src.Vertices = append(src.Vertices, p[0], p[1], p[2], 0, 1, 0, (float32(i)+.5)/32, .5/32, 1, 0, 0, -1)
+		src.Vertices = append(src.Vertices, p[0], p[1], p[2], 0, 1, 0, (float32(i)+.5)/32, .5/32, 1, 0, 0, 1)
 	}
 	rest := slices.Clone(src.Vertices)
 	displaced, err := mixed.Displace(src, .1, 0)
@@ -44,6 +44,59 @@ func TestHeightLayersAndDisplacement(t *testing.T) {
 	src.Indices[0] = 100
 	if _, err = mixed.Displace(src, 1, 0); err == nil {
 		t.Fatal("invalid index")
+	}
+}
+
+// The vertices of a UV seam keep one normal, those of a hard edge their own.
+func TestDisplaceKeepsSeamsSmooth(t *testing.T) {
+	grey := make([]byte, 4*32*32)
+	for i := range grey {
+		grey[i] = 128
+	}
+	flat, err := SquareTexture("flat", 32, grey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tube, block := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent}, gfx.MeshData{Format: gfx.MeshPosNormalUVTangent}
+	if err := (Tube{Path: []vec{{}, {1, 0, 0}, {2, 0, 0}}, Radius: .5, Sides: 16}).AppendTo(&tube); err != nil {
+		t.Fatal(err)
+	}
+	if err := (RoundedBlock{Half: vec{1, 1, 1}, Radius: .1}).AppendTo(&block); err != nil {
+		t.Fatal(err)
+	}
+	// Two sides of a folded sheet.
+	fold := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 3, 4, 5}}
+	for i, p := range []vec{{}, {0, 0, 1}, {1, 0, 0}, {}, {0, 1, 0}, {0, 0, 1}} {
+		n := vec{0, 1, 0}
+		if i > 2 {
+			n = vec{1, 0, 0}
+		}
+		fold.Vertices = append(fold.Vertices, p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, 0, 0, 1, 1)
+	}
+	for name, src := range map[string]gfx.MeshData{"tube": tube, "block": block, "fold": fold} {
+		src.LODs = nil
+		out, err := (Set{Packed: flat}).Displace(src, .05, .25)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pairs := 0
+		for i := 0; i < len(src.Vertices); i += 12 {
+			for j := 0; j < i; j += 12 {
+				a, b := src.Vertices[i:], src.Vertices[j:]
+				if vec(a[:3]).Sub(vec(b[:3])).Len() > 1e-5 {
+					continue
+				}
+				pairs++
+				before := vec(a[3:6]).Dot(vec(b[3:6]))
+				after := vec(out.Vertices[i+3 : i+6]).Dot(vec(out.Vertices[j+3 : j+6]))
+				if (before > .9999) != (after > .9999) {
+					t.Fatalf("%s: two normals at %v had the cosine %v, now %v", name, a[:3], before, after)
+				}
+			}
+		}
+		if pairs == 0 {
+			t.Fatalf("%s has no seam", name)
+		}
 	}
 }
 

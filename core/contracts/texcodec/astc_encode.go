@@ -322,8 +322,8 @@ func (e *astcEncoder) fit(px [][4]byte, chans []int, c *astcConfig, e0, e1 [4]in
 }
 
 // principalEnds returns endpoints on the principal axis of the block's
-// colours over chans, spanning the texels' projections. Integer power
-// iteration keeps it the same on every CPU.
+// colours over chans, spanning the texels' projections. The texels must
+// differ in one of chans. Integer arithmetic keeps it the same on every CPU.
 func principalEnds(px [][4]byte, chans []int) (e0, e1 [4]int) {
 	n := int64(len(px))
 	var sum [4]int64
@@ -341,39 +341,38 @@ func principalEnds(px [][4]byte, chans []int) (e0, e1 [4]int) {
 		}
 		for _, a := range chans {
 			for _, b := range chans {
-				cov[a][b] += d[a] * d[b] >> 8
+				cov[a][b] += d[a] * d[b]
 			}
+		}
+	}
+	// Squaring the matrix brings every row to the main axis, except for a
+	// channel the axis does not touch, whose row fades. The channel with the
+	// largest variance left is never such a one, which a fixed start vector
+	// for a power iteration could not promise.
+	normalize(&cov, chans)
+	for range 3 {
+		var next [4][4]int64
+		for _, a := range chans {
+			for _, b := range chans {
+				for _, c := range chans {
+					next[a][b] += cov[a][c] * cov[c][b] >> axisBits
+				}
+			}
+		}
+		cov = next
+		normalize(&cov, chans)
+	}
+	best := chans[0]
+	for _, c := range chans {
+		if cov[c][c] > cov[best][best] {
+			best = c
 		}
 	}
 	var v [4]int64
-	for _, c := range chans {
-		v[c] = 1 << 12
-	}
-	for range 8 {
-		var nv [4]int64
-		big := int64(0)
-		for _, a := range chans {
-			for _, b := range chans {
-				nv[a] += cov[a][b] * v[b] >> 12
-			}
-			big = max(big, nv[a], -nv[a])
-		}
-		if big == 0 {
-			break
-		}
-		for _, a := range chans {
-			v[a] = nv[a] * (1 << 12) / big
-		}
-	}
 	l2 := int64(0)
 	for _, c := range chans {
+		v[c] = cov[best][c] >> (axisBits - 12)
 		l2 += v[c] * v[c]
-	}
-	if l2 == 0 {
-		for _, c := range chans {
-			v[c] = 1 << 12
-		}
-		l2 = int64(len(chans)) << 24
 	}
 	tmin, tmax := int64(1)<<62, -int64(1)<<62
 	for _, p := range px {
@@ -394,6 +393,23 @@ func principalEnds(px [][4]byte, chans []int) (e0, e1 [4]int) {
 		}
 	}
 	return e0, e1
+}
+
+// axisBits is the precision of the matrices of [principalEnds].
+const axisBits = 20
+
+// normalize scales a covariance matrix so that its largest variance, which
+// no other element exceeds, is 1<<axisBits.
+func normalize(m *[4][4]int64, chans []int) {
+	big := int64(0)
+	for _, c := range chans {
+		big = max(big, m[c][c])
+	}
+	for _, a := range chans {
+		for _, b := range chans {
+			m[a][b] = m[a][b] * (1 << axisBits) / big
+		}
+	}
 }
 
 func hasChan(chans []int, c int) bool {

@@ -6,6 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // errBuiltinFailed is returned when a built-in pipeline does not build:
@@ -309,9 +310,9 @@ func (shadowPass) OwnTargets() bool { return true }
 
 func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 	r, t := p.r, p.r.cur
-	// Clear the previous view's shadow layers even for a sky-only
-	// camera when the fog still samples them.
-	if len(r.batches) == 0 && r.frame.FogColor[3] <= 0 && !r.plumes.shadowed {
+	// Without meshes the maps are still cleared: fog, plumes, particles and
+	// splats sample them.
+	if t.cascades+t.slots+t.moon.cascades == 0 {
 		return nil
 	}
 	base := r.cfg.Cascades
@@ -395,10 +396,16 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 			c.Draw(6, 1, 0, 0)
 		}
 		skipped := r.stats.SkippedDraws
-		glass := r.frame.GlassInfo[0] > 0 && (layer < base || layer >= sunPageStart && layer < moonStart) ||
+		glass := r.frame.GlassInfo[0] > 0 && (layer < t.cascades || layer >= sunPageStart && layer < moonStart) ||
 			r.frame.GlassInfo[1] > 0 && layer >= moonStart
 		r.drawCasters(t.shadowVP[layer], t.shadowReach[layer], skip, gpu, glass)
-		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, uniform: uniform, valid: cache.enabled && skipped == r.stats.SkippedDraws}
+		// The GPU tests only what moved. A page it keeps may still wait for
+		// its turn to follow the wind.
+		var due uint64
+		if conditional >= 0 {
+			due = entry.windDue
+		}
+		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, uniform: uniform, windDue: due, valid: cache.enabled && skipped == r.stats.SkippedDraws}
 		c.EndPass()
 		return nil
 	}
@@ -605,11 +612,12 @@ func (p skyPass) Encode(ctx *gfx.PassContext) error {
 	if t.air.on {
 		return r.drawSkyAir(ctx, t)
 	}
-	if !r.shared.envReady || ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Sky == (gfx.Sky{}) {
+	if !r.shared.envReady || ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Sky == (weather.Sky{}) {
 		return nil
 	}
 	key := skyKey()
-	plain := r.skyAdds() && ctx.Packet.Environment.Daylight.SunRadius <= 0
+	// A picture of the sky has none of the clouds and lights in it.
+	plain := r.skyAdds() && ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Daylight.SunRadius <= 0
 	if plain {
 		// The capture has the clouds and lights in it that later passes draw.
 		key.Shader = plainSkyShader

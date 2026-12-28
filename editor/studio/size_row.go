@@ -26,10 +26,10 @@ func (e *studio) meshSize(n node) (vec, bool) {
 // sizeRows show the size in metres under the scale. A scale of 0.5 says
 // little when the mesh itself is 2 m wide, as the engine's cube is.
 func (e *studio) sizeRows() []partRow {
-	if len(e.group) > 1 || e.none() {
+	if len(e.subjects()) != 1 {
 		return nil
 	}
-	n := e.current()
+	n := e.subject()
 	size, ok := e.meshSize(n)
 	if !ok {
 		return nil
@@ -63,11 +63,12 @@ func (e *studio) setSize(lane int, metres float32) error {
 	if err := e.partsBlocked(); err != nil {
 		return err
 	}
-	size, ok := e.meshSize(e.current())
+	n := e.subject()
+	size, ok := e.meshSize(n)
 	if !ok || size[lane] == 0 {
 		return nil
 	}
-	scale := e.current().size
+	scale := n.size
 	scale[lane] *= metres / size[lane]
 	e.setPart(partKey{comp: world.TransformComponentID, field: 3}, "Change size", func(core.Value) (core.Value, error) { return core.Vec3Value(scale), nil })
 	return nil

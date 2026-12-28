@@ -275,6 +275,9 @@ func (p *Plugin) historyUndo(ctx context.Context, c *conn, params json.RawMessag
 	}
 	res := &agent.HistoryResult{}
 	err = p.do(ctx, func() error {
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
+		}
 		d, err := p.openDocument(prm.World)
 		if err != nil {
 			return err
@@ -319,6 +322,9 @@ func (p *Plugin) historyRevertSession(ctx context.Context, c *conn, params json.
 	}
 	res := &agent.HistoryResult{}
 	err = p.do(ctx, func() error {
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
+		}
 		d, err := p.openDocument(prm.World)
 		if err != nil {
 			return err

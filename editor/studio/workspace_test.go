@@ -122,11 +122,11 @@ func TestStudioSettingsSearchAndReset(t *testing.T) {
 	click("play-key/add")
 	click("save-key/add")
 	click("settings-key/add")
-	if e.options().SettingsKey != 2 || e.options().SaveKey != 1 || e.options().PlayKey != 6 {
+	if e.options().SettingsKey != 3 || e.options().SaveKey != 1 || e.options().PlayKey != 6 {
 		t.Fatal("shortcut conflict")
 	}
 	click("done")
-	e.functionShortcut(platform.KeyF1 + 1)
+	e.functionShortcut(platform.KeyF1 + 2) // F2 renames
 	if !e.panelOpen {
 		t.Fatal("custom shortcut ignored")
 	}

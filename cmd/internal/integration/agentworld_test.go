@@ -20,7 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 const token = "token-integration-0000"
@@ -175,7 +175,7 @@ func startWithAssets(t *testing.T, root string, limits agent.Limits) (*core.App,
 	t.Helper()
 	api := agentapi.NewPlugin(agentapi.Config{AssetRoot: root, Limits: limits, StepOnly: true, Tokens: []agentapi.Token{
 		{AgentID: "a", Token: token, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim, agent.ScopeEditAll}}}})
-	app := core.NewApp(worldplugin.New(), prefabTypes{}, api)
+	app := core.NewApp(store.NewPlugin(), prefabTypes{}, api)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

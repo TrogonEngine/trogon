@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"testing"
 )
@@ -14,7 +14,7 @@ func TestReferenceCausticBudget(t *testing.T) {
 	s := referenceCausticStage(t)
 	s.p.Sun = gfx.DirectionalLight{}
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.4, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.PrismMesh(), glass, mgl32.Vec3{.6, 1.4, 0}, mgl32.Vec3{.35, .35, .35})
+	s.put(shapes.PrismMesh(), glass, mgl32.Vec3{.6, 1.4, 0}, mgl32.Vec3{.35, .35, .35})
 	prism := &s.p.Instances[1]
 	prism.Transform = prism.Transform.Mul4(mgl32.HomogRotate3DX(-math.Pi / 2))
 	l := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{2.4, 4, 0}, Range: 14, Intensity: 24, Radius: .001, Shadows: true}

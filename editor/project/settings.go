@@ -129,20 +129,27 @@ func ReadSettings(dir string) (*FileSettings, error) {
 	}
 	s := DefaultSettings()
 	if data != nil {
-		if !utf8.Valid(data) || !json.Valid(data) {
-			return nil, errors.New("invalid project settings JSON")
-		}
-		s.SchemaVersion = 0
-		d := json.NewDecoder(bytes.NewReader(data))
-		d.DisallowUnknownFields()
-		if err := d.Decode(&s); err != nil {
-			return nil, err
-		}
-		if err := s.Validate(); err != nil {
+		if s, err = ParseSettings(data); err != nil {
 			return nil, err
 		}
 	}
 	return &FileSettings{root: root, original: data, Values: s}, nil
+}
+
+// ParseSettings reads the bytes of a settings file with the rules of
+// [ReadSettings].
+func ParseSettings(data []byte) (Settings, error) {
+	if !utf8.Valid(data) || !json.Valid(data) {
+		return Settings{}, errors.New("invalid project settings JSON")
+	}
+	s := DefaultSettings()
+	s.SchemaVersion = 0
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&s); err != nil {
+		return Settings{}, err
+	}
+	return s, s.Validate()
 }
 
 var pluginID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)

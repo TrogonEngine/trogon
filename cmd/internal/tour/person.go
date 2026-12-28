@@ -14,6 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/exact"
 	nav "github.com/trogonengine/trogon/navigation"
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/worlds"
 	"github.com/trogonengine/trogon/worlds/terrain"
@@ -133,18 +134,18 @@ type Person struct{ Body, Torso, Visor, Camera uuid.UUID }
 func (p Person) Spawn(s world.Store, feet, eye mgl32.Vec3, color mgl32.Vec4) error {
 	for _, v := range []struct {
 		id    uuid.UUID
-		shape testscene.Shape
+		shape shapes.Shape
 		size  mgl32.Vec3
 		color mgl32.Vec4
 	}{
-		{p.Torso, testscene.ShapeSphere, mgl32.Vec3{0.32, 0.9, 0.32}, color},
-		{p.Visor, testscene.ShapeCube, mgl32.Vec3{0.16, 0.06, 0.06}, mgl32.Vec4{0.1, 0.12, 0.2, 1}}, // to see where it looks
+		{p.Torso, shapes.Sphere, mgl32.Vec3{0.32, 0.9, 0.32}, color},
+		{p.Visor, shapes.Cube, mgl32.Vec3{0.16, 0.06, 0.06}, mgl32.Vec4{0.1, 0.12, 0.2, 1}}, // to see where it looks
 	} {
 		m, err := spawn[gfx.MeshInstance](s, v.id, gfx.MeshInstanceComponentID)
 		if err != nil {
 			return err
 		}
-		m.Mesh, m.Color = testscene.MeshGUID(v.shape).UUID(), v.color
+		m.Mesh, m.Color = shapes.MeshGUID(v.shape).UUID(), v.color
 		place(s, v.id, world.Transform{Position: feet, Rotation: mgl32.QuatIdent(), Scale: v.size})
 	}
 	body, err := spawn[physics.CharacterBody](s, p.Body, physics.CharacterBodyComponentID)

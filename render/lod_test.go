@@ -106,6 +106,37 @@ func TestLODSelectionAcrossViews(t *testing.T) {
 	}
 }
 
+// A parallel view shows an object at one size from any distance, so its level
+// follows the scale of the view alone.
+func TestLODSelectionParallel(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	id, err := r.CreateMesh(lodMesh(false)) // errors of .05 and 1 m
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet([]gfx.MeshID{id}, 0)
+	p.Views[0].Width, p.Views[0].Height = 1000, 1000
+	for _, c := range []struct {
+		half float32
+		want uint8
+	}{{5, 0}, {50, 1}, {1000, 2}} { // 100, 10 and .5 pixels a metre
+		p.Views[0].Proj = parallelReverseZ(c.half, .1, 2000)
+		for _, z := range []float32{-2, -20, -1000} {
+			p.Instances = []gfx.Instance{{Mesh: id, Transform: mgl32.Translate3D(0, 0, z), Color: mgl32.Vec4{1, 1, 1, 1}}}
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := r.InstanceLevel(0); got != c.want {
+				t.Errorf("half extent %v, distance %v: level %d, want %d", c.half, -z, got, c.want)
+			}
+		}
+	}
+}
+
 func TestLODValidation(t *testing.T) {
 	r, dev := newRenderer(t, null.Config{}, Config{})
 	defer closeAll(t, r, dev)

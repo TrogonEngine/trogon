@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/gameplay/scenario"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/internal/rulechange"
 )
 
@@ -188,7 +188,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	a := core.NewApp(store.New(), sceneTypes{}, gameplay.Plugin{})
+	a := core.NewApp(store.NewPlugin(), sceneTypes{}, gameplay.Plugin{})
 	if err = a.Start(); err != nil {
 		return err
 	}

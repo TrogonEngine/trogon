@@ -6,6 +6,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // TestPacketPointerFree walks the frame packet's types. The packet itself
@@ -29,8 +30,8 @@ func TestPacketPointerFree(t *testing.T) {
 		t.Error("the walk missed a string")
 	}
 	type badCover struct {
-		Map   *gfx.CloudMap
-		Other *gfx.CloudMap
+		Map   *weather.CloudMap
+		Other *weather.CloudMap
 	}
 	const cover = "FramePacket.Environment.UpperCloudCover"
 	if pointerIn(reflect.TypeFor[badCover](), cover) != cover+".Other" {
@@ -53,7 +54,7 @@ func pointerIn(typ reflect.Type, path string) string {
 			return ""
 		}
 	case "FramePacket.Environment.CloudCover.Map", "FramePacket.Environment.UpperCloudCover.Map":
-		if typ == reflect.TypeFor[*gfx.CloudMap]() {
+		if typ == reflect.TypeFor[*weather.CloudMap]() {
 			return ""
 		}
 	}

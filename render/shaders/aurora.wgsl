@@ -1,4 +1,4 @@
-// Aurora curtains (gfx.Aurora). As in O. Lawlor and J. Genetti,
+// Aurora curtains (weather.Aurora). As in O. Lawlor and J. Genetti,
 // "Interactive Volume Rendering Aurora on the GPU", WSCG 2011, a curtain is
 // a line in plan drawn out along the magnetic field, with colours by height.
 // But the light where a ray crosses it is worked out in closed form, so

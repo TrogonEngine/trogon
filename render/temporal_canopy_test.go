@@ -23,11 +23,16 @@ func TestTemporalCanopy(t *testing.T) {
 	mesh := s.mesh(standardOf(quad))
 	leaf := s.unlit(mgl32.Vec4{.006, .012, .006, 1})
 	var prior [h][w]float64
-	var sum, squares, change float64
+	var sum, squares, change, areaError float64
 	var jumps, samples int
 	for frame := range 32 {
 		p.Frame++
 		p.Instances = p.Instances[:0]
+		// Rasterize the projected strips independently at 16x on each
+		// axis. A subpixel covered by both layers counts only once.
+		const scale = 16
+		var covered [h * scale][w * scale]bool
+		var area [h][w]float64
 		for layer, slope := range []float32{.37, -.54} {
 			z := float32(2 + layer)
 			unit := 2 * z / (w * p.Views[0].Proj[0])
@@ -40,6 +45,18 @@ func TestTemporalCanopy(t *testing.T) {
 				tr[12], tr[14] = (x-w/2)*unit, -z
 				p.Instances = append(p.Instances, gfx.Instance{Color: white, Mesh: mesh, Material: leaf,
 					MotionID: uint64(1 + len(p.Instances)), Transform: tr})
+				for row := 3 * scale; row < (h-3)*scale; row++ {
+					center := float64(x)*scale + float64(slope)*(float64(row)+.5-h*scale/2)
+					half := float64(width) * scale / 2
+					left := int(math.Ceil(center - half - .5))
+					right := int(math.Ceil(center + half - .5))
+					for col := max(0, left); col < min(w*scale, right); col++ {
+						if !covered[row][col] {
+							covered[row][col] = true
+							area[row/scale][col/scale] += 1.0 / (scale * scale)
+						}
+					}
+				}
 			}
 		}
 		img := s.draw()
@@ -47,10 +64,12 @@ func TestTemporalCanopy(t *testing.T) {
 		if sky < .5 {
 			t.Fatal("expected backlit leaves")
 		}
+		opacity := 1 - temporalLinear(shown(.006))/sky
 		for y := 3; y < h-3; y++ {
 			for x := 10; x < w-10; x++ {
 				coverage := 1 - temporalLinear(img.NRGBAAt(x, y).R)/sky
 				if frame >= 9 {
+					areaError += math.Abs(coverage - opacity*area[y][x])
 					delta := math.Abs(coverage - prior[y][x])
 					change += delta
 					sum += coverage
@@ -67,7 +86,11 @@ func TestTemporalCanopy(t *testing.T) {
 	n := float64(samples)
 	mean := sum / n
 	contrast := math.Sqrt(squares/n - mean*mean)
-	t.Logf("coverage %.3f contrast %.3f change %.4f large jumps %d/%d", mean, contrast, change/n, jumps, samples)
+	t.Logf("coverage %.3f mean error %.4f contrast %.3f change %.4f large jumps %d/%d",
+		mean, areaError/n, contrast, change/n, jumps, samples)
+	if areaError/n > .14 {
+		t.Errorf("mean error against supersampled leaf coverage %.4f", areaError/n)
+	}
 	// Each layer covers about .72/3.29 of the sky. Check projected area
 	// and local contrast so that erasing or blurring the blades fails too.
 	if math.Abs(mean-.39) > .04 || contrast < .20 || change/n > .025 || jumps > samples/200 {

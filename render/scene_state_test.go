@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func scenePacket(t testing.TB, r *Renderer, n int) *gfx.FramePacket {
@@ -205,7 +205,7 @@ func TestVulkanSceneSparse(t *testing.T) {
 		stage := newStage(t, 160, 128, Config{GPUInstances: resident, GPUShadowCulling: resident, GPUShadowInvalidation: resident, NoShadowCache: !resident, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 		p := stage.p
 		p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.1, -1, -.1}, Color: mgl32.Vec3{1, 1, 1}, Ambient: .2, Shadows: true}
-		id := stage.mesh(testscene.CubeMesh())
+		id := stage.mesh(shapes.CubeMesh())
 		for i := range 513 {
 			p.Instances = append(p.Instances, gfx.Instance{Mesh: id, Color: mgl32.Vec4{1, .05, .08, 1}, Transform: mgl32.Translate3D(60+float32(i), 0, -5)})
 		}
@@ -263,4 +263,38 @@ func BenchmarkSceneOneEdit(b *testing.B) {
 		}
 	}
 	b.ReportMetric(float64(w.bytes)/float64(b.N), "instance-B/frame")
+}
+
+// An object that moves while no probe is placed is found by a later one.
+func TestSceneProbeAfterMove(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, d)
+	p := scenePacket(t, r, 4)
+	at := func(x float32) []gfx.ProbePlacement {
+		return []gfx.ProbePlacement{{Position: mgl32.Vec3{x}, BoxMin: mgl32.Vec3{x - 5, -50, -50}, BoxMax: mgl32.Vec3{x + 5, 50, 50}}}
+	}
+	for i := range p.Instances {
+		p.Instances[i].Transform[12] = 0
+	}
+	p.Probes = at(0)
+	s := NewScene(p)
+	draw := func() {
+		t.Helper()
+		if _, err := r.RenderScene(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	draw()
+	p.Probes = nil
+	s.Replace(p)
+	draw()
+	p.Instances[2].Transform[12] = 100
+	s.SetInstance(2, p.Instances[2])
+	draw()
+	p.Probes = at(300)
+	s.Replace(p)
+	draw()
+	s.SetProbe(0, at(100)[0])
+	draw()
+	matchSceneRepack(t, r, s)
 }

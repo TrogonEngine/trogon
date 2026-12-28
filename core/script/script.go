@@ -49,6 +49,7 @@ type Scheduler struct {
 	now              uint64
 	running, closing bool
 	active           atomic.Pointer[Identity]
+	current          *routine // whose stack executes; Kill nests one in another
 	// Budget and OnOverrun only affect diagnostics, never tick order.
 	Budget    time.Duration
 	OnOverrun func(Identity, time.Duration)
@@ -60,6 +61,9 @@ type routine struct {
 	next func() (uint64, bool)
 	stop func()
 	dead bool
+	// entered is set while its coroutine executes or waits in Kill for
+	// another one.
+	entered bool
 }
 type cancelled struct{}
 
@@ -87,9 +91,14 @@ func (s *Scheduler) Len() int { return len(s.byID) }
 
 // Start schedules fn for the next resume pass, including when called by
 // another script. IDs are never reused in the lifetime of a scheduler.
+// Once the scheduler closes it starts nothing and returns 0, the ID of no
+// script: a cleanup may start a follow-up without asking why it runs.
 func (s *Scheduler) Start(owner uuid.UUID, name string, fn func(*Ctx)) ID {
-	if s.closing || owner == (uuid.UUID{}) || name == "" || fn == nil {
+	if owner == (uuid.UUID{}) || name == "" || fn == nil {
 		panic("script: invalid start")
+	}
+	if s.closing {
+		return 0
 	}
 	s.seq++
 	r := &routine{Identity: Identity{s.seq, name, owner}}
@@ -99,8 +108,9 @@ func (s *Scheduler) Start(owner uuid.UUID, name string, fn func(*Ctx)) ID {
 	return r.ID
 }
 
-// Kill unwinds defers immediately, even if the target is sleeping. It
-// never tries to call stop recursively on the currently executing stack.
+// Kill unwinds defers immediately, even if the target is sleeping. A script
+// that is killed by the cleanup of one it kills itself unwinds as soon as that
+// cleanup is done: its own Kill call does not return.
 func (s *Scheduler) Kill(id ID) {
 	r := s.byID[id]
 	if r == nil {
@@ -112,13 +122,25 @@ func (s *Scheduler) Kill(id ID) {
 	}
 	delete(s.byID, id)
 	r.dead = true
-	if s.active.Load() == &r.Identity {
+	caller := s.current
+	if r == caller {
 		panic(cancelled{})
 	}
-	if r.stop != nil {
-		r.stop()
+	if r.stop == nil || r.entered {
+		return
+	}
+	unwinding := caller != nil && caller.dead
+	s.enter(r)
+	defer s.leave(r, caller)
+	r.stop()
+	if caller != nil && caller.dead && !unwinding {
+		panic(cancelled{})
 	}
 }
+
+func (s *Scheduler) enter(r *routine) { s.current, r.entered = r, true }
+
+func (s *Scheduler) leave(r, caller *routine) { s.current, r.entered = caller, false }
 
 func (s *Scheduler) Tick(tick uint64) {
 	if s.driver != nil && !s.onDriver {
@@ -183,6 +205,8 @@ func (s *Scheduler) resume(r *routine) {
 	if s.Budget > 0 && s.OnOverrun != nil {
 		start = time.Now()
 	}
+	s.enter(r)
+	defer s.leave(r, nil)
 	wake, ok := r.next()
 	if !ok {
 		delete(s.byID, r.ID)
@@ -197,7 +221,8 @@ func (s *Scheduler) resume(r *routine) {
 	}
 }
 
-// Close stops every coroutine before the world releases its resources.
+// Close stops every coroutine before the world releases its resources. If a
+// cleanup panics, the others still run before Close panics with its value.
 func (s *Scheduler) Close() {
 	if s.driver != nil && !s.onDriver && !s.closing {
 		s.driver.Stop(s)
@@ -207,10 +232,21 @@ func (s *Scheduler) Close() {
 		panic("script: close during resume")
 	}
 	s.closing = true
+	var failure any
 	for _, r := range s.list {
-		s.Kill(r.ID)
+		func() {
+			defer func() {
+				if v := recover(); v != nil && failure == nil {
+					failure = v
+				}
+			}()
+			s.Kill(r.ID)
+		}()
 	}
 	s.list = nil
+	if failure != nil {
+		panic(failure)
+	}
 }
 
 func (c *Ctx) Owner() uuid.UUID { return c.r.Owner }

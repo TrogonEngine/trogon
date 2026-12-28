@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"os"
 	"testing"
@@ -16,7 +16,7 @@ func TestVulkanParticleShadowLayers(t *testing.T) {
 	s := newStage(t, 96, 96, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
 	p := s.p
 	p.Environment.Intensity = .001
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Looks = []gfx.ParticleLook{{ShadowOpacity: 1}, {ShadowOpacity: 1, Blend: gfx.ParticleAdditive}}
 	card := gfx.Billboard{Position: mgl32.Vec3{2, 0, -2}, HalfSize: mgl32.Vec2{.7, .7}, Color: mgl32.Vec4{.1, .1, .1, .5}, Look: 1}
 	emitter := gfx.GPUEmitter{Count: 1, Lifetime: 60, Burst: true, Origin: mgl32.Vec3{2.6, 0, -1.4}, Start: card.HalfSize, End: card.HalfSize, Color: card.Color, Look: 1}

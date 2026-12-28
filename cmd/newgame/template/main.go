@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/saves"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/mods/manager"
 	modmenu "github.com/trogonengine/trogon/mods/menu"
 	modruntime "github.com/trogonengine/trogon/mods/runtime"
@@ -26,7 +26,7 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/loading"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
 )
@@ -110,7 +110,7 @@ func listSaves(dir string) error {
 
 func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMenu, follow bool, agents string) error {
 	meshes := assets.NewMemSource()
-	for _, b := range append(testscene.Assets(), looks()...) {
+	for _, b := range append(shapes.Assets(), looks()...) {
 		if err := meshes.Put(b); err != nil {
 			return err
 		}
@@ -119,15 +119,15 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 	if !noMods {
 		title += "   |   F1  Mods"
 	}
-	win := window.New(window.Config{Title: title, Width: 1280, Height: 720})
+	win := window.NewPlugin(window.Config{Title: title, Width: 1280, Height: 720})
 	plugins := []core.Plugin{
 		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
-		world.New(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
-		physics.New(), scenerender.New(scenerender.Config{Surface: true, World: game.WorldName}),
+		store.NewPlugin(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
+		physics.NewPlugin(), scenerender.NewPlugin(scenerender.Config{Surface: true, World: game.WorldName}),
 		g, &view{game: g, follow: follow},
 	}
 	bar := &loading.Bar{}
-	plugins = append(plugins, loading.New(loading.Config{Show: func(s loading.Status) error {
+	plugins = append(plugins, loading.NewPlugin(loading.Config{Show: func(s loading.Status) error {
 		w, h := win.FramebufferSize()
 		return win.DrawOverlay(bar.Image(w, h, s.Fraction))
 	}}))

@@ -7,6 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -100,7 +101,7 @@ func (s *scene) frame(p *gfx.FramePacket, w, h uint32, target gfx.ViewTarget) er
 	p.Views = append(p.Views, gfx.View{Width: w, Height: h, Target: target, View: mgl32.LookAtV(eye, aim, vec{0, 1, 0}),
 		Proj: gfx.PerspectiveReverseZ(.907, float32(w)/float32(h), .08), Lens: gfx.Lens{Contrast: .18, Vibrance: .21, Vignette: .34}})
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.625 + .024*sin(.37*t), -.221 + .015*sin(.38*t), 1}, Color: vec{4.95, 2.81, 1.26}, Shadows: true, ShadowDistance: 54, Angle: .029}
-	fog := gfx.VolumetricFog{Density: .007, Start: 2.91, BaseHeight: 4.84, Falloff: .45, Color: vec{.216, .184, .221}, Sun: .02, Anisotropy: .25,
+	fog := weather.VolumetricFog{Density: .007, Start: 2.91, BaseHeight: 4.84, Falloff: .45, Color: vec{.216, .184, .221}, Sun: .02, Anisotropy: .25,
 		GroundBounce: vec{.12, .045, .016}, Variation: .42, NoiseScale: .113, Offset: vec{-.73 * t, 0, 0}, Steps: 48, Distance: 74}
 	if !s.noRays {
 		fog.SunShafts = vec{1.68, 1.48, 1.29}
@@ -109,10 +110,10 @@ func (s *scene) frame(p *gfx.FramePacket, w, h uint32, target gfx.ViewTarget) er
 	// Offset is measured in texture repeats. The secondary train moves
 	// twice as fast, so both maps wrap without a jump.
 	p.Environment = gfx.Environment{
-		Wind:     gfx.Wind{Velocity: pair{wind.force, 0}, Offset: pair{-float32(math.Mod(.004*wind.travel, 1)), 0}, Seconds: t},
-		Clouds:   gfx.CloudLayer{BaseHeight: 86, Thickness: 13, Scale: 145, Distance: 670, Coverage: .339, Density: .002, Steps: 8, Offset: pair{-.82 * t, 7}},
-		Sky:      gfx.Sky{Zenith: vec{.009, .201, .46}, Horizon: vec{.41, .34, .294}, Ground: vec{.14, .063, .045}},
-		Daylight: gfx.Daylight{SunRadius: .024, Haze: .004, Start: 24}, Fog: fog, Bloom: .027, Intensity: .64, Exposure: .84,
+		Wind:     weather.Wind{Velocity: pair{wind.force, 0}, Offset: pair{-float32(math.Mod(.004*wind.travel, 1)), 0}, Seconds: t},
+		Clouds:   weather.CloudLayer{BaseHeight: 86, Thickness: 13, Scale: 145, Distance: 670, Coverage: .339, Density: .002, Steps: 8, Offset: pair{-.82 * t, 7}},
+		Sky:      weather.Sky{Zenith: vec{.009, .201, .46}, Horizon: vec{.41, .34, .294}, Ground: vec{.14, .063, .045}},
+		Daylight: weather.Daylight{SunRadius: .024, Haze: .004, Start: 24}, Fog: fog, Bloom: .027, Intensity: .64, Exposure: .84,
 		NoContactShadows: true, HalfResolutionAtmosphere: true, AO: gfx.AmbientOcclusion{Strength: .77, Radius: .47}}
 	p.Instances = append(p.Instances, s.objects...)
 	if !s.noSand {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A lossless frosted pane between two uniform hemispheres. Encode the
@@ -19,14 +19,14 @@ func TestReferenceGlassFurnace(t *testing.T) {
 	s.p.Sun = gfx.DirectionalLight{}
 	black := mgl32.Vec4{0, 0, 0, 1}
 	for i, l := range []mgl32.Vec3{{1, 0, 0}, {0, 1, 0}} {
-		s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: black, Emissive: l}, mgl32.Vec3{0, 0, float32(1 - 6*i)}, mgl32.Vec3{2000, 2000, .02})
+		s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: black, Emissive: l}, mgl32.Vec3{0, 0, float32(1 - 6*i)}, mgl32.Vec3{2000, 2000, .02})
 	}
 	for _, solid := range []bool{false, true} {
 		s.p.Instances = s.p.Instances[:2]
 		if solid {
-			s.put(testscene.CubeMesh(), matte(1), mgl32.Vec3{0, 0, -2}, mgl32.Vec3{60, 60, .05})
+			s.put(shapes.CubeMesh(), matte(1), mgl32.Vec3{0, 0, -2}, mgl32.Vec3{60, 60, .05})
 		} else {
-			s.put(testscene.QuadMesh(), matte(1), mgl32.Vec3{0, 0, -2}, mgl32.Vec3{60, 60, 60})
+			s.put(shapes.QuadMesh(), matte(1), mgl32.Vec3{0, 0, -2}, mgl32.Vec3{60, 60, 60})
 			q := &s.p.Instances[2]
 			q.Transform = q.Transform.Mul4(mgl32.HomogRotate3DX(math.Pi / 2))
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
@@ -49,7 +50,7 @@ type skyMap struct {
 	h      assets.Handle
 	rev    uint32
 	logged bool
-	m      *gfx.CloudMap
+	m      *weather.CloudMap
 }
 
 type textureDecoder interface {
@@ -138,7 +139,7 @@ func (p *Plugin) drawAir(e world.Entity) bool {
 		return true
 	}
 	c := k.airs.Get(e)
-	air := gfx.Air{Density: c.Density, Haze: c.Haze, Scale: c.Scale, Round: c.Round, Radius: c.Radius, Thickness: c.Thickness,
+	air := weather.Air{Density: c.Density, Haze: c.Haze, Scale: c.Scale, Round: c.Round, Radius: c.Radius, Thickness: c.Thickness,
 		Rayleigh: c.Rayleigh, Ozone: c.Ozone, Ground: c.Ground}
 	if c.Round {
 		air.Center = g.Position
@@ -164,7 +165,7 @@ func (p *Plugin) drawFogVolume(e world.Entity) bool {
 		box.Scale[i] *= c.Size[i]
 	}
 	m, ok := modelMatrix(&box)
-	v := gfx.FogVolume{Shape: gfx.FogShape(c.Shape), Transform: m, Density: c.Density, Color: c.Color, Edge: c.Edge, Falloff: c.Falloff,
+	v := weather.FogVolume{Shape: weather.FogShape(c.Shape), Transform: m, Density: c.Density, Color: c.Color, Edge: c.Edge, Falloff: c.Falloff,
 		Noise: c.Noise, NoiseSize: c.NoiseSize}
 	if ok && v.Valid() {
 		if c.Noise > 0 {
@@ -183,7 +184,7 @@ func (p *Plugin) drawAurora(e world.Entity) bool {
 	}
 	c := k.auroras.Get(e)
 	north := g.Rotation.Normalize().Rotate(mgl32.Vec3{0, 0, -1})
-	a := gfx.Aurora{Strength: c.Strength, Pole: mgl32.Vec2{north[0], north[2]}, Distance: c.Distance, Color: c.Color, Crown: c.Crown, Fringe: c.Fringe,
+	a := weather.Aurora{Strength: c.Strength, Pole: mgl32.Vec2{north[0], north[2]}, Distance: c.Distance, Color: c.Color, Crown: c.Crown, Fringe: c.Fringe,
 		Time: float32(float64(c.Speed) * k.seconds)}
 	if !a.Valid() {
 		return true
@@ -196,7 +197,7 @@ func (p *Plugin) drawAurora(e world.Entity) bool {
 func (p *Plugin) drawOptics(e world.Entity) bool {
 	k := &p.skies
 	c := k.optics.Get(e)
-	o := gfx.SkyOptics{Rainbow: c.Rainbow, Halo: c.Halo, Rain: c.Rain, Ice: c.Ice}
+	o := weather.Optics{Rainbow: c.Rainbow, Halo: c.Halo, Rain: c.Rain, Ice: c.Ice}
 	if !o.Valid() {
 		return true
 	}
@@ -216,7 +217,7 @@ func (p *Plugin) drawClouds(e world.Entity) bool {
 		return true
 	}
 	blown := k.blown(mgl32.Vec3{c.Wind[0], 0, c.Wind[2]})
-	cover := gfx.CloudCover{Map: m, Center: mgl32.Vec2{g.Position[0], g.Position[2]}, Repeat: c.Repeat, Base: g.Position[1],
+	cover := weather.CloudCover{Map: m, Center: mgl32.Vec2{g.Position[0], g.Position[2]}, Repeat: c.Repeat, Base: g.Position[1],
 		Size:      mgl32.Vec2{c.Size, c.Size * float32(m.Height) / float32(m.Width)},
 		Thickness: c.Thickness, Density: c.Density, Scale: c.Scale, Offset: mgl32.Vec2{blown[0], blown[2]},
 		Churn: float32(float64(c.Churn) * k.seconds), Shadow: c.Shadow, Distance: c.Distance}
@@ -232,7 +233,7 @@ func (p *Plugin) drawClouds(e world.Entity) bool {
 }
 
 // skyMapFor returns the picture of the clouds, or nil while it loads.
-func (p *Plugin) skyMapFor(g uuid.UUID) *gfx.CloudMap {
+func (p *Plugin) skyMapFor(g uuid.UUID) *weather.CloudMap {
 	if g == (uuid.UUID{}) {
 		return nil
 	}
@@ -284,7 +285,7 @@ func (p *Plugin) skiesChanged() bool {
 
 // cloudMapOf reads the first level of a texture as numbers.
 // A compressed one takes a renderer that can decode it.
-func (p *Plugin) cloudMapOf(d *gfx.TextureData) (*gfx.CloudMap, error) {
+func (p *Plugin) cloudMapOf(d *gfx.TextureData) (*weather.CloudMap, error) {
 	if len(d.Mips) == 0 {
 		return nil, fmt.Errorf("scenerender: a texture without texels")
 	}
@@ -302,6 +303,6 @@ func (p *Plugin) cloudMapOf(d *gfx.TextureData) (*gfx.CloudMap, error) {
 			return nil, err
 		}
 	}
-	m := &gfx.CloudMap{Width: int(d.Width), Height: int(d.Height), Texels: texels}
+	m := &weather.CloudMap{Width: int(d.Width), Height: int(d.Height), Texels: texels}
 	return m, m.Validate()
 }

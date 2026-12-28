@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Remove a foreground column to expose an indirectly lit wall. Count
@@ -16,11 +16,11 @@ func TestPathReveal(t *testing.T) {
 	s := causticStage(t, w, h, Config{})
 	p := s.p
 	p.Views[0].Proj = gfx.PerspectiveReverseZ(1, float32(w)/h, .05)
-	s.put(testscene.CubeMesh(), matte(.75), mgl32.Vec3{0, 0, -4.1}, mgl32.Vec3{5, 4, .1})
+	s.put(shapes.CubeMesh(), matte(.75), mgl32.Vec3{0, 0, -4.1}, mgl32.Vec3{5, 4, .1})
 	light := matte(0)
 	light.Emissive = mgl32.Vec3{4, 3, 2}
-	s.put(testscene.CubeMesh(), light, mgl32.Vec3{0, 2, .6}, mgl32.Vec3{3, 1.8, .1})
-	s.put(testscene.CubeMesh(), matte(.12), mgl32.Vec3{-.86, 0, -2}, mgl32.Vec3{.34, 2, .08})
+	s.put(shapes.CubeMesh(), light, mgl32.Vec3{0, 2, .6}, mgl32.Vec3{3, 1.8, .1})
+	s.put(shapes.CubeMesh(), matte(.12), mgl32.Vec3{-.86, 0, -2}, mgl32.Vec3{.34, 2, .08})
 	column := p.Instances[2].Transform
 	offscreen := mgl32.Translate3D(-30, 0, 0).Mul4(column)
 	p.Instances[2].Transform = offscreen

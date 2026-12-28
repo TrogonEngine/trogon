@@ -6,14 +6,14 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanLiquidWaterline(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: mgl32.Vec3{2, 2, 2}}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
 	cfg := LiquidConfig{Min: mgl32.Vec3{-.7, -.7, -1.25}, Max: mgl32.Vec3{.7, .7, -.75}, Particles: 8192, Spacing: .035, Look: gfx.Liquid{Roughness: .65, Absorption: mgl32.Vec3{128, 128, 128}}}
 	l := s.liquid(cfg)
 	defer l.Close()

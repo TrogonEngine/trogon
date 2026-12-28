@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The moving caster stays above the camera. Its transform, palette index
@@ -20,7 +20,7 @@ func TestVulkanShadowCachePoses(t *testing.T) {
 	s := newStage(t, 128, 128, Config{VirtualShadows: true, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Instances = []gfx.Instance{{Mesh: cube, Color: white, Transform: mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(3, .1, 3))}}
 	const left, right = -1.45, 1.45
@@ -32,7 +32,7 @@ func TestVulkanShadowCachePoses(t *testing.T) {
 		at := mgl32.Translate3D(x, 6, .22).Mul4(mgl32.Scale3D(.05, .05, .05))
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Color: white, Transform: at})
 	}
-	m := testscene.CubeMesh()
+	m := shapes.CubeMesh()
 	m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
 	var slide gfx.MorphTarget
 	for i := range m.Skin {

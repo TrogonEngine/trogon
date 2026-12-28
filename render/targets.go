@@ -188,6 +188,7 @@ type viewTargets struct {
 	rtParticleBytes uint64
 	rayParticles    uint32
 	rtRefl          gfx.TextureID
+	priorRefl       gfx.TextureID // the last frame's, when this one has a new texture
 	rtTrace         [2]rayTraceGroup
 	rtResolve       gfx.BindGroupID
 

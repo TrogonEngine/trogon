@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 )
 
@@ -31,7 +31,7 @@ func TestDocSave(t *testing.T) {
 		{AgentID: "b", Token: tokenB, Scopes: allScopes()}, // no files
 		{AgentID: "other", Token: tokenR, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeFiles, agent.EditScope("other.scene")}},
 	}
-	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.NewPlugin())
 	d := openDoc(t, h)
 	var path string
 	onApp(t, h, func() { path = d.Source().Path })
@@ -72,7 +72,7 @@ func TestDocSave(t *testing.T) {
 		t.Fatalf("the saved document differs from the file (%v)\nfile %s\ndoc  %s", err, disk, snap)
 	}
 	// Reopened in a fresh App, the file reads back to the same bytes.
-	fresh := core.NewApp(store.New())
+	fresh := core.NewApp(store.NewPlugin())
 	if err := fresh.Start(); err != nil {
 		t.Fatal(err)
 	}

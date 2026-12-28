@@ -62,14 +62,18 @@ var (
 	ErrAhead = errors.New("rollback: tick too far ahead")
 )
 
-// Config describes a [Session]. All but App, World, Local, MaxAhead and
-// Predict must be the same for every player.
+// Config describes a [Session]. All but App, World, Local, Guest,
+// MaxAhead and Predict must be the same for every player.
 type Config struct {
 	App   *core.App
 	World *core.World
 
 	Players int // how many, this one included
 	Local   int // which one is here, from 0, which is the host
+
+	// Guest lets player 0 start as a guest too: it comes back to a match in
+	// which another one was promoted.
+	Guest bool
 
 	// Delay is how many ticks after it was given a command takes effect. Each
 	// tick of it hides a tick of the network without any prediction.
@@ -159,8 +163,9 @@ type Stats struct {
 // the same for every player. From here on only the session may run ticks:
 // install a [core.TickDriver] that calls it.
 func New(cfg Config) (*Session, error) {
+	leads := cfg.Local == 0 && !cfg.Guest
 	if cfg.MaxAhead == 0 {
-		if cfg.MaxAhead = DefaultMaxAhead; cfg.Local == 0 {
+		if cfg.MaxAhead = DefaultMaxAhead; leads {
 			cfg.MaxAhead = DefaultPatience
 		}
 	}
@@ -190,7 +195,7 @@ func New(cfg Config) (*Session, error) {
 			return nil, fmt.Errorf("rollback: the world %q ticks on the same clock", w.Name())
 		}
 	}
-	s := &Session{cfg: cfg, clock: cfg.App.Clock(), leads: cfg.Local == 0}
+	s := &Session{cfg: cfg, clock: cfg.App.Clock(), leads: leads}
 	now := s.clock.Tick()
 	// Reserve history back to the oldest checkpoint and space for future
 	// commands. A guest can predict further ahead than the host does, and
@@ -215,7 +220,7 @@ func New(cfg Config) (*Session, error) {
 func (s *Session) Players() int { return s.cfg.Players }
 
 // Local returns this session's player index. The host is player zero, until
-// a guest is promoted.
+// a guest is promoted; see [Config].Guest.
 func (s *Session) Local() int { return s.cfg.Local }
 
 // Leads reports whether this session decides the commands: whether it is

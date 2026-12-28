@@ -160,8 +160,8 @@ func (t *morphTable) active(dst []byte, item *part, weights []gfx.MorphWeight) [
 }
 
 func windTip(m *gfx.MeshData, vertex int) float32 {
-	if m.Format == gfx.MeshPosNormalUVTangent {
-		return m.Vertices[vertex*gfx.MeshFullVertexFloats+7]
+	if m.Format == gfx.MeshPosNormal {
+		return 0
 	}
-	return 0
+	return m.Vertices[vertex*m.Format.Floats()+7]
 }

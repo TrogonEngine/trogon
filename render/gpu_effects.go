@@ -456,7 +456,7 @@ func (r *Renderer) drawEffectParts(ctx *gfx.PassContext, accumulating bool, slic
 		if accumulating {
 			k.Blend, k.SampleCount = gfx.BlendAdditive, 0
 		}
-		pipe, ok, failed := r.ready(k)
+		pipe, ok, failed := r.readyFor(k, e.Mesh != 0 && e.MeshBasis.Det() < 0)
 		if failed {
 			return errBuiltinFailed
 		}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // benchStudio opens a scene of n markers in chains of four, a quarter of
@@ -43,7 +43,7 @@ func benchStudio(b *testing.B, n int) *studio {
 	if err != nil {
 		b.Fatal(err)
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		b.Fatal(err)
 	}

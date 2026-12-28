@@ -7,7 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func (s *stage) focused(frames int) []mgl32.Vec3 {
@@ -67,9 +68,9 @@ func around(px []mgl32.Vec3, at, w, r int) (c mgl32.Vec3) {
 func checkMirrorCaustic(t *testing.T, cfg Config) {
 	s := causticStage(t, 128, 128, cfg)
 	s.looksDown(8)
-	s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 	// An upright mirror at x = 1.5 facing -x.
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .6, .3, 1}, Metallic: 1, Roughness: .045}, mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .6, .3, 1}, Metallic: 1, Roughness: .045}, mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
 	s.p.Environment.Caustics.Photons = 1 << 17
 	const c30, s30 = .8660254, .5
 	white := mgl32.Vec3{1, 1, 1}
@@ -117,7 +118,7 @@ func TestCausticMirror(t *testing.T) { checkMirrorCaustic(t, Config{}) }
 func TestCausticGlass(t *testing.T) {
 	s := causticStage(t, 160, 160, Config{})
 	s.looksDown(9)
-	s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 	p := s.p
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.6, -.8, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 	p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 1, History: 256}
@@ -133,7 +134,7 @@ func TestCausticGlass(t *testing.T) {
 	floor := sum(s.traced(gfx.TracedFull, 60))
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 10}}
 	// The focus of a ball is 1.5 radii behind its middle.
-	s.put(testscene.SphereMesh(64, 128), glass, mgl32.Vec3{1, 1.2, 0}, mgl32.Vec3{.8, .8, .8})
+	s.put(shapes.SphereMesh(64, 128), glass, mgl32.Vec3{1, 1.2, 0}, mgl32.Vec3{.8, .8, .8})
 	straight := s.traced(gfx.TracedFull, 60)
 	p.Environment.Caustics = gfx.Caustics{Photons: 1 << 17}
 	bent := s.focused(80)
@@ -176,8 +177,8 @@ func TestCausticGlass(t *testing.T) {
 func TestCausticToggle(t *testing.T) {
 	s := causticStage(t, 96, 64, Config{})
 	s.looksDown(8)
-	s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .9, .9, 1}, Metallic: 1, Roughness: .1}, mgl32.Vec3{1, .5, 0}, mgl32.Vec3{.05, .5, .8})
+	s.put(shapes.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .9, .9, 1}, Metallic: 1, Roughness: .1}, mgl32.Vec3{1, .5, 0}, mgl32.Vec3{.05, .5, .8})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.8, -.6, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 	s.settle(5)
 	want, bytes := s.read(), s.r.Stats().Device.Memory[gfx.MemRenderTarget]
@@ -249,6 +250,25 @@ func TestCausticWorth(t *testing.T) {
 	if w := causticWorth(&spot, ball); w <= 0 {
 		t.Error("the cone's edge is ignored")
 	}
+	// Zeros stand for the default cone and a range from the brightness.
+	spot.Inner, spot.Outer, spot.Range = 0, 0, 0
+	spot.Direction = mgl32.Vec3{0, -1, 0}
+	side := mgl32.Vec4{2.8, 0, 0, .3} // 35 degrees off the axis
+	if w := causticWorth(&spot, side); w <= 0 {
+		t.Error("the default cone misses a ball inside it")
+	}
+	side[0] = 5
+	if w := causticWorth(&spot, side); w != 0 {
+		t.Error("beside the default cone", w)
+	}
+	// A receiver behind the glass is within what is left of that range.
+	c := causticPipelines{receivers: []causticReceiver{{lo: mgl32.Vec3{-1, -3, -1}, hi: mgl32.Vec3{1, -2, 1}}}}
+	p := gfx.FramePacket{Lights: []gfx.Light{lamp, lamp}}
+	p.Lights[1].Range = 0
+	glass := causticCaster{sphere: ball, worth: 1, glass: true}
+	if a, b := c.pairWorth(&p, causticLamp{index: 0}, glass), c.pairWorth(&p, causticLamp{index: 1}, glass); a <= 0 || a != b {
+		t.Error("pair with explicit range", a, "and with automatic range", b)
+	}
 	lamp.Range = 2.9
 	if w := causticWorth(&lamp, ball); w != 0 {
 		t.Error("out of range", w)
@@ -257,5 +277,48 @@ func TestCausticWorth(t *testing.T) {
 	lamp.Position = mgl32.Vec3{}
 	if w := causticWorth(&lamp, ball); w != 8 {
 		t.Error("inside", w)
+	}
+}
+
+// Photons from the sky and from glowing meshes take the place of what
+// traced paths find through the same glass or in the same mirror.
+func TestCausticSourcesTraced(t *testing.T) {
+	mirror := gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .9, .9, 1}, Metallic: 1, Roughness: .045}
+	glass := clearPlate()
+	glass.GlassIOR, glass.Roughness = 1.5, .045
+	for _, sky := range []bool{false, true} {
+		for i, m := range []gfx.MaterialParams{glass, mirror} {
+			s := causticStage(t, 64, 64, Config{})
+			s.looksDown(4)
+			s.put(shapes.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+			if m.Metallic == 0 {
+				s.put(shapes.CubeMesh(), m, mgl32.Vec3{2.2, .8, 0}, mgl32.Vec3{.5, .1, 2})
+			} else {
+				s.put(shapes.CubeMesh(), m, mgl32.Vec3{2, .6, 0}, mgl32.Vec3{.02, .6, 1})
+			}
+			if sky {
+				s.p.Environment.Intensity = 1
+				s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.5, .5, .5}, Horizon: mgl32.Vec3{.5, .5, .5}, Ground: mgl32.Vec3{.5, .5, .5}}
+			} else {
+				glow := matte(0)
+				glow.Emissive = mgl32.Vec3{8, 8, 8}
+				at := mgl32.Vec3{2.6, 1.8, 0}
+				if m.Metallic != 0 {
+					at = mgl32.Vec3{.4, 1, 1.8}
+				}
+				s.put(shapes.CubeMesh(), glow, at, mgl32.Vec3{.4, .05, .6})
+			}
+			s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, NoFilter: true, History: 200}
+			at := s.floorPixel(1.3, 0)
+			want := around(s.traced(gfx.TracedFull, 200), at, 64, 6)[0]
+			for _, radius := range []float32{0, -1} {
+				s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 16, Sky: sky, Emissive: !sky, IndirectRadius: radius}
+				got := around(s.focused(200), at, 64, 6)[0]
+				t.Logf("sky %v, material %d, radius %v: %.4f, without photons %.4f", sky, i, radius, got, want)
+				if math.Abs(float64(got/want-1)) > .05 {
+					t.Error("the light counts twice, or is lost")
+				}
+			}
+		}
 	}
 }

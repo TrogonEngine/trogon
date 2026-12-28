@@ -34,7 +34,9 @@ func (e *studio) typeAxis(axis int) {
 		e.fail(errors.New("the object is not in sight: press F first"))
 		return
 	}
-	if e.localPivot || kind == stretchHandle {
+	// Keep the original gizmo axes across previews. Only a free drag
+	// starts with world axes even when the constraint needs local ones.
+	if d != nil && d.handle.kind == planeHandle && (e.localPivot || kind == stretchHandle) {
 		for i := range g.axes {
 			unit := vec{}
 			unit[i] = 1

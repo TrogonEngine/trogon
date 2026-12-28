@@ -25,7 +25,8 @@ import (
 const editorAuthor = "editor"
 
 // UndoConflictError lists the entities whose fields changed after the
-// edits a revert would take back. Its code is [core.CodeConflict].
+// edits a revert would take back, or that the revert would put on a parent
+// cycle. Its code is [core.CodeConflict].
 type UndoConflictError struct{ Entities []uuid.UUID }
 
 func (e *UndoConflictError) Error() string {
@@ -87,7 +88,8 @@ func (d *Document) top() (applied, bool, error) {
 // UndoOwn is the editor's Ctrl+Z. It steps back the editor's own edits
 // only: when the newest edit is the editor's, it is [Document.Undo];
 // when an agent batch is newer, it takes back the editor's latest edit
-// still in effect as a new step and leaves the agent's work alone.
+// still in effect as a new step and leaves the agent's work alone. Redo then
+// still finds the edits that were undone before.
 // [Document.Undo] stays plain navigation of the whole history.
 // [UndoOwnChecked] does the same over every open document.
 func (d *Document) UndoOwn() error {
@@ -98,7 +100,7 @@ func (d *Document) UndoOwn() error {
 	if !ok || top.own() {
 		return d.navigate(-1) // the editor's own edit is newest: plain undo
 	}
-	return d.revertOwn(false)
+	return revertNewest([]*Document{d}, false)
 }
 
 // RedoOwn is the editor's Ctrl+Y, the counterpart of [Document.UndoOwn].
@@ -106,7 +108,7 @@ func (d *Document) RedoOwn() error {
 	if d.history.cursor < d.history.count {
 		return d.navigate(1)
 	}
-	return d.revertOwn(true)
+	return revertNewest([]*Document{d}, true)
 }
 
 // own reports whether a record is an original edit of the editor's.
@@ -178,21 +180,104 @@ func UndoOwnChecked(docs []*Document, redo bool, check func(*Document, string, [
 			return NavigateChecked(docs, false, check)
 		}
 	}
+	return revertNewest(docs, redo)
+}
+
+// newestTarget is the document of docs with the latest own target, or nil.
+func newestTarget(docs []*Document, redo bool) (*Document, error) {
 	var chosen *Document
 	var at *applied
 	for _, d := range docs {
 		t, err := d.ownTarget(redo)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if t != nil && (at == nil || t.Order > at.Order) {
 			chosen, at = d, t
 		}
 	}
 	if chosen == nil {
-		return ErrHistory
+		return nil, ErrHistory
 	}
-	return chosen.revertOwn(redo)
+	return chosen, nil
+}
+
+// revertNewest takes back the latest own target of docs as a new step.
+func revertNewest(docs []*Document, redo bool) error {
+	d, err := newestTarget(docs, redo)
+	if err != nil {
+		return err
+	}
+	if !redo {
+		if err := keepRedo(docs); err != nil {
+			return err
+		}
+	}
+	return d.revertOwn(redo)
+}
+
+// keepRedo is called before a step that undoes out of order. That step cuts
+// off what plain undo left to redo, so those edits are brought back and
+// undone again as steps of the same kind, which redo finds. The documents
+// end as they were. Edits that can only be undone in order are cut off.
+func keepRedo(docs []*Document) error {
+	var branch int64
+	for _, d := range docs {
+		branch = max(branch, d.lastEdit)
+	}
+	undone := 0
+	for _, d := range docs {
+		if d.branch < branch {
+			continue
+		}
+		for i := d.history.cursor; i < d.redoEnd; i++ {
+			s, err := d.at(i)
+			if err != nil {
+				return err
+			}
+			r, err := d.journal.read(s)
+			if err != nil {
+				return err
+			}
+			if a := (applied{r, s.offset + 1}); !a.own() || d.inOrder(a) {
+				return nil
+			}
+			undone++
+		}
+	}
+	for range undone {
+		if err := Navigate(docs, true); err != nil {
+			return err
+		}
+	}
+	for range undone {
+		d, err := newestTarget(docs, false)
+		if err != nil {
+			return err
+		}
+		if err := d.revertOwn(false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// inOrder reports an edit that [Document.revert] cannot take back.
+func (d *Document) inOrder(t applied) bool {
+	if t.Opaque != nil || len(t.Lights) > 0 || len(t.Parents) > 0 || t.Peer != "" || len(t.Changes) == 0 && !t.structural() {
+		return true
+	}
+	st, _ := world.StoreOf(d.w)
+	for _, data := range [][]byte{t.Replaced, t.Entities} {
+		if len(data) == 0 {
+			continue
+		}
+		// A scene that cannot be read is for revert to report.
+		if sc, err := world.ParseScene(data, st.Types(), world.SceneMigrations()); err == nil && len(sc.Instances) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // UndoBatch takes back one agent batch, named by the revision its
@@ -237,8 +322,9 @@ func (d *Document) RevertSession(agent string, session uint32, since uint64, by 
 
 // revert applies one step that takes back targets, newest first. Only
 // field edits and steps over whole entities can be taken back out of
-// order. It refuses where anything the targets wrote changed since, and
-// where an entity that would go is still referred to.
+// order. It refuses where anything the targets wrote changed since, where
+// an entity that would go is still referred to, and where the parents it
+// brings back would form a cycle with later moves.
 func (d *Document) revert(targets []applied, by string, redo bool, label string) error {
 	st, _ := world.StoreOf(d.w)
 	cur := st.(core.CommandTarget)
@@ -253,7 +339,7 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 	steps := make([]sides, len(targets))
 	whole := make(map[uuid.UUID]*world.SceneEntity)
 	for i, t := range targets {
-		if t.Opaque != nil || len(t.Lights) > 0 || len(t.Parents) > 0 || t.Peer != "" || len(t.Changes) == 0 && !t.structural() {
+		if d.inOrder(t) {
 			return core.Codef(core.CodeConflict, "%q can only be undone in order", t.Label)
 		}
 		for j, data := range [][]byte{t.Replaced, t.Entities} {
@@ -262,9 +348,6 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 				sc, err := world.ParseScene(data, types, world.SceneMigrations())
 				if err != nil {
 					return err
-				}
-				if len(sc.Instances) > 0 {
-					return core.Codef(core.CodeConflict, "%q can only be undone in order", t.Label)
 				}
 				for k := range sc.Entities {
 					e := &sc.Entities[k]
@@ -295,6 +378,7 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 	}
 
 	want := make(map[core.FieldRef]core.Value)
+	local := make(map[core.FieldRef]bool)
 	var order []core.FieldRef
 	for i, t := range targets {
 		for _, m := range []map[uuid.UUID]*world.SceneEntity{steps[i].after, steps[i].before} {
@@ -310,14 +394,15 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 		for id, e := range steps[i].before {
 			whole[id] = e
 		}
-		after, err := d.commands(t.record, t.Remove)
+		after, _, err := d.commands(t.record, t.Remove)
 		if err != nil {
 			return err
 		}
-		before, err := d.commands(t.record, !t.Remove)
+		before, own, err := d.commands(t.record, !t.Remove)
 		if err != nil {
 			return err
 		}
+		maps.Copy(local, own)
 		// One of the two is reversed: before[i] undoes after[n-1-i].
 		for i := len(after) - 1; i >= 0; i-- {
 			ref, undo := after[i].Field, before[len(after)-1-i].Value
@@ -370,6 +455,9 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 	for _, r := range d.dangling(put, out, cmds) {
 		stale[r.from] = true
 	}
+	for _, id := range parentCycles(st, movedParents(put, cmds)) {
+		stale[id] = true
+	}
 	if len(stale) > 0 {
 		return &core.CodedError{Code: core.CodeConflict, Msg: "undo refused", Err: &UndoConflictError{slices.SortedFunc(maps.Keys(stale), uuid.UUID.Compare)}}
 	}
@@ -384,12 +472,12 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 		r.Reverts = append(r.Reverts, t.pos)
 	}
 	if len(put)+len(out) > 0 {
-		return d.restructure(put, out, batch, r)
+		return d.restoring(local, func() error { return d.restructure(put, out, batch, r) })
 	}
 	if len(whole) > 0 && len(cmds) == 0 {
 		// The targets cancel out, as an entity added and then removed.
 		d.changes = nil
-	} else if err := d.applyCommands(batch); err != nil {
+	} else if err := d.restoring(local, func() error { return d.applyCommands(batch) }); err != nil {
 		return err
 	}
 	d.current = uint64(d.journal.end) + 1
@@ -541,6 +629,59 @@ func (d *Document) dangling(put []world.SceneEntity, out []uuid.UUID, cmds []cor
 		}
 	}
 	return refs
+}
+
+// movedParents returns the parents that put and cmds give to entities.
+func movedParents(put []world.SceneEntity, cmds []core.Command) map[uuid.UUID]uuid.UUID {
+	parents := make(map[uuid.UUID]uuid.UUID)
+	for i := range put {
+		parents[put[i].ID], _ = parentOf(put[i].Components)
+	}
+	for _, c := range cmds {
+		if c.Field.Component == world.ParentComponentID && c.Value.Kind() == core.KindUUID {
+			parents[c.Field.Entity] = c.Value.UUID()
+		}
+	}
+	return parents
+}
+
+// parentCycles returns the entities of st that would be their own ancestors
+// once those of parents hang where it says. Two valid trees can form a cycle
+// when combined. A cycle that st already has is not reported.
+func parentCycles(st world.Store, parents map[uuid.UUID]uuid.UUID) []uuid.UUID {
+	// Completed chains are remembered, so long shared paths are linear.
+	done := make(map[uuid.UUID]bool)
+	var path, out []uuid.UUID
+	for start := range parents {
+		path = path[:0]
+		moved := false
+		for id := start; id != (uuid.UUID{}); {
+			if finished, seen := done[id]; seen {
+				if !finished {
+					cycle := path[slices.Index(path, id):]
+					for _, id := range cycle {
+						p, ok := parents[id]
+						moved = moved || ok && p != parentID(st, id)
+					}
+					if moved {
+						out = append(out, cycle...)
+					}
+				}
+				break
+			}
+			done[id] = false
+			path = append(path, id)
+			p, ok := parents[id]
+			if !ok {
+				p = parentID(st, id)
+			}
+			id = p
+		}
+		for _, id := range path {
+			done[id] = true
+		}
+	}
+	return out
 }
 
 func cmpOr(s, fallback string) string {

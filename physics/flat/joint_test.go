@@ -140,6 +140,24 @@ func TestRope(t *testing.T) {
 	}
 }
 
+// A rod or a spring that is made a rope lets go of what it held.
+func TestRodToRope(t *testing.T) {
+	for _, hz := range []float32{0, 3} {
+		s := yard(t, nil, crate(1, v2{0, -2}))
+		j := Joint{ID: id(1), Kind: Distance, A: id(1), Length: 2, Frequency: hz, Damping: 1}
+		tie(t, s, j)
+		run(t, s, 60)
+		j.Frequency, j.Limits, j.Upper = 0, true, 5
+		if err := s.SetJoint(j); err != nil {
+			t.Fatal(err)
+		}
+		run(t, s, 240)
+		if b := get(t, s, 1); !near(b.Position[1], -5, .02) {
+			t.Errorf("from %v Hz: at %v, sleeping %v", hz, b.Position, b.Sleeping)
+		}
+	}
+}
+
 // A spring swings at its frequency and hangs through by g/ω².
 func TestSpring(t *testing.T) {
 	s := yard(t, nil, crate(1, v2{0, -2}, weighing(5), undamped, func(b *Body) { b.CanSleep = false }))
@@ -248,6 +266,37 @@ func TestChainOnLift(t *testing.T) {
 	run(t, s, 60)
 	if b := get(t, s, 1); b.Position[1] > -2 {
 		t.Errorf("hangs on nothing: %v", b.Position)
+	}
+}
+
+// A body that a joint hauls in from afar is not at rest before it is there.
+func TestHaulDoesNotSleep(t *testing.T) {
+	for name, j := range map[string]Joint{"pin": {Kind: Pin}, "slider": {Kind: Slider, Axis: v2{0, 1}, Limits: true}, "rod": {Kind: Distance, Length: 1}} {
+		j.ID, j.A = id(1), id(1)
+		s := yard(t, nil, crate(1, v2{5, 0}, func(b *Body) { b.GravityScale = 0 }))
+		tie(t, s, j)
+		run(t, s, 600)
+		if b := get(t, s, 1); !nearV(b.Position, v2{j.Length, 0}, .01) || !b.Sleeping {
+			t.Errorf("%s: at %v, sleeping %v", name, b.Position, b.Sleeping)
+		}
+	}
+}
+
+// Nor is what a motor moves, however slow; one that is stopped is.
+func TestSlowMotors(t *testing.T) {
+	s := yard(t, nil, crate(1, v2{}), crate(2, v2{9, 0}), crate(3, v2{20, 0}))
+	tie(t, s, Joint{ID: id(1), Kind: Slider, A: id(1), Axis: v2{0, 1}, Motor: true, MotorSpeed: .02, MotorMax: 1e5},
+		Joint{ID: id(2), Kind: Pin, A: id(2), AnchorB: v2{9, 0}, Motor: true, MotorSpeed: -.05, MotorMax: 1e5},
+		Joint{ID: id(3), Kind: Slider, A: id(3), AnchorB: v2{20, 0}, Axis: v2{0, 1}, Motor: true, MotorSpeed: .1, MotorMax: 1e5, Limits: true, Upper: .1})
+	run(t, s, 600)
+	if y := get(t, s, 1).Position[1]; !near(y, .2, .002) {
+		t.Errorf("the lift is at %v", y)
+	}
+	if a := get(t, s, 2).Rotation; !near(a, -.5, .005) {
+		t.Errorf("the hand is at %v", a)
+	}
+	if b := get(t, s, 3); !near(b.Position[1], .1, .01) || !b.Sleeping {
+		t.Errorf("the lift at its end is at %v, sleeping %v", b.Position, b.Sleeping)
 	}
 }
 

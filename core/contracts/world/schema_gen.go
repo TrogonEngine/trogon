@@ -317,8 +317,8 @@ func (EditorInfo) Schema() core.ComponentSchema {
 		ID: 4, Name: "world.editor_info", Version: 1,
 		Doc: "EditorInfo is editor-only data about an entity: kept in scene files, stripped at bake, never in saves or snapshots.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "folder", Kind: core.KindUint, Class: core.Editor, Doc: "Folder groups entities in the hierarchy panel; 0 is none."},
-			{ID: 2, Name: "label", Kind: core.KindUint, Class: core.Editor, Doc: "Label is a colour label index; 0 is none."},
+			{ID: 1, Name: "folder", Kind: core.KindUint, Class: core.Editor, Bits: 32, Doc: "Folder groups entities in the hierarchy panel; 0 is none."},
+			{ID: 2, Name: "label", Kind: core.KindUint, Class: core.Editor, Bits: 8, Doc: "Label is a colour label index; 0 is none."},
 			{ID: 3, Name: "locked", Kind: core.KindBool, Class: core.Editor},
 			{ID: 4, Name: "hidden", Kind: core.KindBool, Class: core.Editor},
 		},

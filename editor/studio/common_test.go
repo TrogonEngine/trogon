@@ -133,7 +133,7 @@ func TestReplaceKeepsPlaces(t *testing.T) {
 	three, _ := s.find(worldtest.ID(3))
 	s.replaceWithShape(1)
 	n, ok := s.find(worldtest.ID(3))
-	if !ok || n.mesh.Mesh != shapes[1].mesh || n.pose.Position != three.pose.Position || n.parent != three.parent {
+	if !ok || n.mesh.Mesh != basicShapes[1].mesh || n.pose.Position != three.pose.Position || n.parent != three.parent {
 		t.Fatal(n, s.status)
 	}
 	// With a model, the objects under it go, and links to it stay.
@@ -245,7 +245,7 @@ func TestSelectTheSameAndNames(t *testing.T) {
 	addObject(t, s, "Sphere")
 	s.pick(s.at(s.nodes[len(s.nodes)-2].id), false)
 	for i, n := range s.nodes {
-		if n.mesh.Mesh == shapes[0].mesh && n.name != "" && strings.HasPrefix(n.name, "Cube") {
+		if n.mesh.Mesh == basicShapes[0].mesh && n.name != "" && strings.HasPrefix(n.name, "Cube") {
 			s.pick(i, false)
 		}
 	}

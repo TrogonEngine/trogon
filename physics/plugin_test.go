@@ -65,7 +65,7 @@ func cubeAsset() *assets.Mesh {
 func TestMeshTriggerCollider(t *testing.T) {
 	g := assets.GUID{9}
 	reg := &meshRegistry{meshes: map[assets.GUID]*assets.Mesh{g: cubeAsset()}}
-	p := New()
+	p := NewPlugin()
 	p.reg = reg
 	sp := &space{}
 	p.sp = sp

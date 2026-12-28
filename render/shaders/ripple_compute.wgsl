@@ -70,7 +70,8 @@ fn cs_ripple_mesh(@builtin(global_invocation_id) id: vec3<u32>) {
     let b = ripple_src[i+1u].x;
     let c = ripple_src[i+n].x;
     let d = ripple_src[i+n+1u].x;
-    let wet = smoothstep(0.0, 0.35, ripple_mesh[k+6u]);
+    // The depth is kept less the level (ocean.go).
+    let wet = smoothstep(0.0, 0.35, ripple_mesh[k+6u] + ripple_mesh[k+7u]);
     let h = mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
     let slope = vec2<f32>(mix(b-a,d-c,f.y), mix(c-a,d-b,f.x))*corner.z;
     let ny = ripple_mesh[k+4u];

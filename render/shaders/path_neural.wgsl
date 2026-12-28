@@ -153,7 +153,7 @@ fn net_blend(px: vec2<i32>, level: u32, source: u32, dest: u32) {
                 let level_part = 1.0 - abs(dot(here.n, path_position(c, s.z, false) - p)) / (0.01 * path_scale(here.z, false) + 0.002);
                 if (level_part <= 0.0 || facing <= 0.0) { continue; }
                 var w = vec2<f32>(select(0.5, 0.25, x != 0 && y != 0) * level_part);
-                w.x *= select(pow(facing, 32.0), 0.0, here.kind == PATH_GLASS);
+                w.x *= pow(facing, 32.0);
                 w.y *= pow(facing, facing_power) * max(0.0, 1.0 - 8.0 * abs(s.rough - here.rough));
                 let other = path_light(path_at(source, 4u, c));
                 let unlike = unpack4x8snorm(path_net[net_at(c)]) - mine;

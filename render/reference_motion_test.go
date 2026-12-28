@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReferenceDeformedSurface(t *testing.T) {
@@ -43,6 +43,67 @@ func TestReferenceDeformedSurface(t *testing.T) {
 	if r.previousSurfaces(prev, now, v, false) != nil {
 		t.Fatal("motion across cut")
 	}
+}
+
+// The previous surface comes from the clip and the tracks of its own frame.
+// The packet's joints stay unwritten.
+func TestReferencePlaybackMotion(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, d)
+	p := posedShadowScene(t, r, 1)
+	p.Instances[0].MotionID = 1
+	p.Environment.RayTracing = true
+	clear(p.Joints)
+	samples := make([]mgl32.Mat4, 8)
+	for i := range 4 {
+		samples[2*i], samples[2*i+1] = mgl32.Ident4(), mgl32.Translate3D(0, float32(i), 0)
+	}
+	clip, err := NewPoseClip(2, samples)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pose := func(tick uint64, tracks ...PoseTrack) {
+		t.Helper()
+		p.Tick = tick
+		c := clip
+		if len(tracks) == 0 {
+			c = nil
+		}
+		if err := r.SetPosePlayback(c, tracks); err != nil {
+			t.Fatal(err)
+		}
+		settle(t, r, p)
+	}
+	height := func(tick uint64) (float32, bool) {
+		prev := *p
+		prev.Tick = tick
+		s := r.previousSurfaces(&prev, p.Instances, p.Views[0], false)
+		if len(s[0].vertices) == 0 {
+			return 0, false
+		}
+		return s[0].vertices[0][1], true
+	}
+	check := func(what string, tick uint64, want float32, known bool) {
+		t.Helper()
+		if y, ok := height(tick); ok != known || y != want {
+			t.Errorf("%s: height %g, known %v, want %g, %v", what, y, ok, want, known)
+		}
+	}
+	pose(1)
+	base, _ := height(1)
+	pose(2, PoseTrack{Frame: 1})
+	check("held pose", 2, base+1, true)
+	check("packet joints before the clip", 1, base, true)
+	pose(3, PoseTrack{Frame: 3})
+	check("pose of the last tick", 2, base+1, true)
+	check("pose of this tick", 3, base+3, true)
+	check("pose before a change that is forgotten", 1, 0, false)
+	pose(4, PoseTrack{FramesPerTick: 1})
+	pose(6, PoseTrack{FramesPerTick: 1})
+	check("moving clip", 5, base+1, true)
+	pose(7)
+	check("clip before the packet joints", 6, base+2, true)
+	check("packet joints after the clip", 7, base, true)
 }
 
 func TestVulkanReferenceAnimatedMotion(t *testing.T) {
@@ -94,7 +155,7 @@ func TestReferenceStill(t *testing.T) {
 			s.p.Views[0].Proj = orthoReverseZ(3, 3, .05, 50)
 		}
 		s.p.Instances = nil
-		s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, 0, -4}, mgl32.Vec3{1, 1, 1})
+		s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, 0, -4}, mgl32.Vec3{1, 1, 1})
 		s.p.Instances[0].MotionID = 5
 		var first *ReferenceFrame
 		jittered := false

@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	sim "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/ragdoll"
 )
@@ -60,7 +60,7 @@ func partStudio(t *testing.T) *studio {
 		t.Fatal(err)
 	}
 	copyFile(t, "../examples/minimal/scenes/marker.scene.meta", filepath.Join(root, "marker.scene.meta"))
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{}, partTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{}, partTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -336,6 +336,35 @@ func TestLightSliders(t *testing.T) {
 	}
 	if s.access.focus != "part/gfx.light/range/slider" {
 		t.Error("the slider lost the focus")
+	}
+}
+
+// The arrow keys reach both ends of a short slider.
+func TestArrowsMoveShortSlider(t *testing.T) {
+	s := partStudio(t)
+	selectObjects(t, s, 1)
+	s.changeParts("Add", func(w entityEdit) error { w.put(world.SceneComponent{Name: "gfx.sun"}); return nil })
+	typePart(t, s, "part/gfx.sun/ambient", "1")
+	partAt(t, s, "part/gfx.sun/ambient/slider")
+	s.access.focus = "part/gfx.sun/ambient/slider"
+	for range 25 {
+		s.paint(testSize)
+		s.execute(platform.KeyRight, false)
+	}
+	if b := partAt(t, s, "part/gfx.sun/ambient"); b.value != "2" {
+		t.Error("the right arrow stops at", b.value)
+	}
+	for _, r := range []slideRange{{0, 2, 1}, {0, 1.5, 1}, {-3, 3, 1}, {0, 10, 1}, {0, 25, 1}, {0, 1000, 1}, {0, .3, 1}} {
+		for _, scale := range []float64{1, 180 / math.Pi} {
+			for v := r.lo; v < r.hi-(r.hi-r.lo)/100; {
+				next := r.round(r.at(r.share(v)+1./50), scale)
+				if next <= v {
+					t.Errorf("%v, scale %v: stuck at %v", r, scale, v)
+					break
+				}
+				v = next
+			}
+		}
 	}
 }
 
@@ -696,6 +725,12 @@ func TestPartsScroll(t *testing.T) {
 	s.scrollView(at, 1)
 	if s.parts.top != 2 {
 		t.Fatal("the wheel moved to", s.parts.top)
+	}
+	for range 8 {
+		s.scrollView(at, .125) // a touchpad
+	}
+	if s.parts.top != 4 {
+		t.Fatal("small steps", s.parts.top)
 	}
 	for range 200 {
 		s.scrollView(at, 1)

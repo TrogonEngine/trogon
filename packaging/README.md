@@ -103,7 +103,7 @@ Use `--content content.json` in place of `--assets` to combine staged directorie
 
 Each `path` names a subdirectory relative to the spec file. The optional `prefix` adds a directory under `assets/`. Patterns match case-sensitive paths relative to each root. A single `*` stays within one component, `?` matches one character, and a whole `**` component matches zero or more directories. The default includes everything. Exclusions win. Each source tree passes the same safety and size checks as `--assets` before filtering. The combined selection must fit the limits and contain no duplicate or conflicting names.
 
-List required files by their final path relative to `assets/`. An excluded or missing required file stops the build. The ZIP packager checks these explicit names. To include dependencies referenced by a map, first [bake a map bundle](../docs/asset-checks.md#build-a-map-bundle), then select the resulting `.pak` file.
+List required files by their final path relative to `assets/`. An excluded or missing required file stops the build. The ZIP packager checks these explicit names. To include dependencies referenced by a map, first [bake a map bundle](../docs/guides/asset-checks.md#build-a-map-bundle), then select the resulting `.pak` file.
 
 ### Rebuild content and distribute a patch
 
@@ -213,7 +213,7 @@ Each bundle carries `toolcheck`, which reads the Go build information embedded i
 "$store/$id/toolcheck" -revision "$(git rev-parse v0.1.0-alpha.12^{commit})" "$store/$id"
 ```
 
-Each bundle includes `versions.json` in its checksum. Run `go run ./cmd/sdkmatrix` in `tools/lint` for the same data from a checkout. See [versions and releases](../docs/versions.md) for update and rollback instructions.
+Each bundle includes `versions.json` in its checksum. Run `go run ./cmd/sdkmatrix` in `tools/lint` for the same data from a checkout. See [versions and releases](../docs/guides/versions.md) for update and rollback instructions.
 
 ## Another machine
 

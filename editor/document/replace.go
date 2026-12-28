@@ -78,11 +78,13 @@ func (d *Document) applyReplace(r record) error {
 	if r.Remove {
 		gone, come = come, gone
 	}
-	cmds, err := d.commands(r, r.Remove)
+	cmds, local, err := d.commands(r, r.Remove)
 	if err != nil {
 		return err
 	}
-	return d.swap(gone, come, &core.Batch{Label: r.Label, Author: core.Author{Kind: core.AuthorEditor}, Commands: cmds})
+	return d.restoring(local, func() error {
+		return d.swap(gone, come, &core.Batch{Label: r.Label, Author: core.Author{Kind: core.AuthorEditor}, Commands: cmds})
+	})
 }
 
 // destroy removes sc's entities from the store, where present.

@@ -70,6 +70,9 @@ func (r *Renderer) SetTemporalAdapter(a *TemporalAdapter) error {
 			!matches || !caps.Features.Has(a.Features) || !r.temporal() || r.fsr() {
 			return fmt.Errorf("render: temporal adapter %q requires compatible GPU and temporal AA: %w", a.Name, gfx.ErrUnsupported)
 		}
+		if r.frameGeneration != nil {
+			return fmt.Errorf("render: detach XeSS Frame Generation before temporal adapter %q: %w", a.Name, gfx.ErrUnsupported)
+		}
 		next = *a
 	}
 	if r.fidelity != nil {

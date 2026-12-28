@@ -7,6 +7,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
@@ -66,7 +67,7 @@ func (p *Plugin) drawHeatHaze(e world.Entity) bool {
 		box.Scale[i] *= c.Size[i]
 	}
 	m, ok := modelMatrix(&box)
-	v := gfx.HeatVolume{Shape: gfx.FogShape(c.Shape), Transform: m, Strength: c.Strength, Size: c.Ripple, Edge: c.Edge, Falloff: c.Falloff}
+	v := gfx.HeatVolume{Shape: weather.FogShape(c.Shape), Transform: m, Strength: c.Strength, Size: c.Ripple, Edge: c.Edge, Falloff: c.Falloff}
 	if ok && v.Valid() && c.Strength > 0 {
 		v.Offset = k.blown(c.Flow)
 		k.packet.HeatVolumes = append(k.packet.HeatVolumes, v)

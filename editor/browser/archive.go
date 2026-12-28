@@ -15,8 +15,9 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
-// References matches canonical GUIDs, including the subassets produced by
-// a glTF import. A serialized reference in an opaque component counts too.
+// References matches canonical GUIDs, including those of the parts of a
+// glTF or MaterialX file. A serialized reference in an opaque component
+// counts too.
 type References map[uuid.UUID]bool
 
 func (ids References) Contains(data []byte) bool {
@@ -51,8 +52,12 @@ func Archive(ctx context.Context, root *os.Root, item Item, live func(References
 		return "", fmt.Errorf("asset identity changed")
 	}
 	ids := References{item.ID.UUID(): true}
-	if imp := importer(item.Path); imp != nil && imp.Name() == "gltf" {
-		_, outputs, err := load(ctx, root, item)
+	if hasParts(item.Path) {
+		data, err := read(root, item.Path, assets.DefaultLimits().MaxFileBytes)
+		if err != nil {
+			return "", err
+		}
+		outputs, err := parts(ctx, root, item.Path, m, data)
 		if err != nil {
 			return "", err
 		}

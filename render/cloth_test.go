@@ -580,6 +580,38 @@ func TestClothSweptCollider(t *testing.T) {
 	})
 }
 
+// A ball that crosses within a tick pushes the sheet wherever the frames lie
+// between the ticks, and however many there are.
+func TestClothSweptBetweenTicks(t *testing.T) {
+	bothCloths(t, func(t *testing.T, cloth func(ClothDesc) *Cloth) {
+		for _, frames := range [][]float64{{0, 1, 2, 3}, {.9, 1.9, 2.9, 3.1}, {.1, .9, 1.9, 3}, {0, .5, 1, 3}, {.2, .4, .6, .8, 1.1, 3}} {
+			c := cloth(ClothDesc{Mesh: sheetMesh(1, 1, 10, 10), Steps: 1, Thickness: .005})
+			for i, at := range frames {
+				y := float32(.25)
+				if i == 0 {
+					y = -.25
+				}
+				if err := c.Step(ClothFrame{Seconds: at / clothRate, Colliders: []ClothCollider{{ID: 1, Radius: .025, Position: mgl32.Vec3{0, y, 0}}}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if x := clothPoints(t, c); !(x[60][1] >= .25 && x[60][1] < .31 && x[0][1] < .01) {
+				t.Errorf("with frames at the ticks %v the ball pushed the sheet to %.4f, and its corner to %.4f", frames, x[60][1], x[0][1])
+			}
+		}
+		// What is moved while the time stands still does not cross the sheet.
+		c := cloth(ClothDesc{Mesh: sheetMesh(1, 1, 10, 10), Steps: 1, Thickness: .005})
+		for _, f := range [][2]float64{{0, -.25}, {0, .25}, {1, .25}} {
+			if err := c.Step(ClothFrame{Seconds: f[0] / clothRate, Colliders: []ClothCollider{{ID: 1, Radius: .025, Position: mgl32.Vec3{0, float32(f[1]), 0}}}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if x := clothPoints(t, c); mgl32.Abs(x[60][1]) > .01 {
+			t.Errorf("a ball put behind the sheet pushed it to %.4f", x[60][1])
+		}
+	})
+}
+
 func TestClothSweptRotation(t *testing.T) {
 	// Endpoints lie clear. A quarter-turn crosses the stationary particle.
 	x := mgl32.Vec3{.3, .3, 0}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type readableGIBands struct{ gfx.Device }
@@ -33,14 +33,14 @@ func TestPixelGILayers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pane := gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: material}
+	pane := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: material}
 	var panes []gfx.Instance
 	for k := range 3 {
 		y := float32(2 - k)
 		panel := matte(0)
 		panel.Emissive[k] = 3
 		for _, x := range []float32{-1.11, 1.11} {
-			s.put(testscene.CubeMesh(), panel, mgl32.Vec3{x, y + .83, 0}, mgl32.Vec3{.9, .02, 2})
+			s.put(shapes.CubeMesh(), panel, mgl32.Vec3{x, y + .83, 0}, mgl32.Vec3{.9, .02, 2})
 		}
 		pane.Transform = mgl32.Translate3D(0, y, 0).Mul4(mgl32.Scale3D(.18, 1, .34))
 		panes = append(panes, pane)
@@ -112,5 +112,50 @@ func TestPixelGILayers(t *testing.T) {
 	reduced, _ := render(panes, 2)
 	if !(reduced[0].rgb[0] > 1 && reduced[1].rgb[1] > 1) {
 		t.Fatal("wrong reduced layers")
+	}
+}
+
+// Glass that comes and goes, here behind the camera, leaves the light that
+// the opaque scene has gathered alone.
+func TestPixelGIKeepsLightWithNewLayers(t *testing.T) {
+	s := newIndirectStage(t, 160, 120, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, PixelGI: true})
+	indirectRoom(s)
+	glass, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .3}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := slices.Clone(s.p.Instances)
+	ref := s.settle(96)
+	gap := func() float32 {
+		var d, sum float32
+		for i, c := range s.settle(1) {
+			d, sum = d+c.Sub(ref[i]).Len(), sum+ref[i].Len()
+		}
+		return d / sum
+	}
+	steady := max(gap(), gap(), gap())
+	view := &s.r.views[0].indirect
+	pane := room[0]
+	pane.Material = glass
+	for _, count := range []int{1, 3, 0} {
+		s.p.Instances = slices.Clone(room)
+		for k := range count {
+			pane.Transform = mgl32.Translate3D(float32(k), 0, 30).Mul4(mgl32.Scale3D(.1, .1, .1))
+			s.p.Instances = append(s.p.Instances, pane)
+		}
+		if count == 0 {
+			view.spare = pixelGISpare // the wait is over
+		}
+		if e := max(gap(), gap()); e > 2*steady+.005 || int(view.layers) != count {
+			t.Errorf("%d panes, %d layers: error %.4f, was %.4f", count, view.layers, e, steady)
+		}
+	}
+	pane.Transform = mgl32.Translate3D(0, 0, 30)
+	s.p.Instances = append(slices.Clone(room), pane)
+	s.settle(1)
+	s.p.Instances = room
+	buf := view.buf
+	if s.settle(1); view.buf != buf || view.layers != 1 {
+		t.Error("made new targets when the pane went away for a moment")
 	}
 }

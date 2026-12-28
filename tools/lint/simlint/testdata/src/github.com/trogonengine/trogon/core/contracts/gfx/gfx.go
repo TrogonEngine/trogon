@@ -3,6 +3,13 @@ package gfx
 
 type Packet struct{ Instances int }
 
+const SceneLightComponentID = 7
+
+// SceneLight is a component of the world.
+type SceneLight struct{ Intensity float32 }
+
+func (l *SceneLight) Dim() { l.Intensity /= 2 }
+
 func Last() *Packet { return &Packet{} }
 
 type Pose struct {

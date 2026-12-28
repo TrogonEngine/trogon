@@ -23,7 +23,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/extension"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -232,6 +232,7 @@ type studio struct {
 	flow                 flowState
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
+	wheel                float32 // part of a step that a fine wheel has turned
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
 	alt                  bool                      // held
@@ -278,18 +279,18 @@ func (e *studio) run(ctx context.Context) error {
 		}
 	}
 	e.log = slog.New(core.NewRedactHandler(e.out.log.handler(slog.NewTextHandler(os.Stderr, nil))))
-	e.win = window.New(e.windowConfig(e.log))
+	e.win = window.NewPlugin(e.windowConfig(e.log))
 	var err error
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	renderer := scenerender.NewPlugin(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
 		e.land = land
 	}
-	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
+	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.NewPlugin(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
 	plugins := e.required
 	if len(e.optional) > 0 {
 		plugins, err = e.composePlugins(e.shared.Values.DisabledPlugins)
@@ -324,7 +325,7 @@ func (e *studio) run(ctx context.Context) error {
 // the text that is typed, not only the keys.
 func (e *studio) windowConfig(log *slog.Logger) window.Config {
 	opts := e.options()
-	width, height := e.openSize()
+	width, height := e.startSize()
 	return window.Config{
 		Title: e.windowTitle(), Width: width, Height: height, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
@@ -529,6 +530,9 @@ func (e *studio) Build(a *core.App) error {
 		}
 		moved := false
 		for i, ev := range events {
+			if ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0 {
+				post(func() { e.releaseOver(ev) }) // also under a dialog
+			}
 			post := e.numberFirst(post, ev)
 			if ev.Kind == core.InputPointer {
 				e.pointerX, e.pointerY = ev.X, ev.Y
@@ -1207,7 +1211,7 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
-	if e.held || e.logic.paused && e.logicOpen() {
+	if e.held {
 		return
 	}
 	if r := e.play.Graphs; r != nil {
@@ -1230,6 +1234,7 @@ func (e *studio) advance(ticks int) {
 		if err := e.play.Step(); err != nil {
 			_ = e.char.closeSpeech()
 			e.play, e.drag, e.char.aud = nil, nil, nil
+			e.closeOver()
 			e.recording = nil
 			fmt.Fprintln(os.Stderr, err)
 			cause, _, _ := strings.Cut(err.Error(), "\n")

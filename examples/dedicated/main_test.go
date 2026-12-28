@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -133,6 +135,77 @@ func TestServerProcess(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "shutting down") {
 		t.Errorf("log:\n%s", logs.String())
+	}
+}
+
+// A player who comes after the server has dropped the first commands is let in
+// with a snapshot, also when no file saves the match.
+func TestLateJoin(t *testing.T) {
+	if testing.Short() {
+		t.Skip("the server runs for eight seconds first")
+	}
+	socket, err := netcode.ListenUDP("127.0.0.1:0")
+	if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+		t.Skipf("no loopback UDP here: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socket.Close()
+	dir, me := t.TempDir(), netcode.GenerateKey()
+	players := filepath.Join(dir, "players.txt")
+	if err := os.WriteFile(players, []byte(me.Public().String()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const rate = 1000 // to get there sooner
+	ctx, stop := context.WithCancel(t.Context())
+	out, in := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := run(ctx, []string{"-listen", "127.0.0.1:0", "-tickrate", fmt.Sprint(rate), "-key", filepath.Join(dir, "server.key"), "-players", players}, in)
+		in.CloseWithError(io.EOF)
+		done <- err
+	}()
+	defer func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	var address, key string
+	if _, err := fmt.Fscanf(out, "ready %s %s\n", &address, &key); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep((online.DefaultHistoryTicks + rate/2) * time.Second / rate)
+
+	app, s, p, err := NewGame(2, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Shutdown()
+	end, err := netcode.NewEndpoint(socket, netcode.Config{Key: me, Protocol: Protocol})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := online.Config{Session: s, Endpoint: end, Keys: []netcode.PublicKey{netcode.PublicKey(mustHex(t, key)), me.Public()}, Local: 1, Host: netip.MustParseAddrPort(address), Match: Match}
+	p.snapshots(&cfg)
+	g, err := online.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := app.SetTickDriver(g.Driver(func() time.Duration { return time.Since(start) }, func() []byte { return []byte{1} })); err != nil {
+		t.Fatal(err)
+	}
+	for !g.Connected(0) || s.Confirmed() <= online.DefaultHistoryTicks {
+		if time.Since(start) > 5*time.Second {
+			t.Fatalf("connected %v, confirmed tick %d", g.Connected(0), s.Confirmed())
+		}
+		app.Clock().RequestTicks(1)
+		if err := app.FrameUpdate(0); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

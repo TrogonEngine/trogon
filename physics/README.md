@@ -44,7 +44,7 @@ Use a fixed simulation clock. Read each root body after gameplay has updated its
 
 ### Driving
 
-[Vehicle.Step](rigid/vehicle.go) uses the same wheel mounts and layers as Drive. Retain one `WheelState` per wheel across ticks, including spin speed and angle for checkpointing. Positive steering turns left. The wheelbase determines the inner and outer steering angles. Optional anti-roll bars link a pair of wheel indices. Torque and power limits apply per driven wheel, brake torque per wheel. Rays assume stationary ground. The [driving tests](vehicle_integration_test.go) exercise acceleration, braking, steering and grip.
+[Vehicle.Step](rigid/vehicle.go) uses the same wheel mounts and layers as Drive. Retain one `WheelState` per wheel across ticks, including spin speed and angle for checkpointing. Positive steering turns left. The wheelbase determines the inner and outer steering angles. Optional anti-roll bars link a pair of wheel indices. Torque and power limits apply per driven wheel, brake torque per wheel. Rays assume stationary ground. The [driving tests](vehicle_integration_test.go) exercise acceleration, braking, steering, grip and parking on a slope.
 
 ### Fracture
 

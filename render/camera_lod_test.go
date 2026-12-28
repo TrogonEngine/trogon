@@ -11,11 +11,11 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func cameraLodMesh() *gfx.MeshData {
-	m := testscene.CubeMesh()
+	m := shapes.CubeMesh()
 	m.LODs = []gfx.MeshLOD{{Indices: m.Indices[:18], Error: .04}, {Indices: m.Indices[:6], Error: .1}}
 	return m
 }
@@ -41,8 +41,12 @@ func TestVulkanCameraLOD(t *testing.T) {
 		}
 		_ = s.draw()
 		var frames [][]byte
-		for step := range 4 {
-			if step == 3 {
+		for step := range 5 {
+			if step == 4 {
+				// A parallel view, whose levels ignore the distance.
+				p.Views = p.Views[:1]
+				p.Views[0].Proj = parallelReverseZ(3, .1, 100)
+			} else if step == 3 {
 				p.Views = append(p.Views, p.Views[0])
 				p.Views[1].View[14] = float32(25)
 			} else {
@@ -61,6 +65,9 @@ func TestVulkanCameraLOD(t *testing.T) {
 				for i, j := range s.r.order {
 					record := data[i*casterDrawBytes:]
 					level, _ := s.r.InstanceLevel(int(j))
+					if step == 4 && level != 1 {
+						t.Fatalf("parallel view: instance %d at level %d, want 1", j, level)
+					}
 					count := []uint32{36, 18, 6}[level]
 					if binary.LittleEndian.Uint32(record) != count || binary.LittleEndian.Uint32(record[16:]) != uint32(i) {
 						t.Fatalf("step %d instance %d command %v want level %d", step, i, record[:20], level)
@@ -115,7 +122,7 @@ func checkCameraTransparency(t *testing.T, backend gfx.Backend) {
 	}
 	run := func(enabled bool) [][]byte {
 		s, device := newParityStage(t, 80, 80, Config{GPUInstances: enabled, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
-		id := s.mesh(testscene.CubeMesh())
+		id := s.mesh(shapes.CubeMesh())
 		opaque := s.unlit(mgl32.Vec4{1, 1, 1, 1})
 		mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .5}, Roughness: 1}})
 		if err != nil {
@@ -488,7 +495,7 @@ func TestVulkanCameraLODSecondaryPasses(t *testing.T) {
 		p.Instances = []gfx.Instance{
 			{Mesh: id, Transform: mgl32.Translate3D(0, 0, -3), MotionID: 1, Color: white},
 			{Mesh: id, Transform: mgl32.Translate3D(-5, 0, -3), MotionID: 2, Color: white},
-			{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(5, 5, .1)), Color: white},
+			{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(5, 5, .1)), Color: white},
 		}
 		if err := s.r.PrewarmBuiltins(); err != nil {
 			t.Fatal(err)

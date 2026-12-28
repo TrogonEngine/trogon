@@ -176,3 +176,34 @@ func TestSurfaceWeather(t *testing.T) {
 		t.Fatal("lost shelter setting")
 	}
 }
+
+// A graph written in the surface field stays when a toggle changes the
+// rest of the field, and one in the graph field is not copied into it.
+func TestSurfaceTogglesKeepTheGraph(t *testing.T) {
+	e, click, id := surfacePanel(t)
+	e.closeSurface(true)
+	p := filepath.Join(e.root, "assets", "test.material")
+	if err := os.WriteFile(p, []byte(`{"schema_version":1,"surface":{"nodes":[{"Op":"u"},{"Op":"invert","Inputs":[1]}],"outputs":{"roughness":2}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e.openSurface(id)
+	if e.surfaceEditor == nil {
+		t.Fatal(e.status)
+	}
+	doc := e.surfaceEditor.doc
+	for _, name := range []string{"tile", "tri", "detail", "toon", "scale"} {
+		click(name)
+		if s := doc.Surface(); len(s.Nodes) != 2 || s.Outputs["roughness"] != 2 {
+			t.Fatalf("%s dropped the graph: %+v", name, s)
+		}
+	}
+	if s := doc.Surface(); !s.Stochastic || !s.Triplanar || s.Detail == 0 || s.ToonSteps == 0 || s.UVScale != 2 {
+		t.Fatalf("toggles %+v", s)
+	}
+	click("save")
+	e.closeSurface(false)
+	e.openSurface(id)
+	if s := e.surfaceEditor.doc.Surface(); len(s.Nodes) != 2 || !s.Stochastic {
+		t.Fatalf("saved %+v", s)
+	}
+}

@@ -20,7 +20,7 @@ if command -v sha256sum >/dev/null; then
 else
   checksum=(shasum -a 256)
 fi
-go test -trimpath -ldflags="-s -w" -c -o "$tmp/" . ./wgpu ./dynamicgi ./dynamicgi/cmd/room ./scene2d ./scenerender ./geometrypages ./virtualtexture
+go test -trimpath -ldflags="-s -w" -c -o "$tmp/" . ./wgpu ./dynamicgi ../examples/render/room ./scene2d ./scenerender ./geometrypages ./virtualtexture
 revision=${TROGON_REVISION:-$(git describe --long --always --dirty 2>/dev/null || echo unversioned)}
 digest=$(cat "$tmp/"*.test"$ext" | "${checksum[@]}")
 go build -trimpath -ldflags="-s -w -X main.bundled=yes -X main.revision=$revision -X main.testDigest=${digest%% *}" -o "$tmp/qualify$ext" ./cmd/qualify

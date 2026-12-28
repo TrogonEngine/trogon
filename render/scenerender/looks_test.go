@@ -39,7 +39,7 @@ func TestLookComponents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	reg, keeper := &blobs{skyTexture{rev: 1}, data}, &tableKeeper{sets: map[string]*gfx.ColorTable{}}
 	p.reg, p.r, p.log, p.viewRect, p.alpha = reg, keeper, p.cfg.Log, image.Rect(0, 0, 64, 36), 1
 	s := &entities{types: world.NewTypes()}

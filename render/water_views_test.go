@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestWaterViews(t *testing.T) {
@@ -34,7 +34,7 @@ func TestVulkanWaterViews(t *testing.T) {
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Ambient: .2}
 	panel := matte(.7)
 	panel.Emissive = mgl32.Vec3{.5, .25, .1}
-	s.put(testscene.CubeMesh(), panel, mgl32.Vec3{0, 0, -9}, mgl32.Vec3{12, 10, .2})
+	s.put(shapes.CubeMesh(), panel, mgl32.Vec3{0, 0, -9}, mgl32.Vec3{12, 10, .2})
 	o, err := s.r.NewOcean(OceanConfig{Grid: 32, CellSize: .5})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestPartialImmersion(t *testing.T) {
 	p.Views[0].Clear = gfx.Color{R: .65, G: .39, B: .16, A: 1}
 	panel := matte(0)
 	panel.Emissive = mgl32.Vec3{.8, .3, .1}
-	s.put(testscene.CubeMesh(), panel, mgl32.Vec3{-3, 0, -6}, mgl32.Vec3{3, 6, .1})
+	s.put(shapes.CubeMesh(), panel, mgl32.Vec3{-3, 0, -6}, mgl32.Vec3{3, 6, .1})
 	// Sample a known inclined crest, leaving the right half as sky.
 	surface := func(x, z float32) float32 { return .19*x - 1.2*z*z }
 	OceanFrame{}.immerse(p, mgl32.Vec3{}, surface)

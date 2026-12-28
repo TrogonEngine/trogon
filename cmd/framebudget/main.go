@@ -15,6 +15,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -158,7 +159,7 @@ func run(preset string, count int) (err error) {
 	last := len(p.Instances) - 1
 	if err = measure("first use", func(i int) error {
 		old := p.Instances[last].Mesh
-		id, e := r.CreateMesh(testscene.SphereMesh(12+i%7, 24+i%13))
+		id, e := r.CreateMesh(shapes.SphereMesh(12+i%7, 24+i%13))
 		if e != nil {
 			return e
 		}
@@ -176,7 +177,7 @@ func run(preset string, count int) (err error) {
 	}
 	view.Lens.Cut = false
 	orbit(.6)
-	figure := testscene.CubeMesh()
+	figure := shapes.CubeMesh()
 	figure.Skin = make([]gfx.Influence, len(figure.Vertices)/figure.Format.Floats())
 	for i := range figure.Skin {
 		if figure.Vertices[i*figure.Format.Floats()+1] > 0 {

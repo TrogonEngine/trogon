@@ -34,6 +34,12 @@ finish drawing. Multiple instances share the snapshot. A stream updated
 several times between frames uses its last submitted positions. Unchanged
 streams skip the capture dispatch.
 
+A tracked skin or morph with displacement is cut and displaced a second
+time in the pose of the frame before, while the pose changes, which takes
+12 more bytes per vertex of the cut. A pose that joins or parts vertices
+starts new history. The alpha test of a moving cut in this pass reads UV
+set 0 and no vertex colour.
+
 Give a built-in alpha billboard a stable `gfx.Billboard.MotionID`. The
 Effects system supplies these IDs automatically. They are separate from
 instance IDs. A reused emitter ID with a decreasing age, or two particles
@@ -146,6 +152,13 @@ per frame, the resolve includes those samples in the coverage estimate.
 Their contribution fades to zero at 0.5 pixels per frame. The current
 neighbourhood still limits the resulting colour.
 
+When one tracked leaf is visible through a gap in another, the renderer
+follows the visible leaf's own motion while the two velocities are close.
+As they diverge, it returns to the nearer leaf's motion to avoid trails.
+At a drift of 1/16 pixel per frame, the history weight falls to 0.91.
+This keeps narrow gaps from filling with the previous leaf colour. The
+existing outer samples also restore more contrast during slow movement.
+
 The foreground needs a valid motion vector and opaque or masked coverage.
 The extra filter only tracks displacements up to two pixels per frame.
 Faster motion, blended layers and temporal upscaling use the usual
@@ -154,8 +167,9 @@ Run `go test ./render -run 'TestTemporal(MovingSilhouettes|DiagonalCoverage|Cano
 from the workspace. The tests measure coverage, integrated brightness and
 trailing pixels as the blades reverse direction. The diagonal test also
 compares frame-to-frame changes against the projected area of each blade.
-The canopy test counts abrupt changes where two layers cross against a
-bright sky and checks that the leaves retain their area and contrast.
+The canopy test compares two layers against a bright sky with a reference
+that samples each pixel on a 16 × 16 grid. It checks coverage error,
+contrast and abrupt changes as the leaves move.
 
 ### Temporal upscaling
 

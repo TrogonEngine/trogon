@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/gpu/fsr3"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestFidelityFXNative(t *testing.T) {
@@ -30,7 +32,7 @@ func TestFidelityFXNative(t *testing.T) {
 	caps := r.Caps()
 	t.Log(caps.String(), "interpolation", gen)
 	p.Elapsed = 1.0 / 60
-	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(-.72, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(-.72, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	if !caps.Features.Has(gfx.FeatureNativeStorageRead) && !errors.Is(r.SetFSR3(path, true), gfx.ErrUnsupported) {
 		t.Fatal("unsupported interpolation accepted")
 	}
@@ -150,7 +152,7 @@ func TestFidelityFXHDR(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Elapsed = 1. / 60
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	gen := os.Getenv("TROGON_FSR3_UPSCALE_ONLY") == ""
 	if err = r.SetFSR3(provider, gen); err != nil {
 		t.Fatal(err)
@@ -185,5 +187,56 @@ func TestFidelityFXHDR(t *testing.T) {
 		if !within(v, 120, 5) {
 			t.Fatal("HUD luminance changed", ui)
 		}
+	}
+}
+
+// contextProbe counts the native contexts that a provider ends.
+type contextProbe struct{ ended int }
+
+func (c *contextProbe) Call(f *fsr3.Frame) error {
+	if f.Command == 0 && f.State != 0 {
+		f.State = 0
+		c.ended++
+	}
+	return nil
+}
+func (*contextProbe) Close() error { return nil }
+
+// The upscaler of a closed view goes with the view's targets.
+func TestFidelityClosedView(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	p := packet([]gfx.MeshID{0}, 0)
+	p.Views = append(p.Views, p.Views[0])
+	if err := r.Render(p); err != nil {
+		t.Fatal(err)
+	}
+	probe := &contextProbe{}
+	f := &fidelityProvider{r: r, lib: probe, views: make(map[int]*fidelityView)}
+	var images [2]gfx.TextureID
+	for i := range images {
+		id, err := dev.CreateTexture(&gfx.TextureDesc{Label: "upscaled", Width: 8, Height: 8, Format: hdrFormat, Usage: gfx.TextureRenderTarget | gfx.TextureCopySrc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		images[i] = id
+		f.views[i] = &fidelityView{f: fsr3.Frame{State: 1}, images: images[i : i+1]}
+	}
+	r.fidelity = f
+	p.Views = p.Views[:1]
+	for range idleViewFrames + 4 {
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.views) != 1 || f.views[0] == nil || probe.ended != 1 {
+		t.Fatalf("%d views and %d ended contexts after the second view closed", len(f.views), probe.ended)
+	}
+	px := make([]byte, 8*8*8)
+	if err := dev.ReadTextureRegion(images[0], 8, 8, px); err != nil {
+		t.Error("the open view lost its image:", err)
+	}
+	if dev.ReadTextureRegion(images[1], 8, 8, px) == nil {
+		t.Error("the image of the closed view is alive")
 	}
 }

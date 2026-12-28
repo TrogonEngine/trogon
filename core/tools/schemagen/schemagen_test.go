@@ -141,6 +141,54 @@ func TestSchemaLockRetiresAndBumps(t *testing.T) {
 	}
 }
 
+// TestSchemaLockMove: a component may move to another package, whichever of the
+// two is generated first, and the rules for its fields go with it.
+func TestSchemaLockMove(t *testing.T) {
+	const other = `
+//god3:component name=t.other id=2 version=1
+type Other struct {
+	X float32 ` + "`god3:\"id=1,name=x,class=authored\"`" + `
+}
+`
+	open := "Open  float32 `god3:\"id=1,name=open,class=runtime\"`"
+	v2 := strings.Replace(strings.Replace(v1, "version=1", "version=2", 1), open, "", 1)
+	for _, order := range [][]string{{"actors", "comps"}, {"comps", "actors"}} {
+		t.Run(strings.Join(order, " first, then "), func(t *testing.T) {
+			comps := writeModule(t, other)
+			root := filepath.Dir(comps)
+			actors := filepath.Join(root, "actors")
+			if err := os.Mkdir(actors, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			generate := func(dir string) error { return run(filepath.Join(root, dir), "", "schema_gen.go") }
+			keep := strings.NewReplacer("t.other", "t.kept", "id=2 version", "id=3 version").Replace(other)
+			for _, src := range []string{v1 + keep, v2 + keep} { // open is retired
+				setSource(t, actors, src)
+				if err := generate("actors"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			setSource(t, actors, keep)
+			setSource(t, comps, v2+other)
+			for range 2 {
+				for _, dir := range order {
+					if err := generate(dir); err != nil {
+						t.Fatalf("%s: %v", dir, err)
+					}
+				}
+			}
+			lock, _ := os.ReadFile(filepath.Join(root, "schema.lock"))
+			if n := bytes.Count(lock, []byte(`"retired": true`)); n != 1 {
+				t.Errorf("%d retired entries, want the field alone:\n%s", n, lock)
+			}
+			setSource(t, comps, strings.Replace(v1, "version=1", "version=3", 1)+other)
+			if err := generate("comps"); err == nil || !strings.Contains(err.Error(), "retired") {
+				t.Errorf("a field retired before the move came back: %v", err)
+			}
+		})
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	cases := map[string]string{
 		"no tag":            "//god3:component name=t.a id=1 version=1\ntype A struct {\n\tX float32\n}\n",

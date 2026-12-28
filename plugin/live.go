@@ -205,7 +205,8 @@ func (l *Live) Status() LiveStatus {
 // Called with mu held. A rejected limit must not poison future source edits,
 // so a candidate that failed while running under the staged limits takes them
 // back to the accepted worker's. A failure the limits cannot have caused (the
-// source does not compile, the validator refused a reply, the caller gave up)
+// source does not compile, the worker rejected the request, the validator
+// refused a reply, the caller gave up)
 // keeps them, so the next good build still runs with what SetLimits accepted.
 func (l *Live) reject(err error, ran bool) {
 	if ran {
@@ -282,7 +283,8 @@ func (l *Live) ApplyChecked(ctx context.Context, request []byte, validate func([
 	retire := p.next
 	defer func() { p.retire <- retire }()
 	reply, err := p.next.Call(ctx, l.restore, request)
-	ran := err != nil && ctx.Err() == nil // the worker itself failed the call
+	// The worker itself failed the call. An orderly rejection is no failure.
+	ran := err != nil && ctx.Err() == nil && !errors.As(err, new(*RemoteError))
 	if err == nil {
 		err = validate(reply)
 	}
@@ -395,6 +397,18 @@ func (d *buildDiagnostic) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+// removeBuild deletes the directory of a build. The compilers of a build that
+// was stopped may still write there for a moment.
+func removeBuild(dir string) (err error) {
+	for range 50 {
+		if err = os.RemoveAll(dir); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return err
+}
+
 func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
 	dir, err := os.MkdirTemp("", "trogon-plugin-*")
 	if err != nil {
@@ -407,15 +421,18 @@ func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
 	cfg.Optional = false // a failed candidate may never displace a working service
 	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-o", cfg.Path, ".")
 	cmd.Dir = l.source
+	// A build that is stopped leaves its working files behind. Here they go
+	// with the rest.
+	cmd.Env = append(cmd.Environ(), "GOTMPDIR="+dir)
 	cmd.WaitDelay = time.Second
 	var log buildDiagnostic
 	cmd.Stderr = &log
 	if err := cmd.Run(); err != nil {
-		os.RemoveAll(dir)
+		removeBuild(dir)
 		return nil, errCompile{fmt.Errorf("plugin build: %w: %s", err, strings.TrimSpace(string(log)))}
 	}
 	if err := ctx.Err(); err != nil {
-		os.RemoveAll(dir)
+		removeBuild(dir)
 		return nil, err
 	}
 	p, err := New(cfg)
@@ -423,7 +440,7 @@ func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
 		err = p.Init(nil)
 	}
 	if err != nil {
-		os.RemoveAll(dir)
+		removeBuild(dir)
 		return nil, err
 	}
 	return &instance{Process: p, dir: dir}, nil

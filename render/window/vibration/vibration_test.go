@@ -32,7 +32,7 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	r := &rig{T: t}
-	r.Plugin = New(Config{Vibrator: &r.m})
+	r.Plugin = NewPlugin(Config{Vibrator: &r.m})
 	return r
 }
 
@@ -162,7 +162,7 @@ func TestBadEffects(t *testing.T) {
 // window.
 func TestApp(t *testing.T) {
 	m := &motors{}
-	for _, p := range []*Plugin{New(Config{Vibrator: m}), New(Config{})} {
+	for _, p := range []*Plugin{NewPlugin(Config{Vibrator: m}), NewPlugin(Config{})} {
 		app := core.NewApp(p)
 		if err := app.Start(); err != nil {
 			t.Fatal(err)
@@ -211,7 +211,7 @@ func (w window) Init(app *core.App) error {
 
 func TestFindsTheWindow(t *testing.T) {
 	m := &motors{}
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	app := core.NewApp(p, window{motors: m})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)

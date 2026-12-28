@@ -16,7 +16,7 @@ struct Sea {
     // finest has x, how much is foam. The unit is the foam's deviation.
     foam: array<vec4<f32>, 5>,
     lost: array<vec4<f32>, 10>, // two for each cascade: variance of the slope that a level has lost, along one axis
-    shape: vec4<f32>, // x 1/(1.4*height of the waves), y radius of the mesh, z share of the short waves, w vertices along a side
+    shape: vec4<f32>, // x 1/(1.4*height of the waves), y radius of the mesh (no end for a local one), z share of the short waves, w vertices along a side
 };
 
 // How much of the long and of the short waves water of a depth carries.

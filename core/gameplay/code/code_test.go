@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/gameplay/code"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestNestedBranchesAndGuards(t *testing.T) {
@@ -166,7 +166,7 @@ func TestCodeInPlayWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := core.NewApp(store.New(), gameplay.Plugin{})
+	app := core.NewApp(store.NewPlugin(), gameplay.Plugin{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

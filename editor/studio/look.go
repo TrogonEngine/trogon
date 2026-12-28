@@ -246,7 +246,7 @@ func (e *studio) what(n node) string {
 	case n.holds:
 		return "Group"
 	case n.mesh.Mesh != (uuid.UUID{}):
-		for _, s := range shapes {
+		for _, s := range basicShapes {
 			if n.mesh.Mesh == s.mesh {
 				return s.name
 			}

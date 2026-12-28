@@ -150,7 +150,8 @@ type Config struct {
 	// only the [Config.KeepBundles] newest. Hitch reports stay single
 	// files. A release game turns it on (blueprint §13 M6.2, §15.19).
 	Bundles bool
-	// KeepBundles caps the bundles kept. Zero means [DefaultKeepBundles].
+	// KeepBundles caps the bundles kept, at each start and with each new
+	// one. Zero means [DefaultKeepBundles].
 	KeepBundles int
 	// Version names the build in bundles, as the main menu shows it.
 	Version string
@@ -161,7 +162,8 @@ type Config struct {
 	// seed, the tick, the build), from the game.
 	ReplayHeader func() []byte
 	// Redact replaces the home directory with "~" and the user name with
-	// "<user>" in bundle text (blueprint §15.19).
+	// "<user>" in bundle text (blueprint §15.19). The runtime's own crash
+	// output is redacted at the next start, or by [Plugin.Upload].
 	Redact bool
 	// Upload, when set, sends a bundle folder off the machine. The game
 	// asks the player first (see [Plugin.ConsentNeeded]); nothing calls it
@@ -254,8 +256,8 @@ type heartbeat struct {
 	stalls    atomic.Uint64
 }
 
-// New returns the diagnostics plugin.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the diagnostics plugin.
+func NewPlugin(cfg Config) *Plugin {
 	p := &Plugin{cfg: cfg.withDefaults(), epoch: time.Now()}
 	p.now = func() time.Duration { return time.Since(p.epoch) }
 	p.ring = make([]perf.FrameStats, p.cfg.RingFrames)
@@ -380,6 +382,7 @@ func (p *Plugin) Init(app *core.App) error {
 			return err
 		}
 	}
+	p.tidyBundles()
 
 	p.tasks = core.NewTaskGroup(context.Background(), "diag", func(e *core.TaskError) {
 		fmt.Fprintf(p.cfg.Stderr, "diag: %v\n", e)

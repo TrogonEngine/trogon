@@ -74,11 +74,11 @@ The [optional life plugin](life/README.md) adds NPC schedules, roaming, dynamic 
 
 ## In a game
 
-The [`terrain`](terrain) plugin puts the ground, roads and props in a running Trogon App. The [headless example](terrain/example_test.go) starts with a world and a terrain plugin. Import `github.com/trogonengine/trogon/core/world` as `worldplugin`.
+The [`terrain`](terrain) plugin puts the ground, roads and props in a running Trogon App. The [headless example](terrain/example_test.go) starts with a world and a terrain plugin. Import `github.com/trogonengine/trogon/core/store` for the world plugin.
 
 ```go
 cfg := terrain.DefaultConfig()
-app := core.NewApp(worldplugin.New(), terrain.New(cfg))
+app := core.NewApp(store.NewPlugin(), terrain.NewPlugin(cfg))
 ```
 
 For a game, include your physics, render and scene renderer plugins in `core.NewApp`. To add trees, set `cfg.Props` before calling `terrain.New`, using your own mesh, material and collider.

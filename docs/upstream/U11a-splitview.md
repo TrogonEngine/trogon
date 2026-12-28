@@ -1,6 +1,6 @@
 # Split view divider drag (U11a, local carry)
 
-TrogonEngine/ui carries this change (d5c2ecb). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies). It addresses [ui#275](https://github.com/gogpu/ui/issues/275).
+TrogonEngine/ui carries this change (d5c2ecb). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../guides/modules.md#fork-dependencies). It addresses [ui#275](https://github.com/gogpu/ui/issues/275).
 
 ## Problem
 

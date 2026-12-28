@@ -9,14 +9,14 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 func room() (gfx.FramePacket, Sources) {
 	p := gfx.FramePacket{Instances: []gfx.Instance{{Mesh: 1, Material: 2, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}}}
 	src := Sources{
-		Meshes:    map[gfx.MeshID]*gfx.MeshData{1: testscene.CubeMesh()},
+		Meshes:    map[gfx.MeshID]*gfx.MeshData{1: shapes.CubeMesh()},
 		Materials: map[gfx.MaterialID]*gfx.MaterialDesc{2: {Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{.5, .25, .1, 1}, Emissive: vec{1, 1, 1}}}},
 	}
 	return p, src
@@ -319,5 +319,15 @@ func TestProbeChannels(t *testing.T) {
 	faces[1].Channels = 1
 	if radiance(vec{}, vec{0, 0, 1}, faces, lamps)[0] != 0 {
 		t.Fatal("shared proxy did not block room light")
+	}
+}
+
+// An instance of a part its mesh lacks is not drawn, and so not traced.
+func TestSceneSkipsMissingSubmesh(t *testing.T) {
+	s := sceneForTest(t, 1)
+	m := extraSheet(mgl32.Vec2{}, mgl32.Vec2{}, mgl32.Vec4{1, 1, 1, 1})
+	p := &gfx.FramePacket{Instances: []gfx.Instance{{Mesh: 1, Submesh: 1, Transform: mgl32.Ident4()}, {Mesh: 1, Transform: mgl32.Ident4()}}}
+	if _, err := s.Update(p, Sources{SkipStale: true, Meshes: map[gfx.MeshID]*gfx.MeshData{1: m}}, 1); err != nil || len(s.world.tris) != 1 {
+		t.Fatal(err, len(s.world.tris))
 	}
 }

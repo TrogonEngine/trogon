@@ -275,6 +275,21 @@ func (v *fidelityView) release(p *fidelityProvider) error {
 	return err
 }
 
+// drop ends the native context of view i, if it has one, and frees its images.
+func (p *fidelityProvider) drop(i int) error {
+	v := p.views[i]
+	if v == nil {
+		return nil
+	}
+	if last := p.r.last; last != 0 {
+		if err := p.r.dev.Wait(last); err != nil {
+			return err
+		}
+	}
+	delete(p.views, i)
+	return v.release(p)
+}
+
 // The SDK caches native image handles and extents. A resize within a render target
 // bucket also needs a fresh context and a cut.
 func (p *fidelityProvider) prepare(ctx *gfx.PassContext, t *viewTargets) (*fidelityView, error) {
@@ -288,18 +303,12 @@ func (p *fidelityProvider) prepare(ctx *gfx.PassContext, t *viewTargets) (*fidel
 	}
 	v := p.views[ctx.ViewIndex]
 	if v != nil && (v.failed || v.depth != t.depth || v.motion != t.taa.velocity || v.f.Width != t.w || v.f.Height != t.h || v.f.OutWidth != t.nativeW || v.f.OutHeight != t.nativeH) {
-		if r.last != 0 {
-			if err := r.dev.Wait(r.last); err != nil {
-				return nil, err
-			}
-		}
 		for i := range t.taa.frames {
 			s := &t.taa.frames[i]
 			r.Defer(s.input.Resource())
 			s.input = 0
 		}
-		delete(p.views, ctx.ViewIndex)
-		if err := v.release(p); err != nil {
+		if err := p.drop(ctx.ViewIndex); err != nil {
 			return nil, err
 		}
 		v = nil

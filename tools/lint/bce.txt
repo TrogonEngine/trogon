@@ -1,5 +1,5 @@
 # Bounds checks the compiler keeps in kernel packages, checked by
-# TestKernelBoundsChecks (arch_bce_test.go) with
+# TestKernelBoundsChecks (internal/arch/bce_test.go) with
 # go build -gcflags=<package>=-d=ssa/check_bce/debug=1 on amd64 and arm64.
 # Blueprint: section 4.2, "Bounds-check elimination". One line per
 # function and kind of check, with the exact count:

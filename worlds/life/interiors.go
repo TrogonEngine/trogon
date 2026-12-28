@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/trogonengine/trogon/procedural"
@@ -149,6 +150,16 @@ func (t *Town) floor(id string, c procedural.Cell) (int32, bool) {
 		return 0, false
 	}
 	return in.FloorCM, contains(in.bounds(), c)
+}
+
+// floorAt is the floor under a placement. Outdoors the ground slopes within
+// a cell, so it depends on the offset too.
+func (t *Town) floorAt(p Placement) (int32, bool) {
+	if p.Interior != "" {
+		return t.floor(p.Interior, p.Cell)
+	}
+	y, ok := t.net.Height(float32(p.Cell.X)+float32(p.OffsetCM[0])/100, float32(p.Cell.Z)+float32(p.OffsetCM[2])/100)
+	return int32(math.Round(float64(y) * 100)), ok
 }
 
 // The player's space changes through portals. Residents remain outdoors

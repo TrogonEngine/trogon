@@ -2,12 +2,15 @@ package distribution_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -185,4 +188,36 @@ func TestReleaseCLIOptIn(t *testing.T) {
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("local manager created a signing key")
 	}
+}
+
+// Ctrl-C ends a download like a cancelled context, which cleans up.
+func TestReleaseCLIInterrupt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a process cannot send itself Ctrl-C")
+	}
+	// The test survives the signal also when the command does not take it.
+	caught := make(chan os.Signal, 1)
+	signal.Notify(caught, os.Interrupt)
+	defer signal.Stop(caught)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	self, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		if c, err := l.Accept(); err == nil {
+			accepted <- c // and never answers
+			_ = self.Signal(os.Interrupt)
+		}
+	}()
+	err = cliOptions(t).Command(io.Discard, "fetch", "https://"+l.Addr().String()+"/game.tmods", strings.Repeat("a1", ed25519.PublicKeySize), "1", filepath.Join(t.TempDir(), "new"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal("not cancelled:", err)
+	}
+	(<-accepted).Close()
 }

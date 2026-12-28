@@ -44,7 +44,7 @@ func TestPartitionDemandAndEviction(t *testing.T) {
 	if err := c.validate(); err != nil {
 		t.Fatal(err)
 	}
-	p := New(Config{Partition: c})
+	p := NewPlugin(Config{Partition: c})
 	d := null.New(null.Config{})
 	defer d.Close()
 	r, err := render.New(d, render.Config{ShadowSize: 64, ProbeSize: 16, DisableRayTracing: true})
@@ -114,7 +114,7 @@ func TestAggregateGeometryUploadBudget(t *testing.T) {
 		s.at(mgl32.Vec3{}, gfx.MeshInstanceComponentID, &mi)
 	}
 	const budget = 65536
-	p := New(Config{GeometryUploadBytes: budget})
+	p := NewPlugin(Config{GeometryUploadBytes: budget})
 	p.reg, p.r, p.log = reg, r, slog.New(slog.DiscardHandler)
 	defer p.Shutdown(nil)
 	out := &gfx.FramePacket{}

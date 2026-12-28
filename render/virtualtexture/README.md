@@ -1,11 +1,11 @@
 # Virtual textures
 
-Run the headless example from the render module.
+Run the headless example from the repository root.
 
 ```sh
-go run ./virtualtexture/cmd/tiles -out /tmp/tiles
-go run ./virtualtexture/cmd/tiles -lit -out /tmp/tiles-lit
-go test ./virtualtexture/...
+go run ./examples/render/tiles -out /tmp/tiles
+go run ./examples/render/tiles -lit -out /tmp/tiles-lit
+go test ./render/virtualtexture/...
 ```
 
 The first four frames show nine pages of a 16,384 × 16,384 image streaming into
@@ -35,6 +35,8 @@ and switch on a green point light. Both use the fully resident pages.
    visible tiles before evicting the least recently requested pages.
    `Pending` counts missing pages at the selected mip. The table directs
    missing lookups to the closest resident ancestor.
+   A tile whose read fails keeps that ancestor and is read again after the
+   others. Failed reads count against the budget and `err` joins their errors.
 4. Call `binding.Sync()` before rendering. Handle errors before drawing.
    Close the binding before closing the renderer.
 

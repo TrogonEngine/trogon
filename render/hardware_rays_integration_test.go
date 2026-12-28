@@ -10,7 +10,8 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func requireRayDevice(t *testing.T, s *stage) {
@@ -50,12 +51,12 @@ func TestNativeRayReflection(t *testing.T) {
 	requireRayDevice(t, s)
 	s.p.Environment.RayTracing = true
 	w := mgl32.Vec3{1, 1, 1}
-	s.p.Environment.Sky = gfx.Sky{Horizon: w, Zenith: w, Ground: w}
+	s.p.Environment.Sky = weather.Sky{Horizon: w, Zenith: w, Ground: w}
 	mirror, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: w.Vec4(1), Metallic: 1, Roughness: .04}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	box := s.mesh(testscene.CubeMesh())
+	box := s.mesh(shapes.CubeMesh())
 	s.p.Instances = []gfx.Instance{
 		{Mesh: box, Material: mirror, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(3, 3, .1)), Color: w.Vec4(1)},
 		{Mesh: box, Transform: mgl32.Translate3D(0, 0, 2), Color: mgl32.Vec4{1, 0, 0, 1}},
@@ -125,7 +126,7 @@ func TestNativeRayBuildTimings(t *testing.T) {
 	p := s.p
 	p.Environment.RayTracing = true
 	p.Sun = gfx.DirectionalLight{Color: mgl32.Vec3{1, 1, 1}, Direction: mgl32.Vec3{1, 0, -1}, Shadows: true}
-	m := testscene.SphereMesh(24, 48)
+	m := shapes.SphereMesh(24, 48)
 	m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
 	for i := range m.Skin {
 		m.Skin[i].Weights[0] = 1

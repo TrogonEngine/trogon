@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/trogon/audio3d"
-	"github.com/trogonengine/trogon/audio3d/binaural"
-	"github.com/trogonengine/trogon/audio3d/surround"
 	a "github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/mixer/audio3d"
+	"github.com/trogonengine/trogon/mixer/audio3d/binaural"
+	"github.com/trogonengine/trogon/mixer/audio3d/surround"
 )
 
 // SpatialChannels validates an output mode before the window or device opens.
-// The host must preserve the channel order documented by audio3d/surround.
+// The host must preserve the channel order documented by mixer/audio3d/surround.
 func SpatialChannels(mode string) (int, error) {
 	switch mode {
 	case "", "stereo", "headphones":
@@ -191,6 +191,9 @@ func (m *Mixer) renderBlock(dst []float32) {
 				v.retune(m.format.Rate)
 				gliding = v.pitch.left > 0
 			}
+			if v.place.left > 0 {
+				v.place.tick()
+			}
 			if v.active {
 				v.envelope = min(1, v.envelope+m.fade)
 			} else {
@@ -219,17 +222,13 @@ func (m *Mixer) renderBlock(dst []float32) {
 			if v.sendLevel > 0 || v.send > 0 {
 				m.feed(v, j, l, r)
 			}
-			if v.filtered {
-				v.filter[0] += m.alpha * (l - v.filter[0])
-				v.filter[1] += m.alpha * (r - v.filter[1])
-				l, r = v.filter[0], v.filter[1]
-			}
+			l, r = v.muffle(l, r, m.alpha)
 			if p != nil {
 				scratch.mono[j] = (.5*l + .5*r) * v.envelope * float32(v.swell)
 				last = j + 1
 			} else {
-				l *= v.left * v.envelope * float32(v.swell)
-				r *= v.right * v.envelope * float32(v.swell)
+				l *= float32(v.place.value[0]) * v.envelope * float32(v.swell)
+				r *= float32(v.place.value[1]) * v.envelope * float32(v.swell)
 				if ch == 1 {
 					out[j] += (l + r) * .5
 				} else {
@@ -295,9 +294,15 @@ func (m *Mixer) renderBlock(dst []float32) {
 		} else {
 			m.duck = min(1, m.duck+.498813/(.2*float32(m.format.Rate)))
 		}
+		master := float32(m.master.next())
+		m.hush++
 		for k := range ch {
 			i := j*ch + k
-			dst[i] = (dst[i] + music[i]*m.duck) * m.gains[a.Master]
+			x := dst[i] + music[i]*m.duck
+			if x != 0 {
+				m.hush = 0
+			}
+			dst[i] = x * master
 		}
 	}
 	if master := &m.strips[a.Master]; master.busy {

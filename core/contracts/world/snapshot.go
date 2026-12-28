@@ -107,7 +107,10 @@ func AppendWorld(dst []byte, s Store, m core.ClassMask) []byte {
 // empty, checking that it was written with mask m. Known field values and
 // reference types are checked before the first spawn. Entities are spawned in
 // stable-ID order, components added with their defaults and then decoded,
-// and the hierarchy is propagated. Unknown components, a component at
+// and the hierarchy is propagated. A mask with runtime fields is for a world
+// that ran: systems write fields unchecked, and rounding alone takes a unit
+// quaternion past 1, so its numbers may be out of the schema's bounds, but not
+// NaN or infinite. Unknown components, a component at
 // another schema version, a field of a class m does not store, an unsorted
 // or duplicate ID, or truncated data fail with [ErrSnapshot] (wrapping
 // the field error where there is one), and s may then hold part of the
@@ -254,6 +257,9 @@ func newSnapshotCheck(types *Types, m core.ClassMask) snapshotCheck {
 
 func (c *snapshotCheck) component(ct *ComponentType, src []byte, m core.ClassMask) error {
 	d := core.NewSchemaFieldDecoder(src, ct.Schema())
+	if m.Has(core.Runtime) {
+		d = core.NewSchemaFieldDecoder(src, &ct.state)
+	}
 	for d.Next() {
 		f, ok := ct.Schema().Field(d.Field())
 		if !ok {

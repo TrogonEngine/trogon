@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A narrow index-one slab selects a pencil of rays. Turn the beam by
@@ -20,10 +20,10 @@ func TestPortalPhotons(t *testing.T) {
 	}
 	s.r.dev = readableStorage{s.r.dev}
 	s.looksDown(8)
-	s.put(testscene.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-	s.put(testscene.CubeMesh(), matte(.6), mgl32.Vec3{4.6, 1.2, 0}, mgl32.Vec3{.1, 1, 1})
+	s.put(shapes.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.6), mgl32.Vec3{4.6, 1.2, 0}, mgl32.Vec3{.1, 1, 1})
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.CubeMesh(), glass, mgl32.Vec3{0, 1.6, 0}, mgl32.Vec3{.14, .01, .14})
+	s.put(shapes.CubeMesh(), glass, mgl32.Vec3{0, 1.6, 0}, mgl32.Vec3{.14, .01, .14})
 	p := s.p
 	p.Environment.Caustics.Photons = 16384
 	p.Sun = gfx.DirectionalLight{}

@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 )
 
@@ -276,8 +276,8 @@ func newRig(t testing.TB, cfg Config, with parts) *rig {
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.NewTextHandler(io.MultiWriter(g.log), nil))
 	}
-	g.p = New(cfg)
-	plugins := []core.Plugin{worldplugin.New(), g.p}
+	g.p = NewPlugin(cfg)
+	plugins := []core.Plugin{store.NewPlugin(), g.p}
 	if with.physics {
 		plugins = append(plugins, fakePhysics{})
 	}

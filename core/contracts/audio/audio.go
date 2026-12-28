@@ -67,7 +67,10 @@ type Pose struct {
 	Yaw      float32
 }
 type Sound struct {
-	Near, Far float32 // Reference distance and optional cutoff, in metres.
+	// Near is the distance in metres at which a Spatial sound has its full
+	// Gain, 1 if it is zero or less. Beyond it the level falls with the
+	// distance. Far, if positive, is where nothing is left of the sound.
+	Near, Far float32
 	Clip      *Clip
 	Pose      Pose
 	Gain      float32
@@ -106,7 +109,7 @@ type Kind uint8
 
 // Each command reads the fields listed beside it, plus Kind and Tick.
 const (
-	Play       Kind = iota // ID, Sound
+	Play       Kind = iota // ID, Sound: takes the ID from a sound that has it, which fades out
 	Stop                   // ID, and Sound.FadeOut to override the one given to Play
 	Move                   // ID, and Pose, Gain, Speed and Send of Sound
 	Listener               // Sound.Pose

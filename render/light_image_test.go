@@ -11,6 +11,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -282,7 +283,7 @@ func TestPictureFog(t *testing.T) {
 		s := pictureStage(t, &LightImage{Size: 32, Frames: [][]float32{px}})
 		s.p.Instances = nil
 		s.p.Environment.HalfResolutionAtmosphere = half
-		s.p.Environment.Fog = gfx.VolumetricFog{Density: .15, Distance: 12, Steps: 24}
+		s.p.Environment.Fog = weather.VolumetricFog{Density: .15, Distance: 12, Steps: 24}
 		s.p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 0, 3.5}, Direction: mgl32.Vec3{0, 0, -1}, Outer: .7, Inner: .6,
 			Color: mgl32.Vec3{1, 1, 1}, Intensity: 60, Range: 20, Volumetric: 4, Image: 1}}
 		at := s.draw(t)

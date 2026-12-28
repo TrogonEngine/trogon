@@ -13,7 +13,7 @@ package headless
 // frame driver in step-only mode: the simulation advances only when
 // sim.step asks. It runs until SIGINT or SIGTERM. Agents reach it through
 // cmd/mcp-bridge. A release build (no tag) has none of this; see
-// agent_stub.go and arch_agentapi_test.go.
+// agent_stub.go and internal/arch/agentapi_test.go.
 
 import (
 	"context"
@@ -25,6 +25,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -35,11 +36,11 @@ import (
 	contractassets "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // agentFlags are the agent API host's flags.
@@ -193,22 +194,18 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 		out = o.Logger.Handler()
 	}
 	o.Logger = slog.New(core.NewRedactHandler(slog.NewMultiHandler(out, logs.Handler())))
-	// viewport.describe boxes each entity by the mesh it draws.
-	meshes := o.WorldAssets
-	if meshes == nil {
-		meshes = testscene.Assets()
-	}
 	if src == nil {
+		meshes := o.WorldAssets
+		if meshes == nil {
+			meshes = shapes.Assets()
+		}
 		src, err = memorySource(meshes)
 		if err != nil {
 			return nil, err
 		}
 	}
-	plugins := agentPlugins(o, cfg, src)
-	local, err := agentapi.MeshBounds(meshes)
-	if err != nil {
-		return nil, err
-	}
+	// viewport.describe boxes each entity by the mesh it draws.
+	local := agentapi.SourceBounds(src.Open)
 	if project := o.LocalBounds; project != nil {
 		mesh := local
 		local = func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool) {
@@ -221,7 +218,11 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true, Limits: limits, CaptureInterval: interval,
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
 		Scenarios: scenarios(o), Farm: farm(o), Audio: sound(o), Screen: screens(o, cfg.AssetRoot), WatchFiles: watchFiles(o.Logger), FileHistory: cfg.FileHistory})
-	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
+	plugins := slices.DeleteFunc(append(agentPlugins(o, cfg, src), physics.NewPlugin()), func(p core.Plugin) bool {
+		// The project may set one of these up in its own way.
+		return slices.ContainsFunc(o.Plugins, func(own core.Plugin) bool { return own.ID() == p.ID() })
+	})
+	h.app = core.NewApp(append(append(plugins, o.Plugins...), h.api)...)
 	if err := trogon.ParallelSystems(h.app, o.SystemWorkers); err != nil {
 		return nil, err
 	}
@@ -244,7 +245,7 @@ func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plug
 	if cfg.Lite {
 		registry.Registry.Loaders = 1
 	}
-	data := []core.Plugin{worldplugin.New(), assets.NewPlugin(registry)}
+	data := []core.Plugin{store.NewPlugin(), assets.NewPlugin(registry)}
 	if cfg.Lite && cfg.FPS == 0 {
 		return append(data, sceneSchema{})
 	}
@@ -269,7 +270,7 @@ func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plug
 		}
 	}
 	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(rc)}
-	return append(append(plugins, data...), scenerender.New(view))
+	return append(append(plugins, data...), scenerender.NewPlugin(view))
 }
 
 // watchFiles watches the asset root for files.changes and files.history.

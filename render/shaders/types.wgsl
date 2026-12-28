@@ -190,6 +190,7 @@ struct Frame {
     reflected_air: vec4<f32>, // incident sky RGB, reflected volume count
     fog_plane: vec4<f32>, // planar reflection start, unit normal and height
     water_profile: vec4<f32>, // local XZ slopes and quadratic height coefficients
+    view_clip: vec4<f32>, // View.Clip: only where dot(xyz, p) + w >= 0 is drawn. Zero draws all.
 };
 
 // A material's parameters: bind group 2.
@@ -198,7 +199,7 @@ struct Material {
     base_color: vec4<f32>,
     emissive: vec4<f32>,       // rgb, w clearcoat
     params: vec4<f32>,         // metallic, roughness, normal scale, occlusion strength
-    alpha: vec4<f32>,          // x alpha cutoff, y XY normal (1 in game presets, 2 in all views), z mask 1 / blend -1, w glass IOR
+    alpha: vec4<f32>,          // x alpha cutoff, y 1 for a normal map without Z, z mask 1 / blend -1, w glass IOR
     scatter: vec4<f32>,        // wrapped diffuse strengths RGB, w maximum
     transmission: vec4<f32>, // RGB absorption per metre, w slab thickness
     surface: vec4<f32>,      // wetness, anisotropy, sheen, coating

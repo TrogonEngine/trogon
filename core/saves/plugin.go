@@ -5,6 +5,7 @@ import (
 	"errors"
 	"runtime/debug"
 	"sync"
+	"time"
 
 	"github.com/trogonengine/trogon/core"
 )
@@ -52,8 +53,24 @@ func (q *Queue) Do(work func(context.Context) error, done func(error)) error {
 }
 
 func (q *Queue) run(ctx context.Context) error {
+	// The calls that the app's queue had no room for, in order. They wait for
+	// the next frames, and the work goes on meanwhile. While the app shuts
+	// down that queue is closed, which ends the wait.
+	var late []func()
 	for {
+		for len(late) > 0 && !errors.Is(q.app.Post(late[0]), core.ErrDoQueueFull) {
+			late = late[1:]
+		}
 		q.mu.Lock()
+		if len(q.jobs) == 0 && len(late) > 0 {
+			q.mu.Unlock()
+			select {
+			case <-time.After(10 * time.Millisecond):
+			case <-ctx.Done():
+				late = nil
+			}
+			continue
+		}
 		if len(q.jobs) == 0 {
 			close(q.idle)
 			q.idle = nil
@@ -64,12 +81,8 @@ func (q *Queue) run(ctx context.Context) error {
 		q.jobs = q.jobs[1:]
 		q.mu.Unlock()
 		err := attempt(ctx, j.work)
-		if j.done == nil {
-			continue
-		}
-		// A full queue empties with the next frame.
-		if postErr := q.app.Post(func() { j.done(err) }); errors.Is(postErr, core.ErrDoQueueFull) {
-			_ = q.app.Do(ctx, func() error { j.done(err); return nil })
+		if j.done != nil {
+			late = append(late, func() { j.done(err) })
 		}
 	}
 }

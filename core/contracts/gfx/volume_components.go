@@ -12,7 +12,7 @@ import (
 //god3:component name=gfx.volume id=35 version=1
 type SceneVolume struct {
 	// Volume is the GUID of the baked file.
-	Volume uuid.UUID `god3:"id=1,name=volume,class=authored"`
+	Volume uuid.UUID `god3:"id=1,name=volume,class=authored,ref=asset:blob"`
 	// Playing moves a sequence with the game's time.
 	Playing bool `god3:"id=2,name=playing,class=authored"`
 	// Loop starts over at the end. Otherwise the last frame stays.

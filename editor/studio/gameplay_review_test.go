@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/internal/rulechange"
 )
 
@@ -25,7 +25,7 @@ func stageReview(t *testing.T, e *studio, changes ...rulechange.Change) {
 
 func reviewExample(t *testing.T) *studio {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{})
 	logicCheck(t, a.Start())
 	t.Cleanup(func() { logicCheck(t, a.Shutdown()) })
 	e := &studio{root: t.TempDir(), path: "lift.scene"}
@@ -112,7 +112,7 @@ func TestGameplayReviewApply(t *testing.T) {
 	check(g.Nodes)
 	click("review", 0)
 	click("try", 0)
-	if e.play == nil || !e.logic.paused {
+	if e.play == nil || !e.held {
 		t.Fatal(e.status)
 	}
 	check(proposed)

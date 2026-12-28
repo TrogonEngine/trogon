@@ -16,6 +16,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 var (
@@ -501,5 +503,93 @@ func BenchmarkAVI1080p(b *testing.B) {
 		if err := d.Decode(0, dst); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A damaged frame does not keep back those after it.
+func TestGIFDamaged(t *testing.T) {
+	pal := color.Palette{color.Transparent, red, green, blue}
+	g := &gif.GIF{Config: image.Config{Width: 20, Height: 10, ColorModel: pal}}
+	for i := range 4 {
+		im := image.NewPaletted(image.Rect(0, 0, 20-5*i, 10), pal)
+		for k := range im.Pix {
+			im.Pix[k] = []uint8{1, 2, 3, 2}[i]
+		}
+		g.Image, g.Delay, g.Disposal = append(g.Image, im), append(g.Delay, 10), append(g.Disposal, gif.DisposalPrevious)
+	}
+	g.Disposal[0] = gif.DisposalNone
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, g); err != nil {
+		t.Fatal(err)
+	}
+	d, err := OpenGIF(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Codes that nothing has defined yet.
+	f := d.(*gifFilm).frames[1]
+	for k := f.end - 6; k < f.end-1; k++ {
+		b.Bytes()[k] = 0xff
+	}
+	still := image.NewNRGBA(image.Rect(0, 0, 20, 10))
+	for range 2 {
+		for range 2 {
+			if d.Decode(1, still) == nil {
+				t.Error("the damaged frame gives no error")
+			}
+		}
+		shows(t, d, 2, image.Pt(5, 5), blue)
+		shows(t, d, 2, image.Pt(15, 5), red)
+		shows(t, d, 3, image.Pt(4, 5), green)
+		shows(t, d, 3, image.Pt(8, 5), red)
+	}
+}
+
+// lamp is a renderer that keeps the last picture and the last light.
+type lamp struct {
+	gfx.Renderer
+	picture byte
+	light   float32
+}
+
+func (*lamp) CreateDynamicTexture(string, uint32, uint32) (gfx.TextureID, error) { return 1, nil }
+func (l *lamp) WriteDynamicTexture(_ gfx.TextureID, pix []byte) error {
+	l.picture = pix[0]
+	return nil
+}
+func (l *lamp) UpdateLightImage(_, _ int, rgb []float32) error { l.light = rgb[0]; return nil }
+func (*lamp) LightImageSize(int) int                           { return 2 }
+
+// A light that was off shows the picture of now, not one from before.
+func TestScreenLightAgain(t *testing.T) {
+	c := &count{n: 200, bad: -1}
+	p := play(t, c, Options{})
+	l := &lamp{}
+	s, err := NewScreen(l, "tv", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := func(n int) {
+		t.Helper()
+		for range n {
+			p.Advance(100 * time.Millisecond)
+			p.Wait()
+			if err := s.Update(0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, part := range []struct{ image, frames int }{{1, 20}, {0, 40}, {1, 0}} {
+		if err := s.Light(part.image); err != nil {
+			t.Fatal(err)
+		}
+		step(part.frames)
+	}
+	if err := s.Update(0); err != nil {
+		t.Fatal(err)
+	}
+	im := &image.NRGBA{Pix: []byte{60, 60, 60, 60}, Stride: 4, Rect: image.Rect(0, 0, 1, 1)}
+	if want := shrink(nil, im, 1)[0]; l.picture != 60 || l.light != want {
+		t.Errorf("picture %d gives a light of %v, want %v", l.picture, l.light, want)
 	}
 }

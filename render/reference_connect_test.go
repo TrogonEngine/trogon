@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A small reflector behind the camera lights a distant wall through
@@ -16,7 +16,7 @@ import (
 func TestReferenceBidirectional(t *testing.T) {
 	s := causticStage(t, 48, 32, Config{HardwareRayQueries: true})
 	panel := func(color, x, y, z, w, h float32) {
-		s.put(testscene.CubeMesh(), matte(color), mgl32.Vec3{x, y, z}, mgl32.Vec3{w, h, .005})
+		s.put(shapes.CubeMesh(), matte(color), mgl32.Vec3{x, y, z}, mgl32.Vec3{w, h, .005})
 	}
 	panel(.8, 0, 0, -4, 5, 4)
 	panel(.85, 0, 0, .42, .42, .42)

@@ -74,7 +74,9 @@ fn tri_hit(o: vec3<f32>, d: vec3<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>)
     let e2 = c - a;
     let p = cross(d, e2);
     let det = dot(e1, p);
-    if (abs(det) < 1e-12) {
+    // In object space det falls with the cube of the instance's scale. Only
+    // zero is a parallel ray, the ranges below reject what is far off.
+    if (det == 0.0) {
         return vec3<f32>(-1.0);
     }
     let inv = 1.0 / det;

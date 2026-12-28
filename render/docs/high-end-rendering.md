@@ -161,7 +161,9 @@ uses a proxy swapchain. No Vulkan preparation is involved.
    `Frames == 2` on continuous motion after warmup. Check a cut, a window
    resize and HUD edges. Missing tags disable generation. A feature-unavailable
    response from the tag call stops subsequent tagging until reinstallation.
-4. To stop tagging call `r.SetXeSSFrameGeneration(nil)`. The proxy and
+4. To stop tagging call `r.SetXeSSFrameGeneration(nil)`. Do so before you
+   change the anti-aliasing or install a temporal adapter: both return an
+   error while the session is tagged. The proxy and
    XeLL contexts live until the surface is released. A new swapchain after
    device loss needs a fresh session. If creation fails, cancel the pending
    session and create an ordinary DX12 window without timing hooks.
@@ -234,7 +236,7 @@ from the `render` directory.
 
 ```sh
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go test -c -o render.test .
-CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go test -c -o film.test ../film
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go test -c -o film.test ./film
 ```
 
 The offline folder needs no Go installation on the Mac.
@@ -254,9 +256,9 @@ Initialization fails if the pair is unavailable. Where supported, Vulkan also
 receives static mastering metadata for the selected peak.
 
 ```sh
-go run ./cmd/looks -hdr10 -white 203 -peak 1000 -ui 160
-go run ./cmd/looks -hdr10 -duration 15s -min-presents 30
-go run ./cmd/looks -hdr10 -out captures
+go run ./examples/render/looks -hdr10 -white 203 -peak 1000 -ui 160
+go run ./examples/render/looks -hdr10 -duration 15s -min-presents 30
+go run ./examples/render/looks -hdr10 -out captures
 ```
 
 For a timed check, keep the desktop unlocked and the window visible on
@@ -329,7 +331,7 @@ per-channel curves can still change hue deliberately.
 
 ## Native ray query builds
 
-Build with `-tags trogon_rayquery` using the module revisions in the [verification ledger](../../docs/graphics-implementation.md). Configure `HardwareRayQueries: true` and check `HardwareRayQueriesActive()` after a settled frame. The device needs the query feature and acceleration limits. DX12 requires DXR tier 1.1 and Shader Model 6.5. Unsupported devices continue to use compute traversal.
+Build with `-tags trogon_rayquery` using the module revisions in the [verification ledger](../../docs/plans/graphics-implementation.md). Configure `HardwareRayQueries: true` and check `HardwareRayQueriesActive()` after a settled frame. The device needs the query feature and acceleration limits. DX12 requires DXR tier 1.1 and Shader Model 6.5. Unsupported devices continue to use compute traversal.
 
 On each target machine, run the tagged tests `TestNativeRayShadowPixels`, `TestNativeRayReflection`, `TestNativeMovingRayHistory` and `TestNativeRayBuildTimings` with `GOD3_GFX_BACKEND` set to `dx12`, `metal` or `vulkan`. The native shader compilation test is also available on Linux. Record execution separately from cross-compilation.
 
@@ -454,7 +456,7 @@ At 1920 x 1080 on an RTX 3070 Ti, glass over a third of the picture cost
 (`LitThinGlass`) and flat sheets in traced views do not split light.
 
 ```sh
-go run -tags trogon_rayquery ./cmd/rays -scene optics -abbe 14 -dispersion
+go run -tags trogon_rayquery ./examples/render/rays -scene optics -abbe 14 -dispersion
 ```
 
 Run the comparison from the `render` directory. Both halves use the same
@@ -463,14 +465,14 @@ By default the command filters indirect light using the 256 paths it
 already traces per pixel. Add `-raw` to save the same samples unfiltered.
 
 ```sh
-go run ./cmd/prism -out prism.png -raw prism-raw.png
+go run ./examples/render/prism -out prism.png -raw prism-raw.png
 ```
 
 With `-photons`, both halves use spectral tracing. The left shows the
 straight shadow of a glass sphere and the right shows the focused light.
 
 ```sh
-go run ./cmd/prism -width 800 -samples 256 -passes 12 -abbe 9 -photons 131072 -out caustics.png
+go run ./examples/render/prism -width 800 -samples 256 -passes 12 -abbe 9 -photons 131072 -out caustics.png
 ```
 
 The sample and photon budgets apply to each pass. The command above traces
@@ -484,7 +486,7 @@ With photons enabled, this gives a spectral still with focused sunlight.
 The optional raw PNG has the same dimensions and uses the same paths.
 
 ```sh
-go run ./cmd/prism -single -width 800 -abbe 9 -photons 131072 -out focused.png -raw raw.png
+go run ./examples/render/prism -single -width 800 -abbe 9 -photons 131072 -out focused.png -raw raw.png
 ```
 
 For custom still previews, create a `render.ReferencePreview`, call
@@ -509,12 +511,12 @@ For an offscreen capture, choose `render.ReferenceSettings.DenoisePasses`.
 
 `ReferenceFrame.Denoised` holds the filtered linear RGB when enabled.
 `ReferencePixel.Beauty()` still gives the unfiltered mean. The same
-setting on [film jobs](../../film/README.md#reducing-noise)
+setting on [film jobs](../film/README.md#reducing-noise)
 filters each shutter sample separately. The EXR contains filtered RGB,
 an unfiltered `Raw` layer and the original lighting passes.
 
 On Vulkan devices with hardware ray queries, add `-tags trogon_rayquery`
-between `go run` and `./cmd/prism` to enable the native traversal path.
+between `go run` and `./examples/render/prism` to enable the native traversal path.
 
 ## Neural texture storage
 
@@ -525,9 +527,9 @@ as a linear channel. Its size report compares the complete encoded chain
 with the raw RGBA8 levels.
 
 ```sh
-go run ./cmd/neuraltex -in stone.png -out stone.tntc
-go run ./cmd/neuraltex -in stone.tntc -out decoded.png
-go run ./cmd/neuraltex -in stone.tntc -mip 2 -out mip2.png
+go run ./examples/render/neuraltex -in stone.png -out stone.tntc
+go run ./examples/render/neuraltex -in stone.tntc -out decoded.png
+go run ./examples/render/neuraltex -in stone.tntc -mip 2 -out mip2.png
 ```
 
 Use `github.com/trogonengine/trogon/render/neuraltexture` during asset preparation.
@@ -743,10 +745,10 @@ frames the visible cloud automatically. Yaw and pitch are in degrees, with Y up.
 Use an output path for each angle you want to keep.
 
 ```sh
-go run ./cmd/splats -out trefoil.png
-go run ./cmd/splats -in point_cloud.ply -yaw 30 -pitch 12 -width 1280 -height 720 -out cloud.png
-go run ./cmd/splats -in scene.splat -out scene.png
-go run ./cmd/splats -in point_cloud.ply -pack compact.ply -out compact.png
+go run ./examples/render/splats -out trefoil.png
+go run ./examples/render/splats -in point_cloud.ply -yaw 30 -pitch 12 -width 1280 -height 720 -out cloud.png
+go run ./examples/render/splats -in scene.splat -out scene.png
+go run ./examples/render/splats -in point_cloud.ply -pack compact.ply -out compact.png
 ```
 
 Use the matching loader in your game.
@@ -827,7 +829,7 @@ The fragment shader integrates the visible part of the ellipsoid from the near p
 
 Build a `render.NewGaussianHierarchy(cloud)` once for an editable cloud. After setting every view, call `hierarchy.Append(packet, 1.5)` on each fresh packet. The radius is measured in output pixels on the more demanding axis of the closest view. Zero preserves full detail. Clusters that cross a strong colour edge need to fit inside half a pixel before they can merge. A cluster that crosses the eye plane keeps its children.
 
-Representatives combine the weighted covariance of the ellipsoids with the spread of their centres. This approximates projected opacity. Over the final 20% of the radius interval, parent and child opacity cross-fade. Both levels draw during that transition, so the count can briefly exceed full detail. Different SH degrees or tints keep separate children. This CPU hierarchy owns a copy of the input. To preview it, run `go run ./render/cmd/splats -in city.ply -lod-pixels 1.5 -out overview.png` from the repository root.
+Representatives combine the weighted covariance of the ellipsoids with the spread of their centres. This approximates projected opacity. Over the final 20% of the radius interval, parent and child opacity cross-fade. Both levels draw during that transition, so the count can briefly exceed full detail. Different SH degrees or tints keep separate children. This CPU hierarchy owns a copy of the input. To preview it, run `go run ./examples/render/splats -in city.ply -lod-pixels 1.5 -out overview.png` from the repository root.
 
 ### Streaming compressed splats
 
@@ -835,7 +837,7 @@ Write an offline cloud with `pages, err := hierarchy.WritePages(writer, 8192)` a
 
 Call `stream, err := r.NewGaussianStream(file, pages, budgetBytes)` between frames. After specifying the cameras, call `stats, err := stream.Append(packet)` once per fresh packet. Submit it before another append, since the next upload can reuse a slot. The stream ranks visible pages by projected size. A single background read validates and builds bounds. Each frame consumes at most one result. The stream discards obsolete requests and draws previews until a page is resident. An I/O error for a selected page returns an error from Append. Call `stream.Close()` before closing the source or renderer.
 
-The budget covers the packed textures. Slots are sized for the largest page, including padding. CPU previews, one pending read, sorting scratch and visible instances require additional memory. `GaussianStreamStats` reports texture residency, preview count, new uploads and late reads.
+The budget covers the packed textures. Slots are sized for the largest page, including padding. When other assets leave less video memory than the budget, the stream keeps to the slots that fit, draws previews for the rest and grows again once there is room. CPU previews, one pending read, sorting scratch and visible instances require additional memory. `GaussianStreamStats` reports texture residency, preview count, new uploads and late reads.
 
 Run the GPU checks for PQ, UI brightness, splats, aperture sampling, spectral
 transport, neural mip reconstruction, picking, shadows and motion with the
