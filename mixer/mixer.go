@@ -58,7 +58,7 @@ type Mixer struct {
 	listener              a.Pose
 	heard                 motion // the listener's
 	doppler               a.Doppler
-	now                   uint64 // the tick of the latest command that has one
+	now, nowAt            uint64 // the tick of the latest command that has one, and its frame
 	graph                 graph
 	gains                 [a.Buses]float32
 	master                ramp   // the level of the master bus on its way to gains
@@ -161,7 +161,7 @@ func (m *Mixer) apply(c *a.Command, k *kit) {
 		return
 	}
 	if c.Tick != 0 {
-		m.now = c.Tick
+		m.now, m.nowAt = c.Tick, m.frames
 	}
 	switch c.Kind {
 	case a.Pause:

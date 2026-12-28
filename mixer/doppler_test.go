@@ -257,3 +257,29 @@ func BenchmarkDopplerVoices(b *testing.B) {
 		})
 	}
 }
+
+// The last move of a sound may be the last command of the game. The pitch
+// falls back all the same, but not while a device fills one long buffer.
+func TestDopplerEndsWithoutCommands(t *testing.T) {
+	m := New(stereo, 1)
+	m.Submit(a.Command{Kind: a.Listener, Tick: 1})
+	approaching(m, func(c *a.Command) { c.Tick = 1 })
+	b := make([]float32, 2*800)
+	for i := range 30 {
+		m.Submit(a.Command{Kind: a.Move, ID: 1, Tick: uint64(i + 2), Sound: a.Sound{Gain: 1, Pose: a.Pose{Position: [3]float32{0, 0, -60 + .5*float32(i+1)}}}})
+		m.Render(b)
+	}
+	moving := m.voices[0].pitch.target
+	for range 14 {
+		m.Render(b)
+	}
+	if got := m.voices[0].pitch.target; moving < 1.09 || got != moving {
+		t.Fatal("ratio", moving, "fell within a buffer to", got)
+	}
+	for range 10 {
+		m.Render(b)
+	}
+	if got := m.voices[0].pitch.value; got != 1 {
+		t.Fatal("ratio 0.4 s after the last move:", got)
+	}
+}
