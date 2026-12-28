@@ -99,7 +99,7 @@ func (d *Document) UndoOwn() error {
 	if !ok || top.own() {
 		return d.navigate(-1) // the editor's own edit is newest: plain undo
 	}
-	return revertNewest([]*Document{d}, false, nil)
+	return revertNewest([]*Document{d}, false)
 }
 
 // RedoOwn is the editor's Ctrl+Y, the counterpart of [Document.UndoOwn].
@@ -107,7 +107,7 @@ func (d *Document) RedoOwn() error {
 	if d.history.cursor < d.history.count {
 		return d.navigate(1)
 	}
-	return revertNewest([]*Document{d}, true, nil)
+	return revertNewest([]*Document{d}, true)
 }
 
 // own reports whether a record is an original edit of the editor's.
@@ -179,7 +179,7 @@ func UndoOwnChecked(docs []*Document, redo bool, check func(*Document, string, [
 			return NavigateChecked(docs, false, check)
 		}
 	}
-	return revertNewest(docs, redo, check)
+	return revertNewest(docs, redo)
 }
 
 // newestTarget is the document of docs with the latest own target, or nil.
@@ -202,13 +202,13 @@ func newestTarget(docs []*Document, redo bool) (*Document, error) {
 }
 
 // revertNewest takes back the latest own target of docs as a new step.
-func revertNewest(docs []*Document, redo bool, check func(*Document, string, []byte) error) error {
+func revertNewest(docs []*Document, redo bool) error {
 	d, err := newestTarget(docs, redo)
 	if err != nil {
 		return err
 	}
 	if !redo {
-		if err := keepRedo(docs, check); err != nil {
+		if err := keepRedo(docs); err != nil {
 			return err
 		}
 	}
@@ -219,7 +219,7 @@ func revertNewest(docs []*Document, redo bool, check func(*Document, string, []b
 // off what plain undo left to redo, so those edits are brought back and
 // undone again as steps of the same kind, which redo finds. The documents
 // end as they were. Edits that can only be undone in order are cut off.
-func keepRedo(docs []*Document, check func(*Document, string, []byte) error) error {
+func keepRedo(docs []*Document) error {
 	var branch int64
 	for _, d := range docs {
 		branch = max(branch, d.lastEdit)
@@ -245,7 +245,7 @@ func keepRedo(docs []*Document, check func(*Document, string, []byte) error) err
 		}
 	}
 	for range undone {
-		if err := NavigateChecked(docs, true, check); err != nil {
+		if err := Navigate(docs, true); err != nil {
 			return err
 		}
 	}
