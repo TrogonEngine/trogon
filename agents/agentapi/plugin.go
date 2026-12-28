@@ -329,6 +329,7 @@ type Plugin struct {
 	inflight   int           // requests being served, under mu
 	drained    chan struct{} // closed when inflight falls to 0 while Drain waits
 	auditMu    sync.Mutex
+	auditFail  bool           // the last write to Config.Audit failed, under auditMu
 	planTokens document.Plans // plan.go; used on the App goroutine
 	nextJob    atomic.Uint64  // jobs.go
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
