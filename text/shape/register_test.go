@@ -246,6 +246,28 @@ func TestRegisterReplacesAndDefault(t *testing.T) {
 	}
 }
 
+// A font registered while a shaper lays out other text replaces the lines that
+// the shaper keeps.
+func TestRegisterDuringLayout(t *testing.T) {
+	fs := new(Fonts)
+	sh := &Shaper{Fonts: fs}
+	game := Font{Family: "Game"}
+	sh.LayoutFont("Harbour", 20, game)
+	// The search for an emoji font is the longest part of a layout.
+	find := sharedEmoji
+	defer func() { sharedEmoji = find }()
+	sharedEmoji = func() *parsed {
+		if err := fs.RegisterAs("Game", 400, false, fonts.InterBold); err != nil {
+			t.Error(err)
+		}
+		return nil
+	}
+	sh.LayoutFont("👍", 20, Font{})
+	if got, want := sh.LayoutFont("Harbour", 20, game).Width(), sh.Layout("Harbour", 20, true).Width(); !near(got, want) {
+		t.Errorf("width %g after the registration, want %g", got, want)
+	}
+}
+
 func TestFontsConcurrentUse(t *testing.T) {
 	fs := new(Fonts)
 	sh := &Shaper{Fonts: fs}

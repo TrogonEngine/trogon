@@ -460,9 +460,7 @@ func (sh *Shaper) layoutFont(s string, size float64, f Font, base Direction) *Li
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.init()
-	if fs := sh.fonts(); sh.ext.src != fs || sh.ext.gen != fs.gen.Load() {
-		sh.lines.clear() // chain notices the change and rebuilds
-	}
+	sh.renew()
 	key := lineKey{s, size, Font{f.Family, f.weight(), f.Italic}, base}
 	if l, ok := sh.lines.get(key); ok {
 		return l
@@ -481,9 +479,7 @@ func (sh *Shaper) layoutPart(p part, size float64, f Font, rtl bool) *Line {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.init()
-	if fs := sh.fonts(); sh.ext.src != fs || sh.ext.gen != fs.gen.Load() {
-		sh.lines.clear() // chain notices the change and rebuilds
-	}
+	sh.renew()
 	return sh.shape(p.text[p.start:p.end]+p.tail, size, f, rtl, &p)
 }
 

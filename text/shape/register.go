@@ -285,9 +285,24 @@ func (sh *Shaper) fonts() *Fonts {
 	return DefaultFonts
 }
 
+// renew drops the lines and chains of older fonts. It alone reads the
+// generation, once and before the layout: fonts registered during a layout
+// are then new to the next one. Call it with sh.mu held.
+func (sh *Shaper) renew() {
+	st, fs := &sh.ext, sh.fonts()
+	gen := fs.gen.Load()
+	if st.src == fs && st.gen == gen {
+		return
+	}
+	st.src, st.gen = fs, gen
+	clear(st.chains)
+	clear(st.faces)
+	sh.lines.clear()
+}
+
 // chain returns the fallback chain for f: the registered face of its
 // family, then the embedded faces of the nearest embedded weight. Call it
-// with sh.mu held, after the system fonts were discovered.
+// with sh.mu held, after renew and the discovery of the system fonts.
 func (sh *Shaper) chain(f Font) *family {
 	base := sh.families[0]
 	if f.weight() >= 600 {
@@ -296,12 +311,6 @@ func (sh *Shaper) chain(f Font) *family {
 	st := &sh.ext
 	st.faceCount.Store(int64(len(base.faces)))
 	fs := sh.fonts()
-	gen := fs.gen.Load()
-	if st.src != fs || st.gen != gen {
-		st.src, st.gen = fs, gen
-		clear(st.chains)
-		clear(st.faces)
-	}
 	name := f.Family
 	if name == "" {
 		if name = fs.Default(); name == "" {
