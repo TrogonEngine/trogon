@@ -36,7 +36,7 @@ type MaterialXImporter struct{}
 func (MaterialXImporter) Name() string { return "materialx" }
 
 // Version implements [Importer].
-func (MaterialXImporter) Version() int { return 1 }
+func (MaterialXImporter) Version() int { return 2 }
 
 // Extensions implements [Importer].
 func (MaterialXImporter) Extensions() []string { return []string{".mtlx"} }

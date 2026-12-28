@@ -35,6 +35,7 @@ type library struct {
 	baker             *bake.Baker
 	tools             *link.Link
 	log               *slog.Logger
+	reg               *assets.Registry // serves this library; set by start, if the app has it
 
 	// A converter writes into the watched directory. Publish its bake and
 	// status before letting the watcher process the resulting file events.
@@ -119,6 +120,17 @@ func (l *library) Changed(ctx context.Context, paths []string) ([]contract.GUID,
 	return ids, err
 }
 
+// rebake bakes files that changed here, and has the scene load them again.
+// The watcher's own round will find them baked and report nothing. Hold
+// importMu.
+func (l *library) rebake(ctx context.Context, paths []string) error {
+	ids, err := l.baker.Changed(ctx, paths)
+	if l.reg != nil {
+		l.reg.Invalidate(ids)
+	}
+	return err
+}
+
 // start converts what changed while Studio was closed, in the background,
 // and lists the models.
 func (l *library) start(a *core.App) (err error) {
@@ -128,6 +140,9 @@ func (l *library) start(a *core.App) (err error) {
 	}
 	if l.baker == nil {
 		return nil
+	}
+	if reg, ok := a.Resource[contract.Registry](); ok {
+		l.reg, _ = reg.(*assets.Registry)
 	}
 	return l.group.Go("sync", func(ctx context.Context) error {
 		l.importMu.Lock()
@@ -139,8 +154,8 @@ func (l *library) start(a *core.App) (err error) {
 			for _, r := range done {
 				outputs = append(outputs, r.Output)
 			}
-			_, changed := l.baker.Changed(ctx, outputs)
-			l.tell(ctx, converted(done), errors.Join(err, failed(done), changed), outputs)
+			baked := l.rebake(ctx, outputs)
+			l.tell(ctx, converted(done), errors.Join(err, failed(done), baked), outputs)
 		}
 		return nil
 	})

@@ -88,7 +88,9 @@ type Baker struct {
 	sources    map[string]*source         // by path
 	byGUID     map[assets.GUID]*source    // source GUIDs
 	outIndex   map[assets.GUID]*source    // output GUIDs
-	dependents map[string]map[string]bool // dependency path -> source paths
+	dependents map[string]map[string]bool // dependency -> source paths, of the last bakes
+	reading    map[string]map[string]bool // the same, of the bakes that run now
+	refused    map[assets.GUID][]string   // paths whose GUID another source had
 	problems   []Problem
 }
 
@@ -123,6 +125,8 @@ func Open(cfg Config) (*Baker, error) {
 		byGUID:     map[assets.GUID]*source{},
 		outIndex:   map[assets.GUID]*source{},
 		dependents: map[string]map[string]bool{},
+		reading:    map[string]map[string]bool{},
+		refused:    map[assets.GUID][]string{},
 	}
 	for _, imp := range cfg.Importers {
 		for _, e := range imp.Extensions() {
@@ -238,6 +242,9 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if other, ok := b.byGUID[m.GUID]; ok && other.path != p && b.holds(other) {
+		if !slices.Contains(b.refused[m.GUID], p) {
+			b.refused[m.GUID] = append(b.refused[m.GUID], p)
+		}
 		return nil, fmt.Errorf("duplicate GUID %s, also in %s.meta (a copied .meta?); give one a new GUID", m.GUID, other.path)
 	}
 	if ok {
@@ -247,6 +254,15 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.sources[p] = s
 	b.byGUID[m.GUID] = s
 	return s, nil
+}
+
+// takeRefused returns the paths that wanted the GUID g, and forgets them.
+func (b *Baker) takeRefused(g assets.GUID) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := b.refused[g]
+	delete(b.refused, g)
+	return out
 }
 
 // holds reports whether s is still on disk with its GUID. A source that was
@@ -374,6 +390,7 @@ func (b *Baker) bake(ctx context.Context, s *source) (cached bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	defer b.doneReading(s)
 	src, err := b.readFile(s.path)
 	if err != nil {
 		return false, err
@@ -399,8 +416,14 @@ func (b *Baker) bake(ctx context.Context, s *source) (cached bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	in := NewImportContext(s.path, s.guid, src, s.meta.Settings, b.cfg.Limits, b.readFile)
-	in.source = b.sourcePath
+	in := NewImportContext(s.path, s.guid, src, s.meta.Settings, b.cfg.Limits, func(p string) ([]byte, error) {
+		b.nowReading(s, p)
+		return b.readFile(p)
+	})
+	in.source = func(g assets.GUID) (string, bool) {
+		b.nowReading(s, guidDep(g))
+		return b.sourcePath(g)
+	}
 	in.Target = b.cfg.Target
 	err = s.imp.Import(ctx, in)
 	// Interrupted reads are incomplete. Preserve the last dependency set
@@ -410,7 +433,8 @@ func (b *Baker) bake(ctx context.Context, s *source) (cached bool, err error) {
 	}
 	if err != nil {
 		// The failed import's reads are still dependencies: fixing an
-		// include must re-bake the shader that failed on it.
+		// include, or adding a missing one, must re-bake the shader that
+		// failed on it.
 		b.indexDeps(s, in.deps)
 		return false, fmt.Errorf("bake %s: %w", s.path, err)
 	}
@@ -453,10 +477,11 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // manifestValid reports whether m is a bake of s by its current importer
-// whose dependencies all still have their recorded hashes and whose
-// objects are all present. A damaged manifest fails these checks and the
-// source is imported again: its outputs must have the GUIDs Emit derives
-// and name well-formed objects. Object bytes are checked when read.
+// whose dependencies all still have their recorded hashes, or are still
+// missing, and whose objects are all present. A damaged manifest fails
+// these checks and the source is imported again: its outputs must have the
+// GUIDs Emit derives and name well-formed objects. Object bytes are checked
+// when read.
 func (b *Baker) manifestValid(s *source, m *manifest) bool {
 	if m.Source != s.path || m.Importer != s.imp.Name() || m.Version != s.imp.Version() {
 		return false
@@ -471,7 +496,18 @@ func (b *Baker) manifestValid(s *source, m *manifest) bool {
 		}
 	}
 	for _, d := range m.Deps {
+		b.nowReading(s, d.Path)
+		if id, ok := strings.CutPrefix(d.Path, "/"); ok {
+			g, err := assets.ParseGUID(id)
+			if _, known := b.sourcePath(g); err != nil || known {
+				return false
+			}
+			continue
+		}
 		data, err := b.readFile(d.Path)
+		if d.SHA256 == "" && isNotExist(err) {
+			continue
+		}
 		if err != nil {
 			return false
 		}
@@ -537,6 +573,47 @@ func (b *Baker) indexDepsLocked(s *source, deps map[string]string) {
 		}
 		b.dependents[d][s.path] = true
 	}
+}
+
+// nowReading notes that the running bake of s depends on d, before it reads
+// d: a change from here on may come too late for the bake, and Changed then
+// waits for it and bakes again.
+func (b *Baker) nowReading(s *source, d string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.reading[d] == nil {
+		b.reading[d] = map[string]bool{}
+	}
+	b.reading[d][s.path] = true
+}
+
+// doneReading forgets what nowReading noted for s. Its bake has ended and
+// put what counts into dependents.
+func (b *Baker) doneReading(s *source) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for d, by := range b.reading {
+		delete(by, s.path)
+		if len(by) == 0 {
+			delete(b.reading, d)
+		}
+	}
+}
+
+// readersOf returns the sources that depend on d, in their last bake or in
+// one that runs now.
+func (b *Baker) readersOf(d string) []*source {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []*source
+	for _, by := range []map[string]bool{b.dependents[d], b.reading[d]} {
+		for p := range by {
+			if s, ok := b.sources[p]; ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
 }
 
 // readFile reads the file at the asset-root path p, exact-case (vfs.FS).
@@ -609,10 +686,10 @@ func (b *Baker) owner(g assets.GUID) *source {
 // Changed re-bakes what the changed paths affect and returns the GUIDs
 // whose baked bytes changed, sorted. A changed source re-bakes; a changed
 // .meta re-reads its settings and GUID; a changed dependency (an include,
-// an external image) re-bakes every source that read it; a new file gets
-// a .meta; a removed source's outputs are reported so their reloads fail
-// and keep the last good version. It implements the asset plugin's
-// ChangeSource.
+// an external image) re-bakes every source that read or missed it; a new
+// file gets a .meta; a removed source's outputs are reported so their
+// reloads fail and keep the last good version, unless a copy of the source
+// takes over its GUID. It implements the asset plugin's ChangeSource.
 func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, error) {
 	type before struct {
 		s      *source
@@ -634,23 +711,19 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 	for _, p := range paths {
 		b.fs.Forget(p) // a rename in case only changes no name the cache misses
 	}
-	for _, p := range paths {
+	paths = slices.Clone(paths) // grows by the copies of removed sources
+	for i := 0; i < len(paths); i++ {
+		p := paths[i]
 		if hidden(p) {
 			continue
 		}
 		srcPath := strings.TrimSuffix(p, MetaExt)
-		b.mu.Lock()
-		var deps []*source
-		for sp := range b.dependents[p] {
-			if s, ok := b.sources[sp]; ok {
-				deps = append(deps, s)
-			}
-		}
-		old, known := b.sources[srcPath]
-		b.mu.Unlock()
-		for _, s := range deps {
+		for _, s := range b.readersOf(p) {
 			snapshot(s)
 		}
+		b.mu.Lock()
+		old, known := b.sources[srcPath]
+		b.mu.Unlock()
 		if b.importerFor(srcPath) == nil {
 			continue
 		}
@@ -667,6 +740,7 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 				b.removeLocked(old)
 				delete(affected, srcPath)
 				b.mu.Unlock()
+				paths = append(paths, b.takeRefused(old.guid)...)
 			}
 			continue
 		}
@@ -697,8 +771,12 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 			prev := affected[srcPath]
 			prev.s = s
 			affected[srcPath] = prev
+			paths = append(paths, b.takeRefused(old.guid)...)
 		}
 		snapshot(s)
+		for _, r := range b.readersOf(guidDep(s.guid)) {
+			snapshot(r)
+		}
 	}
 	for _, p := range sortedKeys(affected) {
 		bf := affected[p]
@@ -740,8 +818,8 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 
 // Dependants returns the sources, sorted, that a change to the file at
 // asset-root path p re-bakes: the source at p or whose .meta p is, and
-// every source whose last bake read p (an include, an external image, a
-// source it references or that source's .meta). It is the dependency
+// every source whose last bake read or missed p (an include, an external
+// image, a source it references or that source's .meta). It is the dependency
 // graph [Baker.Changed] follows; sources not baked yet have no edges.
 func (b *Baker) Dependants(p string) []string {
 	b.mu.Lock()

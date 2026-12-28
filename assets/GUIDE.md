@@ -79,7 +79,7 @@ Check `Baker.Problems()` even when opening succeeds. It reports problems such as
 
 Watchers deliver debounced change batches. At the quiet deadline the native watcher drains the events already queued in its 256-entry buffer. Both modes check the tree at this boundary for changes in file size or modification time, including companion renames whose events have yet to arrive. Native watching scans once per quiet boundary and does no idle scans. Further changes extend the quiet period up to MaxDelay. If a tool must guarantee a single transaction across widely separated saves, submit the complete set of changes directly with automatic watching disabled.
 
-Invalidate the changed GUIDs together. At Apply the registry connects staged results through both live and proposed dependency edges. It publishes a ready connected group in one critical section, even if that group alone exceeds the frame budget. Unrelated ready groups can advance independently. An invalid texture, material or sidecar leaves the previous good versions available. The registry keeps the failed identities for retry, so saving only the repaired source retries its rejected group. Edits separated into different batches after a successful publication are separate transactions.
+Invalidate the changed GUIDs together. At Apply the registry connects staged results through both live and proposed dependency edges. It publishes a ready connected group in one critical section, even if that group alone exceeds the frame budget. Unrelated ready groups can advance independently. An invalid texture, material or sidecar leaves the previous good versions available. The registry keeps the failed identities for retry, so saving only the repaired source retries its rejected group. A good asset in its first load has no version to keep, so it loads even if a reload that uses it is rejected. Edits separated into different batches after a successful publication are separate transactions.
 
 A scope retains dependencies reachable from explicit requests and pending bindings. Replacing a dependency drops its automatic hold once it is unreachable. Other scopes and explicit requests retain their own holds. A lost watcher stream triggers a rescan and polling. Cancel and join Run before using the watcher again.
 
@@ -206,6 +206,11 @@ You need only the programs of the files you have; it is checked with Blender
 5.3, Inkscape 1.4 and FFmpeg. Commit the results: a game
 or a build server then needs none of the programs. `-once` converts and stops,
 and `-to` puts the results in another folder.
+
+A committed result counts as up to date in a fresh checkout. The first time that
+you change another file there, a texture for example, `assetlink` runs Blender
+once for each model to learn which files it reads, and converts the models that
+read this one. Without Blender it says so and leaves the results alone.
 
 In Blender you can skip even the save. `assetlink -install-blender` adds a
 **Trogon** tab to the sidebar of the 3D view (press N). **Send** exports the

@@ -163,7 +163,7 @@ func (l *library) load(ctx context.Context, name string) (loadedModel, error) {
 	if _, ok := l.baker.GUIDOf(name); !ok {
 		// It was imported a moment ago, before the folder's watcher saw it.
 		l.importMu.Lock()
-		_, err := l.baker.Changed(ctx, []string{name})
+		err := l.rebake(ctx, []string{name})
 		l.importMu.Unlock()
 		if err != nil {
 			return loadedModel{}, err
