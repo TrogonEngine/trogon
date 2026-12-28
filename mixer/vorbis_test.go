@@ -3,6 +3,7 @@ package mixer
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"math"
@@ -122,6 +123,115 @@ func TestVorbisForwardStream(t *testing.T) {
 		if !end || l != 0 || r != 0 || s.Starvations() != 0 || peak < .01 {
 			t.Fatal("bad drain", end, l, r, peak)
 		}
+	}
+}
+
+// shift moves the position of every audio page of a file.
+func shift(t *testing.T, data []byte, by func(page int, granule int64) int64) []byte {
+	t.Helper()
+	out := bytes.Clone(data)
+	r := bytes.NewReader(data)
+	buf := make([]byte, a.OggPageSize)
+	for page, at := 0, 0; r.Len() > 0; page++ {
+		p, err := a.ReadOggPage(r, buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		end := len(data) - r.Len()
+		if p.Granule > 0 {
+			b := out[at:end]
+			binary.LittleEndian.PutUint64(b[6:], uint64(by(page, p.Granule)))
+			clear(b[22:26])
+			var crc uint32
+			for _, c := range b {
+				crc ^= uint32(c) << 24
+				for range 8 {
+					crc = crc<<1 ^ crc>>31*0x04c11db7
+				}
+			}
+			binary.LittleEndian.PutUint32(b[22:], crc)
+		}
+		at = end
+	}
+	return out
+}
+
+// A song cut at its start without encoding it again begins inside its first
+// page. It plays from there to its end, and loops at the right frames.
+func TestVorbisTrimmedStart(t *testing.T) {
+	data := oggFixture(t, monoOgg)
+	whole, _, err := oggvorbis.ReadAll(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cut := range []int64{1, 60, 300} {
+		blob, err := a.EncodeVorbis(shift(t, data, func(_ int, g int64) int64 { return g - cut }), 0, 0)
+		if err != nil {
+			t.Fatal(cut, err)
+		}
+		want := whole[cut:]
+		v, err := a.DecodeVorbis(blob)
+		if err != nil || v.Frames != len(want) {
+			t.Fatal(cut, err, v)
+		}
+		_, decode, err := NewVorbisDecoder(t.Context(), bytes.NewReader(v.Data), 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]float32, len(want)+100)
+		if n, err := decode(t.Context(), got); err != io.EOF || !slices.Equal(got[:n], want) {
+			t.Fatal("cut", cut, "frames", n, "of", len(want), err)
+		}
+		for _, start := range []int{0, 2000} {
+			_, decode, err := NewVorbisDecoder(t.Context(), bytes.NewReader(v.Data), start, 5000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]float32, 9000)
+			if _, err := decode(t.Context(), got); err != nil {
+				t.Fatal(err)
+			}
+			for i, x := range got {
+				at := i
+				if at >= 5000 {
+					at = start + (i-start)%(5000-start)
+				}
+				if x != want[at] {
+					t.Fatal("cut", cut, "loop from", start, "frame", i)
+				}
+			}
+		}
+	}
+}
+
+// The import refuses every file that the game could not play to its end.
+func TestVorbisImportMatchesPlayback(t *testing.T) {
+	data := oggFixture(t, monoOgg)
+	refused := 0
+	for page := 2; page < 9; page++ {
+		for _, by := range []int64{-2000, -200, -1, 0, 1, 200, 2000} {
+			file := shift(t, data, func(p int, g int64) int64 {
+				if p == page {
+					g = max(1, g+by)
+				}
+				return g
+			})
+			_, bake := a.EncodeVorbis(file, 0, 0)
+			_, decode, err := NewVorbisDecoder(t.Context(), bytes.NewReader(file), 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, play := decode(t.Context(), make([]float32, 9000))
+			if (bake == nil) != (play == io.EOF) {
+				t.Errorf("page %d by %d: import %v, playback %v", page, by, bake, play)
+			}
+			if bake != nil {
+				refused++
+			}
+		}
+	}
+	if refused == 0 {
+		t.Error("no file was refused")
 	}
 }
 
