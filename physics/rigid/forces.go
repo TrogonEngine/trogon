@@ -122,6 +122,7 @@ func (b Body) Drive(space physics.Space, wheels []Wheel, input Controls, mask ui
 	// Relax tire slip over several ticks. Removing all point velocity in
 	// one step overcorrects when the same force also changes body rotation.
 	share := b.Motion.Mass / float32(len(wheels)) / (dt + .035)
+	pull := b.pull(space, len(wheels))
 	for i, w := range wheels {
 		s := b.suspension(space, w, input.Steer, mask)
 		if !s.Grounded {
@@ -131,8 +132,8 @@ func (b Body) Drive(space physics.Space, wheels []Wheel, input Controls, mask ui
 		if w.Powered {
 			drive = input.Drive
 		}
-		drive -= min(input.Brake, max(-input.Brake, float32(dot(s.velocity, s.forward)*share)))
-		tire := s.friction(w.Grip, drive, share)
+		drive -= min(input.Brake, max(-input.Brake, float32(dot(s.velocity, s.forward)*share)+float32(dot(pull, s.forward))))
+		tire := s.friction(w.Grip, drive, share, pull)
 		if err := space.ApplyForceAt(b.ID, madd(tire, s.normal, s.Load), s.Point); err != nil {
 			return err
 		}
@@ -184,8 +185,14 @@ func (b Body) suspension(space physics.Space, w Wheel, steer float32, mask uint3
 	return suspension{WheelContact{true, hit.Point, compression, load}, v, hit.Normal, forward, right}
 }
 
-func (s suspension) friction(grip, drive, share float32) vec {
-	tire := madd(scale(s.forward, drive), s.right, -dot(s.velocity, s.right)*share)
+// pull is each wheel's share of the body's weight. A tyre that holds
+// answers it as well as the slip, or a parked car would creep downhill.
+func (b Body) pull(space physics.Space, wheels int) vec {
+	return scale(space.Gravity(), b.Motion.Mass*b.Motion.GravityScale/float32(wheels))
+}
+
+func (s suspension) friction(grip, drive, share float32, pull vec) vec {
+	tire := madd(scale(s.forward, drive), s.right, -float32(dot(s.velocity, s.right)*share)-dot(pull, s.right))
 	if limit := s.Load * grip; dot(tire, tire) > limit*limit {
 		tire = scale(normalize(tire), limit)
 	}

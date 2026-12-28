@@ -82,7 +82,7 @@ func (sp *space) round(p, q vec3, r, reach float32) {
 			continue
 		}
 		// The segment across the edge. It may have come through it.
-		if n, d, u, v, ok := c.across(p, along, edge, 1e-3); ok && d <= far && (d >= 0 || sp.buried(madd(p, along, u))) {
+		if n, d, u, v, ok := c.across(p, along, edge, 1e-3); ok && d <= far && (d >= 0 || sp.passed(c, p, along, u)) {
 			s.mark(d-r, n, madd(c.a, edge, v), c.at)
 		}
 	}
@@ -127,11 +127,36 @@ func (s *soil) pierced(p, along vec3, r float32) {
 	}
 }
 
-// buried reports whether the point x is in the ground: an edge that is on
-// the far side of a line has been passed only if the line is in there, and
-// not behind the hill.
-func (sp *space) buried(x vec3) bool {
-	_, ok := sp.under(x)
+// passed reports whether the line from p along the given way went through
+// the crease c, to which it is nearest at u: it then is in the ground there,
+// and not behind the hill. Under a crest of less than a right angle that
+// place can be in the air beside it, and what counts is the piece of the
+// line between the two faces.
+func (sp *space) passed(c *crease, p, along vec3, u float32) bool {
+	edge := sub(c.b, c.a)
+	from, to := float32(0), float32(1)
+	for _, f := range [2][2]vec3{{c.u, c.v}, {c.v, c.u}} {
+		n := cross(edge, f[0])
+		if dot(n, f[1]) > 0 {
+			n = neg(n)
+		}
+		d, v := dot(sub(p, c.a), n), dot(along, n)
+		switch {
+		case v > 0:
+			to = min(to, -d/v)
+		case v < 0:
+			from = max(from, -d/v)
+		case d > 0:
+			return false
+		}
+	}
+	if from > to {
+		return false
+	}
+	if u < from || u > to {
+		u = float32((from + to) * 0.5)
+	}
+	_, ok := sp.under(madd(p, along, u))
 	return ok
 }
 

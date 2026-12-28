@@ -308,7 +308,9 @@ func (sp *space) capture() (func() error, error) {
 		d: sp.d.clone(),
 	}
 	return func() error {
+		pass := sp.pass
 		*sp = saved
+		sp.pass = pass // the meshes go by it
 		sp.kin = slices.Clone(saved.kin)
 		sp.crushed = slices.Clone(saved.crushed)
 		sp.statics = slices.Clone(saved.statics)

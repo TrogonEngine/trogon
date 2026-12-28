@@ -3,10 +3,12 @@ package physics_test
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
 
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
@@ -319,5 +321,149 @@ func TestHullsOnBumpyGround(t *testing.T) {
 		if p[1] < .45 || p[1] > 1.2 || !sc.rigid(e).Sleeping {
 			t.Errorf("body %d at %v, asleep %t", i, p, sc.rigid(e).Sleeping)
 		}
+	}
+}
+
+// A restored world goes on as it did also if a mesh has a hull or compound
+// at more scales than its cache keeps: what slept sleeps on, and what a
+// platform carries moves along.
+func TestManyScalesRestore(t *testing.T) {
+	for name, col := range map[string]physics.Collider{"hull": hullOf(cubeMesh), "compound": compoundOf(cubeMesh)} {
+		sc := hullScene(t)
+		sc.floor()
+		for i := range 12 {
+			s := 1 + float32(i)*.05
+			b := sc.body(10+i, vec3{float32(i) * 3, s / 2, 0}, ident(), col, nil)
+			w := sc.solid(30+i, vec3{float32(i) * 3, 0, 9}, ident(), col)
+			k := sc.solid(50+i, vec3{float32(i) * 3, 0, 18}, ident(), kinematic(col))
+			for _, e := range []world.Entity{b, w, k} {
+				sc.xf(e).Scale = vec3{s, s, s}
+			}
+			sc.body(70+i, vec3{float32(i) * 3, s/2 + .2, 18}, ident(), cube(.2), nil)
+		}
+		sc.body(2, vec3{0, .5, -9}, ident(), cube(.5), nil)
+		ride := func(ticks int) (hashes []uint64) {
+			for range ticks {
+				for i := range 12 {
+					sc.xf(sc.lookup(50 + i)).Position[2] += .01
+				}
+				sc.tick(1)
+				hashes = append(hashes, sc.w.StateHash())
+			}
+			return hashes
+		}
+		sc.tick(120)
+		ride(5)
+		saved, err := sc.w.CheckpointResources()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tick := sc.app.Clock().Tick()
+		want := ride(30)
+		if err := sc.w.RestoreResources(saved); err != nil {
+			t.Fatal(err)
+		}
+		sc.app.Clock().Restore(tick)
+		if got := ride(30); !slices.Equal(got, want) {
+			t.Errorf("%s: another state after the restore", name)
+		}
+		for _, n := range []int{2, 10, 21} {
+			if !sc.rigid(sc.lookup(n)).Sleeping {
+				t.Errorf("%s: body %d woke", name, n)
+			}
+		}
+	}
+}
+
+// Meshes are released some minutes after their last collider is gone, or
+// with the last world that has them, and come back when they are needed.
+func TestUnusedMeshesAreReleased(t *testing.T) {
+	const idle = 18000
+	m := physicsplugin.NewMeshes(hullMeshs)
+	sc := newScene(t, m)
+	held := func(want int, when string) {
+		t.Helper()
+		if n := m.Held(); n != want {
+			t.Errorf("%s: %d meshes held, want %d", when, n, want)
+		}
+	}
+	c := physics.DefaultCollider()
+	c.Shape, c.Mesh = physics.ShapeMesh, flatMesh
+	floor := sc.solid(1, vec3{}, ident(), c)
+	sc.solid(2, vec3{0, 1, 5}, ident(), hullOf(cubeMesh))
+	pair := sc.solid(3, vec3{0, 1, 9}, ident(), kinematic(compoundOf(pairMesh)))
+	sc.tick(1)
+	held(3, "all used")
+	for _, e := range []world.Entity{floor, pair} {
+		if err := sc.s.Destroy(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sc.tick(idle)
+	held(3, "a while later")
+
+	// Going back in time does not make them older or younger.
+	saved, err := sc.w.CheckpointResources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sc.w.RestoreResources(saved); err != nil {
+		t.Fatal(err)
+	}
+	sc.tick(1)
+	held(1, "long unused")
+
+	sc.solid(4, vec3{}, ident(), c)
+	e := sc.body(5, vec3{0, .7, 0}, ident(), hullOf(cubeMesh), nil)
+	sc.tick(60)
+	held(2, "back")
+	if y := sc.pos(e)[1]; !near(y, .5, .02) {
+		t.Errorf("the cube rests at %v m on the mesh that came back", y)
+	}
+
+	// Another world holds one of them, also while it stands still.
+	w, err := sc.app.CreateWorld(core.WorldConfig{Name: "other", Mode: core.WorldPlay, StepOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := world.StoreOf(w)
+	sp, _ := physics.SpaceOf(w)
+	two := &scene{t: t, app: sc.app, w: w, s: s, sp: sp}
+	two.solid(1, vec3{}, ident(), hullOf(cubeMesh))
+	if err := w.RequestTicks(1); err != nil {
+		t.Fatal(err)
+	}
+	sc.tick(1)
+	for _, e := range []world.Entity{e, sc.lookup(2)} {
+		if err := sc.s.Destroy(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sc.tick(idle + 1)
+	held(2, "one in each world")
+	if err := sc.app.DestroyWorld(w); err != nil {
+		t.Fatal(err)
+	}
+	held(1, "one world gone")
+	if err := sc.app.DestroyWorld(sc.w); err != nil {
+		t.Fatal(err)
+	}
+	held(0, "both gone")
+}
+
+// Bodies of one mesh at many scales do not build their hulls again in each
+// step that moves them.
+func TestManyScalesAllocateNothing(t *testing.T) {
+	sc := hullScene(t)
+	for i := range 20 {
+		e := sc.body(10+i, vec3{float32(i) * 3, 0, 0}, ident(), hullOf(cubeMesh), func(b *physics.RigidBody) {
+			b.GravityScale, b.AngularVelocity = 0, vec3{1, 0, 0}
+		})
+		s := 1 + float32(i)*.05
+		sc.xf(e).Scale = vec3{s, s, s}
+	}
+	sc.tick(80)
+	if n := testing.AllocsPerRun(40, func() { sc.tick(1) }); n != 0 {
+		t.Errorf("a step allocates %v times", n)
 	}
 }

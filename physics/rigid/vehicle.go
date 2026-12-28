@@ -90,6 +90,7 @@ func (v *Vehicle) Step(space physics.Space, b Body, input Pedals, mask uint32, d
 		r.Load -= transfer
 	}
 	share := b.Motion.Mass / float32(len(v.Wheels))
+	pull := b.pull(space, len(v.Wheels))
 	for i, w := range v.Wheels {
 		s, q := v.samples[i], &state[i]
 		q.WheelContact = s.WheelContact
@@ -106,16 +107,20 @@ func (v *Vehicle) Step(space physics.Space, b Body, input Pedals, mask uint32, d
 		brake := float32(input.Brake*v.BrakeTorque) + float32(s.Load*v.RollingResistance*w.Radius)
 		cap := dt * brake / v.Inertia
 		if s.Grounded {
-			speed := dot(s.velocity, s.forward)
+			// With what the tick's gravity adds, so that a brake that can
+			// hold the car does.
+			gain := float32(dot(pull, s.forward) * dt / share)
+			speed := dot(s.velocity, s.forward) + gain
 			// If both wheel and chassis could stop, this is the wheel
 			// speed the brake must remove after the tyre impulse.
 			stop := omega + speed*share*w.Radius/v.Inertia
 			rolling := omega - min(cap, max(-cap, stop))
-			q.SlipSpeed = float32(w.Radius*rolling) - speed
+			slip := float32(w.Radius*rolling) - speed
+			q.SlipSpeed = slip + gain
 			// Match tread and road speeds using their combined inverse
 			// mass, then limit the impulse by the friction circle.
-			drive := q.SlipSpeed / (dt * (1/share + w.Radius*w.Radius/v.Inertia))
-			q.TireForce = s.friction(w.Grip, drive, share/(dt+.035))
+			drive := slip / (dt * (1/share + w.Radius*w.Radius/v.Inertia))
+			q.TireForce = s.friction(w.Grip, drive, share/(dt+.035), pull)
 			omega -= dot(q.TireForce, s.forward) * dt * w.Radius / v.Inertia
 			if err := space.ApplyForceAt(b.ID, madd(q.TireForce, s.normal, s.Load), s.Point); err != nil {
 				return err

@@ -22,6 +22,7 @@ const (
 	maxCarry    = 2    // m, a kinematic collider that moved farther in a tick jumped
 	standingOn  = 0.7  // the cosine from which a character stands on a body
 	meetingSpan = 0.5  // the share of a body's thickness that moves untested
+	stuck       = 1e-4 // m, what goes less far before it meets something was there
 	jointSpan   = 2    // and how many of them ahead a body with joints sees its contacts
 )
 
@@ -40,6 +41,7 @@ type dynamics struct {
 	touch, touchWas     []touching
 	contacts            []physics.ContactEvent
 	refused, refusedWas []physics.Refused
+	changed             bool    // bodies came or went since the last events
 	joints              []joint // of the last step, by ID
 	loose, looseWas     []physics.RefusedJoint
 	breaks              []physics.JointBreak
@@ -116,7 +118,7 @@ func (d *dynamics) clone() dynamics {
 		gravity: d.gravity, gravityWas: d.gravityWas, rebuilt: d.rebuilt,
 		bodies: slices.Clone(d.bodies), cache: slices.Clone(d.cache), obst: slices.Clone(d.obst),
 		pending: slices.Clone(d.pending), touch: slices.Clone(d.touch), refused: slices.Clone(d.refused),
-		joints: slices.Clone(d.joints), loose: slices.Clone(d.loose),
+		joints: slices.Clone(d.joints), loose: slices.Clone(d.loose), changed: d.changed,
 	}
 }
 
@@ -319,15 +321,12 @@ func (sp *space) simulate(dt float32) {
 	awake, woken := false, false
 	for i := range d.bodies {
 		b := &d.bodies[i]
-		pad := vec3{ahead, ahead, ahead}
-		for k := 0; k < len(d.stir) && b.asleep; k++ {
-			b.asleep = !overlaps(d.stir[k].lo, d.stir[k].hi, sub(b.sh.lo, pad), add(b.sh.hi, pad))
-		}
+		d.stirred(b)
 		b.endPos, b.endRot, b.moved = b.pos, b.rot, false
 		awake = awake || !b.asleep
 		woken = woken || (b.slept && !b.asleep)
 	}
-	if !awake && len(d.bodies) == len(d.was) {
+	if !awake && !d.changed {
 		return
 	}
 	d.settled = false
@@ -340,6 +339,14 @@ func (sp *space) simulate(dt float32) {
 	d.move(sp)
 	d.rest(sp, dt)
 	d.events()
+}
+
+// stirred wakes b if something changed beside it.
+func (d *dynamics) stirred(b *body) {
+	pad := vec3{ahead, ahead, ahead}
+	for k := 0; k < len(d.stir) && b.asleep; k++ {
+		b.asleep = !overlaps(d.stir[k].lo, d.stir[k].hi, sub(b.sh.lo, pad), add(b.sh.hi, pad))
+	}
 }
 
 // obstacles lists the kinematic colliders and characters as the solver
@@ -442,7 +449,7 @@ func (sp *space) carry(id uuid.UUID, dt float32) (v, w, center vec3, ok bool) {
 	}
 	now, was := &sp.kin[i], &sp.prior[j]
 	if now.box != was.box || now.isMesh != was.isMesh || now.mesh != was.mesh || now.rev != was.rev || now.half != was.half ||
-		now.cvx != was.cvx || now.parts != was.parts ||
+		!now.sameSolid(was) ||
 		now.radius != was.radius || abs(length(sub(now.b, now.a))-length(sub(was.b, was.a))) > samePoint {
 		return v, w, center, false
 	}
@@ -771,7 +778,10 @@ func (d *dynamics) keep(b *body, i int, old []manifold, with partner) {
 			}
 			if from != nil {
 				from.taken = true
-				c.normal, c.friction = from.normal, from.friction
+				c.normal = from.normal
+				if with.friction > 0 { // without, the solver has no cone to bring it back into
+					c.friction = from.friction
+				}
 			}
 		}
 	}
@@ -804,18 +814,27 @@ func (d *dynamics) move(sp *space) {
 		if len(sp.compounds) > 0 {
 			limit *= b.fraction
 		}
-		if h := sp.meet(b, dir, limit); h.hit {
-			t := h.dist / l
-			to := b.endRot
-			if float32(to.W*b.rot.W)+dot(to.V, b.rot.V) < 0 {
-				to = quat{W: -to.W, V: neg(to.V)}
-			}
-			rot := quat{W: b.rot.W + float32((to.W-b.rot.W)*t), V: madd(b.rot.V, sub(to.V, b.rot.V), t)}
-			b.place(sp, madd(b.com, dir, h.dist), normQuat(rot))
-			if h.dist == 0 {
-				b.v = clip(b.v, h.normal) // its centre is at a wall it reaches through
-			}
+		h := sp.meet(b, dir, limit)
+		if !h.hit {
+			continue
 		}
+		t := h.dist / l
+		for k := 0; h.hit && h.dist < stuck && k < 3; k++ {
+			// Its centre is at a wall it reaches through. It goes on along
+			// that, or it would hang there with the speed it gains.
+			b.v = clip(b.v, h.normal)
+			t = 1
+			if dir, limit = normalize(clip(scale(dir, limit), h.normal)); limit == 0 {
+				break
+			}
+			h = sp.meet(b, dir, limit)
+		}
+		to := b.endRot
+		if float32(to.W*b.rot.W)+dot(to.V, b.rot.V) < 0 {
+			to = quat{W: -to.W, V: neg(to.V)}
+		}
+		rot := quat{W: b.rot.W + float32((to.W-b.rot.W)*t), V: madd(b.rot.V, sub(to.V, b.rot.V), t)}
+		b.place(sp, madd(b.com, dir, h.dist), normQuat(rot))
 	}
 }
 
@@ -1000,6 +1019,7 @@ func (t *touching) compare(o *touching) int {
 // events lists the pairs in contact and turns the difference from the last
 // step's into events.
 func (d *dynamics) events() {
+	d.changed = false
 	d.touch, d.touchWas = d.touchWas[:0], d.touch
 	for i := range d.bodies {
 		b := &d.bodies[i]

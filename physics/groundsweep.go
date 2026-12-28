@@ -198,7 +198,7 @@ func (w *sweeper) run(sp *space) {
 			}
 			_, _, _, v, ok = c.across(madd(w.p, w.dir, t), w.along, edge, 1e-3)
 		}
-		if ok && (d >= 0 || sp.buried(madd(w.p, w.along, u))) {
+		if ok && (d >= 0 || sp.passed(c, w.p, w.along, u)) {
 			w.offer(t, min(d-w.r, 0), n, madd(c.a, edge, v), c.at)
 		}
 	}

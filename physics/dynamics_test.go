@@ -953,3 +953,206 @@ func TestNothingWakesNobody(t *testing.T) {
 		}
 	}
 }
+
+// What wakes a sleeping body while a mesh loads wakes it when the wait is
+// over, with all that sleeps with it, and nothing else.
+func TestLoadingKeepsWaking(t *testing.T) {
+	g := uuid.UUID{8}
+	for name, stir := range map[string]func(sc *scene, low, top world.Entity){
+		"floor":   func(sc *scene, _, _ world.Entity) { _ = sc.s.Destroy(sc.lookup(9000)) },
+		"crate":   func(sc *scene, low, _ world.Entity) { _ = sc.s.Destroy(low) },
+		"moved":   func(sc *scene, _, top world.Entity) { sc.xf(top).Position = vec3{5, 5, 0} },
+		"mass":    func(sc *scene, _, top world.Entity) { sc.rigid(top).GravityScale = -1 },
+		"gravity": func(sc *scene, _, _ world.Entity) { _ = sc.sp.SetGravity(vec3{0, 5, 0}) },
+		"ground":  func(sc *scene, _, _ world.Entity) { sc.sp.RemoveGround(groundID(0)) },
+		"nothing": func(*scene, world.Entity, world.Entity) {},
+	} {
+		m := meshes(g, quad(5))
+		m.Hold(true)
+		sc := newScene(t, m)
+		if name == "ground" {
+			sc.ground(0, ground(-8, -8, 1, 17, 17, flat))
+		} else {
+			sc.floor()
+		}
+		low := sc.body(1, vec3{0, .5, 0}, ident(), cube(.5), nil)
+		top := sc.body(2, vec3{0, 1.5, 0}, ident(), cube(.5), nil)
+		far := sc.body(3, vec3{7, .5, 0}, ident(), cube(.5), nil)
+		sc.tick(90)
+		if !sc.rigid(top).Sleeping || !sc.rigid(far).Sleeping {
+			t.Fatal("did not settle")
+		}
+		was := sc.pos(top)
+		c := kinematic(physics.DefaultCollider())
+		c.Shape, c.Mesh = physics.ShapeMesh, g
+		sc.solid(7, vec3{500, 0, 0}, ident(), c)
+		sc.tick(1)
+		stir(sc, low, top)
+		p := sc.pos(top)
+		sc.tick(3)
+		if sc.sp.Loading() != 1 || sc.pos(top) != p {
+			t.Fatalf("%s: loading %d, at %v", name, sc.sp.Loading(), sc.pos(top))
+		}
+		m.Hold(false)
+		sc.tick(1)
+		if e, ok := sc.s.Lookup(id(1)); ok && name != "nothing" && sc.rigid(e).Sleeping {
+			t.Errorf("%s: the crate below sleeps on", name)
+		}
+		sc.tick(29)
+		if name == "nothing" {
+			if sc.pos(top) != was || !sc.rigid(top).Sleeping || !sc.rigid(far).Sleeping {
+				t.Error("woken by nothing")
+			}
+			continue
+		}
+		if d := sc.pos(top).Sub(p).Len(); d < .4 {
+			t.Errorf("%s: moved %v m in half a second, sleeping %v", name, d, sc.rigid(top).Sleeping)
+		}
+		if name == "moved" && !sc.rigid(far).Sleeping {
+			t.Error("woken from far away")
+		}
+	}
+}
+
+// A body that fell asleep and is no body for a while, as one that is a
+// trigger while it is carried, is awake when it is one again.
+func TestRefusedBodyWakes(t *testing.T) {
+	for name, c := range map[string]struct {
+		off, on func(sc *scene, e world.Entity)
+	}{
+		"trigger": {
+			func(sc *scene, e world.Entity) {
+				sc.s.Get(e, physics.ColliderComponentID).(*physics.Collider).Trigger = true
+			},
+			func(sc *scene, e world.Entity) {
+				sc.s.Get(e, physics.ColliderComponentID).(*physics.Collider).Trigger = false
+			},
+		},
+		"no mass": {
+			func(sc *scene, e world.Entity) { sc.rigid(e).Mass = 0 },
+			func(sc *scene, e world.Entity) { sc.rigid(e).Mass = 1 },
+		},
+		"no collider": {
+			func(sc *scene, e world.Entity) { _ = sc.s.Remove(e, physics.ColliderComponentID) },
+			func(sc *scene, e world.Entity) {
+				*add[physics.Collider](sc, e, physics.ColliderComponentID) = cube(.5)
+			},
+		},
+	} {
+		sc := newScene(t)
+		sc.floor()
+		e := sc.body(1, vec3{0, .5, 0}, ident(), cube(.5), nil)
+		sc.tick(60)
+		if !sc.rigid(e).Sleeping {
+			t.Fatal("did not settle")
+		}
+		c.off(sc, e)
+		sc.tick(1)
+		sc.xf(e).Position[1] = 3.5
+		sc.tick(5)
+		c.on(sc, e)
+		sc.tick(120)
+		if y := sc.pos(e)[1]; !near(y, .5, .01) {
+			t.Errorf("%s: let go, it hangs at %v m", name, y)
+		}
+	}
+}
+
+// The contact of a sleeping body that is removed ends in the next step that
+// simulates, also if another one that sleeps comes in its place.
+func TestRemovedSleeperEndsContact(t *testing.T) {
+	g := uuid.UUID{8}
+	for _, c := range []struct{ swap, load bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
+		m := meshes(g, quad(5))
+		sc := newScene(t, m)
+		sc.floor()
+		e := sc.body(2, vec3{0, .5, 0}, ident(), cube(.5), nil)
+		sc.body(4, vec3{5, .5, 0}, ident(), cube(.5), nil)
+		sc.tick(60)
+		if !sc.rigid(e).Sleeping {
+			t.Fatal("did not settle")
+		}
+		if c.load {
+			m.Hold(true)
+			k := kinematic(physics.DefaultCollider())
+			k.Shape, k.Mesh = physics.ShapeMesh, g
+			sc.solid(7, vec3{500, 0, 0}, ident(), k)
+			sc.tick(1)
+		}
+		_ = sc.s.Destroy(e)
+		if c.swap {
+			sc.body(3, vec3{9, .5, 0}, ident(), cube(.5), func(b *physics.RigidBody) { b.Sleeping = true })
+		}
+		if c.load {
+			sc.tick(2)
+			m.Hold(false)
+		}
+		sc.tick(1)
+		ends := 0
+		for _, ev := range sc.sp.Contacts() {
+			if ev.Body == id(2) && ev.Phase == physics.TriggerExit {
+				ends++
+			}
+		}
+		if ends != 1 {
+			t.Errorf("%+v: the contacts are %v", c, sc.sp.Contacts())
+		}
+		if sc.tick(1); len(sc.sp.Contacts()) != 0 {
+			t.Errorf("%+v: a step later they are %v", c, sc.sp.Contacts())
+		}
+	}
+}
+
+// A restored world that loses its last static collider before the next step
+// is free of it.
+func TestRestoredFloorRemoved(t *testing.T) {
+	sc := newScene(t)
+	sc.floor()
+	sc.body(1, vec3{0, .5, 0}, ident(), cube(.5), nil)
+	sc.tick(60)
+	saved, err := sc.w.CheckpointResources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tick := sc.app.Clock().Tick()
+	sc.tick(5)
+	if err := sc.w.RestoreResources(saved); err != nil {
+		t.Fatal(err)
+	}
+	sc.app.Clock().Restore(tick)
+	if err := sc.s.Destroy(sc.lookup(9000)); err != nil {
+		t.Fatal(err)
+	}
+	sc.tick(60)
+	if h, ok := sc.sp.RayCast(vec3{3, 2, 3}, vec3{0, -1, 0}, 10, 1); ok {
+		t.Errorf("a ray hits %v where the floor was", h.Entity)
+	}
+	if y := sc.pos(sc.lookup(1))[1]; y > -3 {
+		t.Errorf("the box is at %v m with no floor", y)
+	}
+}
+
+// A kinematic collider that jumps pushes nobody on the way, characters no
+// more than bodies.
+func TestTeleportedColliderPushesNobody(t *testing.T) {
+	for _, c := range []struct {
+		way  float32
+		push bool
+	}{{1.9, true}, {2.1, false}, {40, false}} {
+		sc := newScene(t)
+		sc.floor()
+		e := sc.character(1, vec3{0, .005, 0})
+		b := sc.body(3, vec3{0, .3, .7}, ident(), cube(.3), nil)
+		k := sc.solid(2, vec3{-min(c.way/2, 1), 1, 0}, ident(), kinematic(box(vec3{.3, .8, 1})))
+		if c.way > 3 {
+			sc.xf(k).Position[0] = -c.way / 2
+		}
+		sc.tick(5)
+		at, bodyAt := sc.pos(e), sc.pos(b)
+		sc.xf(k).Position[0] += c.way
+		sc.tick(1)
+		if d, o := sc.pos(e).Sub(at).Len(), sc.pos(b).Sub(bodyAt).Len(); (d > .1) != c.push || !c.push && o > .1 {
+			t.Errorf("a jump of %v m moved the character %v m and the body %v m", c.way, d, o)
+		}
+	}
+}

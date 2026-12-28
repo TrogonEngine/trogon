@@ -26,7 +26,7 @@ func (sp *space) collectPushes() {
 		}
 		prev := &sp.prior[n]
 		if prev.rot != now.rot || prev.half != now.half || prev.mesh != now.mesh || prev.rev != now.rev || prev.box != now.box || prev.radius != now.radius ||
-			prev.cvx != now.cvx || prev.parts != now.parts {
+			!now.sameSolid(prev) {
 			continue
 		}
 		delta := sub(now.center, prev.center)
@@ -34,7 +34,7 @@ func (sp *space) collectPushes() {
 			delta = sub(now.a, prev.a)
 		}
 		dir, l := normalize(delta)
-		if l < 1e-6 {
+		if l < 1e-6 || l > maxCarry { // still, or it jumped, as for carry
 			continue
 		}
 		start, ok := slices.BinarySearchFunc(sp.dyn, *now, byID)

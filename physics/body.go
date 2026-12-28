@@ -155,10 +155,12 @@ func spin(q quat, w vec3, h float32) quat {
 }
 
 // syncBodies turns p.refs into space.d.bodies, adds their shapes to
-// space.dyn, and wakes what gameplay disturbed since the last step.
+// space.dyn, and wakes what gameplay disturbed since the last step. p.woken
+// becomes the entities whose component must say so before writeBodies.
 func (p *Plugin) syncBodies() {
 	sp := p.sp
 	d := &sp.d
+	p.woken = p.woken[:0]
 	slices.SortFunc(d.refused, byRefused)
 	for _, r := range d.refused {
 		if i, ok := slices.BinarySearchFunc(d.refusedWas, r, byRefused); !ok || d.refusedWas[i].Reason != r.Reason {
@@ -174,37 +176,57 @@ func (p *Plugin) syncBodies() {
 	if len(p.refs) == 0 && len(d.was) == 0 {
 		return
 	}
+	gone := func(w *body) {
+		d.stir = append(d.stir, boundsOf(&w.sh))
+		d.changed = true
+		// Nothing sees what happens to it until it is a body again.
+		if e, ok := p.store.Lookup(w.id); ok {
+			if rb := p.rigid.Get(e); rb != nil && rb.Sleeping {
+				p.woken = append(p.woken, e)
+			}
+		}
+	}
 	sp.bodyOrder.sort(p.refs)
 	k := 0
 	for _, r := range p.refs {
 		for k < len(d.was) && compareUUID(d.was[k].id, r.id) < 0 {
-			d.stir = append(d.stir, boundsOf(&d.was[k].sh))
+			gone(&d.was[k])
 			k++
 		}
 		d.bodies = append(d.bodies, body{id: r.id})
 		b := &d.bodies[len(d.bodies)-1]
 		p.load(r, b)
 		if k == len(d.was) || d.was[k].id != r.id {
+			d.changed = true
 			continue
 		}
 		w := &d.was[k]
 		k++
 		b.known, b.slept, b.still, b.first, b.count = true, w.asleep, w.still, w.first, w.count
-		if w.asleep && b.sh != w.sh { // what rested on it or against it
+		if w.asleep && !b.sh.equal(&w.sh) { // what rested on it or against it
 			d.stir = append(d.stir, boundsOf(&w.sh))
 		}
 		// One that was put to sleep stays where it is, wherever it was before.
-		if (w.asleep && b.sh != w.sh) || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
+		if (w.asleep && !b.sh.equal(&w.sh)) || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
 			b.asleep = false
 		}
 	}
 	for ; k < len(d.was); k++ {
-		d.stir = append(d.stir, boundsOf(&d.was[k].sh))
+		gone(&d.was[k])
 	}
 	d.gravityWas, d.rebuilt = d.gravity, sp.rebuilt
 	if sp.loading > 0 {
+		// The step holds the bodies, and the next one no longer sees what
+		// changed before it: the components keep who is to wake. In the
+		// list they sleep on, so that their piles wake with them.
 		for i := range d.bodies {
-			d.bodies[i].asleep = false // the level may appear anywhere
+			b := &d.bodies[i]
+			d.stirred(b)
+			if e := p.refs[i].e; !b.asleep && p.rigid.Get(e).Sleeping {
+				p.woken = append(p.woken, e)
+				b.asleep = true
+			}
+			b.asleep = b.asleep || b.slept
 		}
 	}
 	sp.mergeBodies()

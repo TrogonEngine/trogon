@@ -223,3 +223,28 @@ func TestKinematicMesh(t *testing.T) {
 		}
 	}
 }
+
+// TestPhysicsReleasesMeshes destroys the only world with a mesh collider:
+// the registry unloads the mesh.
+func TestPhysicsReleasesMeshes(t *testing.T) {
+	src := assetsplugin.NewMemSource()
+	for _, b := range testscene.Assets() {
+		if err := src.Put(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pw := startMeshPhysics(t, src)
+	reg, _ := pw.app.Resource[assets.Registry]()
+	g := testscene.MeshGUID(testscene.ShapeFloor)
+	pw.meshCollider(pw.entity(1, mgl32.Vec3{}, mgl32.QuatIdent(), mgl32.Vec3{1, 1, 1}), g)
+	pw.waitLoaded()
+	if _, ok := reg.Lookup(g); !ok {
+		t.Fatal("the mesh is not loaded")
+	}
+	if err := pw.app.DestroyWorld(pw.w); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reg.Lookup(g); ok {
+		t.Error("the mesh is still held")
+	}
+}

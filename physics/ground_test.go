@@ -414,6 +414,76 @@ func TestNothingTunnelsThroughGround(t *testing.T) {
 	}
 }
 
+// Crates dropped on a ridge stay out of it, however sharp it is. A few hit
+// it so fast that they are a little inside for a moment.
+func TestSharpRidgeHoldsCrates(t *testing.T) {
+	for _, steep := range []float64{1.2, 2, 3} { // 50, 63 and 72 degrees
+		for name, c := range map[string]physics.Collider{"box": cube(.25), "hull": hullOf(cubeMesh), "compound": compoundOf(cubeMesh)} {
+			sc := hullScene(t)
+			sc.terrain(2, func(x, _ float64) float64 { return 8 - steep*math.Abs(x) })
+			c.Mask, c.Layer = 1, 2 // not each other
+			r := rand.New(rand.NewPCG(1, 3))
+			var crates [80]world.Entity
+			for i := range crates {
+				turn := mgl32.QuatRotate(r.Float32()*6, vec3{r.Float32() - .5, r.Float32() - .5, r.Float32() - .5}.Normalize())
+				crates[i] = sc.body(i+1, vec3{r.Float32()*.4 - .2, 8.8, r.Float32()*24 - 12}, turn, c, nil)
+				if name != "box" {
+					sc.xf(crates[i]).Scale = vec3{.5, .5, .5}
+				}
+			}
+			deep := map[world.Entity]bool{}
+			for range 90 {
+				sc.tick(1)
+				for _, e := range crates {
+					if len(sc.sp.OverlapBox(sc.pos(e), sc.xf(e).Rotation, vec3{.15, .15, .15}, physics.Filter{Mask: 1}, nil)) > 0 {
+						deep[e] = true
+					}
+				}
+			}
+			if len(deep) > 1 {
+				t.Errorf("%d of %d (%s) went more than 10 cm into a ridge with sides of %v", len(deep), len(crates), name, steep)
+			}
+		}
+	}
+}
+
+// Crates thrown on ridges that reach their centres slide off them: none
+// hangs in the air with the speed that it gains, and none goes through.
+func TestThrownCratesDoNotHang(t *testing.T) {
+	ridges := func(x, _ float64) float64 { return math.Abs(math.Mod(x+80, 1) - .5) }
+	for _, seed := range []uint64{0, 3, 9, 12} {
+		r := rand.New(rand.NewPCG(seed, 3))
+		sc := newScene(t)
+		sc.terrain(2, ridges)
+		var crates [40]world.Entity
+		for i := range crates {
+			c := box(vec3{.1 + r.Float32()*.5, .1 + r.Float32()*.5, .1 + r.Float32()*.5})
+			c.Mask, c.Layer = 1, 2 // not each other
+			x, z := r.Float32()*24-12, r.Float32()*24-12
+			at := vec3{x, float32(ridges(float64(x), 0)) + 2 + r.Float32()*6, z}
+			turn := mgl32.QuatRotate(r.Float32()*6, vec3{r.Float32() - .5, r.Float32() - .5, r.Float32() - .5}.Normalize())
+			crates[i] = sc.body(i+1, at, turn, c, func(b *physics.RigidBody) {
+				b.LinearVelocity = vec3{r.Float32()*8 - 4, -r.Float32() * 8, r.Float32()*8 - 4}
+			})
+		}
+		sc.tick(600)
+		var was [len(crates)]vec3
+		for i, e := range crates {
+			was[i] = sc.pos(e)
+		}
+		sc.tick(60)
+		for i, e := range crates {
+			p, v := sc.pos(e), sc.rigid(e).LinearVelocity.Len()
+			if v > 1 && p.Sub(was[i]).Len() < .01 {
+				t.Errorf("seed %d: crate %d hangs at %v with %v m/s", seed, i+1, p, v)
+			}
+			if inside := max(p[0], -p[0], p[2], -p[2]) < 15.9; inside && p[1] < 0 {
+				t.Errorf("seed %d: crate %d is at %v, under all of the ground", seed, i+1, p)
+			}
+		}
+	}
+}
+
 // What ends up below the surface is in the ground, and comes up.
 func TestGroundIsSolidBelow(t *testing.T) {
 	sc := newScene(t)
