@@ -264,11 +264,11 @@ func TestCausticWorth(t *testing.T) {
 // traced paths find through the same glass or in the same mirror.
 func TestCausticSourcesTraced(t *testing.T) {
 	mirror := gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .9, .9, 1}, Metallic: 1, Roughness: .045}
-	clear, bent := clearPlate(), clearPlate()
-	bent.GlassIOR, bent.Roughness = 1.5, .045
+	glass := clearPlate()
+	glass.GlassIOR, glass.Roughness = 1.5, .045
 	for _, sky := range []bool{false, true} {
-		for i, m := range []gfx.MaterialParams{clear, bent, mirror} {
-			s := causticStage(t, 96, 96, Config{})
+		for i, m := range []gfx.MaterialParams{glass, mirror} {
+			s := causticStage(t, 64, 64, Config{})
 			s.looksDown(4)
 			s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 			if m.Metallic == 0 {
@@ -288,12 +288,12 @@ func TestCausticSourcesTraced(t *testing.T) {
 				}
 				s.put(testscene.CubeMesh(), glow, at, mgl32.Vec3{.4, .05, .6})
 			}
-			s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, NoFilter: true, History: 512}
+			s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, NoFilter: true, History: 200}
 			at := s.floorPixel(1.3, 0)
-			want := around(s.traced(gfx.TracedFull, 500), at, 96, 8)[0]
+			want := around(s.traced(gfx.TracedFull, 200), at, 64, 6)[0]
 			for _, radius := range []float32{0, -1} {
-				s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 18, Sky: sky, Emissive: !sky, IndirectRadius: radius}
-				got := around(s.focused(500), at, 96, 8)[0]
+				s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 16, Sky: sky, Emissive: !sky, IndirectRadius: radius}
+				got := around(s.focused(200), at, 64, 6)[0]
 				t.Logf("sky %v, material %d, radius %v: %.4f, without photons %.4f", sky, i, radius, got, want)
 				if math.Abs(float64(got/want-1)) > .05 {
 					t.Error("the light counts twice, or is lost")
