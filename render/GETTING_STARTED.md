@@ -131,9 +131,12 @@ Each extraction shares a 1 MiB detail budget across streams, up to
 256 KiB per submesh. Coarse surfaces remain visible until their children
 are ready. See [world streaming](docs/world-stream.md) for animation inputs.
 
-Virtual textures apply to square, power-of-two sRGB base colors of at
-least 1,024 texels on opaque standard materials. Linear normal and
-metallic-roughness maps can share the same size and UV set. The plugin
+Virtual textures apply to sRGB base colors with at least as many texels as
+a 1,024 × 1,024 map, of any shape, on opaque and masked standard materials.
+Surface graphs qualify when they keep the mesh's own texture coordinates.
+Linear normal and metallic-roughness maps join the same pages with their own
+size and UV set, unless one is larger than the page grid. Decals always use
+whole textures. The plugin
 streams up to four 128-pixel tiles per material per draw. On Vulkan,
 DirectX 12 and Metal, asynchronous depth feedback rejects hidden UV
 blocks. CPU clipping covers other backends and initial frames. Visible

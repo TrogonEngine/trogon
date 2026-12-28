@@ -43,6 +43,8 @@ type material struct {
 	base                        mgl32.Vec4 // base colour, for ray-traced reflections
 	rayMaps                     gfx.MaterialTextures
 	virtualBase, clampBase      bool
+	virtualDetail               bool
+	rootAlpha                   *rayAlpha
 	emission                    mgl32.Vec4        // RGB emission and metallic weight for ray hits
 	rough                       float32           // roughness, for ray-traced reflections
 	lit                         gfx.PipelineKey   // opaque pass
@@ -369,7 +371,7 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 		// Only the renderer chooses this specialization. Programs that share
 		// lit.wgsl keep the general path, including authored surface graphs.
 		features &^= litBasic
-		if features&(LitUnlit|LitThinGlass|litDeepHair|litDispersion) == 0 && basicPBR(&p) {
+		if features&(LitUnlit|LitThinGlass|litDeepHair|litDispersion) == 0 && d.VirtualTile == 0 && basicPBR(&p) {
 			features |= litBasic
 		}
 	}
@@ -469,16 +471,35 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	// The virtual texture page table occupies the metallic slot only in
 	// the raster bindings. Reflection tiles sample the pinned root page.
-	virtual := shader == virtualtexture.Shader
+	virtual := d.VirtualTile != 0
 	rayMaps := t
 	if virtual {
-		u.UvSets[1] = uint32(p.AlphaCutoff)
+		if shader != virtualtexture.Shader && !virtualtexture.Pageable(d) || mapFlags != 0 || d.VirtualTile > 2048 ||
+			t.BaseColor == 0 || t.MetallicRoughness == 0 || d.VirtualDetail && t.Normal == 0 {
+			return material{}, fmt.Errorf("render: material %q is not a valid paged material", d.Label)
+		}
+		u.UvSets[1] = d.VirtualTile
+		if d.VirtualRepeat {
+			u.UvSets[3] |= 1024
+		}
 		rayMaps.MetallicRoughness = 0
+		if d.VirtualDetail {
+			u.UvSets[3] |= 2048
+			rayMaps.MetallicRoughness = t.Normal
+		}
+		if d.VirtualAnisotropy {
+			u.UvSets[3] |= 4096
+		}
+	} else if shader == virtualtexture.Shader {
+		return material{}, fmt.Errorf("render: material %q has no pages", d.Label)
 	}
 	var data [gpuMaterialSize]byte
 	u.Encode(data[:])
-	m := material{customVertex: customVertex, opacity: opacity, coatingFactors: u.Params, coatingGlow: p.Emissive.Vec4(u.Alpha[1]), cutoff: u.Alpha[0], wind: bend, margin: margin, rigid: shader == LitShader || d.Surface != nil || slices.Contains(r.cfg.RigidShaders, shader), mask: d.Alpha == gfx.AlphaMask, noCast: d.NoCastShadows, shadowless: d.NoCastShadows, base: p.BaseColor, rough: p.Roughness, rayMaps: rayMaps, virtualBase: virtual, clampBase: virtual && !slices.Contains(names, "VIRTUAL_REPEAT"), emission: p.Emissive.Vec4(p.Metallic),
+	m := material{customVertex: customVertex, opacity: opacity, coatingFactors: u.Params, coatingGlow: p.Emissive.Vec4(u.Alpha[1]), cutoff: u.Alpha[0], wind: bend, margin: margin, rigid: shader == LitShader || d.Surface != nil || slices.Contains(r.cfg.RigidShaders, shader), mask: d.Alpha == gfx.AlphaMask, noCast: d.NoCastShadows, shadowless: d.NoCastShadows, base: p.BaseColor, rough: p.Roughness, rayMaps: rayMaps, virtualBase: virtual, clampBase: virtual && !d.VirtualRepeat, virtualDetail: d.VirtualDetail, emission: p.Emissive.Vec4(p.Metallic),
 		lit: materialKey(shader, features, hdrFormat), capture: captureKey(shader, features)}
+	if virtual && m.mask {
+		m.rootAlpha = r.rt.alpha[t.BaseColor].root(d.VirtualTile)
+	}
 	m.identity = ReferenceMaterial{AssetID: d.AssetID, Label: d.Label}
 	if impostor {
 		m.opacity = impostorSuffix

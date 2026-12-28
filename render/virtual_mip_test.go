@@ -60,3 +60,57 @@ func TestVirtualRoad(t *testing.T) {
 		t.Error("road failed to select mips across one surface")
 	}
 }
+
+// Check visibility and colour together. A virtual material cannot use its
+// alpha threshold to store the atlas tile size.
+func TestVirtualMaskedGraph(t *testing.T) {
+	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff, VirtualTextures: true, NoBackgroundPrewarm: true})
+	pixels := make([]byte, 32*32*4)
+	for i := range 1024 {
+		pixels[i*4] = 255
+		pixels[i*4+3] = 100
+		if i%32 >= 16 {
+			pixels[i*4+3] = 200
+		}
+	}
+	c, err := virtualtexture.FromTexture(&gfx.TextureData{Width: 32, Height: 32, Format: gfx.FormatRGBA8UnormSRGB, Mips: [][]byte{pixels}}, 16, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	white := mgl32.Vec4{1, 1, 1, 1}
+	d := defaultMaterialDesc()
+	d.Params.BaseColor = white
+	d.Params.AlphaCutoff = .65
+	d.Alpha = gfx.AlphaMask
+	d.Surface = &gfx.SurfaceGraph{Detail: .2}
+	d.Params.Emissive = mgl32.Vec3{1, 0, 0}
+	b, err := c.BindPBR(s.r, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 4, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	mesh := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
+	for _, q := range [][2]float32{{0, 0}, {0, 1}, {1, 1}, {1, 0}} {
+		mesh.Vertices = append(mesh.Vertices, q[0], 1, q[1], 0, 1, 0, q[0], q[1], 1, 0, 0, 1)
+	}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(mesh), Transform: mgl32.Translate3D(-2, -1, -2).Mul4(mgl32.Scale3D(4, 1, 4)), Color: white, Material: b.Material()}}
+	im := s.draw()
+	left, right := im.NRGBAAt(12, 24), im.NRGBAAt(36, 24)
+	t.Log("cutout", left, right)
+	if int(right.R) < int(left.R)+70 {
+		t.Fatal("wrong cutoff or UV")
+	}
+	if s.r.dev.Caps().Backend.DesktopCompute() {
+		s.p.Frame++
+		frame, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Centred: true, Samples: 1, Bounces: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, b := frame.Pixels[24*48+12], frame.Pixels[24*48+36]
+		t.Log("ray cutout", a.Object, b.Object)
+		if a.Object != 0 || b.Object != 1 {
+			t.Fatal("ray coverage must follow the pinned root cutout")
+		}
+	}
+}

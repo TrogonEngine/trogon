@@ -3,6 +3,7 @@ package virtualtexture
 import (
 	"bytes"
 	"image"
+	"math"
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -115,6 +116,120 @@ func TestFilteredLinearMip(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func TestRectangleAndDetailResampling(t *testing.T) {
+	tex := gfx.TextureData{Width: 6, Height: 3, Format: gfx.FormatRGBA8UnormSRGB, Mips: [][]byte{make([]byte, 6*3*4)}}
+	for i := range 18 {
+		tex.Mips[0][4*i] = byte(i + 1)
+		tex.Mips[0][4*i+3] = byte(i * 12)
+	}
+	// A bilinear sample of the source at a texel centre of the 8x8 grid.
+	alpha := func(x, y float64) float64 {
+		x, y = x/8*6-.5, y/8*3-.5
+		sum := 0.0
+		for k := range 4 {
+			u, v := math.Floor(x)+float64(k%2), math.Floor(y)+float64(k/2)
+			w := (1 - math.Abs(x-u)) * (1 - math.Abs(y-v))
+			sum += w * float64(tex.Mips[0][4*((int(v)+3)%3*6+(int(u)+6)%6)+3])
+		}
+		return sum
+	}
+	read, err := textureSource(&tex, 4, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := image.NewNRGBA(image.Rect(-1, -1, 5, 5))
+	for _, page := range []Page{{X: 0, Y: 0}, {X: 1, Y: 1}} {
+		if err = read(page, dst); err != nil {
+			t.Fatal(err)
+		}
+		for y := -1; y <= 4; y++ {
+			for x := -1; x <= 4; x++ {
+				got, want := float64(dst.NRGBAAt(x, y).A), alpha(float64(page.X*4+x)+.5, float64(page.Y*4+y)+.5)
+				if math.Abs(got-want) > .51 {
+					t.Fatalf("page %+v texel %d,%d: %v, want %v", page, x, y, got, want)
+				}
+			}
+		}
+	}
+	// The gutter past the last texel is the first texel of the image.
+	edge := dst.NRGBAAt(4, 4)
+	if err = read(Page{}, dst); err != nil {
+		t.Fatal(err)
+	}
+	if edge != dst.NRGBAAt(0, 0) {
+		t.Fatal("wrapped edge", edge, dst.NRGBAAt(0, 0))
+	}
+	normal := gfx.TextureData{Width: 2, Height: 2, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{bytes.Repeat([]byte{77, 88, 0, 255}, 4)}}
+	c, err := FromMaterial(&tex, &normal, nil, 4, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.detail.Mips[0][0] != 77 || c.detail.Mips[0][1] != 88 {
+		t.Fatal("normal missing from root")
+	}
+}
+
+// A single level finer than the pages is averaged, not decimated, and a
+// compressed source gives the same texels as its decoded pixels.
+func TestStretchedMinification(t *testing.T) {
+	pixels := make([]byte, 24*12*4)
+	for i := range 24 * 12 {
+		pixels[4*i+1] = byte((i%24 + i/24) % 2 * 255)
+		pixels[4*i+3] = 255
+	}
+	tex := &gfx.TextureData{Width: 24, Height: 12, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{pixels}}
+	read, err := sourceAt(tex, 4, 32, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := image.NewNRGBA(image.Rect(-1, -1, 5, 5))
+	if err := read(Page{Mip: 3}, dst); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < len(dst.Pix); i += 4 {
+		if g := dst.Pix[i]; g < 60 || g > 195 {
+			t.Fatalf("roughness %d at %d", g, i/4)
+		}
+	}
+	blocks, err := bc.Encode(gfx.FormatBC3RGBAUnorm, 24, 12, pixels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := bc.Decode(gfx.FormatBC3RGBAUnorm, 24, 12, blocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := image.NewNRGBA(dst.Rect)
+	for _, page := range []Page{{X: 7, Y: 2}, {X: 1, Y: 1, Mip: 2}} {
+		for k, src := range []*gfx.TextureData{
+			{Width: 24, Height: 12, Format: gfx.FormatBC3RGBAUnorm, Mips: [][]byte{blocks}},
+			{Width: 24, Height: 12, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{decoded}},
+		} {
+			read, err := sourceAt(src, 4, 32, true, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := read(page, []*image.NRGBA{dst, want}[k]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !bytes.Equal(dst.Pix, want.Pix) {
+			t.Fatalf("page %+v differs when compressed", page)
+		}
+	}
+}
+
+func TestExtent(t *testing.T) {
+	for _, tc := range []struct {
+		w, h uint32
+		want int
+	}{{1024, 1024, 1024}, {1024, 256, 1024}, {300, 1500, 2048}, {1, 1, 128}, {0, 8, 0}, {1 << 20, 4, 0}, {512 << 10, 1, 512 << 10}} {
+		if got := Extent(tc.w, tc.h, 128); got != tc.want {
+			t.Errorf("%dx%d: %d, want %d", tc.w, tc.h, got, tc.want)
 		}
 	}
 }
