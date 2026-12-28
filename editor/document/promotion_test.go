@@ -349,3 +349,33 @@ func TestPromotionClosedUnsaved(t *testing.T) {
 		})
 	}
 }
+
+// A save that stopped after writing the prefab is recovered in any order of
+// the scenes: one that opens first already holds the promoted value.
+func TestInterruptedPromotionOrder(t *testing.T) {
+	for published := 1; published < 3; published++ {
+		t.Run(fmt.Sprint(published), func(t *testing.T) {
+			a, root, refs := prefabRoom(t)
+			hall, err := Open(a, root, "hall.scene", false)
+			must(t, err)
+			room := openRoom(t, a, root, false)
+			must(t, hall.Promote(editLamp(t, hall, refs[3])))
+			stopSave(t, published, room, hall)
+
+			b := core.NewApp(store.New(), labPlugin{})
+			must(t, b.Start())
+			t.Cleanup(func() { must(t, b.Shutdown()) })
+			room = openRoom(t, b, root, true)
+			hall, err = Open(b, root, "hall.scene", true)
+			must(t, err)
+			assertLamp(t, room, refs[0], blueLamp, blueLamp, false)
+			assertLamp(t, room, refs[1], blueLamp, greenLamp, true)
+			assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+			docs := []*Document{room, hall}
+			must(t, SaveAll(docs))
+			must(t, Navigate(docs, false))
+			assertLamp(t, room, refs[0], redLamp, redLamp, false)
+			must(t, SaveAll(docs))
+		})
+	}
+}

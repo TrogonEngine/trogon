@@ -91,6 +91,28 @@ func TestInterruptedSaveAll(t *testing.T) {
 	}
 }
 
+// stopSave ends the process, in effect, after Save All published so many files.
+func stopSave(t *testing.T, published int, docs ...*Document) {
+	t.Helper()
+	files := 0
+	beforePublish = func(string) {
+		if files == published {
+			panic(crash{})
+		}
+		files++
+	}
+	t.Cleanup(func() { beforePublish = nil })
+	func() {
+		defer func() {
+			if r := recover(); r != (crash{}) {
+				t.Fatal("save was not interrupted", r)
+			}
+		}()
+		_ = SaveAll(docs)
+	}()
+	beforePublish = nil
+}
+
 func interruptSaveAll(t *testing.T, published, saveAt int) {
 	root, guids := rooms(t)
 	a := startApp(t)
@@ -114,23 +136,7 @@ func interruptSaveAll(t *testing.T, published, saveAt int) {
 		t.Fatalf("no prefab override:\n%s", states[3][1])
 	}
 
-	files := 0
-	beforePublish = func(string) {
-		if files == published {
-			panic(crash{})
-		}
-		files++
-	}
-	t.Cleanup(func() { beforePublish = nil })
-	func() {
-		defer func() {
-			if r := recover(); r != (crash{}) {
-				t.Fatal("save was not interrupted", r)
-			}
-		}()
-		_ = SaveAll([]*Document{da, db})
-	}()
-	beforePublish = nil
+	stopSave(t, published, da, db)
 
 	// Drop the app and both documents without closing them.
 	b := startApp(t)

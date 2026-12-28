@@ -179,6 +179,7 @@ func (d *Document) restorePrefabBases() error {
 		w.after = after
 		pending[c.Source] = w
 	}
+	rewound := map[uuid.UUID]sceneWrite{}
 	for id, edit := range pending {
 		disk, err := d.files.file(id)
 		if err != nil {
@@ -191,11 +192,14 @@ func (d *Document) restorePrefabBases() error {
 			return ErrExternal
 		}
 		disk.after = edit.before
+		rewound[id] = disk
 		if d.prefabWrites == nil {
 			d.prefabWrites = map[uuid.UUID]sceneWrite{}
 		}
 		d.files.assets[id] = disk
 		d.prefabWrites[id] = disk
 	}
-	return nil
+	// Scenes opened before this one hold the published sources. They go back
+	// too, and the replay brings all of them forward again.
+	return d.showSources(rewound)
 }
