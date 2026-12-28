@@ -116,7 +116,7 @@ func New(cfg Config) (*Link, error) {
 		} else if !info.IsDir() {
 			return nil, fmt.Errorf("link: %s is not a folder", abs)
 		}
-		*dir = abs
+		*dir = realPath(abs)
 	}
 	cfg.Records = cmp.Or(cfg.Records, filepath.Join(cfg.To, ".engine", "link"))
 	if cfg.Log == nil {
@@ -134,6 +134,15 @@ func (l *Link) Close() error {
 		errs = append(errs, t.Close())
 	}
 	return errors.Join(errs...)
+}
+
+// realPath follows the symbolic links in p. A tool and a watcher may name one
+// file through different links.
+func realPath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return p // missing
 }
 
 func (l *Link) tool(name string) Tool {
@@ -323,6 +332,7 @@ func (l *Link) one(ctx context.Context, t Tool, name string, edited map[string]t
 			after := make(map[string]string, len(rep.Deps))
 			stable := true
 			for _, d := range rep.Deps {
+				d = realPath(d)
 				after[d], _ = hashFile(d)
 				if prior, known := before[d]; !known || prior != after[d] {
 					stable = false
@@ -366,6 +376,7 @@ func (l *Link) learn(ctx context.Context, t Tool, name string, rec record, edite
 	}
 	next, stale := record{Tool: rec.Tool, Source: rec.Source, Deps: map[string]string{}}, false
 	for _, d := range rep.Deps {
+		d = realPath(d)
 		next.Deps[d], _ = hashFile(d)
 		stale = stale || edited[d].After(since)
 		if info, err := os.Stat(d); err == nil && info.ModTime().After(since) {

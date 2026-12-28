@@ -225,6 +225,33 @@ func TestCheckoutLearnsDependencies(t *testing.T) {
 	})
 }
 
+// A tool may name what it read through links or past them, and the project may
+// lie behind one.
+func TestChangedThroughLinks(t *testing.T) {
+	for _, resolved := range []bool{false, true} {
+		disk, project := t.TempDir(), filepath.Join(t.TempDir(), "project")
+		if err := os.Symlink(disk, project); err != nil {
+			t.Skip(err)
+		}
+		write(t, disk, "assets/a.src", "a")
+		write(t, disk, "assets/wood.png", "1")
+		dir := filepath.Join(project, "assets")
+		c := &copier{dep: filepath.Join(dir, "wood.png")}
+		if resolved {
+			var err error
+			if c.dep, err = filepath.EvalSymlinks(c.dep); err != nil {
+				t.Fatal(err)
+			}
+		}
+		l := open(t, link.Config{From: dir, Tools: []link.Tool{c}})
+		sync(t, l)
+		write(t, dir, "wood.png", "2")
+		if r, err := l.Changed(t.Context(), []string{"wood.png"}); err != nil || len(r) != 1 {
+			t.Errorf("resolved %v: converted %+v, %v", resolved, r, err)
+		}
+	}
+}
+
 func TestChanged(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "a.src", "a")
