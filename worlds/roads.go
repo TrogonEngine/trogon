@@ -241,6 +241,7 @@ type Network struct {
 	ground   *ground // stamped: graded roads and their shoulders
 	stamps   []Stamp
 	road     []bool
+	paths    *paths // the road cells and which adjoin
 	reserved []bool
 	// Present only when generating with a layer of saved edits.
 	generated string
@@ -340,6 +341,7 @@ func (g *Roads) generate(ctx context.Context, seed uint64, workers int, move fun
 		}
 		n.Roads = append(n.Roads, r)
 	}
+	n.paths = newPaths(raw, n.road)
 
 	// Grade the roads, cut or fill their shoulders, stamp both into the
 	// patches and walk the result with the play limits.
@@ -1007,51 +1009,4 @@ func (n *Network) Landmark(name string) (Landmark, bool) {
 		return Landmark{}, false
 	}
 	return n.Landmarks[i], true
-}
-
-// Route returns a shortest walk along road cells from one road cell to
-// another, both included, or nil when either is off the roads.
-func (n *Network) Route(from, to procedural.Cell) []procedural.Cell {
-	return n.RouteAvoiding(from, to, nil)
-}
-
-// RouteAvoiding finds a shortest road route without entering a blocked cell.
-// A walker already in a closed cell may leave it. The predicate must remain
-// stable during the search. A nil predicate leaves all roads open.
-func (n *Network) RouteAvoiding(from, to procedural.Cell, blocked func(procedural.Cell) bool) []procedural.Cell {
-	a, okA := n.ground.index(from)
-	b, okB := n.ground.index(to)
-	if !okA || !okB || !n.road[a] || !n.road[b] {
-		return nil
-	}
-	if a == b {
-		return []procedural.Cell{from}
-	}
-	parent := make([]int32, len(n.road))
-	for i := range parent {
-		parent[i] = -1
-	}
-	parent[a] = a
-	queue := []int32{a}
-	var nb [4]int32
-	for i := 0; i < len(queue) && parent[b] < 0; i++ {
-		for _, c := range n.ground.neighbours(queue[i], &nb) {
-			if n.road[c] && parent[c] < 0 && (blocked == nil || !blocked(n.ground.cell(c))) {
-				parent[c] = queue[i]
-				queue = append(queue, c)
-			}
-		}
-	}
-	if parent[b] < 0 {
-		return nil
-	}
-	var out []procedural.Cell
-	for c := b; ; c = parent[c] {
-		out = append(out, n.ground.cell(c))
-		if c == a {
-			break
-		}
-	}
-	slices.Reverse(out)
-	return out
 }
