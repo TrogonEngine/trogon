@@ -18,7 +18,8 @@ package agentapi
 //     discarded, its next call denied) or revoke an agent (its token
 //     removed and its sessions kicked).
 //   - Read-only is checked again when a mutating call commits, inside its
-//     app.Do thunk, so a write queued before the switch is denied too.
+//     app.Do thunk, so a write queued before the switch is denied too. So
+//     is the lease of an edit world, for the human may have taken it.
 
 import (
 	"context"
@@ -166,12 +167,30 @@ func (p *Plugin) releaseLocked(s *session, world string) {
 	s.leases = slices.DeleteFunc(s.leases, func(w string) bool { return w == world })
 }
 
+// writeCheck runs in the app.Do thunk of every call that writes world: the
+// human may have taken an edit world over, or given it to another agent,
+// while the call waited in the queue.
+func (p *Plugin) writeCheck(s *session, world string) error {
+	if kind, _, _ := agent.ParseWorld(world); kind != agent.WorldEdit {
+		return nil
+	}
+	return p.lease(s, world)
+}
+
+// humanCheck gives busy while the human has world. p.mu is held.
+func (p *Plugin) humanCheck(world string) error {
+	if p.ctl.human[world] {
+		return &apiError{code: core.CodeBusy, msg: fmt.Sprintf("the human took %s over", world), retry: 5 * time.Second}
+	}
+	return nil
+}
+
 // leaseCheck runs in lease before granting world to s, with p.mu held: a
 // world the human took over is busy, and a holder idle past
 // LeaseIdleSeconds loses it.
 func (p *Plugin) leaseCheck(s *session, world string) error {
-	if p.ctl.human[world] {
-		return &apiError{code: core.CodeBusy, msg: fmt.Sprintf("the human took %s over", world), retry: 5 * time.Second}
+	if err := p.humanCheck(world); err != nil {
+		return err
 	}
 	if id, held := p.leases[world]; held && id != s.id {
 		if h := p.sessions[id]; h == nil || p.now().Sub(h.ctl.lastCall) >= leaseIdle {
@@ -302,8 +321,9 @@ func (p *Plugin) BreakLease(world string) {
 	}
 }
 
-// TakeOver breaks world's lease and keeps agents from writing it until
-// HandBack: the human is working there.
+// TakeOver breaks world's lease and keeps agents from writing and saving it
+// until HandBack: the human is working there. That holds for calls that wait
+// in the queue too.
 func (p *Plugin) TakeOver(world string) {
 	p.BreakLease(world)
 	p.mu.Lock()

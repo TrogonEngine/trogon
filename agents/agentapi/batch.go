@@ -95,6 +95,9 @@ func (p *Plugin) cmdBatch(ctx context.Context, c *conn, params json.RawMessage) 
 
 	res := &agent.BatchResult{}
 	err = p.do(ctx, func() error {
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
+		}
 		w, ws, err := p.world(prm.World)
 		if err != nil {
 			return err

@@ -258,6 +258,9 @@ func (p *Plugin) worldCreate(ctx context.Context, c *conn, params json.RawMessag
 	}
 	res := &agent.WorldResult{}
 	err = p.do(ctx, func() error {
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
+		}
 		if _, ok := p.app.World(prm.World); ok {
 			return errorf(core.CodeConflict, "a world named %q already exists", prm.World)
 		}
@@ -310,6 +313,9 @@ func (p *Plugin) worldDestroy(ctx context.Context, c *conn, params json.RawMessa
 		}
 		if ws.owner != s.id {
 			return errorf(core.CodeDenied, "world %q was not created by this session", prm.World)
+		}
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
 		}
 		res.World = p.info(w, ws)
 		if err := p.app.DestroyWorld(w); err != nil {
