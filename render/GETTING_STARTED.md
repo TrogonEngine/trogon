@@ -37,7 +37,8 @@ It opens a window with sprites over a 3D scene. Drag a tile with the left button
 | [`scene2d`](scene2d) | Sprites and tile maps, alone or over a 3D view |
 | [`worldui`](worldui) | Screens on panels in the 3D scene |
 | [`debugdraw`](debugdraw) | Lines and wire shapes in the 3D scene |
-| [`testscene`](testscene) | Shared reference geometry |
+| [`shapes`](shapes) | A cube, a sphere, a flat square and a prism, as meshes or as assets |
+| [`testscene`](testscene) | The reference scene of the tests and the window demo |
 | [`dynamicgi`](dynamicgi) | Moving lights, diffuse probes and a lighting report |
 | [`geometrypages`](geometrypages) | Hierarchical mesh streaming |
 | [`virtualtexture`](virtualtexture) | Tiled textures with an atlas and mip fallback |

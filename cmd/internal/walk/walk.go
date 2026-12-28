@@ -46,6 +46,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render/camera"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -90,8 +91,8 @@ type Plugin struct {
 	looking          bool // mouse look is on (Tab)
 }
 
-// New returns the game.
-func New() *Plugin {
+// NewPlugin returns the game.
+func NewPlugin() *Plugin {
 	return &Plugin{view: camera.Follow{Offset: mgl32.Vec3{0, 1.5, 0}, Radius: 0.25, Layers: physics.AllLayers &^ charLayer},
 		yaw: -math.Pi / 2, pitch: 0.35, dist: 6, facing: math.Pi / 2, sinceFloor: graceTicks + 1, sinceJump: graceTicks + 1}
 }
@@ -205,7 +206,7 @@ func (p *Plugin) level(s world.Store) error {
 	}
 	p.cam = cam
 
-	cube := testscene.MeshGUID(testscene.ShapeCube).UUID()
+	cube := shapes.MeshGUID(shapes.Cube).UUID()
 	n := 0
 	// box spawns a box collider drawn as the scene's cube (which spans -1
 	// to 1, so the scale is the half size).
@@ -261,7 +262,7 @@ func (p *Plugin) level(s world.Store) error {
 	if p.body, err = spawn(s, id(101), world.IdentityTransform()); err != nil {
 		return err
 	}
-	if err := addMesh(s, p.body, testscene.MeshGUID(testscene.ShapeSphere).UUID(), mgl32.Vec4{1, 0.5, 0.1, 1}); err != nil {
+	if err := addMesh(s, p.body, shapes.MeshGUID(shapes.Sphere).UUID(), mgl32.Vec4{1, 0.5, 0.1, 1}); err != nil {
 		return err
 	}
 	if p.visor, err = spawn(s, id(102), world.IdentityTransform()); err != nil {

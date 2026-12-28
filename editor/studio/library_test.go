@@ -21,8 +21,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 var testSize = image.Pt(1280, 800)
@@ -81,7 +81,7 @@ func libraryStudio(t *testing.T, files map[string][]byte) (*studio, *core.App) {
 	var err error
 	s.library, err = openLibrary(s.root, []link.Tool{copier{}}, log)
 	must(err)
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{}, assets.NewPlugin(assets.Config{Source: s.library, Watch: true, Log: log}), opening{s: s})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{}, assets.NewPlugin(assets.Config{Source: s.library, Watch: true, Log: log}), opening{s: s})
 	must(a.Start())
 	t.Cleanup(func() {
 		if err := a.Shutdown(); err != nil {
@@ -352,7 +352,7 @@ func TestProjectWithoutAssets(t *testing.T) {
 	if err != nil || l.baker != nil {
 		t.Fatal(l, err)
 	}
-	if _, err := l.Open(t.Context(), testscene.MeshGUID(testscene.ShapeCube)); err != nil {
+	if _, err := l.Open(t.Context(), shapes.MeshGUID(shapes.Cube)); err != nil {
 		t.Error(err)
 	}
 	if _, err := l.Open(t.Context(), contract.NewGUID()); err == nil {

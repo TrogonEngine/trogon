@@ -16,6 +16,7 @@ import (
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scene2d"
 	"github.com/trogonengine/trogon/render/screenui"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -108,7 +109,7 @@ func newScreens(t *testing.T, cfg render.Config) (*render.Renderer, *screenui.Pa
 	if err := p.Prewarm(cfg.ColorFormat); err != nil {
 		t.Fatal(err)
 	}
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

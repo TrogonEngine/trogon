@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // monitors makes three screens that show what a camera sees.
@@ -35,7 +36,7 @@ func (s *set) hall(p *gfx.FramePacket) {
 	add(p, s.m.Cube, s.paint, vec{.45, .22, .18}, vec{5.6, 2, 0}, vec{.1, 2, 5.6})
 	add(p, s.m.Cube, s.paint, vec{.40, .40, .42}, vec{0, 2, 5.6}, vec{5.6, 2, .1})
 	p.Sun = gfx.DirectionalLight{Direction: vec{.4, -1, -.45}, Color: vec{.10, .11, .14}, Ambient: 1}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.06, .07, .09}, Horizon: vec{.13, .13, .14}, Ground: vec{.07, .065, .06}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.06, .07, .09}, Horizon: vec{.13, .13, .14}, Ground: vec{.07, .065, .06}}
 	for _, l := range []gfx.Light{
 		{Position: vec{-2.6, 3.4, 1.2}, Color: vec{1, .78, .55}, Intensity: 11, Range: 11, Shadows: true, Radius: .12},
 		{Position: vec{2.8, 3.4, -2.2}, Color: vec{.62, .78, 1}, Intensity: 11, Range: 11, Shadows: true, Radius: .12},
@@ -142,7 +143,7 @@ func gallery(s *set, p *gfx.FramePacket, on bool) {
 	s.ball(p, s.metal, vec{1, .6, .25}, far.Add(vec{0, 0, -3}))
 	sun := gfx.Light{Type: gfx.LightSpot, Position: far.Add(vec{9, 13, 7}), Direction: vec{-9, -13, -10}, Color: vec{1, .74, .42}, Intensity: 900, Range: 60, Inner: .7, Outer: .9, Shadows: true, Radius: .15}
 	p.Lights = append(p.Lights, sun)
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.12, .25, .55}, Horizon: vec{.75, .55, .42}, Ground: vec{.1, .09, .07}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.12, .25, .55}, Horizon: vec{.75, .55, .42}, Ground: vec{.1, .09, .07}}
 	for _, o := range []struct {
 		here, there mgl32.Mat4
 		w, h        float32

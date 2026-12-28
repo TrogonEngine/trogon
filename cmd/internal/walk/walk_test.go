@@ -18,11 +18,12 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -42,16 +43,16 @@ type walkGame struct {
 func startWalk(t *testing.T, device core.Plugin, width, height uint32, more ...core.Plugin) *walkGame {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
 	}
-	game := walk.New()
+	game := walk.NewPlugin()
 	app := core.NewApp(append(more, device, render.NewPlugin(render.Config{}),
-		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: walk.WorldName, Width: width, Height: height}),
-		physicsplugin.New(), game)...)
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{World: walk.WorldName, Width: width, Height: height}),
+		physicsplugin.NewPlugin(), game)...)
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no adapter: %v", err)

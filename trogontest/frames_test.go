@@ -8,7 +8,7 @@ import (
 	assetsplugin "github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/trogontest"
 )
 
@@ -17,7 +17,7 @@ import (
 func TestFrameUntilAssetsLoaded(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
@@ -37,8 +37,8 @@ func TestFrameUntilAssetsLoaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	var handles []assets.Handle
-	for _, shape := range []testscene.Shape{testscene.ShapeCube, testscene.ShapeSphere, testscene.ShapeFloor} {
-		h, err := reg.Request(scope, testscene.MeshGUID(shape), assets.KindMesh)
+	for _, shape := range []shapes.Shape{shapes.Cube, shapes.Sphere, shapes.Floor} {
+		h, err := reg.Request(scope, shapes.MeshGUID(shape), assets.KindMesh)
 		if err != nil {
 			t.Fatal(err)
 		}

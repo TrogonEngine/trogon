@@ -6,7 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func relitSplat(t *testing.T, p *gfx.FramePacket) {
@@ -44,7 +44,7 @@ func TestSplatShadow(t *testing.T) {
 			}
 			look := func() float32 { return around(s.settle(3), 64*128+64, 128, 1)[0] }
 			lit := look()
-			s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, 4, -3}, mgl32.Vec3{1, .1, 1})
+			s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, 4, -3}, mgl32.Vec3{1, .1, 1})
 			dark := look()
 			p.Instances = nil
 			if again := look(); lit < .1 || dark > .05*lit || abs32(again-lit) > .01*lit {

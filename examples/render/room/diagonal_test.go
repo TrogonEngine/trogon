@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanDiagonalPartition(t *testing.T) { checkDiagonalPartition(t, gfx.BackendVulkan) }
@@ -29,7 +29,7 @@ func checkDiagonalPartition(t *testing.T, backend gfx.Backend) {
 			t.Error(err)
 		}
 	}()
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

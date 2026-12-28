@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func pathDisc() *gfx.MeshData {
@@ -31,7 +31,7 @@ func TestPathVisibleLights(t *testing.T) {
 	p.Views[0].Proj = gfx.PerspectiveReverseZ(1.25, 1, .05)
 	mirror := matte(1)
 	mirror.Roughness, mirror.Metallic = .045, 1
-	s.put(testscene.CubeMesh(), mirror, mgl32.Vec3{0, 0, -4.1}, mgl32.Vec3{4, 4, .1})
+	s.put(shapes.CubeMesh(), mirror, mgl32.Vec3{0, 0, -4.1}, mgl32.Vec3{4, 4, .1})
 	lamp := gfx.Light{Type: gfx.LightDisc, Width: 2 * radius, Direction: mgl32.Vec3{0, 0, 1}, Position: mgl32.Vec3{.95, 0, -2}, TwoSided: true, Range: 100, Color: mgl32.Vec3{1, .5, .25}, Intensity: radiance * radius * radius, Shadows: true}
 	p.Lights = []gfx.Light{lamp}
 	p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, VisibleLights: true, NoFilter: true, Bounces: 1, History: 512}
@@ -103,7 +103,7 @@ func TestPathVisibleLights(t *testing.T) {
 			t.Error("missing area shape", kind, v)
 		}
 	}
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{.475, 0, -1}, mgl32.Vec3{.2, .2, .01})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{.475, 0, -1}, mgl32.Vec3{.2, .2, .01})
 	if v := trace(2)[w*48+80]; v[0] > .1 {
 		t.Error("lamp appeared through a wall", v)
 	}

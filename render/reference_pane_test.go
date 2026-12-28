@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // paneStage shows a pane two metres ahead and a white emitter five metres
@@ -15,7 +15,7 @@ func paneStage(t *testing.T) (s *stage, look func(pane gfx.MaterialParams, behin
 	s = lensStage(t, 16, 16)
 	s.p.Sun.Color = mgl32.Vec3{}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube, quad := s.p.Instances[0].Mesh, s.mesh(testscene.QuadMesh())
+	cube, quad := s.p.Instances[0].Mesh, s.mesh(shapes.QuadMesh())
 	lamp := s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Emissive: white.Vec3()})
 	return s, func(pane gfx.MaterialParams, behind bool) {
 		z := float32(-5)
@@ -77,7 +77,7 @@ func TestReferencePaneFilm(t *testing.T) {
 func TestReferencePaneFilmShadow(t *testing.T) {
 	s := lensStage(t, 8, 8)
 	s.p.Sun.Shadows, s.p.Sun.Angle = true, -1
-	card, quad := s.p.Instances[0], s.mesh(testscene.QuadMesh())
+	card, quad := s.p.Instances[0], s.mesh(shapes.QuadMesh())
 	light := func(film gfx.MaterialOptics) float32 {
 		s.p.Instances = []gfx.Instance{card, {Mesh: quad, Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.surface(clearPane(1.5, film)),
 			Transform: mgl32.Translate3D(.1, .13, 2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(9, 1, 9))}}
@@ -114,7 +114,7 @@ func TestVisibleLampThroughDoor(t *testing.T) {
 	for _, door := range []bool{false, true} {
 		s := causticStage(t, 64, 64, Config{})
 		s.looksDown(1.5)
-		s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Metallic: 1, Roughness: .2}, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+		s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Metallic: 1, Roughness: .2}, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
 		lamp := gfx.Light{Type: gfx.LightDisc, Width: .5, Direction: mgl32.Vec3{0, -1, 0}, Position: mgl32.Vec3{0, 3, 0}, Range: 100, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Shadows: true}
 		if door {
 			lamp.Position[0] = 50

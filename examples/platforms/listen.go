@@ -14,11 +14,11 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/audio"
 	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/headless"
 	"github.com/trogonengine/trogon/mixer"
 	"github.com/trogonengine/trogon/playtest"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Scenario is one run of the example without a window or a sound card.
@@ -72,7 +72,7 @@ func simulate(ctx context.Context, sc Scenario, rec *mixer.Recorder, c *playtest
 		}
 	}
 	stops := &Stops{}
-	app := core.NewApp(store.New(), &Platforms{Tracks: tracks()}, stops, &Sounds{Out: rec, Clips: clips}, &witness{rec: rec})
+	app := core.NewApp(store.NewPlugin(), &Platforms{Tracks: tracks()}, stops, &Sounds{Out: rec, Clips: clips}, &witness{rec: rec})
 	if err := app.Start(); err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func host(args []string) error {
 	return headless.Command{AddFlags: func(fs *flag.FlagSet) func(*headless.Options) (bool, error) {
 		dir := fs.String("scenarios", "examples/platforms/testdata/scenarios", "directory of scenario files")
 		return func(o *headless.Options) (bool, error) {
-			o.ScenarioDir, o.ListenScenario, o.WorldAssets = *dir, listen, testscene.Assets()
+			o.ScenarioDir, o.ListenScenario, o.WorldAssets = *dir, listen, shapes.Assets()
 			return false, nil
 		}
 	}}.Run(args)

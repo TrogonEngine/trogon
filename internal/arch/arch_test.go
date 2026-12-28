@@ -488,7 +488,7 @@ func integrationTestImport(pkg, imp string, external bool) bool {
 	case "github.com/trogonengine/trogon/assets/link":
 		return external && imp == "github.com/trogonengine/trogon/assets/bake"
 	case "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/core/gameplay", "github.com/trogonengine/trogon/core/gameplay/scenario":
-		return external && imp == "github.com/trogonengine/trogon/core/world"
+		return external && imp == "github.com/trogonengine/trogon/core/store"
 	case "github.com/trogonengine/trogon/render":
 		return !external && imp == "github.com/trogonengine/trogon/render/internal/shadertest"
 	case "github.com/trogonengine/trogon/render/dynamicgi":
@@ -513,11 +513,11 @@ func TestIntegrationTestImports(t *testing.T) {
 	}{
 		{"assets/link", "assets/bake", true, true},
 		{"assets/link", "assets/bake", false, false},
-		{"physics", "core/world", true, true},
-		{"physics", "core/world", false, false},
+		{"physics", "core/store", true, true},
+		{"physics", "core/store", false, false},
 		{"physics", "render", true, false},
-		{"core/gameplay", "core/world", true, true},
-		{"core/gameplay", "core/world", false, false},
+		{"core/gameplay", "core/store", true, true},
+		{"core/gameplay", "core/store", false, false},
 		{"render/dynamicgi", "render/internal/shadertest", false, true},
 		{"render/dynamicgi", "render/internal/shadertest", true, false},
 		{"render/scenerender", "render/testscene/testdevice", false, true},

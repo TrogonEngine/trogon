@@ -31,7 +31,7 @@ func landPlugin(plugins []core.Plugin, log *slog.Logger) (land *terrain.Plugin, 
 	}
 	cfg := terrain.DefaultConfig()
 	cfg.World, cfg.Log, cfg.Uploads = "viewport", log, 16
-	return terrain.New(cfg), true
+	return terrain.NewPlugin(cfg), true
 }
 
 // land copies the terrains of the scene to the viewport's world, under the

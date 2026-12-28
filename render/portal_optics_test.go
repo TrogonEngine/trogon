@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPortalOptics(t *testing.T) {
@@ -21,7 +21,7 @@ func TestPortalOptics(t *testing.T) {
 	}
 	lamp := matte(0)
 	lamp.Emissive = mgl32.Vec3{1, 0, 0}
-	s.put(testscene.CubeMesh(), lamp, mgl32.Vec3{0, 0, 3}, mgl32.Vec3{24, 16, .01})
+	s.put(shapes.CubeMesh(), lamp, mgl32.Vec3{0, 0, 3}, mgl32.Vec3{24, 16, .01})
 	q := gfx.Portal{Transform: mgl32.Ident4(), Size: mgl32.Vec2{12, 12}, Depth: 2, Fresnel: .2, Fallback: mgl32.Vec3{0, 0, .5}}
 	read := func(traced bool) []mgl32.Vec3 {
 		t.Helper()

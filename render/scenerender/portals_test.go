@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/video"
 )
 
@@ -42,9 +42,9 @@ func (d *displays) DestroyMaterial(id gfx.MaterialID) error { delete(d.materials
 func portalScene(t *testing.T) (*Plugin, *displays, *entities) {
 	t.Helper()
 	data, _ := post()
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	d := &displays{textures: map[gfx.TextureID][2]uint32{}, materials: map[gfx.MaterialID]gfx.MaterialDesc{}}
-	p.r, p.reg, p.log, p.alpha, p.viewRect = d, &meshes{mesh: testscene.MeshAsset(&data), rev: 1}, p.cfg.Log, 1, image.Rect(0, 0, 64, 36)
+	p.r, p.reg, p.log, p.alpha, p.viewRect = d, &meshes{mesh: shapes.MeshAsset(&data), rev: 1}, p.cfg.Log, 1, image.Rect(0, 0, 64, 36)
 	s := &entities{types: world.NewTypes()}
 	for _, c := range []world.ComponentType{world.Define[gfx.MeshInstance](gfx.MeshInstance{}), world.Define[gfx.CapsuleShadow](gfx.DefaultCapsuleShadow()), world.Define[gfx.SceneClipPlay](gfx.DefaultSceneClipPlay()), world.Define[gfx.SceneCloth](gfx.DefaultSceneCloth()), world.Define[gfx.SceneClothCollider](gfx.DefaultSceneClothCollider()), world.Define[gfx.SceneTracks](gfx.DefaultSceneTracks()), world.Define[gfx.SceneTrackSource](gfx.DefaultSceneTrackSource()), world.Define[gfx.SceneGrass](gfx.DefaultSceneGrass()), world.Define[gfx.SceneGrassPusher](gfx.DefaultSceneGrassPusher()), world.Define[gfx.SceneHairVolume](gfx.DefaultSceneHairVolume()), world.Define[gfx.ScenePortal](gfx.DefaultScenePortal()), world.Define[gfx.SceneScreen](gfx.DefaultSceneScreen()), world.Define[gfx.SceneVideo](gfx.DefaultSceneVideo()), world.Define[gfx.SceneVolume](gfx.DefaultSceneVolume()),
 		world.Define[gfx.SceneLight](gfx.SceneLight{}), world.Define[gfx.Camera](gfx.Camera{}), world.Define[gfx.Sun](gfx.Sun{}), world.Define[gfx.SceneFog](gfx.SceneFog{}),

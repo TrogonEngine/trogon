@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // withMeshlets cuts the mesh into runs of 16 triangles, with the bounds and
@@ -58,7 +58,7 @@ func parallelReverseZ(half, near, far float32) mgl32.Mat4 {
 // whatever the shape of the instance and the kind of view.
 func TestMeshletConesKeepPicture(t *testing.T) {
 	s := newStage(t, 128, 128, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
-	sphere := testscene.SphereMesh(48, 96)
+	sphere := shapes.SphereMesh(48, 96)
 	meshes := [2]gfx.MeshID{s.mesh(sphere), s.mesh(withMeshlets(sphere))}
 	red := s.unlit(mgl32.Vec4{1, 0, 0, 1})
 	perspective := gfx.PerspectiveReverseZ(1, 1, .1)

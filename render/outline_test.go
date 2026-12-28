@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -86,7 +87,7 @@ func newOutlineFixture(t *testing.T, cfg render.Config) *outlineFixture {
 		t.Fatal(err)
 	}
 	f := &outlineFixture{t: t, r: r}
-	if f.cube, err = r.CreateMesh(testscene.CubeMesh()); err != nil {
+	if f.cube, err = r.CreateMesh(shapes.CubeMesh()); err != nil {
 		t.Fatal(err)
 	}
 	f.k = gfx.FramePacket{Sun: testscene.Sun(), Views: []gfx.View{{Width: outlineW, Height: outlineH,
@@ -371,7 +372,7 @@ func BenchmarkOutline(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer r.Close()
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -410,7 +411,7 @@ func TestOutlineLifetime(t *testing.T) {
 	if err := r.PrewarmBuiltins(); err != nil {
 		t.Fatal(err)
 	}
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,14 +14,14 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
 func openForUpdate(t *testing.T, root string, r *Resume) *studio {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, &lift{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, &lift{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func polished(v, rough float32) gfx.MaterialParams {
@@ -17,7 +18,7 @@ func polished(v, rough float32) gfx.MaterialParams {
 // the floor. With photons the paths have to leave it out.
 func TestReferenceCausticMirrorOnce(t *testing.T) {
 	s := referenceCausticStage(t)
-	s.put(testscene.CubeMesh(), polished(.9, .2), mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
+	s.put(shapes.CubeMesh(), polished(.9, .2), mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
 	sun := gfx.DirectionalLight{Direction: mgl32.Vec3{.8660254, -.5, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, Angle: -1}
 	lamp := gfx.Light{Type: gfx.LightDisc, Width: 1, Position: mgl32.Vec3{-1.5, 2, 0}, Direction: mgl32.Vec3{.89, -.45, 0}.Normalize(),
 		Range: 60, Intensity: 3, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
@@ -46,8 +47,8 @@ func TestCausticPathsOnce(t *testing.T) {
 	for _, what := range []string{"sun", "glow", "sky"} {
 		s := causticStage(t, 128, 128, Config{})
 		s.looksDown(6)
-		s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-		s.put(testscene.CubeMesh(), polished(.9, .2), mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
+		s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+		s.put(shapes.CubeMesh(), polished(.9, .2), mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
 		photons, bounces := gfx.Caustics{Photons: 1 << 17}, uint8(2)
 		switch what {
 		case "sun":
@@ -57,12 +58,12 @@ func TestCausticPathsOnce(t *testing.T) {
 			photons.Emissive = true
 			glow := matte(0)
 			glow.Emissive = mgl32.Vec3{9, 9, 9}
-			s.put(testscene.CubeMesh(), glow, mgl32.Vec3{1, 1.5, 0}, mgl32.Vec3{.2, .2, .2})
+			s.put(shapes.CubeMesh(), glow, mgl32.Vec3{1, 1.5, 0}, mgl32.Vec3{.2, .2, .2})
 		case "sky":
 			photons.Sky = true
 			white := mgl32.Vec3{1, 1, 1}
 			s.p.Environment.Intensity = 1
-			s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+			s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 		}
 		look := func(mode gfx.TracedLight, c gfx.Caustics) (v float32) {
 			s.p.Environment.LightTracing = gfx.LightTracing{Mode: mode, Bounces: bounces, History: 512, NoFilter: true}

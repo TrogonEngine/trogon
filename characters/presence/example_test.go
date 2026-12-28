@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/characters/presence"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // A game lists its characters once and puts one in the world by the name of
@@ -27,7 +27,7 @@ func Example() {
 	cfg.Scripts = map[string]characters.Script{"greet": {Expression: []characters.Track{
 		{Morph: "smile", Keys: []characters.Key{{At: 0}, {At: time.Second, Value: 1}}}}}}
 
-	app := core.NewApp(worldplugin.New(), presence.New(cfg))
+	app := core.NewApp(store.NewPlugin(), presence.NewPlugin(cfg))
 	if err := app.Start(); err != nil {
 		panic(err)
 	}

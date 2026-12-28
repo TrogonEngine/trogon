@@ -12,6 +12,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/dynamicgi/photometry"
 )
 
@@ -316,7 +317,7 @@ func (r *Renderer) pickCaustics(p *gfx.FramePacket, v *gfx.View, panorama bool, 
 	if len(c.sources) > 0 && binary.LittleEndian.Uint32(c.sources) > 0 {
 		c.lamps = append(c.lamps, causticLamp{causticMesh, 1})
 	}
-	if choice.Sky && (p.Environment.IBL != nil || p.Environment.Sky != (gfx.Sky{}) || p.Sun.Ambient > 0) {
+	if choice.Sky && (p.Environment.IBL != nil || p.Environment.Sky != (weather.Sky{}) || p.Sun.Ambient > 0) {
 		c.lamps = append(c.lamps, causticLamp{causticSky, orOne(p.Environment.Intensity)})
 	}
 	slices.SortStableFunc(c.lamps, func(a, b causticLamp) int { return cmp.Compare(b.worth, a.worth) })

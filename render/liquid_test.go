@@ -11,7 +11,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestLiquidConfig(t *testing.T) {
@@ -293,7 +293,7 @@ func TestVulkanLiquidDrawn(t *testing.T) {
 	for _, aa := range []AntiAliasing{AAOff, AAMSAA4x, AATemporal} {
 		s := liquidStage(t, Config{AntiAliasing: aa})
 		s.p.Environment.Intensity = .00001
-		cube := s.mesh(testscene.CubeMesh())
+		cube := s.mesh(shapes.CubeMesh())
 		white := s.unlit(mgl32.Vec4{1, 1, 1, 1})
 		put := func(m gfx.MaterialID, z, half float32) gfx.Instance {
 			return gfx.Instance{Mesh: cube, Material: m, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.Scale3D(half, half, .05))}
@@ -349,7 +349,7 @@ func TestVulkanLiquidInMirror(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
 	white := s.unlit(mgl32.Vec4{1, 1, 1, 1})
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: white, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, 9).Mul4(mgl32.Scale3D(30, 30, .1))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: white, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, 9).Mul4(mgl32.Scale3D(30, 30, .1))}}
 	s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 0, -3), Size: mgl32.Vec2{4, 4}}}
 	clear := s.settle(3)[32*64+32]
 	l := s.liquid(LiquidConfig{Min: mgl32.Vec3{-1, -1, 2}, Max: mgl32.Vec3{1, 1, 3}, Particles: 40000, Look: gfx.Liquid{Absorption: mgl32.Vec3{3, .01, .01}}})
@@ -389,7 +389,7 @@ func TestVulkanLiquidBudget(t *testing.T) {
 func TestVulkanUnderwaterCamera(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
 	cfg := LiquidConfig{Min: mgl32.Vec3{-1, -1, -2}, Max: mgl32.Vec3{1, 1, 0}, Particles: 80000, Spacing: .05, Look: gfx.Liquid{Absorption: mgl32.Vec3{2, .6, .02}}}
 	l := s.liquid(cfg)
 	defer l.Close()
@@ -410,7 +410,7 @@ func TestVulkanLiquidShadow(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.looksDown(5)
 	s.p.Environment.Intensity = .00001
-	s.put(testscene.CubeMesh(), matte(.9), mgl32.Vec3{0, -.05, 0}, mgl32.Vec3{10, .05, 10})
+	s.put(shapes.CubeMesh(), matte(.9), mgl32.Vec3{0, -.05, 0}, mgl32.Vec3{10, .05, 10})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{1, -1, 0}, Color: mgl32.Vec3{3, 3, 3}, Shadows: true}
 	cfg := LiquidConfig{Min: mgl32.Vec3{-1, 1, -1}, Max: mgl32.Vec3{1, 2, 1}, Particles: 20000, Spacing: .04, Look: gfx.Liquid{Absorption: mgl32.Vec3{3, .25, .01}}}
 	l := s.liquid(cfg)
@@ -437,7 +437,7 @@ func TestVulkanLiquidReflection(t *testing.T) {
 	defer l.Close()
 	s.run(l, LiquidStep{Reset: true, Blocks: []LiquidBlock{{Min: cfg.Min, Max: mgl32.Vec3{1.5, 0, -.2}}}}, LiquidStep{}, 3)
 	l.Append(s.p)
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 0, 0, 1})}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 0, 0, 1})}}
 	measure := func(x float32) (int, int) {
 		s.p.Instances[0].Transform = mgl32.Translate3D(x, .75, -3.5).Mul4(mgl32.Scale3D(.65, .52, .05))
 		img := s.settle(2)
@@ -521,7 +521,7 @@ func TestVulkanLiquidFireReflection(t *testing.T) {
 		return
 	}
 	fire := gfx.Volume{Volume: s.volume(grid), Transform: mgl32.Translate3D(0, 1.25, -3.5), Emission: mgl32.Vec3{18, 0, 0}}
-	wall := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
+	wall := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
 		Transform: mgl32.Translate3D(-.72, .9, -2.95).Mul4(mgl32.Scale3D(.55, 1, .04))}
 	screen := board(s.mesh(boardMesh()), s.mirrorPattern(true), 0)
 	screen.Transform = mgl32.Translate3D(0, .9, -2.95).Mul4(mgl32.Scale3D(1.4, 1, 1))
@@ -657,7 +657,7 @@ func TestVulkanLiquidFireAdaptiveDepth(t *testing.T) {
 func TestVulkanLiquidSheet(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
 	for _, spacing := range []float32{.04, .065} {
 		cfg := LiquidConfig{Min: mgl32.Vec3{-1, -1, -1}, Max: mgl32.Vec3{1, 1, 0}, Particles: 2048, Spacing: spacing, Look: gfx.Liquid{Absorption: mgl32.Vec3{16, 2, .1}}}
 		l := s.liquid(cfg)
@@ -711,7 +711,7 @@ func TestVulkanLiquidOffscreen(t *testing.T) {
 	if err := l.Step(LiquidStep{Seconds: 1. / 60, Reset: true, Blocks: []LiquidBlock{{Min: cfg.Min, Max: mgl32.Vec3{1.5, 0, -.2}}}}); err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{16, 0, 0, 1})}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{16, 0, 0, 1})}}
 	measure := func(x float32) [2]int {
 		s.p.Instances[0].Transform = mgl32.Translate3D(x, 2.65, -3.5).Mul4(mgl32.Scale3D(.72, .55, .05))
 		img := s.settle(3)

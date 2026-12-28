@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // splitStage looks through glass into a room that small lamps light.
@@ -14,10 +14,10 @@ func splitStage(t *testing.T, rough, half float32, solid bool) *stage {
 	s := newIndirectStage(t, 160, 120, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	indirectRoom(s)
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: rough, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: solid}}
-	s.put(testscene.CubeMesh(), glass, mgl32.Vec3{0, 0, -2}, mgl32.Vec3{2, 2, max(half, .02)})
+	s.put(shapes.CubeMesh(), glass, mgl32.Vec3{0, 0, -2}, mgl32.Vec3{2, 2, max(half, .02)})
 	if half == 0 {
 		in := &s.p.Instances[len(s.p.Instances)-1]
-		in.Mesh = s.mesh(testscene.QuadMesh())
+		in.Mesh = s.mesh(shapes.QuadMesh())
 		in.Transform = mgl32.Translate3D(0, 0, -2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(2, 1, 2))
 	}
 	return s
@@ -74,7 +74,7 @@ func TestSplitGlassForgets(t *testing.T) {
 		s.p.Lights, s.p.Instances = nil, s.p.Instances[len(s.p.Instances)-1:]
 		glow := matte(0)
 		glow.Emissive = mgl32.Vec3{4, 4, 4}
-		s.put(testscene.CubeMesh(), glow, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{.6, .6, .1})
+		s.put(shapes.CubeMesh(), glow, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{.6, .6, .1})
 		mean := func(px []mgl32.Vec3) (sum float32) {
 			for y := 50; y < 70; y++ {
 				for x := 70; x < 90; x++ {

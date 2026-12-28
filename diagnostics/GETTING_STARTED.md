@@ -29,7 +29,7 @@ import (
 )
 
 func main() {
-	diag := diagnostics.New(diagnostics.Config{Dir: "reports", RingFrames: 2})
+	diag := diagnostics.NewPlugin(diagnostics.Config{Dir: "reports", RingFrames: 2})
 	app := core.NewApp(diag)
 	if err := app.Start(); err != nil {
 		panic(err)

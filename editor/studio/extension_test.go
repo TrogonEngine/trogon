@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/extension"
 )
 
@@ -52,7 +52,7 @@ func TestExtensionCommands(t *testing.T) {
 		}
 	}
 	tool := &lift{}
-	a := core.NewApp(store.New(), previewTypes{}, tool)
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, tool)
 	must(a.Start())
 	defer func() { must(a.Shutdown()) }()
 	s := &studio{root: t.TempDir(), path: "marker.scene"}

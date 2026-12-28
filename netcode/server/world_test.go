@@ -14,7 +14,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/replicate"
 	"github.com/trogonengine/trogon/netcode/server"
@@ -36,7 +36,7 @@ type walkers struct {
 }
 
 func (g *walkers) build() (server.WorldGame, error) {
-	app := core.NewApp(worldplugin.New())
+	app := core.NewApp(store.NewPlugin())
 	if err := app.Start(); err != nil {
 		return server.WorldGame{}, err
 	}
@@ -102,7 +102,7 @@ type visitor struct {
 
 func visit(t *testing.T, address netip.AddrPort, key netcode.PublicKey) *visitor {
 	t.Helper()
-	app := core.NewApp(worldplugin.New())
+	app := core.NewApp(store.NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func visit(t *testing.T, address netip.AddrPort, key netcode.PublicKey) *visitor
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := &visitor{T: t, store: worldplugin.NewStore(app.MustResource[*world.Types]()), start: time.Now()}
+	v := &visitor{T: t, store: store.NewStore(app.MustResource[*world.Types]()), start: time.Now()}
 	if v.end, err = netcode.NewEndpoint(listen(t), netcode.Config{Key: netcode.GenerateKey(), Protocol: "walkers"}); err != nil {
 		t.Fatal(err)
 	}

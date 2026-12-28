@@ -10,7 +10,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -79,7 +79,7 @@ func TestObjectHashInvalidationAndOrder(t *testing.T) {
 	cfg.Items[0].Placement.Cell = cfg.Network.Landmarks[1].Cell
 	items := cfg.Items
 	cfg.Items = nil
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	wa, wb := create(t, app, "a", core.WorldPlay), create(t, app, "b", core.WorldPlay)
 	a, _ := life.Of(wa)
 	b, _ := life.Of(wb)
@@ -134,7 +134,7 @@ func TestSpawnBudgetRewindAndRegionChange(t *testing.T) {
 	cfg.ItemSpawnBudget = 7
 	var spawned int
 	cfg.OnSpawn = func(_ *cw.CommandBuffer, _ cw.Ref, _ life.Spawn) { spawned++ }
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "budget", core.WorldPlay)
 	a, _ := life.Of(w)
 	store, _ := cw.StoreOf(w)
@@ -201,7 +201,7 @@ func TestLargeCampaignStreaming(t *testing.T) {
 		t.Skip("large campaign")
 	}
 	cfg := objectConfig(t, 100000)
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "large", core.WorldPlay)
 	a, _ := life.Of(w)
 	s, _ := cw.StoreOf(w)
@@ -253,7 +253,7 @@ func TestCheckpointPagesAcrossBranches(t *testing.T) {
 	cfg := objectConfig(t, 385)
 	items := cfg.Items
 	cfg.Items = nil
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "branches", core.WorldPlay)
 	town, _ := life.Of(w)
 	town.SetRegion(localWindow)

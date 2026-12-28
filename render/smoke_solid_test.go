@@ -7,12 +7,12 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func fanBlade(t *testing.T) *LiquidField {
 	t.Helper()
-	mesh := testscene.CubeMesh()
+	mesh := shapes.CubeMesh()
 	for k := 0; k < len(mesh.Vertices); k += mesh.Format.Floats() {
 		mesh.Vertices[k] *= .70
 		mesh.Vertices[k+1] *= .12
@@ -38,7 +38,7 @@ func TestSmokeMeshField(t *testing.T) {
 			t.Errorf("sample %v = %v, want %v", point.p, d, point.want)
 		}
 	}
-	broken := testscene.CubeMesh()
+	broken := shapes.CubeMesh()
 	broken.Indices[0] = math.MaxUint32
 	if _, err := NewMeshDistanceField(broken, .1); err == nil {
 		t.Error("accepted missing vertex")

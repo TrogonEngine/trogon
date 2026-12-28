@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"os"
 	"testing"
@@ -42,8 +42,8 @@ func brightPrism(t *testing.T, w, h int) *stage {
 	angle := math.Atan(.6)
 	x := float32(-5.4 * math.Tan(math.Asin(1.5*math.Sin(angle))-angle))
 	p.Instances = []gfx.Instance{
-		{Mesh: s.mesh(testscene.PrismMesh()), Material: glass, Color: white, Transform: mgl32.Translate3D(0, 0, -2)},
-		{Mesh: s.mesh(testscene.QuadMesh()), Color: white, Material: emitter, Transform: mgl32.Translate3D(x, 0, -8).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.04, 1, 2))},
+		{Mesh: s.mesh(shapes.PrismMesh()), Material: glass, Color: white, Transform: mgl32.Translate3D(0, 0, -2)},
+		{Mesh: s.mesh(shapes.QuadMesh()), Color: white, Material: emitter, Transform: mgl32.Translate3D(x, 0, -8).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.04, 1, 2))},
 	}
 	return s
 }

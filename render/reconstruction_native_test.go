@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestStackedDLSSD(t *testing.T) {
@@ -26,7 +26,7 @@ func TestStackedDLSSD(t *testing.T) {
 	p.Environment.RayTracing = true
 	p.Elapsed = 1. / 60
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	box := func(id uint64, col mgl32.Vec4, z, r float32) gfx.Instance {
 		d := gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: col, Roughness: .28, Emissive: col.Vec3()}}
 		if col[3] < 1 {

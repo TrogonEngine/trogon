@@ -3,7 +3,8 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
 )
@@ -22,8 +23,8 @@ func TestBoltReflections(t *testing.T) {
 			p.Environment.RayTracing = !lake
 			p.Views[0].View = mgl32.Ident4()
 			p.Views[0].Proj = gfx.PerspectiveReverseZ(1, 1, .1)
-			k := gfx.Strike{From: mgl32.Vec3{0, 4, 2}, To: mgl32.Vec3{0, -4, 2}, Color: mgl32.Vec3{0, 0, 1}, Power: .00001, Width: .075, Seed: 17, Age: -1}
-			block := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, ReflectInWater: true, Transform: placed(mgl32.Vec3{0, 0, .25}, mgl32.Vec3{4, 6, .05})}
+			k := weather.Strike{From: mgl32.Vec3{0, 4, 2}, To: mgl32.Vec3{0, -4, 2}, Color: mgl32.Vec3{0, 0, 1}, Power: .00001, Width: .075, Seed: 17, Age: -1}
+			block := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, ReflectInWater: true, Transform: placed(mgl32.Vec3{0, 0, .25}, mgl32.Vec3{4, 6, .05})}
 			if lake {
 				o, err := s.r.NewOcean(OceanConfig{ReflectionSize: 256, Radius: 80, Grid: 96, Amplitude: .02})
 				if err != nil {
@@ -37,9 +38,9 @@ func TestBoltReflections(t *testing.T) {
 				k.From, k.To = mgl32.Vec3{0, 5, -9}, mgl32.Vec3{0, .05, -9}
 				block.Transform = placed(mgl32.Vec3{0, 3, -6}, mgl32.Vec3{4, 3, .05})
 			} else {
-				s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: block.Color, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+				s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: block.Color, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
 			}
-			p.Strikes = []gfx.Strike{k}
+			p.Strikes = []weather.Strike{k}
 			measure := func(age float32) (energy float32) {
 				p.Strikes[0].Age = age
 				p.Frame++
@@ -53,11 +54,11 @@ func TestBoltReflections(t *testing.T) {
 				return
 			}
 			before := measure(-1)
-			leader := measure(.9*gfx.StrikeLeader) - before
-			full := measure(gfx.StrikeLeader) - before
+			leader := measure(.9*weather.StrikeLeader) - before
+			full := measure(weather.StrikeLeader) - before
 			n := s.r.strikes.count
 			p.Instances = append(p.Instances, block)
-			blocked := measure(gfx.StrikeLeader) - before
+			blocked := measure(weather.StrikeLeader) - before
 			p.Instances = p.Instances[:len(p.Instances)-1]
 			after := measure(3) - before
 			t.Logf("segments %d background %.3f leader %.3f flash %.3f blocked %.3f after %.3f", n, before, leader, full, blocked, after)

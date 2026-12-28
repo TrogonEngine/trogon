@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReferencePreviewFootprint(t *testing.T) {
@@ -319,7 +319,7 @@ func TestReferencePreviewMisses(t *testing.T) {
 func TestReferenceSinglePassDenoise(t *testing.T) {
 	s := referenceCausticStage(t)
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 12}}
-	s.put(testscene.SphereMesh(24, 48), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
+	s.put(shapes.SphereMesh(24, 48), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
 	for _, spectral := range []bool{false, true} {
 		c := ReferenceSettings{Samples: 32, Bounces: 3, Spectral: spectral, Seed: 7, ResetHistory: true,
 			Caustics: ReferenceCaustics{Photons: 1 << 14, Radius: .075}}
@@ -369,7 +369,7 @@ func TestReferenceSinglePassDenoise(t *testing.T) {
 func TestReferenceDenoisePasses(t *testing.T) {
 	s := referenceCausticStage(t)
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 12}}
-	s.put(testscene.SphereMesh(24, 48), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
+	s.put(shapes.SphereMesh(24, 48), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
 	c := ReferenceSettings{Samples: 16, Bounces: 3, Spectral: true, Signed: true, Seed: 7, ResetHistory: true,
 		Caustics: ReferenceCaustics{Photons: 1 << 14, Radius: .075}}
 	for _, n := range []int{-1, 1, 65} {

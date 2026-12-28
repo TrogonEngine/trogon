@@ -5,16 +5,17 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Atmosphere is a reusable outdoor lighting profile. Fog.BaseHeight is
 // ground-relative unless WorldFogHeight is set. Clouds always use world Y.
 // The zero profile disables the atmospheric effects.
 type Atmosphere struct {
-	Sky            gfx.Sky
-	Daylight       gfx.Daylight
-	Fog            gfx.VolumetricFog
-	Clouds         gfx.CloudLayer
+	Sky            weather.Sky
+	Daylight       weather.Daylight
+	Fog            weather.VolumetricFog
+	Clouds         weather.CloudLayer
 	FogDrift       float32 // fraction of prevailing wind velocity
 	WorldFogHeight bool    // keep the mist at a fixed elevation, e.g. sea level
 }
@@ -23,10 +24,10 @@ type Atmosphere struct {
 // Set cloudBase to the world-space elevation of the bottom of the bank.
 func HumidAtmosphere(cloudBase float32) Atmosphere {
 	return Atmosphere{
-		Sky:      gfx.Sky{Zenith: mgl32.Vec3{.055, .28, .65}, Horizon: mgl32.Vec3{.17, .48, .64}, Ground: mgl32.Vec3{.055, .11, .087}},
-		Daylight: gfx.Daylight{SunRadius: .033, Haze: .00076, Start: 48, Distance: 1740},
-		Fog:      gfx.VolumetricFog{Density: .008, Color: mgl32.Vec3{.083, .213, .235}, BaseHeight: 10, Falloff: .052, Start: 5, Distance: 165, Sun: .047, Anisotropy: .58, NoiseScale: .032, Variation: .86, Steps: 14},
-		Clouds:   gfx.CloudLayer{BaseHeight: cloudBase, Thickness: 113, Density: .005, Coverage: .31, Scale: 123, Distance: 1850, Steps: 16},
+		Sky:      weather.Sky{Zenith: mgl32.Vec3{.055, .28, .65}, Horizon: mgl32.Vec3{.17, .48, .64}, Ground: mgl32.Vec3{.055, .11, .087}},
+		Daylight: weather.Daylight{SunRadius: .033, Haze: .00076, Start: 48, Distance: 1740},
+		Fog:      weather.VolumetricFog{Density: .008, Color: mgl32.Vec3{.083, .213, .235}, BaseHeight: 10, Falloff: .052, Start: 5, Distance: 165, Sun: .047, Anisotropy: .58, NoiseScale: .032, Variation: .86, Steps: 14},
+		Clouds:   weather.CloudLayer{BaseHeight: cloudBase, Thickness: 113, Density: .005, Coverage: .31, Scale: 123, Distance: 1850, Steps: 16},
 		FogDrift: .14,
 	}
 }
@@ -40,7 +41,7 @@ func CoastalAtmosphere(waterLevel, cloudBase float32) Atmosphere {
 	a.FogDrift = .32
 	a.Daylight.Haze = .00058
 	a.Daylight.Start = 68
-	a.Fog = gfx.VolumetricFog{
+	a.Fog = weather.VolumetricFog{
 		BaseHeight: waterLevel + 1.6, Falloff: .24, Density: .009,
 		Color: mgl32.Vec3{.21, .35, .41}, Start: 4.6, Distance: 195,
 		NoiseScale: .047, Variation: .78, Sun: .054, Anisotropy: .51, Steps: 18,
@@ -71,10 +72,10 @@ func (a Atmosphere) Apply(env *gfx.Environment, frame AtmosphereFrame) {
 		env.Daylight.Haze = 0
 	}
 	if frame.NoFog {
-		env.Fog = gfx.VolumetricFog{}
+		env.Fog = weather.VolumetricFog{}
 	}
 	if frame.NoClouds {
-		env.Clouds = gfx.CloudLayer{}
+		env.Clouds = weather.CloudLayer{}
 	}
 	fog, bank := &env.Fog, &env.Clouds
 	scale := bank.Scale
@@ -99,7 +100,7 @@ func (a Atmosphere) Apply(env *gfx.Environment, frame AtmosphereFrame) {
 func fillDaylight(f *gpuFrame, env *gfx.Environment) {
 	d := env.Daylight
 	f.Daylight = mgl32.Vec4{max(0, d.Haze), max(0, d.Start), max(0, d.Distance), min(.5, max(0, d.SunRadius))}
-	if env.IBL != nil || env.Sky == (gfx.Sky{}) {
+	if env.IBL != nil || env.Sky == (weather.Sky{}) {
 		f.Daylight[3] = 0
 	}
 	f.Horizon = env.Sky.Horizon.Vec4(0)

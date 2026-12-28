@@ -82,6 +82,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render/video"
 )
@@ -295,8 +296,8 @@ type lastFrame struct {
 	seconds        float64 // skies.seconds
 }
 
-// New returns the plugin.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the plugin.
+func NewPlugin(cfg Config) *Plugin {
 	p := &Plugin{
 		cfg:             cfg,
 		bound:           map[gfx.TextureID]bool{},
@@ -905,15 +906,15 @@ func (p *Plugin) drawFog(e world.Entity) bool {
 	p.snapshot.fog = true
 	if f.Volumetric {
 		p.snapshot.volume = true
-		p.packet.Fog = gfx.Fog{}
-		p.packet.Environment.Fog = gfx.VolumetricFog{
+		p.packet.Fog = weather.Fog{}
+		p.packet.Environment.Fog = weather.VolumetricFog{
 			Color: f.Color, Density: f.Density, Falloff: f.Falloff, BaseHeight: g.Position[1],
 			Start: f.Start, Distance: f.Distance, Sun: f.Sun, Anisotropy: f.Anisotropy, Steps: int(f.Steps),
 			SunShafts: f.SunShafts, SunShaftDistance: f.SunShaftDistance,
 		}
 		return false
 	}
-	p.packet.Fog = gfx.Fog{Color: f.Color, Density: f.Density, Falloff: f.Falloff, Height: g.Position[1],
+	p.packet.Fog = weather.Fog{Color: f.Color, Density: f.Density, Falloff: f.Falloff, Height: g.Position[1],
 		Start: f.Start, MaxOpacity: f.MaxOpacity, Sun: f.Sun}
 	return false
 }

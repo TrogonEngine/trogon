@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/audio"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
@@ -43,9 +43,9 @@ func startSpeech(t *testing.T) (*core.App, *crowd.Sound, func([]float32)) {
 	}
 	card := &tape{make(chan func([]float32), 1)}
 	sound := crowd.NewSound(crowd.SoundConfig{Device: card})
-	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), worldplugin.New(),
-		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.New(scenerender.Config{World: crowd.WorldName, Width: 64, Height: 36}),
-		terrain.New(crowd.Terrain()), presence.New(crowd.Characters(people)), crowd.New(crowd.Config{Seed: 42, People: people}), sound)
+	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), store.NewPlugin(),
+		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.NewPlugin(scenerender.Config{World: crowd.WorldName, Width: 64, Height: 36}),
+		terrain.NewPlugin(crowd.Terrain()), presence.NewPlugin(crowd.Characters(people)), crowd.NewPlugin(crowd.Config{Seed: 42, People: people}), sound)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

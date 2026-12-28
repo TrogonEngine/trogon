@@ -26,7 +26,7 @@ func TestPoseBounds(t *testing.T) {
 		{Vertices: []uint32{0}, Normal: [][3]float32{{1, 0, 0}}},
 	}
 	b := meshBounds(&data, 3)
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.packet = &gfx.FramePacket{}
 	// Offsets matter when many placements share a packet.
 	p.packet.AddPalette(1)

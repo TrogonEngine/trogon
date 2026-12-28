@@ -26,7 +26,7 @@ import (
 	contract "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -36,7 +36,7 @@ import (
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
 )
@@ -141,7 +141,7 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 	if s.Startup.Screen != nil {
 		g.startup = *s.Startup.Screen
 	}
-	g.view = scenerender.New(scenerender.Config{World: project.PlayWorld(guid), Surface: !studio})
+	g.view = scenerender.NewPlugin(scenerender.Config{World: project.PlayWorld(guid), Surface: !studio})
 	var plugins []core.Plugin
 	if studio {
 		graphics.RedrawOnChange = false // Studio asks for each picture; see picture
@@ -150,12 +150,12 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 		if frame.RedrawOnChange {
 			frame.NeedsDraw = g.screensChanged
 		}
-		g.win = window.New(frame)
+		g.win = window.NewPlugin(frame)
 		g.lock = g.win.SetPointerLocked
 		plugins = append(plugins, g.win)
 	}
 	plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(graphics),
-		store.New(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.New(), g.view, g)
+		store.NewPlugin(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(), g.view, g)
 	return g, core.NewApp(append(plugins, rules...)...), nil
 }
 
@@ -257,7 +257,7 @@ type files struct {
 
 func openFiles(root string) (*files, error) {
 	f := &files{MemSource: assets.NewMemSource()}
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := f.Put(b); err != nil {
 			return nil, err
 		}

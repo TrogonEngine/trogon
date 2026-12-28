@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 type arraysPlugin struct{ core.BasePlugin }
@@ -33,7 +33,7 @@ func arrayCommand(t *testing.T, values ...uint64) core.Command {
 }
 
 func TestArrayJournal(t *testing.T) {
-	a := core.NewApp(store.New(), arraysPlugin{})
+	a := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()

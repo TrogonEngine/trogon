@@ -7,7 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // newIndirectStage skips on the software device: paths through these
@@ -25,7 +26,7 @@ func newIndirectStage(t *testing.T, w, h int, cfg Config) *stage {
 // skylight enters, so everything the lamp does not reach is bounced light.
 func indirectRoom(s *stage) {
 	p := s.p
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	box := func(center, half, color mgl32.Vec3) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Color: color.Vec4(1),
 			Transform: mgl32.Translate3D(center[0], center[1], center[2]).Mul4(mgl32.Scale3D(half[0], half[1], half[2]))})
@@ -142,8 +143,8 @@ func TestPixelGISky(t *testing.T) {
 	s := newIndirectStage(t, 64, 48, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	p := s.p
 	p.Environment.RayTracing = true
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}
-	cube := s.mesh(testscene.CubeMesh())
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}
+	cube := s.mesh(shapes.CubeMesh())
 	grey := mgl32.Vec4{.5, .5, .5, 1}
 	p.Instances = []gfx.Instance{{Mesh: cube, Color: grey, Transform: mgl32.Translate3D(0, -1, 0).Mul4(mgl32.Scale3D(40, .05, 40))}}
 	middle := func(px []mgl32.Vec3) float32 { return px[40*s.w+s.w/2][1] }
@@ -338,7 +339,7 @@ func TestPixelGILampSwitch(t *testing.T) {
 func TestPixelGIMetal(t *testing.T) {
 	s := causticStage(t, 96, 96, Config{PixelGI: true})
 	s.looksDown(1.5)
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
 	for _, x := range []float32{-1, 1} {
 		panel := matte(0)
 		if x < 0 {
@@ -346,12 +347,12 @@ func TestPixelGIMetal(t *testing.T) {
 		} else {
 			panel.Emissive[2] = 5
 		}
-		s.put(testscene.CubeMesh(), panel, mgl32.Vec3{x * 3, 3.2, 0}, mgl32.Vec3{.05, 1.1, 2})
-		s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{x * 1.65, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
+		s.put(shapes.CubeMesh(), panel, mgl32.Vec3{x * 3, 3.2, 0}, mgl32.Vec3{.05, 1.1, 2})
+		s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{x * 1.65, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
 	}
 	steel := matte(.92)
 	steel.Metallic, steel.Roughness = 1, .08
-	s.put(testscene.QuadMesh(), steel, mgl32.Vec3{}, mgl32.Vec3{1, 1, 1})
+	s.put(shapes.QuadMesh(), steel, mgl32.Vec3{}, mgl32.Vec3{1, 1, 1})
 	turn := func(angle float32) mgl32.Vec3 {
 		s.p.Instances[5].Transform = mgl32.Translate3D(0, 3.2, 0).Mul4(mgl32.HomogRotate3DZ(angle)).Mul4(mgl32.Scale3D(1.5, 1, 1.5))
 		s.p.Views[0].Lens.Cut = true
@@ -369,16 +370,16 @@ func TestPixelGIMetal(t *testing.T) {
 func TestPixelGITransparent(t *testing.T) {
 	s := causticStage(t, 80, 80, Config{PixelGI: true})
 	s.looksDown(3)
-	s.put(testscene.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	panel := matte(0)
 	panel.Emissive = mgl32.Vec3{5, 0, 0}
-	s.put(testscene.CubeMesh(), panel, mgl32.Vec3{-1.1, 1.75, 0}, mgl32.Vec3{.04, .74, 1})
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{0, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
+	s.put(shapes.CubeMesh(), panel, mgl32.Vec3{-1.1, 1.75, 0}, mgl32.Vec3{.04, .74, 1})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{0, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
 	mask, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .7}, Roughness: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: mask})
+	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: mask})
 	draw := func(x float32) mgl32.Vec3 {
 		s.p.Instances[3].Transform = mgl32.Translate3D(x, 1, 0).Mul4(mgl32.Scale3D(.3, 1, .32))
 		pix := s.settle(40)

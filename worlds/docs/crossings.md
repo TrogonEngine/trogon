@@ -13,7 +13,7 @@ cfg.Crossings = []worlds.Crossing{{
     BankM: 8, ApproachM: 6,
     Covers: []worlds.Cover{{Start: -6, End: 6}, {Start: 12, End: 16}},
 }}
-plugin := terrain.New(cfg)
+plugin := terrain.NewPlugin(cfg)
 ~~~
 
 For this example set the world's terrain component to `Roads = false`,

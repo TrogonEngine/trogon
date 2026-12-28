@@ -9,7 +9,7 @@ import (
 
 	assetsplugin "github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // TestPhysicsMeshTriggerAndQueries drops a character through a mesh
@@ -17,7 +17,7 @@ import (
 // then looks at the result with the overlap and all-hits queries.
 func TestPhysicsMeshTriggerAndQueries(t *testing.T) {
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
@@ -25,7 +25,7 @@ func TestPhysicsMeshTriggerAndQueries(t *testing.T) {
 	pw := startMeshPhysics(t, src)
 	pw.floor(1)
 	sheet := pw.entity(2, mgl32.Vec3{0, 2.5, 0}, mgl32.QuatIdent(), mgl32.Vec3{9, 1, 7})
-	pw.meshCollider(sheet, testscene.MeshGUID(testscene.ShapeFloor))
+	pw.meshCollider(sheet, shapes.MeshGUID(shapes.Floor))
 	pw.s.Get(sheet, physics.ColliderComponentID).(*physics.Collider).Trigger = true
 	c := pw.character(3, mgl32.Vec3{0, 4, 0})
 

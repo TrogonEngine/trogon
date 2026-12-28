@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/project"
 )
@@ -37,7 +37,7 @@ func logicCheck(t *testing.T, err error) {
 }
 func logicStudio(t *testing.T, nested bool) (*studio, func(string, int), func()) {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{})
 	logicCheck(t, a.Start())
 	e := &studio{root: t.TempDir(), path: "marker.scene"}
 	if nested {

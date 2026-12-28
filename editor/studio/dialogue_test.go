@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/audio"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/character"
 )
 
@@ -26,7 +26,7 @@ func openCharacterForTest(t *testing.T, preset string) author {
 	if err := os.CopyFS(root, os.DirFS("../character/testdata")); err != nil {
 		t.Fatal(err)
 	}
-	app := core.NewApp(store.New(), previewTypes{})
+	app := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

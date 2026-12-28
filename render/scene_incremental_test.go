@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type revisionInput uint64
@@ -91,7 +91,7 @@ func TestVulkanSceneTail(t *testing.T) {
 	s := newStage(t, 128, 128, Config{GPUInstances: true, GPUShadowCulling: true, GPUShadowInvalidation: true, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 	p := s.p
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.1, -1, -.1}, Color: mgl32.Vec3{1, 1, 1}, Ambient: .3, Shadows: true}
-	in := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(80, 0, -5)}
+	in := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(80, 0, -5)}
 	for range 320 {
 		p.Instances = append(p.Instances, in)
 	}

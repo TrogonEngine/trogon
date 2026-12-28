@@ -8,7 +8,8 @@ import (
 	"github.com/trogonengine/trogon/agents/agentapi"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -22,8 +23,8 @@ func TestMeshBounds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := worldplugin.NewStore(types)
-	local, err := agentapi.MeshBounds(testscene.Assets())
+	s := store.NewStore(types)
+	local, err := agentapi.MeshBounds(shapes.Assets())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,7 @@ func TestMeshBounds(t *testing.T) {
 			t.Fatal(err)
 		}
 		if withMesh {
-			raw.(*gfx.MeshInstance).Mesh = testscene.MeshGUID(testscene.ShapeSphere).UUID()
+			raw.(*gfx.MeshInstance).Mesh = shapes.MeshGUID(shapes.Sphere).UUID()
 		}
 		lo, hi, ok := local(s, e)
 		switch {

@@ -16,7 +16,9 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -37,7 +39,7 @@ type impostorFixture struct {
 // lopsided is an object that looks different from every side.
 func lopsided(t *testing.T) []render.ImpostorPart {
 	box := func(at, half mgl32.Vec3, c mgl32.Vec4) render.ImpostorPart {
-		return render.ImpostorPart{Mesh: testscene.CubeMesh(), Color: c,
+		return render.ImpostorPart{Mesh: shapes.CubeMesh(), Color: c,
 			Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.Scale3D(half[0], half[1], half[2])),
 			Material:  gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .8}}}
 	}
@@ -120,7 +122,7 @@ func impostorFixtureFor(t *testing.T, cfg render.Config, parts []render.Impostor
 		t.Fatal(err)
 	}
 	f.quad = gfx.Instance{Entity: uuid.UUID{15: 100}, Mesh: made.Mesh, Material: made.Material, Transform: mgl32.Ident4(), Color: white}
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +410,7 @@ func TestBakeImpostorErrors(t *testing.T) {
 
 // Maps, a cutout and glow reach the atlas.
 func TestBakeImpostorTextures(t *testing.T) {
-	quad := testscene.QuadMesh()
+	quad := shapes.QuadMesh()
 	if quad.Format != gfx.MeshPosNormalUVTangent {
 		// Position, normal, UV, tangent: a unit square facing +Z.
 		quad = &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
@@ -649,7 +651,7 @@ func TestImpostorWind(t *testing.T) {
 	}
 	mesh, card := middle(f.mesh...), middle(f.quad)
 	for _, sec := range []float32{.5, 2, 4} {
-		f.k.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
+		f.k.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
 		a, b := middle(f.mesh...)-mesh, middle(f.quad)-card
 		t.Logf("time %.1f s, horizontal displacement mesh %.2f grid %.2f px", sec, a, b)
 		if math.Abs(a-b) > 2 || sec == 2 && math.Abs(a) < 5 {

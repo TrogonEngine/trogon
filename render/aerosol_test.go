@@ -6,7 +6,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestAerosolValley(t *testing.T) {
@@ -16,8 +17,8 @@ func TestAerosolValley(t *testing.T) {
 	sun := s.p.Sun
 	s.p.Sun = gfx.DirectionalLight{}
 	center := mgl32.Vec3{0, 400, 0}
-	a := gfx.Aerosol{Center: center, Radius: mgl32.Vec3{1200, 400, 1000}, Density: 200}
-	wall := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}}
+	a := weather.Aerosol{Center: center, Radius: mgl32.Vec3{1200, 400, 1000}, Density: 200}
+	wall := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}}
 	see := func(z float32) float32 {
 		eye := center.Add(mgl32.Vec3{0, 0, z})
 		s.look(eye, center)
@@ -54,13 +55,13 @@ func TestAerosolValley(t *testing.T) {
 	e.Aerosols[3] = a
 	dust := see(3000)
 	inside := see(10)
-	e.Aerosols[3] = gfx.Aerosol{}
+	e.Aerosols[3] = weather.Aerosol{}
 	restored := see(3000)
 	t.Logf("transmission front %.5f back %.5f analytic %.5f edge %.5f, sky clear %.4f dusty %.4f inside %.4f recovered %.4f", front/clear, back/clear, want, last/clear, sky, dust, inside, restored)
 	if !(mgl32.Abs(dust-sky) > .005 && inside > 0 && mgl32.Abs(restored-sky) < .003) {
 		t.Fatal("atmospheric field not tracked by sky")
 	}
-	e.Aerosols[0] = gfx.Aerosol{Density: 1}
+	e.Aerosols[0] = weather.Aerosol{Density: 1}
 	if err := s.r.Render(s.p); err == nil {
 		t.Error("accepted missing radii")
 	}

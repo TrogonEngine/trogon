@@ -9,7 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // mixedCast has actors of a two-joint clip and heroes with skeletons of their
@@ -215,7 +215,7 @@ func checkMixedPoses(t *testing.T, backend gfx.Backend) {
 					c.tracks = append(c.tracks, PoseTrack{Frame: float32(i), FramesPerTick: .25, Packet: i == 1})
 				}
 				cube := func(joint uint16) gfx.MeshID {
-					m := testscene.CubeMesh()
+					m := shapes.CubeMesh()
 					m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
 					for i := range m.Skin {
 						m.Skin[i] = gfx.Influence{Joints: [4]uint16{joint}, Weights: [4]float32{1}}
@@ -226,7 +226,7 @@ func checkMixedPoses(t *testing.T, backend gfx.Backend) {
 				p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 3, 5}, mgl32.Vec3{}, mgl32.Vec3{0, 1, 0})
 				p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.4, -1, -.3}.Normalize(), Color: mgl32.Vec3{2, 2, 2}, Ambient: .2, Shadows: true}
 				p.Environment.RayTracing = mode.rays
-				p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), MotionID: 9, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, -1.5, 0).Mul4(mgl32.Scale3D(12, .2, 12))}}
+				p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), MotionID: 9, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, -1.5, 0).Mul4(mgl32.Scale3D(12, .2, 12))}}
 				for i := range 7 {
 					in := gfx.Instance{Mesh: actor, Palette: uint32(i + 1), MotionID: uint64(i + 1), Color: mgl32.Vec4{1, .5, .25, 1},
 						Transform: mgl32.Translate3D(float32(i)-3, -.2, 0).Mul4(mgl32.Scale3D(.4, .4, .4))}

@@ -4,7 +4,7 @@ These features add to the authored sky, fog and clouds of [ATMOSPHERE.md](../ATM
 
 ## Physically based atmosphere
 
-`Environment.Air` replaces the three authored colours with the air of a planet: molecules, haze and ozone, from the ground up to space. `gfx.Air{Density: 1}` is the Earth on a clear day.
+`Environment.Air` replaces the three authored colours with the air of a planet: molecules, haze and ozone, from the ground up to space. `weather.Air{Density: 1}` is the Earth on a clear day.
 
 - `Sun.Color` and `Moon.Color` become the light above the air. White of about 2.5 suits an `Exposure` of 1. The renderer reddens and dims them by the air they cross, and sets them behind the horizon.
 - The sky lights the scene: ambient light, reflections, water and everything that a ray sees when it misses the scene come from one capture of it. It is taken again when the sun has moved by a tenth of a degree, or less near the horizon. `SkyRefreshFrames` spaces captures out.
@@ -14,7 +14,7 @@ These features add to the authored sky, fog and clouds of [ATMOSPHERE.md](../ATM
 
 `Haze` is the setting to play with: 0.1 is mountain air, 5 a hazy day. Set `Scale` to give a small world a deep view; it leaves the sky's colour alone. Change the scattering strengths, `Radius` and `Thickness` for other planets. By default the planet's surface is at `SeaLevel` below the camera. For a game that goes around a planet, set `Round` and `Center`.
 
-Move up to four `Environment.Aerosols` by setting each `gfx.Aerosol.Center` in packet coordinates every frame. `Radius` holds three positive semiaxes. `Density` adds a multiple of sea-level haze at the centre, falling smoothly to zero at the edge. Overlaps add. The sky, solar and lunar discs, sky captures and aerial perspective integrate the same density. Transparent surfaces and particles use its optical depth with their existing approximation for scattered light. The background multiple-scattering tables still describe the global air. `Aerosol.Column` gives the integrated extra concentration along a unit ray on the CPU.
+Move up to four `Environment.Aerosols` by setting each `weather.Aerosol.Center` in packet coordinates every frame. `Radius` holds three positive semiaxes. `Density` adds a multiple of sea-level haze at the centre, falling smoothly to zero at the edge. Overlaps add. The sky, solar and lunar discs, sky captures and aerial perspective integrate the same density. Transparent surfaces and particles use its optical depth with their existing approximation for scattered light. The background multiple-scattering tables still describe the global air. `Aerosol.Column` gives the integrated extra concentration along a unit ray on the CPU.
 
 Package `airlight` gives a game the same answers on the CPU: `New(air)` makes the tables, `Sunlight` is the colour of the sun at a place and `Look` is the light from a direction. A change of the air itself costs some 20 ms of processor time spread over all cores. Small changes happen in the background and show a few frames later.
 
@@ -28,7 +28,7 @@ The tables, the sky and the veil took 0.1 ms at 1920x1080 on an RTX 3070 Ti. Wit
 - Enable `Environment.FogVolumes.SkyOcclusion` to test five directions toward the sky. `Indoors` remains available for enclosed spaces. Ray-traced views also test sunlight against offscreen casters. These tests use up to 65,536 static triangles when available and conservative boxes for other opaque casters.
 - Glossy reflection rays intersect the nearest 16 local fog volumes even beyond the image.
 - Glass, particles, smoke, fire and other blended things show the fog in front of them. So does the frame's other fog.
-- A view draws the nearest `gfx.MaxFogVolumes` up to `Distance`. The rest are counted in `Stats.FogVolumes`.
+- A view draws the nearest `weather.MaxFogVolumes` up to `Distance`. The rest are counted in `Stats.FogVolumes`.
 
 The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance. A cell is about a tenth as deep as it is far away. An edge or a cloud smaller than a cell is blurred, and the shadow of a thin post far away is lost. The grid reuses light across frames. A light that changes or moves invalidates history inside both the old and new beam.
 
@@ -36,7 +36,7 @@ The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance
 
 ## Painted clouds
 
-`Environment.CloudCover` draws clouds where a `gfx.CloudMap` says. A texel holds coverage, type, height and rain, and the map covers `Size` metres of the world. Paint it from code with `Paint`, fill `Texels` yourself, or read a picture with `gfx.CloudMapFromImage`: red is coverage, green type, blue height, and transparent pixels are wet. Raise `Version` after a change. Paint type and height a little past the edge of the coverage in a picture, as they are blended between texels.
+`Environment.CloudCover` draws clouds where a `weather.CloudMap` says. A texel holds coverage, type, height and rain, and the map covers `Size` metres of the world. Paint it from code with `Paint`, fill `Texels` yourself, or read a picture with `weather.CloudMapFromImage`: red is coverage, green type, blue height, and transparent pixels are wet. Raise `Version` after a change. Paint type and height a little past the edge of the coverage in a picture, as they are blended between texels.
 
 - Types run from `CloudStratus` over `CloudCumulus` and `CloudCumulonimbus` to `CloudCirrus`. The first three fill the layer from `Base` up, each as high as its type and the height of the texel allow. Cirrus is a thin sheet above them.
 - The sun, the moon and the sky light the clouds, with the colours that the physical sky gives them at their height. They stay lit after sunset on the ground.
@@ -45,7 +45,7 @@ The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance
 - Rain hangs under the clouds as grey shafts. `CloudCover.At` tells a game how hard it rains at a place, for drops, puddles and sounds.
 - Pass the wind's velocity times the time as `Offset` (if the wind changes, add up velocity times duration, or the clouds jump), and a slow count of metres as `Churn`.
 
-Set `Environment.UpperCloudCover` for a second map whose base is at or above the top of the first deck. Its wind, coverage and shadows are independent. The lower deck's `Resolution` controls both. The default `gfx.CloudHalf` reuses previous samples. Choose `gfx.CloudAdaptive` to refill samples during rapid flight or `gfx.CloudFull` for a fresh ray at every pixel.
+Set `Environment.UpperCloudCover` for a second map whose base is at or above the top of the first deck. Its wind, coverage and shadows are independent. The lower deck's `Resolution` controls both. The default `weather.CloudHalf` reuses previous samples. Choose `weather.CloudAdaptive` to refill samples during rapid flight or `weather.CloudFull` for a fresh ray at every pixel.
 
 `Environment.RainShadows` tests the sun and moon against the same opaque caster geometry used for fog. A ridge can shade rain shafts and the part of a rainbow behind it even when the ridge is outside the view.
 
@@ -55,9 +55,9 @@ The clouds took 0.4 to 0.5 ms at 1920x1080 on an RTX 3070 Ti, and their noise ta
 
 ## Lightning
 
-The game triggers a stroke of lightning by adding a `gfx.Strike` to each packet, with its `Age` in seconds, until `Done`. Everything else follows from its fields: the shape of the bolt and its one to five flashes come from `Seed`. Rewinding, replays and other players see the same strike.
+The game triggers a stroke of lightning by adding a `weather.Strike` to each packet, with its `Age` in seconds, until `Done`. Everything else follows from its fields: the shape of the bolt and its one to five flashes come from `Seed`. Rewinding, replays and other players see the same strike.
 
-- The bolt grows down for `gfx.StrikeLeader` seconds, then flashes. Its top hides in the painted clouds. `NoBolt` keeps it a flash inside them.
+- The bolt grows down for `weather.StrikeLeader` seconds, then flashes. Its top hides in the painted clouds. `NoBolt` keeps it a flash inside them.
 - The clouds around `From` glow from inside, painted ones and the `Clouds` layer.
 - Each flash requests a local shadow while the sun and moon keep their own. Nearby strikes use point lights. Distant flashes use a cone aimed toward the first camera. The local shadow budget and map resolution limit the result.
 - Planar water captures and interactive ray-traced mirrors see the growing channel and branches. Set `ReflectInWater` on a bridge or other occluder that should block the bolt in a planar capture.
@@ -68,7 +68,7 @@ Add each strike a second before it happens, with a negative `Age`. The renderer 
 
 `environment.Storm` triggers strikes at random times over a region, or only where a `CloudCover` rains. Its `Clouds` returns the cover at a given time, with the `Offset` that the wind had given it then, so that a strike stays in its place while the clouds move on. It keeps no state: `Append` fills a packet for a time, and `Between` lists the strikes of a frame so that the game can queue their thunder.
 
-A strike cost 0.15 ms at 1920x1080 on an RTX 3070 Ti, in the clouds that it lights. A view draws at most `gfx.MaxStrikes` at once. Reflections show the lit clouds but not the bolt.
+A strike cost 0.15 ms at 1920x1080 on an RTX 3070 Ti, in the clouds that it lights. A view draws at most `weather.MaxStrikes` at once. Reflections show the lit clouds but not the bolt.
 
 ## Rainbows and halos
 
@@ -101,4 +101,4 @@ The [scenerender](../scenerender) plugin draws all of these but lightning from c
 | `gfx.sky_optics` | `Environment.Optics`. |
 | `gfx.aurora` | `Environment.Aurora`. The entity's local -Z points to the magnetic pole. |
 
-Wind, billows and curtains follow the time of the simulation, so they stop in a paused game and stand still in the editor. Import the map of the clouds as data, not as colour: the plugin uses its numbers as they are. Lightning is an event and not a thing, so a game's own system adds `gfx.Strike` to the packet, with `environment.Storm` if it likes.
+Wind, billows and curtains follow the time of the simulation, so they stop in a paused game and stand still in the editor. Import the map of the clouds as data, not as colour: the plugin uses its numbers as they are. Lightning is an event and not a thing, so a game's own system adds `weather.Strike` to the packet, with `environment.Storm` if it likes.

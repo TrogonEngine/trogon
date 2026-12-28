@@ -15,7 +15,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/project"
 )
@@ -143,7 +143,7 @@ func TestAuthor2DMap(t *testing.T) {
 		}
 	}
 	app := func() *core.App {
-		a := core.NewApp(store.New(), previewTypes{})
+		a := core.NewApp(store.NewPlugin(), previewTypes{})
 		must(a.Start())
 		t.Cleanup(func() { _ = a.Shutdown() })
 		return a
@@ -322,7 +322,7 @@ func TestAuthor2DMap(t *testing.T) {
 
 // TestPlatformExample plays the example map with the default route.
 func TestPlatformExample(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

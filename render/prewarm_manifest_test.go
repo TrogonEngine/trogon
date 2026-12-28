@@ -11,7 +11,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -41,7 +41,7 @@ func checkManifest(t *testing.T, native bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, err := r.CreateMesh(testscene.CubeMesh())
+		id, err := r.CreateMesh(shapes.CubeMesh())
 		if err != nil {
 			t.Fatal(err)
 		}

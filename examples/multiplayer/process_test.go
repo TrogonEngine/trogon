@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -195,7 +195,7 @@ func playUDP(t *testing.T, socket *netcode.UDP, host netip.AddrPort, local int, 
 	}
 	defer end.Close()
 	r := &race{}
-	app := core.NewApp(world.New(), r)
+	app := core.NewApp(store.NewPlugin(), r)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

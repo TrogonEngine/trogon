@@ -10,7 +10,7 @@ import (
 
 // A host can keep its own frame history after the diagnostics ring wraps.
 func TestSourceSnapshotsAreIndependent(t *testing.T) {
-	app := core.NewApp(diagnostics.New(diagnostics.Config{
+	app := core.NewApp(diagnostics.NewPlugin(diagnostics.Config{
 		Dir: t.TempDir(), RingFrames: 2, HangLimit: -1, HitchThreshold: -1,
 	}))
 	if err := app.Start(); err != nil {

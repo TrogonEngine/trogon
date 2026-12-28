@@ -12,14 +12,14 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
 // A motor opens a door to its stop, and a lamp hangs from a chain until it
 // gets too heavy.
 func Example_joints() {
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

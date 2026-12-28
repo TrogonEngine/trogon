@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
@@ -53,7 +54,7 @@ func (s *entities) at(pos mgl32.Vec3, id core.ComponentID, c any) map[core.Compo
 // Fog, decals and the camera's lens reach the packet where their entities
 // are.
 func TestExtractAtmosphere(t *testing.T) {
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log = emptyRegistry{}, p.cfg.Log
 	p.viewRect, p.alpha = image.Rect(0, 0, 64, 36), 1
 	s := &entities{types: world.NewTypes()}
@@ -73,7 +74,7 @@ func TestExtractAtmosphere(t *testing.T) {
 	}
 	camera := gfx.DefaultCamera()
 	cam := s.at(mgl32.Vec3{0, 1, 5}, gfx.CameraComponentID, &camera)
-	if out := draw(); out.Fog != (gfx.Fog{}) || len(out.Decals) != 0 || len(out.Views) != 1 || out.Views[0].Lens != (gfx.Lens{}) {
+	if out := draw(); out.Fog != (weather.Fog{}) || len(out.Decals) != 0 || len(out.Views) != 1 || out.Views[0].Lens != (gfx.Lens{}) {
 		t.Fatalf("a plain world has fog %+v, %d decals, views %+v", out.Fog, len(out.Decals), out.Views)
 	}
 
@@ -93,7 +94,7 @@ func TestExtractAtmosphere(t *testing.T) {
 	s.at(mgl32.Vec3{}, gfx.SceneDecalComponentID, &lost)
 
 	out := draw()
-	if want := (gfx.Fog{Color: mgl32.Vec3{.1, .2, .3}, Density: .05, Falloff: .4, Height: 1.5, Start: 2, MaxOpacity: .9, Sun: .5}); out.Fog != want {
+	if want := (weather.Fog{Color: mgl32.Vec3{.1, .2, .3}, Density: .05, Falloff: .4, Height: 1.5, Start: 2, MaxOpacity: .9, Sun: .5}); out.Fog != want {
 		t.Errorf("fog %+v, want %+v", out.Fog, want)
 	}
 	want := gfx.Decal{Transform: mgl32.Translate3D(1, 2, 3).Mul4(mgl32.Scale3D(2, 3, 4)), Color: d.Color, MaxAngle: .7, Order: 3}
@@ -107,7 +108,7 @@ func TestExtractAtmosphere(t *testing.T) {
 
 // With several cameras in a world, the configuration says which one draws.
 func TestWhichCamera(t *testing.T) {
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log = emptyRegistry{}, p.cfg.Log
 	p.viewRect, p.alpha = image.Rect(0, 0, 64, 36), 1
 	s := &entities{types: world.NewTypes()}

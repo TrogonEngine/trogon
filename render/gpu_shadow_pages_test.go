@@ -9,7 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Verify the actual indirect commands. The renderer never reads these back.
@@ -47,7 +47,7 @@ func TestVulkanGPUShadowPages(t *testing.T) {
 	})
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	add := func(x, y, z, w, h float32) {
 		at := mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, w))
@@ -246,8 +246,8 @@ func TestVulkanGPUShadowCascades(t *testing.T) {
 			p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 			white := mgl32.Vec4{1, 1, 1, 1}
 			p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: white.Vec3(), Shadows: true, ShadowDistance: 10}
-			floor := s.mesh(testscene.CubeMesh())
-			mesh := s.mesh(testscene.CubeMesh())
+			floor := s.mesh(shapes.CubeMesh())
+			mesh := s.mesh(shapes.CubeMesh())
 			p.Instances = append(p.Instances, gfx.Instance{Mesh: floor, Color: white, Transform: mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(3, .1, 3))})
 			for i := range gpuCasterMinBatch {
 				x := float32(100 + i)

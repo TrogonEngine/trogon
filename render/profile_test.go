@@ -10,7 +10,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPassProfiler(t *testing.T) {
@@ -56,7 +56,7 @@ func TestPassProfiler(t *testing.T) {
 func TestGPUFrameProfile(t *testing.T) {
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff})
 	p := s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.1, -1, -1}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 	p.Environment.RayTracing = true
 	before := s.draw()
@@ -144,7 +144,7 @@ func TestVulkanPassCapture(t *testing.T) {
 	s.p.Environment.RayTracing = true
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.1, -1, -1}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 	r, p := s.r, s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	s.draw()
 	var samples []PassSample
 	calls := 0

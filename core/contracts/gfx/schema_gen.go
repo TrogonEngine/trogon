@@ -2424,7 +2424,7 @@ func (c *SceneVideo) DecodeState(src []byte, classes core.ClassMask) error {
 func (SceneFogVolume) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 30, Name: "gfx.fog_volume", Version: 1,
-		Doc: "SceneFogVolume is a [FogVolume] around the entity's world.global_transform.",
+		Doc: "SceneFogVolume is a [weather.FogVolume] around the entity's world.global_transform.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Bits: 8, Doc: "Shape is 0 for a box, 1 for an ellipsoid and 2 for an upright cylinder."},
 			{ID: 2, Name: "size", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Size is its width, height and depth, times the entity's scale."},
@@ -2610,7 +2610,7 @@ func (c *SceneFogVolume) DecodeState(src []byte, classes core.ClassMask) error {
 func (SceneAir) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 31, Name: "gfx.air", Version: 1,
-		Doc: "SceneAir gives the world a physically based atmosphere, [Air].",
+		Doc: "SceneAir gives the world a physically based atmosphere, [weather.Air].",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "density", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1000, HasMax: true, Doc: "Density is 1 for the Earth's air. Haze is 1 for a clear day."},
 			{ID: 2, Name: "haze", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1000, HasMax: true},
@@ -2805,7 +2805,7 @@ func (c *SceneAir) DecodeState(src []byte, classes core.ClassMask) error {
 func (SceneAurora) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 32, Name: "gfx.aurora", Version: 1,
-		Doc: "SceneAurora draws an [Aurora]. The entity's local -Z points to the nearer magnetic pole.",
+		Doc: "SceneAurora draws an [weather.Aurora]. The entity's local -Z points to the nearer magnetic pole.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "strength", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true},
 			{ID: 2, Name: "distance", Kind: core.KindFloat32, Class: core.Authored, Unit: "km", Doc: "Distance is how far towards the pole the curtains hang, in kilometres."},
@@ -2948,7 +2948,7 @@ func (c *SceneAurora) DecodeState(src []byte, classes core.ClassMask) error {
 func (SceneSkyOptics) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 33, Name: "gfx.sky_optics", Version: 1,
-		Doc: "SceneSkyOptics draws rainbows and ice halos, [SkyOptics].",
+		Doc: "SceneSkyOptics draws rainbows and ice halos, [weather.Optics].",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "rainbow", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Rainbow and Halo are strengths; 1 is natural."},
 			{ID: 2, Name: "halo", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true},
@@ -3065,7 +3065,7 @@ func (c *SceneSkyOptics) DecodeState(src []byte, classes core.ClassMask) error {
 func (SceneClouds) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 34, Name: "gfx.clouds", Version: 1,
-		Doc: "SceneClouds fills the sky with painted clouds, a [CloudCover] around the entity. Their flat bottoms are at the entity's height, or at 1200 metres when it is at 0.",
+		Doc: "SceneClouds fills the sky with painted clouds, a [weather.CloudCover] around the entity. Their flat bottoms are at the entity's height, or at 1200 metres when it is at 0.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "map", Kind: core.KindUUID, Class: core.Authored, Doc: "Map is a texture of the weather seen from above, north up: red is", Reference: "asset:texture"},
 			{ID: 2, Name: "size", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Size is how much of the world the map covers, east to west."},

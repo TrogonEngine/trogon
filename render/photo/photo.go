@@ -1,7 +1,7 @@
 // Package photo takes screenshots and gives any game a photo mode: a frozen
 // simulation, a free camera and pictures without the interface.
 //
-//	pics := photo.New(photo.Config{Name: "Harbor"})
+//	pics := photo.NewPlugin(photo.Config{Name: "Harbor"})
 //	app := core.NewApp(win, renderer, game, pics)
 //
 //	pics.Screenshot()                              // at any time
@@ -100,8 +100,8 @@ type shot struct {
 	tries  int
 }
 
-// New returns the plugin.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the plugin.
+func NewPlugin(cfg Config) *Plugin {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}

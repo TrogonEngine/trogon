@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A translating pane shows a checkerboard five metres away and reflects
@@ -17,7 +17,7 @@ func TestPathGlassMotion(t *testing.T) {
 	s := causticStage(t, w, w, Config{})
 	p := s.p
 	p.Views[0].Proj = gfx.PerspectiveReverseZ(math.Pi/2, 1, .05)
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	layer := func(x, y, z, a, b float32, mat gfx.MaterialID) {
 		turn := float32(math.Pi / 2)
 		if z > 0 {

@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Pass the same-size input through the provider conversion shader so
@@ -54,7 +54,7 @@ func TestRadianceHUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Views[0].Target = gfx.TargetSurface
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 2, .5, 1}), Transform: mgl32.Translate3D(0, 0, -3)}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 2, .5, 1}), Transform: mgl32.Translate3D(0, 0, -3)}}
 	var low, high float32
 	for _, gain := range []float32{1, .125, .03125, 1} {
 		p.Environment.Exposure = gain
@@ -100,7 +100,7 @@ func TestRadianceDLSSD(t *testing.T) {
 	p.Environment.RayTracing = true
 	p.Environment.Intensity = .00001
 	p.Elapsed = 1. / 60
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 2, .5, 1}), Transform: mgl32.Translate3D(-.8, 0, -3).Mul4(mgl32.Scale3D(.5, .55, .1))}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 2, .5, 1}), Transform: mgl32.Translate3D(-.8, 0, -3).Mul4(mgl32.Scale3D(.5, .55, .1))}}
 	p.Volumes = []gfx.Volume{guideFlame(t, s, mgl32.Vec3{.6, 0, -2.5})}
 	var first [2]float32
 	for _, gain := range []float32{1, .125, .03125, 1} {

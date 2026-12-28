@@ -9,10 +9,11 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/airlight"
 )
 
-// The physically based sky (gfx.Air). Package airlight makes the tables that
+// The physically based sky (weather.Air). Package airlight makes the tables that
 // depend on the air alone. Two more per view follow the camera and the
 // lights. At the start of a frame the renderer puts the sun, the moon, the
 // sky's colours and the fog that this air makes into the packet, so that
@@ -36,7 +37,7 @@ const (
 
 type airState struct {
 	on     bool // in this frame
-	given  gfx.Air
+	given  weather.Air
 	tables *airlight.Tables
 	making chan *airlight.Tables
 
@@ -46,7 +47,7 @@ type airState struct {
 	uploaded        *airlight.Tables
 
 	sun, moon gfx.DirectionalLight // above the air
-	sky       gfx.Sky
+	sky       weather.Sky
 	skyFor    airStamp
 	// What the sky looked like when it was summed up and captured.
 	stamp, captured airStamp
@@ -54,7 +55,7 @@ type airState struct {
 
 // airStamp is all that the sky around a point depends on.
 type airStamp struct {
-	fields             [4]gfx.Aerosol
+	fields             [4]weather.Aerosol
 	eye                mgl32.Vec3
 	tables             *airlight.Tables
 	up                 mgl32.Vec3
@@ -73,7 +74,7 @@ func (a airStamp) near(b airStamp) bool {
 	if a.tables == nil {
 		return true
 	}
-	if a.fields != b.fields || a.fields != ([4]gfx.Aerosol{}) && a.eye != b.eye {
+	if a.fields != b.fields || a.fields != ([4]weather.Aerosol{}) && a.eye != b.eye {
 		return false
 	}
 	turned := func(x, y mgl32.Vec3) bool {
@@ -90,7 +91,7 @@ func (a airStamp) near(b airStamp) bool {
 
 // airNear reports whether a is so close to b that the tables of b may be
 // drawn while those of a are made.
-func airNear(a, b gfx.Air) bool {
+func airNear(a, b weather.Air) bool {
 	a, b = a.Resolved(), b.Resolved()
 	near := func(x, y float32) bool { return math.Abs(float64(x-y)) <= .1*math.Abs(float64(y)) }
 	three := func(x, y mgl32.Vec3) bool { return near(x[0], y[0]) && near(x[1], y[1]) && near(x[2], y[2]) }
@@ -102,7 +103,7 @@ func airNear(a, b gfx.Air) bool {
 // makeTables brings the tables up to the packet's air. They take some 20 ms
 // of all processors, so air that changes a little by the frame has them made
 // in the background and follows a few frames late.
-func (s *airState) makeTables(a gfx.Air) {
+func (s *airState) makeTables(a weather.Air) {
 	place := func(t *airlight.Tables) {
 		// Where the planet is changes no table.
 		t.Air.SeaLevel, t.Air.Scale, t.Air.Round, t.Air.Center = a.SeaLevel, a.Resolved().Scale, a.Round, a.Center
@@ -259,7 +260,7 @@ func (s *airState) veil(at mgl32.Vec3) mgl32.Vec4 {
 	return loss.Mul(a.Density * km).Vec4(float32(thins) * km)
 }
 
-func (r *Renderer) skyChanged(sky gfx.Sky) bool {
+func (r *Renderer) skyChanged(sky weather.Sky) bool {
 	if r.air.on || r.air.captured.tables != nil {
 		return !r.air.stamp.near(r.air.captured)
 	}

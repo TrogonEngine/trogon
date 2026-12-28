@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
 )
@@ -18,7 +19,7 @@ func TestVulkanSunPages(t *testing.T) {
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: white.Vec3(), Shadows: true, ShadowDistance: 45, Angle: -1}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	add := func(x, y, z, w, h float32) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Color: white, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, w))})
 	}
@@ -79,7 +80,7 @@ func TestVulkanSunPageWind(t *testing.T) {
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: white.Vec3(), Shadows: true, ShadowDistance: 45, Angle: -1}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	desc := defaultMaterialDesc()
 	desc.Wind = gfx.WindBend{Sway: .3, Flutter: .09}
 	mat, err := s.r.CreateMaterial(&desc)
@@ -106,7 +107,7 @@ func TestVulkanSunPageWind(t *testing.T) {
 		t.Fatal("wind shadow did not match complete redraw")
 	}
 	s.r.cfg.NoShadowCache = false
-	p.Environment.Wind.Shelters[0] = gfx.WindShelter{Center: mgl32.Vec3{-3, 5, -1}, Half: mgl32.Vec3{.2, 3, 2}}
+	p.Environment.Wind.Shelters[0] = weather.WindShelter{Center: mgl32.Vec3{-3, 5, -1}, Half: mgl32.Vec3{.2, 3, 2}}
 	sheltered := s.draw().Pix
 	if bytes.Equal(changed, sheltered) {
 		t.Error("shelter failed to move the shadow")

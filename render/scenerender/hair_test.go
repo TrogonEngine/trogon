@@ -12,7 +12,7 @@ import (
 
 func TestExtractHairVolume(t *testing.T) {
 	reg, _, s := morphScene(t, face(t, nil, nil))
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log, p.alpha = reg, p.cfg.Log, 1
 	p.viewRect.Max.X, p.viewRect.Max.Y = 64, 36
 	head, wrong := gfx.DefaultSceneHairVolume(), gfx.SceneHairVolume{}

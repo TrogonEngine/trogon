@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/extension"
 	"github.com/trogonengine/trogon/editor/project"
@@ -29,7 +29,7 @@ func TestDistributeIsAnEditorCommand(t *testing.T) {
 		must(err)
 		must(os.WriteFile(filepath.Join(root, file), data, 0600))
 	}
-	app := core.NewApp(store.New(), &Distribute{})
+	app := core.NewApp(store.NewPlugin(), &Distribute{})
 	must(app.Start())
 	defer func() { must(app.Shutdown()) }()
 	scene, err := project.Open(app, root, scenePath, document.Recovery{})

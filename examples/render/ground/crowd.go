@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -59,7 +60,7 @@ func square(n int) func(s *set, p *gfx.FramePacket, on bool) {
 		mixed := n > 6000
 		s.eye, s.at, s.fov = vec{-5.4, 4.6, 9}, vec{4, -.6, -13}, .8
 		daylight(p, 125, 38, 90)
-		p.Environment.Fog = gfx.VolumetricFog{}
+		p.Environment.Fog = weather.VolumetricFog{}
 		p.Environment.Exposure = .72
 		add(p, s.m.Cube, s.ground, vec{.30, .27, .24}, vec{0, -.52, -90}, vec{400, .5, 400})
 		for i := range 48 * 56 { // slabs

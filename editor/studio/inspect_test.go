@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func hasPart(s *studio, field string) bool {
@@ -338,7 +338,7 @@ func TestPointAtReference(t *testing.T) {
 	}
 	// A mesh comes from the object that draws it.
 	selectObjects(t, s, 1)
-	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(shapes[1].mesh), nil })
+	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(basicShapes[1].mesh), nil })
 	s.addPart(func() *world.ComponentType {
 		selectObjects(t, s, 3)
 		ct, _ := s.store().Types().ByID(gfx.MeshInstanceComponentID)
@@ -346,14 +346,14 @@ func TestPointAtReference(t *testing.T) {
 	}())
 	pressPart(t, s, "part/gfx.mesh_instance/mesh/point")
 	s.hit(rowOf(t, s, 1), testSize, false)
-	if m := partGet[gfx.MeshInstance](t, s, 3, gfx.MeshInstanceComponentID); m.Mesh != shapes[1].mesh {
+	if m := partGet[gfx.MeshInstance](t, s, 3, gfx.MeshInstanceComponentID); m.Mesh != basicShapes[1].mesh {
 		t.Fatal(m.Mesh, s.status)
 	}
 }
 
 func TestShapePictures(t *testing.T) {
 	s := partStudio(t)
-	for _, shape := range shapes {
+	for _, shape := range basicShapes {
 		img := s.shapePicture(shape.mesh)
 		if img == nil || !slices.ContainsFunc(img.Pix, func(v uint8) bool { return v != 0 }) {
 			t.Error("no picture of", shape.name)
@@ -455,7 +455,7 @@ func pressPart1(t *testing.T, s *studio, field string) {
 }
 
 func TestPrefabOverrides(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -500,7 +500,7 @@ func TestPrefabOverrides(t *testing.T) {
 	if b := partAt(t, s, "part/gfx.mesh_instance/mesh"); !b.disabled || !strings.Contains(b.tip, "comes from the prefab") || hasPart(s, b.field+"/point") {
 		t.Fatalf("a link of a prefab looks open: %+v", b)
 	}
-	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(shapes[1].mesh), nil })
+	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(basicShapes[1].mesh), nil })
 	if s.current().mesh.Mesh != (uuid.UUID{}) || s.status != s.failed {
 		t.Fatal("a link changed", s.status)
 	}
@@ -533,7 +533,7 @@ func TestNotes(t *testing.T) {
 		t.Fatal("not saved", err, s.status)
 	}
 	// A game does not know the component and leaves it out.
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

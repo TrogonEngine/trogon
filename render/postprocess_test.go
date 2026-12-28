@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -199,7 +200,7 @@ func TestAberrationKeepsLens(t *testing.T) {
 			v.Optics.Glare = 1
 			s.p.Instances[0].Color = mgl32.Vec4{3, 3, 3, 1}
 		case "water":
-			s.p.Environment.Climate = gfx.Climate{Submerged: 1, WaterLevel: 5, Absorption: mgl32.Vec3{.35, .08, .03}, Inscatter: mgl32.Vec3{.01, .08, .1}}
+			s.p.Environment.Climate = weather.Climate{Submerged: 1, WaterLevel: 5, Absorption: mgl32.Vec3{.35, .08, .03}, Inscatter: mgl32.Vec3{.01, .08, .1}}
 		case "skin":
 			v.Lens.SkinDiffusion = true
 		}

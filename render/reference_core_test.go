@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The same paths bring the same light, however many passes share them.
@@ -15,10 +15,10 @@ func TestReferenceSpectralPasses(t *testing.T) {
 	s := causticStage(t, side, side, Config{})
 	s.looksDown(4)
 	s.p.Sun = gfx.DirectionalLight{}
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	glow := matte(0)
 	glow.Emissive = mgl32.Vec3{20, 20, 20}
-	s.put(testscene.CubeMesh(), glow, mgl32.Vec3{0, 1, 0}, mgl32.Vec3{.2, .2, .2})
+	s.put(shapes.CubeMesh(), glow, mgl32.Vec3{0, 1, 0}, mgl32.Vec3{.2, .2, .2})
 	light := func(samples, passes int, signed bool) (raw, smooth mgl32.Vec3) {
 		f := captureCaustics(t, s, ReferenceSettings{Samples: samples, DenoisePasses: passes, Bounces: 2, Seed: 9, Spectral: true, Signed: signed, ResetHistory: true})
 		negative := false
@@ -53,10 +53,10 @@ func TestReferenceFilmGather(t *testing.T) {
 		s.looksDown(6)
 		m := matte(.8)
 		m.Optics.Film, m.Optics.FilmIOR, m.Optics.FilmThickness = film, 2.4, 120
-		s.put(testscene.QuadMesh(), m, mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+		s.put(shapes.QuadMesh(), m, mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 		// Glass of index one bends nothing: straight light is the measure.
 		glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
-		s.put(testscene.CubeMesh(), glass, mgl32.Vec3{2, 1, 0}, mgl32.Vec3{.8, .05, .8})
+		s.put(shapes.CubeMesh(), glass, mgl32.Vec3{2, 1, 0}, mgl32.Vec3{.8, .05, .8})
 		s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{2, 4, 0}, Intensity: 100, Range: 20, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}}
 		c := ReferenceSettings{Samples: 4, Bounces: 1, Seed: 5, Scene: scene, ResetHistory: true}
 		if photons > 0 {
@@ -88,9 +88,9 @@ func TestReferenceFilmGather(t *testing.T) {
 func TestReferencePhotonProjection(t *testing.T) {
 	s := causticStage(t, 96, 96, Config{})
 	s.p.Sun = gfx.DirectionalLight{}
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.CubeMesh(), glass, mgl32.Vec3{2.4, 1, 0}, mgl32.Vec3{1, .05, 1})
+	s.put(shapes.CubeMesh(), glass, mgl32.Vec3{2.4, 1, 0}, mgl32.Vec3{1, .05, 1})
 	s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{4, 3, 0}, Intensity: 100, Range: 20, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}}
 	c := ReferenceSettings{Samples: 8, DenoisePasses: 1, Bounces: 1, Seed: 7, Centred: true, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 14, Radius: .06}}
 	// The difference between neighbours over the mean.
@@ -145,7 +145,7 @@ func TestReferenceOneSample(t *testing.T) {
 	s.looksDown(2)
 	glow := matte(0)
 	glow.Emissive = mgl32.Vec3{1, 1, 1}
-	s.put(testscene.QuadMesh(), glow, mgl32.Vec3{}, mgl32.Vec3{.313, 1, .313})
+	s.put(shapes.QuadMesh(), glow, mgl32.Vec3{}, mgl32.Vec3{.313, 1, .313})
 	for _, centred := range []bool{false, true} {
 		f := captureCaustics(t, s, ReferenceSettings{Samples: 1, DenoisePasses: 16, Centred: centred, Bounces: 1, Seed: 3, ResetHistory: true})
 		part := 0
@@ -164,7 +164,7 @@ func TestReferenceLightSlots(t *testing.T) {
 	s := causticStage(t, 32, 32, Config{})
 	s.p.Sun = gfx.DirectionalLight{}
 	s.looksDown(2)
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	w := mgl32.Vec3{1, 1, 1}
 	s.p.Lights = []gfx.Light{
 		{Position: mgl32.Vec3{60, 1.5, 0}, Intensity: .3, Range: 2, Color: w},

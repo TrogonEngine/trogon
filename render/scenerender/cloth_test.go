@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // played is a world in play in which nothing moved since the last tick.
@@ -41,8 +41,8 @@ func TestExtractCloth(t *testing.T) {
 			sheet.Indices = append(sheet.Indices, i, i+5, i+6, i, i+6, i+1)
 		}
 	}
-	reg, _, s := morphScene(t, testscene.MeshAsset(sheet))
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	reg, _, s := morphScene(t, shapes.MeshAsset(sheet))
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log, p.alpha, p.play = reg, p.cfg.Log, 1, true
 	defer p.Shutdown(nil)
 	out := &gfx.FramePacket{}
@@ -134,9 +134,9 @@ func TestClothFollowsEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	reg, _, s := morphScene(t, testscene.MeshAsset(&gfx.MeshData{Label: "sheet", Indices: []uint32{0, 2, 3, 0, 3, 1},
+	reg, _, s := morphScene(t, shapes.MeshAsset(&gfx.MeshData{Label: "sheet", Indices: []uint32{0, 2, 3, 0, 3, 1},
 		Vertices: []float32{0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0}}))
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log, p.alpha = reg, p.cfg.Log, 1
 	defer p.Shutdown(nil)
 	mi := gfx.DefaultMeshInstance()

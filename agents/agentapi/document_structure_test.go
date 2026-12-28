@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 )
 
@@ -36,7 +36,7 @@ func docSnapshot(t *testing.T, h *harness, d *document.Document) (s string) {
 // by history.undo.
 func TestStructuralBatchOnOpenDocument(t *testing.T) {
 	tokens := []agentapi.Token{{AgentID: "a", Token: tokenA, Scopes: append(allScopes(), agent.ScopeFiles)}}
-	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.NewPlugin())
 	d := openDoc(t, h)
 	c := h.session("a", tokenA)
 	const doc = "edit:room.scene"
@@ -137,7 +137,7 @@ func TestStructuralBatchOnOpenDocument(t *testing.T) {
 // A fork that added, removed and changed entities lands as one step, and
 // history.revert_session takes the session's work back.
 func TestMergeStructuralFork(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	d := openDoc(t, h)
 	c := h.session("a", tokenA)
 	const doc = "edit:room.scene"
@@ -173,7 +173,7 @@ func TestMergeStructuralFork(t *testing.T) {
 // TestParentCycle: a merge does not make a parent cycle, and a scene that
 // already holds one does not hang the commands that walk its parents.
 func TestParentCycle(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	d := openDoc(t, h)
 	c := h.session("a", tokenA)
 	const doc = "edit:room.scene"
@@ -215,7 +215,7 @@ func TestParentCycle(t *testing.T) {
 // TestRollbackKeepsLinks: a dry run leaves a link to a parent that the game
 // destroyed, and an empty name, as they are stored.
 func TestRollbackKeepsLinks(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	c := h.session("a", tokenA)
 	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:1"}, nil)
 	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{

@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/neuraltexture"
 )
 
@@ -55,7 +56,7 @@ func TestFogOverBlendedMaterials(t *testing.T) {
 		s.p.FogVolumes = nil
 		s.draw()
 		clear := s.hdr()[32*64+32][0]
-		s.fog(gfx.FogBox, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{2, 4, 4}, .3)
+		s.fog(weather.FogBox, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{2, 4, 4}, .3)
 		s.draw()
 		hdr := s.hdr()
 		near(t, name+" behind the fog", hdr[32*64+32][0]/clear, float32(math.Exp(-1.2)), .03)

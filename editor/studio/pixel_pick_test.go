@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -230,7 +231,7 @@ func TestPixelPickDepth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	back, err := r.CreateMesh(testscene.CubeMesh())
+	back, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

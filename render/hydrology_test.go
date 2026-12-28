@@ -7,7 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestCatchmentRunoff(t *testing.T) {
@@ -205,7 +206,7 @@ func TestCatchmentProjector(t *testing.T) {
 	s := newStage(t, 64, 64, Config{GroundGrid: n, Projectors: []*Projector{mask}, AntiAliasing: AAOff})
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 6, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Scale3D(12, 1, 12), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Scale3D(12, 1, 12), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 4, 0}, Direction: mgl32.Vec3{0, -1, 0}, Intensity: 18, Range: 12, Color: mgl32.Vec3{1, 1, 1}, Inner: .65, Outer: .78}}
 	unmasked := s.draw()
 	p.Lights[0].Projector = 1
@@ -230,7 +231,7 @@ func TestCatchmentPixels(t *testing.T) {
 	s := newStage(t, 96, 96, Config{GroundGrid: 16, AntiAliasing: AAOff})
 	p := s.p
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}}
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{.04, .03, .02, 1}, Transform: mgl32.Translate3D(0, -.1, -4).Mul4(mgl32.Scale3D(4, .1, 4))}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{.04, .03, .02, 1}, Transform: mgl32.Translate3D(0, -.1, -4).Mul4(mgl32.Scale3D(4, .1, 4))}}
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, -4}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{0, 0, -1})
 	a := s.draw()
 	grid := make([]WaterCell, 256)
@@ -253,7 +254,7 @@ func TestCatchmentPixels(t *testing.T) {
 
 	// Only the light ray goes through the overhead bank. A moving
 	// storm must move its shadow without changing the clear side.
-	p.Environment.Clouds = gfx.CloudLayer{BaseHeight: 12, Thickness: 6, Scale: 3, Coverage: .01, Density: 1, ShadowStrength: 1}
+	p.Environment.Clouds = weather.CloudLayer{BaseHeight: 12, Thickness: 6, Scale: 3, Coverage: .01, Density: 1, ShadowStrength: 1}
 	cloud := func(x float32) (uint8, uint8) {
 		if err := s.r.SetLocalWeather(nil, []Storm{{Center: mgl32.Vec2{x, -4}, Radius: 1.6, Cover: 1}}, p.Sun.Direction); err != nil {
 			t.Fatal(err)

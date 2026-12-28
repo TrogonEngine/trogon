@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func checkReference(t *testing.T) {
@@ -16,7 +16,7 @@ func checkReference(t *testing.T) {
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: white.Vec3(), Ambient: .1, Shadows: true}
 	p.Lights = []gfx.Light{{Position: mgl32.Vec3{1, 0, 0}, Intensity: 2, Range: 8, Color: white.Vec3()}}
-	p.Instances = []gfx.Instance{{MotionID: 7, Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, .4, .1, 1}}}
+	p.Instances = []gfx.Instance{{MotionID: 7, Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, .4, .1, 1}}}
 	old := *p
 	old.Instances = append([]gfx.Instance(nil), p.Instances...)
 	old.Instances[0].Transform[12] = -.2

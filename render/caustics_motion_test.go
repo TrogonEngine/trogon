@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A thin index-one slab is a known aperture. Its projected centroid is
@@ -22,8 +22,8 @@ func TestCausticMotion(t *testing.T) {
 	s.looksDown(6)
 	s.p.Sun = gfx.DirectionalLight{}
 	plate := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-	s.put(testscene.CubeMesh(), plate, mgl32.Vec3{0, 1.2, 0}, mgl32.Vec3{.15, .01, .2})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), plate, mgl32.Vec3{0, 1.2, 0}, mgl32.Vec3{.15, .01, .2})
 	s.p.Instances[0].MotionID = 17
 	s.p.Instances[1].MotionID = 19
 	s.p.Environment.Caustics.Photons = 16384

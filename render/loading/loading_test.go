@@ -48,7 +48,7 @@ func (g *game) Build(app *core.App) error {
 func start(t *testing.T, g *game, cfg Config) (*Plugin, func(n int)) {
 	t.Helper()
 	cfg.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
-	p := New(cfg)
+	p := NewPlugin(cfg)
 	app := core.NewApp(g, p)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)

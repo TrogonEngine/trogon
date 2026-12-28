@@ -11,7 +11,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type rejectCasterBuffer struct{ gfx.Device }
@@ -143,7 +143,7 @@ func TestDepthVertexMaterial(t *testing.T) {
 		}
 		return id
 	}
-	mesh, wall := s.mesh(sheet), s.mesh(testscene.CubeMesh())
+	mesh, wall := s.mesh(sheet), s.mesh(shapes.CubeMesh())
 	plain, up, down := s.unlit(mgl32.Vec4{0, 0, 1, 1}), moved("up"), moved("down")
 	// The wall behind is lit, so it shows the shadows too.
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -.3, -1}.Normalize(), Color: mgl32.Vec3{1, 1, 1}, Shadows: true}

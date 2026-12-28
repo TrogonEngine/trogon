@@ -256,8 +256,8 @@ type heartbeat struct {
 	stalls    atomic.Uint64
 }
 
-// New returns the diagnostics plugin.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the diagnostics plugin.
+func NewPlugin(cfg Config) *Plugin {
 	p := &Plugin{cfg: cfg.withDefaults(), epoch: time.Now()}
 	p.now = func() time.Duration { return time.Since(p.epoch) }
 	p.ring = make([]perf.FrameStats, p.cfg.RingFrames)

@@ -100,8 +100,8 @@ type Plugin struct {
 // Allow 15 mm per person for braking between simulation ticks.
 func steering() nav.CrowdConfig { return nav.CrowdConfig{Padding: .015} }
 
-// New returns the game.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the game.
+func NewPlugin(cfg Config) *Plugin {
 	sun := testscene.Sun().Direction
 	return &Plugin{cfg: cfg, line: speech.Greeting(), toSun: atan2(-float64(sun[0]), -float64(sun[2]))}
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 var (
@@ -24,7 +24,7 @@ var (
 )
 
 func prefabRoom(t *testing.T) (*core.App, string, []core.FieldRef) {
-	a := core.NewApp(store.New(), labPlugin{})
+	a := core.NewApp(store.NewPlugin(), labPlugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root := t.TempDir()
@@ -362,7 +362,7 @@ func TestInterruptedPromotionOrder(t *testing.T) {
 			must(t, hall.Promote(editLamp(t, hall, refs[3])))
 			stopSave(t, published, room, hall)
 
-			b := core.NewApp(store.New(), labPlugin{})
+			b := core.NewApp(store.NewPlugin(), labPlugin{})
 			must(t, b.Start())
 			t.Cleanup(func() { must(t, b.Shutdown()) })
 			room = openRoom(t, b, root, true)

@@ -24,7 +24,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/wgpu"
@@ -200,10 +200,10 @@ func newShaderRig(t *testing.T) *shaderRig {
 		}
 	}
 	ap := assetsplugin.NewPlugin(assetsplugin.Config{Source: overlaySource{b, mem}, Watch: true, Log: quiet})
-	sr := scenerender.New(scenerender.Config{Width: shaderView, Height: shaderView, Log: quiet,
+	sr := scenerender.NewPlugin(scenerender.Config{Width: shaderView, Height: shaderView, Log: quiet,
 		Shaders: map[string]assets.GUID{shaderProgram: shaderG}})
 	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{Backend: gfx.BackendSoftware}),
-		render.NewPlugin(render.Config{Logger: quiet}), worldplugin.New(), ap, sr)
+		render.NewPlugin(render.Config{Logger: quiet}), store.NewPlugin(), ap, sr)
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no software adapter: %v", err)

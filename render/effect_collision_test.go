@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanEmitterWorld(t *testing.T) {
@@ -19,7 +19,7 @@ func TestVulkanEmitterWorld(t *testing.T) {
 	p := s.p
 	e := gfx.GPUEmitter{WorldCollision: true, Count: 8, Lifetime: 120, Burst: true, Origin: mgl32.Vec3{0, 0, -2}, Velocity: mgl32.Vec3{0, 0, -4}, Start: mgl32.Vec2{.1, .1}, End: mgl32.Vec2{.1, .1}, Restitution: .5, Color: mgl32.Vec4{1, 1, 1, 1}}
 	p.GPUEmitters = []gfx.GPUEmitter{e}
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: e.Color, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(2, 2, .005))}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: e.Color, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(2, 2, .005))}}
 	p.Tick = 60
 	check := func(visible uint32) {
 		t.Helper()
@@ -109,7 +109,7 @@ func TestVulkanEmitterModelParts(t *testing.T) {
 	for len(part.Submeshes) < 8 {
 		part.Submeshes = append(part.Submeshes, part.Submeshes[0])
 	}
-	model, floor, mat := s.mesh(part), s.mesh(testscene.QuadMesh()), s.unlit(white)
+	model, floor, mat := s.mesh(part), s.mesh(shapes.QuadMesh()), s.unlit(white)
 	p.Instances = []gfx.Instance{{Mesh: floor, Material: mat, Color: white, Transform: mgl32.Translate3D(0, -1, -3).Mul4(mgl32.Scale3D(5, 1, 5))}}
 	for i := range uint32(16) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: model, Submesh: i % 8, Material: mat, Color: white, Transform: mgl32.Translate3D(1.2*float32(i/8), 0, -3.6).Mul4(mgl32.Scale3D(.2, .2, .2))})

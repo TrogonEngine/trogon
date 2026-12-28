@@ -45,7 +45,7 @@ The generator fingerprints the original destinations, paths, props, stamps and r
 
 ## Run it in a game
 
-Set `cfg.Edits = edits` before calling `terrain.New(cfg)`. The plugin copies the edits for the lifetime of the app. Register each drawable asset in `cfg.Props`. The plugin logs conflicts. Inspect them via the network returned by `terrain.Map.Network()`. Use that same edited network to bake navigation. Physics and rendering both read the new road stamps.
+Set `cfg.Edits = edits` before calling `terrain.NewPlugin(cfg)`. The plugin copies the edits for the lifetime of the app. Register each drawable asset in `cfg.Props`. The plugin logs conflicts. Inspect them via the network returned by `terrain.Map.Network()`. Use that same edited network to bake navigation. Physics and rendering both read the new road stamps.
 
 The default configuration keeps live props across focus changes. For scenery that can be recreated from the layer, set `cfg.StreamProps = true`. Only patches around active terrain foci within PhysicsDistance project props. They unload when the final focus leaves. Camera and mission prefetch never spawn colliders. This mode needs a focus and positive PhysicsDistance. A prop destroyed only in the live store can return when the patch reloads. Save explicit exclusions and store any mutable gameplay state separately.
 
@@ -61,7 +61,7 @@ Set `terrain.Config.Landscape` to an ordered slice of `worlds.Stroke`. The plugi
 
 ## Layered ground and tracks
 
-Set `cfg.Ground = terrain.CoastalGround()` before `terrain.New(cfg)` to enable eight starting layers. The biome layers are followed by mud, scree and snow. Extra layers use optional slope, altitude and moisture thresholds. The material baker generates albedo, height/roughness and normal maps for each patch. Density can be 4, 8, 16 or 32 texels per metre. Start with 8 and check texture memory before raising it.
+Set `cfg.Ground = terrain.CoastalGround()` before `terrain.NewPlugin(cfg)` to enable eight starting layers. The biome layers are followed by mud, scree and snow. Extra layers use optional slope, altitude and moisture thresholds. The material baker generates albedo, height/roughness and normal maps for each patch. Density can be 4, 8, 16 or 32 texels per metre. Start with 8 and check texture memory before raising it.
 
 Use `Plugin.PaintGround` with `terrain.Paint` records. Each record specifies XZ endpoints, radius in metres, opacity in [0, 1] and a zero-based layer. Equal endpoints create a footprint. The old surface stays visible during regeneration. New tracks wait while ground that is not drawn yet uploads. Save `Plugin.GroundStrokes()` with the scene and restore it as `cfg.Ground.Strokes` to reproduce tracks across sessions. Strokes change appearance only. The game owns persistence and how long to retain a track.
 

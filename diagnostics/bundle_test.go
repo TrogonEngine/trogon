@@ -29,7 +29,7 @@ func TestCrashBundleChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Fprintf(log, "level=INFO msg=\"settings loaded\" path=%s/.config/game/settings.json user=%s\n", home, os.Getenv("USER"))
-	d := New(Config{
+	d := NewPlugin(Config{
 		Dir: dir, FatalOutput: true, HitchThreshold: -1, FlightTrace: true,
 		Bundles: true, Redact: true, Version: "v0.6.0-test",
 		LogTail:      func() []byte { return log.Tail(64 << 10) },
@@ -154,7 +154,7 @@ func TestFatalBundleChild(t *testing.T) {
 	if dir == "" {
 		t.Skip("runs only as the child of TestFatalBundles")
 	}
-	if err := core.NewApp(New(fatalConfig(dir))).Start(); err != nil {
+	if err := core.NewApp(NewPlugin(fatalConfig(dir))).Start(); err != nil {
 		t.Fatal(err)
 	}
 	go func() { panic(errors.New("cannot open " + os.Getenv("HOME") + "/saves/x")) }()
@@ -185,7 +185,7 @@ func TestFatalBundles(t *testing.T) {
 		sent = string(b)
 		return err
 	}
-	d := New(cfg)
+	d := NewPlugin(cfg)
 	check := func(what, text string) {
 		t.Helper()
 		if !strings.Contains(text, "panic: cannot open ~/saves/x") || strings.Contains(text, "marisol") {
@@ -241,7 +241,7 @@ func TestRetentionRequiresOwnedBundle(t *testing.T) {
 	if err := writeFile(sentinel, []byte("unrelated")); err != nil {
 		t.Fatal(err)
 	}
-	p := New(Config{Dir: dir, Bundles: true, KeepBundles: 1})
+	p := NewPlugin(Config{Dir: dir, Bundles: true, KeepBundles: 1})
 	p.cfg = p.cfg.withDefaults()
 	at := time.Now()
 	for i := range 2 {
@@ -259,7 +259,7 @@ func TestRetentionRequiresOwnedBundle(t *testing.T) {
 
 func TestCrashBundlesCapped(t *testing.T) {
 	dir := t.TempDir()
-	p := New(Config{Dir: dir, Bundles: true, KeepBundles: 3})
+	p := NewPlugin(Config{Dir: dir, Bundles: true, KeepBundles: 3})
 	p.cfg = p.cfg.withDefaults()
 	at := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	var last string
@@ -280,11 +280,11 @@ func TestCrashBundlesCapped(t *testing.T) {
 
 // TestConsentOnlyWithUploadHook: without an upload hook nothing asks.
 func TestConsentOnlyWithUploadHook(t *testing.T) {
-	if New(Config{}).ConsentNeeded() {
+	if NewPlugin(Config{}).ConsentNeeded() {
 		t.Fatal("consent asked without an upload hook")
 	}
 	var sent string
-	p := New(Config{Upload: func(dir string) error { sent = dir; return nil }})
+	p := NewPlugin(Config{Upload: func(dir string) error { sent = dir; return nil }})
 	if !p.ConsentNeeded() {
 		t.Fatal("no consent asked with an upload hook")
 	}

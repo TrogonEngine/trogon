@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanLiquidReflectionHistory(t *testing.T) {
@@ -53,7 +53,7 @@ func TestVulkanLiquidReflectionHistory(t *testing.T) {
 	}
 	// Keep the emitter in the packet and cover its reflected path in
 	// one frame. The radiance test must reject the old flame.
-	s.put(testscene.CubeMesh(), matte(.001), mgl32.Vec3{0, .75, -2.85}, mgl32.Vec3{2, 1, .05})
+	s.put(shapes.CubeMesh(), matte(.001), mgl32.Vec3{0, .75, -2.85}, mgl32.Vec3{2, 1, .05})
 	blocked := read(false, .32, 60)
 	blockedControl := read(true, .32, 60)
 	s.p.Instances = nil

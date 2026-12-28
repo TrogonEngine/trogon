@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPhotonBeamClip(t *testing.T) {
@@ -31,7 +31,7 @@ func TestReferenceCausticBeams(t *testing.T) {
 	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.8, 1, .05)
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, Angle: -1}
 	lens := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.45, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 10}}
-	s.put(testscene.PrismMesh(), lens, mgl32.Vec3{0, 1.65, 0}, mgl32.Vec3{.32, .32, .32})
+	s.put(shapes.PrismMesh(), lens, mgl32.Vec3{0, 1.65, 0}, mgl32.Vec3{.32, .32, .32})
 	q := &s.p.Instances[0]
 	q.Transform = q.Transform.Mul4(mgl32.HomogRotate3DX(-math.Pi / 2))
 	c := ReferenceSettings{Samples: 16, Spectral: true, Bounces: 2, Seed: 47, ResetHistory: true, Centred: true, Caustics: ReferenceCaustics{Photons: 8192}}
@@ -84,7 +84,7 @@ func TestReferenceCausticBeams(t *testing.T) {
 		}
 	}
 	// The segment may end before the volume ends.
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{0, 0, 0}, mgl32.Vec3{3, .02, 2})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{0, 0, 0}, mgl32.Vec3{3, .02, 2})
 	stop, control := beam(true, 8192), beam(false, 8192)
 	if v := profile(stop, control, 60); v.energy > .001 {
 		t.Fatal("light past the blocker", v)

@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/agents/agentapi"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // openFull opens a session and returns its result, with the resume token.
@@ -247,7 +247,7 @@ func TestHumanStopsQueuedWrites(t *testing.T) {
 		{AgentID: "a", Token: tokenA, Scopes: append(allScopes(), agent.ScopeFiles)},
 		{AgentID: "b", Token: tokenB, Scopes: allScopes()},
 	}
-	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.NewPlugin())
 	d := openDoc(t, h)
 	a, open := openFull(h, "a", tokenA)
 	b, openB := openFull(h, "b", tokenB)

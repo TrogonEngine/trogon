@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/merge"
 	"github.com/trogonengine/trogon/editor/project"
@@ -53,7 +53,7 @@ func interruptStudio(t *testing.T, mode string) {
 		}
 	}
 	app := func() *core.App {
-		a := core.NewApp(store.New(), previewTypes{})
+		a := core.NewApp(store.NewPlugin(), previewTypes{})
 		must(a.Start())
 		t.Cleanup(func() { _ = a.Shutdown() })
 		return a

@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestNativeSuperResolution(t *testing.T) {
@@ -45,7 +45,7 @@ func TestNativeSuperResolution(t *testing.T) {
 			}
 			p.Environment.RayTracing = name == "DLSSD"
 			p.Elapsed = 1.0 / 60
-			p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(-.8, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+			p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(-.8, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 			if name == "DLSSD" {
 				mat, err := r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, .04, .01, 1}, Emissive: mgl32.Vec3{1, .04, .01}, Roughness: .4}})
 				if err != nil {

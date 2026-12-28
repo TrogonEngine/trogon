@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	grid "github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/tilemap"
 )
@@ -30,7 +30,7 @@ type tiles struct{ author }
 
 func openTiles(t *testing.T, root string) tiles {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func BenchmarkTileStroke(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		b.Fatal(err)
 	}

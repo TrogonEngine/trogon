@@ -36,7 +36,7 @@ func (r *residencyRenderer) UploadTextureLevels(_ *gfx.TextureData, levels int) 
 func TestViewportMipRecovery(t *testing.T) {
 	r := &residencyRenderer{available: 1}
 	log := slog.New(slog.DiscardHandler)
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	reg := &roomAssets{t: t, held: map[assets.Handle]bool{}, meshes: meshes{rev: 1}, mat: assets.DefaultMaterial(),
 		tex: assets.Texture{Width: 4, Height: 4, Format: assets.TexRGBA8SRGB, Mips: [][]byte{make([]byte, 64), make([]byte, 16), make([]byte, 4)}}}
 	p.log, p.reg, p.r, p.publishing = log, reg, r, 1
@@ -96,7 +96,7 @@ func TestViewportMipRecovery(t *testing.T) {
 }
 
 func TestMipScheduleRotatesInGUIDOrder(t *testing.T) {
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	for _, n := range []byte{5, 1, 4} {
 		p.textures[assets.GUID{15: n}] = &textureEntry{nextLevels: 2, id: gfx.TextureID(n)}
 		p.bound[gfx.TextureID(n)] = true

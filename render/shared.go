@@ -5,6 +5,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // EnvironmentSize returns the face width required by a baked IBL map.
@@ -54,12 +55,12 @@ type shared struct {
 	capLitG                    gfx.BindGroupID // lit group with a white AO map
 	capLights                  lightBuffers    // a capture's lights, all in one cluster
 
-	defaultBRDF []byte   // restored when switching back from a baked sky
-	brdfVersion uint64   // counts the changes of brdf
-	envIBL      *ibl.Map // immutable baked map in cube zero, or nil for procedural
-	envReady    bool     // cube zero and BRDF agree with the cached environment
-	envSky      gfx.Sky  // the sky captured
-	envFrame    uint64   // last submitted procedural cube
+	defaultBRDF []byte      // restored when switching back from a baked sky
+	brdfVersion uint64      // counts the changes of brdf
+	envIBL      *ibl.Map    // immutable baked map in cube zero, or nil for procedural
+	envReady    bool        // cube zero and BRDF agree with the cached environment
+	envSky      weather.Sky // the sky captured
+	envFrame    uint64      // last submitted procedural cube
 }
 
 func (r *Renderer) createShared() error {
@@ -193,7 +194,7 @@ func (r *Renderer) createShared() error {
 			return err
 		}
 	}
-	if err = r.writeEnvUniforms(gfx.Sky{}); err != nil {
+	if err = r.writeEnvUniforms(weather.Sky{}); err != nil {
 		return err
 	}
 	for f := range 6 {
@@ -221,7 +222,7 @@ func (r *Renderer) createShared() error {
 
 // writeEnvUniforms writes the environment passes' uniforms: the sky's
 // colours, the sample counts, and the roughness of each specular mip.
-func (r *Renderer) writeEnvUniforms(sky gfx.Sky) error {
+func (r *Renderer) writeEnvUniforms(sky weather.Sky) error {
 	var e gpuEnvPass
 	e.SkyZenith = sky.Zenith.Vec4(1)
 	e.SkyHorizon = sky.Horizon.Vec4(1)

@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type travelSource struct {
@@ -159,8 +159,8 @@ func TestVulkanWorldTravel(t *testing.T) {
 		t.Skip("requires Vulkan")
 	}
 	s := newStage(t, 128, 96, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true, VirtualSunShadows: true})
-	cube := s.mesh(testscene.CubeMesh())
-	tree := s.mesh(testscene.SphereMesh(8, 10))
+	cube := s.mesh(shapes.CubeMesh())
+	tree := s.mesh(shapes.SphereMesh(8, 10))
 	const base = 1 << 34
 	p := s.p
 	p.Sun = gfx.DirectionalLight{Color: mgl32.Vec3{1, 1, 1}, Direction: mgl32.Vec3{.3, -1, -.6}, Shadows: true, Ambient: .2}

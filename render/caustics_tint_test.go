@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Photons reflect off a mirror as the camera paths do, whatever gives it
@@ -22,7 +22,7 @@ func TestReferenceCausticMirrorTint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.put(testscene.CubeMesh(), polished(.9, .2), mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
+	s.put(shapes.CubeMesh(), polished(.9, .2), mgl32.Vec3{1.52, .5, 0}, mgl32.Vec3{.02, .5, .8})
 	textured := gfx.MaterialDesc{Params: polished(.9, .2)}
 	textured.Textures.BaseColor = map8
 	partly := gfx.MaterialDesc{Params: polished(.9, .2)}
@@ -57,7 +57,7 @@ func TestReferenceCausticMirrorTint(t *testing.T) {
 func TestReferenceCausticFilm(t *testing.T) {
 	s := referenceCausticStage(t)
 	m := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true, Film: 1, FilmIOR: 2.4, FilmThickness: 300}}
-	s.put(testscene.CubeMesh(), m, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), m, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	for _, spectral := range []bool{false, true} {
 		c := ReferenceSettings{Samples: 16, Bounces: 1, Centred: true, Seed: 83, Spectral: spectral}
 		off, _ := objectLight(captureCaustics(t, s, c), 1)

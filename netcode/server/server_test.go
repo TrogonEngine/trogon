@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -47,7 +47,7 @@ func (p *toy) Build(app *core.App) error {
 // newGame is the game of every slot, the server's too.
 func newGame(slots, local int) (*core.App, *rollback.Session, *toy, error) {
 	p := &toy{}
-	app := core.NewApp(world.New(), p)
+	app := core.NewApp(store.NewPlugin(), p)
 	if err := app.Start(); err != nil {
 		return nil, nil, nil, err
 	}
@@ -250,7 +250,7 @@ func TestStall(t *testing.T) {
 		Listen: "127.0.0.1:0", Key: netcode.GenerateKey(), Protocol: "toy",
 		Players: []netcode.PublicKey{netcode.GenerateKey().Public()},
 		Game: func(slots int) (*core.App, *rollback.Session, error) {
-			app := core.NewApp(world.New(), p)
+			app := core.NewApp(store.NewPlugin(), p)
 			if err := app.Start(); err != nil {
 				return nil, nil, err
 			}

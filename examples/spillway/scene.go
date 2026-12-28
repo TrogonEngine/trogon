@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -37,10 +38,10 @@ func (s *scene) frame(p *gfx.FramePacket, w, h uint32, target gfx.ViewTarget) er
 		Lens: gfx.Lens{Vignette: .37, Vibrance: .24, Contrast: .08}})
 	p.Sun = gfx.DirectionalLight{Direction: vec{.56, -.74, -.37}, Color: vec{.53, .64, .83}, Shadows: true, ShadowDistance: 26}
 	p.Environment = gfx.Environment{RayTracing: s.rays, Exposure: .83, Bloom: .047,
-		Sky:     gfx.Sky{Zenith: vec{.057, .14, .29}, Horizon: vec{.16, .28, .42}, Ground: vec{.1, .115, .125}},
-		Climate: gfx.Climate{Seconds: t, PuddleReflections: .4}, Wind: gfx.Wind{Seconds: t, Velocity: xz{.52, .1}},
-		Clouds: gfx.CloudLayer{BaseHeight: 6, Thickness: 4, Coverage: .38, Scale: 6, Density: .93, ShadowStrength: .84, Steps: 10, Distance: 180, Offset: xz{t * .44, t * .2}}}
-	p.Fog = gfx.Fog{Color: vec{.124, .222, .34}, Density: .037, Falloff: .14, Sun: .08}
+		Sky:     weather.Sky{Zenith: vec{.057, .14, .29}, Horizon: vec{.16, .28, .42}, Ground: vec{.1, .115, .125}},
+		Climate: weather.Climate{Seconds: t, PuddleReflections: .4}, Wind: weather.Wind{Seconds: t, Velocity: xz{.52, .1}},
+		Clouds: weather.CloudLayer{BaseHeight: 6, Thickness: 4, Coverage: .38, Scale: 6, Density: .93, ShadowStrength: .84, Steps: 10, Distance: 180, Offset: xz{t * .44, t * .2}}}
+	p.Fog = weather.Fog{Color: vec{.124, .222, .34}, Density: .037, Falloff: .14, Sun: .08}
 	p.Instances = append(p.Instances, s.static...)
 	p.Lights = append(p.Lights, s.lights...)
 	if !sim.out {

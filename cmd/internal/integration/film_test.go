@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/photo"
@@ -36,9 +36,9 @@ func TestFilmFollowsGame(t *testing.T) {
 	if err := src.Put(assets.EncodeMesh(g, triangle())); err != nil {
 		t.Fatal(err)
 	}
-	sr := scenerender.New(scenerender.Config{Width: 64, Height: 36, Video: func(uuid.UUID) (video.Decoder, error) { return longFilm{}, nil }})
-	pics := photo.New(photo.Config{Dir: t.TempDir()})
-	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), sr, pics)
+	sr := scenerender.NewPlugin(scenerender.Config{Width: 64, Height: 36, Video: func(uuid.UUID) (video.Decoder, error) { return longFilm{}, nil }})
+	pics := photo.NewPlugin(photo.Config{Dir: t.TempDir()})
+	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), sr, pics)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

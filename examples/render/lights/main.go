@@ -23,7 +23,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -68,7 +70,7 @@ func newSet(r *render.Renderer) (*set, error) {
 	if s.m, err = testscene.Upload(r); err != nil {
 		return nil, err
 	}
-	if s.m.Sphere, err = r.CreateMesh(testscene.SphereMesh(64, 96)); err != nil {
+	if s.m.Sphere, err = r.CreateMesh(shapes.SphereMesh(64, 96)); err != nil {
 		return nil, err
 	}
 	person := figureMesh()
@@ -242,7 +244,7 @@ func projector(s *set, p *gfx.FramePacket, on bool) {
 	s.figure(p, s.paint, vec{.8, .8, .8}, -1.1, -2.2)
 	s.figure(p, s.gloss, vec{.75, .75, .75}, 2.6, -2.4)
 	p.Sun = gfx.DirectionalLight{Color: vec{.01, .012, .02}, Ambient: 1}
-	p.Environment.Fog = gfx.VolumetricFog{Density: .035, Distance: 14, Steps: 40, Color: vec{.004, .005, .008}}
+	p.Environment.Fog = weather.VolumetricFog{Density: .035, Distance: 14, Steps: 40, Color: vec{.004, .005, .008}}
 	p.Environment.HalfResolutionAtmosphere = true
 	l := gfx.Light{Type: gfx.LightSpot, Position: vec{4.6, 4.6, 2.6}, Direction: vec{-4.0, -3.4, -5.6}, Color: vec{1, .95, .86},
 		Intensity: 70, Range: 18, Inner: .40, Outer: .43, Shadows: true, Volumetric: 1.1}

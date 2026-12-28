@@ -12,7 +12,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVolumeScatteringBudget(t *testing.T) {
@@ -133,7 +133,7 @@ func TestVulkanVolumeOrders(t *testing.T) {
 					at, size := mgl32.Vec3{}, mgl32.Vec3{6, 6, 6}
 					at[axis] = sign * 5.5
 					size[axis] = .08
-					s.put(testscene.CubeMesh(), matte(.001), at, size)
+					s.put(shapes.CubeMesh(), matte(.001), at, size)
 				}
 			}
 			var imageSum [3]float64

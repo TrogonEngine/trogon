@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestMonitorQuality(t *testing.T) {
@@ -114,7 +114,7 @@ func TestVulkanFrameMonitor(t *testing.T) {
 	}
 	s := newStage(t, 640, 384, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	r, p := s.r, s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Views = append(p.Views, p.Views[0])
 	s.draw()
 	if err := r.SetFrameMonitor(MonitorConfig{History: 6, Views: []ViewBudget{{}, {VisiblePixels: 320 * 192}}}); err != nil {
@@ -179,7 +179,7 @@ func TestVulkanMonitorUpload(t *testing.T) {
 	}
 	s := newStage(t, 128, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	r, p := s.r, s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	s.finish()
 	payload := make([]byte, 65536)
 	buffer, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: "monitor.test", Size: uint64(len(payload)), Usage: gfx.BufferCopyDst | gfx.BufferVertex, Tag: gfx.MemInstance})
@@ -230,7 +230,7 @@ func TestVulkanMonitorUpload(t *testing.T) {
 
 func BenchmarkFrameMonitor(b *testing.B) {
 	s := newStageOnDevice(b, null.New(null.Config{}), 128, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	s.finish()
 	for _, tc := range []struct {
 		name    string

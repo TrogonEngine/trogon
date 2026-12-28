@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/layout"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -35,7 +35,7 @@ func must(t *testing.T, err error) {
 // open returns an empty scene in a new project.
 func open(t *testing.T) *project.Scene {
 	t.Helper()
-	a := core.NewApp(store.New(), map2d.Plugin{})
+	a := core.NewApp(store.NewPlugin(), map2d.Plugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { _ = a.Shutdown() })
 	root := t.TempDir()

@@ -39,7 +39,7 @@ func main() {
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	flag.Parse()
 
-	win := window.New(window.Config{Title: "Trogon 2D sample (drag the tiles)", Width: 800, Height: 480})
+	win := window.NewPlugin(window.Config{Title: "Trogon 2D sample (drag the tiles)", Width: 800, Height: 480})
 	s := &sample{integer: *integer, over3D: *over3D}
 	app := core.NewApp(win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), s)
 	if *seconds > 0 {

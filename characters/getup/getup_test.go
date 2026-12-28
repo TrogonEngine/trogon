@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/characters/getup"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics/ragdoll"
 )
 
@@ -83,7 +83,7 @@ type body struct {
 
 func newBody(t testing.TB, inertia *anim.Inertia) *body {
 	t.Helper()
-	app := core.NewApp(worldplugin.New(), components{})
+	app := core.NewApp(store.NewPlugin(), components{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

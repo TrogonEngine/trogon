@@ -10,7 +10,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func checkGPUEmitters(t *testing.T) {
@@ -25,7 +26,7 @@ func checkGPUEmitters(t *testing.T) {
 			return rows
 		}
 		white := mgl32.Vec4{1, 1, 1, 1}
-		p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4)), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: white}}
+		p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4)), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: white}}
 		e := gfx.GPUEmitter{Count: 1, Seed: 13, StartTick: 10, Burst: true, Lifetime: 120, Origin: mgl32.Vec3{0, 0, -2}, Velocity: mgl32.Vec3{0, 0, -2}, Start: mgl32.Vec2{.24, .24}, End: mgl32.Vec2{.24, .24}, Color: mgl32.Vec4{1, 0, 0, 1}}
 		p.GPUEmitters = []gfx.GPUEmitter{e}
 		p.Tick = 70
@@ -106,7 +107,7 @@ func checkGPUEmitters(t *testing.T) {
 			t.Fatal("trail", px)
 		}
 		e.TrailSeconds = 0
-		e.Mesh = s.mesh(testscene.CubeMesh())
+		e.Mesh = s.mesh(shapes.CubeMesh())
 		mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: white, Roughness: 1}})
 		if err != nil {
 			t.Fatal(err)
@@ -154,18 +155,18 @@ func checkParticleLighting(t *testing.T) {
 	p.GPUEmitters = []gfx.GPUEmitter{{Count: 1, Burst: true, Lifetime: 60, Origin: mgl32.Vec3{0, 0, -3}, Start: mgl32.Vec2{.32, .32}, Color: white, Look: 1}}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-1, 0, -1}.Normalize(), Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 	black := s.unlit(mgl32.Vec4{0, 0, 0, 1})
-	q := s.mesh(testscene.QuadMesh())
+	q := s.mesh(shapes.QuadMesh())
 	p.Instances = []gfx.Instance{{Mesh: q, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(10, 1, 10)), Material: black, Color: white}}
 	sharp := s.draw()
 	if d.dispatches[s.r.effects.pipe] == 0 {
 		t.Fatal("lit particles rendered without a simulation dispatch")
 	}
 	lit := sharp.NRGBAAt(64, 64).R
-	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(1.5, 0, -1.5).Mul4(mgl32.Scale3D(.85, .85, .85)), Material: black, Color: white})
+	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(1.5, 0, -1.5).Mul4(mgl32.Scale3D(.85, .85, .85)), Material: black, Color: white})
 	dark := s.draw().NRGBAAt(64, 64).R
-	p.Fog = gfx.Fog{Density: .4, Color: mgl32.Vec3{0, 1, 0}}
+	p.Fog = weather.Fog{Density: .4, Color: mgl32.Vec3{0, 1, 0}}
 	fog := s.draw().NRGBAAt(64, 64).G
-	p.Fog = gfx.Fog{}
+	p.Fog = weather.Fog{}
 	p.Instances = p.Instances[:1]
 	p.Views[0].Lens = gfx.Lens{FStop: .8, FocusDistance: .3}
 	blurred := s.draw()

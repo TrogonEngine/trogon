@@ -7,12 +7,12 @@ import (
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/mods/manager"
 	"github.com/trogonengine/trogon/mods/placements"
 	"github.com/trogonengine/trogon/mods/records"
 	"github.com/trogonengine/trogon/mods/rigs"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPlayerSocket(t *testing.T) {
@@ -22,7 +22,7 @@ func TestPlayerSocket(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	store := worldplugin.NewStore(types)
+	store := store.NewStore(types)
 	player, err := store.Spawn(placements.EntityID("@game:player"))
 	if err != nil {
 		t.Fatal(err)
@@ -30,7 +30,7 @@ func TestPlayerSocket(t *testing.T) {
 	if _, err := store.Add(player, world.TransformComponentID); err != nil {
 		t.Fatal(err)
 	}
-	if err := draw(store, player, testscene.ShapeCube, dark); err != nil {
+	if err := draw(store, player, shapes.Cube, dark); err != nil {
 		t.Fatal(err)
 	}
 	store.Get(player, world.TransformComponentID).(*world.Transform).Position = mgl32.Vec3{3, 2, 1}
@@ -40,10 +40,10 @@ func TestPlayerSocket(t *testing.T) {
 		{Kind: "joint", ID: "@game:root", Fields: map[string]any{"roll": 90}},
 		{Kind: "rig", ID: "@game:rig", Fields: map[string]any{"joints": []string{"@game:root"}}},
 		{Kind: "attachment", ID: "@game:lamp", Fields: map[string]any{
-			"slot": "lantern", "joint": "@game:root", "mesh": testscene.MeshGUID(testscene.ShapeCube).String(), "x": 1.8, "scale": .5,
+			"slot": "lantern", "joint": "@game:root", "mesh": shapes.MeshGUID(shapes.Cube).String(), "x": 1.8, "scale": .5,
 		}},
 		{Kind: "appearance", ID: "@game:look", Fields: map[string]any{
-			"rig": "@game:rig", "mesh": testscene.MeshGUID(testscene.ShapeSphere).String(), "blue": .6, "attachments": []string{"@game:lamp"},
+			"rig": "@game:rig", "mesh": shapes.MeshGUID(shapes.Sphere).String(), "blue": .6, "attachments": []string{"@game:lamp"},
 		}},
 	}
 	m, err := manager.Base(manager.Options{Content: &records.Definition{Schema: kinds, Base: base}})
@@ -60,7 +60,7 @@ func TestPlayerSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := store.Get(player, gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
-	if len(v.parts) != 1 || body.Color[2] != .6 || body.Mesh != testscene.MeshGUID(testscene.ShapeSphere).UUID() {
+	if len(v.parts) != 1 || body.Color[2] != .6 || body.Mesh != shapes.MeshGUID(shapes.Sphere).UUID() {
 		t.Fatal(body, v.parts)
 	}
 	socket := store.Get(v.parts[0], world.TransformComponentID).(*world.Transform)

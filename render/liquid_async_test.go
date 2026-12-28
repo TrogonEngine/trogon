@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // readableAsync is a device with a second queue whose buffers can be read.
@@ -33,7 +33,7 @@ func TestVulkanLiquidAsync(t *testing.T) {
 		} else {
 			t.Skip("the device has no second queue")
 		}
-		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
+		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
 			Transform: mgl32.Translate3D(0, 0, -12).Mul4(mgl32.Scale3D(30, 30, .05))}}
 		l := s.liquid(LiquidConfig{Min: mgl32.Vec3{-1, -1, -6}, Max: mgl32.Vec3{1, 1, -5}, Particles: 40000})
 		if (l.async.dev != nil) != async {

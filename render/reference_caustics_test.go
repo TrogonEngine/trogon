@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReferencePhotonGrid(t *testing.T) {
@@ -67,7 +67,7 @@ func referenceCausticStage(t *testing.T) *stage {
 	}
 	s := causticStage(t, 128, 128, Config{HardwareRayQueries: true})
 	s.looksDown(6)
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.8, -.6, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, Angle: -1}
 	return s
 }
@@ -85,7 +85,7 @@ func captureCaustics(t *testing.T, s *stage, c ReferenceSettings) *ReferenceFram
 func TestReferenceCausticFocus(t *testing.T) {
 	s := referenceCausticStage(t)
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 12}}
-	s.put(testscene.SphereMesh(48, 96), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
+	s.put(shapes.SphereMesh(48, 96), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
 	c := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Seed: 37, ResetHistory: true}
 	straight := captureCaustics(t, s, c)
 	c.Caustics = ReferenceCaustics{Photons: 1 << 17, Radius: .075}
@@ -138,7 +138,7 @@ func TestReferenceCausticEnergy(t *testing.T) {
 	// A plate with n=1 should redirect the straight shadow term into
 	// the photon map without altering total flux.
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.CubeMesh(), glass, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), glass, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	check := func(scene bool) {
 		t.Helper()
 		c := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Seed: 83, Scene: scene}
@@ -159,7 +159,7 @@ func TestReferenceCausticEnergy(t *testing.T) {
 	check(true)
 	// A second plate farther up the same beam sees the same sunlight.
 	// Only the first interaction along a photon path may launch it.
-	s.put(testscene.CubeMesh(), glass, mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), glass, mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{.5, .06, .6})
 	check(false)
 	s.p.Instances = s.p.Instances[:2]
 	// The moon shares the same direction but has no photons of its own.
@@ -178,12 +178,12 @@ func TestReferenceCausticEnergy(t *testing.T) {
 func TestReferenceCausticWindow(t *testing.T) {
 	s := referenceCausticStage(t)
 	s.p.Instances = nil
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{0, 0, -3}, mgl32.Vec3{6, 1, 3})
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{0, 0, 3}, mgl32.Vec3{6, 1, 3})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{0, 0, -3}, mgl32.Vec3{6, 1, 3})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{0, 0, 3}, mgl32.Vec3{6, 1, 3})
 	plate := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
-	s.put(testscene.CubeMesh(), matte(.1), mgl32.Vec3{3.2, 2.4, 1}, mgl32.Vec3{1, .03, 1})
-	s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.5, 1, .25, 1}, GlassIOR: 1}, mgl32.Vec3{0, 2.3, 0}, mgl32.Vec3{.6, 1, .6})
+	s.put(shapes.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), matte(.1), mgl32.Vec3{3.2, 2.4, 1}, mgl32.Vec3{1, .03, 1})
+	s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.5, 1, .25, 1}, GlassIOR: 1}, mgl32.Vec3{0, 2.3, 0}, mgl32.Vec3{.6, 1, .6})
 	c := ReferenceSettings{Samples: 16, Bounces: 2, Centred: true, Seed: 101, Caustics: ReferenceCaustics{Photons: 1 << 16, Radius: .15}}
 	f := captureCaustics(t, s, c)
 	lit := f.Pixels[s.floorPixel(0, -.02)]
@@ -209,17 +209,17 @@ func TestReferenceCausticSecondaryNoise(t *testing.T) {
 	s := referenceCausticStage(t)
 	white := mgl32.Vec4{1, 1, 1, 1}
 	plate := gfx.MaterialParams{BaseColor: white, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.55, .06, .65})
+	s.put(shapes.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.55, .06, .65})
 	for _, view := range []string{"direct", "window", "mirror"} {
 		bounces := 1
 		s.p.Instances = s.p.Instances[:2]
 		switch view {
 		case "window":
-			s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, GlassIOR: 1}, mgl32.Vec3{0, 2.3, 0}, mgl32.Vec3{.8, 1, .8})
+			s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, GlassIOR: 1}, mgl32.Vec3{0, 2.3, 0}, mgl32.Vec3{.8, 1, .8})
 			bounces = 2
 		case "mirror":
 			s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{0, 0, -1})
-			s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{.65, 1, .65})
+			s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{.65, 1, .65})
 			bounces = 2
 		}
 		c := ReferenceSettings{Samples: 4, Bounces: bounces, Centred: true, Seed: 71, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 17, Radius: .115}}

@@ -42,6 +42,7 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/trogon/render/cmd/qualify", "cmd/qualify"},
 		{"github.com/trogonengine/trogon/render/scenerender", "plugins/scenerender"},
 		{"github.com/trogonengine/trogon/render/testscene", "testscene"},
+		{"github.com/trogonengine/trogon/render/shapes", "shapes"},
 		// These are libraries beside a plugin and may import it.
 		{"github.com/trogonengine/trogon/mixer/audio3d", "audio3d"},
 		{"github.com/trogonengine/trogon/render/film", "film"},
@@ -53,7 +54,7 @@ func architecturePath(p string) string {
 		// The graph runtime sits above the kernel and consumes its contracts.
 		{"github.com/trogonengine/trogon/core/gameplay", "game/gameplay"},
 		{"github.com/trogonengine/trogon/render/window", "plugins/window"},
-		{"github.com/trogonengine/trogon/core/world", "plugins/world"},
+		{"github.com/trogonengine/trogon/core/store", "plugins/world"},
 		{"github.com/trogonengine/trogon/navigation", "plugins/nav"},
 		{"github.com/trogonengine/trogon/animation", "plugins/anim"},
 		{"github.com/trogonengine/trogon/editor/ui", "plugins/ui"},

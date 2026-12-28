@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
@@ -437,7 +437,7 @@ func TestFrameEverything(t *testing.T) {
 func openViews(t *testing.T, root, scenes string) (*studio, *core.App) {
 	t.Helper()
 	s := &studio{root: root, path: scenes}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

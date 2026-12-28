@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The GPU tests the boxes of a distant mover in the frame in which a page
@@ -22,7 +22,7 @@ func TestVulkanWindShadowAfterMove(t *testing.T) {
 			AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 		p := s.p
 		p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-		mesh := s.mesh(testscene.CubeMesh())
+		mesh := s.mesh(shapes.CubeMesh())
 		desc := defaultMaterialDesc()
 		desc.Wind = gfx.WindBend{Sway: .3, Bend: .6}
 		mat, err := s.r.CreateMaterial(&desc)

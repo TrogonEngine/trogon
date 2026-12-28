@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // library is an aisle between bookcases. Each of the 1,200 editions has a
@@ -120,7 +121,7 @@ func aisle(s *set, p *gfx.FramePacket, at int) {
 		p.Lights = append(p.Lights, gfx.Light{Position: vec{0, 3.05, -1.5 - 3*float32(k)}, Color: vec{1, .74, .45}.Mul(5), Range: 6})
 	}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.35, -.8, -.5}, Color: vec{1.2, 1.1, .95}, Shadows: true, Ambient: .25}
-	p.Environment = gfx.Environment{Sky: gfx.Sky{Zenith: vec{.12, .14, .2}, Horizon: vec{.3, .26, .22}, Ground: vec{.08, .06, .04}}, Bloom: .06}
+	p.Environment = gfx.Environment{Sky: weather.Sky{Zenith: vec{.12, .14, .2}, Horizon: vec{.3, .26, .22}, Ground: vec{.08, .06, .04}}, Bloom: .06}
 	// A step each frame, so that no pass can keep its last result.
 	s.eye[2] = 1.1 - .002*float32(at)
 }

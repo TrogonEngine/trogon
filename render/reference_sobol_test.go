@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestSobolStrata(t *testing.T) {
@@ -52,8 +52,8 @@ func TestReferenceSobol(t *testing.T) {
 	s.looksDown(6)
 	s.p.Sun = gfx.DirectionalLight{}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .62}, mgl32.Vec3{}, mgl32.Vec3{6, 1, 6})
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{10, 6, 1}}, mgl32.Vec3{0, 7, 0}, mgl32.Vec3{1.5, .01, .75})
+	s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .62}, mgl32.Vec3{}, mgl32.Vec3{6, 1, 6})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{10, 6, 1}}, mgl32.Vec3{0, 7, 0}, mgl32.Vec3{1.5, .01, .75})
 	trace := func(frame int, seed uint32, n int, sobol bool) *ReferenceFrame {
 		s.p.Instances[1].Transform[12] = float32(frame) * .25
 		return captureCaustics(t, s, ReferenceSettings{Sobol: sobol, Samples: n, Bounces: 2, Seed: seed, ResetHistory: true})

@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/render/loading"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/photo"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -60,7 +60,7 @@ func (g *photoGame) Build(app *core.App) error {
 
 func (g *photoGame) Init(app *core.App) error {
 	r := app.MustResource[gfx.Renderer]()
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func TestPhotoModeOnARealDevice(t *testing.T) {
 			defer func() { _ = dev.Release(window.Resource()) }()
 			cfg.AntiAliasing, cfg.DisableRayTracing, cfg.Logger, cfg.ShadowSize, cfg.ProbeSize = AAOff, true, quietLogger(), 256, 16
 			var got []photo.Result
-			pics := photo.New(photo.Config{Name: "Test", Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
+			pics := photo.NewPlugin(photo.Config{Name: "Test", Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
 			rp := NewPlugin(cfg)
 			app := core.NewApp(photoDevice{dev: hdrTestSurface{dev, window, gfx.FormatRGBA8Unorm}}, rp, &photoGame{}, pics)
 			if err := app.Start(); err != nil {
@@ -231,8 +231,8 @@ func TestPhotoModeOnARealDevice(t *testing.T) {
 func TestStillSceneDrawsForPlugins(t *testing.T) {
 	dev := null.New(null.Config{SurfaceWidth: photoSize, SurfaceHeight: photoSize})
 	var got []photo.Result
-	pics := photo.New(photo.Config{Name: "Test", Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
-	wait := loading.New(loading.Config{Manual: true, Logger: quietLogger()})
+	pics := photo.NewPlugin(photo.Config{Name: "Test", Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
+	wait := loading.NewPlugin(loading.Config{Manual: true, Logger: quietLogger()})
 	rp := NewPlugin(Config{RedrawOnChange: true, AntiAliasing: AAOff, Logger: quietLogger(), DisableRayTracing: true})
 	app := core.NewApp(photoDevice{dev: dev}, rp, &photoGame{}, pics, wait)
 	if err := app.Start(); err != nil {
@@ -397,7 +397,7 @@ func TestPhotoModeHDR(t *testing.T) {
 			cfg := Config{Display: Display{200, 800, 120}, ColorFormat: format, AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true, Logger: quietLogger(), ShadowSize: 256, ProbeSize: 16}
 			rp := NewPlugin(cfg)
 			var got []photo.Result
-			pics := photo.New(photo.Config{HDR10: true, Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
+			pics := photo.NewPlugin(photo.Config{HDR10: true, Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
 			app := core.NewApp(photoDevice{dev: hdrTestSurface{dev, window, format}}, rp, &photoGame{bright: true}, pics)
 			if err = app.Start(); err != nil {
 				t.Fatal(err)

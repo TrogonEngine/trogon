@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
@@ -57,7 +57,7 @@ func benchID(n int) uuid.UUID {
 
 func newBenchScene(tb testing.TB, z sceneSize) *benchScene {
 	tb.Helper()
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		tb.Fatal(err)
 	}

@@ -105,7 +105,7 @@ func (p *player) Build(app *core.App) error {
 }
 
 func play(s *scene, cfg render.Config, width int, demo bool) error {
-	win := window.New(window.Config{Title: "Spillway   /   Space breaks the gate   /   Left and Right orbit   /   Y changes season", Width: width, Height: width * 9 / 16})
+	win := window.NewPlugin(window.Config{Title: "Spillway   /   Space breaks the gate   /   Left and Right orbit   /   Y changes season", Width: width, Height: width * 9 / 16})
 	draw := render.NewPlugin(cfg)
 	p := &player{scene: s, demo: demo, start: s.sim.tick}
 	app := core.NewApp(win, wgpu.NewPlugin(wgpu.Config{}), draw, p)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // boxMesh is a cube of side 1 whose faces share no vertex and have texture
@@ -259,7 +260,7 @@ func TestDisplacementMovesTheOutline(t *testing.T) {
 	in.Transform = mgl32.Scale3D(4, 4, 4)
 	in.Material = reliefMaterial(t, s.r, height, gfx.SurfaceGraph{Displacement: .25})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-1, -1, 0}, Color: mgl32.Vec3{2, 2, 2}, Shadows: true}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{0, 0, .4}, Horizon: mgl32.Vec3{0, 0, .4}, Ground: mgl32.Vec3{0, 0, .4}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{0, 0, .4}, Horizon: mgl32.Vec3{0, 0, .4}, Ground: mgl32.Vec3{0, 0, .4}}
 	v := &s.p.Views[0]
 	v.View = mgl32.LookAtV(mgl32.Vec3{-6, .1, 0}, mgl32.Vec3{0, .1, 0}, mgl32.Vec3{0, 1, 0})
 	v.Proj = gfx.PerspectiveReverseZ(.7, 1, .1)

@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The same paths bring the same light, however many shutter samples share
@@ -17,7 +17,7 @@ func checkFilmSpectral(t *testing.T, s Sequence, r *render.Renderer, base *gfx.F
 	p := *base
 	p.GPUEmitters, p.Lights, p.Palettes, p.Joints = nil, nil, nil, nil
 	p.Sun = gfx.DirectionalLight{}
-	quad, err := r.CreateMesh(testscene.QuadMesh())
+	quad, err := r.CreateMesh(shapes.QuadMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

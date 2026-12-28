@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 
 type vec = mgl32.Vec3
 
-var cubeMesh = uuid.UUID(testscene.MeshGUID(testscene.ShapeCube))
+var cubeMesh = uuid.UUID(shapes.MeshGUID(shapes.Cube))
 
 // The preview world owns the camera, lighting, grid and one proxy per
 // transform: its mesh, or a unit cube. None of these become authored scene components.

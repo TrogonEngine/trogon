@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 type labPlugin struct{ core.BasePlugin }
@@ -43,7 +43,7 @@ func lampIntensity(v float32) core.Command {
 // prefab source reads *prefab, so a test can change the prefab's document.
 func labRoom(t *testing.T, prefab *string) *Document {
 	t.Helper()
-	a := core.NewApp(store.New(), labPlugin{})
+	a := core.NewApp(store.NewPlugin(), labPlugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root := t.TempDir()
@@ -91,7 +91,7 @@ func readField(t *testing.T, w *core.World, ref core.FieldRef) core.Value {
 // TestWorkspaceForkAt10k forks a 10,000-entity room within the Stage A
 // budget and leaves the edit world as it was.
 func TestWorkspaceForkAt10k(t *testing.T) {
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root := t.TempDir()
@@ -406,7 +406,7 @@ func TestWorkspaceMergeAddedConflicts(t *testing.T) {
 func TestWorkspaceRebuiltReferences(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprint("external=", external), func(t *testing.T) {
-			app := core.NewApp(store.New(), arraysPlugin{})
+			app := core.NewApp(store.NewPlugin(), arraysPlugin{})
 			must(t, app.Start())
 			defer app.Shutdown()
 			root := t.TempDir()

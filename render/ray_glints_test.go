@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A mirror two metres in front of the eye shows a metallic panel behind
@@ -18,7 +18,7 @@ func TestRayGlints(t *testing.T) {
 	s := causticStage(t, n, n, Config{HardwareRayQueries: true})
 	mirror := matte(1)
 	mirror.Metallic, mirror.Roughness = 1, .045
-	s.put(testscene.CubeMesh(), mirror, mgl32.Vec3{0, 0, -2.01}, mgl32.Vec3{2, 2, .01})
+	s.put(shapes.CubeMesh(), mirror, mgl32.Vec3{0, 0, -2.01}, mgl32.Vec3{2, 2, .01})
 	reflector := s.p.Instances[0]
 	quad := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 2, 1, 0, 3, 2}}
 	for _, q := range [][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {

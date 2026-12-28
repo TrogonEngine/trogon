@@ -44,7 +44,7 @@ if !ok { return errors.New("campaign is disabled") }
 // Use town on the world-driving goroutine. The app advances it automatically.
 ~~~
 
-An empty WorldName gives each play world its own state. Edit worlds are skipped. The plugin also works with `core.NewApp(world.NewSimulation(), life.NewPlugin(cfg))`. A game system that modifies the town declares `*life.Town` in WritesRes and orders itself before `life.SystemStep` for same-tick projection. The plugin runs before transform propagation and physics. The world command buffer applies spawns and removals at `world.flush`.
+An empty WorldName gives each play world its own state. Edit worlds are skipped. The plugin also works with `core.NewApp(store.NewSimulation(), life.NewPlugin(cfg))`. A game system that modifies the town declares `*life.Town` in WritesRes and orders itself before `life.SystemStep` for same-tick projection. The plugin runs before transform propagation and physics. The world command buffer applies spawns and removals at `world.flush`.
 
 ## Entities and streaming
 

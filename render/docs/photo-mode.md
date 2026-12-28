@@ -3,7 +3,7 @@
 Package [`render/photo`](../photo/photo.go) saves pictures of a game and gives it a photo mode: the simulation stands still while the player flies a camera around. It works with any game that draws through the render plugin.
 
 ```go
-pics := photo.New(photo.Config{Name: "Harbor", Saved: func(r photo.Result) {
+pics := photo.NewPlugin(photo.Config{Name: "Harbor", Saved: func(r photo.Result) {
 	// r.Path is the PNG file, or r.Err says why there is none.
 }})
 app := core.NewApp(win, renderer, game, pics)

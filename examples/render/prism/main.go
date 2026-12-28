@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/neuraltexture"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -96,7 +96,7 @@ func scene(r *render.Renderer, w, h int, abbe float32, focus, demo bool) (*gfx.F
 	}
 	bright := light(vec{3.6, 3.6, 3.6})
 	floor := gfx.MaterialParams{BaseColor: mgl32.Vec4{.23, .27, .35, 1}, Metallic: 1, Roughness: .13}
-	cube := testscene.CubeMesh()
+	cube := shapes.CubeMesh()
 	meshes := make(map[*gfx.MeshData]gfx.MeshID)
 	materials := make(map[gfx.MaterialParams]gfx.MaterialID)
 	add := func(shape *gfx.MeshData, params gfx.MaterialParams, pos, scale vec, angle float32) error {
@@ -159,14 +159,14 @@ func scene(r *render.Renderer, w, h int, abbe float32, focus, demo bool) (*gfx.F
 			if err := add(cube, light(vec{3.2, 6.5, 9.8}), vec{-2.9, 3.8, -1}, vec{.24, 1.6, .06}, 1.18); err != nil {
 				return nil, err
 			}
-			if err := add(testscene.SphereMesh(48, 96), frost, vec{-.65, .53, -1.76}, vec{.53, .53, .53}, 0); err != nil {
+			if err := add(shapes.SphereMesh(48, 96), frost, vec{-.65, .53, -1.76}, vec{.53, .53, .53}, 0); err != nil {
 				return nil, err
 			}
 		} else if err := add(halo, light(vec{2.7, 3.8, 5}), vec{1.3, 2.6, -4.3}, vec{1.98, 1.98, 1}, 0); err != nil {
 			return nil, err
 		}
 		return p, errors.Join(
-			add(testscene.SphereMesh(96, 192), glass, vec{.75, .91, 0}, vec{.91, .91, .91}, 0),
+			add(shapes.SphereMesh(96, 192), glass, vec{.75, .91, 0}, vec{.91, .91, .91}, 0),
 			add(cube, floor, vec{0, -.1, 0}, vec{14, .1, 14}, 0),
 			backdrop(r, p, demo),
 			add(cube, shade, vec{7, 4, -6.9}, vec{6, .05, 5}, 0),
@@ -178,8 +178,8 @@ func scene(r *render.Renderer, w, h int, abbe float32, focus, demo bool) (*gfx.F
 		)
 	}
 	if err := errors.Join(
-		add(testscene.PrismMesh(), glass, vec{-.55, 1.18, .43}, vec{.88, 1.18, 1.08}, .32),
-		add(testscene.SphereMesh(48, 96), glass, vec{1.08, .85, .58}, vec{.85, .85, .85}, 0),
+		add(shapes.PrismMesh(), glass, vec{-.55, 1.18, .43}, vec{.88, 1.18, 1.08}, .32),
+		add(shapes.SphereMesh(48, 96), glass, vec{1.08, .85, .58}, vec{.85, .85, .85}, 0),
 		add(cube, floor, vec{0, -.1, 0}, vec{14, .1, 14}, 0),
 		backdrop(r, p, demo),
 		add(cube, light(vec{1.7, 2.2, 2.7}), vec{5.4, 1.7, 8}, vec{2.4, 2, .1}, 0),

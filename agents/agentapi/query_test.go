@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestEntityGet(t *testing.T) {
@@ -123,7 +123,7 @@ func entityIDs(es []agent.Entity) []uuid.UUID {
 // TestEntityFindStore: in the world store the bounds follow the parents,
 // and the name and parent pseudo components are not filters.
 func TestEntityFindStore(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	c := h.session("a", tokenA)
 	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "edit:s"}, nil)
 	at := func(n int, parent uuid.UUID) agent.BatchCommand {

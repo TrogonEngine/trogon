@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReflectedFlipbook(t *testing.T) {
@@ -16,7 +16,7 @@ func TestReflectedFlipbook(t *testing.T) {
 	p.Views[0].View = mgl32.Ident4()
 	p.Views[0].Proj = gfx.PerspectiveReverseZ(1, 1, .1)
 	white := mgl32.Vec4{1, 1, 1, 1}
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
 	data := make([]byte, 128*128*4)
 	colors := [4][4]byte{{255, 0, 0, 255}, {0, 255, 0, 128}, {0, 0, 255, 255}, {255, 255, 0, 255}}
 	for y := 0; y < 128; y++ {

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // A caller revision covers the bulk scene arrays. Keep the cheap, per-view
@@ -13,7 +14,7 @@ type residentViewKey struct {
 	effectAlpha                                 float32
 	revision, world, reloads, irradiance, grain uint64
 	sun, moon                                   gfx.DirectionalLight
-	fog                                         gfx.Fog
+	fog                                         weather.Fog
 	environment                                 gfx.Environment
 	gi                                          GIConfig
 	passes                                      int

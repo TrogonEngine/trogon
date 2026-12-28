@@ -8,21 +8,22 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/pathdenoise"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func neuralStage(t *testing.T) *stage {
 	t.Helper()
 	s := causticStage(t, 96, 72, Config{})
 	s.p.Environment.Exposure = 1.3
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.6, .6, .7}, Ground: mgl32.Vec3{.2, .2, .2}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.6, .6, .7}, Ground: mgl32.Vec3{.2, .2, .2}}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{.4, 1.6, 4}, mgl32.Vec3{0, .5, 0}, mgl32.Vec3{0, 1, 0})
 	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.8, float32(s.w)/float32(s.h), .05)
-	s.put(testscene.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{3, .1, 3})
-	s.put(testscene.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .6, .2, 1}, Metallic: 1, Roughness: .3}, mgl32.Vec3{-.8, .5, 0}, mgl32.Vec3{.5, .5, .5})
-	s.put(testscene.CubeMesh(), matte(.3), mgl32.Vec3{.5, .4, -.6}, mgl32.Vec3{.3, .4, .3})
-	s.put(testscene.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}},
+	s.put(shapes.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{3, .1, 3})
+	s.put(shapes.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .6, .2, 1}, Metallic: 1, Roughness: .3}, mgl32.Vec3{-.8, .5, 0}, mgl32.Vec3{.5, .5, .5})
+	s.put(shapes.CubeMesh(), matte(.3), mgl32.Vec3{.5, .4, -.6}, mgl32.Vec3{.3, .4, .3})
+	s.put(shapes.SphereMesh(24, 32), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}},
 		mgl32.Vec3{.9, .4, .8}, mgl32.Vec3{.4, .4, .4})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.5, -.8, -.3}.Normalize(), Color: mgl32.Vec3{2, 1.8, 1.5}, Shadows: true}
 	return s

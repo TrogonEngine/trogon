@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -98,7 +98,7 @@ func TestAlternativeValidationAndCheckpoint(t *testing.T) {
 			t.Fatal("accepted invalid substitute", id)
 		}
 	}
-	app := engine(t, world.NewSimulation(), plugin)
+	app := engine(t, store.NewSimulation(), plugin)
 	w := create(t, app, "alternatives", core.WorldPlay)
 	a, _ := life.Of(w)
 	if actor(t, a, "A").Booking.Station != "spare" {

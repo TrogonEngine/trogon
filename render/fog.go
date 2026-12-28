@@ -5,12 +5,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
 )
 
 // fillCamera starts with a cleared frame. A zero density skips the march
 // without a pipeline change, including on a live fog toggle.
-func fillFog(f *gpuFrame, fog gfx.VolumetricFog) {
+func fillFog(f *gpuFrame, fog weather.VolumetricFog) {
 	if !(fog.Density > 0) {
 		return
 	}
@@ -40,7 +41,7 @@ func fogRGB(c mgl32.Vec3) mgl32.Vec3 {
 	return c
 }
 
-func fillWeather(f *gpuFrame, w gfx.Wind, clouds gfx.CloudLayer) {
+func fillWeather(f *gpuFrame, w weather.Wind, clouds weather.CloudLayer) {
 	v := windfield.Pack(w)
 	f.Wind, f.WindPhase = v[0], v[1]
 	copy(f.WindPaths[:], v[2:6])

@@ -8,8 +8,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type vec = mgl32.Vec3
@@ -56,9 +57,9 @@ func (b *builder) addMaterial(mesh gfx.MeshID, m gfx.MaterialID, pos, size vec, 
 		Transform: mgl32.Translate3D(pos[0], pos[1], pos[2]).Mul4(turn).Mul4(mgl32.Scale3D(size[0], size[1], size[2]))})
 }
 
-func (b *builder) cube() gfx.MeshID { return b.mesh("cube", testscene.CubeMesh) }
+func (b *builder) cube() gfx.MeshID { return b.mesh("cube", shapes.CubeMesh) }
 func (b *builder) ball() gfx.MeshID {
-	return b.mesh("ball", func() *gfx.MeshData { return testscene.SphereMesh(64, 128) })
+	return b.mesh("ball", func() *gfx.MeshData { return shapes.SphereMesh(64, 128) })
 }
 
 var still = mgl32.Ident4()
@@ -179,7 +180,7 @@ type view struct {
 // and two lamps, with glass, metal and matte pieces on plinths.
 func gallery(b *builder) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.35, .55, 1.0}, Horizon: vec{.8, .9, 1.0}, Ground: vec{.25, .22, .2}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.35, .55, 1.0}, Horizon: vec{.8, .9, 1.0}, Ground: vec{.25, .22, .2}}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.72, -.55, -.28}.Normalize(), Color: vec{5, 4.4, 3.6}, Shadows: true}
 	p.Environment.Exposure = .95
 	cube, ball := b.cube(), b.ball()
@@ -203,7 +204,7 @@ func gallery(b *builder) view {
 	put(-2.7, -2.6, .8, ball, metal(1, .76, .33, .12), vec{.62, .62, .62}, .62, .2)
 	put(-.2, -3.6, 1.0, ball, glass(1.5, 0, vec{.02, .01, .03}), vec{.66, .66, .66}, .663, 0)
 	put(2.3, -2.7, .7, cube, matte(.09, .3, .62, .35), vec{.4, .55, .4}, .551, .6)
-	put(.9, -.7, .45, b.mesh("prism", testscene.PrismMesh), glass(1.6, 0, vec{.08, .02, .05}), vec{.42, .55, .45}, .552, .9)
+	put(.9, -.7, .45, b.mesh("prism", shapes.PrismMesh), glass(1.6, 0, vec{.08, .02, .05}), vec{.42, .55, .45}, .552, .9)
 	b.add(ball, matte(.9, .55, .12, .5), vec{-1.1, .38, -.6}, vec{.38, .38, .38}, still)
 	b.add(ball, metal(.95, .95, .97, .05), vec{-3.6, .55, -4.9}, vec{.55, .55, .55}, still)
 	p.Lights = []gfx.Light{
@@ -216,14 +217,14 @@ func gallery(b *builder) view {
 // market is a night square under hundreds of small coloured lamps.
 func market(b *builder, lamps int) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.004, .006, .014}, Horizon: vec{.012, .014, .025}, Ground: vec{.004, .004, .004}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.004, .006, .014}, Horizon: vec{.012, .014, .025}, Ground: vec{.004, .004, .004}}
 	p.Environment.Exposure = 1.25
 	cube, ball := b.cube(), b.ball()
 	b.addMaterial(b.plane(7), b.tiles(), vec{0, 0, -6}, vec{14, 1, 14}, still)
 	rnd := rand.New(rand.NewPCG(7, 21))
 	cloth := []gfx.MaterialParams{matte(.75, .2, .13, .85), matte(.13, .4, .5, .85), matte(.82, .62, .2, .85), matte(.82, .8, .74, .85), matte(.28, .45, .2, .85)}
 	wood := matte(.33, .2, .11, .6)
-	small := b.mesh("bulb", func() *gfx.MeshData { return testscene.SphereMesh(8, 12) })
+	small := b.mesh("bulb", func() *gfx.MeshData { return shapes.SphereMesh(8, 12) })
 	colors := []vec{{1, .56, .22}, {1, .35, .16}, {1, .75, .42}, {.35, .6, 1}, {.95, .25, .45}, {.35, .95, .55}}
 	for row := range 5 {
 		for side := range 2 {
@@ -285,14 +286,14 @@ func market(b *builder, lamps int) view {
 // table is a sunlit table with glass and polished rings: caustics.
 func table(b *builder, abbe float32) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.1, .13, .19}, Horizon: vec{.16, .17, .19}, Ground: vec{.06, .05, .045}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.1, .13, .19}, Horizon: vec{.16, .17, .19}, Ground: vec{.06, .05, .045}}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.62, -.74, .3}.Normalize(), Color: vec{1.25, 1.15, 1}, Shadows: true}
 	p.Environment.Exposure = .7
 	cube, ball := b.cube(), b.ball()
 	b.add(cube, matte(.55, .5, .43, .8), vec{0, -.1, 0}, vec{6, .1, 5}, still)
 	b.add(cube, matte(.46, .5, .52, .9), vec{0, 1.5, -5}, vec{8, 3, .1}, still)
 	b.add(ball, glass(1.5, abbe, vec{.02, .01, .02}), vec{-1.15, .702, -.2}, vec{.7, .7, .7}, still)
-	b.add(b.mesh("prism", testscene.PrismMesh), glass(1.62, abbe, vec{}), vec{1.75, 1.25, -1.5}, vec{.35, .8, .35}, mgl32.HomogRotate3DZ(math.Pi/2).Mul4(mgl32.HomogRotate3DY(.75)))
+	b.add(b.mesh("prism", shapes.PrismMesh), glass(1.62, abbe, vec{}), vec{1.75, 1.25, -1.5}, vec{.35, .8, .35}, mgl32.HomogRotate3DZ(math.Pi/2).Mul4(mgl32.HomogRotate3DY(.75)))
 	b.add(b.mesh("band", band), metal(1, .78, .42, .05), vec{.7, .2, .75}, vec{.72, .55, .72}, still)
 	b.add(cube, matte(.75, .2, .14, .5), vec{-2.6, .3, -1.5}, vec{.3, .3, .3}, mgl32.HomogRotate3DY(.5))
 	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: vec{3.4, 3.2, 2.6}, Direction: vec{-2.6, -3, -1.9}.Normalize(), Color: vec{.6, .8, 1}, Intensity: 5, Range: 12, Inner: .25, Outer: .4, Radius: .02, Shadows: true}}
@@ -302,7 +303,7 @@ func table(b *builder, abbe float32) view {
 // optics puts a slab, a prism and a ball of dense glass before bright bars.
 func optics(b *builder, abbe float32) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.05, .06, .09}, Horizon: vec{.09, .1, .13}, Ground: vec{.03, .03, .03}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.05, .06, .09}, Horizon: vec{.09, .1, .13}, Ground: vec{.03, .03, .03}}
 	p.Environment.Exposure = 1
 	cube := b.cube()
 	b.add(cube, matte(.24, .25, .28, .35), vec{0, -.1, 0}, vec{7, .1, 6}, still)
@@ -312,9 +313,9 @@ func optics(b *builder, abbe float32) view {
 	}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	slab := gfx.MaterialParams{BaseColor: white, GlassIOR: 1.65, Roughness: .045, Thickness: .55, Absorption: vec{.12, .03, .06}, Optics: gfx.MaterialOptics{AbbeNumber: abbe}}
-	pane := b.mesh("quad", testscene.QuadMesh)
+	pane := b.mesh("quad", shapes.QuadMesh)
 	b.add(pane, slab, vec{-1.75, .85, 0}, vec{.8, 1, .82}, mgl32.HomogRotate3DY(.95).Mul4(mgl32.HomogRotate3DX(math.Pi/2)))
-	b.add(b.mesh("prism", testscene.PrismMesh), glass(1.65, abbe, vec{.03, .01, .02}), vec{.15, .8, .1}, vec{.6, .8, .6}, mgl32.HomogRotate3DY(.35))
+	b.add(b.mesh("prism", shapes.PrismMesh), glass(1.65, abbe, vec{.03, .01, .02}), vec{.15, .8, .1}, vec{.6, .8, .6}, mgl32.HomogRotate3DY(.35))
 	b.add(b.ball(), glass(1.65, abbe, vec{.03, .01, .02}), vec{1.8, .66, 0}, vec{.65, .65, .65}, still)
 	p.Lights = []gfx.Light{{Position: vec{-2.5, 3.2, 2.5}, Color: vec{1, .9, .8}, Intensity: 2.5, Range: 10, Radius: .2, Shadows: true}}
 	return view{vec{0, 1.25, 4.4}, vec{0, .95, -1}, .8}

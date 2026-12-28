@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -88,7 +88,7 @@ func run() (rollback.Hash, error) {
 	var hashes [2]rollback.Hash
 	var races [2]race
 	for i := range apps {
-		app := core.NewApp(world.New(), &races[i])
+		app := core.NewApp(store.NewPlugin(), &races[i])
 		apps[i] = app
 		if err := app.Start(); err != nil {
 			return rollback.Hash{}, err

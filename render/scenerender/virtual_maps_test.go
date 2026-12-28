@@ -40,7 +40,7 @@ func texturedGrid(t *testing.T, r *render.Renderer) (*Plugin, *materialAssets) {
 		reg.maps[i] = assets.Texture{Width: 1024, Height: 1024, Format: assets.TexRGBA8, Mips: [][]byte{bytes.Repeat(pixel, 1024*1024)}}
 	}
 	reg.maps[0].Format = assets.TexRGBA8SRGB
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.reg, p.r, p.log, p.publishing = reg, r, slog.New(slog.DiscardHandler), 1
 	return p, reg
 }

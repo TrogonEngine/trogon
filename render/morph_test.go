@@ -17,15 +17,16 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // ball is a sphere in the full vertex format with four targets: 0 pulls its
 // top up, 1 pushes its right side in, 2 moves nothing, and 3 slides all of it
 // by one unit to the right.
 func ball() *gfx.MeshData {
-	s := testscene.SphereMesh(12, 18)
+	s := shapes.SphereMesh(12, 18)
 	m := &gfx.MeshData{Label: "ball", Format: gfx.MeshPosNormalUVTangent, Indices: s.Indices}
 	var up, in, slide gfx.MorphTarget
 	for v := range uint32(len(s.Vertices) / gfx.MeshVertexFloats) {
@@ -181,7 +182,7 @@ func TestMorphedMeshLooksMoved(t *testing.T) {
 				s.p.Instances = []gfx.Instance{
 					{Color: white, Transform: mgl32.Translate3D(0, 1, 0).Mul4(mgl32.HomogRotate3DY(.3))},
 					{Mesh: s.mesh(solid()), Color: white, Transform: mgl32.Translate3D(-4, -1, -4).Mul4(mgl32.Scale3D(8, 1, 8))},
-					{Mesh: s.mesh(testscene.SphereMesh(8, 12)), Material: mirror, Color: white, Transform: mgl32.Translate3D(1.6, .6, 1.2).Mul4(mgl32.Scale3D(.6, .6, .6))},
+					{Mesh: s.mesh(shapes.SphereMesh(8, 12)), Material: mirror, Color: white, Transform: mgl32.Translate3D(1.6, .6, 1.2).Mul4(mgl32.Scale3D(.6, .6, .6))},
 				}
 				if skinned {
 					n, joints := s.p.AddPalette(2)
@@ -192,7 +193,7 @@ func TestMorphedMeshLooksMoved(t *testing.T) {
 				s.p.Morphs = []gfx.MorphWeight{{Target: 3, Weight: -.25}, {Target: 1, Weight: .6}, {Target: 0, Weight: .8}}
 				s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.5, -1, -.3}, Color: mgl32.Vec3{1.5, 1.4, 1.2}, Ambient: .2, Shadows: true}
 				s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{-2, 3, 2}, Color: mgl32.Vec3{.3, .5, 1}, Intensity: 4, Range: 9}}
-				s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.1, .2, .5}, Horizon: mgl32.Vec3{.5, .5, .5}, Ground: mgl32.Vec3{.1, .1, .1}}
+				s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.1, .2, .5}, Horizon: mgl32.Vec3{.5, .5, .5}, Ground: mgl32.Vec3{.1, .1, .1}}
 				s.p.Probes = []gfx.ProbePlacement{{Probe: probe, Position: mgl32.Vec3{1.6, .6, 1.2}, BoxMin: mgl32.Vec3{1, 0, .5}, BoxMax: mgl32.Vec3{2.5, 2, 2}}}
 				s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{2.5, 3.2, 6}, mgl32.Vec3{.3, .9, 0}, mgl32.Vec3{0, 1, 0})
 				s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.8, 1, .1)
@@ -737,7 +738,7 @@ func TestMorphPicture(t *testing.T) {
 	const size = 240
 	s := newStage(t, size, size, Config{AntiAliasing: AAOff})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.5, -1, -.4}, Color: mgl32.Vec3{1.6, 1.5, 1.3}, Ambient: .3, Shadows: true}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.2, .3, .6}, Horizon: mgl32.Vec3{.6, .65, .7}, Ground: mgl32.Vec3{.2, .2, .2}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.2, .3, .6}, Horizon: mgl32.Vec3{.6, .65, .7}, Ground: mgl32.Vec3{.2, .2, .2}}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{2.2, 2.6, 5.2}, mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 1, 0})
 	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.85, 1, .1)
 	s.p.Instances = []gfx.Instance{

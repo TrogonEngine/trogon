@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanTransientTargets(t *testing.T) {
@@ -17,7 +17,7 @@ func TestVulkanTransientTargets(t *testing.T) {
 	var reference []byte
 	for _, reuse := range []bool{false, true} {
 		s := newStage(t, 256, 128, Config{ReuseTransientTargets: reuse, AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
-		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{4, 1, .5, 1}), Transform: mgl32.Translate3D(0, 0, -5), Color: mgl32.Vec4{1, 1, 1, 1}}}
+		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{4, 1, .5, 1}), Transform: mgl32.Translate3D(0, 0, -5), Color: mgl32.Vec4{1, 1, 1, 1}}}
 		var pixels []byte
 		for j, dim := range [][2]int{{256, 128}, {256, 128}, {512, 288}, {257, 129}, {128, 96}, {256, 128}} {
 			s.w, s.h = dim[0], dim[1]

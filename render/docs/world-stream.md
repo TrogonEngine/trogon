@@ -43,7 +43,7 @@ For scenes made from mesh components, enable the viewport window when
 creating the extraction plugin.
 
 ```go
-plugin := scenerender.New(scenerender.Config{
+plugin := scenerender.NewPlugin(scenerender.Config{
     Partition: scenerender.Partition{
         Size: 32, Radius: 4,
         Budget: render.CellBytes{CPU: 256 << 20, GPU: 384 << 20},

@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestHDRScopes(t *testing.T) {
@@ -36,7 +36,7 @@ func TestHDRScopes(t *testing.T) {
 	if err = r.SetSurfaceHUDFade(ui, 1, 51); err != nil {
 		t.Fatal(err)
 	}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	for i, gain := range []float32{.01, .03, .1, .3, .6, 1, 3, 36} {
 		w := float32(2.99) / p.Views[0].Proj[0] / 8
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Material: s.unlit(mgl32.Vec4{gain, gain, gain, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(w*float32(2*i-7), 0, -3).Mul4(mgl32.Scale3D(w, 2, .01))})

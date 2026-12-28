@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // road is the street at noon from low down, with hot air over the asphalt.
@@ -12,7 +13,7 @@ func road(s *set, p *gfx.FramePacket, on bool) {
 	s.day(p)
 	s.eye, s.at, s.fov = vec{.6, .75, 6}, vec{-.3, 1.15, -12}, .42
 	if on {
-		p.HeatVolumes = append(p.HeatVolumes, gfx.HeatVolume{Shape: gfx.FogBox, Transform: mgl32.Translate3D(0, .5, -40).Mul4(mgl32.Scale3D(9, 1, 86)),
+		p.HeatVolumes = append(p.HeatVolumes, gfx.HeatVolume{Shape: weather.FogBox, Transform: mgl32.Translate3D(0, .5, -40).Mul4(mgl32.Scale3D(9, 1, 86)),
 			Strength: .2, Edge: .15, Falloff: 1.6, Offset: vec{0, 2, 0}})
 	}
 }
@@ -30,7 +31,7 @@ func fire(s *set, p *gfx.FramePacket, on bool) {
 	look := gfx.ParticleLook{Blend: gfx.ParticleAdditive}
 	if on {
 		look.Heat = .5
-		p.HeatVolumes = append(p.HeatVolumes, gfx.HeatVolume{Shape: gfx.FogCylinder, Transform: mgl32.Translate3D(at[0], 2.3, at[2]).Mul4(mgl32.Scale3D(1.5, 2.8, 1.5)),
+		p.HeatVolumes = append(p.HeatVolumes, gfx.HeatVolume{Shape: weather.FogCylinder, Transform: mgl32.Translate3D(at[0], 2.3, at[2]).Mul4(mgl32.Scale3D(1.5, 2.8, 1.5)),
 			Strength: 1, Edge: .5, Falloff: .5, Offset: vec{.3, 4, 0}})
 	}
 	p.Looks = append(p.Looks, look)

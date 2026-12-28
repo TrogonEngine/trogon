@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/replicate"
 )
@@ -77,7 +77,7 @@ func newBench(t testing.TB, link netcode.Link, players int, config func(*replica
 	}
 	b.layout = must(replicate.NewLayout(b.types, replicate.Component{Name: "world.transform"},
 		replicate.Component{Name: "world.parent"}, replicate.Component{Name: "world.name", OwnerOnly: true}, replicate.Component{Name: "worldtest.arrays"}))
-	b.store = worldplugin.NewStore(b.types)
+	b.store = store.NewStore(b.types)
 	c := replicate.ServerConfig{Store: b.store, Layout: b.layout, Radius: 50}
 	if config != nil {
 		config(&c)
@@ -94,7 +94,7 @@ func newBench(t testing.TB, link netcode.Link, players int, config func(*replica
 
 func (b *bench) join(i int) *player {
 	b.Helper()
-	p := &player{store: worldplugin.NewStore(b.types)}
+	p := &player{store: store.NewStore(b.types)}
 	address := netip.AddrPortFrom(netip.MustParseAddr("10.0.1.1"), uint16(2000+i))
 	p.end = must(netcode.NewEndpoint(b.net.Port(address), netcode.Config{Key: netcode.GenerateKey()}))
 	p.peer = must(p.end.Dial(b.now, hostAddress, b.end.PublicKey()))
@@ -1435,7 +1435,7 @@ func TestHostileStates(t *testing.T) {
 		if i%3 == 0 {
 			bad = bad[:rng.IntN(len(bad)-1)+1]
 		}
-		store := worldplugin.NewStore(b.types)
+		store := store.NewStore(b.types)
 		view := must(replicate.NewView(replicate.ViewConfig{Store: store, Layout: b.layout, Peer: p.peer}))
 		b.server.Clients()[0].Peer().SendState(bad)
 		b.end.Flush(b.now)

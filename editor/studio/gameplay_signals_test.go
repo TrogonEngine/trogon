@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func signalPanel(t *testing.T, e *studio, name string) {
@@ -208,7 +208,7 @@ func TestGameplaySignalLampPreview(t *testing.T) {
 }
 
 func TestGameplaySignalExample(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{})
 	logicCheck(t, a.Start())
 	t.Cleanup(func() { logicCheck(t, a.Shutdown()) })
 	e := &studio{root: t.TempDir(), path: "lift.scene"}

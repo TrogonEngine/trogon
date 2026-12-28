@@ -94,7 +94,7 @@ func (e *studio) fit(n node, falls bool) world.SceneComponent {
 	s := e.view.meshes.get(n.mesh.Mesh)
 	if s.ok {
 		center, half = s.center, s.half
-	} else if n.mesh.Mesh == shapes[2].mesh {
+	} else if n.mesh.Mesh == basicShapes[2].mesh {
 		half[1] = 0
 	}
 	thin := false
@@ -102,9 +102,9 @@ func (e *studio) fit(n node, falls bool) world.SceneComponent {
 		thin = thin || half[k] < .01
 	}
 	switch {
-	case n.mesh.Mesh == shapes[1].mesh:
+	case n.mesh.Mesh == basicShapes[1].mesh:
 		c.Fields = []world.SceneField{field(1, core.UintValue(uint64(physics.ShapeSphere))), field(4, core.Float32Value(1))}
-	case n.mesh.Mesh == shapes[0].mesh || thin:
+	case n.mesh.Mesh == basicShapes[0].mesh || thin:
 		for k := range 3 {
 			if half[k] < .01 {
 				// The top stays where it is drawn.
@@ -360,7 +360,7 @@ func (e *studio) replaceMenu(at image.Point) {
 		return
 	}
 	l := &listBox{hint: "Search", none: "Nothing by that name"}
-	for i, s := range shapes {
+	for i, s := range basicShapes {
 		l.items = append(l.items, listItem{icon: []string{"cube", "cube", "grid"}[i], label: s.name, words: addWords[s.name], do: func() {
 			do := func() { e.replaceWithShape(i) }
 			e.repeatable("Replace with "+s.name, do)
@@ -402,7 +402,7 @@ func (e *studio) replaceWithShape(i int) {
 	err := e.canReplace()
 	ids := e.topmost(e.selection())
 	if err == nil {
-		s := shapes[i]
+		s := basicShapes[i]
 		err = e.editEntities("Replace", ids, func(id uuid.UUID, w entityEdit) error {
 			if !w.has("gfx.mesh_instance") {
 				w.set("world.transform", 3, core.Vec3Value(s.size))
@@ -411,7 +411,7 @@ func (e *studio) replaceWithShape(i int) {
 			return nil
 		})
 	}
-	e.edited(e.current().id, err, "Replaced "+count(len(ids))+" with "+shapes[i].name)
+	e.edited(e.current().id, err, "Replaced "+count(len(ids))+" with "+basicShapes[i].name)
 }
 
 // replaceWithModel reads the model first, off the UI thread.
@@ -520,7 +520,7 @@ func (e *studio) replaceWith(ids []uuid.UUID, name string, fresh func() []world.
 		n, _ := e.find(id)
 		now.set("world.transform", 1, core.Vec3Value(n.local))
 		now.set("world.transform", 2, core.QuatValue(n.turn.V.Vec4(n.turn.W)))
-		if n.mesh.Mesh != shapes[0].mesh && n.mesh.Mesh != shapes[1].mesh && n.mesh.Mesh != shapes[2].mesh {
+		if n.mesh.Mesh != basicShapes[0].mesh && n.mesh.Mesh != basicShapes[1].mesh && n.mesh.Mesh != basicShapes[2].mesh {
 			now.set("world.transform", 3, core.Vec3Value(n.size))
 		}
 		entities = append(entities, parts...)

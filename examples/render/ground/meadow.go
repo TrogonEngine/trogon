@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // meadow is 115,000 blades of grass in the wind, with a walker and a ball
@@ -79,7 +80,7 @@ func meadowStage(s *set, p *gfx.FramePacket, on bool) {
 	s.eye, s.at, s.fov = vec{3.6, 2.3, -4.9}, vec{.2, .15, -.9}, .8
 	daylight(p, 78, 38, 20)
 	p.Environment.Exposure = .72
-	p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{2.2, .8}, Seconds: float32(t), Gust: .6}
+	p.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{2.2, .8}, Seconds: float32(t), Gust: .6}
 	add(p, s.m.Cube, c.earth, vec{1, 1, 1}, vec{0, -.5, 0}, vec{300, .5, 300})
 	for z := range 24 {
 		for x := range 24 {

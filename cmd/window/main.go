@@ -59,7 +59,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/walk"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	diag "github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/internal/renderflags"
 	"github.com/trogonengine/trogon/physics"
@@ -175,7 +175,7 @@ func main() {
 		onScreen = touchpad.New(touchpad.Default())
 		wc.TouchPad = onScreen
 	}
-	win := window.New(wc)
+	win := window.NewPlugin(wc)
 	rp := render.NewPlugin(render.Config{Logger: log, AntiAliasing: aa, VRAMBudget: vram, NoOcclusionCulling: noOcc})
 	src := assets.NewMemSource()
 	baked := tour.Assets()
@@ -196,7 +196,7 @@ func main() {
 	}
 	// The window draws continuously, so time spent outside the frame (a
 	// present that never returns) is a stall worth a report.
-	dg := diag.New(diag.Config{StallLimit: 2 * time.Second})
+	dg := diag.NewPlugin(diag.Config{StallLimit: 2 * time.Second})
 	var sc *scene
 	var trip *tour.Plugin
 	var many *crowd.Plugin
@@ -211,31 +211,31 @@ func main() {
 			app.RequestQuit()
 		}
 	}
-	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, worldplugin.New(),
+	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, store.NewPlugin(),
 		assets.NewPlugin(assets.Config{Source: src, Log: log}), dg}
 	switch {
 	case *play:
-		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: walk.WorldName, Log: log}),
-			physics.New(), walk.New(), prewarm{})
+		plugins = append(plugins, scenerender.NewPlugin(scenerender.Config{Surface: true, World: walk.WorldName, Log: log}),
+			physics.NewPlugin(), walk.NewPlugin(), prewarm{})
 		if onScreen != nil {
 			plugins = append(plugins, touchScreen{win: win, pad: onScreen})
 		}
 	case *walkTour:
-		trip = tour.New(tour.Config{Seed: *seed, Done: done, Crossing: *crossing})
-		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: tour.WorldName, Log: log}),
-			physics.New(), terrain.New(tourTerrain), trip, prewarm{})
+		trip = tour.NewPlugin(tour.Config{Seed: *seed, Done: done, Crossing: *crossing})
+		plugins = append(plugins, scenerender.NewPlugin(scenerender.Config{Surface: true, World: tour.WorldName, Log: log}),
+			physics.NewPlugin(), terrain.NewPlugin(tourTerrain), trip, prewarm{})
 	case *walkCrowd:
 		lanes := *workers
 		if lanes == 0 {
 			lanes = trogon.SystemWorkers()
 		}
-		many = crowd.New(crowd.Config{Seed: *seed, Count: *count, Workers: lanes, People: people, Done: done})
+		many = crowd.NewPlugin(crowd.Config{Seed: *seed, Count: *count, Workers: lanes, People: people, Done: done})
 		speaks = crowd.NewSound(crowd.SoundConfig{Device: speakers(), Latency: soundLatency})
-		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: crowd.WorldName, Log: log}),
-			terrain.New(crowd.Terrain()), presence.New(crowd.Characters(people)), many, speaks, prewarm{})
+		plugins = append(plugins, scenerender.NewPlugin(scenerender.Config{Surface: true, World: crowd.WorldName, Log: log}),
+			terrain.NewPlugin(crowd.Terrain()), presence.NewPlugin(crowd.Characters(people)), many, speaks, prewarm{})
 	default:
 		sc = newScene(win, rp, *ci)
-		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, Log: log}), sc)
+		plugins = append(plugins, scenerender.NewPlugin(scenerender.Config{Surface: true, Log: log}), sc)
 	}
 	app = core.NewApp(plugins...)
 	if err := trogon.ParallelSystems(app, *workers); err != nil {

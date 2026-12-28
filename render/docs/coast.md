@@ -40,7 +40,7 @@ For a bounded scene with explicit overhead cover, supply the climate
 directly and use `RainField` in place of that emitter.
 
 ```go
-p.Environment.Climate = gfx.Climate{Rain: .8, Wetness: .6, Puddles: .55, Seconds: seconds}
+p.Environment.Climate = weather.Climate{Rain: .8, Wetness: .6, Puddles: .55, Seconds: seconds}
 p.Environment.Wind.Velocity = mgl32.Vec2{1, .33}
 rain := render.RainField{
     Min: mgl32.Vec3{-4, 0, -12}, Max: mgl32.Vec3{4, 8, 12},

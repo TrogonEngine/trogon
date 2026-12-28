@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/assets"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 var (
@@ -80,7 +80,7 @@ func TestAgentPrefabDiagnosticsAndDuplicate(t *testing.T) {
 	write("materials/wood.material", mat, matGUID, "material")
 
 	quiet := slog.New(slog.DiscardHandler)
-	wp := worldplugin.New()
+	wp := store.NewPlugin()
 	b, err := bake.Open(bake.Config{Root: root, Importers: append(bake.DefaultImporters(), bake.Adapt(wp.SceneImporter())), Log: quiet})
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func TestAgentPrefabDiagnosticsAndDuplicate(t *testing.T) {
 			if !ok {
 				return fmt.Errorf("no world %q", name)
 			}
-			return worldplugin.BindScene(w, scene)
+			return store.BindScene(w, scene)
 		}); err != nil {
 			t.Fatal(err)
 		}

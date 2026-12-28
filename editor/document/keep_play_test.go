@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 type linksPlugin struct{ core.BasePlugin }
@@ -27,7 +27,7 @@ func (linksPlugin) Build(a *core.App) error {
 // TestKeepPlayNamedObjects: what is kept never names an object that only the
 // copy had, in a field, a list or a new object. Together they get new IDs.
 func TestKeepPlayNamedObjects(t *testing.T) {
-	a := core.NewApp(store.New(), linksPlugin{})
+	a := core.NewApp(store.NewPlugin(), linksPlugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root, id := t.TempDir(), worldtest.ID

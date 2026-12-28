@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/designer"
@@ -16,7 +16,7 @@ import (
 
 func start(t *testing.T) *core.App {
 	t.Helper()
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

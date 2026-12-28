@@ -23,7 +23,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -81,7 +83,7 @@ func newSet(r *render.Renderer) (*set, error) {
 	if s.m, err = testscene.Upload(r); err != nil {
 		return nil, err
 	}
-	if s.m.Sphere, err = r.CreateMesh(testscene.SphereMesh(48, 64)); err != nil {
+	if s.m.Sphere, err = r.CreateMesh(shapes.SphereMesh(48, 64)); err != nil {
 		return nil, err
 	}
 	for _, m := range []struct {
@@ -108,7 +110,7 @@ func daylight(p *gfx.FramePacket, azimuth, elevation float64, reach float32) {
 	sa, ca := math.Sincos(mgl64Rad(azimuth))
 	se, ce := math.Sincos(mgl64Rad(elevation))
 	p.Sun = gfx.DirectionalLight{Direction: vec{float32(sa * ce), float32(-se), float32(ca * ce)}, Color: vec{2.6, 2.45, 2.2}, Shadows: true, ShadowDistance: reach}
-	p.Environment.Air = gfx.Air{Density: 1, Haze: 1.2}
+	p.Environment.Air = weather.Air{Density: 1, Haze: 1.2}
 }
 
 func mgl64Rad(deg float64) float64 { return deg * math.Pi / 180 }

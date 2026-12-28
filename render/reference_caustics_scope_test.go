@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // clearPlate is solid glass that bends nothing: the photons through it have
@@ -30,7 +30,7 @@ func objectLight(f *ReferenceFrame, object uint32) (direct, indirect mgl32.Vec3)
 // the glass that does.
 func TestReferenceCausticPane(t *testing.T) {
 	s := referenceCausticStage(t)
-	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	lamp := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{4, 3, 0}, Range: 40, Intensity: 20, Radius: .001, Shadows: true}
 	area := lamp
 	area.Type, area.Direction, area.Width, area.Height = gfx.LightRect, mgl32.Vec3{-.8, -.6, 0}, .1, .1
@@ -54,7 +54,7 @@ func TestReferenceCausticPane(t *testing.T) {
 	} {
 		s.p.Sun, s.p.Lights = c.sun, c.lights
 		s.p.Instances = s.p.Instances[:2]
-		s.put(testscene.CubeMesh(), pane, c.at, mgl32.Vec3{1, .01, 1})
+		s.put(shapes.CubeMesh(), pane, c.at, mgl32.Vec3{1, .01, 1})
 		cfg := ReferenceSettings{Samples: 16, Bounces: 1, Centred: true, Seed: 83, Scene: c.scene}
 		off, _ := objectLight(captureCaustics(t, s, cfg), 1)
 		cfg.Caustics = ReferenceCaustics{Photons: 1 << 16, Radius: .08}
@@ -74,14 +74,14 @@ func TestReferenceCausticPane(t *testing.T) {
 	s.p.Instances = s.p.Instances[:2]
 	glow := matte(0)
 	glow.Emissive = mgl32.Vec3{200, 200, 200}
-	s.put(testscene.QuadMesh(), glow, mgl32.Vec3{4, 3, 0}, mgl32.Vec3{.1, 1, .1})
+	s.put(shapes.QuadMesh(), glow, mgl32.Vec3{4, 3, 0}, mgl32.Vec3{.1, 1, .1})
 	cfg := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Seed: 83, Caustics: ReferenceCaustics{Photons: 1 << 16, Radius: .08, Emissive: true}}
 	_, open := objectLight(captureCaustics(t, s, cfg), 1)
 	pane.BaseColor = mgl32.Vec4{1, 1, 1, 1}
-	s.put(testscene.CubeMesh(), pane, mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{1, .01, 1})
+	s.put(shapes.CubeMesh(), pane, mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{1, .01, 1})
 	_, glazed := objectLight(captureCaustics(t, s, cfg), 1)
 	s.p.Instances = s.p.Instances[:3]
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{1, .01, 1})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{1, .01, 1})
 	_, shut := objectLight(captureCaustics(t, s, cfg), 1)
 	t.Log("mesh", open, "behind a pane", glazed, "behind a board", shut)
 	if !(open[1] > 1 && math.Abs(float64(glazed[1]/open[1]-1)) < .03) || shut[1] > .02*open[1] {
@@ -93,14 +93,14 @@ func TestReferenceCausticPane(t *testing.T) {
 func TestCausticPane(t *testing.T) {
 	s := causticStage(t, 128, 128, Config{})
 	s.looksDown(6)
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	s.p.Lights = []gfx.Light{{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{4, 3, 0}, Range: 40, Intensity: 20, Radius: .001, Shadows: true}}
 	s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 1, History: 256}
 	s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 17}
 	at := s.floorPixel(0, 0) // under the plate as the lamp sees it
 	open := around(s.focused(60), at, s.w, 3)
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.0001}, mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{1, .01, 1})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.0001}, mgl32.Vec3{3.2, 2.4, 0}, mgl32.Vec3{1, .01, 1})
 	glazed := around(s.focused(60), at, s.w, 3)
 	t.Log("open", open, "behind a pane", glazed)
 	if !(open[1] > .01 && math.Abs(float64(glazed[1]/open[1]-1)) < .06) {
@@ -122,7 +122,7 @@ func withExtras(t *testing.T, s *stage) {
 
 func TestReferenceCausticChannels(t *testing.T) {
 	s := referenceCausticStage(t)
-	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	s.p.Sun.Channels = 1
 	lamp := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{4, 3, 0}, Range: 40, Intensity: 20, Radius: .001, Shadows: true, Channels: 1}
 	sun := s.p.Sun
@@ -179,15 +179,15 @@ func TestReferenceCausticGloss(t *testing.T) {
 	sky := p.Environment
 	sky.IBL, sky.Intensity = env, 1
 	dark := p.Environment
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.8, .8, .8, 1}, Metallic: .9, Roughness: .1}, mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{0, 8, 0}, mgl32.Vec3{4, .06, 4})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.8, .8, .8, 1}, Metallic: .9, Roughness: .1}, mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), clearPlate(), mgl32.Vec3{0, 8, 0}, mgl32.Vec3{4, .06, 4})
 	glow := matte(0)
 	glow.Emissive = mgl32.Vec3{1, 1, 1}
 	for _, mesh := range []bool{false, true} {
 		p.Environment = sky
 		if mesh {
 			p.Environment = dark
-			s.put(testscene.CubeMesh(), glow, mgl32.Vec3{0, 9, 0}, mgl32.Vec3{3.8, .05, 3.8})
+			s.put(shapes.CubeMesh(), glow, mgl32.Vec3{0, 9, 0}, mgl32.Vec3{3.8, .05, 3.8})
 		}
 		for _, scene := range []bool{false, true} {
 			c := ReferenceSettings{Samples: 64, Bounces: 5, Centred: true, Seed: 83, Scene: scene}
@@ -208,7 +208,7 @@ func TestReferenceCausticCoverage(t *testing.T) {
 	s := referenceCausticStage(t)
 	half := clearPlate()
 	half.BaseColor[3] = .5
-	s.put(testscene.CubeMesh(), half, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), half, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	lamp := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{4, 3, 0}, Range: 40, Intensity: 20, Radius: .001, Shadows: true}
 	sun := s.p.Sun
 	check := func(name string) {
@@ -225,7 +225,7 @@ func TestReferenceCausticCoverage(t *testing.T) {
 	}
 	for _, two := range []bool{false, true} {
 		if two {
-			s.put(testscene.CubeMesh(), half, mgl32.Vec3{2.4, 1.8, 0}, mgl32.Vec3{.5, .06, .6})
+			s.put(shapes.CubeMesh(), half, mgl32.Vec3{2.4, 1.8, 0}, mgl32.Vec3{.5, .06, .6})
 		}
 		s.p.Sun, s.p.Lights = gfx.DirectionalLight{}, []gfx.Light{lamp}
 		check("lamp")
@@ -238,14 +238,14 @@ func TestReferenceCausticCoverage(t *testing.T) {
 // wherever it is.
 func TestReferenceCausticExcludedBoard(t *testing.T) {
 	s := referenceCausticStage(t)
-	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	s.p.Sun.Channels = 1
 	s.p.Instances[0].Channels, s.p.Instances[1].Channels = 1, 1
 	withExtras(t, s)
 	cfg := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Seed: 83, Caustics: ReferenceCaustics{Photons: 1 << 16, Radius: .08}}
 	_, open := objectLight(captureCaustics(t, s, cfg), 1)
 	// Upright and thin, so that the camera above does not lose the floor.
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{.8, .6, 0}, mgl32.Vec3{.001, .5, 1})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{.8, .6, 0}, mgl32.Vec3{.001, .5, 1})
 	s.p.Instances[2].Channels = 2
 	_, photons := objectLight(captureCaustics(t, s, cfg), 1)
 	s.p.Instances[2].Channels = 1
@@ -262,11 +262,11 @@ func TestReferenceCausticBelowPane(t *testing.T) {
 	s := referenceCausticStage(t)
 	p := s.p
 	p.Sun = gfx.DirectionalLight{}
-	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{0, 8, 0}, mgl32.Vec3{4, .06, 4})
+	s.put(shapes.CubeMesh(), clearPlate(), mgl32.Vec3{0, 8, 0}, mgl32.Vec3{4, .06, 4})
 	glow := matte(0)
 	glow.Emissive = mgl32.Vec3{1, 1, 1}
-	s.put(testscene.CubeMesh(), glow, mgl32.Vec3{0, 9, 0}, mgl32.Vec3{3.8, .05, 3.8})
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.0001}, mgl32.Vec3{0, 7, 0}, mgl32.Vec3{5, .01, 5})
+	s.put(shapes.CubeMesh(), glow, mgl32.Vec3{0, 9, 0}, mgl32.Vec3{3.8, .05, 3.8})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.0001}, mgl32.Vec3{0, 7, 0}, mgl32.Vec3{5, .01, 5})
 	for _, scene := range []bool{false, true} {
 		c := ReferenceSettings{Samples: 64, Bounces: 6, Centred: true, Seed: 83, Scene: scene}
 		_, off := objectLight(captureCaustics(t, s, c), 1)

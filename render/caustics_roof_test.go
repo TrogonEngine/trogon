@@ -6,14 +6,14 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReferenceCausticRoof(t *testing.T) {
 	s := causticStage(t, 128, 128, Config{HardwareRayQueries: true})
 	s.looksDown(30)
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Angle: -1, Shadows: true}
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.2, 0}, mgl32.Vec3{32, .2, 32})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.2, 0}, mgl32.Vec3{32, .2, 32})
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
 	c := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Seed: 117, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 18, Radius: .55}}
 	var flux, seam [2]float64
@@ -22,7 +22,7 @@ func TestReferenceCausticRoof(t *testing.T) {
 		// The camera is under the roof. Both launch regions are above
 		// the frustum, while their projected light fills its centre.
 		for panel := range i + 1 {
-			s.put(testscene.CubeMesh(), glass, mgl32.Vec3{float32(panel*2-i) * 12, 36, 0}, mgl32.Vec3{24 / float32(i+1), .025, 8})
+			s.put(shapes.CubeMesh(), glass, mgl32.Vec3{float32(panel*2-i) * 12, 36, 0}, mgl32.Vec3{24 / float32(i+1), .025, 8})
 		}
 		img := captureCaustics(t, s, c)
 		patches := s.r.caustics.casters

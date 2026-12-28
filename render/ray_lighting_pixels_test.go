@@ -7,7 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
@@ -24,7 +25,7 @@ func reflectedLightPixels(t *testing.T, s *stage, native bool) {
 	p.Environment.Intensity = .001
 	p.Environment.Exposure = 1
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	material := func(params gfx.MaterialParams) gfx.MaterialID {
 		id, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: params})
 		if err != nil {
@@ -35,7 +36,7 @@ func reflectedLightPixels(t *testing.T, s *stage, native bool) {
 	mirror := material(gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04})
 	p.Instances = []gfx.Instance{
 		{Mesh: cube, Material: mirror, Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},
-		{Mesh: s.mesh(testscene.SphereMesh(24, 32)), Transform: mgl32.Translate3D(0, 0, 7).Mul4(mgl32.Scale3D(2, 2, 2)), Color: mgl32.Vec4{1, .03, .01, 1}},
+		{Mesh: s.mesh(shapes.SphereMesh(24, 32)), Transform: mgl32.Translate3D(0, 0, 7).Mul4(mgl32.Scale3D(2, 2, 2)), Color: mgl32.Vec4{1, .03, .01, 1}},
 	}
 	draw := func() color.NRGBA {
 		p.Frame++
@@ -119,7 +120,7 @@ func reflectedLightPixels(t *testing.T, s *stage, native bool) {
 		t.Fatal(err)
 	}
 	sky := white.Vec3()
-	p.Environment.Sky = gfx.Sky{Zenith: sky, Horizon: sky, Ground: sky}
+	p.Environment.Sky = weather.Sky{Zenith: sky, Horizon: sky, Ground: sky}
 	p.Environment.Intensity = 1
 	p.Probes = []gfx.ProbePlacement{{Probe: probe, Position: mgl32.Vec3{0, 0, 3}, BoxMin: mgl32.Vec3{-3, -3, 2}, BoxMax: mgl32.Vec3{3, 3, 10}, Intensity: .001}}
 	draw()
@@ -131,7 +132,7 @@ func reflectedLightPixels(t *testing.T, s *stage, native bool) {
 		t.Error("room probe not applied at secondary hit")
 	}
 	p.Probes = nil
-	p.Environment.Sky = gfx.Sky{}
+	p.Environment.Sky = weather.Sky{}
 	p.Environment.Intensity = .001
 	p.Instances[1].Material = material(gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{0, 0, 1}})
 	if c := draw(); int(c.B)-int(dark.B) < 70 {

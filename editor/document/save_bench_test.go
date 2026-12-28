@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func benchID(i int) uuid.UUID {
@@ -48,7 +48,7 @@ func BenchmarkSaveResolved(b *testing.B) {
 	for _, n := range []int{100, 1000, 10000} {
 		for _, mode := range []string{"clean", "merge", "plan"} {
 			b.Run(fmt.Sprintf("%s/%d", mode, n), func(b *testing.B) {
-				a := core.NewApp(store.New())
+				a := core.NewApp(store.NewPlugin())
 				if err := a.Start(); err != nil {
 					b.Fatal(err)
 				}

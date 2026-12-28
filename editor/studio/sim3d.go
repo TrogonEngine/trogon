@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/project"
 	sim "github.com/trogonengine/trogon/physics"
@@ -97,7 +97,7 @@ func (e *studio) simulation() project.Step {
 }
 
 func newSim3D(src assets.Source, log *slog.Logger) (*sim3D, error) {
-	plugins := []core.Plugin{store.NewSimulation(), sim.New()}
+	plugins := []core.Plugin{store.NewSimulation(), sim.NewPlugin()}
 	if src != nil {
 		plugins = append(plugins, assets.NewPlugin(assets.Config{Source: src, DisableMods: true, Log: log}))
 	}

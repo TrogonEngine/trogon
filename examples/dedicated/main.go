@@ -30,7 +30,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -81,7 +81,7 @@ func (p *tally) Build(app *core.App) error {
 // NewGame starts the game of one slot: the server's, or a player's.
 func NewGame(slots, local int) (*core.App, *rollback.Session, *tally, error) {
 	t := &tally{}
-	app := core.NewApp(world.New(), t)
+	app := core.NewApp(store.NewPlugin(), t)
 	if err := app.Start(); err != nil {
 		return nil, nil, nil, err
 	}

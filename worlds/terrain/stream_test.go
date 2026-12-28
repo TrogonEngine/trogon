@@ -133,7 +133,7 @@ func TestStreamCapacity(t *testing.T) {
 		t.Fatal("request without terrain")
 	}
 	cfg.Stream.LoadsPerTick = 0
-	if New(cfg).Build(nil) == nil {
+	if NewPlugin(cfg).Build(nil) == nil {
 		t.Fatal("invalid stream budget")
 	}
 }

@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/gpu/fsr3"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestFidelityFXNative(t *testing.T) {
@@ -32,7 +32,7 @@ func TestFidelityFXNative(t *testing.T) {
 	caps := r.Caps()
 	t.Log(caps.String(), "interpolation", gen)
 	p.Elapsed = 1.0 / 60
-	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(-.72, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(-.72, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	if !caps.Features.Has(gfx.FeatureNativeStorageRead) && !errors.Is(r.SetFSR3(path, true), gfx.ErrUnsupported) {
 		t.Fatal("unsupported interpolation accepted")
 	}
@@ -152,7 +152,7 @@ func TestFidelityFXHDR(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Elapsed = 1. / 60
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	gen := os.Getenv("TROGON_FSR3_UPSCALE_ONLY") == ""
 	if err = r.SetFSR3(provider, gen); err != nil {
 		t.Fatal(err)

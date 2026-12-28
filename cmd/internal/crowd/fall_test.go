@@ -19,12 +19,13 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/ragdoll"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/worlds/terrain"
@@ -45,7 +46,7 @@ var victim = uuid.UUID{0xaa}
 func newStage(t testing.TB, people *person.People, device core.Plugin, width, height uint32, more ...core.Plugin) *stage {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
-	for _, b := range append(testscene.Assets(), people.Assets...) {
+	for _, b := range append(shapes.Assets(), people.Assets...) {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
@@ -67,10 +68,10 @@ func newStage(t testing.TB, people *person.People, device core.Plugin, width, he
 		chars.AnimateAfter = []string{terrain.SystemGround}
 		chars.DrawAfter = append(chars.DrawAfter, terrain.SystemDraw)
 	}
-	st.app = core.NewApp(append(more, device, render.NewPlugin(render.Config{}), worldplugin.New(), physicsplugin.New(),
+	st.app = core.NewApp(append(more, device, render.NewPlugin(render.Config{}), store.NewPlugin(), physicsplugin.NewPlugin(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: "play", Width: width, Height: height}),
-		presence.New(chars), ragdoll.New(ragdoll.Config{
+		scenerender.NewPlugin(scenerender.Config{World: "play", Width: width, Height: height}),
+		presence.NewPlugin(chars), ragdoll.NewPlugin(ragdoll.Config{
 			Dolls: map[string]ragdoll.Doll{"person": doll},
 			Joints: func(w *core.World, root uuid.UUID, dst []world.Entity) []world.Entity {
 				cast, _ := presence.Of(w)
@@ -165,7 +166,7 @@ func TestSomebodyFalls(t *testing.T) {
 	if out { // something to fall on
 		e := st.spawn(uuid.UUID{4}, mgl32.Vec3{0, -.05, 0})
 		st.s.Get(e, world.TransformComponentID).(*world.Transform).Scale = mgl32.Vec3{8, .1, 8}
-		*add[gfx.MeshInstance](st, e, gfx.MeshInstanceComponentID) = gfx.MeshInstance{Mesh: uuid.UUID(testscene.MeshGUID(testscene.ShapeCube)), Color: mgl32.Vec4{.35, .5, .3, 1}}
+		*add[gfx.MeshInstance](st, e, gfx.MeshInstanceComponentID) = gfx.MeshInstance{Mesh: uuid.UUID(shapes.MeshGUID(shapes.Cube)), Color: mgl32.Vec4{.35, .5, .3, 1}}
 		for range 60 {
 			st.tick()
 			time.Sleep(10 * time.Millisecond)
@@ -256,7 +257,7 @@ func TestAnimatedFalls(t *testing.T) {
 		idle.Joints = append(idle.Joints, anim.Joint{Parent: j.Parent, Bind: l, InverseBind: j.InverseBind})
 	}
 	people.Rig.Motion = idle
-	st := newStage(t, &people, null.NewPlugin(null.Config{}), 960, 540, terrain.New(terrain.DefaultConfig()))
+	st := newStage(t, &people, null.NewPlugin(null.Config{}), 960, 540, terrain.NewPlugin(terrain.DefaultConfig()))
 	for range 5 {
 		st.tick()
 	}

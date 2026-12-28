@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -38,7 +39,7 @@ func seaStage(t *testing.T, w, h int, cfg OceanConfig) (*stage, *Ocean, gfx.Buff
 	}
 	t.Cleanup(func() { _ = o.Close() })
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.4, -.5, .2}, Color: mgl32.Vec3{3, 3, 3}}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.1, .3, .7}, Horizon: mgl32.Vec3{.6, .7, .8}, Ground: mgl32.Vec3{.05, .1, .1}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.1, .3, .7}, Horizon: mgl32.Vec3{.6, .7, .8}, Ground: mgl32.Vec3{.05, .1, .1}}
 	return s, o, dev.(gfx.BufferReader)
 }
 

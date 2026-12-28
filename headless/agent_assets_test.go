@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	contractassets "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The meshes of -agent-assets have their own bounds, also when they are baked
@@ -33,7 +33,7 @@ func TestAgentAssetBounds(t *testing.T) {
 	if n := found(); n != 0 {
 		t.Fatalf("found %d entities before the mesh is there", n)
 	}
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if kind, _, _, err := contractassets.PeekHeader(b); err != nil || kind != contractassets.KindMesh {
 			continue
 		}

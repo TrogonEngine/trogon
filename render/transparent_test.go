@@ -7,12 +7,13 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestTransparentLayers(t *testing.T) {
 	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	surface := assets.DefaultMaterial()
 	surface.AlphaMode = assets.AlphaBlend
 	surface.BaseColor[3] = .5
@@ -60,7 +61,7 @@ func TestGlassParameters(t *testing.T) {
 	if !m.blend || !m.noCast || m.lit.Depth.Write || multisampled(m.lit, true).Depth.Write {
 		t.Fatal("glass wrote depth or shadows")
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: id, Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: id, Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	s.draw()
 	for _, bad := range []float32{.9, 3.1, float32(math.NaN())} {
 		d.Params.GlassIOR = bad
@@ -79,7 +80,7 @@ func TestSkinScatterTerminator(t *testing.T) {
 	s := newStage(t, 32, 32, Config{AntiAliasing: AAOff})
 	s.p.Sun.Direction = mgl32.Vec3{1, 0, 0}
 	s.p.Sun.Color = mgl32.Vec3{1, 1, 1}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	before := s.draw().NRGBAAt(16, 16)
 	d := gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .6, Scatter: mgl32.Vec3{1, .2, 0}}}
 	id, err := s.r.CreateMaterial(&d)
@@ -96,8 +97,8 @@ func TestSkinScatterTerminator(t *testing.T) {
 func TestGlassAndCoatPixels(t *testing.T) {
 	s := newStage(t, 48, 48, Config{AntiAliasing: AAQuality, SampleCoverage: true})
 	white := mgl32.Vec3{1, 1, 1}
-	s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
+	s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
 	makeSurface := func(alpha gfx.AlphaMode, ior, coat float32) {
 		d := gfx.MaterialDesc{Alpha: alpha, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 0, 0, 1}, Metallic: 1, GlassIOR: ior, Clearcoat: coat}}
 		id, err := s.r.CreateMaterial(&d)
@@ -118,8 +119,8 @@ func TestThinGlass(t *testing.T) {
 	for _, optical := range []bool{false, true} {
 		s := newStage(t, 65, 65, Config{AntiAliasing: AAOff, OrderIndependentTransparency: optical})
 		white := mgl32.Vec3{1, 1, 1}
-		s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
-		quad := s.mesh(testscene.QuadMesh())
+		s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
+		quad := s.mesh(shapes.QuadMesh())
 		d := gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Features: []string{"THIN_GLASS"}, Params: gfx.MaterialParams{
 			BaseColor: white.Vec4(1), GlassIOR: 1.5, Roughness: .1,
 		}}
@@ -178,7 +179,7 @@ func TestParticlesAcrossGlass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.Scale3D(1, 1, .1)), Color: mgl32.Vec4{1, 1, 1, 1}, Material: id}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.Scale3D(1, 1, .1)), Color: mgl32.Vec4{1, 1, 1, 1}, Material: id}}
 	s.p.Looks = []gfx.ParticleLook{{Shader: gfx.ParticleShaderOf("plain")}}
 	s.p.Billboards = []gfx.Billboard{
 		{Position: mgl32.Vec3{0, 0, -2}, HalfSize: mgl32.Vec2{1, 1}, Color: mgl32.Vec4{0, 1, 0, .5}, Look: 1},

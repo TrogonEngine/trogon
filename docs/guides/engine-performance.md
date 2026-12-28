@@ -81,8 +81,8 @@ advances 120 ticks, so use its `ms/tick` metric for individual ticks.
 For a quick exploratory run from the module root use
 
 ```sh
-go test -tags nullbackend -pgo=off ./core/contracts/world ./core/world ./physics/... ./worlds/life
-go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkPropagate' -benchmem -count=3 ./core/world
+go test -tags nullbackend -pgo=off ./core/contracts/world ./core/store ./physics/... ./worlds/life
+go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkPropagate' -benchmem -count=3 ./core/store
 go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkBakerManyOutputs$' -benchmem -count=3 ./assets/bake
 go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkColliderTick|BenchmarkOverlapBox|BenchmarkOverlapCapsule|BenchmarkBodies)$' -benchmem -count=3 ./physics
 go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkIdleTownFrame|BenchmarkPartialTownFrame|BenchmarkUnloadedResidents|BenchmarkResidentFrame|BenchmarkDenseColliders|BenchmarkResidentSecond|BenchmarkResidentMixed)$' -benchmem -count=3 ./worlds/life

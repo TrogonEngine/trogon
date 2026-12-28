@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/agents/agentapi"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // A model names its picture by path: a move corrects it, and the picture
@@ -27,7 +27,7 @@ func TestAssetsLinkedByPath(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "tex"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	h := newHarness(t, agentapi.Config{Tokens: reloadTokens(), AssetRoot: dir}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: reloadTokens(), AssetRoot: dir}, store.NewPlugin())
 	a := h.session("a", tokenA)
 	for range 2 { // the second time it is there already
 		var moved agent.AssetEntry

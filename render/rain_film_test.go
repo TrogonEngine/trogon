@@ -5,7 +5,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
 )
@@ -90,7 +90,7 @@ func TestVulkanRainFilm(t *testing.T) {
 		if i%2 == 0 {
 			m.Emissive = mgl32.Vec3{.9, .4, .2}
 		}
-		s.put(testscene.CubeMesh(), m, mgl32.Vec3{float32(i) * .32, 0, -3}, mgl32.Vec3{.16, 2, .05})
+		s.put(shapes.CubeMesh(), m, mgl32.Vec3{float32(i) * .32, 0, -3}, mgl32.Vec3{.16, 2, .05})
 	}
 	mesh := gfx.MeshData{Label: "wet panel", Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}, Vertices: []float32{
 		-1, -1, -2, 0, 0, 1, 0, 1, 1, 0, 0, 1,

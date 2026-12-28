@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"os"
 	"strings"
@@ -42,7 +42,7 @@ func TestDeepSmoke(t *testing.T) {
 	panel := matte(0)
 	panel.Emissive = mgl32.Vec3{.1, .2, 2}
 	size := mgl32.Vec3{6, 1, 6}
-	s.put(testscene.QuadMesh(), panel, mgl32.Vec3{}, size)
+	s.put(shapes.QuadMesh(), panel, mgl32.Vec3{}, size)
 	id := s.volume(block(t, 2, gfx.VolumePoint{Density: 1, Emission: 1}))
 	for i, y := range []float32{3.75, 1.25} {
 		var color mgl32.Vec3
@@ -56,7 +56,7 @@ func TestDeepSmoke(t *testing.T) {
 		t.Fatal("capacity", err)
 	}
 	panel.Emissive = mgl32.Vec3{.8, .4, .1}
-	s.put(testscene.QuadMesh(), panel, mgl32.Vec3{0, 2.5, 0}, size)
+	s.put(shapes.QuadMesh(), panel, mgl32.Vec3{0, 2.5, 0}, size)
 	c.DeepSamples = 0
 	direct := captureCaustics(t, s, c)
 	var flat, card float32
@@ -83,7 +83,7 @@ func TestDeepTransparency(t *testing.T) {
 	panel := matte(0)
 	panel.Emissive = mgl32.Vec3{0, 0, 1}
 	size := mgl32.Vec3{5, 1, 5}
-	s.put(testscene.QuadMesh(), panel, mgl32.Vec3{}, size)
+	s.put(shapes.QuadMesh(), panel, mgl32.Vec3{}, size)
 	c := ReferenceSettings{Samples: 64, Bounces: 3, DeepSamples: 64, Centred: true, Seed: 11, ResetHistory: true}
 	for _, glass := range []bool{false, true} {
 		p := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .5}, Roughness: 1, Emissive: mgl32.Vec3{1, 0, 0}}
@@ -124,7 +124,7 @@ func TestDeepGlassGlow(t *testing.T) {
 	f := captureCaustics(t, s, c)
 	card := matte(0)
 	card.Emissive = mgl32.Vec3{0, .5, 0}
-	s.put(testscene.CubeMesh(), card, mgl32.Vec3{0, 0, -3}, mgl32.Vec3{20, 20, .01})
+	s.put(shapes.CubeMesh(), card, mgl32.Vec3{0, 0, -3}, mgl32.Vec3{20, 20, .01})
 	c.DeepSamples = 0
 	direct := captureCaustics(t, s, c)
 	var flat, composite float32

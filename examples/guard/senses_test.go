@@ -10,14 +10,14 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
 // In a real level nothing hides a thing from those in the same room: not the
 // floor it lies on, and not its own collider. Walls do.
 func TestThingsOnSurfaces(t *testing.T) {
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

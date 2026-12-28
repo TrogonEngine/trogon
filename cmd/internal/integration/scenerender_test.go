@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
@@ -58,8 +58,8 @@ func startSceneSized(t *testing.T, src *assetsplugin.MemSource, name string, mod
 	t.Helper()
 	dev := null.NewPlugin(null.Config{})
 	rp := render.NewPlugin(render.Config{})
-	sr := scenerender.New(scenerender.Config{Width: width, Height: height})
-	app := core.NewApp(dev, rp, worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), sr)
+	sr := scenerender.NewPlugin(scenerender.Config{Width: width, Height: height})
+	app := core.NewApp(dev, rp, store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), sr)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

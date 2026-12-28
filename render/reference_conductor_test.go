@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // CC0 optical constants, wavelengths converted from micrometres to nm.
@@ -55,7 +56,7 @@ func TestConductor(t *testing.T) {
 	s := lensStage(t, 7, 7)
 	p := s.p
 	white := mgl32.Vec4{1, 1, 1, 1}
-	p.Environment.Sky = gfx.Sky{Horizon: white.Vec3(), Ground: white.Vec3(), Zenith: white.Vec3()}
+	p.Environment.Sky = weather.Sky{Horizon: white.Vec3(), Ground: white.Vec3(), Zenith: white.Vec3()}
 	p.Sun.Color = mgl32.Vec3{}
 	p.Views[0].Proj = gfx.PerspectiveReverseZ(.0008, 1, .1)
 	c := ReferenceSettings{Spectral: true, Centred: true, Samples: 512, Bounces: 2, Seed: 71}

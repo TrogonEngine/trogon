@@ -31,7 +31,7 @@ func TestScheduledCut(t *testing.T) {
 		obj.Mesh, obj.Material = uuid.UUID{15: 1}, uuid.UUID{15: 2}
 		e := store.at(mgl32.Vec3{}, gfx.MeshInstanceComponentID, &obj)
 		e[world.GlobalTransformComponentID].(*world.GlobalTransform).Scale = mgl32.Vec3{4, 4, 1}
-		p := New(Config{SharedUploadBytes: limit, VirtualFadeFrames: 3, GeometryTransitionFrames: 3})
+		p := NewPlugin(Config{SharedUploadBytes: limit, VirtualFadeFrames: 3, GeometryTransitionFrames: 3})
 		p.reg, p.log, p.r, p.publishing = reg, slog.New(slog.DiscardHandler), r, 1
 		defer p.Shutdown(nil)
 		v := gfx.View{Width: 512, Height: 512, Proj: gfx.PerspectiveReverseZ(1, 1, .1), View: mgl32.Translate3D(0, 0, -2)}

@@ -8,12 +8,12 @@ import (
 
 	"github.com/trogonengine/trogon/assets/pak"
 	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func main() {
-	player := testscene.MeshGUID(testscene.ShapeSphere)
-	cube := assets.EncodeMesh(player, testscene.MeshAsset(testscene.CubeMesh()))
+	player := shapes.MeshGUID(shapes.Sphere)
+	cube := assets.EncodeMesh(player, shapes.MeshAsset(shapes.CubeMesh()))
 	var buf bytes.Buffer
 	if err := pak.Write(&buf, []pak.Entry{{GUID: player, Data: cube}}); err != nil {
 		log.Fatal(err)

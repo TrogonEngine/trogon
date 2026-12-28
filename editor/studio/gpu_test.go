@@ -18,7 +18,7 @@ import (
 	wgpu "github.com/trogonengine/gpu"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render/window"
 	"github.com/trogonengine/ui/offscreen"
 	"github.com/trogonengine/ui/widget"
@@ -56,7 +56,7 @@ func eachView(t *testing.T, check func(t *testing.T, s *studio, open bool)) {
 	if err := os.CopyFS(root, os.DirFS("../character/testdata")); err != nil {
 		t.Fatal(err)
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

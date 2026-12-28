@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func shadowScene(t testing.TB, r *Renderer, n int) *gfx.FramePacket {
@@ -330,8 +330,8 @@ func TestShadowCachePosePixels(t *testing.T) {
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff})
 	p := s.p
 	p.Sun = gfx.DirectionalLight{Color: mgl32.Vec3{1, 1, 1}, Direction: mgl32.Vec3{1, 0, -1}, Angle: -1, Shadows: true, ShadowDistance: 12}
-	wall := s.mesh(testscene.CubeMesh())
-	caster := testscene.CubeMesh()
+	wall := s.mesh(shapes.CubeMesh())
+	caster := shapes.CubeMesh()
 	caster.Skin = make([]gfx.Influence, len(caster.Vertices)/caster.Format.Floats())
 	var shape gfx.MorphTarget
 	for i := range caster.Skin {

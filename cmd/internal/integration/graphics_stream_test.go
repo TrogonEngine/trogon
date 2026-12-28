@@ -14,6 +14,7 @@ import (
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/virtualtexture"
 )
@@ -123,7 +124,7 @@ func TestVulkanStreamedGLTF(t *testing.T) {
 	p := gfx.FramePacket{
 		Views:       []gfx.View{{Width: 64, Height: 64, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 1, .1)}},
 		Instances:   []gfx.Instance{{Mesh: id, Material: b.Material(), Color: white.Vec4(1), Transform: mgl32.Translate3D(0, 0, -3)}},
-		Environment: gfx.Environment{NoBloom: true, NoAO: true, Sky: gfx.Sky{Horizon: white, Zenith: white, Ground: white}},
+		Environment: gfx.Environment{NoBloom: true, NoAO: true, Sky: weather.Sky{Horizon: white, Zenith: white, Ground: white}},
 	}
 	c := graphicsFrame(t, r, &p).NRGBAAt(32, 32)
 	t.Logf("UV1 and vertex tint, %d streamed pages: %v", st.Loaded, c)

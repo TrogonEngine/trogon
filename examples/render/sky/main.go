@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -55,8 +56,8 @@ func airShot(which int) shot {
 	return func(s *set, p *gfx.FramePacket, on bool) {
 		s.bay(p)
 		s.eye, s.at, s.fov = vec{-20, 34, 60}, vec{40, 40, -300}, 1.05
-		p.Environment.Daylight = gfx.Daylight{StarAngle: .6}
-		p.Environment.Air = gfx.Air{Density: 1}
+		p.Environment.Daylight = weather.Daylight{StarAngle: .6}
+		p.Environment.Air = weather.Air{Density: 1}
 		sun := func(azimuth, elevation float64) {
 			p.Sun = gfx.DirectionalLight{Direction: light(azimuth, elevation), Color: vec{2.6, 2.5, 2.4}, Shadows: true, ShadowDistance: 900}
 		}
@@ -77,8 +78,8 @@ func airShot(which int) shot {
 			sun(-60, 12)
 		}
 		if which < 0 || !on {
-			p.Environment.Air = gfx.Air{}
-			p.Environment.Sky = gfx.Sky{Zenith: vec{.055, .28, .65}, Horizon: vec{.4, .6, .78}, Ground: vec{.1, .1, .08}}
+			p.Environment.Air = weather.Air{}
+			p.Environment.Sky = weather.Sky{Zenith: vec{.055, .28, .65}, Horizon: vec{.4, .6, .78}, Ground: vec{.1, .1, .08}}
 			p.Environment.Daylight.SunRadius, p.Environment.Daylight.Haze = .01, .00004
 			p.Sun.Color = vec{2.3, 2.1, 1.9}
 		}
@@ -92,13 +93,13 @@ func fogShot(which int) shot {
 		s.bay(p)
 		on = on && which > 0
 		s.eye, s.at, s.fov = vec{-52, 24, 12}, vec{0, 12, -90}, .95
-		p.Environment.Air = gfx.Air{Density: 1, Haze: 1.5}
+		p.Environment.Air = weather.Air{Density: 1, Haze: 1.5}
 		p.Environment.Daylight.StarAngle = .6
 		p.Sun = gfx.DirectionalLight{Direction: light(52, 9), Color: vec{2.6, 2.5, 2.4}, Shadows: true, ShadowDistance: 260}
 		p.Environment.Exposure = 1.5
-		p.Environment.FogVolumes = gfx.FogVolumeSettings{Anisotropy: .55, Distance: 400}
-		volume := func(shape gfx.FogShape, at, size vec, density float32) *gfx.FogVolume {
-			p.FogVolumes = append(p.FogVolumes, gfx.FogVolume{Shape: shape, Density: density, Color: vec{.96, .97, 1}, Edge: 4, Noise: .8, NoiseSize: 9,
+		p.Environment.FogVolumes = weather.FogVolumeSettings{Anisotropy: .55, Distance: 400}
+		volume := func(shape weather.FogShape, at, size vec, density float32) *weather.FogVolume {
+			p.FogVolumes = append(p.FogVolumes, weather.FogVolume{Shape: shape, Density: density, Color: vec{.96, .97, 1}, Edge: 4, Noise: .8, NoiseSize: 9,
 				Offset:    vec{float32(1.4 * s.seconds), 0, float32(.5 * s.seconds)},
 				Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.Scale3D(size[0], size[1], size[2]))})
 			return &p.FogVolumes[len(p.FogVolumes)-1]
@@ -108,10 +109,10 @@ func fogShot(which int) shot {
 				x, z := -130+260*hash(i, 21), -10-190*hash(i, 22)
 				y := max(height(x, z), 0)
 				w := 34 + 34*hash(i, 23)
-				v := volume(gfx.FogSphere, vec{float32(x), float32(y) + 2, float32(z)}, vec{float32(w), 13, float32(w)}, .07)
+				v := volume(weather.FogSphere, vec{float32(x), float32(y) + 2, float32(z)}, vec{float32(w), 13, float32(w)}, .07)
 				v.Falloff = .16
 			}
-			v := volume(gfx.FogCylinder, vec{-20, 30, -86}, vec{9, 44, 9}, .16) // smoke of a chimney
+			v := volume(weather.FogCylinder, vec{-20, 30, -86}, vec{9, 44, 9}, .16) // smoke of a chimney
 			v.Color, v.Edge, v.Falloff, v.Noise, v.NoiseSize = vec{.42, .4, .38}, 4, .035, 1, 6
 			v.Offset = vec{0, float32(3 * s.seconds), 0}
 		}
@@ -139,9 +140,9 @@ func fogShot(which int) shot {
 		}
 		if which == 3 {
 			s.eye, s.at, s.fov = vec{-30, 17, 0}, vec{0, 14, -60}, .95
-			v := volume(gfx.FogBox, vec{8, 17, -44}, vec{26, 18, 20}, .12)
+			v := volume(weather.FogBox, vec{8, 17, -44}, vec{26, 18, 20}, .12)
 			v.Edge, v.Noise = 1.5, .4
-			v = volume(gfx.FogSphere, vec{-22, 17, -40}, vec{16, 16, 16}, .2)
+			v = volume(weather.FogSphere, vec{-22, 17, -40}, vec{16, 16, 16}, .2)
 			v.Color, v.Edge = vec{.95, .5, .4}, 3
 			// Panes before, in and behind the box.
 			for i, z := range []float32{-28, -44, -60} {
@@ -158,15 +159,15 @@ func fogShot(which int) shot {
 	}
 }
 
-// weather paints a sky: heaps all over, a front of towers with rain to the
+// painted paints a sky: heaps all over, a front of towers with rain to the
 // north, a sheet to the east and ice above the rest.
-func weather(kind int) *gfx.CloudMap {
+func painted(kind int) *weather.CloudMap {
 	const n = 256
-	m := gfx.NewCloudMap(n, n)
-	put := func(x, z, r float64, t gfx.CloudTexel, strength float32) {
+	m := weather.NewCloudMap(n, n)
+	put := func(x, z, r float64, t weather.CloudTexel, strength float32) {
 		m.Paint(float32(x/40000+.5), float32(z/40000+.5), float32(r/40000), t, strength)
 	}
-	heap := gfx.CloudTexel{Coverage: .75, Type: gfx.CloudCumulus, Height: .55}
+	heap := weather.CloudTexel{Coverage: .75, Type: weather.CloudCumulus, Height: .55}
 	switch kind {
 	case 0: // fair
 		for i := range 260 {
@@ -177,35 +178,35 @@ func weather(kind int) *gfx.CloudMap {
 			put(-20000+40000*hash(i, 51), -20000+40000*hash(i, 52), 900+1700*hash(i, 53), heap, float32(.3+.5*hash(i, 54)))
 		}
 		for i := range 10 {
-			put(-2500+5200*hash(i, 55), -13500+3500*hash(i, 56), 2600+2200*hash(i, 57), gfx.CloudTexel{Coverage: 1, Type: gfx.CloudCumulonimbus, Height: 1}, .9)
+			put(-2500+5200*hash(i, 55), -13500+3500*hash(i, 56), 2600+2200*hash(i, 57), weather.CloudTexel{Coverage: 1, Type: weather.CloudCumulonimbus, Height: 1}, .9)
 		}
 		for i := range 3 {
-			put(-1500+1900*float64(i), -12200-700*float64(i), 2300, gfx.CloudTexel{Coverage: 1, Type: gfx.CloudCumulonimbus, Height: 1, Rain: 1}, 1)
+			put(-1500+1900*float64(i), -12200-700*float64(i), 2300, weather.CloudTexel{Coverage: 1, Type: weather.CloudCumulonimbus, Height: 1, Rain: 1}, 1)
 		}
 	case 2: // ice, and a broken sheet
 		for i := range 200 {
-			put(-20000+40000*hash(i, 61), -20000+40000*hash(i, 62), 3000+4000*hash(i, 63), gfx.CloudTexel{Coverage: .6, Type: gfx.CloudCirrus, Height: .8}, .5)
+			put(-20000+40000*hash(i, 61), -20000+40000*hash(i, 62), 3000+4000*hash(i, 63), weather.CloudTexel{Coverage: .6, Type: weather.CloudCirrus, Height: .8}, .5)
 		}
 	case 3: // a sheet of stratus
 		for i := range 300 {
-			put(-20000+40000*hash(i, 61), -20000+40000*hash(i, 62), 2500+3000*hash(i, 63), gfx.CloudTexel{Coverage: .72, Type: gfx.CloudStratus, Height: 1}, .6)
+			put(-20000+40000*hash(i, 61), -20000+40000*hash(i, 62), 2500+3000*hash(i, 63), weather.CloudTexel{Coverage: .72, Type: weather.CloudStratus, Height: 1}, .6)
 		}
 	}
 	return m
 }
 
-var skies = [4]*gfx.CloudMap{weather(0), weather(1), weather(2), weather(3)}
+var skies = [4]*weather.CloudMap{painted(0), painted(1), painted(2), painted(3)}
 
 // cloudShot: fair weather without and with clouds, a storm at sunset, ice at
 // dusk, above a sheet, and heaps by moonlight.
 func cloudShot(which int) shot {
 	return func(s *set, p *gfx.FramePacket, on bool) {
 		s.bay(p)
-		p.Environment.Air = gfx.Air{Density: 1, Haze: 1}
+		p.Environment.Air = weather.Air{Density: 1, Haze: 1}
 		p.Environment.Daylight.StarAngle = .6
-		p.Environment.Fog = gfx.VolumetricFog{}
+		p.Environment.Fog = weather.VolumetricFog{}
 		c := &p.Environment.CloudCover
-		*c = gfx.CloudCover{Map: skies[0], Size: mgl32.Vec2{40000, 40000}, Repeat: true, Offset: mgl32.Vec2{float32(12 * s.seconds), float32(4 * s.seconds)}, Churn: float32(1.5 * s.seconds)}
+		*c = weather.CloudCover{Map: skies[0], Size: mgl32.Vec2{40000, 40000}, Repeat: true, Offset: mgl32.Vec2{float32(12 * s.seconds), float32(4 * s.seconds)}, Churn: float32(1.5 * s.seconds)}
 		s.eye, s.at, s.fov = vec{-60, 34, 60}, vec{0, 70, -160}, 1.05
 		sun := func(azimuth, elevation float64) {
 			p.Sun = gfx.DirectionalLight{Direction: light(azimuth, elevation), Color: vec{2.6, 2.5, 2.4}, Shadows: true, ShadowDistance: 260}
@@ -247,17 +248,17 @@ func strikeShot(which int) shot {
 		if !on {
 			return
 		}
-		age := float32(gfx.StrikeLeader + .012)
+		age := float32(weather.StrikeLeader + .012)
 		switch which {
 		case 0:
-			p.Strikes = append(p.Strikes, gfx.Strike{From: vec{0, 1700, -9000}, To: vec{300, 0, -8800}, Age: -.5})
+			p.Strikes = append(p.Strikes, weather.Strike{From: vec{0, 1700, -9000}, To: vec{300, 0, -8800}, Age: -.5})
 		case 1:
-			p.Strikes = append(p.Strikes, gfx.Strike{From: vec{-1500, 1900, -9000}, To: vec{500, 60, -8400}, Seed: 5, Age: age, Width: 1.4, Power: 9})
+			p.Strikes = append(p.Strikes, weather.Strike{From: vec{-1500, 1900, -9000}, To: vec{500, 60, -8400}, Seed: 5, Age: age, Width: 1.4, Power: 9})
 		case 2:
-			p.Strikes = append(p.Strikes, gfx.Strike{From: vec{-3500, 3400, -10000}, To: vec{-2500, 3000, -10600}, Seed: 2, Age: age, NoBolt: true, Power: 14})
+			p.Strikes = append(p.Strikes, weather.Strike{From: vec{-3500, 3400, -10000}, To: vec{-2500, 3000, -10600}, Seed: 2, Age: age, NoBolt: true, Power: 14})
 		case 3:
 			p.Environment.Exposure = 1.6
-			p.Strikes = append(p.Strikes, gfx.Strike{From: vec{-160, 1500, -500}, To: vec{60, 0, -330}, Seed: 9, Age: age, Power: 1})
+			p.Strikes = append(p.Strikes, weather.Strike{From: vec{-160, 1500, -500}, To: vec{60, 0, -330}, Seed: 9, Age: age, Power: 1})
 		}
 	}
 }
@@ -270,7 +271,7 @@ func opticsShot(which int) shot {
 		sun := func(azimuth, elevation float64) {
 			p.Sun = gfx.DirectionalLight{Direction: light(azimuth, elevation), Color: vec{2.6, 2.5, 2.4}, Shadows: true, ShadowDistance: 260}
 		}
-		p.Environment.Optics = gfx.SkyOptics{Rainbow: 1, Halo: 1}
+		p.Environment.Optics = weather.Optics{Rainbow: 1, Halo: 1}
 		p.Environment.CloudCover.Map = skies[1]
 		s.fov = 1.2
 		switch which {
@@ -295,7 +296,7 @@ func opticsShot(which int) shot {
 			p.Environment.Exposure = 7
 		}
 		if !on {
-			p.Environment.Optics = gfx.SkyOptics{}
+			p.Environment.Optics = weather.Optics{}
 		}
 	}
 }
@@ -308,7 +309,7 @@ func auroraShot(which int) shot {
 		c := &p.Environment.CloudCover
 		p.Moon = gfx.DirectionalLight{Direction: light(120, 25), Color: vec{.012, .014, .018}, Shadows: true, ShadowDistance: 260}
 		p.Environment.Exposure = 9
-		a := gfx.Aurora{Strength: 1, Distance: 170, Time: 40 + float32(s.seconds)}
+		a := weather.Aurora{Strength: 1, Distance: 170, Time: 40 + float32(s.seconds)}
 		s.fov, s.at = 1.2, vec{0, 100, -160}
 		switch which {
 		case 0:

@@ -36,11 +36,11 @@ import (
 	contractassets "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // agentFlags are the agent API host's flags.
@@ -197,7 +197,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	if src == nil {
 		meshes := o.WorldAssets
 		if meshes == nil {
-			meshes = testscene.Assets()
+			meshes = shapes.Assets()
 		}
 		src, err = memorySource(meshes)
 		if err != nil {
@@ -218,7 +218,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true, Limits: limits, CaptureInterval: interval,
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
 		Scenarios: scenarios(o), Farm: farm(o), Audio: sound(o), Screen: screens(o, cfg.AssetRoot), WatchFiles: watchFiles(o.Logger), FileHistory: cfg.FileHistory})
-	plugins := slices.DeleteFunc(append(agentPlugins(o, cfg, src), physics.New()), func(p core.Plugin) bool {
+	plugins := slices.DeleteFunc(append(agentPlugins(o, cfg, src), physics.NewPlugin()), func(p core.Plugin) bool {
 		// The project may set one of these up in its own way.
 		return slices.ContainsFunc(o.Plugins, func(own core.Plugin) bool { return own.ID() == p.ID() })
 	})
@@ -245,7 +245,7 @@ func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plug
 	if cfg.Lite {
 		registry.Registry.Loaders = 1
 	}
-	data := []core.Plugin{worldplugin.New(), assets.NewPlugin(registry)}
+	data := []core.Plugin{store.NewPlugin(), assets.NewPlugin(registry)}
 	if cfg.Lite && cfg.FPS == 0 {
 		return append(data, sceneSchema{})
 	}
@@ -270,7 +270,7 @@ func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plug
 		}
 	}
 	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(rc)}
-	return append(append(plugins, data...), scenerender.New(view))
+	return append(append(plugins, data...), scenerender.NewPlugin(view))
 }
 
 // watchFiles watches the asset root for files.changes and files.history.
