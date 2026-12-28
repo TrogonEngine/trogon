@@ -294,7 +294,7 @@ func TestVolumeEmpty(t *testing.T) {
 // One bad voxel or tile of a simulation leaves the rest of the smoke.
 func TestVolumeNotFinite(t *testing.T) {
 	kind, data := scaling(mgl64.Vec3{}, mgl64.Vec3{1, 1, 1})
-	volume := func(half bool, bad float32) (v *gfx.VolumeData, warnings []string) {
+	volume := func(bad float32) (v *gfx.VolumeData, warnings []string) {
 		g := &testGrid{name: "density", mapKind: kind, mapData: data, tiles: []Tile{{[3]int32{32, 0, 0}, 8, bad, true}},
 			voxels: cube(0, 20, func(x, y, z int32) float32 {
 				if x == 3 && y == 4 && z == 5 {
@@ -302,18 +302,18 @@ func TestVolumeNotFinite(t *testing.T) {
 				}
 				return 1
 			})}
-		v, err := open(t, file(0, half, g)).Volume(Options{Warn: func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }})
+		v, err := open(t, file(0, false, g)).Volume(Options{Warn: func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return v, warnings
 	}
-	want, warnings := volume(false, 0)
+	want, warnings := volume(0)
 	if len(want.Points) == 0 || len(warnings) != 0 {
 		t.Fatal(len(want.Points), warnings)
 	}
 	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		got, warnings := volume(false, float32(bad))
+		got, warnings := volume(float32(bad))
 		if got.Bricks != want.Bricks || !slices.Equal(got.Points, want.Points) {
 			t.Errorf("%v: %d bricks and %d points, want %d and %d", bad, got.Bricks, len(got.Points), want.Bricks, len(want.Points))
 		}

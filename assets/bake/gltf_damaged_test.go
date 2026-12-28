@@ -19,20 +19,20 @@ func TestImportDamagedBuffers(t *testing.T) {
 	}
 }
 
-// Some programs align the JSON of a GLB to more than four bytes, or leave
-// room after it.
+// Some programs align the JSON of a GLB to more than four bytes, end it with a
+// new line or leave room after it.
 func TestImportPaddedGLB(t *testing.T) {
 	doc, bin := splitGLB(t, glbtest.Cube())
-	for _, pad := range []int{0, 1, 60, 508, 8192} {
+	for _, pad := range []string{"", " ", "\r\n", strings.Repeat(" ", 60), "\n" + strings.Repeat(" ", 508), strings.Repeat(" ", 8192)} {
 		// The decoder reads in blocks, so the length of the JSON counts too.
 		for k := range 64 {
 			at(doc, "meshes", 0)["name"] = strings.Repeat("a", 8*k)
-			js := append(mustJSON(t, doc), strings.Repeat(" ", pad)...)
+			js := append(mustJSON(t, doc), pad...)
 			for len(js)%4 != 0 {
 				js = append(js, ' ')
 			}
 			if _, err := importBytes(t, "m.glb", glbtest.GLB(js, bin), nil); err != nil {
-				t.Fatalf("%d spaces after %d bytes: %v", pad, len(js)-pad, err)
+				t.Fatalf("%d bytes after %d of JSON: %v", len(pad), len(js)-len(pad), err)
 			}
 		}
 	}

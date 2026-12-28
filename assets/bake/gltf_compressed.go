@@ -70,8 +70,8 @@ func decodeGLTF(in *ImportContext, d *gltf.Document) (err error) {
 	return nil
 }
 
-// glbReader reads a glTF or GLB file without the spaces after the JSON of a
-// GLB. The decoder stops at the end of the JSON object and takes what it has
+// glbReader reads a glTF or GLB file without the white space after the JSON of
+// a GLB. The decoder stops at the end of the JSON object and takes what it has
 // not read of the padding for the next chunk.
 func glbReader(src []byte) io.Reader {
 	const header = 20 // of the file and of its first chunk
@@ -82,7 +82,7 @@ func glbReader(src []byte) io.Reader {
 	if uint64(n) > uint64(len(src)-header) {
 		return bytes.NewReader(src)
 	}
-	text := bytes.TrimRight(src[header:header+int(n)], " ")
+	text := bytes.TrimRight(src[header:header+int(n)], " \t\r\n")
 	head := binary.LittleEndian.AppendUint32(slices.Clone(src[:12]), uint32(len(text)))
 	head = append(head, src[16:header]...)
 	return io.MultiReader(bytes.NewReader(head), bytes.NewReader(text), bytes.NewReader(src[header+int(n):]))

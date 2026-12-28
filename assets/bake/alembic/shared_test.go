@@ -7,6 +7,20 @@ import (
 	"testing"
 )
 
+// A long name is repeated by all that lies below it.
+func TestLongPaths(t *testing.T) {
+	g := group{f: &file{b: make([]byte, 1<<20)}}
+	name := string(make([]byte, 1<<20))
+	const n = 300 // empty sets without a name, five bytes of zeros each
+	le := binary.LittleEndian
+	at := uint64(16)
+	le.PutUint64(g.f.b[at:], 5*n)
+	g.children = le.AppendUint64(make([]byte, 8*n), at|dataBit)
+	if _, err := (&Archive{metadata: []Metadata{{}}}).properties(g, name, 0); !errors.Is(err, ErrFormat) {
+		t.Errorf("%d properties below a name of %d bytes: %v", n, len(name), err)
+	}
+}
+
 // Many sets that all name one group would hold gigabytes from a small file.
 func TestSharedGroups(t *testing.T) {
 	const k = 100

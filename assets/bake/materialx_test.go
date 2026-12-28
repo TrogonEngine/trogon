@@ -212,6 +212,7 @@ func TestMaterialXNodes(t *testing.T) {
 		{"burn", f("fg", .75) + f("bg", .5), 1. / 3},
 		{"burn", f("fg", .01) + f("bg", .5), 0},
 		{"burn", f("fg", 0) + f("bg", .5), 0},
+		{"burn", f("fg", 0) + f("bg", 1), 1},
 		{"difference", f("fg", .25) + f("bg", .5), .25},
 		{"ifgreater", f("value1", 1) + f("value2", 1) + f("in1", .1) + f("in2", .9), .9},
 		{"ifgreatereq", f("value1", 1) + f("value2", 1) + f("in1", .1) + f("in2", .9), .1},
