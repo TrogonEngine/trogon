@@ -42,6 +42,15 @@ type stepWait struct {
 	w      *core.World // the step-only world that runs them, or nil for the App clock
 	n      int
 	target uint64 // the tick at which they and those asked before have run
+	lost   bool   // a restore dropped them
+}
+
+// ended reports whether the ticks have run on w. It fails if they never will.
+func (s *stepWait) ended(w *core.World) (bool, error) {
+	if s.lost {
+		return false, errorf(core.CodeConflict, "the world went back to a checkpoint meanwhile, which dropped the ticks that had not run")
+	}
+	return w.Tick() >= s.target, nil
 }
 
 // requestTicks asks for n more ticks of w: a step-only world's own ticks,
@@ -92,6 +101,20 @@ func (p *Plugin) endWait(s *stepWait) int {
 		}
 	}
 	return left
+}
+
+// dropWaits ends the waits for ticks of w that a restore has dropped.
+func (p *Plugin) dropWaits(w *core.World) {
+	var by *core.World // as in stepWait
+	if w.StepOnly() {
+		by = w
+	} else {
+		p.stepsEnd = 0
+	}
+	p.steps = slices.DeleteFunc(p.steps, func(s *stepWait) bool {
+		s.lost = s.lost || s.w == by
+		return s.lost
+	})
 }
 
 // abandonWait ends the wait of a call that failed with err, so that its ticks
@@ -203,7 +226,9 @@ func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (
 			if err != nil {
 				return err
 			}
-			if w.Tick() < wait.target {
+			if ran, err := wait.ended(w); err != nil {
+				return err
+			} else if !ran {
 				return p.mayStep(c.sess, w) // the game may have been taken meanwhile
 			}
 			res.Tick, res.StateHash, res.Revision = w.Tick(), hashString(w.StateHash()), ws.rev

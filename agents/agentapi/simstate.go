@@ -147,8 +147,8 @@ func (p *Plugin) restore(s *session, w *core.World, ws *worldState, snap *simSna
 		}
 	} else {
 		p.app.Clock().Restore(snap.tick)
-		p.stepsEnd = 0 // it dropped the ticks asked for
 	}
+	p.dropWaits(w)
 	snap.events()
 	ws.resync()
 	return nil
@@ -285,7 +285,9 @@ func (p *Plugin) simRunUntil(ctx context.Context, c *conn, params json.RawMessag
 					return err
 				}
 				p.markStart(w, ws)
-			} else if w.Tick() < wait.target {
+			} else if ran, err := wait.ended(w); err != nil {
+				return err
+			} else if !ran {
 				return p.mayStep(c.sess, w) // the requested tick has not run yet
 			} else {
 				p.endWait(wait)
