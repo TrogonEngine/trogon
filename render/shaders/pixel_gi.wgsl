@@ -255,7 +255,7 @@ fn pg_step(px: vec2<i32>, p: vec3<f32>, axis: vec2<i32>) -> vec3<f32> {
 
 fn pg_normal(px: vec2<i32>, p: vec3<f32>) -> vec3<f32> {
     let n = normalize(cross(pg_step(px, p, vec2<i32>(0, 1)), pg_step(px, p, vec2<i32>(1, 0))));
-    return select(n, -n, dot(n, p) > 0.0);
+    return select(n, -n, select(dot(n, p), -n.z, frame.proj[3].w != 0.0) > 0.0);
 }
 
 fn pg_store(i: u32, l: PgLight) {
@@ -331,12 +331,8 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     var world = at.xyz / at.w;
     var n: vec3<f32>;
     var p: vec3<f32>;
+    let eye = view_origin(world);
     if transparent {
-        var eye = frame.camera_pos.xyz;
-        if frame.proj[3].w!=0.0 {
-            let axis=vec3<f32>(frame.view[0].z,frame.view[1].z,frame.view[2].z);
-            eye=world-axis*dot(axis,world-eye);
-        }
         let dir = normalize(world-eye);
         let h = pg_layer(eye,dir,select(RT_FAR,length(world-eye),depth>0.0),layer);
         if !h.hit {
@@ -359,8 +355,8 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     let d = pg_cosine(n, u);
     // Leave the surface towards the eye as well: at the foot of a wall the
     // normal alone can keep the start on the other face.
-    let clear = 0.001 * length(p) + 0.003;
-    var light = pg_path(world + n * clear + normalize(frame.camera_pos.xyz - world) * clear, d, id.xy, turn);
+    let clear = 0.001 * select(length(p), -p.z, frame.proj[3].w != 0.0) + 0.003;
+    var light = pg_path(world + n * clear + normalize(eye - world) * clear, d, id.xy, turn);
     // Bound rare bright samples relative to what the picture can show.
     let limit = 32.0 / max(frame.env.y, 0.0001);
     let peak = max(light.r, max(light.g, light.b));

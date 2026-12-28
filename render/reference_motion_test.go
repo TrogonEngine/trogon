@@ -227,7 +227,9 @@ func TestReferenceGlass(t *testing.T) {
 			t.Error("ortho", ortho, "glass behind the wall", f.Glass[at])
 		}
 		p.Instances = p.Instances[:1]
-		if f := captureCaustics(t, s, ReferenceSettings{Samples: 1, Bounces: 1}); f.Glass != nil {
+		// Confidence ends each record when no pane is present. Reading a
+		// glass ID would overrun the final pixel of each strip.
+		if f := captureCaustics(t, s, ReferenceSettings{Samples: 2, Bounces: 1, Confidence: true, DenoisePasses: 2}); f.Glass != nil {
 			t.Error("glass guides without glass")
 		}
 	}

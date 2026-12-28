@@ -14,7 +14,7 @@ func TestParticleMirror(t *testing.T) {
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("Vulkan")
 	}
-	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true})
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true, NoBackgroundPrewarm: true})
 	p := s.p
 	p.Environment.RayTracing = true
 	p.Environment.Intensity = .001
@@ -65,5 +65,50 @@ func TestParticleMirror(t *testing.T) {
 	near := func(a, b float32) bool { return mgl32.Abs(a-b) < .035 }
 	if !near(front[0], .5) || !near(front[2], .25) || !near(back[0], .25) || !near(back[2], .5) || !near(only[0], 0) || !near(only[2], .5) || spark[1] < .55 || gone[1] > .02 {
 		t.Fatal("mirror compositing")
+	}
+
+	atlas, err := s.r.UploadTexture(&gfx.TextureData{Width: 2, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{255, 0, 0, 255, 0, 255, 0, 255}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.GPUEmitters = nil
+	p.Looks = []gfx.ParticleLook{{Texture: atlas, Atlas: [2]uint16{2, 1}}}
+	card.Color = white
+	card.Look = 1
+	p.Billboards = []gfx.Billboard{card}
+	red := draw()
+	p.Billboards[0].Age = .75
+	green := draw()
+	p.Billboards[0].Look = 0
+	p.Billboards[0].GaussianDepth = .25
+	blue := mgl32.Vec4{0, 0, 1, 1}
+	p.Billboards[0].Color = blue
+	splat := draw()
+	t.Log("atlas and Gaussian", red, green, splat)
+	if red[0] < .65 || red[1] > .2 || green[1] < .65 || green[0] > .2 || splat[2] < .7 {
+		t.Fatal("particle appearance")
+	}
+}
+
+// Off-centre parallel rays should reflect the card directly behind the
+// corresponding part of the mirror, even when the camera moves back.
+func TestOrthographicMirror(t *testing.T) {
+	const size = 96
+	s := causticStage(t, size, size, Config{})
+	p := s.p
+	p.Sun = gfx.DirectionalLight{}
+	p.Views[0].Proj = orthoReverseZ(4, 4, .1, 30)
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+	p.Billboards = []gfx.Billboard{{
+		Position: mgl32.Vec3{1, 0, 12}, Right: mgl32.Vec3{1, 0, 0}, Up: mgl32.Vec3{0, 1, 0},
+		HalfSize: mgl32.Vec2{.4, .4}, Color: mgl32.Vec4{1, 0, 0, 1},
+	}}
+	for _, z := range []float32{0, 6} {
+		p.Views[0].View = mgl32.Translate3D(0, 0, -z)
+		px := s.settle(2)
+		card, centre := around(px, 48*size+72, size, 1), around(px, 48*size+48, size, 1)
+		if !(card[0] > .8 && centre[0] < .05) {
+			t.Errorf("eye z=%v: card %v, centre %v", z, card, centre)
+		}
 	}
 }

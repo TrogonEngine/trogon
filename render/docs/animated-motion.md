@@ -44,8 +44,8 @@ Give each visible billboard a stable `gfx.Billboard.MotionID`. The
 Effects system supplies these IDs automatically. They are separate from
 instance IDs. A reused emitter ID with a decreasing age, or two particles
 sharing an ID in a frame, invalidates the previous position. Additive and
-custom looks count too: the motion pass runs the look's own particle
-function, so that it covers the same pixels as the colour pass.
+custom looks also track motion. The motion pass runs the look's particle
+function so that it covers the same pixels as the colour pass.
 
 ### Transparent layers
 

@@ -30,7 +30,7 @@
 fn surface_fog(clear: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     var rgb = clear;
     if frame.reflected_air.w>0.0 && frame.fog_plane.y>0.0 {
-        let start=frame.camera_pos.xyz;
+        let start=view_origin(world);
         let segment=world-start;
         let size=length(segment);
         let dir=segment/max(1e-6,size);
@@ -44,7 +44,7 @@ fn surface_fog(clear: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 #endif
     if (material.alpha.z >= 0.0) { return rgb; }
     if (frame.fog.x > 0.0) {
-        let ray = world - frame.camera_pos.xyz;
+        let ray = world - view_origin(world);
         let dir = normalize(ray);
         rgb = mix(rgb, fog_light(dir), fog_cover(dir, length(ray)));
     }
@@ -179,7 +179,8 @@ fn fs_main(in: LitOut) ->
 #endif
     // A thin surface presents its other side to a camera behind it.
     // Use the eye vector so mirrored captures and negative scales agree.
-    let side = select(1.0, -1.0, material.uv_sets.z != 0u && dot(in.normal, frame.camera_pos.xyz-in.world) < 0.0);
+    let to_eye = view_origin(in.world) - in.world;
+    let side = select(1.0, -1.0, material.uv_sets.z != 0u && dot(in.normal, to_eye) < 0.0);
     let geometric = normalize(in.normal)*side;
 #ifndef BASIC_PBR
     let strand = (material.uv_sets.w & 4u) != 0u;
@@ -397,7 +398,7 @@ fn fs_main(in: LitOut) ->
             let cavity = clamp(1.0 - occlusion, 0.0, 1.0) * (1.0-metallic);
             let cover = smoothstep(0.56,0.9,coverage_weather.z+pockets*0.23+fine*0.21+0.15*cavity);
             pooling = weather_exposure * flatness * cover * smoothstep(0.0,0.18,coverage_weather.z);
-            let dist = distance(in.world,frame.camera_pos.xyz);
+            let dist = length(to_eye);
             let film = pooling*(1.0-snow);
             standing_water = film*smoothstep(0.985,0.9995,geometric.y)*(1.0-metallic);
             if (film > 0.0) {
@@ -425,7 +426,7 @@ fn fs_main(in: LitOut) ->
     var f0 = mix(dielectric_f0, cover_color, cover_metal);
 #ifndef BASIC_PBR
     if (material.film.x > 0.0) {
-        f0 = film_f0(min(1.0, abs(dot(n, normalize(frame.camera_pos.xyz - in.world)))), f0, material.film);
+        f0 = film_f0(min(1.0, abs(dot(n, normalize(to_eye)))), f0, material.film);
     }
 #endif
     let screen = select(screen_shadows(in.clip.xy), vec3<f32>(1.0), material.alpha.z < 0.0);
@@ -478,7 +479,7 @@ fn fs_main(in: LitOut) ->
         inside = gi.w;
         ambient = gi.rgb;
     }
-    let v = normalize(frame.camera_pos.xyz - in.world);
+    let v = normalize(to_eye);
     var intensity = frame.env.x;
     var spec_dir = reflected_direction(-v, n);
     var layer = 0;
