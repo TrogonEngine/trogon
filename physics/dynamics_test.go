@@ -796,7 +796,7 @@ func TestWaking(t *testing.T) {
 		},
 		"cannot sleep":  func(sc *scene, e world.Entity) { sc.rigid(e).CanSleep = false },
 		"cleared":       func(sc *scene, e world.Entity) { sc.rigid(e).Sleeping = false },
-		"new static":    func(sc *scene, _ world.Entity) { sc.solid(5, vec3{0, 0, 9}, ident(), cube(1)) },
+		"new static":    func(sc *scene, _ world.Entity) { sc.solid(5, vec3{.9, .5, 0}, ident(), cube(.4)) },
 		"new kinematic": func(sc *scene, _ world.Entity) { sc.solid(5, vec3{.9, .5, 0}, ident(), kinematic(cube(.4))) },
 		"a ball": func(sc *scene, _ world.Entity) {
 			sc.body(5, vec3{0, 1.6, 0}, ident(), ball(.6), func(b *physics.RigidBody) { b.LinearVelocity = vec3{0, -5, 0} })
@@ -820,6 +820,7 @@ func TestWaking(t *testing.T) {
 	k := sc.solid(5, vec3{5, .5, 0}, ident(), kinematic(cube(.4)))
 	sc.character(6, vec3{0, 0, 5})
 	sc.body(7, vec3{0, 9, 5}, ident(), ball(.5), nil)
+	sc.solid(8, vec3{0, 0, 9}, ident(), cube(1))
 	for range 60 {
 		sc.xf(k).Position[0] += .01
 		sc.tick(1)
