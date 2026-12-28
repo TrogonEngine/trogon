@@ -34,7 +34,7 @@ func (Graph) Schema() core.ComponentSchema {
 			{ID: 2, Name: "started", Kind: core.KindBool, Class: core.Runtime},
 			{ID: 3, Name: "flag", Kind: core.KindBool, Class: core.Runtime},
 			{ID: 4, Name: "pulse", Kind: core.KindBool, Class: core.Runtime},
-			{ID: 5, Name: "pending", Kind: core.KindUint, Class: core.Runtime},
+			{ID: 5, Name: "pending", Kind: core.KindUint, Class: core.Runtime, Bits: 32},
 		},
 	}
 }

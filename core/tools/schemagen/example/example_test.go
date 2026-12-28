@@ -317,3 +317,13 @@ func BenchmarkHashState(b *testing.B) {
 	}
 	_ = h.Sum64()
 }
+
+// TestRenamedImport: a field may use a package under a local name, and a named
+// type over a quaternion, and both keep their values.
+func TestRenamedImport(t *testing.T) {
+	want := example.Vane{Top: mgl32.Vec3{1, 2, 3}, Facing: example.Turn{W: 0.5, V: mgl32.Vec3{0.1, 0.2, 0.3}}}
+	var got example.Vane
+	if err := got.DecodeState(want.AppendState(nil, core.SavePersist), core.SavePersist); err != nil || got != want {
+		t.Errorf("got %+v, %v; want %+v", got, err, want)
+	}
+}

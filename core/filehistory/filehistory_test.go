@@ -397,6 +397,27 @@ func TestLimits(t *testing.T) {
 	}
 }
 
+// TestByteLimitKeepsHistory: a full store makes room by dropping its oldest
+// versions, not all of them, also when the files themselves fill most of it.
+func TestByteLimitKeepsHistory(t *testing.T) {
+	for _, still := range []int{1, 90_000} {
+		cfg := kept(t)
+		cfg.MaxBytes = 100_000 // far fewer versions fit than MaxRecords
+		f := history(t, cfg, map[string]string{"still.bin": strings.Repeat("s", still), "big.bin": "0"})
+		room := (100_000 - still) / 1000
+		for i := range 3 * room {
+			f.save("big.bin", fmt.Sprintf("%01000d", i))
+			if f.store.bytes > cfg.MaxBytes {
+				t.Fatalf("%d bytes", f.store.bytes)
+			}
+			if n := len(f.records); i >= room && n < room*8/10 {
+				t.Fatalf("save %d left %d versions where %d fit", i, n, room)
+			}
+		}
+		f.restore(f.oldest(), "")
+	}
+}
+
 func TestRestoreRefuses(t *testing.T) {
 	f := history(t, kept(t), map[string]string{"a": "file", "b": "b", "c/d": "d"})
 	f.save("b", "b2!")

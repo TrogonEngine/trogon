@@ -37,15 +37,15 @@ func (Collider) Schema() core.ComponentSchema {
 		ID: 10, Name: "physics.collider", Version: 1,
 		Doc: "Collider is a shape at the entity's world.global_transform. Scale scales it: a box and a mesh per axis, a sphere and a capsule by the largest axis. An entity with a [RigidBody] too is dynamic, whatever its Motion.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 5, HasMax: true, Enum: "box|sphere|capsule|mesh|hull|compound"},
+			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 5, HasMax: true, Bits: 8, Enum: "box|sphere|capsule|mesh|hull|compound"},
 			{ID: 2, Name: "center", Kind: core.KindVec3, Class: core.Authored, Unit: "m", Doc: "Center offsets the shape in the entity's local space."},
 			{ID: 3, Name: "half_extents", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 4, Name: "radius", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 5, Name: "height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Height is the length of a capsule's segment, between the centres of"},
-			{ID: 6, Name: "motion", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Enum: "static|kinematic"},
+			{ID: 6, Name: "motion", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Bits: 8, Enum: "static|kinematic"},
 			{ID: 7, Name: "trigger", Kind: core.KindBool, Class: core.Authored, Doc: "Trigger makes the collider report overlaps instead of blocking."},
-			{ID: 8, Name: "layer", Kind: core.KindUint, Class: core.Authored, Doc: "Layer is the layers the collider is on; queries and characters whose", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
-			{ID: 9, Name: "mask", Kind: core.KindUint, Class: core.Authored, Doc: "Mask is, for a trigger, the layers of characters, kinematic colliders", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
+			{ID: 8, Name: "layer", Kind: core.KindUint, Class: core.Authored, Bits: 32, Doc: "Layer is the layers the collider is on; queries and characters whose", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
+			{ID: 9, Name: "mask", Kind: core.KindUint, Class: core.Authored, Bits: 32, Doc: "Mask is, for a trigger, the layers of characters, kinematic colliders", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
 			{ID: 10, Name: "mesh", Kind: core.KindUUID, Class: core.Authored, Doc: "Mesh is the GUID of the mesh asset of a ShapeMesh, ShapeHull or", Reference: "asset:mesh"},
 		},
 	}
@@ -87,7 +87,7 @@ func (c *Collider) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.collider", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 5, HasMax: true, Enum: "box|sphere|capsule|mesh|hull|compound"}
+		f := core.FieldSchema{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 5, HasMax: true, Bits: 8, Enum: "box|sphere|capsule|mesh|hull|compound"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -125,7 +125,7 @@ func (c *Collider) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.collider", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 6, Name: "motion", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Enum: "static|kinematic"}
+		f := core.FieldSchema{ID: 6, Name: "motion", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Bits: 8, Enum: "static|kinematic"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -145,7 +145,7 @@ func (c *Collider) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.collider", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 8, Name: "layer", Kind: core.KindUint, Class: core.Authored, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
+		f := core.FieldSchema{ID: 8, Name: "layer", Kind: core.KindUint, Class: core.Authored, Bits: 32, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -159,7 +159,7 @@ func (c *Collider) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.collider", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 9, Name: "mask", Kind: core.KindUint, Class: core.Authored, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
+		f := core.FieldSchema{ID: 9, Name: "mask", Kind: core.KindUint, Class: core.Authored, Bits: 32, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -269,8 +269,8 @@ func (CharacterBody) Schema() core.ComponentSchema {
 			{ID: 3, Name: "step_height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 4, Name: "max_slope", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.57, HasMax: true, Unit: "rad", Doc: "MaxSlope is the steepest floor, from horizontal. Steeper surfaces"},
 			{ID: 5, Name: "snap_length", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
-			{ID: 6, Name: "layer", Kind: core.KindUint, Class: core.Authored, Doc: "Layer is the layers the body is on (for triggers, queries and other", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
-			{ID: 7, Name: "mask", Kind: core.KindUint, Class: core.Authored, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
+			{ID: 6, Name: "layer", Kind: core.KindUint, Class: core.Authored, Bits: 32, Doc: "Layer is the layers the body is on (for triggers, queries and other", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
+			{ID: 7, Name: "mask", Kind: core.KindUint, Class: core.Authored, Bits: 32, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
 			{ID: 8, Name: "velocity", Kind: core.KindVec3, Class: core.Runtime, Unit: "m/s"},
 			{ID: 9, Name: "on_floor", Kind: core.KindBool, Class: core.Runtime},
 			{ID: 10, Name: "floor_normal", Kind: core.KindVec3, Class: core.Runtime},
@@ -344,7 +344,7 @@ func (c *CharacterBody) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.character", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 6, Name: "layer", Kind: core.KindUint, Class: core.Authored, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
+		f := core.FieldSchema{ID: 6, Name: "layer", Kind: core.KindUint, Class: core.Authored, Bits: 32, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -358,7 +358,7 @@ func (c *CharacterBody) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.character", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 7, Name: "mask", Kind: core.KindUint, Class: core.Authored, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
+		f := core.FieldSchema{ID: 7, Name: "mask", Kind: core.KindUint, Class: core.Authored, Bits: 32, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -483,7 +483,7 @@ func (RigidBody) Schema() core.ComponentSchema {
 			{ID: 4, Name: "linear_damping", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "1/s"},
 			{ID: 5, Name: "angular_damping", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "1/s"},
 			{ID: 6, Name: "gravity_scale", Kind: core.KindFloat32, Class: core.Authored, Doc: "GravityScale multiplies the world's gravity; see [Space].Gravity."},
-			{ID: 7, Name: "lock_rotation", Kind: core.KindUint, Class: core.Authored, Doc: "LockRotation stops rotation about the body's own axes.", Flags: "x|y|z"},
+			{ID: 7, Name: "lock_rotation", Kind: core.KindUint, Class: core.Authored, Bits: 8, Doc: "LockRotation stops rotation about the body's own axes.", Flags: "x|y|z"},
 			{ID: 8, Name: "can_sleep", Kind: core.KindBool, Class: core.Authored, Doc: "CanSleep lets the body stop being simulated once it and everything"},
 			{ID: 9, Name: "linear_velocity", Kind: core.KindVec3, Class: core.Runtime, Unit: "m/s"},
 			{ID: 10, Name: "angular_velocity", Kind: core.KindVec3, Class: core.Runtime, Unit: "rad/s"},
@@ -566,7 +566,7 @@ func (c *RigidBody) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.body", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 7, Name: "lock_rotation", Kind: core.KindUint, Class: core.Authored, Flags: "x|y|z"}
+		f := core.FieldSchema{ID: 7, Name: "lock_rotation", Kind: core.KindUint, Class: core.Authored, Bits: 8, Flags: "x|y|z"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -695,7 +695,7 @@ func (Joint) Schema() core.ComponentSchema {
 		ID: 14, Name: "physics.joint", Version: 1,
 		Doc: "Joint connects its entity to another one, or to the world. At least one of the two is a simulated [RigidBody]. The other end may be one too, or a static or kinematic [Collider], a [CharacterBody] or anything else with a transform: the joint cannot move that, and follows where it goes; a move of more than 2 m in one tick is a teleport. An entity without a body of its own, below one in the hierarchy, is a place on that body.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "kind", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Enum: "fixed|ball|hinge|slider|distance"},
+			{ID: 1, Name: "kind", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Bits: 8, Enum: "fixed|ball|hinge|slider|distance"},
 			{ID: 2, Name: "other", Kind: core.KindUUID, Class: core.Authored, Doc: "Other is the entity at the other end; the zero UUID is the world, whose", Reference: "entity"},
 			{ID: 3, Name: "anchor", Kind: core.KindVec3, Class: core.Authored, Unit: "m", Doc: "Anchor is the joint's place on the entity, at most 100 m away on a body."},
 			{ID: 4, Name: "other_anchor", Kind: core.KindVec3, Class: core.Authored, Unit: "m", Doc: "OtherAnchor is its place on Other."},
@@ -708,7 +708,7 @@ func (Joint) Schema() core.ComponentSchema {
 			{ID: 11, Name: "length", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Length is the rest length of a distance joint's spring."},
 			{ID: 12, Name: "frequency", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "Hz", Doc: "Frequency is how fast a distance joint's spring or a position motor"},
 			{ID: 13, Name: "damping", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Damping is the spring's damping ratio: 0 swings on, from 1 it comes to"},
-			{ID: 14, Name: "motor", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Doc: "Motor drives a hinge or a slider.", Enum: "off|speed|position"},
+			{ID: 14, Name: "motor", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Bits: 8, Doc: "Motor drives a hinge or a slider.", Enum: "off|speed|position"},
 			{ID: 15, Name: "target", Kind: core.KindFloat32, Class: core.Authored, Doc: "Target is the motor's speed (rad/s or m/s) or position (rad or m)."},
 			{ID: 16, Name: "max_force", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "MaxForce is the most the motor gives: N·m on a hinge, N on a slider."},
 			{ID: 17, Name: "break_force", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "N", Doc: "BreakForce and BreakTorque are what the joint withstands, as the mean"},
@@ -775,7 +775,7 @@ func (c *Joint) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.joint", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 1, Name: "kind", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Enum: "fixed|ball|hinge|slider|distance"}
+		f := core.FieldSchema{ID: 1, Name: "kind", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Bits: 8, Enum: "fixed|ball|hinge|slider|distance"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -862,7 +862,7 @@ func (c *Joint) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.joint", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 14, Name: "motor", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Enum: "off|speed|position"}
+		f := core.FieldSchema{ID: 14, Name: "motor", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Bits: 8, Enum: "off|speed|position"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}

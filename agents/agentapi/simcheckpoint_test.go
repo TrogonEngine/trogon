@@ -248,7 +248,7 @@ func TestSimRestoreOwnTick(t *testing.T) {
 	}
 }
 
-// bell rings in tick 2, and every play world counts what it hears.
+// bell rings in tick 2 of a play world, which counts what it hears.
 type bell struct{ core.BasePlugin }
 
 type (
@@ -272,21 +272,29 @@ func (bell) Build(app *core.App) error {
 	events := core.Types(core.T[ring]())
 	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.bell", Alone: true, Emits: events, Consumes: events, Run: func(ctx *core.SystemCtx) {
 		for _, w := range app.Worlds() {
-			if w.Ticking() {
-				w.MustResource[*rings]().n += len(ctx.Events[ring]())
+			if !w.Ticking() {
+				continue
+			}
+			ctx.SetWorld(w)
+			w.MustResource[*rings]().n += len(ctx.Events[ring]())
+			if w.Tick() == 2 {
+				ctx.Emit(ring{})
 			}
 		}
-		if ctx.Time().Tick == 2 {
-			ctx.Emit(ring{})
-		}
+		ctx.SetWorld(nil)
 	}})
 }
 
 // TestSimRestoreEvents: an event on its way to the next tick is part of a
 // checkpoint, and one from after the checkpoint does not reach the past.
 func TestSimRestoreEvents(t *testing.T) {
+	for _, w := range []string{"pie", "ws:bell"} {
+		t.Run(w, func(t *testing.T) { restoreEvents(t, w) })
+	}
+}
+
+func restoreEvents(t *testing.T, w string) {
 	c := newHarness(t, agentapi.Config{}, bell{}).session("a", tokenA)
-	const w = "pie"
 	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: w}, nil)
 	stepTo := func() string {
 		t.Helper()

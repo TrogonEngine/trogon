@@ -25,12 +25,9 @@ import (
 // give the same state hashes as the run the checkpoint was taken in
 // (the restore equivalence gate, §15.2). Stage A limits:
 //
-//   - A step-only world saves its own tick and input. Other play worlds
-//     share the App clock. Rewinding it is refused while another play
-//     world shares it.
-//   - Events between two ticks are saved with a world that ticks with the
-//     App. The bus belongs to the App, so a step-only world, which runs next
-//     to others, neither saves nor rewinds it.
+//   - A step-only world saves its own tick, input and events. Other play
+//     worlds share the App's clock and events. Rewinding them is refused
+//     while another play world shares them.
 //   - Shared App input is outside the checkpoint. Release held keys
 //     before capturing a world that uses it.
 //   - World resources must either participate in the checkpoint or
@@ -57,7 +54,7 @@ type simSnapshot struct {
 	input     *core.InputSnapshot // a step-only world's own input
 	state     any
 	resources *core.ResourceCheckpoint
-	events    func() // puts the App's events back; nil for a step-only world
+	events    func() // puts the events between two ticks back
 }
 
 // saveState implements [snapshotter]: a deep copy.
@@ -99,12 +96,10 @@ func (p *Plugin) checkpoint(w *core.World, ws *worldState, id string) (*simSnaps
 	if err != nil {
 		return nil, errorf(core.CodeInvalid, "%s", err)
 	}
-	snap := &simSnapshot{id: id, tick: w.Tick(), resources: resources}
+	snap := &simSnapshot{id: id, tick: w.Tick(), resources: resources, events: w.Events().Checkpoint()}
 	if w.StepOnly() {
 		in := w.Input().SaveSnapshot()
 		snap.input = &in
-	} else {
-		snap.events = p.app.Events().Checkpoint()
 	}
 	// The world plugin captures its own store. Only stand-in storage
 	// needs a separate copy.
@@ -153,8 +148,8 @@ func (p *Plugin) restore(s *session, w *core.World, ws *worldState, snap *simSna
 	} else {
 		p.app.Clock().Restore(snap.tick)
 		p.stepsEnd = 0 // it dropped the ticks asked for
-		snap.events()
 	}
+	snap.events()
 	ws.resync()
 	return nil
 }

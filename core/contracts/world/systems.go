@@ -14,6 +14,9 @@ import "github.com/trogonengine/trogon/core"
 //     never runs on an edit world; derived data (transform propagation,
 //     bounds, previews) does.
 //
+// The events it emits and reads are those of the world it runs on
+// ([core.World.Events]).
+//
 // The declarations (Reads, Writes, After, Before, ...) are those of a
 // core.System, and the scheduler checks them the same way: conflicts at
 // startup, undeclared access through [Read] and [Write] views at run time.

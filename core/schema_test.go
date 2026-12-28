@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -160,8 +161,81 @@ func TestSchemaRegistryValidates(t *testing.T) {
 	}
 }
 
+// TestFloat32Limits: a float32 number may be as small or as large as its
+// field says, also where the limit has no exact float32, and no further.
+func TestFloat32Limits(t *testing.T) {
+	for _, lim := range []float64{0.01, 0.05, 0.1, 1.57, 3.1, 1e-6, -0.01} {
+		at := float32(lim)
+		below, above := math.Nextafter32(at, -10), math.Nextafter32(at, 10)
+		for _, k := range []core.ValueKind{core.KindFloat32, core.KindVec3} {
+			value := func(x float32) core.Value {
+				if k == core.KindFloat32 {
+					return core.Float32Value(x)
+				}
+				return core.Vec3Value([3]float32{x, x, x})
+			}
+			least := core.FieldSchema{Name: "f", Kind: k, Min: lim, HasMin: true}
+			most := core.FieldSchema{Name: "f", Kind: k, Max: lim, HasMax: true}
+			if err := errors.Join(least.ValidateValue(value(at)), most.ValidateValue(value(at))); err != nil {
+				t.Errorf("limit %g: %v", lim, err)
+			}
+			if least.ValidateValue(value(below)) == nil || most.ValidateValue(value(above)) == nil {
+				t.Errorf("limit %g: a %s past it was accepted", lim, k)
+			}
+		}
+	}
+	exact := core.FieldSchema{Name: "f", Kind: core.KindFloat64, Min: 0.01, HasMin: true}
+	if exact.ValidateValue(core.Float64Value(float64(float32(0.01)))) == nil {
+		t.Error("a float64 below its limit was accepted")
+	}
+}
+
 // TestFingerprint checks that the fingerprint follows the persisted layout
 // only: derived fields, docs, units and ranges do not change it.
+// TestIntegerWidth: a value that does not fit the Go field is refused by the
+// schema, before anything writes it, and agents can read the limit.
+func TestIntegerWidth(t *testing.T) {
+	field := func(k core.ValueKind, bits uint8) core.FieldSchema {
+		return core.FieldSchema{ID: 1, Name: "n", Kind: k, Class: core.Authored, Bits: bits}
+	}
+	for _, bits := range []uint8{8, 16, 32} {
+		u, i := field(core.KindUint, bits), field(core.KindInt, bits)
+		umax, imax := uint64(1)<<bits-1, int64(1)<<(bits-1)-1
+		if err := errors.Join(u.ValidateValue(core.UintValue(umax)), i.ValidateValue(core.IntValue(imax)), i.ValidateValue(core.IntValue(-imax-1))); err != nil {
+			t.Errorf("%d bits: %v", bits, err)
+		}
+		if u.ValidateValue(core.UintValue(umax+1)) == nil || i.ValidateValue(core.IntValue(imax+1)) == nil || i.ValidateValue(core.IntValue(-imax-2)) == nil {
+			t.Errorf("%d bits: a value that does not fit was accepted", bits)
+		}
+		for f, want := range map[*core.FieldSchema]string{
+			&u: fmt.Sprintf(`"minimum": 0, "maximum": %d`, umax),
+			&i: fmt.Sprintf(`"minimum": %d, "maximum": %d`, -imax-1, imax),
+		} {
+			var reg core.SchemaRegistry
+			if err := reg.Register(core.ComponentSchema{ID: 1, Name: "test.n", Version: 1, Fields: []core.FieldSchema{*f}}); err != nil {
+				t.Fatal(err)
+			}
+			out, err := reg.ExportJSONSchema()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text := strings.Join(strings.Fields(string(out)), " "); !strings.Contains(text, want) {
+				t.Errorf("%d bits: the export lacks %s:\n%s", bits, want, out)
+			}
+		}
+	}
+	wide := field(core.KindUint, 0)
+	if err := wide.ValidateValue(core.UintValue(math.MaxUint64)); err != nil {
+		t.Error(err)
+	}
+	for _, f := range []core.FieldSchema{field(core.KindUint, 7), field(core.KindFloat32, 32)} {
+		var reg core.SchemaRegistry
+		if reg.Register(core.ComponentSchema{ID: 1, Name: "test.n", Version: 1, Fields: []core.FieldSchema{f}}) == nil {
+			t.Errorf("a %s field of %d bits was accepted", f.Kind, f.Bits)
+		}
+	}
+}
+
 func TestFingerprint(t *testing.T) {
 	base := bodySchema()
 	fp := base.Fingerprint()

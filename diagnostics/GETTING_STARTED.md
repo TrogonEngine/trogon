@@ -66,7 +66,7 @@ The program prints `3 completed`, then `frame 2` and `frame 3`. An update closes
 
 Reports go to `Config.Dir`, which defaults to `trogon-diag` in the system temporary directory. Defer [`ReportPanic`](crash.go) directly on the goroutine running the frame loop. It writes a report and rethrows the panic. `FatalOutput` separately enables process-wide runtime crash output.
 
-Enable [`Bundles`](bundle.go) to keep each crash, error, hang or stall report with its build information and any configured log tail, replay header and trace. The plugin keeps the ten newest bundles by default. Hitch reports remain separate.
+Enable [`Bundles`](bundle.go) to keep each crash, error, hang or stall report with its build information and any configured log tail, replay header and trace. The plugin keeps the ten newest bundles by default. With `Redact` on, the text in them names neither the home directory nor the user. The runtime writes its own crash output while the process dies, so the plugin redacts that file at the next start, or when the game calls `Upload`. Hitch reports remain separate.
 
 ## Test
 

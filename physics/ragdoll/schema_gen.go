@@ -36,16 +36,16 @@ func (Ragdoll) Schema() core.ComponentSchema {
 		Doc: "Ragdoll lets its entity, the root of a skeleton, fall as jointed bodies. The joints are entities below it, see [Config.Joints]; its scale in the world is the same on every axis.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "doll", Kind: core.KindText, Class: core.Authored, Doc: "Doll names the description in [Config.Dolls]; empty cannot fall."},
-			{ID: 2, Name: "state", Kind: core.KindUint, Class: core.Runtime, Max: 4, HasMax: true, Enum: "up|falling|down|called|rising"},
-			{ID: 3, Name: "lie", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Doc: "Lie is how it lay when it was last told to get up.", Enum: "back|face"},
-			{ID: 4, Name: "ticks", Kind: core.KindUint, Class: core.Runtime, Unit: "ticks", Doc: "Ticks is how far the blend of Length ticks has come, and while it is"},
-			{ID: 5, Name: "length", Kind: core.KindUint, Class: core.Runtime, Unit: "ticks"},
+			{ID: 2, Name: "state", Kind: core.KindUint, Class: core.Runtime, Max: 4, HasMax: true, Bits: 8, Enum: "up|falling|down|called|rising"},
+			{ID: 3, Name: "lie", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Bits: 8, Doc: "Lie is how it lay when it was last told to get up.", Enum: "back|face"},
+			{ID: 4, Name: "ticks", Kind: core.KindUint, Class: core.Runtime, Bits: 32, Unit: "ticks", Doc: "Ticks is how far the blend of Length ticks has come, and while it is"},
+			{ID: 5, Name: "length", Kind: core.KindUint, Class: core.Runtime, Bits: 32, Unit: "ticks"},
 			{ID: 6, Name: "impulse", Kind: core.KindVec3, Class: core.Runtime, Unit: "N·s", Doc: "Impulse at Point is the blow that it falls with."},
 			{ID: 7, Name: "point", Kind: core.KindVec3, Class: core.Runtime, Unit: "m"},
 			{ID: 8, Name: "spot", Kind: core.KindVec3, Class: core.Runtime, Unit: "m", Doc: "Spot and Heading are where the root goes when it gets up."},
 			{ID: 9, Name: "heading", Kind: core.KindQuat, Class: core.Runtime},
-			{ID: 10, Name: "layer", Kind: core.KindUint, Class: core.Runtime, Doc: "Layer and Mask are what its physics.character gets back."},
-			{ID: 11, Name: "mask", Kind: core.KindUint, Class: core.Runtime},
+			{ID: 10, Name: "layer", Kind: core.KindUint, Class: core.Runtime, Bits: 32, Doc: "Layer and Mask are what its physics.character gets back."},
+			{ID: 11, Name: "mask", Kind: core.KindUint, Class: core.Runtime, Bits: 32},
 		},
 	}
 }
@@ -94,7 +94,7 @@ func (c *Ragdoll) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.ragdoll", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 2, Name: "state", Kind: core.KindUint, Class: core.Runtime, Max: 4, HasMax: true, Enum: "up|falling|down|called|rising"}
+		f := core.FieldSchema{ID: 2, Name: "state", Kind: core.KindUint, Class: core.Runtime, Max: 4, HasMax: true, Bits: 8, Enum: "up|falling|down|called|rising"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func (c *Ragdoll) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.ragdoll", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 3, Name: "lie", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Enum: "back|face"}
+		f := core.FieldSchema{ID: 3, Name: "lie", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Bits: 8, Enum: "back|face"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}

@@ -280,9 +280,11 @@ func (r *registry) AddSystem(stage core.Stage, s world.System) error {
 		for i := range r.worlds {
 			l := &r.worlds[i]
 			if world.RunsOn(derived, stage, l.w.Mode()) && (stage != core.FixedUpdate || l.w.Ticking()) {
+				ctx.SetWorld(l.w)
 				run(ctx, l.w, l.s)
 			}
 		}
+		ctx.SetWorld(nil)
 	}
 	return r.app.AddSystem(stage, decl)
 }

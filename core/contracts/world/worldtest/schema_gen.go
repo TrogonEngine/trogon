@@ -35,10 +35,10 @@ func (Body) Schema() core.ComponentSchema {
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "position", Kind: core.KindVec3, Class: core.Authored, Unit: "m"},
 			{ID: 2, Name: "health", Kind: core.KindFloat32, Class: core.Runtime, Min: 0, HasMin: true, Max: 100, HasMax: true},
-			{ID: 3, Name: "folder", Kind: core.KindUint, Class: core.Editor},
+			{ID: 3, Name: "folder", Kind: core.KindUint, Class: core.Editor, Bits: 32},
 			{ID: 4, Name: "speed", Kind: core.KindFloat32, Class: core.Derived},
 			{ID: 5, Name: "target", Kind: core.KindUUID, Class: core.Authored},
-			{ID: 6, Name: "count", Kind: core.KindInt, Class: core.Runtime},
+			{ID: 6, Name: "count", Kind: core.KindInt, Class: core.Runtime, Bits: 32},
 			{ID: 7, Name: "mass", Kind: core.KindFloat64, Class: core.Authored, Min: 0, HasMin: true},
 			{ID: 8, Name: "awake", Kind: core.KindBool, Class: core.Runtime},
 		},
@@ -211,7 +211,7 @@ func (Marker) Schema() core.ComponentSchema {
 		ID: 60002, Name: "worldtest.marker", Version: 1,
 		Doc: "Marker is a small component with a single authored field. (A component without fields would be the natural tag, but tools/schemagen generates code for it that go vet rejects.)",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "kind", Kind: core.KindUint, Class: core.Authored},
+			{ID: 1, Name: "kind", Kind: core.KindUint, Class: core.Authored, Bits: 8},
 		},
 	}
 }
