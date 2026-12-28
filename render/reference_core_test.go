@@ -1,6 +1,7 @@
 package render
 
 import (
+	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -79,6 +80,60 @@ func TestReferenceFilmGather(t *testing.T) {
 	for k := range want {
 		if share, left := want[k]/bare[k], .96*scene[k]/plain[k]; mgl32.Abs(share-left) > .02 {
 			t.Errorf("channel %d: the film leaves %.3f of straight light and %.3f of the photons", k, share, left)
+		}
+	}
+}
+
+// Photons are smoothed over the same patch of floor in every projection.
+func TestReferencePhotonProjection(t *testing.T) {
+	s := causticStage(t, 96, 96, Config{})
+	s.p.Sun = gfx.DirectionalLight{}
+	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}}
+	s.put(testscene.CubeMesh(), glass, mgl32.Vec3{2.4, 1, 0}, mgl32.Vec3{1, .05, 1})
+	s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{4, 3, 0}, Intensity: 100, Range: 20, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}}
+	c := ReferenceSettings{Samples: 8, DenoisePasses: 1, Bounces: 1, Seed: 7, Centred: true, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 14, Radius: .06}}
+	// The difference between neighbours over the mean.
+	grain := func() float64 {
+		f := captureCaustics(t, s, c)
+		var squares, sum, n float64
+		for i, p := range f.Pixels {
+			if p.Object != 1 || p.Position.Sub(mgl32.Vec3{.5, 0, 0}).Len() > .5 || i%f.Width == f.Width-1 {
+				continue
+			}
+			d := float64(f.Denoised[i][0] - f.Denoised[i+1][0])
+			squares += d * d
+			sum += float64(f.Denoised[i][0])
+			n++
+		}
+		return math.Sqrt(squares*n) / sum
+	}
+	v := &s.p.Views[0]
+	v.Proj = mgl32.Mat4{.5, 0, 0, 0, 0, .5, 0, 0, 0, 0, 1. / 200, 0, 0, 0, 1, 1}
+	var first float64
+	for _, height := range []float32{2, 20, 100} {
+		v.View = mgl32.LookAtV(mgl32.Vec3{0, height, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+		g := grain()
+		t.Log("parallel view from", height, "grain", g)
+		if first == 0 {
+			first = g
+		}
+		if math.Abs(g-first) > .1*first {
+			t.Errorf("parallel view from %v: grain %.4f, near the floor %.4f", height, g, first)
+		}
+	}
+	c.Panorama, first = true, 0
+	v.Width, v.Height = 256, 128
+	v.View = mgl32.LookAtV(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{1, 1, 0}, mgl32.Vec3{0, 1, 0})
+	for _, fov := range []float32{.3, 1, 2.5} {
+		v.Proj = gfx.PerspectiveReverseZ(fov, 2, .05)
+		g := grain()
+		t.Log("panorama with field of view", fov, "grain", g)
+		if first == 0 {
+			first = g
+		}
+		if math.Abs(g-first) > .02*first {
+			t.Errorf("panorama: grain %.4f with a field of view of %v, %.4f with .3", g, fov, first)
 		}
 	}
 }

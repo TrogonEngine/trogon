@@ -736,6 +736,10 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 			noise.lowCount = c.Caustics.Photons <= 1024
 			noise.worldRadius = c.Caustics.radius()
 			noise.radius = c.Caustics.radius() * float32(v.Height) * mgl32.Abs(v.Proj[5]) * .5
+			noise.parallel = v.Proj[15] != 0
+			if c.Panorama {
+				noise.radius = c.Caustics.radius() * float32(v.Height) / math.Pi
+			}
 		}
 	}
 	if len(spectra) > 0 {

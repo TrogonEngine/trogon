@@ -15,7 +15,8 @@ type referenceNoise struct {
 	alternate        []int // optional second deposit index by pixel
 	owners           []int // pixel of each additional deposit
 	worldRadius      float32
-	radius           float32 // gather radius in pixels at unit view depth
+	radius           float32 // gather radius in pixels at unit view depth, or at any with parallel rays
+	parallel         bool
 }
 
 // The first estimate uses the dense image index. Only mixed pixels need
@@ -55,6 +56,14 @@ func photonRGB(word uint32) mgl32.Vec3 {
 }
 
 func (n *referenceNoise) guide(pixels []ReferencePixel, i int) photonGuide {
+	g := n.surface(pixels, i)
+	if n.parallel && g.depth > 0 {
+		g.depth = 1
+	}
+	return g
+}
+
+func (n *referenceNoise) surface(pixels []ReferencePixel, i int) photonGuide {
 	if n.secondary != nil && n.secondary[i].receiver != 0 {
 		return n.secondary[i]
 	}
