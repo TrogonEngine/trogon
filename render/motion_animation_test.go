@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -173,7 +174,7 @@ func TestMotionWindHistory(t *testing.T) {
 	p.Instances = []gfx.Instance{{Mesh: s.mesh(standardOf(panel)), Material: id, MotionID: 1, Transform: mgl32.Translate3D(0, 0, -2), Color: white}}
 	s.draw()
 	vel := make([]byte, w*h*8)
-	check := func(wind gfx.Wind, want uint16) {
+	check := func(wind weather.Wind, want uint16) {
 		t.Helper()
 		p.Environment.Wind = wind
 		p.Frame++
@@ -187,15 +188,15 @@ func TestMotionWindHistory(t *testing.T) {
 			t.Fatalf("frame %d expected velocity %04x got %x", p.Frame, want, b[:8])
 		}
 	}
-	wind := gfx.Wind{Velocity: mgl32.Vec2{10, 0}}
+	wind := weather.Wind{Velocity: mgl32.Vec2{10, 0}}
 	check(wind, 0xb000)
 	check(wind, 0)
-	check(gfx.Wind{}, 0x3000)
-	wind = gfx.Wind{}
-	wind.Tunnels[0] = gfx.WindTunnel{Start: mgl32.Vec2{-2, -2}, End: mgl32.Vec2{2, -2}, Radius: 1, Speed: 10}
+	check(weather.Wind{}, 0x3000)
+	wind = weather.Wind{}
+	wind.Tunnels[0] = weather.WindTunnel{Start: mgl32.Vec2{-2, -2}, End: mgl32.Vec2{2, -2}, Radius: 1, Speed: 10}
 	check(wind, 0xb000)
 	check(wind, 0)
-	check(gfx.Wind{}, 0x3000)
+	check(weather.Wind{}, 0x3000)
 }
 
 // A new frame of the same clip, which posegraph gives on each tick, moves the

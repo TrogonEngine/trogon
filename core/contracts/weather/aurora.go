@@ -1,4 +1,4 @@
-package gfx
+package weather
 
 import "github.com/go-gl/mathgl/mgl32"
 

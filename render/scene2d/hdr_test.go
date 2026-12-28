@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -141,7 +142,7 @@ func TestBrightFrameStays(t *testing.T) {
 			s.p.Show(scene, nil, fx...)
 			s.frame++
 			if err := s.r.Render(&gfx.FramePacket{Frame: s.frame, Views: []gfx.View{{Width: 64, Height: 64, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 1, .1)}},
-				Environment: gfx.Environment{Sky: gfx.Sky{Zenith: mgl32.Vec3{1, 2, 9}, Horizon: mgl32.Vec3{40, 30, 9}, Ground: mgl32.Vec3{.1, .1, .1}}}}); err != nil {
+				Environment: gfx.Environment{Sky: weather.Sky{Zenith: mgl32.Vec3{1, 2, 9}, Horizon: mgl32.Vec3{40, 30, 9}, Ground: mgl32.Vec3{.1, .1, .1}}}}); err != nil {
 				t.Fatal(err)
 			}
 			img, err := s.r.(*render.Renderer).ReadLinearView(0)

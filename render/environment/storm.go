@@ -4,7 +4,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Storm triggers strikes of lightning over a region. It has no state: the
@@ -22,11 +22,11 @@ type Storm struct {
 	// cover at a time, which can be up to two seconds before the one asked
 	// for in Append, or one after it. If the wind moves the clouds, give each
 	// time its own Offset, or strikes jump while they are seen.
-	Clouds func(seconds float64) gfx.CloudCover
+	Clouds func(seconds float64) weather.CloudCover
 	// InCloud is the share of strikes that stay in the clouds, 0 to 1.
 	InCloud float32
 	// Strike is the pattern for the others' colour, power, width and Soft.
-	Strike gfx.Strike
+	Strike weather.Strike
 }
 
 const strikeLasts = 2 // seconds, more than any does
@@ -42,8 +42,8 @@ func stormHash(seed uint32, slot int64, i uint32) float32 {
 
 // Append adds the strikes to be seen at a time to dst, and those of the next
 // second, for which the renderer gets ready.
-func (s *Storm) Append(dst []gfx.Strike, seconds float64) []gfx.Strike {
-	s.each(seconds-strikeLasts, seconds+1, func(at float64, k gfx.Strike) {
+func (s *Storm) Append(dst []weather.Strike, seconds float64) []weather.Strike {
+	s.each(seconds-strikeLasts, seconds+1, func(at float64, k weather.Strike) {
 		k.Age = float32(seconds - at)
 		if !k.Done() {
 			dst = append(dst, k)
@@ -54,11 +54,11 @@ func (s *Storm) Append(dst []gfx.Strike, seconds float64) []gfx.Strike {
 
 // Between calls f with each strike triggered from one time up to another,
 // not included. A game plays their thunder, after its Delay.
-func (s *Storm) Between(from, to float64, f func(at float64, k gfx.Strike)) {
+func (s *Storm) Between(from, to float64, f func(at float64, k weather.Strike)) {
 	s.each(from, to, f)
 }
 
-func (s *Storm) each(from, to float64, f func(at float64, k gfx.Strike)) {
+func (s *Storm) each(from, to float64, f func(at float64, k weather.Strike)) {
 	if !(s.PerMinute > 0) || !(to > from) || !(to-from < 1e6) {
 		return
 	}
@@ -75,12 +75,12 @@ func (s *Storm) each(from, to float64, f func(at float64, k gfx.Strike)) {
 	}
 }
 
-func (s *Storm) strike(slot int64, at float64) (gfx.Strike, bool) {
+func (s *Storm) strike(slot int64, at float64) (weather.Strike, bool) {
 	rand := func(i uint32) float32 { return stormHash(s.Seed, slot, i) }
 	k := s.Strike
 	k.Seed, k.Age = uint32(rand(1)*(1<<24)), 0
 	var x, z float32
-	var clouds gfx.CloudCover
+	var clouds weather.CloudCover
 	if s.Clouds != nil {
 		clouds = s.Clouds(at)
 	}

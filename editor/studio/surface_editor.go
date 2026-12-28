@@ -13,6 +13,7 @@ import (
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/editor/material"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/shapes"
@@ -152,12 +153,12 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: g.mesh, Submesh: uint32(i), Material: g.mat, Transform: transform, Color: mgl32.Vec4{1, 1, 1, 1}})
 	}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.HomogRotate3DY(u.angle).Mul4x1(mgl32.Vec4{-.5, -.5, -1, 0}).Vec3().Normalize(), Color: vec{1, .95, .87}}
-	p.Environment = gfx.Environment{Exposure: 1, NoBloom: true, NoContactShadows: true, NoAO: true, Sky: gfx.Sky{Zenith: vec{.45, .53, .65}, Horizon: vec{.25, .27, .3}, Ground: vec{.035, .03, .025}}}
+	p.Environment = gfx.Environment{Exposure: 1, NoBloom: true, NoContactShadows: true, NoAO: true, Sky: weather.Sky{Zenith: vec{.45, .53, .65}, Horizon: vec{.25, .27, .3}, Ground: vec{.035, .03, .025}}}
 	switch u.weather {
 	case 1:
-		p.Environment.Climate = gfx.Climate{Wetness: 1, Puddles: .79, Rain: 1, Seconds: float32(p.Tick%245760) / 60}
+		p.Environment.Climate = weather.Climate{Wetness: 1, Puddles: .79, Rain: 1, Seconds: float32(p.Tick%245760) / 60}
 	case 2:
-		p.Environment.Climate = gfx.Climate{Snow: 1}
+		p.Environment.Climate = weather.Climate{Snow: 1}
 	}
 	return true
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
@@ -156,7 +157,7 @@ func TestSkyComponents(t *testing.T) {
 	clouds.Thickness = -1
 	aurora.Strength = -1
 	air.Haze = -1
-	if out := draw(moved{s, was}); out.Environment.CloudCover.Map != nil || out.Environment.Aurora != (gfx.Aurora{}) || out.Environment.Air != (gfx.Air{}) {
+	if out := draw(moved{s, was}); out.Environment.CloudCover.Map != nil || out.Environment.Aurora != (weather.Aurora{}) || out.Environment.Air != (weather.Air{}) {
 		t.Error("broken settings reach the renderer")
 	}
 }

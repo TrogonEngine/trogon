@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/editor/character"
 )
 
@@ -157,10 +158,10 @@ var sceneries = func() []scenery {
 	out := []scenery{
 		{name: "Studio", set: 0x969ba1, key: 7, rim: 11, keyC: vec{1, .95, .88}, rimC: vec{.82, .91, 1},
 			sun: gfx.DirectionalLight{Direction: vec{-.45, -1, -.75}, Color: vec{1.15, 1.1, 1.03}, Angle: .09},
-			env: gfx.Environment{Sky: gfx.Sky{Zenith: vec{.40, .415, .44}, Horizon: vec{.27, .28, .30}, Ground: vec{.14, .137, .134}}, Exposure: .85}},
+			env: gfx.Environment{Sky: weather.Sky{Zenith: vec{.40, .415, .44}, Horizon: vec{.27, .28, .30}, Ground: vec{.14, .137, .134}}, Exposure: .85}},
 		{name: "Dark studio", set: 0x25282d, key: 10, rim: 34, keyC: vec{1, .92, .82}, rimC: vec{.5, .72, 1},
 			sun: gfx.DirectionalLight{Direction: vec{-.6, -1, -.5}, Color: vec{.8, .76, .7}, Angle: .09},
-			env: gfx.Environment{Sky: gfx.Sky{Zenith: vec{.10, .11, .13}, Horizon: vec{.06, .065, .075}, Ground: vec{.03, .03, .03}}, Exposure: 1.1}},
+			env: gfx.Environment{Sky: weather.Sky{Zenith: vec{.10, .11, .13}, Horizon: vec{.06, .065, .075}, Ground: vec{.03, .03, .03}}, Exposure: 1.1}},
 	}
 	for _, l := range stageLooks {
 		out = append(out, scenery{name: l.Name, set: 0x77756c, outdoor: true, sun: l.Sun, env: l.Environment})
@@ -225,7 +226,7 @@ func (st *stage) scene(e *studio, front figureActor, panel image.Rectangle) *fig
 	} else {
 		// Light without a sky, so that nothing but the character shows.
 		sky := s.env.Sky
-		s.env.Sky = gfx.Sky{}
+		s.env.Sky = weather.Sky{}
 		mean := sky.Zenith.Add(sky.Horizon).Add(sky.Ground).Mul(1. / 3)
 		bright := max(.01, (s.sun.Color[0]+s.sun.Color[1]+s.sun.Color[2])/3)
 		s.sun.Ambient = (mean[0] + mean[1] + mean[2]) / 3 / bright

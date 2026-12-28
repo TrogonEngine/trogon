@@ -7,6 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/go-gl/mathgl/mgl64"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Integrate the engine's observer bands at 256 midpoint samples each.
@@ -155,7 +156,7 @@ func TestLampSpectra(t *testing.T) {
 	p.LightSpectra[2][0] = 0
 	p.Lights = nil
 	p.Instances[0].Transform = mgl32.Translate3D(0, 0, 3)
-	p.Environment.Sky = gfx.Sky{Zenith: white.Vec3(), Horizon: white.Vec3(), Ground: white.Vec3()}
+	p.Environment.Sky = weather.Sky{Zenith: white.Vec3(), Horizon: white.Vec3(), Ground: white.Vec3()}
 	sky := func(curve uint32) mgl32.Vec3 {
 		p.Environment.SkySpectrum = curve
 		f, err := s.r.TraceReference(t.Context(), p, c)

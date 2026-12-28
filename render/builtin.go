@@ -6,6 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // errBuiltinFailed is returned when a built-in pipeline does not build:
@@ -611,7 +612,7 @@ func (p skyPass) Encode(ctx *gfx.PassContext) error {
 	if t.air.on {
 		return r.drawSkyAir(ctx, t)
 	}
-	if !r.shared.envReady || ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Sky == (gfx.Sky{}) {
+	if !r.shared.envReady || ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Sky == (weather.Sky{}) {
 		return nil
 	}
 	key := skyKey()

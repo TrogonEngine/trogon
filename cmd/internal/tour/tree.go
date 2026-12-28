@@ -22,8 +22,8 @@ func treeAsset(n int) assets.GUID {
 	return assets.MustParseGUID(fmt.Sprintf("0193a000-0000-7000-8000-%012x", 0x3800+n))
 }
 
-// Assets are the baked assets that the game draws with: those of package
-// basic shapes and a tree.
+// Assets are the baked assets that the game draws with: the basic
+// shapes and a tree.
 func Assets() [][]byte {
 	paint := func(n int, name string, color [4]float32) []byte {
 		m := assets.DefaultMaterial()

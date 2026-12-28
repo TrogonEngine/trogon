@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -36,7 +37,7 @@ func TestSunShaftStability(t *testing.T) {
 	}
 	p := packet([]gfx.MeshID{id}, 9)
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.084, -.21, 1}.Normalize(), Color: mgl32.Vec3{1.65, .95, .55}, ShadowDistance: 32, Shadows: true}
-	p.Environment = gfx.Environment{NoBloom: true, NoAO: true, NoContactShadows: true, HalfResolutionAtmosphere: true, Fog: gfx.VolumetricFog{Density: .012, Start: .5, Distance: 65, SunShaftDistance: 19, Steps: 24}}
+	p.Environment = gfx.Environment{NoBloom: true, NoAO: true, NoContactShadows: true, HalfResolutionAtmosphere: true, Fog: weather.VolumetricFog{Density: .012, Start: .5, Distance: 65, SunShaftDistance: 19, Steps: 24}}
 	for i := range p.Instances {
 		p.Instances[i].Transform = mgl32.Translate3D(float32(i-4)*1.4, 0, -8).Mul4(mgl32.Scale3D(.23, 2.6, .2))
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Reserve a border for waves that shift the reflected UV beyond the
@@ -289,7 +290,7 @@ func (r *Renderer) waterLighting(p *gfx.FramePacket) error {
 	return lb.upload(r.dev)
 }
 
-func (r *Renderer) preparePuddle(t *viewTargets, p *gfx.FramePacket, v *gfx.View, c gfx.Climate) error {
+func (r *Renderer) preparePuddle(t *viewTargets, p *gfx.FramePacket, v *gfx.View, c weather.Climate) error {
 	t.puddleOn = false
 	if !r.builtins || c.Submerged > 0 || c.PuddleReflections <= 0 || (c.Puddles <= 0 && r.shared.ground.patch[3] <= 0) {
 		return nil

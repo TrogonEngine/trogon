@@ -19,6 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/editor/preview"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/shapes"
@@ -147,7 +148,7 @@ func (g *player) prepare() error {
 		return err
 	}
 	p := &g.p
-	p.Environment = gfx.Environment{Exposure: g.Exposure, NoBloom: true, RayTracing: true, Sky: gfx.Sky{Zenith: g.Sky, Horizon: g.Sky, Ground: g.Sky}}
+	p.Environment = gfx.Environment{Exposure: g.Exposure, NoBloom: true, RayTracing: true, Sky: weather.Sky{Zenith: g.Sky, Horizon: g.Sky, Ground: g.Sky}}
 	for _, obj := range g.Objects {
 		mesh := cube
 		if obj.Sphere {

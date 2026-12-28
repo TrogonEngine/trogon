@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 func giLeafSheet(n int) *gfx.MeshData {
@@ -63,8 +64,8 @@ func TestVulkanGIWindCharts(t *testing.T) {
 	}
 	p.Instances = []gfx.Instance{{Mesh: mid, Material: id, Transform: mgl32.Translate3D(0, -2, -1), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	white := mgl32.Vec3{1, 1, 1}
-	p.Environment.Sky = gfx.Sky{Horizon: white, Zenith: white, Ground: white}
-	p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{3, .5}, Gust: .12}
+	p.Environment.Sky = weather.Sky{Horizon: white, Zenith: white, Ground: white}
+	p.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{3, .5}, Gust: .12}
 	p.Environment.Irradiance = &gfx.IrradianceVolume{Res: [3]int{1, 1, 1}, SH: make([][4][3]float32, 1)}
 	var full [3]float32
 	for _, reduced := range []bool{false, true} {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -48,7 +49,7 @@ func TestReflectedFog(t *testing.T) {
 	if min(m0[0], p0[0]) < .5 {
 		t.Fatal("missing white reflections", m0, p0)
 	}
-	for _, shape := range []gfx.FogShape{gfx.FogBox, gfx.FogCylinder, gfx.FogSphere} {
+	for _, shape := range []weather.FogShape{weather.FogBox, weather.FogCylinder, weather.FogSphere} {
 		patch := func(s *stage, at mgl32.Vec3, size mgl32.Vec3) {
 			s.p.FogVolumes = nil
 			s.fog(shape, at, size, .55).Color = mgl32.Vec3{1, .1, 0}
@@ -56,7 +57,7 @@ func TestReflectedFog(t *testing.T) {
 		patch(direct, mgl32.Vec3{0, 0, -5}, mgl32.Vec3{3, 3, 2})
 		patch(mirror, mgl32.Vec3{0, 0, 3}, mgl32.Vec3{3, 3, 2})
 		size := mgl32.Vec3{3, 3, 1.6}
-		if shape == gfx.FogSphere {
+		if shape == weather.FogSphere {
 			size = mgl32.Vec3{2, 2, 2}
 		}
 		patch(pool, mgl32.Vec3{0, 2, -4}, size)

@@ -1,6 +1,9 @@
 package render
 
-import "github.com/trogonengine/trogon/core/contracts/gfx"
+import (
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+)
 
 // Resolve the selected buildings once, before GI, shadow caching and
 // camera histories read the field. Restore the packet on every exit.
@@ -15,7 +18,7 @@ func (r *Renderer) resolveShelters(p *gfx.FramePacket) func() {
 			given := *boxes
 			restore = func() { *boxes = given }
 		}
-		boxes[i] = gfx.WindShelter{}
+		boxes[i] = weather.WindShelter{}
 		if uint64(q.Instance) > uint64(len(p.Instances)) {
 			continue
 		}
@@ -26,7 +29,7 @@ func (r *Renderer) resolveShelters(p *gfx.FramePacket) func() {
 		}
 		b := casterBox(&instance.Transform, mesh)
 		if b.valid() {
-			boxes[i] = gfx.WindShelter{Center: b.center, Half: b.half, Strength: q.Strength}
+			boxes[i] = weather.WindShelter{Center: b.center, Half: b.half, Strength: q.Strength}
 		}
 	}
 	return restore

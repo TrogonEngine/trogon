@@ -1,6 +1,7 @@
 package gfx
 
 import (
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"hash/fnv"
 	"reflect"
 	"testing"
@@ -33,7 +34,7 @@ func TestPacketPartsPointerFree(t *testing.T) {
 			}
 		}
 	}
-	for _, typ := range []reflect.Type{reflect.TypeFor[Billboard](), reflect.TypeFor[ParticleLook](), reflect.TypeFor[Light](), reflect.TypeFor[Decal](), reflect.TypeFor[Fog](), reflect.TypeFor[Lens](), reflect.TypeFor[MorphWeight](), reflect.TypeFor[MorphRange]()} {
+	for _, typ := range []reflect.Type{reflect.TypeFor[Billboard](), reflect.TypeFor[ParticleLook](), reflect.TypeFor[Light](), reflect.TypeFor[Decal](), reflect.TypeFor[weather.Fog](), reflect.TypeFor[Lens](), reflect.TypeFor[MorphWeight](), reflect.TypeFor[MorphRange]()} {
 		check(typ)
 	}
 }

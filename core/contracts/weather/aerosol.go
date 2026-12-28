@@ -1,8 +1,9 @@
-package gfx
+package weather
 
 import (
-	"github.com/go-gl/mathgl/mgl32"
 	"math"
+
+	"github.com/go-gl/mathgl/mgl32"
 )
 
 // Aerosol adds a soft ellipsoid of dust or mist to the physical atmosphere.

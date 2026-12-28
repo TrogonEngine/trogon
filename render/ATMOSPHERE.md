@@ -19,7 +19,7 @@ p.Sun = gfx.DirectionalLight{
     Direction: mgl32.Vec3{-.16, -.22, 1}, Color: mgl32.Vec3{1, 1, 1},
     Ambient: .2, Shadows: true, ShadowDistance: 100,
 }
-p.Environment.Wind = gfx.Wind{
+p.Environment.Wind = weather.Wind{
     Velocity: mgl32.Vec2{-6, -3}, Seconds: float32(seconds),
 }
 weather.Apply(&p.Environment, render.AtmosphereFrame{
@@ -42,7 +42,7 @@ Set lighting on the frame packet before rendering. These examples use metres and
 
 ```go
 p.Environment.AO = gfx.AmbientOcclusion{Radius: 1.18, Strength: 1.47, Bias: .034}
-p.Environment.Fog = gfx.VolumetricFog{
+p.Environment.Fog = weather.VolumetricFog{
     Color: mgl32.Vec3{.083, .213, .235}, Density: .009,
     BaseHeight: ground + 10, Falloff: .052, Start: 5, Distance: 165,
     Sun: .044, Anisotropy: .58, Steps: 14,
@@ -96,11 +96,11 @@ During a day cycle, the filter gradually reduces reuse as the sun turns or the m
 Set the field on each frame packet. One field supports up to four finite corridors. The example sends a gust through a valley extending down the negative Z axis.
 
 ```go
-p.Environment.Wind = gfx.Wind{
+p.Environment.Wind = weather.Wind{
     Velocity: mgl32.Vec2{-5.9, -2.8}, Gust: .93, Seconds: elapsed,
     Offset: mgl32.Vec2{originX, originZ},
 }
-p.Environment.Wind.Tunnels[0] = gfx.WindTunnel{
+p.Environment.Wind.Tunnels[0] = weather.WindTunnel{
     Start: mgl32.Vec2{0, 16}, End: mgl32.Vec2{0, -96},
     Radius: 26, Speed: 6.4,
 }
@@ -184,7 +184,7 @@ For repeating markings, compute a phase in radians and its screen footprint with
 ## Mountain clouds and relief
 
 ```go
-p.Environment.Clouds = gfx.CloudLayer{
+p.Environment.Clouds = weather.CloudLayer{
     BaseHeight: 1033, Thickness: 113, Density: .0085, Coverage: .313,
     Scale: 192, Distance: 1850, Steps: 16,
     Offset: mgl32.Vec2{originX-velocityX*elapsed, originZ-velocityZ*elapsed},

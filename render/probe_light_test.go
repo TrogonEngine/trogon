@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -64,7 +65,7 @@ func TestRayOcclusionSmooth(t *testing.T) {
 		{Mesh: cube, Color: white, Transform: mgl32.Translate3D(0, -1.6, 0).Mul4(mgl32.Scale3D(20, .1, 20))},
 	}
 	p.Environment.RayTracing = true
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{1, 1, 1}, Horizon: mgl32.Vec3{1, 1, 1}, Ground: mgl32.Vec3{1, 1, 1}}
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{1, 1, 1}, Horizon: mgl32.Vec3{1, 1, 1}, Ground: mgl32.Vec3{1, 1, 1}}
 	px := s.settle(3)
 	at := func(x, y int) float32 { return px[y*s.w+x][1] }
 	corner := 0

@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -23,7 +24,7 @@ func TestVulkanGazeRays(t *testing.T) {
 		{Mesh: cube, Color: white, Transform: mgl32.Translate3D(0, -1.6, 0).Mul4(mgl32.Scale3D(20, .1, 20))},
 	}
 	p.Environment.RayTracing = true
-	p.Environment.Sky = gfx.Sky{Zenith: white.Vec3(), Horizon: white.Vec3(), Ground: white.Vec3()}
+	p.Environment.Sky = weather.Sky{Zenith: white.Vec3(), Horizon: white.Vec3(), Ground: white.Vec3()}
 	full := s.settle(4)
 	for _, x := range []float32{.2, .8, .5} {
 		p.Views[0].Foveation = gfx.Foveation{Center: mgl32.Vec2{x, .65}, Radius: .2, Transition: .25}

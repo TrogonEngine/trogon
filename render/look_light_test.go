@@ -7,6 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -70,7 +71,7 @@ func TestLensFlareImage(t *testing.T) {
 			}
 			s.lamps(bulb)
 			// Black fog takes light and adds none. It lets 1/12 through here.
-			s.p.Environment.Fog = gfx.VolumetricFog{Density: .63, BaseHeight: 1000}
+			s.p.Environment.Fog = weather.VolumetricFog{Density: .63, BaseHeight: 1000}
 			if got := brightness(meanOf(s.draw(), across)); got > .4*lit {
 				t.Errorf("a lamp in fog throws %g, a clear one %g", got, lit)
 			}
@@ -147,7 +148,7 @@ func TestLensFlareSun(t *testing.T) {
 	sideBySide(t)
 	const w, h = 192, 108
 	s := newStage(t, w, h, Config{AntiAliasing: AAOff})
-	s.p.Environment.Air = gfx.Air{Density: 1}
+	s.p.Environment.Air = weather.Air{Density: 1}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.35, -.18, 1}, Color: mgl32.Vec3{2.5, 2.5, 2.5}}
 	s.lamps()
 	diff := func() float32 {

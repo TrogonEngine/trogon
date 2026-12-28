@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 const galleryLamps = 14
@@ -77,7 +78,7 @@ func visit(s *set, p *gfx.FramePacket, at int) {
 			Color: vec{1, .92, .8}, Intensity: 9, Range: 9, Width: 1.2, Height: .24, Shadows: i < 10})
 	}
 	p.Sun.Ambient = .3
-	p.Environment = gfx.Environment{Sky: gfx.Sky{Zenith: vec{.2, .2, .22}, Horizon: vec{.25, .24, .22}, Ground: vec{.1, .09, .08}}, Bloom: .05}
+	p.Environment = gfx.Environment{Sky: weather.Sky{Zenith: vec{.2, .2, .22}, Horizon: vec{.25, .24, .22}, Ground: vec{.1, .09, .08}}, Bloom: .05}
 	turn := .3 * float32(math.Sin(float64(at)*.012))
 	s.eye = vec{-.4, 1.6, 1 - .015*float32(at%240)}
 	s.at = s.eye.Add(vec{float32(math.Sin(float64(turn))), -.06, -float32(math.Cos(float64(turn)))})

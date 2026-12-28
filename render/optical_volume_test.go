@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
 )
@@ -29,7 +30,7 @@ func TestFogSelection(t *testing.T) {
 	lights[len(lights)-1].Intensity = 2
 	for _, n := range []int{1, 4, 5, MaxVolumetricLights} {
 		f := gpuFrame{}
-		fillFog(&f, gfx.VolumetricFog{Density: .02})
+		fillFog(&f, weather.VolumetricFog{Density: .02})
 		ids := fillFogLamps(&f, lights, n, 0)
 		if f.FogLampCount != uint32(n) || ids[0] != len(lights)-1 {
 			t.Fatalf("budget %d: %v count %d", n, ids, f.FogLampCount)
@@ -54,7 +55,7 @@ func testShadowedBeams(t *testing.T, paged bool) {
 	}
 	s := newStage(t, 96, 96, Config{VirtualShadows: paged, AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	p := s.p
-	p.Environment.Fog = gfx.VolumetricFog{Density: .14, Steps: 48, Distance: 8}
+	p.Environment.Fog = weather.VolumetricFog{Density: .14, Steps: 48, Distance: 8}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	cube := s.mesh(shapes.CubeMesh())
 	p.Instances = []gfx.Instance{{Mesh: cube, Color: white, Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, -8).Mul4(mgl32.Scale3D(6, 6, .1))}}

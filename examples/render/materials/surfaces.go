@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // both makes a material without and with a surface graph's feature.
@@ -59,7 +60,7 @@ func sparkles(s *set, p *gfx.FramePacket, on bool) {
 	s.eye, s.at, s.fov = vec{.1, .85, 2.5}, vec{0, .32, 0}, .72
 	m := s.flaky[pick(on)]
 	p.Sun = gfx.DirectionalLight{Direction: vec{.55, -.42, .5}, Color: vec{1.15, .92, .66}, Ambient: .5, Shadows: true}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.03, .06, .16}, Horizon: vec{.22, .20, .26}, Ground: vec{.10, .12, .17}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.03, .06, .16}, Horizon: vec{.22, .20, .26}, Ground: vec{.10, .12, .17}}
 	add(p, s.m.Cube, m[1], vec{1, 1, 1}, vec{0, -.5, -4}, vec{14, .5, 14})
 	add(p, s.m.Sphere, m[0], vec{1, 1, 1}, vec{-.95, .42, 0}, vec{.42, .42, .42})
 	add(p, s.m.Sphere, m[2], vec{1, 1, 1}, vec{.95, .42, 0}, vec{.42, .42, .42})
@@ -121,7 +122,7 @@ func street(day float32) func(*set, *gfx.FramePacket, bool) {
 		m := s.flaky[pick(on)]
 		mix := func(a, b vec) vec { return a.Mul(1 - day).Add(b.Mul(day)) }
 		p.Sun = gfx.DirectionalLight{Direction: vec{.50, -.62, -.55}, Color: vec{1.9, 1.7, 1.4}.Mul(max(day-.12, 0)), Ambient: 1, Shadows: true}
-		p.Environment.Sky = gfx.Sky{Zenith: mix(vec{.006, .010, .028}, vec{.08, .19, .48}), Horizon: mix(vec{.022, .022, .040}, vec{.38, .47, .60}), Ground: mix(vec{.004, .004, .006}, vec{.12, .11, .10})}
+		p.Environment.Sky = weather.Sky{Zenith: mix(vec{.006, .010, .028}, vec{.08, .19, .48}), Horizon: mix(vec{.022, .022, .040}, vec{.38, .47, .60}), Ground: mix(vec{.004, .004, .006}, vec{.12, .11, .10})}
 		if day > 0 && day < 1 {
 			p.Environment.Sky.Horizon = vec{.42, .20, .12}
 		}
@@ -195,7 +196,7 @@ func oil(s *set, p *gfx.FramePacket, on bool) {
 	s.eye, s.at, s.fov = vec{0, 1.5, 3.4}, vec{0, .38, 0}, .68
 	m := s.flaky[pick(on)]
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.35, -.6, -.5}, Color: vec{1.4, 1.35, 1.25}, Ambient: 1, Shadows: true}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.35, .42, .55}, Horizon: vec{.85, .87, .9}, Ground: vec{.14, .13, .12}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.35, .42, .55}, Horizon: vec{.85, .87, .9}, Ground: vec{.14, .13, .12}}
 	add(p, s.m.Cube, m[1], vec{1, 1, 1}, vec{0, -.1, 0}, vec{8, .1, 8})
 	add(p, s.m.Sphere, m[0], vec{1, 1, 1}, vec{-.95, .55, -.2}, vec{.55, .55, .55})
 	add(p, s.m.Sphere, m[2], vec{1, 1, 1}, vec{.95, .55, -.2}, vec{.55, .55, .55})

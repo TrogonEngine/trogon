@@ -9,9 +9,10 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
-// Rainbows and ice halos (gfx.SkyOptics): the halo is added to the sky
+// Rainbows and ice halos (weather.Optics): the halo is added to the sky
 // before the clouds are laid over it, the rainbow after them, as the rain
 // is in front. The capture of the sky gets both too.
 
@@ -25,7 +26,7 @@ const (
 type opticsStamp struct {
 	rainVersion uint64
 	drawn       bool
-	look        gfx.SkyOptics
+	look        weather.Optics
 	sunDir, sun mgl32.Vec3 // toward it, and its light
 	moonDir     mgl32.Vec3
 	moon        mgl32.Vec3
@@ -94,7 +95,7 @@ func (r *Renderer) beginOptics(p *gfx.FramePacket) error {
 	s := &r.optics
 	s.on, s.bow, s.halo, s.stamp = false, false, false, opticsStamp{}
 	o := p.Environment.Optics
-	if o == (gfx.SkyOptics{}) || !r.builtins || p.Environment.IBL != nil {
+	if o == (weather.Optics{}) || !r.builtins || p.Environment.IBL != nil {
 		return nil
 	}
 	if !o.Valid() {

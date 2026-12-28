@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -33,7 +34,7 @@ func (s *set) ocean(on bool) *render.Ocean {
 func day(p *gfx.FramePacket, sun float32) {
 	dir := vec{-.62, sun, -.78}.Normalize()
 	p.Sun = gfx.DirectionalLight{Direction: dir.Mul(-1), Color: vec{3.4, 3.1, 2.7}, Shadows: true}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.12, .27, .58}, Horizon: vec{.62, .72, .84}, Ground: vec{.05, .09, .11}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.12, .27, .58}, Horizon: vec{.62, .72, .84}, Ground: vec{.05, .09, .11}}
 }
 
 func sail(eye, at vec, sun float32) func(s *set, p *gfx.FramePacket, tick int, on bool) error {

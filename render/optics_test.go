@@ -7,6 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -30,15 +31,15 @@ func (s *stage) toward(dir mgl32.Vec3) mgl32.Vec3 {
 // to -z.
 func opticsStage(t *testing.T) *stage {
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, DisableRayTracing: true})
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.001, .001, .001}, Horizon: mgl32.Vec3{.001, .001, .001}, Ground: mgl32.Vec3{.001, .001, .001}}
-	s.p.Environment.Daylight = gfx.Daylight{}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.001, .001, .001}, Horizon: mgl32.Vec3{.001, .001, .001}, Ground: mgl32.Vec3{.001, .001, .001}}
+	s.p.Environment.Daylight = weather.Daylight{}
 	s.p.Sun = gfx.DirectionalLight{Direction: aim(180, 30).Mul(-1), Color: mgl32.Vec3{2, 2, 2}}
 	return s
 }
 
 func TestRainbow(t *testing.T) {
 	s := opticsStage(t)
-	s.p.Environment.Optics = gfx.SkyOptics{Rainbow: 1, Halo: 1, Rain: 1}
+	s.p.Environment.Optics = weather.Optics{Rainbow: 1, Halo: 1, Rain: 1}
 	s.settle(3)
 	// The point opposite the sun is 30 degrees below the horizon.
 	at := func(angle float64) mgl32.Vec3 { return s.toward(aim(0, angle-30)) }
@@ -78,7 +79,7 @@ func TestRainbow(t *testing.T) {
 func TestHalo(t *testing.T) {
 	sideBySide(t)
 	s := opticsStage(t)
-	s.p.Environment.Optics = gfx.SkyOptics{Rainbow: 1, Halo: 1, Ice: .5}
+	s.p.Environment.Optics = weather.Optics{Rainbow: 1, Halo: 1, Ice: .5}
 	s.settle(3)
 	in, on, out := s.toward(aim(180, 30+17)), s.toward(aim(180, 30+22.5)), s.toward(aim(180, 30+30))
 	if luminance(on) < .1 || luminance(in) > .1*luminance(on) || luminance(out) > .6*luminance(on) {
@@ -114,16 +115,16 @@ func TestHalo(t *testing.T) {
 // Painted clouds say where the rain and the ice are.
 func TestOpticsOfClouds(t *testing.T) {
 	s := cloudStage(t)
-	m := gfx.NewCloudMap(32, 32)
+	m := weather.NewCloudMap(32, 32)
 	c := &s.p.Environment.CloudCover
-	*c = gfx.CloudCover{Map: m, Size: mgl32.Vec2{20000, 20000}, Base: 1000, Thickness: 2000}
+	*c = weather.CloudCover{Map: m, Size: mgl32.Vec2{20000, 20000}, Base: 1000, Thickness: 2000}
 	s.p.Sun = gfx.DirectionalLight{Direction: aim(180, 10).Mul(-1), Color: mgl32.Vec3{3, 3, 3}}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.001, .001, .001}, Horizon: mgl32.Vec3{.001, .001, .001}, Ground: mgl32.Vec3{.001, .001, .001}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.001, .001, .001}, Horizon: mgl32.Vec3{.001, .001, .001}, Ground: mgl32.Vec3{.001, .001, .001}}
 	added := func(dir mgl32.Vec3) mgl32.Vec3 {
-		s.p.Environment.Optics = gfx.SkyOptics{}
+		s.p.Environment.Optics = weather.Optics{}
 		s.settle(4)
 		without := s.toward(dir)
-		s.p.Environment.Optics = gfx.SkyOptics{Rainbow: 1, Halo: 1}
+		s.p.Environment.Optics = weather.Optics{Rainbow: 1, Halo: 1}
 		s.settle(4)
 		return s.toward(dir).Sub(without)
 	}
@@ -133,7 +134,7 @@ func TestOpticsOfClouds(t *testing.T) {
 	}
 	// Rain some 4 km away under a small cloud.
 	x, z := float32(math.Sin(40*math.Pi/180)*4000/20000+.5), float32(-math.Cos(40*math.Pi/180)*4000/20000+.5)
-	m.Paint(x, z, .12, gfx.CloudTexel{Coverage: .3, Type: gfx.CloudCumulus, Height: .3, Rain: 1}, 1)
+	m.Paint(x, z, .12, weather.CloudTexel{Coverage: .3, Type: weather.CloudCumulus, Height: .3, Rain: 1}, 1)
 	if c := added(bow); luminance(c) < .03 {
 		t.Errorf("sunlit rain has a rainbow %v", c)
 	}
@@ -143,7 +144,7 @@ func TestOpticsOfClouds(t *testing.T) {
 	if c := added(ring); luminance(c) > .002 {
 		t.Errorf("a sky without ice has a halo %v", c)
 	}
-	m.Paint(.5, .5, 2, gfx.CloudTexel{Coverage: .7, Type: 1, Height: .6}, 1)
+	m.Paint(.5, .5, 2, weather.CloudTexel{Coverage: .7, Type: 1, Height: .6}, 1)
 	if c := added(ring); luminance(c) < .02 {
 		t.Errorf("ice has a halo %v", c)
 	}

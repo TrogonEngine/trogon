@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
 )
 
@@ -104,7 +105,7 @@ type part struct {
 // Close it before releasing its device.
 type Scene struct {
 	nextMedia      []probeMedium
-	wind           gfx.Wind
+	wind           weather.Wind
 	grid           *Grid
 	bounces        int
 	world          world
@@ -242,7 +243,7 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 	}
 	s.staging = s.staging[:0]
 	repack := false
-	var wind gfx.Wind
+	var wind weather.Wind
 	for i, in := range p.Instances {
 		m := src.Meshes[in.Mesh]
 		if m == nil {

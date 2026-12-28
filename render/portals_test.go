@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -109,7 +110,7 @@ func TestMirrorShowsTwin(t *testing.T) {
 		s := newViewStage(t)
 		toys := s.toys()
 		if mode == "fog" {
-			s.p.Environment.Fog = gfx.VolumetricFog{Density: .12, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
+			s.p.Environment.Fog = weather.VolumetricFog{Density: .12, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
 		}
 		q := gfx.Portal{Transform: mgl32.Translate3D(0, 1, 0), Size: mgl32.Vec2{3, 2.4}}
 		// Something behind the mirror must not show in it.
@@ -258,7 +259,7 @@ func TestClipKeepsShading(t *testing.T) {
 	s.p.Instances[0].Transform = mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(9, .1, 1.9))
 	s.box(mgl32.Vec3{.5, .4, .3}, mgl32.Vec3{0, 2, -1}, mgl32.Vec3{9, 9, .1})
 	s.p.Environment.NoAO = false
-	s.p.Environment.Fog = gfx.VolumetricFog{Density: .05, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
+	s.p.Environment.Fog = weather.VolumetricFog{Density: .05, Color: mgl32.Vec3{.4, .3, .2}, Steps: 24}
 	for _, horizon := range []bool{false, true} {
 		s.p.Environment.AO.Horizon = horizon
 		v := &s.p.Views[0]

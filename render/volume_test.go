@@ -3,6 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"testing"
 )
@@ -44,7 +45,7 @@ func TestVolumeTargets(t *testing.T) {
 	if separated != 64 {
 		t.Fatalf("separated %d offscreen casters, want 64", separated)
 	}
-	p.Environment.Fog = gfx.VolumetricFog{Density: .1, SunShafts: mgl32.Vec3{-1, 2, 1}}
+	p.Environment.Fog = weather.VolumetricFog{Density: .1, SunShafts: mgl32.Vec3{-1, 2, 1}}
 	v := draw()
 	if v.air == 0 || v.pipe == 0 || v.post == 0 || r.frame.CloudSteps[1] != 49 || r.frame.CloudSteps[2] != 32 {
 		t.Fatal("incorrect odd-sized volume", v, r.frame.CloudSteps)

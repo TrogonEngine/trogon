@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -215,7 +216,7 @@ func checkPathGlass(t *testing.T, s *stage) {
 	t.Helper()
 	p := s.p
 	p.Environment.RayTracing, p.Environment.Exposure = true, 1
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .8, .9}, Ground: mgl32.Vec3{.2, .2, .2}}
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .8, .9}, Ground: mgl32.Vec3{.2, .2, .2}}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.5, -1, -.4}.Normalize(), Color: mgl32.Vec3{2, 1.8, 1.5}, Shadows: true}
 	cube := s.mesh(shapes.CubeMesh())
 	add := func(mesh gfx.MeshID, m gfx.MaterialParams, at, size mgl32.Vec3) {

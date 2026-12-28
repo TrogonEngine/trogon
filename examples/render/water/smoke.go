@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -46,7 +47,7 @@ func yard(s *set, p *gfx.FramePacket, tick int, on bool) error {
 	s.eye, s.at, s.fov = vec{-.4, 1.9, 2.6}, vec{0, 1.75, -5}, .85
 	dir := vec{.55, .55, -.62}.Normalize()
 	p.Sun = gfx.DirectionalLight{Direction: dir.Mul(-1), Color: vec{2.6, 2.3, 1.9}, Shadows: true, ShadowDistance: 30}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.09, .16, .3}, Horizon: vec{.32, .36, .42}, Ground: vec{.09, .08, .07}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.09, .16, .3}, Horizon: vec{.32, .36, .42}, Ground: vec{.09, .08, .07}}
 	add(p, s.m.Cube, s.stone, vec{.34, .33, .3}, vec{0, -.5, -8}, vec{20, .5, 14})
 	add(p, s.m.Cube, s.stone, vec{.42, .2, .14}, vec{0, 1.6, -11}, vec{9, 1.6, .3})
 	add(p, s.m.Cube, s.stone, vec{.45, .21, .15}, vec{3.9, 1.1, -5.6}, vec{.45, 1.1, .45})

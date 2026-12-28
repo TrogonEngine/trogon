@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -51,7 +52,7 @@ func (s *set) fill() error {
 
 func (s *set) dam(p *gfx.FramePacket, at int) {
 	s.eye, s.at = vec{2.6, 3.5, 5.4}, vec{-.35, .55, -.2}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.16, .28, .5}, Horizon: vec{.6, .62, .62}, Ground: vec{.12, .11, .09}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.16, .28, .5}, Horizon: vec{.6, .62, .62}, Ground: vec{.12, .11, .09}}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.45, -.8, -.4}.Normalize(), Color: vec{2.1, 1.8, 1.45}, Shadows: true, ShadowDistance: 18}
 	for i := range 48 {
 		x, z := float32(i%12)-5.5, float32(i/12)-1.5

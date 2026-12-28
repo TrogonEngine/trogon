@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -62,7 +63,7 @@ func TestCausticPathsOnce(t *testing.T) {
 			photons.Sky = true
 			white := mgl32.Vec3{1, 1, 1}
 			s.p.Environment.Intensity = 1
-			s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+			s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 		}
 		look := func(mode gfx.TracedLight, c gfx.Caustics) (v float32) {
 			s.p.Environment.LightTracing = gfx.LightTracing{Mode: mode, Bounces: bounces, History: 512, NoFilter: true}

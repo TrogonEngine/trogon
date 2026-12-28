@@ -6,12 +6,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 func TestAtmosphereFrame(t *testing.T) {
 	profile := HumidAtmosphere(700)
 	original := profile
-	w := gfx.Wind{Velocity: mgl32.Vec2{-3, 7}}
+	w := weather.Wind{Velocity: mgl32.Vec2{-3, 7}}
 	env := gfx.Environment{Wind: w, NoAO: true, Exposure: 1.5}
 	f := AtmosphereFrame{Origin: [2]float64{180, -520}, GroundHeight: 256, Seconds: 4}
 	profile.Apply(&env, f)
@@ -28,12 +29,12 @@ func TestAtmosphereFrame(t *testing.T) {
 	}
 	f.NoFog = true
 	profile.Apply(&env, f)
-	if env.Fog != (gfx.VolumetricFog{}) || env.Clouds != first.Clouds {
+	if env.Fog != (weather.VolumetricFog{}) || env.Clouds != first.Clouds {
 		t.Fatal("fog toggle affected clouds")
 	}
 	f.NoFog, f.NoClouds = false, true
 	profile.Apply(&env, f)
-	if env.Fog != first.Fog || env.Clouds != (gfx.CloudLayer{}) {
+	if env.Fog != first.Fog || env.Clouds != (weather.CloudLayer{}) {
 		t.Fatal("cloud toggle affected fog")
 	}
 	Atmosphere{}.Apply(&env, f)
@@ -76,14 +77,14 @@ func TestCoastalAtmosphere(t *testing.T) {
 		t.Fatal("haze toggle affected local atmosphere")
 	}
 	profile.Apply(&e, AtmosphereFrame{NoFog: true})
-	if e.Fog != (gfx.VolumetricFog{}) || e.Daylight != ref.Daylight {
+	if e.Fog != (weather.VolumetricFog{}) || e.Daylight != ref.Daylight {
 		t.Fatal("local mist toggle changed daylight")
 	}
 }
 
 func TestProceduralNight(t *testing.T) {
 	var f gpuFrame
-	e := gfx.Environment{Sky: gfx.Sky{Zenith: mgl32.Vec3{.01, .02, .05}}, Daylight: gfx.Daylight{SunRadius: .02, Night: 1.34, StarAngle: 1.87}}
+	e := gfx.Environment{Sky: weather.Sky{Zenith: mgl32.Vec3{.01, .02, .05}}, Daylight: weather.Daylight{SunRadius: .02, Night: 1.34, StarAngle: 1.87}}
 	fillDaylight(&f, &e)
 	if f.Horizon[3] != 1 || f.Zenith != e.Sky.Zenith.Vec4(1.87) {
 		t.Fatal("moon and stars", f.Horizon, f.Zenith)
@@ -93,7 +94,7 @@ func TestProceduralNight(t *testing.T) {
 	if f.Horizon[3] != .37 {
 		t.Fatal("lost twilight blend")
 	}
-	e.Sky = gfx.Sky{}
+	e.Sky = weather.Sky{}
 	fillDaylight(&f, &e)
 	if f.Horizon[3] != 0 || f.Zenith[3] != 0 || f.Daylight[3] != 0 {
 		t.Fatal("stale night on a nonprocedural sky")

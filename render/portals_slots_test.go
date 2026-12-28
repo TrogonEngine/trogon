@@ -6,6 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -82,7 +83,7 @@ func TestFirstFogWithHiddenScreen(t *testing.T) {
 	p.Views = []gfx.View{main, {Target: gfx.TargetTexture, Texture: tex, WhenSeen: true, Proj: main.Proj, View: mgl32.Translate3D(0, 0, -3)}}
 	for i := range 4 {
 		if i == 2 {
-			p.FogVolumes = []gfx.FogVolume{{Transform: mgl32.Ident4(), Density: .1}}
+			p.FogVolumes = []weather.FogVolume{{Transform: mgl32.Ident4(), Density: .1}}
 		}
 		if err := r.Render(p); err != nil {
 			t.Fatal(err)

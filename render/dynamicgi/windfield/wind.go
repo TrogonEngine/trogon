@@ -7,12 +7,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 //go:embed wind.wgsl
 var WGSL string
 
-func Active(w gfx.Wind) bool {
+func Active(w weather.Wind) bool {
 	if w.Velocity.LenSqr() > 0 {
 		return true
 	}
@@ -30,7 +31,7 @@ type Packed [18]mgl32.Vec4
 const Bytes = 18 * 16
 
 // Pack orders corridors first, then resolved obstacle centres and extents.
-func Pack(w gfx.Wind) (v Packed) {
+func Pack(w weather.Wind) (v Packed) {
 	paths := 0
 	for _, tunnel := range w.Tunnels {
 		axis := tunnel.End.Sub(tunnel.Start)
@@ -66,7 +67,7 @@ func Pack(w gfx.Wind) (v Packed) {
 func unit(x float32) float32 { return min(max(x, 0), 1) }
 func sin(x float32) float32  { return float32(math.Sin(float64(x))) }
 
-func Position(w gfx.Wind, bend gfx.WindBend, pos mgl32.Vec3, height, tip float32) mgl32.Vec3 {
+func Position(w weather.Wind, bend gfx.WindBend, pos mgl32.Vec3, height, tip float32) mgl32.Vec3 {
 	f := Pack(w)
 	return Offset(&f, bend, pos, height, tip)
 }

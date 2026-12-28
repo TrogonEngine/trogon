@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -297,7 +298,7 @@ func TestCausticSourcesTraced(t *testing.T) {
 			}
 			if sky {
 				s.p.Environment.Intensity = 1
-				s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.5, .5, .5}, Horizon: mgl32.Vec3{.5, .5, .5}, Ground: mgl32.Vec3{.5, .5, .5}}
+				s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.5, .5, .5}, Horizon: mgl32.Vec3{.5, .5, .5}, Ground: mgl32.Vec3{.5, .5, .5}}
 			} else {
 				glow := matte(0)
 				glow.Emissive = mgl32.Vec3{8, 8, 8}

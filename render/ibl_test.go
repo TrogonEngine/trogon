@@ -13,6 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -147,7 +148,7 @@ func TestIBLUpload(t *testing.T) {
 			draw()
 			d.checkMap(t, r, p.Environment.IBL)
 			p.Environment.IBL = nil
-			p.Environment.Sky = gfx.Sky{}
+			p.Environment.Sky = weather.Sky{}
 			draw()
 			if len(d.writes) != 1 || d.writes[0].id != r.shared.brdf || !bytes.Equal(d.writes[0].data, ibl.BRDFTable(ibl.BRDFSize)) || r.Stats().ProbeCaptures != 1 {
 				t.Fatal("procedural lighting or LUT not restored")

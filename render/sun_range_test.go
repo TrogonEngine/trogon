@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // A roof out of the camera's line of sight shades the centre of a
@@ -61,7 +62,7 @@ func TestSunRange(t *testing.T) {
 	}
 
 	// Beyond the map, distant clouds still attenuate the direct light.
-	p.Environment.Clouds = gfx.CloudLayer{BaseHeight: 48, Thickness: 8, Coverage: 1, Density: .8, Scale: 4}
+	p.Environment.Clouds = weather.CloudLayer{BaseHeight: 48, Thickness: 8, Coverage: 1, Density: .8, Scale: 4}
 	clear := sample(41)
 	p.Environment.Clouds.ShadowStrength = 1
 	covered := sample(41)

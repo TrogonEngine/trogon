@@ -8,11 +8,12 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/airlight"
 	"github.com/trogonengine/trogon/render/bc"
 )
 
-// Painted clouds (gfx.CloudCover). Each view marches them at half its size,
+// Painted clouds (weather.CloudCover). Each view marches them at half its size,
 // blends them with the last frame and lays them over the opaque scene. Once
 // a frame their shadow is drawn on a plane at their base, where everything
 // lit by the sun or the moon looks it up, and the capture of the sky takes
@@ -37,7 +38,7 @@ const (
 type cloudPaint struct {
 	paint         gfx.TextureID
 	width, height int
-	from          *gfx.CloudMap
+	from          *weather.CloudMap
 	version       uint64
 	rain, ice     bool // anywhere on it
 }
@@ -48,7 +49,7 @@ type cloudState struct {
 	on          bool // in this frame
 	wanted      bool // the views' groups have the shadow from now on
 	waits       bool // for the pipeline of the shadow
-	cover       gfx.CloudCover
+	cover       weather.CloudCover
 
 	making chan [cloudNoiseLayers][cloudNoiseMips][]byte
 	noise  gfx.TextureID
@@ -56,7 +57,7 @@ type cloudState struct {
 
 	cloudPaint
 	upper      cloudPaint
-	upperCover gfx.CloudCover
+	upperCover weather.CloudCover
 
 	shade gfx.TextureID
 	u     gfx.BufferID // for the shadow and the capture
@@ -69,10 +70,10 @@ type cloudState struct {
 // cloudStamp is what the clouds look like from the ground.
 type cloudStamp struct {
 	rainVersion                    uint64
-	upper                          gfx.CloudCover
+	upper                          weather.CloudCover
 	upperVersion                   uint64
 	drawn                          bool
-	cover                          gfx.CloudCover
+	cover                          weather.CloudCover
 	version                        uint64
 	flash                          int // how bright lightning is
 	eye                            mgl32.Vec3
@@ -85,7 +86,7 @@ func (a *cloudStamp) near(b *cloudStamp) bool {
 	if a.drawn != b.drawn || !a.drawn {
 		return a.drawn == b.drawn
 	}
-	nearMap := func(x, y gfx.CloudCover) bool {
+	nearMap := func(x, y weather.CloudCover) bool {
 		if x.Map == nil || y.Map == nil {
 			return x.Map == y.Map
 		}
@@ -197,7 +198,7 @@ func (r *Renderer) beginClouds(p *gfx.FramePacket) (restore func(), err error) {
 		return nil, fmt.Errorf("render: %w", err)
 	}
 	s.cover = c.Resolved()
-	s.upperCover = gfx.CloudCover{}
+	s.upperCover = weather.CloudCover{}
 	if upper.Map != nil {
 		if err := upper.Validate(); err != nil {
 			return nil, fmt.Errorf("render: upper clouds: %w", err)
@@ -234,11 +235,11 @@ func (r *Renderer) beginClouds(p *gfx.FramePacket) (restore func(), err error) {
 	s.on = true
 	s.stamp = s.look(r, p)
 	layer := p.Environment.Clouds
-	p.Environment.Clouds = gfx.CloudLayer{}
+	p.Environment.Clouds = weather.CloudLayer{}
 	return func() { p.Environment.Clouds = layer }, nil
 }
 
-func (s *cloudState) upload(r *Renderer, m *gfx.CloudMap) (err error) {
+func (s *cloudState) upload(r *Renderer, m *weather.CloudMap) (err error) {
 	if !s.ready {
 		if s.making == nil {
 			c := make(chan [cloudNoiseLayers][cloudNoiseMips][]byte, 1)
@@ -293,7 +294,7 @@ func (s *cloudState) upload(r *Renderer, m *gfx.CloudMap) (err error) {
 	return nil
 }
 
-func (s *cloudPaint) update(r *Renderer, owner *cloudState, m *gfx.CloudMap) (err error) {
+func (s *cloudPaint) update(r *Renderer, owner *cloudState, m *weather.CloudMap) (err error) {
 	if s.paint == 0 || s.width != m.Width || s.height != m.Height {
 		r.Defer(s.paint.Resource())
 		r.Defer(owner.g.Resource())
@@ -567,14 +568,14 @@ func (r *Renderer) prepareClouds(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	g.now = fogCamera{frame: frame, clip: v.Proj.Mul4(v.View), eye: eye, origin: o}
 	u.MoonDir[3] = float32(math.Mod(float64(frame)*.6180339887, 1))
 	g.forward = v.View.Row(2).Vec3()
-	g.dense = s.cover.Resolution != gfx.CloudHalf
-	if s.cover.Resolution == gfx.CloudAdaptive {
+	g.dense = s.cover.Resolution != weather.CloudHalf
+	if s.cover.Resolution == weather.CloudAdaptive {
 		u.Sampling[0] = 1
 	}
 	if clip, oldEye, ok := g.prior.before(v, frame); ok {
 		u.Prior, u.SunLow[3] = clip, .93
 		u.Shade[2], u.Shade[3] = float32(g.place[0]-g.old[0]), float32(g.place[1]-g.old[1])
-		if s.cover.Resolution == gfx.CloudAdaptive {
+		if s.cover.Resolution == weather.CloudAdaptive {
 			// Estimate image motion at the nearest occupied cloud altitude.
 			// Remove both the render-origin shift and motion of the paint.
 			rel := eye.Sub(oldEye).Sub(mgl32.Vec3{u.Shade[2], 0, u.Shade[3]})

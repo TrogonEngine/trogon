@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -163,9 +164,9 @@ func checkParticleLighting(t *testing.T) {
 	lit := sharp.NRGBAAt(64, 64).R
 	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(1.5, 0, -1.5).Mul4(mgl32.Scale3D(.85, .85, .85)), Material: black, Color: white})
 	dark := s.draw().NRGBAAt(64, 64).R
-	p.Fog = gfx.Fog{Density: .4, Color: mgl32.Vec3{0, 1, 0}}
+	p.Fog = weather.Fog{Density: .4, Color: mgl32.Vec3{0, 1, 0}}
 	fog := s.draw().NRGBAAt(64, 64).G
-	p.Fog = gfx.Fog{}
+	p.Fog = weather.Fog{}
 	p.Instances = p.Instances[:1]
 	p.Views[0].Lens = gfx.Lens{FStop: .8, FocusDistance: .3}
 	blurred := s.draw()

@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/render/surfaces"
@@ -26,11 +27,11 @@ func applyLighting(s project.PreviewSettings, sun *gfx.DirectionalLight, env *gf
 	}
 	switch s.Weather {
 	case 1:
-		env.Climate = gfx.Climate{Wetness: .7, Puddles: .34}
+		env.Climate = weather.Climate{Wetness: .7, Puddles: .34}
 	case 2:
-		env.Climate = gfx.Climate{Wetness: 1, Puddles: .85, Rain: 1}
+		env.Climate = weather.Climate{Wetness: 1, Puddles: .85, Rain: 1}
 	case 3:
-		env.Climate = gfx.Climate{Snow: 1}
+		env.Climate = weather.Climate{Snow: 1}
 	}
 }
 

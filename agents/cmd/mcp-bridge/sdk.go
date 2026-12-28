@@ -33,7 +33,7 @@ func (r recipe) lookup() string {
 var sdk = []recipe{
 	{"New game starter project and playable prototype", "core", "App", "From the SDK checkout run go run ./cmd/newgame -module example.com/mygame ../mygame inside trogon. It generates a level, game rules, a window and a play test."},
 	{"Desktop release, package and export", "cmd/window", "", "For playable games run python3 packaging/desktop.py build cmd/window demo.zip --name demo --target linux-amd64 --profile release inside trogon. See packaging/README.md for Windows and macOS."},
-	{"God rays, sun shafts and volumetric fog", "core/contracts/gfx", "VolumetricFog", "Set Environment.Fog.Density above zero, enable Sun.Shadows and set Fog.SunShafts to linear RGB. SunShaftDistance controls reach. See harbor/game/daylight.go."},
+	{"God rays, sun shafts and volumetric fog", "core/contracts/weather", "VolumetricFog", "Set Environment.Fog.Density above zero, enable Sun.Shadows and set Fog.SunShafts to linear RGB. SunShaftDistance controls reach. See harbor/game/daylight.go."},
 	{"Sun, weather and day night timelapse", "render/environment", "Illuminate", "Pass a frame packet, local hour and clearing fraction. Weather.Apply also sets cloud cover, mist and exposure for a preset."},
 	{"Ocean, water reflections and waves", "render", "Ocean", "Create once with Renderer.NewOcean. Append an OceanFrame with Seconds, Bed, Waterline and Wakes. Sample HeightAt after Append. Close on teardown."},
 	{"Boats, floating bodies and buoyancy", "physics/marine", "Waterplane", "Use Pose with Ocean.HeightAt for pitch and roll. Catenary samples hanging ropes by arc length. See harbor/game/skiff.go."},

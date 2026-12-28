@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
@@ -216,7 +217,7 @@ func scene(r *render.Renderer, balls []gfx.MaterialID, columns int, w, h uint32)
 			Transform: mgl32.Translate3D(0, y/2, -float32(row)*1.15-.05).Mul4(mgl32.Scale3D(float32(columns)*step/2+.2, y/2, .56))})
 	}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.55, -.75, -.5}, Color: mgl32.Vec3{1.9, 1.75, 1.5}, Ambient: .8, Shadows: true}
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.16, .24, .40}, Horizon: mgl32.Vec3{.52, .56, .62}, Ground: mgl32.Vec3{.10, .095, .09}}
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.16, .24, .40}, Horizon: mgl32.Vec3{.52, .56, .62}, Ground: mgl32.Vec3{.10, .095, .09}}
 	v := &p.Views[0]
 	aspect := float32(w) / float32(h)
 	const fov = .42

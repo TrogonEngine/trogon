@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -76,7 +77,7 @@ func TestPanelFog(t *testing.T) {
 	}
 	s := newIndirectStage(t, 64, 64, Config{DisableRayTracing: true, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 	p := s.p
-	p.Environment = gfx.Environment{NoBloom: true, Fog: gfx.VolumetricFog{Density: .14, Steps: 48, Distance: 8}}
+	p.Environment = gfx.Environment{NoBloom: true, Fog: weather.VolumetricFog{Density: .14, Steps: 48, Distance: 8}}
 	p.Sun = gfx.DirectionalLight{}
 	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, -8).Mul4(mgl32.Scale3D(6, 6, .1))}}
 	for _, kind := range []gfx.LightType{gfx.LightRect, gfx.LightDisc} {

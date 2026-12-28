@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 func TestProbeFogCurtain(t *testing.T) {
@@ -15,9 +16,9 @@ func TestProbeFogCurtain(t *testing.T) {
 	src.Materials[1].Params.BaseColor = mgl32.Vec4{0, 0, 0, 1}
 	p.Sun = gfx.DirectionalLight{Color: vec{0, 4, 0}, Direction: vec{0, -1, 0}}
 	s := sceneForTest(t, 1)
-	for _, shape := range []gfx.FogShape{gfx.FogBox, gfx.FogCylinder, gfx.FogSphere} {
+	for _, shape := range []weather.FogShape{weather.FogBox, weather.FogCylinder, weather.FogSphere} {
 		for _, depth := range []float32{0, .5, 1.5} {
-			p.FogVolumes = []gfx.FogVolume{{Shape: shape, Density: depth * 4, Color: vec{1, 1, 1}, Transform: mgl32.Translate3D(.25, .25, .5).Mul4(mgl32.Scale3D(1, 1, .25))}}
+			p.FogVolumes = []weather.FogVolume{{Shape: shape, Density: depth * 4, Color: vec{1, 1, 1}, Transform: mgl32.Translate3D(.25, .25, .5).Mul4(mgl32.Scale3D(1, 1, .25))}}
 			if err := s.prepare(&p, src, 1); err != nil {
 				t.Fatal(err)
 			}
@@ -39,9 +40,9 @@ func TestVulkanProbeMedia(t *testing.T) {
 	p, src := room()
 	src.Media, src.Sky = true, true
 	p.Environment.IBL = probeSkyCube(.5)
-	p.FogVolumes = []gfx.FogVolume{{Shape: gfx.FogSphere, Density: .9, Color: vec{.1, .8, .2}, Transform: mgl32.Scale3D(1.5, 1, 1.2), Falloff: .3, Edge: .04}}
-	m := gfx.NewCloudMap(2, 2)
-	p.Environment.CloudCover = gfx.CloudCover{Map: m, Size: mgl32.Vec2{5, 5}, Base: .2, Thickness: .3, Density: 2}
+	p.FogVolumes = []weather.FogVolume{{Shape: weather.FogSphere, Density: .9, Color: vec{.1, .8, .2}, Transform: mgl32.Scale3D(1.5, 1, 1.2), Falloff: .3, Edge: .04}}
+	m := weather.NewCloudMap(2, 2)
+	p.Environment.CloudCover = weather.CloudCover{Map: m, Size: mgl32.Vec2{5, 5}, Base: .2, Thickness: .3, Density: 2}
 	var prior float32
 	for k, stage := range []string{"fog", "cloud paint", "thicker fog", "clear"} {
 		switch k {
@@ -54,7 +55,7 @@ func TestVulkanProbeMedia(t *testing.T) {
 			p.FogVolumes[0].Density = 3
 		case 3:
 			p.FogVolumes = nil
-			p.Environment.CloudCover = gfx.CloudCover{}
+			p.Environment.CloudCover = weather.CloudCover{}
 		}
 		if _, err := cpu.Update(&p, src, 3); err != nil {
 			t.Fatal(err)
@@ -77,7 +78,7 @@ func TestVulkanProbeMedia(t *testing.T) {
 func TestProbeMediaLampRange(t *testing.T) {
 	source := func(l gfx.Light) vec {
 		l.Color, l.Intensity, l.Volumetric = vec{1, 1, 1}, 4, 1
-		p := gfx.FramePacket{FogVolumes: []gfx.FogVolume{{Density: 1, Color: vec{1, 1, 1}, Transform: mgl32.Ident4()}}, Lights: []gfx.Light{l}}
+		p := gfx.FramePacket{FogVolumes: []weather.FogVolume{{Density: 1, Color: vec{1, 1, 1}, Transform: mgl32.Ident4()}}, Lights: []gfx.Light{l}}
 		return probeMedia(nil, &p, skyLighting{}, gfx.DirectionalLight{})[0].source
 	}
 	at := vec{0, 2, 0}

@@ -3,6 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
@@ -13,11 +14,11 @@ func TestFogSkylight(t *testing.T) {
 	p := s.p
 	p.Instances[0].Material = s.unlit(mgl32.Vec4{0, 0, 0, 1})
 	white := mgl32.Vec3{1, 1, 1}
-	p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+	p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 	p.Environment.Intensity = 1
 	p.Environment.FogVolumes.SkyOcclusion = true
 	p.Sun = gfx.DirectionalLight{}
-	s.fog(gfx.FogBox, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{18, 4, 1}, .85).Color = white
+	s.fog(weather.FogBox, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{18, 4, 1}, .85).Color = white
 	slab := func(x, y, z, w, h, d float32) {
 		q := p.Instances[0]
 		q.Transform = placed(mgl32.Vec3{x, y, z}, mgl32.Vec3{w, h, d})
@@ -58,7 +59,7 @@ func TestTracedFogSun(t *testing.T) {
 	for _, pose := range []mgl32.Mat4{placed(mgl32.Vec3{0, 0, -10.5}, mgl32.Vec3{20, 20, 1}), placed(mgl32.Vec3{.35, 3, -5}, mgl32.Vec3{.32, 1.6, 2})} {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Material: black, Transform: pose, Color: mgl32.Vec4{1, 1, 1, 1}})
 	}
-	s.fog(gfx.FogBox, mgl32.Vec3{0, 0, -5}, mgl32.Vec3{20, 20, 1}, .7).Color = mgl32.Vec3{1, 1, 1}
+	s.fog(weather.FogBox, mgl32.Vec3{0, 0, -5}, mgl32.Vec3{20, 20, 1}, .7).Color = mgl32.Vec3{1, 1, 1}
 	sample := func(trace bool) (float32, float32) {
 		p.Environment.RayTracing = trace
 		p.Frame++

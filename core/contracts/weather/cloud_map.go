@@ -1,4 +1,4 @@
-package gfx
+package weather
 
 import (
 	"errors"
@@ -235,4 +235,14 @@ func (c *CloudCover) At(x, z float32) CloudTexel {
 		t[3] = 0 // as cloud_weather in cloud_cover.wgsl
 	}
 	return CloudTexel{t[0], t[1], t[2], t[3]}
+}
+
+// CloudLayer is a horizontal bank of drifting volumetric clouds. Density
+// zero disables it. Offset includes wind travel and origin compensation.
+type CloudLayer struct {
+	BaseHeight, Thickness, Density float32
+	Coverage, Scale, Distance      float32
+	ShadowStrength                 float32 // direct sunlight attenuation, 0 disables, 1 uses full extinction
+	Offset                         mgl32.Vec2
+	Steps                          int
 }

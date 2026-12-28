@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // MeshID names a mesh uploaded with [Renderer.CreateMesh].
@@ -167,7 +168,7 @@ type FramePacket struct {
 	LightSpectra []Spectrum
 	Probes       []ProbePlacement
 	Environment  Environment
-	Fog          Fog
+	Fog          weather.Fog
 	Decals       []Decal
 	Morphs       []MorphWeight // named by Instance.Morphs
 	// Moon is a second directional light: the moon beside the sun, or a
@@ -180,9 +181,9 @@ type FramePacket struct {
 	// Portals are the mirrors and the openings to other places.
 	Portals []Portal
 	// FogVolumes are patches of fog. A view draws up to MaxFogVolumes.
-	FogVolumes []FogVolume
+	FogVolumes []weather.FogVolume
 	// Strikes are the strokes of lightning. The first MaxStrikes are drawn.
-	Strikes []Strike
+	Strikes []weather.Strike
 	// Volumes are the smoke, fire and clouds with a shape of their own.
 	Volumes []Volume
 	// Liquids are the simulated liquids to draw.
@@ -227,7 +228,7 @@ func (p *FramePacket) Reset() {
 	p.Probes = p.Probes[:0]
 	p.Sun, p.Moon = DirectionalLight{}, DirectionalLight{}
 	p.Environment = Environment{}
-	p.Elapsed, p.Fog, p.Decals = 0, Fog{}, p.Decals[:0]
+	p.Elapsed, p.Fog, p.Decals = 0, weather.Fog{}, p.Decals[:0]
 	p.Morphs = p.Morphs[:0]
 	p.Capsules = p.Capsules[:0]
 	p.CapsuleJoints = p.CapsuleJoints[:0]
@@ -281,7 +282,7 @@ type Foveation struct {
 // texture of Width by Height pixels, read back with [Renderer.ReadView].
 // An offscreen view of zero width or height is skipped, not an error.
 type View struct {
-	Water         WaterMedium // optional local waterline and optical medium
+	Water         weather.WaterMedium // optional local waterline and optical medium
 	Foveation     Foveation
 	Optics        Optics
 	Width, Height uint32
@@ -664,13 +665,6 @@ type ProbePlacement struct {
 	RefreshFrames  uint32  // 0 for explicit captures only, otherwise minimum frames between live updates
 }
 
-// Sky is a procedural sky: a gradient from the ground through the horizon
-// to the zenith, in linear HDR colours. It lights the scene as the
-// environment (IBL) and is drawn behind it.
-type Sky struct {
-	Zenith, Horizon, Ground mgl32.Vec3
-}
-
 // AmbientOcclusion controls screen-space shading of nearby surfaces.
 type AmbientOcclusion struct {
 	// Horizon integrates paired depth horizons and steers diffuse lighting with the bent normal.
@@ -682,88 +676,19 @@ type AmbientOcclusion struct {
 	ClampToEdge bool
 }
 
-// VolumetricFog is a world-space medium integrated up to scene depth.
-// Colours are linear. The zero value disables fog.
-type VolumetricFog struct {
-	// SunShafts adds linear RGB scattering along sunlit segments inside
-	// the sun shadow cascades. Zero disables the extra directional light.
-	SunShafts mgl32.Vec3
-	// SunShaftDistance fades shafts out by this view depth in metres.
-	// Zero uses the last shadow cascade. The rest of the fog is unaffected.
-	SunShaftDistance float32
-	// GroundBounce approximates diffuse reflected light near the fog base.
-	GroundBounce          mgl32.Vec3
-	Density               float32    // extinction per world unit at and below BaseHeight
-	Color                 mgl32.Vec3 // ambient in-scattering
-	BaseHeight, Falloff   float32    // density above the base decays exponentially per unit
-	Start, Distance       float32    // clear foreground and maximum integration distance (default 200)
-	Sun, Anisotropy       float32    // directional scattering strength and asymmetry (-0.9 to 0.9)
-	NoiseScale, Variation float32    // noise cells per world unit, amount (0 to 1)
-	Offset                mgl32.Vec3 // wind and floating-origin compensation in world units
-	Steps                 int        // 0 selects 12, limited to 1..48
-}
-
-// WindTunnel adds flow along the segment from Start to End in packet
-// XZ coordinates. Flow falls smoothly to zero at Radius from the segment.
-type WindTunnel struct {
-	Start, End    mgl32.Vec2
-	Radius, Speed float32
-}
-
-// WindShelter leaves a wake downstream of a building, ridge or wall.
-// Instance selects the one-based packet instance whose transformed mesh
-// bounds to use. Otherwise Center and Half specify a box in packet space.
-// Strength ranges from zero (solid by default) to one (fully solid).
-type WindShelter struct {
-	Instance     uint32
-	Center, Half mgl32.Vec3
-	Strength     float32
-}
-
-// Wind drives materials with a nonzero WindBend. Velocity is in metres per
-// second. Offset is the absolute XZ coordinate of the packet origin.
-type Wind struct {
-	Velocity, Offset mgl32.Vec2
-	Seconds, Gust    float32
-	Tunnels          [4]WindTunnel
-	Shelters         [4]WindShelter
-}
-
-// CloudLayer is a horizontal bank of drifting volumetric clouds. Density
-// zero disables it. Offset includes wind travel and origin compensation.
-type CloudLayer struct {
-	BaseHeight, Thickness, Density float32
-	Coverage, Scale, Distance      float32
-	ShadowStrength                 float32 // direct sunlight attenuation, 0 disables, 1 uses full extinction
-	Offset                         mgl32.Vec2
-	Steps                          int
-}
-
-// Daylight adds a sun disc to a procedural sky and aerial perspective to
-// opaque geometry. Both are optional. Units are metres and radians.
-type Daylight struct {
-	// Night blends the procedural sky, sea and clouds into moonlight
-	// (0 to 1). At night the directional light supplies the moon.
-	Night           float32
-	StarAngle       float32 // rotation of the star field, in radians
-	SunRadius       float32 // angular radius, zero keeps the ordinary sky
-	Haze            float32 // extinction per metre, zero disables aerial perspective
-	Start, Distance float32 // clear foreground and optional full horizon fade
-}
-
 // Environment is the scene's image-based lighting and exposure.
 type Environment struct {
 	// SkySpectrum selects a one-based FramePacket.LightSpectra entry
 	// for the sky, including image-based lighting.
 	SkySpectrum uint32
-	Climate     Climate
+	Climate     weather.Climate
 	// HalfResolutionAtmosphere integrates fog and clouds at half the
 	// scene width and height, then reconstructs them using opaque depth.
 	HalfResolutionAtmosphere bool
-	Daylight                 Daylight
-	Wind                     Wind
-	Clouds                   CloudLayer
-	Fog                      VolumetricFog
+	Daylight                 weather.Daylight
+	Wind                     weather.Wind
+	Clouds                   weather.CloudLayer
+	Fog                      weather.VolumetricFog
 	// IBL supplies image-based lighting. When Air is enabled it draws the
 	// sky and distance haze while the map still lights surfaces.
 	// The maps must match the renderer probe size. Treat them as immutable
@@ -772,7 +697,7 @@ type Environment struct {
 	// Sky lights the scene and is drawn as the background when it is not
 	// zero. A zero sky means a uniform environment of the sun's colour
 	// times Sun.Ambient, and the view's clear colour as background.
-	Sky Sky
+	Sky weather.Sky
 	// SkyRefreshFrames limits procedural lighting updates during a
 	// continuous Daylight animation. The visible sky still changes every
 	// frame. Ignored when the cube itself is the visible background.
@@ -814,23 +739,23 @@ type Environment struct {
 	// affects spectral reference captures.
 	GlassDispersion bool
 	// Air draws a physically based atmosphere in place of Sky.
-	Air Air
+	Air weather.Air
 	// Aerosols are moving local additions to the planetary haze when Air is on.
-	Aerosols [4]Aerosol
+	Aerosols [4]weather.Aerosol
 	// FogVolumes sets how the packet's fog volumes are drawn.
-	FogVolumes FogVolumeSettings
+	FogVolumes weather.FogVolumeSettings
 	// CloudCover draws painted clouds in place of the Clouds.
-	CloudCover CloudCover
+	CloudCover weather.CloudCover
 	// UpperCloudCover is an optional second independently painted deck.
 	// Its base must be at or above the top of the lower cover.
-	UpperCloudCover CloudCover
+	UpperCloudCover weather.CloudCover
 	// RainShadows tests visibility from rain to the sun and moon against
 	// opaque scene casters, including those outside the camera frustum.
 	RainShadows bool
 	// Optics adds rainbows and ice halos.
-	Optics SkyOptics
+	Optics weather.Optics
 	// Aurora adds northern lights.
-	Aurora Aurora
+	Aurora weather.Aurora
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread

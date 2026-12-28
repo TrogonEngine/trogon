@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/dynamicgi"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
@@ -384,7 +385,7 @@ func TestAutomaticGIMovesWithCamera(t *testing.T) {
 			s := newIndirectStage(t, 48, 48, Config{DynamicGI: c, AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
 			s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(80, .5, 80)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
 			white := mgl32.Vec3{1, 1, 1}
-			s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+			s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 			floor := func(x float32) float32 {
 				s.p.Views[0].View = mgl32.HomogRotate3DX(.4).Mul4(mgl32.Translate3D(-x, 0, 0))
 				return s.settle(1)[39*48+24][0]

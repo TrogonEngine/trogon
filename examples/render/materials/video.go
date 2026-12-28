@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/video"
 )
 
@@ -96,7 +97,7 @@ func cinema(s *set, p *gfx.FramePacket, on bool) {
 	s.eye, s.at, s.fov = vec{-2.9, 1.7, 4.6}, vec{.2, 1.35, -3}, .82
 	s.hall(p)
 	p.Sun = gfx.DirectionalLight{Direction: vec{0, -1, 0}, Ambient: .4}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.01, .012, .016}, Horizon: vec{.02, .02, .022}, Ground: vec{.01, .01, .01}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.01, .012, .016}, Horizon: vec{.02, .02, .022}, Ground: vec{.01, .01, .01}}
 	p.Lights = p.Lights[:0]
 	p.Instances = p.Instances[:len(p.Instances)-2] // the hall's lamps
 	s.ball(p, s.gloss, vec{.8, .8, .8}, vec{2.3, 0, -1.2})

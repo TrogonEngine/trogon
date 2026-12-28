@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Each record describes one convex region in local coordinates. Cloud
@@ -14,7 +15,7 @@ type probeMedium struct {
 	source                               mgl32.Vec3
 	density, edge, falloff, scale, limit float32
 	kind                                 uint32
-	weather                              *gfx.CloudMap
+	weather                              *weather.CloudMap
 	version                              uint64
 	repeat                               bool
 }
@@ -27,7 +28,7 @@ func probeMedia(dst []probeMedium, p *gfx.FramePacket, sky skyLighting, sun gfx.
 	// source. Sun intensity follows the diffuse convention in world.direct.
 	light := sky.radiance(mgl32.Vec3{0, 1, 0}).Add(sky.radiance(mgl32.Vec3{0, -1, 0})).Mul(.5).Add(sun.Color.Mul(.25))
 	for i := range p.FogVolumes {
-		if len(dst) >= gfx.MaxFogVolumes {
+		if len(dst) >= weather.MaxFogVolumes {
 			break
 		}
 		f := &p.FogVolumes[i]
@@ -51,7 +52,7 @@ func probeMedia(dst []probeMedium, p *gfx.FramePacket, sky skyLighting, sun gfx.
 		}
 		dst = append(dst, probeMedium{inverse: f.Transform.Inv(), kind: uint32(f.Shape), density: f.Density, source: product(f.Color, l), edge: f.Edge, falloff: f.Falloff, scale: scale, limit: 1e6})
 	}
-	for _, cover := range [...]gfx.CloudCover{p.Environment.CloudCover, p.Environment.UpperCloudCover} {
+	for _, cover := range [...]weather.CloudCover{p.Environment.CloudCover, p.Environment.UpperCloudCover} {
 		if cover.Map == nil || cover.Validate() != nil {
 			continue
 		}

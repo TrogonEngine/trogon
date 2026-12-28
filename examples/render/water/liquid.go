@@ -4,6 +4,7 @@ package main
 
 import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -39,7 +40,7 @@ func (s *set) garden(p *gfx.FramePacket) {
 	s.fov = .8
 	dir := vec{-.55, .75, .5}.Normalize()
 	p.Sun = gfx.DirectionalLight{Direction: dir.Mul(-1), Color: vec{1.5, 1.33, 1.1}, Shadows: true, ShadowDistance: 18}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.14, .27, .52}, Horizon: vec{.5, .56, .62}, Ground: vec{.12, .11, .09}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.14, .27, .52}, Horizon: vec{.5, .56, .62}, Ground: vec{.12, .11, .09}}
 	for x := range 9 {
 		for z := range 9 {
 			c := vec{.2, .175, .15}.Mul(.8 + .4*noise(vec{float32(x) * 3.7, 1, float32(z) * 5.3}))

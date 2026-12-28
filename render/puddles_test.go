@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
 )
@@ -15,15 +16,15 @@ import (
 func TestPuddleControls(t *testing.T) {
 	var f gpuFrame
 	for _, tc := range []struct {
-		c    gfx.Climate
+		c    weather.Climate
 		want float32
 	}{
-		{gfx.Climate{Puddles: .9, PuddleReflections: 2}, 1},
-		{gfx.Climate{Puddles: .9, PuddleReflections: .35}, .35},
-		{gfx.Climate{Puddles: 1, PuddleReflections: 1, Submerged: .1}, 0},
-		{gfx.Climate{Puddles: .2, PuddleReflections: -1}, 0},
-		{gfx.Climate{PuddleReflections: 1}, 0},
-		{gfx.Climate{}, 0},
+		{weather.Climate{Puddles: .9, PuddleReflections: 2}, 1},
+		{weather.Climate{Puddles: .9, PuddleReflections: .35}, .35},
+		{weather.Climate{Puddles: 1, PuddleReflections: 1, Submerged: .1}, 0},
+		{weather.Climate{Puddles: .2, PuddleReflections: -1}, 0},
+		{weather.Climate{PuddleReflections: 1}, 0},
+		{weather.Climate{}, 0},
 	} {
 		fillClimate(&f, tc.c)
 		if f.WaterLight[2] != tc.want {
@@ -49,19 +50,19 @@ func TestVulkanCloudReflection(t *testing.T) {
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1.55, 0}, mgl32.Vec3{0, 1.25, -1}, mgl32.Vec3{0, 1, 0})
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{3, 3, 3}}
-	p.Environment.Daylight = gfx.Daylight{SunRadius: .012}
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.04, .16, .41}, Horizon: mgl32.Vec3{.45, .65, .9}}
+	p.Environment.Daylight = weather.Daylight{SunRadius: .012}
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.04, .16, .41}, Horizon: mgl32.Vec3{.45, .65, .9}}
 	p.Environment.Intensity = 1
 	if err := o.Append(p, OceanFrame{Calm: 1}); err != nil {
 		t.Fatal(err)
 	}
-	draw := func(c gfx.CloudLayer) []byte {
+	draw := func(c weather.CloudLayer) []byte {
 		p.Environment.Clouds = c
 		p.Frame++
 		return s.draw().Pix[w*h*2:]
 	}
-	clear := draw(gfx.CloudLayer{})
-	c := gfx.CloudLayer{BaseHeight: 80, Thickness: 50, Scale: 115, Coverage: .42, Density: .01, Steps: 4}
+	clear := draw(weather.CloudLayer{})
+	c := weather.CloudLayer{BaseHeight: 80, Thickness: 50, Scale: 115, Coverage: .42, Density: .01, Steps: 4}
 	before := draw(c)
 	c.Offset[0] = 120
 	after := draw(c)
@@ -72,7 +73,7 @@ func TestVulkanCloudReflection(t *testing.T) {
 		}
 	}
 	t.Log("water pixels following clouds", changed)
-	if changed < 100 || !bytes.Equal(clear, draw(gfx.CloudLayer{})) {
+	if changed < 100 || !bytes.Equal(clear, draw(weather.CloudLayer{})) {
 		t.Fatal("missing or stale cloud reflection")
 	}
 }
@@ -104,7 +105,7 @@ func checkPuddleReflection(t *testing.T, aa AntiAliasing) {
 		{Mesh: mesh, Color: white, Material: s.unlit(mgl32.Vec4{4, .02, .02, 1})},
 	}
 	draw := func(wet, gain float32) []byte {
-		s.p.Environment.Climate = gfx.Climate{Puddles: wet, PuddleReflections: gain}
+		s.p.Environment.Climate = weather.Climate{Puddles: wet, PuddleReflections: gain}
 		// Start each comparison at the same jitter phase, then resolve
 		// with real history so a previous setting cannot bias the result.
 		if aa == AATemporal {
@@ -151,7 +152,7 @@ func TestCloseWithPuddleMirrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := packet([]gfx.MeshID{mesh}, 1)
-	p.Environment.Climate = gfx.Climate{Puddles: 1, PuddleReflections: 1}
+	p.Environment.Climate = weather.Climate{Puddles: 1, PuddleReflections: 1}
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1.3, 0}, mgl32.Vec3{0, .85, -1}, mgl32.Vec3{0, 1, 0})
 	p.Instances[0].Transform = mgl32.Translate3D(0, -.1, -3)
 	p.Instances[0].ReflectInWater = true
@@ -165,7 +166,7 @@ func TestCloseWithPuddleMirrors(t *testing.T) {
 
 func TestSharpenThroughFog(t *testing.T) {
 	s := newStage(t, 64, 48, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
-	s.p.Environment.Fog = gfx.VolumetricFog{Color: mgl32.Vec3{.31, .17, .05}, Density: .7, Distance: 12}
+	s.p.Environment.Fog = weather.VolumetricFog{Color: mgl32.Vec3{.31, .17, .05}, Density: .7, Distance: 12}
 	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{.01, .02, .35, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.Scale3D(12, 12, .2))}}
 	plain := s.draw()
 	if err := s.r.SetPostProcess(PostProcess{Sharpen: 1, Aberration: 4}); err != nil {
@@ -185,7 +186,7 @@ func TestVulkanPuddleOffscreen(t *testing.T) {
 	}
 	s := newStage(t, 192, 128, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, .55, -1})
-	s.p.Environment.Climate = gfx.Climate{Puddles: 1, PuddleReflections: 1}
+	s.p.Environment.Climate = weather.Climate{Puddles: 1, PuddleReflections: 1}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Ambient: .02}
 	s.put(shapes.CubeMesh(), matte(.07), mgl32.Vec3{0, -.1, -8}, mgl32.Vec3{14, .1, 14})
 	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{6, 0, 0, 1}), Transform: mgl32.Translate3D(0, 3, -7).Mul4(mgl32.Scale3D(3, 1, .1))})
@@ -219,7 +220,7 @@ func TestPuddleTerraces(t *testing.T) {
 	s := newStage(t, 288, 192, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	s.look(mgl32.Vec3{0, 1.3, 0}, mgl32.Vec3{0, .85, -1})
 	p := s.p
-	p.Environment.Climate = gfx.Climate{Puddles: 1, PuddleReflections: 1}
+	p.Environment.Climate = weather.Climate{Puddles: 1, PuddleReflections: 1}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Ambient: .02}
 	var planes []gfx.PuddleRegion
 	for j := range 3 {

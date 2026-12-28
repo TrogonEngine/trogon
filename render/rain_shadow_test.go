@@ -6,12 +6,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestRainbowRidge(t *testing.T) {
 	s := opticsStage(t)
-	s.p.Environment.Optics = gfx.SkyOptics{Rainbow: 1, Rain: 1}
+	s.p.Environment.Optics = weather.Optics{Rainbow: 1, Rain: 1}
 	s.p.Environment.RainShadows = true
 	s.settle(3)
 	// Two points on the primary ring. A ridge behind the observer

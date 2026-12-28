@@ -1,9 +1,10 @@
-package gfx
+package weather
 
 import (
-	"github.com/go-gl/mathgl/mgl32"
 	"math"
 	"testing"
+
+	"github.com/go-gl/mathgl/mgl32"
 )
 
 func TestAerosolColumn(t *testing.T) {

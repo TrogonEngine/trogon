@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/pathdenoise"
 	"github.com/trogonengine/trogon/render/shapes"
@@ -58,7 +59,7 @@ func room(b *builder, r *rand.Rand) view {
 	if !open {
 		day *= .3
 	}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.3, .5, 1}.Mul(day), Horizon: vec{.8, .85, 1}.Mul(day), Ground: vec{.2, .2, .18}.Mul(day)}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.3, .5, 1}.Mul(day), Horizon: vec{.8, .85, 1}.Mul(day), Ground: vec{.2, .2, .18}.Mul(day)}
 	p.Environment.Exposure = f(.6, 1.6)
 	if pick(.6) {
 		p.Sun = gfx.DirectionalLight{Direction: vec{f(-1, 1), f(-1, -.3), f(-1, 1)}.Normalize(), Color: vec{1, f(.75, 1), f(.55, 1)}.Mul(f(1, 6)), Shadows: true}

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // RayInstancesVisited counts packet records inspected during the latest
@@ -18,7 +19,7 @@ func (r *Renderer) RayInstancesVisited() int { return r.rt.visited }
 type rayDelta struct {
 	placements      rayPlacementEdits
 	wind            []int
-	field           gfx.Wind
+	field           weather.Wind
 	live            []rayStreamInstance
 	native          bool
 	index           []int32

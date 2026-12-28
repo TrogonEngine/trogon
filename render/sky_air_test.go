@@ -10,6 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/airlight"
 	"github.com/trogonengine/trogon/render/shapes"
 )
@@ -23,7 +24,7 @@ func airStage(t testing.TB, elevation float64) *stage {
 	s := newStage(t, 96, 64, Config{})
 	sin, cos := math.Sincos(elevation * math.Pi / 180)
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, float32(-sin), float32(cos)}, Color: mgl32.Vec3{2.5, 2.4, 2.3}}
-	s.p.Environment.Air = gfx.Air{Density: 1}
+	s.p.Environment.Air = weather.Air{Density: 1}
 	return s
 }
 
@@ -171,16 +172,16 @@ func TestSkyAirReflections(t *testing.T) {
 	s.p.Sun.Direction = mgl32.Vec3{0, -1, .1}
 	want = airlight.New(s.p.Environment.Air).Look(mgl32.Vec3{0, 3, 3}, mgl32.Vec3{0, 1, -1}, s.p.Sun)
 	nearPixel(t, "mirror at noon", s.draw(), 48, 32, want, 12)
-	s.p.Environment.Air = gfx.Air{}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .3, .3}, Horizon: mgl32.Vec3{.3, .3, .3}, Ground: mgl32.Vec3{.3, .3, .3}}
+	s.p.Environment.Air = weather.Air{}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .3, .3}, Horizon: mgl32.Vec3{.3, .3, .3}, Ground: mgl32.Vec3{.3, .3, .3}}
 	nearPixel(t, "mirror under the authored sky", s.draw(), 48, 32, mgl32.Vec3{.3, .3, .3}, 6)
 }
 
 // The sun loses its colour to the air, and the packet comes back as it was.
 func TestSkyAirLightsTheScene(t *testing.T) {
 	s := airStage(t, 3)
-	s.p.Environment.Fog = gfx.VolumetricFog{Density: 1e-6, Color: mgl32.Vec3{.9, .9, .9}}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{9, 0, 9}}
+	s.p.Environment.Fog = weather.VolumetricFog{Density: 1e-6, Color: mgl32.Vec3{.9, .9, .9}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{9, 0, 9}}
 	before := *s.p
 	s.draw()
 	if !reflect.DeepEqual(before, *s.p) {
@@ -239,7 +240,7 @@ func TestSkyAirInvalid(t *testing.T) {
 	if err := s.r.Render(s.p); err == nil {
 		t.Error("a planet of negative size renders")
 	}
-	s.p.Environment.Air = gfx.Air{}
+	s.p.Environment.Air = weather.Air{}
 	s.draw()
 	if s.r.views[0].air.uniform != 0 || s.r.air.through != 0 {
 		t.Error("a scene without the air pays for it")
@@ -306,7 +307,7 @@ func TestSkyAirRoof(t *testing.T) {
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff})
 	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 1, -10})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{2.5, 2.5, 2.5}, Shadows: true, ShadowDistance: 40}
-	s.p.Environment.Air = gfx.Air{Density: 1, Scale: 175}
+	s.p.Environment.Air = weather.Air{Density: 1, Scale: 175}
 	s.p.Environment.Intensity = 1
 	cube, mat := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
 	block := func(x, y, z, w, h, d float32) gfx.Instance {

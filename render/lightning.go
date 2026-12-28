@@ -7,6 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // The channel and cloud flashes share the packet's timing. Each local
@@ -25,13 +26,13 @@ const (
 type strikeState struct {
 	armed bool // there are some, if only to come
 	lit   int  // the first of these shine
-	list  [gfx.MaxStrikes]struct {
+	list  [weather.MaxStrikes]struct {
 		at    mgl32.Vec3
 		light mgl32.Vec3
 	}
 	lights []gfx.Light // packet lights followed by the flashes
 
-	bolts [gfx.MaxStrikes]boltShape
+	bolts [weather.MaxStrikes]boltShape
 	data  []byte
 	buf   gfx.BufferID
 	count int
@@ -77,7 +78,7 @@ func (r *Renderer) beginStrikes(p *gfx.FramePacket) (restore func()) {
 		eye = p.Views[0].View.Inv().Col(3).Vec3()
 	}
 	var glow float32
-	for i := range p.Strikes[:min(len(p.Strikes), gfx.MaxStrikes)] {
+	for i := range p.Strikes[:min(len(p.Strikes), weather.MaxStrikes)] {
 		k := &p.Strikes[i]
 		if !k.Valid() || k.Done() {
 			continue
@@ -133,7 +134,7 @@ func (r *Renderer) beginStrikes(p *gfx.FramePacket) (restore func()) {
 }
 
 // flashes are the strikes in the form of the shaders.
-func (s *strikeState) flashes() (info mgl32.Vec4, out [2 * gfx.MaxStrikes]mgl32.Vec4) {
+func (s *strikeState) flashes() (info mgl32.Vec4, out [2 * weather.MaxStrikes]mgl32.Vec4) {
 	for i := range s.lit {
 		out[2*i], out[2*i+1] = s.list[i].at.Vec4(0), s.list[i].light.Mul(2.5).Vec4(0)
 	}
@@ -203,7 +204,7 @@ func (r *Renderer) prepareStrikes(p *gfx.FramePacket) error {
 		return errBuiltinFailed
 	}
 	s.data = s.data[:0]
-	for i := range p.Strikes[:min(len(p.Strikes), gfx.MaxStrikes)] {
+	for i := range p.Strikes[:min(len(p.Strikes), weather.MaxStrikes)] {
 		k := &p.Strikes[i]
 		if k.NoBolt || !k.Valid() || k.Done() || k.Age < 0 {
 			continue
@@ -219,8 +220,8 @@ func (r *Renderer) prepareStrikes(p *gfx.FramePacket) error {
 		}
 		// The leader is a faint tree that grows. The strokes light its trunk.
 		bright, reach := k.Brightness(), float32(2)
-		if k.Age < gfx.StrikeLeader {
-			bright, reach = .03, k.Age/gfx.StrikeLeader
+		if k.Age < weather.StrikeLeader {
+			bright, reach = .03, k.Age/weather.StrikeLeader
 			if k.Soft {
 				bright = 0
 			}
@@ -243,7 +244,7 @@ func (r *Renderer) prepareStrikes(p *gfx.FramePacket) error {
 	if s.count == 0 {
 		return nil
 	}
-	const most = gfx.MaxStrikes * 2048 * boltStride
+	const most = weather.MaxStrikes * 2048 * boltStride
 	if len(s.data) > most {
 		s.data, s.count = s.data[:most], most/boltStride
 	}

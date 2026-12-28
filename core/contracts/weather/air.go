@@ -1,9 +1,9 @@
-package gfx
+package weather
 
 import "github.com/go-gl/mathgl/mgl32"
 
 // Air is a physically based atmosphere: molecules, haze and ozone around a
-// round planet. It draws the sky in place of [Environment.Sky], colours the
+// round planet. It draws the sky in place of [gfx.Environment.Sky], colours the
 // sun and the moon by the air their light crosses, lights the scene, and
 // veils what is far away, from the ground up to space. The zero value is
 // off, which leaves the authored sky.
@@ -11,7 +11,7 @@ import "github.com/go-gl/mathgl/mgl32"
 // While it is on:
 //   - Sun.Color and Moon.Color are the light above the air. White of about
 //     2.5 is a clear day at an Exposure of 1.
-//   - [Environment.Sky] and [Daylight].Haze are not used. Daylight still sets
+//   - [gfx.Environment.Sky] and [Daylight].Haze are not used. Daylight still sets
 //     the size of the sun's disc and the stars.
 //   - The Color of [Fog] and [VolumetricFog] is the share of the light the fog
 //     scatters, 0 to 1, and not the light itself, so fog follows the sky.

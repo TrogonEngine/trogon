@@ -15,6 +15,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/bc"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/wgsl"
@@ -563,7 +564,7 @@ func TestProbeCapture(t *testing.T) {
 		t.Fatalf("recapture: %v, %d", err, r.Stats().ProbeCaptures)
 	}
 	// A new sky recaptures the environment and the probes that saw it.
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{0.2, 0.3, 0.8}, Horizon: mgl32.Vec3{0.8, 0.8, 0.9}}
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{0.2, 0.3, 0.8}, Horizon: mgl32.Vec3{0.8, 0.8, 0.9}}
 	if err := r.Render(p); err != nil || r.Stats().ProbeCaptures != 5 {
 		t.Fatalf("new sky: %v, %d captures", err, r.Stats().ProbeCaptures)
 	}
@@ -592,7 +593,7 @@ func TestProbeCapture(t *testing.T) {
 func fullPacket(r *Renderer, meshes []gfx.MeshID, n int) (*gfx.FramePacket, error) {
 	p := packet(meshes, n)
 	p.Sun.Shadows = true
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{0.2, 0.3, 0.8}, Horizon: mgl32.Vec3{0.8, 0.8, 0.9}, Ground: mgl32.Vec3{0.2, 0.2, 0.2}}
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{0.2, 0.3, 0.8}, Horizon: mgl32.Vec3{0.8, 0.8, 0.9}, Ground: mgl32.Vec3{0.2, 0.2, 0.2}}
 	mat, err := r.CreateMaterial(&gfx.MaterialDesc{Label: "metal", Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 0.8, 0.5, 1}, Metallic: 1, Roughness: 0.3}})
 	if err != nil {
 		return nil, err

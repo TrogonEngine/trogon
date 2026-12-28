@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 var clipFile = flag.String("clip", "", "a gfx.VolumeClip for scene 04-volumes, such as a baked .vdb; a fireball by default")
@@ -32,7 +33,7 @@ func (s *set) clip() error {
 func dusk(s *set, p *gfx.FramePacket, tick int, on bool) error {
 	s.eye, s.at, s.fov = vec{.6, 1.5, 3.4}, vec{0, 1.9, -4}, .9
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.8, -.32, -.42}, Color: vec{1.5, .8, .42}, Shadows: true, ShadowDistance: 30}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.03, .06, .15}, Horizon: vec{.34, .2, .16}, Ground: vec{.04, .035, .03}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.03, .06, .15}, Horizon: vec{.34, .2, .16}, Ground: vec{.04, .035, .03}}
 	add(p, s.m.Cube, s.stone, vec{.28, .26, .23}, vec{0, -.5, -8}, vec{24, .5, 16})
 	add(p, s.m.Cube, s.stone, vec{.3, .27, .24}, vec{-3.4, 1.7, -6.6}, vec{.35, 1.7, .35})
 	add(p, s.m.Cube, s.stone, vec{.3, .27, .24}, vec{3.6, 1.2, -7}, vec{.35, 1.2, .35})

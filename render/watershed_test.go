@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"os"
@@ -113,7 +114,7 @@ func TestWindChange(t *testing.T) {
 	const tick = 1. / 60
 	var w WeatherCycle
 	x := Forecast{Hour: 12, Wind: mgl32.Vec2{5, -2}, Seconds: 7200 - tick}
-	at := func() (gfx.CloudLayer, gfx.VolumetricFog) {
+	at := func() (weather.CloudLayer, weather.VolumetricFog) {
 		p := &gfx.FramePacket{}
 		w.Apply(p, x, [2]float64{}, 0)
 		return p.Environment.Clouds, p.Environment.Fog

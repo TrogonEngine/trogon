@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/environment"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/wgpu"
@@ -108,7 +109,7 @@ func TestAirFilterTargets(t *testing.T) {
 	if draw() != nil {
 		t.Fatal("allocated history without atmosphere")
 	}
-	p.Environment.Fog = gfx.VolumetricFog{Density: .1}
+	p.Environment.Fog = weather.VolumetricFog{Density: .1}
 	h := draw()
 	if h == nil || h.write != 1 || h.last.camera.frame == 0 || r.frame.AirFilter[0] != 0 {
 		t.Fatal("missing first filter pass")
@@ -174,9 +175,9 @@ func TestAirHistoryAtSunset(t *testing.T) {
 	}
 	p := packet(nil, 0)
 	p.Environment.HalfResolutionAtmosphere = true
-	p.Environment.Fog = gfx.VolumetricFog{Start: 2.4, Falloff: .13, Distance: 95, Steps: 36,
+	p.Environment.Fog = weather.VolumetricFog{Start: 2.4, Falloff: .13, Distance: 95, Steps: 36,
 		SunShafts: mgl32.Vec3{1.55, 1.41, 1.26}, SunShaftDistance: 24}
-	p.Environment.Clouds = gfx.CloudLayer{BaseHeight: 42, Thickness: 60}
+	p.Environment.Clouds = weather.CloudLayer{BaseHeight: 42, Thickness: 60}
 	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Color: mgl32.Vec3{1, .81, .54}, Position: mgl32.Vec3{0, 2, -4},
 		Direction: mgl32.Vec3{0, 0, -1}, Inner: .052, Outer: .113, Range: 49, Intensity: 156, Volumetric: .82}}
 	draw := func(reuse bool) {
@@ -246,7 +247,7 @@ func TestAirFilterImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := packet([]gfx.MeshID{mesh}, 1)
-	p.Environment = gfx.Environment{HalfResolutionAtmosphere: true, NoBloom: true, NoAO: true, NoContactShadows: true, Fog: gfx.VolumetricFog{Start: 4, Distance: 50, Density: 1, Color: mgl32.Vec3{0, 0, 1}}}
+	p.Environment = gfx.Environment{HalfResolutionAtmosphere: true, NoBloom: true, NoAO: true, NoContactShadows: true, Fog: weather.VolumetricFog{Start: 4, Distance: 50, Density: 1, Color: mgl32.Vec3{0, 0, 1}}}
 	p.Instances[0].Material = mat
 	p.Instances[0].Color = mgl32.Vec4{1, 0, 0, 1}
 	p.Views[0].Width, p.Views[0].Height = 65, 33
@@ -281,7 +282,7 @@ func TestAirFilterMovingBeam(t *testing.T) {
 	p := s.p
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -.2, 1}.Normalize(), Color: mgl32.Vec3{.1, .1, .1}, Shadows: true}
 	p.Environment.HalfResolutionAtmosphere = true
-	p.Environment.Fog = gfx.VolumetricFog{Density: .09, Distance: 8, Steps: 48,
+	p.Environment.Fog = weather.VolumetricFog{Density: .09, Distance: 8, Steps: 48,
 		SunShafts: mgl32.Vec3{.3, .3, .3}, SunShaftDistance: 7}
 	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{2, 0, -4}, Direction: mgl32.Vec3{-1, 0, 0},
 		Color: mgl32.Vec3{1, 0, 0}, Intensity: 15, Range: 5, Inner: .07, Outer: .14, Volumetric: .8}}

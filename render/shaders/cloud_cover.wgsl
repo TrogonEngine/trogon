@@ -1,5 +1,5 @@
 // Clouds painted by a map of coverage, type, height and rain
-// (gfx.CloudCover). The shapes follow A. Schneider, "The Real-Time
+// (weather.CloudCover). The shapes follow A. Schneider, "The Real-Time
 // Volumetric Cloudscapes of Horizon: Zero Dawn", SIGGRAPH 2015, and the
 // light S. Hillaire, "Physically Based Sky, Atmosphere and Cloud Rendering
 // in Frostbite", SIGGRAPH 2016. Points are vec3(x, height, z), with the

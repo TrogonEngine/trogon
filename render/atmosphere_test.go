@@ -12,6 +12,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
@@ -136,7 +137,7 @@ func wantPixel(t testing.TB, what string, img *image.NRGBA, x, y int, want mgl32
 }
 
 // cover integrates the fog's density along a ray by steps.
-func cover(f gfx.Fog, eye, dir mgl32.Vec3, dist float64) float32 {
+func cover(f weather.Fog, eye, dir mgl32.Vec3, dist float64) float32 {
 	const n = 20000
 	depth, from := 0., float64(f.Start)
 	if dist <= from {
@@ -166,7 +167,7 @@ func TestFog(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.p.Looks = []gfx.ParticleLook{{Shader: gfx.ParticleShaderOf("plain")}, {Shader: gfx.ParticleShaderOf("plain"), Blend: gfx.ParticleAdditive}}
-	fogs := map[string]gfx.Fog{
+	fogs := map[string]weather.Fog{
 		"even":    {Density: .05},
 		"height":  {Density: .08, Falloff: .3, Height: 1},
 		"start":   {Density: .1, Falloff: .1, Start: 6},
@@ -214,11 +215,11 @@ func TestFog(t *testing.T) {
 	s.p.Instances, s.p.Billboards = nil, nil
 	s.p.Views[0].View = mgl32.Ident4()
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, 1}, Color: mgl32.Vec3{1, .5, .25}}
-	s.p.Fog = gfx.Fog{Density: 1, Sun: .5, Color: mgl32.Vec3{.1, .1, .1}}
+	s.p.Fog = weather.Fog{Density: 1, Sun: .5, Color: mgl32.Vec3{.1, .1, .1}}
 	wantPixel(t, "sun", s.draw(), w/2, h/2, mgl32.Vec3{.6, .35, .225})
 	// Values that make no sense are no fog.
 	nan := float32(math.NaN())
-	for _, bad := range []gfx.Fog{{Density: nan}, {Density: -1}, {Density: 1, Height: nan}, {Density: 1, Falloff: float32(math.Inf(1))}} {
+	for _, bad := range []weather.Fog{{Density: nan}, {Density: -1}, {Density: 1, Height: nan}, {Density: 1, Falloff: float32(math.Inf(1))}} {
 		s.p.Fog = bad
 		wantPixel(t, "bad fog", s.draw(), w/2, h/2, mgl32.Vec3{})
 	}
@@ -406,7 +407,7 @@ func TestAtmosphereCost(t *testing.T) {
 		}
 	}
 	plain := r.Stats().Device.Memory.Total()
-	p.Fog = gfx.Fog{Density: .1}
+	p.Fog = weather.Fog{Density: .1}
 	p.Decals = []gfx.Decal{{Transform: p.Views[0].View.Inv().Mul4(mgl32.Translate3D(0, 0, -3)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Views[0].Lens = gfx.Lens{AutoExposure: true, Vignette: .5, Grain: .1, FStop: 2, FocusDistance: 3}
 	settle(t, r, p)
@@ -445,7 +446,7 @@ func TestAtmospherePictures(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.p.Instances = testscene.AppendInstances(nil, m)
-	s.p.Environment = gfx.Environment{Sky: gfx.Sky{Zenith: mgl32.Vec3{.12, .25, .6}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}}
+	s.p.Environment = gfx.Environment{Sky: weather.Sky{Zenith: mgl32.Vec3{.12, .25, .6}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.5, -.6, .6}, Color: mgl32.Vec3{2.2, 1.8, 1.3}, Shadows: true}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{4.5, 2.2, 8}, mgl32.Vec3{0, .6, 0}, mgl32.Vec3{0, 1, 0})
 	save := func(name string) {
@@ -459,9 +460,9 @@ func TestAtmospherePictures(t *testing.T) {
 		}
 	}
 	save("plain")
-	s.p.Fog = gfx.Fog{Color: mgl32.Vec3{.45, .52, .6}, Density: .12, Falloff: .6, Sun: .5}
+	s.p.Fog = weather.Fog{Color: mgl32.Vec3{.45, .52, .6}, Density: .12, Falloff: .6, Sun: .5}
 	save("fog")
-	s.p.Fog = gfx.Fog{}
+	s.p.Fog = weather.Fog{}
 	tex, err := s.r.UploadTexture(&gfx.TextureData{Label: "paint", Width: 64, Height: 64, Format: gfx.FormatRGBA8UnormSRGB, Mips: [][]byte{paint()}})
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/testscene"
 )
@@ -98,7 +99,7 @@ func tableScene(t testing.TB, s *stage) (mats []gfx.MaterialID, maps []gfx.Textu
 	}
 	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: m.Cube, Transform: mgl32.Translate3D(0, 0, -16).Mul4(mgl32.Scale3D(9, 7, .1)), Color: mgl32.Vec4{.6, .6, .6, 1}})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.4, -.5, -.8}, Color: mgl32.Vec3{3, 2.8, 2.5}, Shadows: true, Ambient: .2}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.1, .2, .4}, Horizon: mgl32.Vec3{.6, .6, .6}, Ground: mgl32.Vec3{.1, .1, .1}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.1, .2, .4}, Horizon: mgl32.Vec3{.6, .6, .6}, Ground: mgl32.Vec3{.1, .1, .1}}
 	s.p.Environment.Wind.Velocity = mgl32.Vec2{2, 1}
 	return mats, maps
 }

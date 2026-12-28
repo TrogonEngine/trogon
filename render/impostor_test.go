@@ -16,6 +16,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
@@ -650,7 +651,7 @@ func TestImpostorWind(t *testing.T) {
 	}
 	mesh, card := middle(f.mesh...), middle(f.quad)
 	for _, sec := range []float32{.5, 2, 4} {
-		f.k.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
+		f.k.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
 		a, b := middle(f.mesh...)-mesh, middle(f.quad)-card
 		t.Logf("time %.1f s, horizontal displacement mesh %.2f grid %.2f px", sec, a, b)
 		if math.Abs(a-b) > 2 || sec == 2 && math.Abs(a) < 5 {

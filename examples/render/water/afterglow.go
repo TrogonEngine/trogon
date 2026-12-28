@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 )
 
@@ -123,7 +124,7 @@ func afterglow(s *set, p *gfx.FramePacket, tick int, on bool) error {
 	if s.fire.smoke == nil {
 		s.eye, s.at, s.fov = vec{0, 1.4, 2.15}, vec{0, .15, -1.85}, .84
 	}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.02, .045, .11}, Horizon: vec{.08, .12, .18}, Ground: vec{.01, .02, .04}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.02, .045, .11}, Horizon: vec{.08, .12, .18}, Ground: vec{.01, .02, .04}}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.6, -.4, -.35}.Normalize(), Color: vec{.08, .14, .24}}
 	stone := vec{.36, .39, .46}
 	add(p, s.m.Cube, s.stone, stone, vec{0, -.43, -2}, vec{12, .1, 12})

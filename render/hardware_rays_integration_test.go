@@ -10,6 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -50,7 +51,7 @@ func TestNativeRayReflection(t *testing.T) {
 	requireRayDevice(t, s)
 	s.p.Environment.RayTracing = true
 	w := mgl32.Vec3{1, 1, 1}
-	s.p.Environment.Sky = gfx.Sky{Horizon: w, Zenith: w, Ground: w}
+	s.p.Environment.Sky = weather.Sky{Horizon: w, Zenith: w, Ground: w}
 	mirror, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: w.Vec4(1), Metallic: 1, Roughness: .04}})
 	if err != nil {
 		t.Fatal(err)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
 	"github.com/trogonengine/trogon/render/null"
 )
@@ -154,7 +155,7 @@ func TestRayDeltaWind(t *testing.T) {
 				}
 			}
 			draw(128)
-			p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{4, 1}, Gust: .5}
+			p.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{4, 1}, Gust: .5}
 			draw(2)
 			draw(0)
 			in := scene.Instance(3)
@@ -165,7 +166,7 @@ func TestRayDeltaWind(t *testing.T) {
 			in.Transform = mgl32.Translate3D(3, 0, -3)
 			scene.SetInstance(3, in)
 			draw(1)
-			p.Environment.Wind = gfx.Wind{}
+			p.Environment.Wind = weather.Wind{}
 			draw(2)
 		})
 	}
@@ -186,7 +187,7 @@ func TestRayDeltaHeldPoseWind(t *testing.T) {
 	for i := range p.Instances {
 		p.Instances[i].Material = mat
 	}
-	p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{4, 1}, Gust: .5}
+	p.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{4, 1}, Gust: .5}
 	clip, err := NewPoseClip(2, []mgl32.Mat4{mgl32.Ident4(), mgl32.Translate3D(0, 5, 0)})
 	if err != nil {
 		t.Fatal(err)

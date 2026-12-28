@@ -2,7 +2,7 @@ package gi
 
 import "math"
 
-// Sky is the renderer's procedural sky (gfx.Sky): a gradient from the
+// Sky is the renderer's procedural sky (weather.Sky): a gradient from the
 // ground through the horizon to the zenith, in linear HDR radiance. A
 // zero Sky gives no light.
 type Sky struct{ Zenith, Horizon, Ground [3]float32 }

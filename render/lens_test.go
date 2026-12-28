@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 func TestAutoExposure(t *testing.T) {
@@ -169,7 +170,7 @@ func BenchmarkAtmosphere(b *testing.B) {
 			s.p.Instances = []gfx.Instance{{Mesh: s.mesh(solid()), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(-2, -2, -6).Mul4(mgl32.Scale3D(4, 4, 1))}}
 			switch on {
 			case "fog":
-				s.p.Fog = gfx.Fog{Density: .1, Falloff: .1}
+				s.p.Fog = weather.Fog{Density: .1, Falloff: .1}
 			case "decals":
 				for i := range 16 {
 					s.p.Decals = append(s.p.Decals, gfx.Decal{Transform: mgl32.Translate3D(float32(i%4)-1.5, float32(i/4)-1.5, -5), Color: mgl32.Vec4{1, 0, 0, 1}})
@@ -202,21 +203,21 @@ func TestAutoExposureThroughAir(t *testing.T) {
 		s.p.Environment.HalfResolutionAtmosphere = half
 		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(solid()), Material: s.unlit(white), Transform: mgl32.Translate3D(-90, -60, -61).Mul4(mgl32.Scale3D(180, 120, 1))}}
 		s.p.Elapsed = 100
-		show := func(wall float32, fog gfx.VolumetricFog, auto bool) int {
+		show := func(wall float32, fog weather.VolumetricFog, auto bool) int {
 			s.p.Instances[0].Color = mgl32.Vec4{wall, wall, wall, 1}
 			s.p.Environment.Fog = fog
 			s.p.Views[0].Lens.AutoExposure = auto
 			return int(s.draw().NRGBAAt(w/2, h/2).G)
 		}
-		want := show(.5, gfx.VolumetricFog{}, true)
-		fog := gfx.VolumetricFog{Density: .2, Color: mgl32.Vec3{.5, .5, .5}, Distance: 200, Steps: 16}
+		want := show(.5, weather.VolumetricFog{}, true)
+		fog := weather.VolumetricFog{Density: .2, Color: mgl32.Vec3{.5, .5, .5}, Distance: 200, Steps: 16}
 		plain, got := show(.005, fog, false), show(.005, fog, true)
 		t.Logf("half %v: wall %d, fog %d, without auto exposure %d", half, want, got, plain)
 		if got < want-2 || got > want+2 {
 			t.Errorf("half %v: fog settles at %d, a wall as bright at %d", half, got, want)
 		}
-		s.p.Environment.Climate = gfx.Climate{Submerged: 1, WaterLevel: 5, Absorption: mgl32.Vec3{.4, .4, .4}, Inscatter: mgl32.Vec3{.02, .02, .02}}
-		if got := show(.5, gfx.VolumetricFog{}, true); got < want-2 || got > want+2 {
+		s.p.Environment.Climate = weather.Climate{Submerged: 1, WaterLevel: 5, Absorption: mgl32.Vec3{.4, .4, .4}, Inscatter: mgl32.Vec3{.02, .02, .02}}
+		if got := show(.5, weather.VolumetricFog{}, true); got < want-2 || got > want+2 {
 			t.Errorf("half %v: water settles at %d, a wall as bright at %d", half, got, want)
 		}
 	}

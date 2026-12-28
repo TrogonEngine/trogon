@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -253,7 +254,7 @@ func TestCatchmentPixels(t *testing.T) {
 
 	// Only the light ray goes through the overhead bank. A moving
 	// storm must move its shadow without changing the clear side.
-	p.Environment.Clouds = gfx.CloudLayer{BaseHeight: 12, Thickness: 6, Scale: 3, Coverage: .01, Density: 1, ShadowStrength: 1}
+	p.Environment.Clouds = weather.CloudLayer{BaseHeight: 12, Thickness: 6, Scale: 3, Coverage: .01, Density: 1, ShadowStrength: 1}
 	cloud := func(x float32) (uint8, uint8) {
 		if err := s.r.SetLocalWeather(nil, []Storm{{Center: mgl32.Vec2{x, -4}, Radius: 1.6, Cover: 1}}, p.Sun.Direction); err != nil {
 			t.Fatal(err)

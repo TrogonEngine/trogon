@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/shapes"
 )
@@ -179,7 +180,7 @@ type view struct {
 // and two lamps, with glass, metal and matte pieces on plinths.
 func gallery(b *builder) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.35, .55, 1.0}, Horizon: vec{.8, .9, 1.0}, Ground: vec{.25, .22, .2}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.35, .55, 1.0}, Horizon: vec{.8, .9, 1.0}, Ground: vec{.25, .22, .2}}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.72, -.55, -.28}.Normalize(), Color: vec{5, 4.4, 3.6}, Shadows: true}
 	p.Environment.Exposure = .95
 	cube, ball := b.cube(), b.ball()
@@ -216,7 +217,7 @@ func gallery(b *builder) view {
 // market is a night square under hundreds of small coloured lamps.
 func market(b *builder, lamps int) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.004, .006, .014}, Horizon: vec{.012, .014, .025}, Ground: vec{.004, .004, .004}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.004, .006, .014}, Horizon: vec{.012, .014, .025}, Ground: vec{.004, .004, .004}}
 	p.Environment.Exposure = 1.25
 	cube, ball := b.cube(), b.ball()
 	b.addMaterial(b.plane(7), b.tiles(), vec{0, 0, -6}, vec{14, 1, 14}, still)
@@ -285,7 +286,7 @@ func market(b *builder, lamps int) view {
 // table is a sunlit table with glass and polished rings: caustics.
 func table(b *builder, abbe float32) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.1, .13, .19}, Horizon: vec{.16, .17, .19}, Ground: vec{.06, .05, .045}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.1, .13, .19}, Horizon: vec{.16, .17, .19}, Ground: vec{.06, .05, .045}}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.62, -.74, .3}.Normalize(), Color: vec{1.25, 1.15, 1}, Shadows: true}
 	p.Environment.Exposure = .7
 	cube, ball := b.cube(), b.ball()
@@ -302,7 +303,7 @@ func table(b *builder, abbe float32) view {
 // optics puts a slab, a prism and a ball of dense glass before bright bars.
 func optics(b *builder, abbe float32) view {
 	p := b.p
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.05, .06, .09}, Horizon: vec{.09, .1, .13}, Ground: vec{.03, .03, .03}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.05, .06, .09}, Horizon: vec{.09, .1, .13}, Ground: vec{.03, .03, .03}}
 	p.Environment.Exposure = 1
 	cube := b.cube()
 	b.add(cube, matte(.24, .25, .28, .35), vec{0, -.1, 0}, vec{7, .1, 6}, still)

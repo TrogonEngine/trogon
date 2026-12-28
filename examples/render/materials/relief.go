@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // cobbleSize is the side of the cobble textures in texels.
@@ -164,7 +165,7 @@ func courtyard(s *set, p *gfx.FramePacket, on bool) {
 	s.eye, s.at, s.fov = vec{.35, 1.05, 3.1}, vec{0, .42, 0}, .75
 	m := s.flaky[pick(on)][0]
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.75, -.38, -.35}, Color: vec{3, 2.45, 1.8}, Ambient: .5, Shadows: true}
-	p.Environment.Sky = gfx.Sky{Zenith: vec{.22, .36, .62}, Horizon: vec{.62, .66, .70}, Ground: vec{.24, .22, .19}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{.22, .36, .62}, Horizon: vec{.62, .66, .70}, Ground: vec{.24, .22, .19}}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Instances = append(p.Instances,
 		gfx.Instance{Mesh: s.walls[[2]int{0, 0}], Material: m, Color: white, Transform: mgl32.Ident4()},

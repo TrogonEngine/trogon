@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // flakeStage is a floor of flakes under a sun, seen from above through a
@@ -89,7 +90,7 @@ func TestExtendedGlints(t *testing.T) {
 			if sky {
 				s.p.Lights = nil
 				white := mgl32.Vec3{1, 1, 1}
-				s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+				s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 				s.p.Environment.Intensity = 1
 			}
 		}
@@ -180,7 +181,7 @@ func facadeStage(t *testing.T, room gfx.Interior) (*lightStage, func(eye, at mgl
 	}
 	s.p.Instances = []gfx.Instance{{Mesh: id, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}}
 	black := mgl32.Vec3{1e-5, 1e-5, 1e-5}
-	s.p.Environment.Sky = gfx.Sky{Zenith: black, Horizon: black, Ground: black}
+	s.p.Environment.Sky = weather.Sky{Zenith: black, Horizon: black, Ground: black}
 	return s, func(eye, at mgl32.Vec3) func(mgl32.Vec3) [3]float32 {
 		t.Helper()
 		v := &s.p.Views[0]

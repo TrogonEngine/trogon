@@ -4,17 +4,18 @@ import (
 	"fmt"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"math"
 )
 
-func (r *Renderer) cameraClimate(c gfx.Climate) {
+func (r *Renderer) cameraClimate(c weather.Climate) {
 	fillClimate(&r.frame, c)
 	if r.shared.ground.patch[3] > 0 && c.Submerged == 0 {
 		r.frame.WaterLight[2] = min(1, max(0, c.PuddleReflections))
 	}
 }
 
-func fillClimate(f *gpuFrame, c gfx.Climate) {
+func fillClimate(f *gpuFrame, c weather.Climate) {
 	f.Climate = mgl32.Vec4{c.Wetness, c.Snow, c.Puddles, c.Seconds}
 	f.Immersion = c.Absorption.Vec4(c.Submerged)
 	f.WaterTint = c.Inscatter.Vec4(c.WaterLevel)
@@ -62,7 +63,7 @@ func (w WeatherCycle) Apply(p *gfx.FramePacket, x Forecast, origin [2]float64, s
 	light := daylight * (1 - .85*x.Storm)
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{float32(c), -float32(s), .32}.Normalize(), Color: mgl32.Vec3{1, .33 + .63*daylight, .17 + .72*daylight}.Mul(3 * light), Shadows: light > 0, Angle: .009 + .08*x.Storm}
 	env := &p.Environment
-	env.Wind = gfx.Wind{Velocity: x.Wind, Gust: x.Storm, Seconds: float32(math.Remainder(x.Seconds, 4096)), Offset: mgl32.Vec2{float32(origin[0]), float32(origin[1])}}
+	env.Wind = weather.Wind{Velocity: x.Wind, Gust: x.Storm, Seconds: float32(math.Remainder(x.Seconds, 4096)), Offset: mgl32.Vec2{float32(origin[0]), float32(origin[1])}}
 	sky := CoastalAtmosphere(sea, 100)
 	sky.Sky.Zenith = sky.Sky.Zenith.Mul(light + .014)
 	sky.Sky.Horizon = sky.Sky.Horizon.Mul(light + .025).Add(mgl32.Vec3{.62, .15, .035}.Mul((1 - daylight) * daylight * 3))
@@ -74,7 +75,7 @@ func (w WeatherCycle) Apply(p *gfx.FramePacket, x Forecast, origin [2]float64, s
 	sky.Fog.Color = sky.Sky.Horizon
 	sky.Apply(env, AtmosphereFrame{Origin: origin, Seconds: x.Seconds - w.Seconds, Travel: w.Travel})
 	env.Exposure = 1 / (.32 + light)
-	env.Climate = gfx.Climate{Rain: x.Rain, Snow: w.Snow, Wetness: w.Wetness, Puddles: w.Puddles, Seconds: env.Wind.Seconds}
+	env.Climate = weather.Climate{Rain: x.Rain, Snow: w.Snow, Wetness: w.Wetness, Puddles: w.Puddles, Seconds: env.Wind.Seconds}
 	if x.Rain+x.Snow == 0 || len(p.Views) == 0 {
 		return
 	}

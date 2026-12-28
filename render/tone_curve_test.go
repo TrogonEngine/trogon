@@ -7,6 +7,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
 )
@@ -106,7 +107,7 @@ func metal(s *stage, rough float32, c mgl32.Vec3) gfx.MaterialID {
 func TestSpecularEnergyFurnace(t *testing.T) {
 	s := colorStage(t, Config{})
 	grey := mgl32.Vec3{.4, .4, .4}
-	s.p.Environment.Sky = gfx.Sky{Zenith: grey, Horizon: grey, Ground: grey}
+	s.p.Environment.Sky = weather.Sky{Zenith: grey, Horizon: grey, Ground: grey}
 	s.p.Environment.Intensity = 1
 	for _, rough := range []float32{.1, .4, .7, 1} {
 		s.p.Instances[0].Material = metal(s, rough, mgl32.Vec3{1, 1, 1})
@@ -120,7 +121,7 @@ func TestSpecularEnergyDirect(t *testing.T) {
 	}
 	s := colorStage(t, Config{})
 	black := mgl32.Vec3{}
-	s.p.Environment.Sky = gfx.Sky{Zenith: black, Horizon: black, Ground: black}
+	s.p.Environment.Sky = weather.Sky{Zenith: black, Horizon: black, Ground: black}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: mgl32.Vec3{2, 2, 2}}
 	tint := mgl32.Vec3{1, .5, .1}
 	s.p.Instances[0].Material = metal(s, 1, tint)

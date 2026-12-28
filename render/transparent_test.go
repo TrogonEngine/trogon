@@ -7,6 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -96,7 +97,7 @@ func TestSkinScatterTerminator(t *testing.T) {
 func TestGlassAndCoatPixels(t *testing.T) {
 	s := newStage(t, 48, 48, Config{AntiAliasing: AAQuality, SampleCoverage: true})
 	white := mgl32.Vec3{1, 1, 1}
-	s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+	s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
 	makeSurface := func(alpha gfx.AlphaMode, ior, coat float32) {
 		d := gfx.MaterialDesc{Alpha: alpha, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 0, 0, 1}, Metallic: 1, GlassIOR: ior, Clearcoat: coat}}
@@ -118,7 +119,7 @@ func TestThinGlass(t *testing.T) {
 	for _, optical := range []bool{false, true} {
 		s := newStage(t, 65, 65, Config{AntiAliasing: AAOff, OrderIndependentTransparency: optical})
 		white := mgl32.Vec3{1, 1, 1}
-		s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+		s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 		quad := s.mesh(shapes.QuadMesh())
 		d := gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Features: []string{"THIN_GLASS"}, Params: gfx.MaterialParams{
 			BaseColor: white.Vec4(1), GlassIOR: 1.5, Roughness: .1,

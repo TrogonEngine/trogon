@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Local fog needs visibility even outside the camera depth buffer. Keep a
@@ -109,7 +110,7 @@ func (s *fogRayField) collect(r *Renderer, p *gfx.FramePacket) {
 // their layouts stable on dry frames or with rain shadowing disabled.
 func (r *Renderer) prepareRainShadows(p *gfx.FramePacket) error {
 	e := &p.Environment
-	if !r.builtins || e.CloudCover.Map == nil && e.Optics == (gfx.SkyOptics{}) {
+	if !r.builtins || e.CloudCover.Map == nil && e.Optics == (weather.Optics{}) {
 		return nil
 	}
 	c := &r.clouds

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -200,7 +201,7 @@ func TestAtmosphereImage(t *testing.T) {
 	}
 	p.Instances = p.Instances[:1]
 	p.Instances[0].Fade = 0
-	p.Environment.Fog = gfx.VolumetricFog{Density: 1, Color: mgl32.Vec3{1, .03, .02}, Start: 4, Distance: 100}
+	p.Environment.Fog = weather.VolumetricFog{Density: 1, Color: mgl32.Vec3{1, .03, .02}, Start: 4, Distance: 100}
 	fogged := draw()
 	i := (17*64 + 28) * 4
 	if bytes.Equal(clear, fogged) || !bytes.Equal(clear[i:i+4], fogged[i:i+4]) {
@@ -216,17 +217,17 @@ func TestAtmosphereImage(t *testing.T) {
 	if bytes.Equal(draw()[i:i+4], clear[i:i+4]) {
 		t.Fatal("foreground did not enter fog")
 	}
-	p.Environment.Fog = gfx.VolumetricFog{}
+	p.Environment.Fog = weather.VolumetricFog{}
 	if !bytes.Equal(clear, draw()) {
 		t.Fatal("fog persisted after disabling")
 	}
 	// A cloud above the camera can change the sky even without fog.
-	p.Environment.Clouds = gfx.CloudLayer{BaseHeight: 4, Thickness: 40, Density: .5, Coverage: 1}
+	p.Environment.Clouds = weather.CloudLayer{BaseHeight: 4, Thickness: 40, Density: .5, Coverage: 1}
 	cloud := draw()
 	if bytes.Equal(clear, cloud) || !bytes.Equal(clear[i:i+4], cloud[i:i+4]) {
 		t.Fatal("clouds did not stop at geometry")
 	}
-	p.Environment.Clouds = gfx.CloudLayer{}
+	p.Environment.Clouds = weather.CloudLayer{}
 	// A regular built-in material should receive distant haze without a
 	// custom sky mesh. Sky pixels must not be fogged a second time.
 	profile := HumidAtmosphere(4)
@@ -246,21 +247,21 @@ func TestAtmosphereImage(t *testing.T) {
 		t.Fatal("disabled profile left stale sky or haze")
 	}
 	// Unshadowed smooth fog uses the exact height integral for any step budget.
-	p.Environment.Fog = gfx.VolumetricFog{Density: .4, Color: mgl32.Vec3{.07, .24, .8}, BaseHeight: -.1, Falloff: .5, Steps: 1}
+	p.Environment.Fog = weather.VolumetricFog{Density: .4, Color: mgl32.Vec3{.07, .24, .8}, BaseHeight: -.1, Falloff: .5, Steps: 1}
 	exact := draw()
 	p.Environment.Fog.SunShafts = mgl32.Vec3{3, 2, 1}
 	p.Environment.Fog.Steps = 48
 	if bytes.Equal(exact, clear) || !bytes.Equal(exact, draw()) {
 		t.Fatal("height fog depended on the march budget")
 	}
-	p.Environment.Fog = gfx.VolumetricFog{}
+	p.Environment.Fog = weather.VolumetricFog{}
 	mat, err := r.CreateMaterial(&gfx.MaterialDesc{Wind: gfx.WindBend{Sway: 1}, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .6}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.Instances[0].Material = mat
 	still := draw()
-	tunnel := gfx.WindTunnel{Start: mgl32.Vec2{-2, -2}, End: mgl32.Vec2{2, -2}, Radius: 1, Speed: 10}
+	tunnel := weather.WindTunnel{Start: mgl32.Vec2{-2, -2}, End: mgl32.Vec2{2, -2}, Radius: 1, Speed: 10}
 	p.Environment.Wind.Tunnels[0] = tunnel
 	if bytes.Equal(still, draw()) {
 		t.Fatal("wind tunnel did not move foliage")
@@ -270,13 +271,13 @@ func TestAtmosphereImage(t *testing.T) {
 	if !bytes.Equal(still, draw()) {
 		t.Fatal("tunnel flowed outside its radius")
 	}
-	p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{8, 2}, Gust: 1}
+	p.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{8, 2}, Gust: 1}
 	gust := draw()
 	p.Environment.Wind.Seconds = 2
 	if bytes.Equal(gust, draw()) {
 		t.Fatal("gust did not move with time")
 	}
-	p.Environment.Wind = gfx.Wind{}
+	p.Environment.Wind = weather.Wind{}
 	p.Instances[0].Material = 0
 	p.Instances = append(p.Instances, p.Instances[0])
 	p.Instances[1].Transform = mgl32.Translate3D(-.15, -.35, -1.7)
@@ -291,7 +292,7 @@ func TestAtmosphereImage(t *testing.T) {
 		t.Fatal("AO bias ignored")
 	}
 	p.Sun.Shadows = true
-	p.Environment.Fog = gfx.VolumetricFog{Density: .1, Sun: 1, NoiseScale: .5, Variation: 1}
+	p.Environment.Fog = weather.VolumetricFog{Density: .1, Sun: 1, NoiseScale: .5, Variation: 1}
 	p.Sun.ShadowDistance = 32
 	plain := draw()
 	p.Environment.Fog.SunShafts = mgl32.Vec3{3, 2, 1}
@@ -305,15 +306,15 @@ func TestAtmosphereImage(t *testing.T) {
 
 func TestWeatherUniforms(t *testing.T) {
 	var zero gpuFrame
-	fillWeather(&zero, gfx.Wind{}, gfx.CloudLayer{})
+	fillWeather(&zero, weather.Wind{}, weather.CloudLayer{})
 	if zero.WindPhase[3] != 0 || zero.CloudLayer[2] != 0 {
 		t.Fatal("inactive weather was enabled")
 	}
-	w := gfx.Wind{Gust: 2, Seconds: 5}
-	w.Tunnels[0] = gfx.WindTunnel{Radius: 9, Speed: 1}
-	w.Tunnels[1] = gfx.WindTunnel{Start: mgl32.Vec2{1, 1}, End: mgl32.Vec2{4, 5}, Radius: 2, Speed: 10}
+	w := weather.Wind{Gust: 2, Seconds: 5}
+	w.Tunnels[0] = weather.WindTunnel{Radius: 9, Speed: 1}
+	w.Tunnels[1] = weather.WindTunnel{Start: mgl32.Vec2{1, 1}, End: mgl32.Vec2{4, 5}, Radius: 2, Speed: 10}
 	var f gpuFrame
-	fillWeather(&f, w, gfx.CloudLayer{Density: .1, Thickness: 8, Steps: 100, Coverage: 1.5})
+	fillWeather(&f, w, weather.CloudLayer{Density: .1, Thickness: 8, Steps: 100, Coverage: 1.5})
 	if f.Wind[3] != 1 || f.Wind[2] != 1 || f.WindPhase[3] != 1 || f.WindFlows[0] != (mgl32.Vec4{6, 8, .04, .25}) {
 		t.Fatal("bad tunnel packing", f.Wind, f.WindFlows)
 	}

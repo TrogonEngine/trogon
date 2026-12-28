@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -25,13 +26,13 @@ func TestWeatherExposurePixels(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: id, Transform: mgl32.Scale3D(2, .1, 2), Color: mgl32.Vec4{1, 1, 1, 1}}}
-		draw := func(c gfx.Climate) []byte {
+		draw := func(c weather.Climate) []byte {
 			s.p.Frame++
 			s.p.Environment.Climate = c
 			return bytes.Clone(s.draw().Pix)
 		}
-		dry := draw(gfx.Climate{})
-		storm := gfx.Climate{Wetness: 1, Puddles: 1, Rain: 1, Seconds: 1}
+		dry := draw(weather.Climate{})
+		storm := weather.Climate{Wetness: 1, Puddles: 1, Rain: 1, Seconds: 1}
 		wet := draw(storm)
 		if bytes.Equal(wet, dry) != (amount == 0) {
 			t.Fatalf("unexpected wet surface response, exposure %g", amount)
@@ -46,7 +47,7 @@ func TestWeatherExposurePixels(t *testing.T) {
 		if !bytes.Equal(calm, draw(storm)) || bytes.Equal(calm, dry) != (amount == 0) {
 			t.Fatalf("standing water moved or dried after rain, exposure %g", amount)
 		}
-		if bytes.Equal(dry, draw(gfx.Climate{Snow: 1})) != (amount == 0) {
+		if bytes.Equal(dry, draw(weather.Climate{Snow: 1})) != (amount == 0) {
 			t.Fatalf("unexpected snow coverage, exposure %g", amount)
 		}
 	}

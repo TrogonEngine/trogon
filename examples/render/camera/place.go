@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/testscene"
 )
@@ -163,8 +164,8 @@ func sunFrom(azimuth, elevation float64) vec {
 // day, low sun and evening over the street.
 func (s *set) day(p *gfx.FramePacket) {
 	s.street(p, false)
-	p.Environment.Air = gfx.Air{Density: 1}
-	p.Environment.Daylight = gfx.Daylight{StarAngle: .6}
+	p.Environment.Air = weather.Air{Density: 1}
+	p.Environment.Daylight = weather.Daylight{StarAngle: .6}
 	p.Sun = gfx.DirectionalLight{Direction: sunFrom(-140, 48), Color: vec{2.6, 2.5, 2.4}, Shadows: true, ShadowDistance: 90}
 	s.eye, s.at, s.fov = vec{1.4, 2.1, 9}, vec{-.6, 2.7, -12}, .95
 }
@@ -184,8 +185,8 @@ func (s *set) aside(p *gfx.FramePacket) {
 
 func (s *set) evening(p *gfx.FramePacket) {
 	s.street(p, true)
-	p.Environment.Air = gfx.Air{Density: 1}
-	p.Environment.Daylight = gfx.Daylight{StarAngle: .6}
+	p.Environment.Air = weather.Air{Density: 1}
+	p.Environment.Daylight = weather.Daylight{StarAngle: .6}
 	p.Environment.Exposure = 1.6
 	p.Sun = gfx.DirectionalLight{Direction: sunFrom(-60, -6), Color: vec{2.6, 2.5, 2.4}}
 	p.Moon = gfx.DirectionalLight{Direction: sunFrom(130, 40), Color: vec{.03, .04, .07}, Shadows: true}

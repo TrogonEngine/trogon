@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -50,12 +51,12 @@ func TestVulkanSheetSmoke(t *testing.T) {
 		p.Instances[1], p.Instances[2] = p.Instances[2], p.Instances[1]
 		check()
 		before := s.draw().NRGBAAt(64, 64)
-		p.Fog = gfx.Fog{Density: .4, Color: mgl32.Vec3{0, 1, 0}}
+		p.Fog = weather.Fog{Density: .4, Color: mgl32.Vec3{0, 1, 0}}
 		mist := s.draw().NRGBAAt(64, 64)
 		if mist.G <= before.G || mist.R >= before.R || mist.B >= before.B {
 			t.Fatal("fog", before, mist)
 		}
-		p.Fog = gfx.Fog{}
+		p.Fog = weather.Fog{}
 		p.Views[0].Lens = gfx.Lens{FStop: .8, FocusDistance: .3}
 		blur := s.draw()
 		p.Views[0].Lens = gfx.Lens{}

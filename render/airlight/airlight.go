@@ -1,4 +1,4 @@
-// Package airlight computes how a [gfx.Air] filters and scatters sunlight.
+// Package airlight computes how a [weather.Air] filters and scatters sunlight.
 // It makes the two tables the renderer draws the sky from, and answers on
 // the CPU what a game or the renderer needs to know: the colour of the sun
 // at a height, and the light of the sky.
@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Sizes of the tables, which shaders/air.wgsl knows too.
@@ -30,7 +31,7 @@ type vec = [3]float64
 // sun, so a game keeps them for as long as the air stays the same. They are
 // safe for concurrent use.
 type Tables struct {
-	Air gfx.Air // resolved
+	Air weather.Air // resolved
 	// Through is the share of light that crosses the air from a height
 	// (rows) in a direction (columns) to space.
 	Through []mgl32.Vec3
@@ -46,7 +47,7 @@ type Tables struct {
 
 // New makes the tables of a, in some 20 ms of processor time spread over the
 // processors.
-func New(a gfx.Air) *Tables {
+func New(a weather.Air) *Tables {
 	a = a.Resolved()
 	t := &Tables{Air: a, radius: float64(a.Radius), top: float64(a.Thickness),
 		airFall: 1 / float64(a.AirHeight), hazeFall: 1 / float64(a.HazeDeep), hazeDir: float64(a.Anisotropy)}
@@ -373,10 +374,10 @@ func (t *Tables) Look(from, toward mgl32.Vec3, light gfx.DirectionalLight) mgl32
 	return narrow(out)
 }
 
-// Sky sums the sky up in the three colours of a [gfx.Sky], for what cannot
+// Sky sums the sky up in the three colours of a [weather.Sky], for what cannot
 // use the whole picture: light probes on the CPU, clouds and fog.
-func (t *Tables) Sky(at mgl32.Vec3, lights ...gfx.DirectionalLight) gfx.Sky {
-	var out gfx.Sky
+func (t *Tables) Sky(at mgl32.Vec3, lights ...gfx.DirectionalLight) weather.Sky {
+	var out weather.Sky
 	up, h := t.Place(at)
 	h = max(0, min(h, t.top))
 	side := up.Cross(mgl32.Vec3{0, 0, 1})
@@ -405,6 +406,6 @@ func (t *Tables) Sky(at mgl32.Vec3, lights ...gfx.DirectionalLight) gfx.Sky {
 }
 
 // Ambient is the mean light of a sky from all round.
-func Ambient(s gfx.Sky) mgl32.Vec3 {
+func Ambient(s weather.Sky) mgl32.Vec3 {
 	return s.Zenith.Mul(.3).Add(s.Horizon.Mul(.4)).Add(s.Ground.Mul(.3))
 }

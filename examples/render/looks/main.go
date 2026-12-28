@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
@@ -101,8 +102,8 @@ func (s *hall) frame(p *gfx.FramePacket, w, h uint32, target gfx.ViewTarget) {
 		Proj: gfx.PerspectiveReverseZ(.86, float32(w)/float32(h), .1), Lens: gfx.Lens{Vignette: .5}})
 	p.Instances = append(p.Instances, s.objects...)
 	p.Sun = gfx.DirectionalLight{Direction: vec{.8, -.6, -.35}, Color: vec{2.4, 2.05, 1.68}, Shadows: true, Ambient: .12}
-	p.Environment = gfx.Environment{Sky: gfx.Sky{Zenith: vec{.065, .17, .33}, Horizon: vec{.92, .77, .61}, Ground: vec{.12, .09, .09}}, Bloom: .09}
-	p.Fog = gfx.Fog{Color: vec{.45, .5, .61}, Density: .018, Falloff: .18, Sun: .25}
+	p.Environment = gfx.Environment{Sky: weather.Sky{Zenith: vec{.065, .17, .33}, Horizon: vec{.92, .77, .61}, Ground: vec{.12, .09, .09}}, Bloom: .09}
+	p.Fog = weather.Fog{Color: vec{.45, .5, .61}, Density: .018, Falloff: .18, Sun: .25}
 }
 
 func (*hall) ID() string { return "looks" }

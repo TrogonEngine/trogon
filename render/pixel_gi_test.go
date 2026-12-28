@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -142,7 +143,7 @@ func TestPixelGISky(t *testing.T) {
 	s := newIndirectStage(t, 64, 48, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	p := s.p
 	p.Environment.RayTracing = true
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}
 	cube := s.mesh(shapes.CubeMesh())
 	grey := mgl32.Vec4{.5, .5, .5, 1}
 	p.Instances = []gfx.Instance{{Mesh: cube, Color: grey, Transform: mgl32.Translate3D(0, -1, 0).Mul4(mgl32.Scale3D(40, .05, 40))}}
