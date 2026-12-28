@@ -27,9 +27,13 @@ type rayClipPose struct {
 	track   uint64
 	elapsed uint32
 	inputs  PoseControls
+	packet  uint64 // version of the packet's joints
 }
 
 func (a *posePlayback) rayPose(palette uint32) rayClipPose {
+	if a.packetPalette(palette) {
+		return rayClipPose{clip: a.clip, packet: a.packets.version[palette-1]}
+	}
 	pose := rayClipPose{clip: a.clip, inputs: a.tracks[palette-1].Controls, track: binary.LittleEndian.Uint64(a.controls[16*palette:])}
 	if a.playing && a.tracks[palette-1].FramesPerTick != 0 {
 		pose.elapsed = binary.LittleEndian.Uint32(a.controls[8:])
@@ -40,11 +44,14 @@ func (a *posePlayback) rayPose(palette uint32) rayClipPose {
 // changedPalette reports whether a tracked palette needs a new deformation
 // this frame. Untracked packet palettes must compare their matrices.
 func (a *posePlayback) changedPalette(p *gfx.FramePacket, palette uint32) bool {
-	if a.clip == nil || palette == 0 || uint64(palette) > uint64(len(a.tracks)) || p == nil || uint64(palette) > uint64(len(p.Palettes)) || a.allChanged {
+	if a.clip == nil || palette == 0 || p == nil || uint64(palette) > uint64(len(p.Palettes)) || a.allChanged {
 		return true
 	}
 	if !a.changed {
 		return false
+	}
+	if a.packetPalette(palette) {
+		return a.packets.changed() && a.packets.version[palette-1] == a.packets.serial
 	}
 	if a.timeChanged && a.playing && a.tracks[palette-1].FramesPerTick != 0 {
 		return true

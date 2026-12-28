@@ -24,6 +24,38 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
                                     mix(a[2], b[2], t), mix(a[3], b[3], t));
 }
 
+// Some palettes keep the packet's own matrices, which follow the clip in
+// pose_samples: those of tracks whose third number counts from one into them,
+// and all palettes after the last track. One more record behind the tracks
+// has their number, where the matrices start in units of 4096 and of one, and
+// where among them those after the last track begin.
+@compute @workgroup_size(64)
+fn cs_mixed(@builtin(global_invocation_id) id: vec3<u32>) {
+    let header = pose_input[0];
+    if (id.x >= u32(header.w)) { return; }
+    let own = pose_input[arrayLength(&pose_input) - 1u];
+    let base = u32(own.y) * 4096u + u32(own.z);
+    let joints = u32(header.y);
+    let actor = id.x / joints;
+    let joint = id.x % joints;
+    let tracks = u32(own.x);
+    if (actor >= tracks) {
+        pose_output[id.x] = pose_samples[base + u32(own.w) + id.x - tracks * joints];
+        return;
+    }
+    let track = pose_input[actor + 1u];
+    if (track.z > 0.0) {
+        pose_output[id.x] = pose_samples[base + u32(track.z) - 1u + joint];
+        return;
+    }
+    let time = track.x + track.y * header.z;
+    let frame = time - floor(time / header.x) * header.x;
+    let left = u32(frame) % u32(header.x);
+    let a = pose_samples[left * joints + joint];
+    let b = pose_samples[(left + 1u) % u32(header.x) * joints + joint];
+    pose_output[id.x] = pose_blend(a, b, fract(frame));
+}
+
 // For motion, pose_samples is the live raster buffer. Read the previous
 // frame before cs_pose overwrites it, then read the current frame after.
 // Instance models follow these two arrays in pose_output.

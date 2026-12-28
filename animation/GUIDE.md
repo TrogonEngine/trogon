@@ -94,6 +94,8 @@ placement = placement.Then(graph.Advance(&state, uint32(anim.One), onMarker))
 - Clips in a [blend space](space.go) share one phase. Those with markers must list the same IDs in the same order. The heaviest clip fires them, at most once per cycle. While a clip without markers is heaviest, a marker is lost only if its moment passes in every clip. Fading-out states fire none.
 - [Root motion](root.go) leaves the pose and comes back from `Advance`, blended like the pose. Y is up.
 
+For a crowd with one skeleton and one graph, [posegraph](../posegraph/README.md) plays the clips on the graphics card.
+
 ## Compose a character
 
 A [`Character`](character.go) applies layers, then solvers, and writes matrices. `CharacterBatch` evaluates many through a `core.Pool` with the same result for any worker count.

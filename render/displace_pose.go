@@ -68,8 +68,8 @@ func (d *displacedDraw) updatePose(r *Renderer, p *gfx.FramePacket, i int, m *me
 			return false, nil
 		}
 		if a := &r.animation; a.gpu {
-			joints = make([]mgl32.Mat4, a.clip.joints)
-			a.clip.sampleActor(p, a.tracks[in.Palette-1], joints)
+			joints = make([]mgl32.Mat4, pal.Count)
+			a.samplePalette(p, int(in.Palette-1), joints)
 		} else {
 			joints = p.Joints[pal.First:][:m.joints]
 		}
