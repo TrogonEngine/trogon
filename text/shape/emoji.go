@@ -22,7 +22,8 @@ func systemEmoji() *parsed {
 	if f := readEmoji(os.Getenv("TROGON_EMOJI_FONT")); f != nil {
 		return f
 	}
-	for _, path := range fontconfigFiles(":charset=1f468") {
+	_, native := nativeFonts()
+	for _, path := range append(fontconfigFiles(":charset=1f468"), native...) {
 		if f := readEmoji(path); f != nil {
 			return f
 		}

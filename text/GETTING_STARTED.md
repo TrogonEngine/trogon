@@ -51,7 +51,9 @@ The root package reads JSON catalogs. Import `github.com/trogonengine/trogon/tex
 
 ## Fonts
 
-Inter Regular and Bold, Noto Sans Arabic, Noto Sans Hebrew and Noto Sans Devanagari are embedded in [fonts](fonts/README.md). Include their [SIL Open Font License and copyright notices](fonts/OFL.txt) when redistributing the fonts. CJK fallback uses a system font. It may be a collection (`.ttc`) or a variable font, and bold text uses its weight axis. The system's preferred sans-serif font comes first, then every font `fc-list` knows. Set `TROGON_CJK_FONT` to a font file to use that one instead.
+Inter Regular and Bold, Noto Sans Arabic, Noto Sans Hebrew and Noto Sans Devanagari are embedded in [fonts](fonts/README.md). Include their [SIL Open Font License and copyright notices](fonts/OFL.txt) when redistributing the fonts. CJK fallback uses a system font. It may be a collection (`.ttc`) or a variable font, and bold text uses its weight axis. Set `TROGON_CJK_FONT` to try a font file first. The shaper then checks fontconfig and common system and user font paths on Windows and macOS.
+
+Studio calls `shape.WarmSystemFonts()` in a background task at startup. Games can call it during loading to avoid discovering CJK and emoji fonts on the first frame that uses them. Set any font overrides before calling it.
 
 A game registers its own fonts by family name, from bytes or from its assets:
 
@@ -69,7 +71,7 @@ Weight and style come from the font unless given. A request takes the same style
 
 Hosts that take the engine's contracts get the same shaper as a `contracts/ui.FontShaper` from `shaper.FontShaper()`: `LayoutFont` and `Paragraph` with the contract's `TextFont` and `TextOptions`. `*shape.Fonts` is a `contracts/ui.TextFonts`, so a game can register its fonts through the contract too.
 
-For joined emoji, install an outline font such as Noto Emoji. Set `TROGON_EMOJI_FONT` to its TTF or OTF path before the shaper first sees a supplementary pictograph. The shaper tries this file first, then fonts listed by fontconfig. It checks for a drawable 👨‍👩‍👧 ligature and skips files over 32 MiB. Bitmap and colour layers are not rendered. Without a suitable font, missing glyphs can still appear, but a joined family remains one editing cluster.
+For joined emoji, install an outline font such as Noto Emoji. Set `TROGON_EMOJI_FONT` to its TTF or OTF path before the shaper first sees a supplementary pictograph. The shaper tries this file first, then fontconfig and common outline font paths on Windows and macOS. It checks for a drawable 👨‍👩‍👧 ligature and skips files over 32 MiB. Bitmap and colour layers are not rendered. Without a suitable font, missing glyphs can still appear, but a joined family remains one editing cluster.
 
 ## Test
 

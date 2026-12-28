@@ -33,6 +33,7 @@ import (
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/text/shape"
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
@@ -362,7 +363,16 @@ func (e *studio) Init(a *core.App) error {
 		pk.AddChangeSource(e.machineChanged)
 	}
 	if e.win != nil {
-		var err error
+		fonts, err := a.NewTaskGroup("studio.fonts", nil)
+		if err != nil {
+			return err
+		}
+		if err := fonts.Go("fallback", func(context.Context) error {
+			shape.WarmSystemFonts()
+			return nil
+		}); err != nil {
+			return err
+		}
 		if e.gpu, err = newGPU(e.win.Host()); err != nil {
 			e.log.Warn("studio: the GPU cannot draw the UI, painting it with the CPU", "err", err)
 		}
