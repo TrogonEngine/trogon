@@ -19,27 +19,29 @@ const skin = 0.005
 //
 //god3:world
 type space struct {
-	kin, prior []shape
-	pushes     []translation
-	crushed    []physics.Crushed
-	statics    []shape // static colliders and mesh triangles, sorted by stable ID
-	keys       []shape // the static colliders statics was built from (a mesh is one record)
-	scan       []shape // this tick's static colliders, compared with keys
-	order      []int   // scan indices in stable ID order, validated each tick
-	loading    int     // mesh colliders whose mesh is not loaded yet
-	tree       bvh
-	grid       dynamicGrid
-	dyn        []shape // kinematic colliders, characters and rigid bodies, sorted by stable ID
-	trig       []shape // trigger colliders, sorted by stable ID
-	rebuilt    uint64  // how many times the BVH was built (for tests)
+	kin, prior  []shape
+	pushes      []translation
+	crushed     []physics.Crushed
+	statics     []shape // static colliders and mesh triangles, sorted by stable ID
+	keys        []shape // the static colliders statics was built from (a mesh is one record)
+	scan        []shape // this tick's static colliders, compared with keys
+	order       []int   // scan indices in stable ID order, validated each tick
+	keyAt       []int   // inverse of order, discarded on restore
+	changedKeys []int   // bounded scratch for sparse changes, in scan order
+	loading     int     // mesh colliders whose mesh is not loaded yet
+	tree        bvh
+	grid        dynamicGrid
+	dyn         []shape // kinematic colliders, characters and rigid bodies, sorted by stable ID
+	trig        []shape // trigger colliders, sorted by stable ID
+	rebuilt     uint64  // how many times the BVH was built (for tests)
 
-	// The last steps' colliders in storage order (seen.go): pass counts
-	// the steps, visited the colliders of this one. scanSame counts the
+	// Each pass visits a contiguous prefix of colliders in storage order.
+	// visitedWas excludes stale entries after a shorter pass. scanSame counts the
 	// statics in scan at the place they had in the last step's scan, of
 	// scanWas.
-	colliders                        []seenCollider
-	visited                          int
-	pass                             uint64
+	inputs                           []colliderInput
+	colliders                        []seenCollider // geometry and mass at the same index as inputs
+	visited, visitedWas              int
 	scanSame, scanWas                int
 	bodyOrder, charOrder, jointOrder refOrder
 	others                           []jointOther // by joint, in stable-ID order

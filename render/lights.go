@@ -90,6 +90,26 @@ func lightReach(l *gfx.Light) float32 {
 	return r
 }
 
+func lightScore(l *gfx.Light, eye mgl32.Vec3, preferred bool) (float32, bool) {
+	m := max(l.Color[0], l.Color[1], l.Color[2]) * l.Intensity
+	if m <= 0 {
+		return 0, false
+	}
+	d := l.Position.Sub(eye).Len()
+	score := m / (1 + d*d)
+	if preferred {
+		score *= hysteresis
+	}
+	return score, true
+}
+
+func compareLights(a, b int32, scoreA, scoreB float32) int {
+	if c := cmp.Compare(scoreB, scoreA); c != 0 {
+		return c
+	}
+	return cmp.Compare(a, b)
+}
+
 // selectLights orders the packet's lights for a viewer at eye, the
 // brightest there first, with a bonus for those picked last frame (picked
 // holds the frame each was last picked; frame is now), ties broken by
@@ -103,24 +123,15 @@ func (r *Renderer) selectLights(lights []gfx.Light, eye mgl32.Vec3, picked []uin
 	}
 	s.scores = s.scores[:len(lights)]
 	for i := range lights {
-		l := &lights[i]
-		m := max(l.Color[0], l.Color[1], l.Color[2]) * l.Intensity
-		if m <= 0 {
+		score, lit := lightScore(&lights[i], eye, picked != nil && frame > 0 && picked[i] == frame-1)
+		if !lit {
 			continue
-		}
-		d := l.Position.Sub(eye).Len()
-		score := m / (1 + d*d)
-		if picked != nil && frame > 0 && picked[i] == frame-1 {
-			score *= hysteresis
 		}
 		s.scores[i] = score
 		s.order = append(s.order, int32(i))
 	}
 	slices.SortFunc(s.order, func(a, b int32) int {
-		if c := cmp.Compare(s.scores[b], s.scores[a]); c != 0 {
-			return c
-		}
-		return cmp.Compare(a, b)
+		return compareLights(a, b, s.scores[a], s.scores[b])
 	})
 	return s.order
 }
@@ -213,72 +224,8 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	}
 	f.Counts[3] = uint32(r.cascades())
 
-	// Lights, with hysteresis per view.
-	t.frames++
-	near := projNear(v.Proj)
 	lb := &t.lb
-	lb.reset()
-	lb.setView(v.View, v.Proj)
-	lb.selectGPU(len(p.Lights))
-	var order []int32
-	n := 0
-	if lb.rankLights(r, t, p, near) {
-		n = lb.gpu.rank.selected
-	} else {
-		if len(t.picked) < len(p.Lights) {
-			t.picked = append(t.picked, make([]uint64, len(p.Lights)-len(t.picked))...)
-		}
-		// The brightest lights that reach the view, up to the view budget.
-		preferred := t.picked
-		if r.cfg.PixelLights > 0 {
-			if len(t.favored) < len(p.Lights) {
-				t.favored = append(t.favored, make([]uint64, len(p.Lights)-len(t.favored))...)
-			}
-			preferred = t.favored
-		}
-		order = r.selectLights(p.Lights, f.CameraPos.Vec3(), preferred, t.frames)
-		for _, i := range order {
-			l := &p.Lights[i]
-			span := lightSpan(l, v.View, v.Proj, near)
-			if span.empty() {
-				continue
-			}
-			if n == r.cfg.LocalLights {
-				r.stats.Lights.Overflow++
-				continue
-			}
-			n++
-			t.picked[i] = t.frames
-			if n <= r.cfg.PixelLights {
-				t.favored[i] = t.frames
-			}
-			slot := float32(-1)
-			if l.Shadows && !r.opts.noShadows {
-				if r.cfg.VirtualShadows {
-					slot = r.requestShadow(p, t, l)
-				} else if need := slotsOf(l); t.slots+need <= r.shadowSlots() {
-					slot = float32(t.slots)
-					r.lightSlots(l, t)
-					r.stats.Lights.Shadowed++
-				} else {
-					r.stats.Lights.ShadowOverflow++
-				}
-			}
-			if slot >= 0 && !r.cfg.VirtualShadows && inFog(l) {
-				for j := uint32(0); j < f.FogLampCount; j++ {
-					if fogSources[j] == int(i) {
-						f.FogSlots[j/4][j%4] = uint32(slot) + 1
-						break
-					}
-				}
-			}
-			lb.add(l, slot, span)
-		}
-	}
-	r.stats.Lights.Lights += n
-	if !lb.onGPU {
-		lb.fill()
-	}
+	n, order := r.prepareLights(p, v, t, fogSources)
 	f.Cluster, f.ClusterZ = clusterGrid()
 	if r.cfg.VirtualShadows {
 		r.mapShadowPages(t)
@@ -352,6 +299,97 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	r.clouds.fillFrame(f, r.strikes.moon)
 	f.FlashInfo, f.Flashes = r.strikes.flashes()
 	f.Encode(r.frameData[:])
+}
+
+// prepareLights returns the record count and, for ray tracing, the full
+// brightness order including lights outside the frustum.
+func (r *Renderer) prepareLights(p *gfx.FramePacket, v *gfx.View, t *viewTargets, fogSources [MaxVolumetricLights]int) (int, []int32) {
+	f := &r.frame
+	t.frames++
+	near := projNear(v.Proj)
+	lb := &t.lb
+	eligible := !t.rtOn && !r.cfg.VirtualShadows && len(p.Lights) >= 16 && len(p.Lights) <= MaxLights &&
+		t.frames > 1 && lb.bounded && equalMatrixBits(&lb.view, &v.View) && equalMatrixBits(&lb.proj, &v.Proj)
+	if eligible && lb.plan.reuse(r, t, p.Lights, near) {
+		r.stats.Lights.Lights += lb.filled
+		r.stats.Lights.Overflow += lb.plan.overflow
+		return lb.filled, nil
+	}
+	lb.reset()
+	lb.setView(v.View, v.Proj)
+	lb.selectGPU(len(p.Lights))
+	var order []int32
+	n := 0
+	if lb.rankLights(r, t, p, near) {
+		n = lb.gpu.rank.selected
+	} else {
+		if len(t.picked) < len(p.Lights) {
+			t.picked = append(t.picked, make([]uint64, len(p.Lights)-len(t.picked))...)
+		}
+		// The brightest lights that reach the view, up to the view budget.
+		preferred := t.picked
+		if r.cfg.PixelLights > 0 {
+			if len(t.favored) < len(p.Lights) {
+				t.favored = append(t.favored, make([]uint64, len(p.Lights)-len(t.favored))...)
+			}
+			preferred = t.favored
+		}
+		before := r.stats.Lights.Overflow
+		order = r.selectLights(p.Lights, f.CameraPos.Vec3(), preferred, t.frames)
+		lb.plan.visible = lb.plan.visible[:0]
+		for _, i := range order {
+			l := &p.Lights[i]
+			span := lightSpan(l, v.View, v.Proj, near)
+			if span.empty() {
+				continue
+			}
+			if eligible {
+				lb.plan.visible = append(lb.plan.visible, rankedLight{i, r.lightSel.scores[i]})
+			}
+			if n == r.cfg.LocalLights {
+				r.stats.Lights.Overflow++
+				continue
+			}
+			n++
+			// A newly preferred light can change the order on the next frame.
+			if (r.cfg.PixelLights == 0 || n <= r.cfg.PixelLights) && preferred[i] != t.frames-1 {
+				eligible = false
+			}
+			t.picked[i] = t.frames
+			if n <= r.cfg.PixelLights {
+				t.favored[i] = t.frames
+			}
+			slot := float32(-1)
+			if l.Shadows && !r.opts.noShadows {
+				if r.cfg.VirtualShadows {
+					slot = r.requestShadow(p, t, l)
+				} else if need := slotsOf(l); t.slots+need <= r.shadowSlots() {
+					slot = float32(t.slots)
+					r.lightSlots(l, t)
+					r.stats.Lights.Shadowed++
+				} else {
+					r.stats.Lights.ShadowOverflow++
+				}
+			}
+			if slot >= 0 && !r.cfg.VirtualShadows && inFog(l) {
+				for j := uint32(0); j < f.FogLampCount; j++ {
+					if fogSources[j] == int(i) {
+						f.FogSlots[j/4][j%4] = uint32(slot) + 1
+						break
+					}
+				}
+			}
+			lb.add(l, slot, span)
+		}
+		if eligible {
+			lb.plan.remember(r, t, p.Lights, preferred, r.stats.Lights.Overflow-before)
+		}
+	}
+	r.stats.Lights.Lights += n
+	if !lb.onGPU {
+		lb.fill()
+	}
+	return n, order
 }
 
 // fillCamera fills the camera, sun, environment and viewport of r.frame,

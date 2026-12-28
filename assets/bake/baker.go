@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -56,11 +55,11 @@ type source struct {
 	imp  Importer
 	meta *Meta
 
-	mu       sync.Mutex // held while baking
-	current  bool       // baked since the last change
-	reimport bool       // a cached object was damaged: skip the manifest once
-	outputs  map[assets.GUID]string
-	order    []manifestOutput // outputs in emit order
+	mu       sync.Mutex             // held while baking
+	current  bool                   // baked since the last change
+	reimport bool                   // a cached object was damaged: skip the manifest once
+	outputs  map[assets.GUID]string // immutable once published by index
+	order    []manifestOutput       // outputs in emit order
 	deps     []string
 	warnings []Warning
 	err      error // last bake error
@@ -190,7 +189,7 @@ func (b *Baker) Scan() error {
 		}
 	}
 	for _, m := range metas {
-		if !slices.Contains(files, strings.TrimSuffix(m, MetaExt)) {
+		if _, ok := slices.BinarySearch(files, strings.TrimSuffix(m, MetaExt)); !ok {
 			b.problem(m, "orphaned .meta: its source file is missing")
 		}
 	}
@@ -243,7 +242,7 @@ func (b *Baker) addSource(p string) (*source, error) {
 	if ok {
 		b.removeLocked(old)
 	}
-	s := &source{path: p, guid: m.GUID, imp: imp, meta: m, outputs: map[assets.GUID]string{}}
+	s := &source{path: p, guid: m.GUID, imp: imp, meta: m}
 	b.sources[p] = s
 	b.byGUID[m.GUID] = s
 	return s, nil
@@ -303,7 +302,18 @@ func (b *Baker) Bake(ctx context.Context, p string) (*Result, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: no source %s", assets.ErrNotFound, p)
 	}
-	return b.ensure(ctx, s)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cached, err := b.ensureLocked(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	r := &Result{Path: s.path, GUID: s.guid, Warnings: warningMessages(s.warnings), Cached: cached}
+	r.Outputs = slices.Grow(r.Outputs, len(s.order))
+	for _, o := range s.order {
+		r.Outputs = append(r.Outputs, Output{GUID: o.GUID, Kind: o.Kind, Name: o.Name})
+	}
+	return r, nil
 }
 
 // BakeAll bakes every source and returns the joined errors of those that
@@ -329,29 +339,30 @@ func (b *Baker) allSources() []*source {
 	return out
 }
 
-// ensure bakes s unless it is current, under s's lock.
-func (b *Baker) ensure(ctx context.Context, s *source) (*Result, error) {
+// ensure returns a read-only snapshot of the baked object hashes. Opening
+// one sub-asset needs no copy of its siblings' metadata or warnings.
+func (b *Baker) ensure(ctx context.Context, s *source) (map[assets.GUID]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, err := b.ensureLocked(ctx, s); err != nil {
+		return nil, err
+	}
+	return s.outputs, nil
+}
+
+// ensureLocked bakes s unless it is current and reports whether the
+// importer was skipped. The caller holds s.mu.
+func (b *Baker) ensureLocked(ctx context.Context, s *source) (bool, error) {
 	if s.metaErr != nil {
 		s.err = s.metaErr
-		return nil, s.err
+		return false, s.err
 	}
-	cached := true
-	if !s.current {
-		var err error
-		cached, err = b.bake(ctx, s)
-		if err != nil {
-			s.err = err
-			return nil, err
-		}
-		s.current, s.err = true, nil
+	if s.current {
+		return true, nil
 	}
-	r := &Result{Path: s.path, GUID: s.guid, Warnings: warningMessages(s.warnings), Cached: cached}
-	for _, o := range s.order {
-		r.Outputs = append(r.Outputs, Output{GUID: o.GUID, Kind: o.Kind, Name: o.Name})
-	}
-	return r, nil
+	cached, err := b.bake(ctx, s)
+	s.current, s.err = err == nil, err
+	return cached, err
 }
 
 // bake imports s, or takes its outputs from the cache, and indexes them.
@@ -487,17 +498,19 @@ func (b *Baker) index(s *source, m *manifest) {
 			delete(b.outIndex, g)
 		}
 	}
-	s.outputs = map[assets.GUID]string{}
-	s.order = nil
+	// Changed and object can still be reading the previous snapshot.
+	outputs := make(map[assets.GUID]string, len(m.Outputs))
+	s.order = make([]manifestOutput, 0, len(m.Outputs))
 	for _, o := range m.Outputs {
 		if other, ok := b.outIndex[o.GUID]; ok && other != s {
 			b.problems = append(b.problems, Problem{Path: s.path, Msg: fmt.Sprintf("output %s is also baked by %s", o.GUID, other.path)})
 			continue
 		}
-		s.outputs[o.GUID] = o.Object
+		outputs[o.GUID] = o.Object
 		s.order = append(s.order, o)
 		b.outIndex[o.GUID] = s
 	}
+	s.outputs = outputs
 	s.warnings = m.Warnings
 	deps := map[string]string{}
 	for _, d := range m.Deps {
@@ -544,12 +557,7 @@ func (b *Baker) Open(ctx context.Context, g assets.GUID) ([]byte, error) {
 	if s == nil {
 		// A sub-asset of a source not baked yet: bake the rest to find it.
 		for _, s := range b.allSources() {
-			s.mu.Lock()
-			fresh := s.current
-			s.mu.Unlock()
-			if !fresh {
-				_, _ = b.ensure(ctx, s)
-			}
+			_, _ = b.ensure(ctx, s)
 		}
 		if s = b.owner(g); s == nil {
 			return nil, assets.NotFound(g)
@@ -563,12 +571,11 @@ func (b *Baker) Open(ctx context.Context, g assets.GUID) ([]byte, error) {
 // cache) is imported again, once, which rewrites it.
 func (b *Baker) object(ctx context.Context, s *source, g assets.GUID) ([]byte, error) {
 	for retried := false; ; retried = true {
-		if _, err := b.ensure(ctx, s); err != nil {
+		outputs, err := b.ensure(ctx, s)
+		if err != nil {
 			return nil, err
 		}
-		s.mu.Lock()
-		sum, ok := s.outputs[g]
-		s.mu.Unlock()
+		sum, ok := outputs[g]
 		if !ok {
 			return nil, assets.NotFound(g)
 		}
@@ -611,7 +618,7 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 			return
 		}
 		s.mu.Lock()
-		affected[s.path] = before{s, maps.Clone(s.outputs), s.err != nil}
+		affected[s.path] = before{s, s.outputs, s.err != nil}
 		s.current = false
 		s.mu.Unlock()
 	}
@@ -688,10 +695,7 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 	}
 	for _, p := range sortedKeys(affected) {
 		bf := affected[p]
-		_, err := b.ensure(ctx, bf.s)
-		bf.s.mu.Lock()
-		after := maps.Clone(bf.s.outputs)
-		bf.s.mu.Unlock()
+		after, err := b.ensure(ctx, bf.s)
 		if err != nil {
 			errs = append(errs, err)
 			// Report the outputs anyway: their reloads fail with the bake

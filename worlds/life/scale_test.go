@@ -78,10 +78,115 @@ func benchmarkWorld(b *testing.B, cfg life.Config, region procedural.Region, ext
 	tick()
 	tick()
 	s, _ := cw.StoreOf(w)
-	if s.Len() != len(t.GroundItems(region)) {
+	if s.Len() != len(t.GroundItems(region))+len(cfg.Residents) {
 		b.Fatal("wrong initial population")
 	}
 	return t, w, tick
+}
+
+// Keep every resident in the live region. Time whole fixed frames, including
+// the projection of the simulated population into world transforms, their
+// propagation and physics. The residents here have no colliders.
+func BenchmarkResidentFrame(b *testing.B) {
+	for _, moving := range []int{0, 16, 1024} {
+		b.Run(fmt.Sprintf("moving-%d", moving), func(b *testing.B) {
+			cfg := objectConfig(b, 0)
+			cfg.Options = life.Options{Routines: true, Roaming: true}
+			for i := range 1024 {
+				r := life.Resident{ID: fmt.Sprintf("resident-%05d", i), Home: "hub", RestSeconds: 3}
+				if moving == 0 || i%(1024/moving) != 0 {
+					r.Shifts = []life.Shift{{Activity: "home", Place: "hub"}}
+				}
+				cfg.Residents = append(cfg.Residents, r)
+			}
+			_, _, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+			b.ReportAllocs()
+			for b.Loop() {
+				tick()
+			}
+		})
+	}
+}
+
+// A fixed frame in a populated world. The simulation clock runs, but the
+// live resident and item roots keep their poses and all have colliders.
+func BenchmarkIdleTownFrame(b *testing.B) {
+	cfg := objectConfig(b, 4096)
+	cfg.Options.Routines = true
+	for i := range 1024 {
+		cfg.Residents = append(cfg.Residents, life.Resident{
+			ID: fmt.Sprintf("resident-%05d", i), Home: "hub",
+			Shifts: []life.Shift{{Activity: "home", Place: "hub"}},
+		})
+	}
+	cfg.OnSpawn = func(buf *cw.CommandBuffer, ref cw.Ref, _ life.Spawn) {
+		buf.Add(ref, cp.ColliderComponentID)
+	}
+	_, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	s, _ := cw.StoreOf(w)
+	tick()
+	rev := s.Changes()
+	b.ReportAllocs()
+	for b.Loop() {
+		tick()
+	}
+	if s.Changes() != rev {
+		b.Fatal("idle world invalidated the scene")
+	}
+}
+
+// All residents continue roaming even when the live world has no roots.
+func BenchmarkUnloadedResidents(b *testing.B) {
+	cfg := objectConfig(b, 0)
+	cfg.Options = life.Options{Roaming: true}
+	for i := range 1024 {
+		cfg.Residents = append(cfg.Residents, life.Resident{ID: fmt.Sprintf("resident-%05d", i), Home: "hub", RestSeconds: 3})
+	}
+	town, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	town.SetRegion(procedural.Region{})
+	tick()
+	tick()
+	if s, _ := cw.StoreOf(w); s.Len() != 0 {
+		b.Fatal("unload left resident entities in the world")
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		tick()
+	}
+}
+
+// A small active area inside a larger simulated town. Both groups stay
+// home, but the 992 residents outside the region still follow the clock.
+func BenchmarkPartialTownFrame(b *testing.B) {
+	cfg := objectConfig(b, 0)
+	cfg.Options.Routines = true
+	for i := range 1024 {
+		home := cfg.Network.Landmarks[1].Name
+		if i%32 == 0 {
+			home = cfg.Network.Landmarks[0].Name
+		}
+		cfg.Residents = append(cfg.Residents, life.Resident{
+			ID: fmt.Sprintf("resident-%05d", i), Home: home,
+			Shifts: []life.Shift{{Activity: "home", Place: home}},
+		})
+	}
+	town, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	cell := cfg.Network.Landmarks[0].Cell
+	town.SetRegion(procedural.Region{MinX: cell.X, MaxX: cell.X + 1, MinZ: cell.Z, MaxZ: cell.Z + 1})
+	tick()
+	tick()
+	s, _ := cw.StoreOf(w)
+	if s.Len() != 32 {
+		b.Fatalf("got %d roots, want 32", s.Len())
+	}
+	rev := s.Changes()
+	b.ReportAllocs()
+	for b.Loop() {
+		tick()
+	}
+	if s.Len() != 32 || s.Changes() != rev {
+		b.Fatal("stationary region changed")
+	}
 }
 
 func BenchmarkObjectScale(b *testing.B) {

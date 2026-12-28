@@ -35,6 +35,7 @@ type contactPoint struct {
 	p            vec3 // where it is, world space
 	ra, rb       vec3 // from each side's centre
 	gap          float32
+	currentGap   float32 // separation at the last integrated pose
 	approach     float32 // the normal speed before the solve
 	along        [3]row  // the normal and the two tangents
 	f1, f2       float32 // the friction impulse, along the tangents
@@ -161,6 +162,7 @@ func (m *manifold) prepare(a, b *slot) {
 			c.along[k] = newRow(a, b, c.ra, c.rb, u)
 		}
 		c.approach = d.speed(&c.along[0], &m.n)
+		c.currentGap = c.gap // every slot starts with zero motion
 		c.largest, c.sum = 0, 0
 		c.f1, c.f2 = dot(c.friction, m.t1), dot(c.friction, m.t2) // last tick's, on this tick's plane
 	}
@@ -181,12 +183,22 @@ func (m *manifold) warmStart(a, b *slot) {
 // within its cone. With push it also takes out penetration.
 func (m *manifold) solve(a, b *slot, s soft, h float32, push bool) {
 	d := load(a, b)
-	shift := dot(sub(a.dp, b.dp), m.n)
+	// Only the pass after integration sees a new pose. Gravity, warm
+	// starting and joint impulses change velocities alone, so the next
+	// push pass can reuse the exact separation from this pass.
+	var shift float32
+	if !push {
+		shift = dot(sub(a.dp, b.dp), m.n)
+	}
 	for i := range m.count {
 		c := &m.pts[i]
-		gap := c.gap + shift + dot(swing(a.dq, c.ra), m.n)
-		if b.dq.W != 1 {
-			gap -= dot(swing(b.dq, c.rb), m.n)
+		gap := c.currentGap
+		if !push {
+			gap = c.gap + shift + swingAlong(&a.dq, &c.ra, &m.n)
+			if b.dq.W != 1 {
+				gap -= swingAlong(&b.dq, &c.rb, &m.n)
+			}
+			c.currentGap = gap
 		}
 		bias, mass, keep := float32(0), float32(1), float32(0)
 		if gap > 0 {
@@ -200,6 +212,10 @@ func (m *manifold) solve(a, b *slot, s soft, h float32, push bool) {
 		d.push(r, &m.n, total-c.normal)
 		c.normal = total
 		c.largest = max(c.largest, total)
+		if !push {
+			// Friction and joint feedback do not modify the normal impulse.
+			c.sum += total
+		}
 	}
 	if m.friction > 0 {
 		for i := range m.count {
@@ -224,6 +240,19 @@ func (m *manifold) solve(a, b *slot, s soft, h float32, push bool) {
 func swing(q quat, r vec3) vec3 {
 	t := scale(cross(q.V, r), 2)
 	return add(scale(t, q.W), cross(q.V, t))
+}
+
+// swingAlong is dot(swing(q, r), n) without passing two intermediate
+// vectors through the stack. Retain both cross products' rounding points.
+func swingAlong(q *quat, r, n *vec3) float32 {
+	x, y, z := q.V[0], q.V[1], q.V[2]
+	tx := 2 * (float32(y*r[2]) - float32(z*r[1]))
+	ty := 2 * (float32(z*r[0]) - float32(x*r[2]))
+	tz := 2 * (float32(x*r[1]) - float32(y*r[0]))
+	dx := float32(tx*q.W) + (float32(y*tz) - float32(z*ty))
+	dy := float32(ty*q.W) + (float32(z*tx) - float32(x*tz))
+	dz := float32(tz*q.W) + (float32(x*ty) - float32(y*tx))
+	return float32(dx*n[0]) + float32(dy*n[1]) + float32(dz*n[2])
 }
 
 // rebound gives back the bounce of the impacts of this tick.
@@ -251,9 +280,11 @@ func (d *dynamics) solve(dt float32) {
 	h := dt / substeps
 	rate := min(contactRate, 0.25/h)
 	moving, still := softness(rate, contactDamp, h), softness(2*rate, contactDamp, h)
+	hasBounce := false
 	for _, i := range d.active {
 		m := &d.cache[i]
 		m.prepare(&d.slots[m.ia], &d.slots[m.ib])
+		hasBounce = hasBounce || m.bounce != 0
 	}
 	d.aim()
 	pass := func(push bool) {
@@ -322,17 +353,13 @@ func (d *dynamics) solve(dt float32) {
 		for i := range d.pins {
 			d.pins[i].feel(&d.joints[d.pins[i].j])
 		}
-		for _, i := range d.active {
-			m := &d.cache[i]
-			for k := range m.count {
-				m.pts[k].sum += m.pts[k].normal
-			}
-		}
 	}
-	for range substeps { // a flat landing has several points to agree
-		for _, i := range d.active {
-			m := &d.cache[i]
-			m.rebound(&d.slots[m.ia], &d.slots[m.ib])
+	if hasBounce {
+		for range substeps { // a flat landing has several points to agree
+			for _, i := range d.active {
+				m := &d.cache[i]
+				m.rebound(&d.slots[m.ia], &d.slots[m.ib])
+			}
 		}
 	}
 	for _, i := range d.active {
@@ -355,7 +382,7 @@ func (d *dynamics) aim() {
 // turn rotates the body for a time h. A free body keeps its angular
 // momentum, so its velocity changes as its inertia turns under it.
 func (b *body) turn(s *slot, h float32) {
-	if _, l := normalize(s.w); l > maxSpin {
+	if l := length(s.w); l > maxSpin {
 		s.w = scale(s.w, maxSpin/l)
 	}
 	was := s.dq

@@ -43,9 +43,10 @@ func (t *Town) SetRoadBlocked(c procedural.Cell, blocked bool) error {
 		}
 	}
 	t.walks = nil
+	t.idleUntil = 0
 	for i := range t.data.People {
 		p := &t.data.People[i]
-		p.route, p.stuck = nil, false
+		p.route, p.stuck, p.until = nil, false, 0
 		if len(p.Shelters) != 0 && t.data.Second < p.ResponseUntil {
 			t.planRefuge(p)
 		}
