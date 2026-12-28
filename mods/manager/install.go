@@ -57,22 +57,22 @@ func (o Options) Install(path string) error {
 		return err
 	}
 	defer dst.Close()
-	// Keep the manifest out of discovery until all assets have been copied.
-	var created []string
-	ok := false
-	defer func() {
-		if !ok {
-			for i := len(created) - 1; i >= 0; i-- {
-				dst.Remove(created[i])
-			}
-		}
-	}()
-
+	// Copy and check beside the other mods, in a folder that discovery skips.
+	// An install that is cut short then leaves nothing under the mod's name.
+	path, err = os.MkdirTemp(m.dir, ".install-*.disabled")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(path)
+	stage, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer stage.Close()
 	if info.IsDir() {
-		if err = dst.Mkdir(c.File, 0755); err != nil {
+		if err = stage.Mkdir(c.File, 0755); err != nil {
 			return err
 		}
-		created = append(created, c.File)
 	}
 	copyFile := func(name string, limit int64) error {
 		if name == "" {
@@ -83,11 +83,10 @@ func (o Options) Install(path string) error {
 			return err
 		}
 		defer from.Close()
-		to, err := dst.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		to, err := stage.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 		if err != nil {
 			return err
 		}
-		created = append(created, name)
 		n, err := io.Copy(to, io.LimitReader(from, limit+1))
 		if err = errors.Join(err, to.Close()); err != nil {
 			return err
@@ -106,7 +105,7 @@ func (o Options) Install(path string) error {
 	if err = copyFile(c.content, records.MaxBytes); err != nil {
 		return err
 	}
-	a, _, err := m.mount(c, dst, o, maxEntries, true)
+	a, _, err := m.mount(c, stage, o, maxEntries, true)
 	if err != nil {
 		return err
 	}
@@ -120,6 +119,14 @@ func (o Options) Install(path string) error {
 			return err
 		}
 	}
-	ok = true
-	return nil
+	if err = stage.Close(); err != nil { // Windows moves no open folder
+		return err
+	}
+	if _, err = dst.Lstat(c.File); !errors.Is(err, fs.ErrNotExist) {
+		if err == nil {
+			err = fmt.Errorf("%q is already in the mods folder: %w", c.File, fs.ErrExist)
+		}
+		return err
+	}
+	return dst.Rename(filepath.Join(filepath.Base(path), c.File), c.File)
 }

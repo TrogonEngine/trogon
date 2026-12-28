@@ -689,6 +689,46 @@ func TestServiceAtTheGoal(t *testing.T) {
 	}
 }
 
+// picky knows only some achievements, as a store does before the others are
+// set up there. It lists those it knows, locked or not.
+type picky struct {
+	*online.Local
+	known []string
+}
+
+func (p *picky) Report(ctx context.Context, changed []online.Progress) ([]online.Progress, error) {
+	kept, err := p.Local.Report(ctx, slices.DeleteFunc(slices.Clone(changed), func(c online.Progress) bool { return !slices.Contains(p.known, c.ID) }))
+	var list []online.Progress
+	for _, id := range p.known {
+		i := slices.IndexFunc(kept, func(c online.Progress) bool { return c.ID == id })
+		if i < 0 {
+			list = append(list, online.Progress{ID: id})
+		} else {
+			list = append(list, kept[i])
+		}
+	}
+	return list, err
+}
+
+func TestAchievementTheServiceLearnsLater(t *testing.T) {
+	service := &picky{local(t), []string{"first"}}
+	a := achievements(t, t.TempDir(), definitions(t))
+	do(t, a.Unlock("first"), a.Unlock("crabs"), a.Send(t.Context(), service))
+	if a.Pending() {
+		t.Error("waits for a service that does not know the achievement")
+	}
+	service.known = append(service.known, "crabs")
+	do(t, a.Send(t.Context(), service))
+	if !a.Pending() {
+		t.Error("missed that the service lacks the achievement")
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 2 || known[1].Unlocked.IsZero() || a.Pending() {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
+	}
+}
+
 // game is an app with both plugins.
 type game struct {
 	*testing.T

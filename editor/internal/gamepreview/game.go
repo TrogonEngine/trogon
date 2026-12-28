@@ -76,6 +76,9 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	}
 	build := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-o", path, ".")
 	build.Dir = cfg.Dir
+	// A build that is stopped leaves its working files behind. Here they go
+	// with the rest.
+	build.Env = append(build.Environ(), "GOTMPDIR="+dir)
 	output := logBuffer{tee: cfg.BuildLog}
 	build.Stderr = &output
 	build.WaitDelay = time.Second

@@ -91,7 +91,10 @@ func (c *cloud) List(ctx context.Context) ([]online.CloudSave, error) {
 	for _, slot := range slots {
 		revision, err := c.revision(ctx, slot)
 		if err != nil {
-			return nil, fmt.Errorf("slot %s: %w", slot, err)
+			if ctx.Err() != nil || errors.Is(err, online.ErrOffline) {
+				return nil, fmt.Errorf("slot %s: %w", slot, err)
+			}
+			revision = unreadableRevision
 		}
 		if revision != "" {
 			list = append(list, online.CloudSave{Slot: slot, Revision: revision})
@@ -103,6 +106,10 @@ func (c *cloud) List(ctx context.Context) ([]online.CloudSave, error) {
 // damagedRevision stands for a file that is not a whole save. The syncer then
 // asks the player instead of taking it for a missing one.
 const damagedRevision = "damaged"
+
+// unreadableRevision stands for a file that Steam fails to read. The syncer
+// then fails to download it and goes on with the other slots.
+const unreadableRevision = "unreadable"
 
 // revision returns the revision of a slot, "" if it is empty. A file without
 // bytes holds nothing to lose or ask about, so its slot is empty too.

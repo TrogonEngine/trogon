@@ -400,7 +400,7 @@ func (s *InputSnapshot) apply(ev InputEvent) {
 // systems read. Get it with [App.Input].
 //
 // Push is the only method a goroutine other than the frame's may call,
-// together with SetAccepted, Accepted and Dropped.
+// together with SetAccepted, Accepted, AppendPending and Dropped.
 type Input struct {
 	mu      sync.Mutex
 	queue   []queuedInput // pushed since the last tick
@@ -711,6 +711,21 @@ func (in *Input) PendingMotion() (x, y float32) {
 		}
 	}
 	return x, y
+}
+
+// AppendPending appends the accepted events that wait for the next tick to
+// dst, for controls that must also work while the clock is paused. It
+// consumes nothing: a later call and the tick itself have the same events
+// again, with those that coalesce merged. Any goroutine may call it.
+func (in *Input) AppendPending(dst []InputEvent) []InputEvent {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, ev := range in.queue {
+		if ev.Kind == InputReset || !in.masked.Has(ev.Source) {
+			dst = append(dst, ev.InputEvent)
+		}
+	}
+	return dst
 }
 
 // PendingClick returns the physical position of the first accepted

@@ -185,6 +185,7 @@ func (w World) compile(c *records.Catalog) (*Simulation, error) {
 		s.patrols = append(s.patrols, r)
 	}
 	s.scratch = make([]nav.Agent, len(s.bodies))
+	s.spots = make([]nav.Point, len(s.bodies))
 	s.order = make([]int, len(s.bodies))
 	return s, nil
 }

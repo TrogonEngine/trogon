@@ -57,6 +57,8 @@ type AchievementService interface {
 	Account() string
 	// Report sends changed progress, which may be none, and returns all the
 	// service knows. Values are totals, so sending one twice does no harm.
+	// An achievement that comes back locked is sent again if the player has
+	// it, so leave out those that the service cannot keep.
 	// The service never lowers a value.
 	Report(ctx context.Context, changed []Progress) ([]Progress, error)
 }

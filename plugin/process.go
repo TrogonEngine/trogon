@@ -72,6 +72,7 @@ type Process struct {
 	cfg      Config
 	gate     chan struct{} // serializes lifecycle and request/reply pairs
 	cmd      *exec.Cmd
+	exit     *exit // of cmd
 	in       io.WriteCloser
 	out      io.ReadCloser
 	started  bool
@@ -117,7 +118,7 @@ func (p *Process) Restart() error { return p.start(true) }
 func (p *Process) start(retry bool) error {
 	p.gate <- struct{}{}
 	defer func() { <-p.gate }()
-	p.reapFailedWatch()
+	p.reapDead()
 	if p.cmd != nil {
 		return errors.New("plugin: already running")
 	}
@@ -160,6 +161,14 @@ func (p *Process) launch() error {
 	}
 	p.cmd, p.in, p.out, p.seq = cmd, in, out, 0
 	p.pid.Store(uint32(cmd.Process.Pid))
+	e := &exit{done: make(chan struct{}), tasks: core.NewTaskGroup(context.Background(), p.ID(), nil)}
+	if err := e.tasks.Go("exit", func(context.Context) error { p.await(cmd.Process, e); return nil }); err != nil {
+		cmd.Process.Kill()
+		p.cmd = nil
+		p.pid.Store(0)
+		return errors.Join(err, cmd.Wait())
+	}
+	p.exit = e
 	if p.cfg.MaxResidentBytes != 0 {
 		if err := p.watchResident(); err != nil {
 			cmd.Process.Kill()
@@ -172,6 +181,33 @@ func (p *Process) launch() error {
 		return fmt.Errorf("plugin %q startup with %d-byte address space limit: %w", p.cfg.ID, p.cfg.MaxMemoryBytes, err)
 	}
 	return err
+}
+
+// exit is how a child ended. err is set once done is closed.
+type exit struct {
+	done  chan struct{}
+	err   error
+	tasks *core.TaskGroup
+}
+
+// await notices the end of a child also between calls. It leaves the pipes to
+// the owner of the gate, as the last reply may still be in one.
+func (p *Process) await(child *os.Process, e *exit) {
+	state, err := child.Wait()
+	if err == nil && !state.Success() {
+		err = &exec.ExitError{ProcessState: state}
+	}
+	e.err = err
+	close(e.done)
+	p.pid.CompareAndSwap(uint32(child.Pid), 0)
+}
+
+// wait waits for the end of the child. The caller holds gate.
+func (p *Process) wait() error {
+	<-p.exit.done
+	p.in.Close()
+	p.out.Close()
+	return errors.Join(p.exit.err, p.exit.tasks.Shutdown(0))
 }
 
 // Call sends an application-defined operation and returns a newly allocated
@@ -208,7 +244,7 @@ func (p *Process) Shutdown(*core.App) error {
 	p.gate <- struct{}{}
 	defer func() { <-p.gate }()
 	p.started = false
-	p.reapFailedWatch()
+	p.reapDead()
 	if p.cmd == nil {
 		return nil
 	}

@@ -80,7 +80,7 @@ if client.Available() {
 }
 ```
 
-Create the achievements in the app's settings, with the names in the map. `Stat` names a statistic of the type INT that keeps the progress. An achievement that is not in the map stays on the computer.
+Create the achievements in the app's settings, with the names in the map. `Stat` names a statistic of the type INT that keeps the progress. An achievement that is not in the map stays on the computer until a version of the game maps it.
 
 Switch on Steam Cloud in the app's settings with enough space and files. The saves are in `saves/`, one file for each slot. Do not add an Auto-Cloud rule for the save folder of the game as well. A save can have up to 100 MiB.
 
