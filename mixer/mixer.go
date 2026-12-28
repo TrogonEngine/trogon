@@ -17,7 +17,8 @@ type voice struct {
 	a.Sound
 	id                         uint32
 	phase                      float64
-	left, right, level         float32
+	level                      float32
+	place                      glide // left and right gain, and the share of the door's filter
 	filter                     [2]float32
 	envelope                   float32
 	active, filtered, stopping bool
@@ -57,9 +58,11 @@ type Mixer struct {
 	listener              a.Pose
 	heard                 motion // the listener's
 	doppler               a.Doppler
-	now                   uint64 // the tick of the latest command that has one
+	now, nowAt            uint64 // the tick of the latest command that has one, and its frame
 	graph                 graph
 	gains                 [a.Buses]float32
+	master                ramp   // the level of the master bus on its way to gains
+	hush                  uint64 // frames since the mix last had a sound in it
 	voices                [MaxVoices]voice
 	limit                 int
 	paused, eager         bool
@@ -73,6 +76,8 @@ func New(f a.Format, limit int) *Mixer {
 	}
 	m := &Mixer{format: f, limit: limit, duck: 1, doppler: a.Doppler{Factor: 1, TickRate: 60}}
 	m.alpha, m.fade = rateConstants(f.Rate)
+	m.master.aim(1, 0)
+	m.hush = 1 << 40
 	for i := range m.gains {
 		m.gains[i] = 1
 	}
@@ -85,8 +90,10 @@ func New(f a.Format, limit int) *Mixer {
 
 // rateConstants returns the 1 kHz occlusion filter and the 5 ms voice fade.
 func rateConstants(rate int) (alpha, fade float32) {
-	return float32(1 - math.Exp(-2*math.Pi*1000/float64(rate))), 1 / float32((rate+199)/200)
+	return float32(1 - math.Exp(-2*math.Pi*1000/float64(rate))), 1 / float32(fadeFrames(rate))
 }
+
+func fadeFrames(rate int) int { return (rate + 199) / 200 }
 
 // Submit is single producer, nonblocking. Render is the only consumer. The
 // first delay or limiter in a slot and the first reverb of a room allocate
@@ -110,18 +117,13 @@ func (m *Mixer) Mixed() int { return int(m.mixed.Load()) }
 // Audible reports whether the voice id was mixed in the latest Render.
 // Call it from the goroutine that renders.
 func (m *Mixer) Audible(id uint32) bool {
-	for i := range m.voices {
-		v := &m.voices[i]
-		if v.Clip != nil && v.id == id {
-			return v.active && !v.stopping
-		}
-	}
-	return false
+	v := m.find(id)
+	return v != nil && v.active
 }
 
 // SetStealHysteresis turns off the 3 dB margin and the half-second spacing
-// between steals when on is false. Offline checks use it to show that the
-// hysteresis is what keeps steals rare; call it before rendering.
+// between steals of equal priority when on is false. Offline checks use it to
+// show that the hysteresis is what keeps steals rare; call it before rendering.
 func (m *Mixer) SetStealHysteresis(on bool) { m.eager = !on }
 
 func (m *Mixer) Steals() uint64 { return m.steals.Load() }
@@ -159,7 +161,7 @@ func (m *Mixer) apply(c *a.Command, k *kit) {
 		return
 	}
 	if c.Tick != 0 {
-		m.now = c.Tick
+		m.now, m.nowAt = c.Tick, m.frames
 	}
 	switch c.Kind {
 	case a.Pause:
@@ -178,6 +180,11 @@ func (m *Mixer) apply(c *a.Command, k *kit) {
 		for i, g := range c.Gains {
 			m.gains[i] = min(1, max(0, g))
 		}
+		frames := fadeFrames(m.format.Rate)
+		if m.hush >= uint64(frames) {
+			frames = 0 // nothing to click, and a sound played next must not slip through
+		}
+		m.master.aim(float64(m.gains[a.Master]), frames)
 	case a.Door:
 		if c.From >= rooms || c.To >= rooms {
 			return
@@ -203,80 +210,104 @@ func (m *Mixer) apply(c *a.Command, k *kit) {
 		m.setChain(c, k)
 	case a.SetReverb:
 		m.setReverb(c, k)
-	case a.Stop, a.Play, a.Move:
-		var free *voice
-		var slot int
-		for i := range m.voices {
-			v := &m.voices[i]
-			if v.Clip == nil {
-				// Leave delayed headphone samples intact when another
-				// slot is available for a new source.
-				if free == nil || m.paths != nil && m.paths[slot].tail > 0 && m.paths[i].tail == 0 {
-					free = v
-					slot = i
-				}
-				continue
-			}
-			if v.id != c.ID {
-				continue
-			}
-			if c.Kind == a.Stop {
-				m.stop(v, c.Sound.FadeOut)
-				return
-			}
-			if c.Kind == a.Move {
-				if c.Sound.Pose.Room < rooms {
-					v.Pose = c.Sound.Pose
-					v.track.follow(c.Sound.Pose, c.Tick, m.teleport())
-					v.Gain = c.Sound.Gain
-					v.Send = c.Sound.Send
-					v.setSpeed(c.Sound.Speed)
-				}
-				return
-			}
-			free = v
-			slot = i
-			break
+	case a.Stop:
+		if v := m.find(c.ID); v != nil {
+			m.stop(v, s.FadeOut)
 		}
-		if c.Kind != a.Play {
-			return
+	case a.Move:
+		if v := m.find(c.ID); v != nil && s.Pose.Room < rooms {
+			v.Pose = s.Pose
+			v.track.follow(s.Pose, c.Tick, m.teleport())
+			v.Gain = s.Gain
+			v.Send = s.Send
+			v.setSpeed(s.Speed)
 		}
-		if free == nil || !valid(c.Sound.Clip) || c.Sound.Bus >= a.Buses || c.Sound.Bus == a.Master || c.Sound.Pose.Room >= rooms {
+	case a.Play:
+		if !m.start(c) {
 			m.dropped.Add(1)
-			return
-		}
-		if c.Sound.Clip.Stream != nil {
-			consumer, native := c.Sound.Clip.Stream.(*Stream)
-			if native && consumer == nil {
-				m.dropped.Add(1)
-				return
-			}
-			for i := range m.voices {
-				v := &m.voices[i]
-				if v == free || v.Clip == nil {
-					continue
-				}
-				if v.Clip == c.Sound.Clip || (consumer != nil && v.Clip.Stream == consumer) {
-					m.dropped.Add(1)
-					return
-				}
-			}
-		}
-		if m.paths != nil {
-			p := &m.paths[slot]
-			p.renderer.Reset()
-			p.tail = 0
-		}
-		*free = voice{id: c.ID, Sound: c.Sound, swell: 1}
-		free.native, _ = c.Sound.Clip.Stream.(*Stream)
-		free.track.reset(c.Sound.Pose, c.Tick)
-		free.pitch = ramp{value: 1, target: 1}
-		free.setSpeed(c.Sound.Speed)
-		if in := c.Sound.FadeIn; in > 0 {
-			free.swell, free.swellStep = 0, m.fadeStep(in)
 		}
 	}
 }
+
+// find returns the voice that commands with this ID reach. One in its last
+// few milliseconds has left its ID to the next sound.
+func (m *Mixer) find(id uint32) *voice {
+	for i := range m.voices {
+		if v := &m.voices[i]; v.Clip != nil && v.id == id && !v.stopping {
+			return v
+		}
+	}
+	return nil
+}
+
+// start gives a sound a voice, and reports false if it cannot have one.
+func (m *Mixer) start(c *a.Command) bool {
+	s := &c.Sound
+	if !valid(s.Clip) || s.Bus >= a.Buses || s.Bus == a.Master || s.Pose.Room >= rooms {
+		return false
+	}
+	consumer, native := s.Clip.Stream.(*Stream)
+	if native && consumer == nil {
+		return false
+	}
+	free, old, reader, ending := -1, -1, -1, -1
+	for i := range m.voices {
+		v := &m.voices[i]
+		if v.Clip == nil {
+			// Leave delayed headphone samples intact when another
+			// slot is available for a new source.
+			if free < 0 || m.paths != nil && m.paths[free].tail > 0 && m.paths[i].tail == 0 {
+				free = i
+			}
+			continue
+		}
+		same := v.id == c.ID && !v.stopping
+		if same {
+			old = i
+		}
+		if s.Clip.Stream != nil && (v.Clip == s.Clip || native && v.Clip.Stream == consumer) {
+			// Two voices cannot read one stream, not even while one ends.
+			if !same && !v.stopping {
+				return false
+			}
+			reader = i
+		}
+		if v.stopping && (ending < 0 || v.envelope < m.voices[ending].envelope) {
+			ending = i
+		}
+	}
+	switch {
+	case reader >= 0:
+		free = reader
+	case old >= 0 && (free < 0 || m.voices[old].envelope == 0):
+		free = old
+	case free < 0:
+		// A new sound matters more than the last milliseconds of an old one.
+		free = ending
+	}
+	if free < 0 {
+		return false
+	}
+	if old >= 0 && old != free {
+		// The sound that had the ID fades out beside the new one.
+		m.voices[old].stopping, m.voices[old].active = true, false
+	}
+	if m.paths != nil {
+		p := &m.paths[free]
+		p.renderer.Reset()
+		p.tail = 0
+	}
+	v := &m.voices[free]
+	*v = voice{id: c.ID, Sound: *s, swell: 1, native: consumer}
+	v.track.reset(s.Pose, c.Tick)
+	v.pitch = ramp{value: 1, target: 1}
+	v.setSpeed(s.Speed)
+	if s.FadeIn > 0 {
+		v.swell, v.swellStep = 0, m.fadeStep(s.FadeIn)
+	}
+	return true
+}
+
 func (m *Mixer) spatial(v *voice, sin, cos float64) {
 	gain := max(0, v.Gain) * m.gains[v.Bus]
 	v.filtered = false
@@ -288,10 +319,15 @@ func (m *Mixer) spatial(v *voice, sin, cos float64) {
 		p, q := v.Pose.Position, m.listener.Position
 		x, y, z := float64(p[0]-q[0]), float64(p[1]-q[1]), float64(p[2]-q[2])
 		dist := math.Sqrt(x*x + y*y + z*z)
-		near := max(1, v.Near)
-		gain *= near / max(near, float32(dist))
-		if v.Far > near {
-			gain *= min(1, max(0, (v.Far-float32(dist))/(v.Far-near)))
+		near, away := v.Near, float32(dist)
+		if near <= 0 {
+			near = 1
+		}
+		gain *= near / max(near, away)
+		if v.Far > 0 && away >= v.Far {
+			gain = 0
+		} else if v.Far > near {
+			gain *= min(1, (v.Far-away)/(v.Far-near))
 		}
 		if dist > 0 {
 			pan = float32((x*cos + z*sin) / dist)
@@ -314,8 +350,19 @@ func (m *Mixer) spatial(v *voice, sin, cos float64) {
 		v.send, v.sendRoom, v.wired = v.sendLevel, v.room, true
 	}
 	v.level = gain
-	v.left = gain * min(1, 1-pan)
-	v.right = gain * min(1, 1+pan)
+	goal := [5]float64{float64(gain * min(1, 1-pan)), float64(gain * min(1, 1+pan))}
+	if m.paths != nil && v.Spatial {
+		goal = [5]float64{} // the path's renderer moves the gain
+	}
+	if v.filtered {
+		goal[2] = 1
+	}
+	// A jump of the level would click. A silent voice has nothing to hide.
+	frames := fadeFrames(m.format.Rate)
+	if v.envelope == 0 {
+		frames = 0
+	}
+	v.place.aim(goal, frames)
 }
 
 // teleport is the fastest derived motion, in metres per tick.
@@ -366,22 +413,25 @@ func (m *Mixer) selectVoices() {
 			active++
 			continue
 		}
-		margin := float32(1.412538)
-		if m.eager {
-			margin = 1
-		}
-		if !m.eager && m.frames < m.nextSteal || best.Priority < worst.Priority || best.Priority == worst.Priority && best.rank <= worst.rank*margin {
+		// Spacing and margin keep voices of one priority from swapping back
+		// and forth. A higher priority never waits.
+		if best.Priority == worst.Priority {
+			margin := float32(1.412538)
+			if m.eager {
+				margin = 1
+			}
+			if !m.eager && m.frames < m.nextSteal || best.rank <= worst.rank*margin {
+				m.mixed.Store(int32(active))
+				return
+			}
+			m.nextSteal = m.frames + uint64(m.format.Rate/2)
+		} else if best.Priority < worst.Priority {
 			m.mixed.Store(int32(active))
 			return
 		}
 		worst.active = false
 		best.active = true
-		m.nextSteal = m.frames + uint64(m.format.Rate/2)
 		m.steals.Add(1)
-		if !m.eager {
-			m.mixed.Store(int32(active))
-			return
-		}
 	}
 }
 func (m *Mixer) next(v *voice, audible bool) (float32, float32) {

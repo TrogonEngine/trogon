@@ -1,6 +1,7 @@
 package mixer
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -55,6 +56,8 @@ type vorbisStream struct {
 	seek                 io.Seeker
 	start, end, loopBase int64
 	previous, anchor     packetMark
+	frames               a.VorbisFrames
+	begun                bool
 	terminal             error
 }
 
@@ -72,6 +75,7 @@ func (d *vorbisStream) headers(ctx context.Context) (f a.Format, err error) {
 	if err = d.codec.ReadHeader(header); err != nil {
 		return f, err
 	}
+	identification := bytes.Clone(header)
 	// Loop points are asset metadata. Comments never need to be expanded.
 	header, _, err = d.next(ctx)
 	if err != nil {
@@ -87,7 +91,7 @@ func (d *vorbisStream) headers(ctx context.Context) (f a.Format, err error) {
 	if !d.pageDone() || d.sequence.Ended() || d.page.Granule != 0 {
 		return f, errors.New("invalid Vorbis setup page")
 	}
-	if err = a.ValidateVorbisSetup(header); err != nil {
+	if d.frames, err = a.NewVorbisFrames(identification, header); err != nil {
 		return f, err
 	}
 	defer codecError(&err)
@@ -108,6 +112,27 @@ func (d *vorbisStream) decodePacket(packet []byte) (pcm []float32, err error) {
 	return d.codec.DecodeInto(packet, d.pcm)
 }
 
+// lead is how many frames to drop at the start: those by which the packets of
+// the first audio page pass its position. A stream cut out of a longer one
+// without encoding it again begins like that. packet is the first of them.
+func (d *vorbisStream) lead(packet []byte) (extra int64) {
+	if d.sequence.Ended() {
+		return 0 // there, the position trims the end
+	}
+	frames, data, at := d.frames, d.data, 0
+	total, _ := frames.Next(packet)
+	for _, n := range d.page.Lacing[d.mark.segment:] {
+		if at += int(n); n == 255 {
+			continue
+		}
+		// An invalid packet fails when its turn comes.
+		add, _ := frames.Next(data[:at])
+		total += add
+		data, at = data[at:], 0
+	}
+	return max(0, total-d.page.Granule)
+}
+
 func (d *vorbisStream) advance(ctx context.Context) error {
 	d.base += int64(len(d.block) / d.channels)
 	packet, at, err := d.next(ctx)
@@ -117,6 +142,10 @@ func (d *vorbisStream) advance(ctx context.Context) error {
 	block, err := d.decodePacket(packet)
 	if err != nil {
 		return err
+	}
+	if !d.begun {
+		d.begun = true
+		d.base = -d.lead(packet)
 	}
 	upto := d.base + int64(len(block)/d.channels)
 	if d.pageDone() && !d.sequence.Ended() && d.page.Granule != upto {

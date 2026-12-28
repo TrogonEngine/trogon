@@ -197,3 +197,34 @@ func TestMatch(t *testing.T) {
 		t.Errorf("an early sound: %+v", e)
 	}
 }
+
+// Of repeated events, such as steps, one without a sound is reported as such
+// and does not take the sound of the next. A steady delay moves no match.
+func TestMatchRepeated(t *testing.T) {
+	me := uuid.UUID{1}
+	for _, clip := range []string{"step", ""} {
+		for _, entity := range []uuid.UUID{me, {}} {
+			for _, tc := range []struct{ apart, late, missing int }{
+				{12, 0, 0}, {12, 0, 3}, {12, 0, 5}, {12, 3, 0}, {6, 4, 2}, {6, 4, 9}, {12, -2, 9}, {6, -1, 0}, {1, 0, 2},
+			} {
+				r := Recording{TickRate: 60, First: 1}
+				for i := range 6 {
+					at := uint64(10 + tc.apart*i)
+					r.Events = append(r.Events, Event{Tick: at, Name: "step", Entity: me, Clip: clip})
+					if i != tc.missing {
+						r.Voices = append(r.Voices, Voice{Voice: i + 1, Clip: "step", Entity: entity, Start: at + uint64(tc.late), Verdict: Heard})
+					}
+				}
+				for i, e := range r.Match() {
+					if i == tc.missing {
+						if e.Verdict != NoSound {
+							t.Errorf("%+v, clip %q: step %d took voice %d", tc, clip, i, e.Voice)
+						}
+					} else if e.Voice != i+1 || *e.StartLate != int64(tc.late) {
+						t.Errorf("%+v, clip %q: step %d has voice %d", tc, clip, i, e.Voice)
+					}
+				}
+			}
+		}
+	}
+}
