@@ -200,7 +200,8 @@ func (sh *Shaper) Layout(s string, size float64, bold bool) ui.TextLine {
 	return sh.layout(s, size, bold)
 }
 
-// LayoutFont shapes s as one line in font f at the given pixel size.
+// LayoutFont shapes s as one line in font f at the given pixel size. A line
+// break in s is as wide as a space.
 func (sh *Shaper) LayoutFont(s string, size float64, f Font) *Line {
 	return sh.layoutFont(s, size, f, DirAuto)
 }

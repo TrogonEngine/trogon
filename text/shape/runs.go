@@ -32,8 +32,15 @@ func baseOf(rtl bool) (di.Direction, bidi.Direction, bidi.Level) {
 	return di.DirectionLTR, bidi.LeftToRight, 0
 }
 
-// split cuts a paragraph into runs in logical order.
+// split cuts a paragraph into runs in logical order. It replaces the
+// paragraph separators in it by spaces, because the bidi algorithm would stop
+// at the first.
 func (sh *Shaper) split(runes []rune, rtl bool, fam *family) []run {
+	for i, r := range runes {
+		if separator(r) {
+			runes[i] = ' '
+		}
+	}
 	dir, def, _ := baseOf(rtl)
 	levels := make([]bidi.Level, len(runes))
 	directions := sh.para.Segment(runes, def)
@@ -85,6 +92,16 @@ func (sh *Shaper) splitPart(p *part, line []rune, rtl bool, fam *family) []run {
 		}
 	}
 	return out
+}
+
+// separator reports whether r ends a paragraph for the bidi algorithm (class
+// B).
+func separator(r rune) bool {
+	switch r {
+	case '\n', '\r', 0x1c, 0x1d, 0x1e, 0x85, 0x2029:
+		return true
+	}
+	return false
 }
 
 func bidiClass(r rune) xbidi.Class {

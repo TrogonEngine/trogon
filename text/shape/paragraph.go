@@ -72,8 +72,9 @@ type ParagraphLine struct {
 }
 
 // Paragraph lays out text in lines. Hard breaks are "\n", "\r\n", "\r",
-// U+2028 and U+2029. The result is cached: laying out the same text with
-// the same options again returns the same paragraph without allocating.
+// U+0085, U+001C to U+001E, U+2028 and U+2029. The result is
+// cached: laying out the same text with the same options again returns the
+// same paragraph without allocating.
 func (sh *Shaper) Paragraph(text string, o Options) *Paragraph {
 	if o.MaxWidth < 0 || o.MaxWidth != o.MaxWidth {
 		o.MaxWidth = 0
@@ -208,7 +209,7 @@ func (sh *Shaper) paragraph(text string, o Options) *Paragraph {
 // hardBreak returns the end of the paragraph starting at at and the start
 // of the next one, or -1.
 func hardBreak(s string, at int) (end, next int) {
-	i := strings.IndexAny(s[at:], "\n\r\u2028\u2029")
+	i := strings.IndexAny(s[at:], "\n\r\x1c\x1d\x1e\u0085\u2028\u2029")
 	if i < 0 {
 		return len(s), -1
 	}

@@ -160,9 +160,9 @@ func TestParagraphBreaksCJKPerCharacter(t *testing.T) {
 
 func TestParagraphHardBreaks(t *testing.T) {
 	sh := new(Shaper)
-	const s = "a\nbb\r\nc\rd\u2028e\u2029f"
+	const s = "a\nbb\r\nc\rd\u2028e\u2029f\u0085g\x1ch\x1di\x1ej"
 	p := sh.Paragraph(s, Options{Size: testSize})
-	if got := texts(p, s); !slices.Equal(got, []string{"a", "bb", "c", "d", "e", "f"}) {
+	if got := texts(p, s); !slices.Equal(got, []string{"a", "bb", "c", "d", "e", "f", "g", "h", "i", "j"}) {
 		t.Errorf("lines %q", got)
 	}
 	// A break at the end starts an empty line; empty text is one empty line.

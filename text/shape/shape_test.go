@@ -262,6 +262,16 @@ func TestHostShaperIsolation(t *testing.T) {
 	}
 }
 
+// A single line shows all of its text, with a space for each line break.
+func TestLineBreaksInLine(t *testing.T) {
+	want := Layout("Gold Silver", 20, false)
+	for _, sep := range []string{"\n", "\r", "\u0085", "\x1c", "\x1d", "\x1e", "\u2029"} {
+		if l := Layout("Gold"+sep+"Silver", 20, false); l.Glyphs() != want.Glyphs() || !near(l.Width(), want.Width()) {
+			t.Errorf("%+q: %d glyphs, %g wide, want %d and %g", sep, l.Glyphs(), l.Width(), want.Glyphs(), want.Width())
+		}
+	}
+}
+
 func TestStackedMarkInk(t *testing.T) {
 	a, d, top, _ := Layout("a", 32, false).Box()
 	aa, dd, tall, _ := Layout("a\u0301\u0301\u0301\u0301\u0301", 32, false).Box()
