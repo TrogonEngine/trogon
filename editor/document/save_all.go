@@ -109,7 +109,7 @@ type plannedSave struct {
 	ours         []byte // the captured scene, before canonicalScene
 	journal      journalPosition
 	types        *world.Types
-	prefabs      bool // instances: check the sources they came from
+	prefabs      bool // instances or prefab writes: check the sources
 	used         map[uuid.UUID]sceneWrite
 	pending      []pendingPrefab // prefab writes of the whole project
 	prefabWrites map[uuid.UUID]sceneWrite
@@ -150,7 +150,8 @@ func prepareSave(docs []*Document, checkClean bool, decisions map[*Document]Reso
 		s := &plannedSave{
 			d: d, name: d.w.Name(), dirty: d.Dirty(), relinked: d.relinked, moves: len(d.pendingMoves) > 0,
 			revision: d.Revision(), current: d.current, base: d.base, journal: d.journal.position(),
-			prefabs: d.files != nil, prefabWrites: maps.Clone(d.prefabWrites),
+			// A promotion stays pending after the last instance is gone.
+			prefabs: d.files != nil || len(d.prefabWrites) > 0, prefabWrites: maps.Clone(d.prefabWrites),
 		}
 		if s.dirty {
 			var err error

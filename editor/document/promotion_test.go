@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -286,4 +287,32 @@ func TestPrefabInterruptedUndo(t *testing.T) {
 	assertLamp(t, d, refs[2], blueLamp, blueLamp, false)
 	must(t, d.Save())
 	must(t, d.Close())
+}
+
+// A promotion is saved even when the scene holds no prefab any more.
+func TestPromotionWithoutInstances(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d, err := Open(a, root, "hall.scene", false)
+	must(t, err)
+	room := openRoom(t, a, root, false)
+	docs := []*Document{d, room}
+	path := filepath.Join(root, "lamp.prefab")
+	initial := readPart(t, path)
+	must(t, d.Promote(editLamp(t, d, refs[3])))
+	promoted := d.prefabWrites[prefabID].after
+	_, err = d.Delete([]uuid.UUID{refs[3].Entity})
+	must(t, err)
+	must(t, SaveAll(docs))
+	if !bytes.Equal(readPart(t, path), promoted) {
+		t.Fatal("the promoted value was not written")
+	}
+	must(t, room.Edit("bright", core.SetField(refs[1].Entity, refs[1].Component, 3, core.Float32Value(9))))
+	must(t, SaveAll(docs))
+	for range 3 {
+		must(t, Navigate(docs, false))
+	}
+	must(t, SaveAll(docs))
+	if !bytes.Equal(readPart(t, path), initial) {
+		t.Fatal("undo did not restore the prefab")
+	}
 }
