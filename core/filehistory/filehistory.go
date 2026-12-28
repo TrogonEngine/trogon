@@ -259,9 +259,28 @@ func (l *Log) update(root *os.Root, paths []string) error {
 		return l.err
 	}
 	before := l.newest
+	var needed int64
+	if l.store != nil {
+		needed = l.store.current
+	}
 	for _, p := range paths {
 		if err := l.look(root, p, false); err != nil {
 			return err
+		}
+	}
+	if l.store != nil && l.store.current < needed {
+		// There is more room now for files that did not fit.
+		var left []string
+		for p, f := range l.known {
+			if f.hash == "" {
+				left = append(left, p)
+			}
+		}
+		slices.Sort(left)
+		for _, p := range left {
+			if err := l.look(root, p, false); err != nil {
+				return err
+			}
 		}
 	}
 	if l.newest != before {
@@ -291,7 +310,7 @@ func (l *Log) look(root *os.Root, p string, base bool) error {
 	}
 	switch {
 	case now.exists && old.exists && now.size == old.size && now.mod.Equal(old.mod) && (now.perm == old.perm || l.store == nil):
-		return nil
+		return l.keep(root, p, now)
 	case !now.exists && !old.exists:
 		return nil
 	}
@@ -333,12 +352,32 @@ func (l *Log) look(root *os.Root, p string, base bool) error {
 	return nil
 }
 
-// restamp gives the newest version of p the time and mode of f, which has the
-// same contents.
+// keep tries again to keep the contents of a file that did not change since
+// they did not fit the store or the disk.
+func (l *Log) keep(root *os.Root, p string, now file) error {
+	if l.store == nil || l.known[p].hash != "" || now.size > l.cfg.MaxFile || now.size > l.cfg.MaxBytes-l.store.current {
+		return nil
+	}
+	hash, err := l.put(root, p, now.size, true)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			l.cfg.Logger.Warn("file history: contents not kept", "path", p, "err", err)
+		}
+		return nil
+	}
+	now.hash = hash
+	l.store.ref(hash, 1)
+	l.known[p] = now
+	restamp(l.records, l.base, p, now)
+	return l.write(entry{Kind: kindSame, Path: p}, now)
+}
+
+// restamp gives the newest version of p the time, mode and hash of f, which has
+// the same contents.
 func restamp(records []Record, base map[string]file, p string, f file) {
 	for i := len(records) - 1; i >= 0; i-- {
 		if records[i].Path == p {
-			records[i].file = f
+			records[i].file, records[i].Kept = f, f.hash != ""
 			return
 		}
 	}
@@ -617,16 +656,23 @@ func (l *Log) Restore(seq uint64, dir string, limit int, dry bool) ([]Record, er
 	if l.store == nil && l.err == nil {
 		return nil, ErrNoStore
 	}
-	want, err := l.at(seq, dir)
+	// The path of one file brings its ID along.
+	in := func(p string) bool { return under(p, dir) || dir != "" && p == dir+metaSuffix }
+	state := func() (map[string]file, error) {
+		want, err := l.at(seq, dir)
+		if err != nil {
+			return nil, err
+		}
+		if metas, _ := l.at(seq, dir+metaSuffix); dir != "" {
+			maps.Copy(want, metas)
+		}
+		l.keepIDs(seq, want)
+		return want, nil
+	}
+	want, err := state()
 	if err != nil {
 		return nil, err
 	}
-	// The path of one file brings its ID along.
-	in := func(p string) bool { return under(p, dir) || dir != "" && p == dir+metaSuffix }
-	if metas, _ := l.at(seq, dir+metaSuffix); dir != "" {
-		maps.Copy(want, metas)
-	}
-	l.keepIDs(seq, want)
 	// The watcher may not have told of the last saves yet. Keep them.
 	touched := map[string]bool{}
 	for p := range want {
@@ -641,8 +687,9 @@ func (l *Log) Restore(seq uint64, dir string, limit int, dry bool) ([]Record, er
 	if err := l.update(root, paths); err != nil {
 		return nil, err
 	}
-	if seq < l.oldest() {
-		return nil, fmt.Errorf("%w: changes that old were dropped", ErrNotFound)
+	// The update may have dropped old changes or kept more contents.
+	if want, err = state(); err != nil {
+		return nil, err
 	}
 	var plan []Record
 	for _, p := range paths {

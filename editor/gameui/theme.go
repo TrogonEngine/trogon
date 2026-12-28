@@ -148,7 +148,7 @@ func (t Theme) Save(root string) error {
 	if err != nil {
 		return err
 	}
-	return core.WriteFileAtomic(filepath.Join(root, ThemeFile), append(data, '\n'))
+	return core.WriteProjectFile(filepath.Join(root, ThemeFile), append(data, '\n'), nil)
 }
 
 // Look is the engine's look with the theme of a project. With a mistake in

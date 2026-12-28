@@ -179,6 +179,39 @@ func (c *Collider) SetField(id core.FieldID, v core.Value) error {
 	return core.UnknownField("physics.collider", id)
 }
 
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *Collider) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.collider", id, core.KindUint, v)
+		}
+		c.Shape = uint8(v.Uint())
+		return nil
+	case 6:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.collider", id, core.KindUint, v)
+		}
+		c.Motion = uint8(v.Uint())
+		return nil
+	case 8:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.collider", id, core.KindUint, v)
+		}
+		c.Layer = uint32(v.Uint())
+		return nil
+	case 9:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.collider", id, core.KindUint, v)
+		}
+		c.Mask = uint32(v.Uint())
+		return nil
+	}
+	return c.SetField(id, v)
+}
+
 // HashState feeds the authored and runtime fields of Collider to h in field ID
 // order, after the component ID. Editor and derived fields are not
 // simulation state and are left out.
@@ -388,6 +421,27 @@ func (c *CharacterBody) SetField(id core.FieldID, v core.Value) error {
 		return nil
 	}
 	return core.UnknownField("physics.character", id)
+}
+
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *CharacterBody) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 6:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.character", id, core.KindUint, v)
+		}
+		c.Layer = uint32(v.Uint())
+		return nil
+	case 7:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.character", id, core.KindUint, v)
+		}
+		c.Mask = uint32(v.Uint())
+		return nil
+	}
+	return c.SetField(id, v)
 }
 
 // HashState feeds the authored and runtime fields of CharacterBody to h in field ID
@@ -602,6 +656,21 @@ func (c *RigidBody) SetField(id core.FieldID, v core.Value) error {
 		return nil
 	}
 	return core.UnknownField("physics.body", id)
+}
+
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *RigidBody) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 7:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.body", id, core.KindUint, v)
+		}
+		c.LockRotation = uint8(v.Uint())
+		return nil
+	}
+	return c.SetField(id, v)
 }
 
 // HashState feeds the authored and runtime fields of RigidBody to h in field ID
@@ -910,6 +979,27 @@ func (c *Joint) SetField(id core.FieldID, v core.Value) error {
 		return nil
 	}
 	return core.UnknownField("physics.joint", id)
+}
+
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *Joint) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.joint", id, core.KindUint, v)
+		}
+		c.Kind = uint8(v.Uint())
+		return nil
+	case 14:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.joint", id, core.KindUint, v)
+		}
+		c.Motor = uint8(v.Uint())
+		return nil
+	}
+	return c.SetField(id, v)
 }
 
 // HashState feeds the authored and runtime fields of Joint to h in field ID

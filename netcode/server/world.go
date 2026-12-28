@@ -359,6 +359,7 @@ func (h *worldHost) pass(from *Player, now time.Duration) {
 // CRC-32 of the rest[4], and the world as [world.AppendWorld] writes it.
 const worldMagic = "TROGONW1"
 
+// saveWorld keeps the file at path when the world could not be loaded again.
 func saveWorld(path, protocol string, store world.Store) error {
 	b := append([]byte(worldMagic), 0, 0)
 	binary.BigEndian.PutUint16(b[len(worldMagic):], uint16(len(protocol)))
@@ -366,6 +367,12 @@ func saveWorld(path, protocol string, store world.Store) error {
 	sum := len(b)
 	b = append(b, 0, 0, 0, 0)
 	b = world.AppendWorld(b, store, core.SavePersist)
+	if len(b) > maxWorldSave {
+		return errors.New("the world exceeds the size limit of a save")
+	}
+	if err := world.CheckWorld(store.Types(), b[sum+4:], core.SavePersist); err != nil {
+		return err
+	}
 	binary.BigEndian.PutUint32(b[sum:], crc32.ChecksumIEEE(b[sum+4:]))
 	return core.WriteFileAtomic(path, b)
 }

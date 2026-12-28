@@ -798,8 +798,12 @@ func (ws *worldState) restoreComponent(id uuid.UUID, c core.ComponentID, vals []
 		}
 	}
 	s, _ := ws.reg.Component(c)
+	restore := ws.ents.WriteField
+	if r, ok := ws.ents.(core.FieldRestorer); ok {
+		restore = r.RestoreField
+	}
 	for i := range s.Fields {
-		if err := ws.ents.WriteField(core.FieldRef{Entity: id, Component: c, Field: s.Fields[i].ID}, vals[i]); err != nil {
+		if err := restore(core.FieldRef{Entity: id, Component: c, Field: s.Fields[i].ID}, vals[i]); err != nil {
 			return err
 		}
 	}

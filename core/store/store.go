@@ -876,11 +876,20 @@ func (s *Store) ReadField(ref core.FieldRef) (core.Value, error) {
 
 // WriteField implements core.CommandTarget.
 func (s *Store) WriteField(ref core.FieldRef, v core.Value) error {
+	return s.setField(ref, v, (*world.ComponentType).SetField)
+}
+
+// RestoreField implements core.FieldRestorer.
+func (s *Store) RestoreField(ref core.FieldRef, v core.Value) error {
+	return s.setField(ref, v, (*world.ComponentType).RestoreField)
+}
+
+func (s *Store) setField(ref core.FieldRef, v core.Value, set func(*world.ComponentType, any, core.FieldID, core.Value) error) error {
 	p, ct, err := s.field(ref)
 	if err != nil {
 		return err
 	}
-	if err := ct.SetField(p, ref.Field, v); err != nil {
+	if err := set(ct, p, ref.Field, v); err != nil {
 		return err
 	}
 	if ref.Component == world.TransformComponentID {
