@@ -93,6 +93,12 @@ func (e *studio) keepFiles() {
 	}
 }
 
+// allChanges lists what the log has, newest first. A search needs all of it.
+func allChanges(l *filehistory.Log) ([]filehistory.Record, time.Time, error) {
+	rows, _, since, err := l.Before(math.MaxUint64, "", math.MaxInt)
+	return rows, since, err
+}
+
 func followFiles(ctx context.Context, g *core.TaskGroup, root string, log *slog.Logger, ops <-chan func(*filehistory.Log), post func(func(*fileHistory))) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -105,7 +111,7 @@ func followFiles(ctx context.Context, g *core.TaskGroup, root string, log *slog.
 	}
 	defer func() { err = errors.Join(err, l.Close()) }()
 	tell := func() {
-		rows, _, since, err := l.Before(math.MaxUint64, "", math.MaxInt)
+		rows, since, err := allChanges(l)
 		if err != nil {
 			return // the log is closed, or ops finds out
 		}

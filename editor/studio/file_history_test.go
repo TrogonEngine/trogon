@@ -10,6 +10,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/filehistory"
 )
 
 // historyStudio opens a project that keeps the history of its files.
@@ -109,17 +110,30 @@ func TestFileHistory(t *testing.T) {
 
 // A search finds a file whose last change is older than all in the list.
 func TestFileHistoryOldChange(t *testing.T) {
-	e, a := historyStudio(t)
-	writeProject(t, e, "assets/old.txt", "old")
-	until(t, e, a, "change", func() bool { return strings.Contains(sheetText(e), "old.txt") })
-	// One round of the watcher takes them all.
-	if err := os.Mkdir(filepath.Join(e.root, "assets", "many"), 0o700); err != nil {
+	e := hierarchyStudio(t)
+	l, err := filehistory.Open(e.root, filehistory.Config{}) // in memory
+	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range historyListed + 10 {
-		writeProject(t, e, fmt.Sprintf("assets/many/%d.txt", i), "new")
+	defer l.Close()
+	if err := l.Scan(t.Context()); err != nil {
+		t.Fatal(err)
 	}
-	until(t, e, a, "changes", func() bool { return len(e.versions.rows) > historyListed+10 })
+	paths := []string{"old.txt"}
+	for i := range historyListed + 10 {
+		paths = append(paths, fmt.Sprintf("%d.txt", i))
+	}
+	for _, p := range paths {
+		writeProject(t, e, p, "new")
+	}
+	if err := l.Update(paths); err != nil {
+		t.Fatal(err)
+	}
+	e.versions.on, e.versions.ready = true, true
+	if e.versions.rows, e.versions.since, err = allChanges(l); err != nil {
+		t.Fatal(err)
+	}
+	e.showFileHistory()
 	list := e.sheet.rows("")
 	if last := list[len(list)-1]; !strings.HasPrefix(last.label, "Older changes") {
 		t.Errorf("the list ends with %q", last.label)
