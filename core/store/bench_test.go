@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"testing"
@@ -8,14 +8,14 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // benchStore builds n entities with a transform and a body, in a hierarchy
 // four levels deep.
-func benchStore(b *testing.B, n int) *world.Store {
+func benchStore(b *testing.B, n int) *store.Store {
 	b.Helper()
-	s := world.NewStore(worldtest.NewTypes())
+	s := store.NewStore(worldtest.NewTypes())
 	for i := range n {
 		e, _ := s.Spawn(worldtest.ID(i))
 		tr, _ := s.Add(e, cw.TransformComponentID)

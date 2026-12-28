@@ -20,7 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	nav "github.com/trogonengine/trogon/navigation"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
@@ -168,7 +168,7 @@ func (s *Sim) level() error {
 		Ground: &act.Grid{Grid: grid, Size: cell}, Rate: rate,
 		Locate: func(id uuid.UUID) (mgl32.Vec3, bool) { return playerAt(s.Now), id == playerID() },
 	}
-	s.app = core.NewApp(worldplugin.New(), physicsplugin.New())
+	s.app = core.NewApp(store.New(), physicsplugin.New())
 	if err := s.app.Start(); err != nil {
 		return err
 	}

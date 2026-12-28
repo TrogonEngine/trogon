@@ -8,7 +8,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
@@ -23,7 +23,7 @@ func TestOnDemand(t *testing.T) {
 		}
 	}
 	scene := scenerender.New(scenerender.Config{OnDemand: true, Width: 320, Height: 180})
-	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{NoBackgroundPrewarm: true}), worldplugin.New(), assets.NewPlugin(assets.Config{Source: src}), scene)
+	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{NoBackgroundPrewarm: true}), store.New(), assets.NewPlugin(assets.Config{Source: src}), scene)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

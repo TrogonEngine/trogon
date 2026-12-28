@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cp "github.com/trogonengine/trogon/core/contracts/physics"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds"
@@ -50,7 +50,7 @@ var localWindow = procedural.Region{MinX: -4, MinZ: -4, MaxX: 4, MaxZ: 4}
 
 func benchmarkWorld(b *testing.B, cfg life.Config, region procedural.Region, extra ...core.Plugin) (*life.Town, *core.World, func()) {
 	b.Helper()
-	plugins := append([]core.Plugin{world.NewSimulation(), life.NewPlugin(cfg)}, extra...)
+	plugins := append([]core.Plugin{store.NewSimulation(), life.NewPlugin(cfg)}, extra...)
 	app := core.NewApp(plugins...)
 	if err := app.Start(); err != nil {
 		b.Fatal(err)

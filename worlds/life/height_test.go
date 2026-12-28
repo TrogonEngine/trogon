@@ -7,7 +7,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 	"github.com/trogonengine/trogon/worlds/terrain"
@@ -16,7 +16,7 @@ import (
 // What the campaign puts outdoors stands on the ground that is drawn and
 // that characters stand on, not on the height of its cell's corner.
 func TestStandsOnTheGround(t *testing.T) {
-	ground := engine(t, world.New(), terrain.New(terrain.DefaultConfig()))
+	ground := engine(t, store.New(), terrain.New(terrain.DefaultConfig()))
 	gw := create(t, ground, "ground", core.WorldPlay)
 	gs, _ := cw.StoreOf(gw)
 	e, err := gs.Spawn(uuid.UUID{1})
@@ -39,7 +39,7 @@ func TestStandsOnTheGround(t *testing.T) {
 		}
 	}
 
-	app := engine(t, world.NewSimulation(), life.NewPlugin(life.Config{Network: n, Options: life.Options{Roaming: true, PersistentDrops: true},
+	app := engine(t, store.NewSimulation(), life.NewPlugin(life.Config{Network: n, Options: life.Options{Roaming: true, PersistentDrops: true},
 		Residents: []life.Resident{{ID: "a", Home: "hub"}}, Items: []life.Item{carried("stone")}}))
 	w := create(t, app, "main", core.WorldPlay)
 	a, _ := life.Of(w)

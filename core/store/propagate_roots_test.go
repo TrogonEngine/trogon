@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"fmt"
@@ -7,13 +7,13 @@ import (
 
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // A node can alternate between a child and a cycle root without any
 // component moving. Only its cached global pose is current at a root.
 func TestPropagateCycleRoot(t *testing.T) {
-	s := world.NewStore(worldtest.NewTypes())
+	s := store.NewStore(worldtest.NewTypes())
 	a, _ := s.Spawn(worldtest.ID(1))
 	b, _ := s.Spawn(worldtest.ID(2))
 	for _, e := range []cw.Entity{a, b} {
@@ -62,7 +62,7 @@ func BenchmarkPropagateRoots(b *testing.B) {
 	const n = 4096
 	for _, moving := range []int{0, 64, n} {
 		b.Run(fmt.Sprintf("moving-%d", moving), func(b *testing.B) {
-			s := world.NewStore(worldtest.NewTypes())
+			s := store.NewStore(worldtest.NewTypes())
 			for i := range n {
 				e, _ := s.Spawn(worldtest.ID(i))
 				t, _ := s.Add(e, cw.TransformComponentID)

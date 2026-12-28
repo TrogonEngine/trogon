@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // BenchmarkJournalAppend measures one field edit on the caller's goroutine:

@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 type linksPlugin struct{ core.BasePlugin }

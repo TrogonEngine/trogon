@@ -1,4 +1,4 @@
-package world
+package store
 
 import (
 	"uuid"

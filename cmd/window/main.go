@@ -59,7 +59,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/walk"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	diag "github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/internal/renderflags"
 	"github.com/trogonengine/trogon/physics"
@@ -211,7 +211,7 @@ func main() {
 			app.RequestQuit()
 		}
 	}
-	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, worldplugin.New(),
+	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, store.New(),
 		assets.NewPlugin(assets.Config{Source: src, Log: log}), dg}
 	switch {
 	case *play:

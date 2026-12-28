@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"reflect"
@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // stat is a small game component, one type for each array type K, whose
@@ -87,7 +87,7 @@ func gameTypes() []cw.ComponentType {
 type gameWorld struct {
 	app *core.App
 	w   *core.World
-	s   *world.Store
+	s   *store.Store
 }
 
 func newGameWorld(tb testing.TB, n int) *gameWorld {
@@ -107,7 +107,7 @@ func newGameWorld(tb testing.TB, n int) *gameWorld {
 		}
 	}
 	g := &gameWorld{}
-	g.app = core.NewApp(world.New(), &game{build: func(app *core.App) error {
+	g.app = core.NewApp(store.New(), &game{build: func(app *core.App) error {
 		if err := cw.Register(app, gameTypes()...); err != nil {
 			return err
 		}
@@ -157,7 +157,7 @@ func newGameWorld(tb testing.TB, n int) *gameWorld {
 		tb.Fatal(err)
 	}
 	g.w = w
-	g.s, _ = world.StoreOf(w)
+	g.s, _ = store.StoreOf(w)
 	var b cw.CommandBuffer
 	for i := range n {
 		spawn(&b, uint64(i))

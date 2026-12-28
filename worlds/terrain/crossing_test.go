@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds"
@@ -49,7 +49,7 @@ func TestStreamedCrossings(t *testing.T) {
 				cfg := DefaultConfig()
 				cfg.Crossings = []worlds.Crossing{crossing(alongX)}
 				cfg.Workers = 2
-				app := core.NewApp(worldplugin.New(), physicsplugin.New(), New(cfg))
+				app := core.NewApp(store.New(), physicsplugin.New(), New(cfg))
 				cfg.Crossings[0].Covers[0].End = 0 // the plugin owns a deep copy
 				cfg.Crossings[0].FloorCM = 800
 				must := func(err error) {

@@ -16,7 +16,7 @@ import (
 	contract "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/mods/manager"
 	modruntime "github.com/trogonengine/trogon/mods/runtime"
 	"github.com/trogonengine/trogon/physics"
@@ -83,7 +83,7 @@ func TestSkinAfterExtraction(t *testing.T) {
 	g := new(game.Game)
 	v := &view{game: g, follow: true}
 	r := render.NewPlugin(render.Config{ShadowSize: 64, ProbeSize: 16})
-	app := core.NewApp(null.NewPlugin(null.Config{}), r, world.New(), assets.NewPlugin(assets.Config{Source: source}), physics.New(),
+	app := core.NewApp(null.NewPlugin(null.Config{}), r, store.New(), assets.NewPlugin(assets.Config{Source: source}), physics.New(),
 		scenerender.New(scenerender.Config{World: game.WorldName, Width: 256, Height: 144}), g, v, modruntime.NewPlugin(o))
 	if err := app.Start(); err != nil {
 		t.Fatal(err)

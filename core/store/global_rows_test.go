@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"slices"
@@ -9,11 +9,11 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestGlobalRowsMatchViews(t *testing.T) {
-	s := world.NewStore(worldtest.NewTypes())
+	s := store.NewStore(worldtest.NewTypes())
 	for i := range 10 {
 		e, err := s.Spawn(worldtest.ID(i + 1))
 		if err != nil {

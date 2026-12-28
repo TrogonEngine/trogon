@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // importInput is an assets.ImportInput over an in-memory asset tree, the
@@ -174,7 +174,7 @@ func loadJSON(t *testing.T, types *cw.Types, src string, files map[assets.GUID]s
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := world.NewStore(types)
+	s := store.NewStore(types)
 	if _, err := cw.Instantiate(s, flat, core.ScenePersist); err != nil {
 		t.Fatal(err)
 	}
@@ -194,13 +194,13 @@ func hashOf(s cw.Store) uint64 {
 // are dependencies; editor fields were stripped; baking is deterministic.
 func TestSceneImportMatchesJSON(t *testing.T) {
 	types := worldtest.NewTypes()
-	imp := world.NewSceneImporter(types)
+	imp := store.NewSceneImporter(types)
 	in := newInput(t, roomJSON(), library())
 	if err := imp.Import(context.Background(), in); err != nil {
 		t.Fatal(err)
 	}
-	baked := world.NewStore(types)
-	if err := world.LoadScene(baked, in.scene()); err != nil {
+	baked := store.NewStore(types)
+	if err := store.LoadScene(baked, in.scene()); err != nil {
 		t.Fatal(err)
 	}
 	direct := loadJSON(t, types, roomJSON(), library())
@@ -243,7 +243,7 @@ func TestSceneImportMatchesJSON(t *testing.T) {
 		t.Fatalf("warnings %q", in.warnings)
 	}
 	// The baked scene keeps its diagnostics for world.diagnostics.
-	diags, err := world.SceneDiagnostics(in.scene())
+	diags, err := store.SceneDiagnostics(in.scene())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestSceneImportMatchesJSON(t *testing.T) {
 // and nothing is emitted.
 func TestSceneImportErrors(t *testing.T) {
 	types := worldtest.NewTypes()
-	imp := world.NewSceneImporter(types)
+	imp := store.NewSceneImporter(types)
 	instance := func(id int, prefab assets.GUID) string {
 		return fmt.Sprintf(`{"schema_version": 1, "entities": [], "instances": [{"id": %q, "prefab": %q}]}`, idOf(id), prefab)
 	}
@@ -321,23 +321,23 @@ func TestSceneImportErrors(t *testing.T) {
 func TestLoadSceneChecks(t *testing.T) {
 	types := worldtest.NewTypes()
 	in := newInput(t, cushionJSON(3), nil)
-	if err := world.NewSceneImporter(types).Import(context.Background(), in); err != nil {
+	if err := store.NewSceneImporter(types).Import(context.Background(), in); err != nil {
 		t.Fatal(err)
 	}
 	good := in.scene().Container
-	data, _ := good.Chunk(world.ChunkWorld())
+	data, _ := good.Chunk(store.ChunkWorld())
 	for _, tc := range []struct {
 		name string
 		c    *assets.Container
 		want error
 	}{
-		{"newer format", &assets.Container{Kind: assets.KindScene, FormatVersion: world.SceneFormatVersion + 1, Chunks: good.Chunks}, assets.ErrVersion},
-		{"no world chunk", &assets.Container{Kind: assets.KindScene, FormatVersion: world.SceneFormatVersion}, assets.ErrCorrupt},
-		{"truncated world", &assets.Container{Kind: assets.KindScene, FormatVersion: world.SceneFormatVersion, Chunks: []assets.Chunk{{Tag: world.ChunkWorld(), Data: data[:len(data)-1]}}}, cw.ErrSnapshot},
+		{"newer format", &assets.Container{Kind: assets.KindScene, FormatVersion: store.SceneFormatVersion + 1, Chunks: good.Chunks}, assets.ErrVersion},
+		{"no world chunk", &assets.Container{Kind: assets.KindScene, FormatVersion: store.SceneFormatVersion}, assets.ErrCorrupt},
+		{"truncated world", &assets.Container{Kind: assets.KindScene, FormatVersion: store.SceneFormatVersion, Chunks: []assets.Chunk{{Tag: store.ChunkWorld(), Data: data[:len(data)-1]}}}, cw.ErrSnapshot},
 		{"not a scene", &assets.Container{Kind: assets.KindBlob}, assets.ErrKind},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := world.LoadScene(world.NewStore(types), &assets.Scene{Container: tc.c}); !errors.Is(err, tc.want) {
+			if err := store.LoadScene(store.NewStore(types), &assets.Scene{Container: tc.c}); !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})
@@ -349,7 +349,7 @@ func TestLoadSceneChecks(t *testing.T) {
 // version (part of the bake cache key) changes with the types. Binding a
 // world to a scene needs the asset registry.
 func TestPluginSceneImporter(t *testing.T) {
-	p := world.New()
+	p := store.New()
 	imp := p.SceneImporter()
 	if err := imp.Import(context.Background(), newInput(t, cushionJSON(1), nil)); err == nil {
 		t.Fatal("imported before the App started")
@@ -364,15 +364,15 @@ func TestPluginSceneImporter(t *testing.T) {
 	if err := imp.Import(context.Background(), in); err != nil {
 		t.Fatal(err) // worldtest.marker is the game plugin's type
 	}
-	if v := imp.Version(); v == unbound || v != world.NewSceneImporter(worldtest.NewTypes()).Version() {
+	if v := imp.Version(); v == unbound || v != store.NewSceneImporter(worldtest.NewTypes()).Version() {
 		t.Errorf("version %d; unbound %d", v, unbound)
 	}
 	// Without the asset registry a world cannot be bound to a scene.
 	w, _ := createWorld(t, app, "edit:room", core.WorldEdit)
-	if err := world.BindScene(w, guid(100)); core.CodeOf(err) != core.CodeInvalid {
+	if err := store.BindScene(w, guid(100)); core.CodeOf(err) != core.CodeInvalid {
 		t.Errorf("BindScene without assets: %v", err)
 	}
-	if _, ok := world.SceneStatus(w); ok {
+	if _, ok := store.SceneStatus(w); ok {
 		t.Error("an unbound world has a scene status")
 	}
 	engineOnly := cw.NewTypes()
@@ -381,7 +381,7 @@ func TestPluginSceneImporter(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if world.NewSceneImporter(engineOnly).Version() == imp.Version() {
+	if store.NewSceneImporter(engineOnly).Version() == imp.Version() {
 		t.Error("the version does not depend on the component types")
 	}
 }

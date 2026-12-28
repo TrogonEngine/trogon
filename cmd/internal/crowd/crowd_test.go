@@ -20,7 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	nav "github.com/trogonengine/trogon/navigation"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/render"
@@ -110,7 +110,7 @@ func start(t testing.TB, c setup) *game {
 	}
 	g := &game{TB: t}
 	g.crowd = crowd.New(crowd.Config{Seed: c.seed, Count: c.count, Workers: c.workers, People: people, Done: func(core.StateHashRecord) { g.done++ }})
-	g.app = core.NewApp(c.device, render.NewPlugin(render.Config{}), worldplugin.New(),
+	g.app = core.NewApp(c.device, render.NewPlugin(render.Config{}), store.New(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scene),
 		terrain.New(ground), presence.New(chars), g.crowd)
@@ -316,7 +316,7 @@ func TestCrowdSeeds(t *testing.T) {
 
 // A crowd without people, or without a world store, says so.
 func TestCrowdRefuses(t *testing.T) {
-	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), worldplugin.New(),
+	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), store.New(),
 		terrain.New(crowd.Terrain()), crowd.New(crowd.Config{}))
 	if err := app.Start(); err == nil {
 		t.Error("it starts without people")

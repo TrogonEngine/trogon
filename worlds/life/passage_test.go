@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cp "github.com/trogonengine/trogon/core/contracts/physics"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
@@ -118,7 +118,7 @@ func TestStreamedPassage(t *testing.T) {
 		r.Path = len(a.Route(d.Cell, hub)) > 0
 		return r
 	}
-	app := engine(t, world.NewSimulation(), physics.New(), terrain.New(terrain.DefaultConfig()), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), physics.New(), terrain.New(terrain.DefaultConfig()), life.NewPlugin(cfg))
 	w := create(t, app, "passage", core.WorldPlay)
 	a, _ := life.Of(w)
 	s, _ := cw.StoreOf(w)

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -62,7 +62,7 @@ func TestOnlineThroughNATs(t *testing.T) {
 	}
 	for i, p := range players {
 		toy := &toy{}
-		p.app = core.NewApp(world.New(), toy)
+		p.app = core.NewApp(store.New(), toy)
 		if err := p.app.Start(); err != nil {
 			t.Fatal(err)
 		}

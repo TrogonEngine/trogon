@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"bytes"
@@ -9,8 +9,8 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/core/tools/schemagen/schemalock"
-	"github.com/trogonengine/trogon/core/world"
 )
 
 func TestComponentRegistrationAtomic(t *testing.T) {
@@ -54,7 +54,7 @@ func (ownedGame) Build(a *core.App) error {
 }
 
 func TestComponentOwnershipLocks(t *testing.T) {
-	app := core.NewApp(world.New(), ownedGame{})
+	app := core.NewApp(store.New(), ownedGame{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

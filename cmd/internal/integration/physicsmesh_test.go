@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render/testscene"
 )
@@ -22,7 +22,7 @@ import (
 // startMeshPhysics is startPhysics with an asset registry serving src.
 func startMeshPhysics(t *testing.T, src *assetsplugin.MemSource) *physicsWorld {
 	t.Helper()
-	app := core.NewApp(worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), physicsplugin.New())
+	app := core.NewApp(store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), physicsplugin.New())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

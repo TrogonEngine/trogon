@@ -1,11 +1,11 @@
-package world_test
+package store_test
 
 import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestSimulationRegistry(t *testing.T) {
@@ -18,9 +18,9 @@ func TestSimulationRegistry(t *testing.T) {
 		}
 	}
 	for _, simulation := range []bool{true, false} {
-		p := world.New()
+		p := store.New()
 		if simulation {
-			p = world.NewSimulation()
+			p = store.NewSimulation()
 		}
 		app := core.NewApp(p)
 		if err := app.Start(); err != nil {

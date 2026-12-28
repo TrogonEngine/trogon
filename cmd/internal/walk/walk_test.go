@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
@@ -49,7 +49,7 @@ func startWalk(t *testing.T, device core.Plugin, width, height uint32, more ...c
 	}
 	game := walk.New()
 	app := core.NewApp(append(more, device, render.NewPlugin(render.Config{}),
-		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scenerender.Config{World: walk.WorldName, Width: width, Height: height}),
 		physicsplugin.New(), game)...)
 	if err := app.Start(); err != nil {

@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/testscene"
@@ -67,7 +67,7 @@ func TestBlenderGLBLitAndShadowed(t *testing.T) {
 
 	const width, height = 320, 180
 	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{Backend: gfx.BackendSoftware}), render.NewPlugin(render.Config{}),
-		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scenerender.Config{Width: width, Height: height}))
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {

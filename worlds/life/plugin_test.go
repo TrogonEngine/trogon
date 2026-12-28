@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -45,7 +45,7 @@ func TestPluginOptIn(t *testing.T) {
 		t.Fatal("installed disabled plugin")
 	}
 	cfg := life.Config{Network: network(t, 42), Options: life.Options{Roaming: true}, WorldName: "active", Residents: residents()}
-	app := engine(t, world.New(), life.NewPlugin(cfg))
+	app := engine(t, store.New(), life.NewPlugin(cfg))
 	for _, w := range []*core.World{create(t, app, "edit", core.WorldEdit), create(t, app, "other", core.WorldPlay)} {
 		if _, ok := life.Of(w); ok {
 			t.Fatal("installed on unrelated world")
@@ -61,7 +61,7 @@ func TestSimulationAndCheckpoint(t *testing.T) {
 	cfg := life.Config{Network: network(t, 42), Options: life.Options{Routines: true, Roaming: true, Errands: true}, Residents: residents()}
 	p := life.NewPlugin(cfg)
 	cfg.Residents[0].Shifts[0].Place = "absent"
-	app := engine(t, world.NewSimulation(), p)
+	app := engine(t, store.NewSimulation(), p)
 	w := create(t, app, "main", core.WorldPlay)
 	other := create(t, app, "other", core.WorldPlay)
 	a, _ := life.Of(w)
@@ -107,7 +107,7 @@ func TestSimulationAndCheckpoint(t *testing.T) {
 
 func TestHiddenResidentsReconcileExternalSpawns(t *testing.T) {
 	cfg := life.Config{Network: network(t, 42), Options: life.Options{Roaming: true}, Residents: residents()}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "hidden", core.WorldPlay)
 	town, _ := life.Of(w)
 	s, _ := cw.StoreOf(w)
@@ -140,7 +140,7 @@ func TestHiddenResidentsReconcileExternalSpawns(t *testing.T) {
 
 func TestResidentProjectionRebinds(t *testing.T) {
 	cfg := life.Config{Network: network(t, 42), Options: life.Options{Roaming: true}, Residents: residents()}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "residents", core.WorldPlay)
 	s, _ := cw.StoreOf(w)
 	step(t, app, w, 4)
@@ -182,7 +182,7 @@ func TestResidentProjectionRegionSwitch(t *testing.T) {
 			Shifts: []life.Shift{{Activity: "home", Place: home.Name}},
 		})
 	}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "stream", core.WorldPlay)
 	town, _ := life.Of(w)
 	s, _ := cw.StoreOf(w)
@@ -213,7 +213,7 @@ func TestStreamedDrops(t *testing.T) {
 			}
 		},
 	}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "main", core.WorldPlay)
 	a, _ := life.Of(w)
 	store, _ := cw.StoreOf(w)
@@ -275,7 +275,7 @@ func TestPluginFeatureMatrix(t *testing.T) {
 		cfg := life.Config{Options: o, Network: n, Residents: residents(), Items: []life.Item{
 			{ID: "key", Kind: "key", Count: 1, Placement: life.Placement{Cell: n.Landmarks[0].Cell}},
 		}}
-		app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+		app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 		w := create(t, app, "game", core.WorldPlay)
 		step(t, app, w, 1)
 		s, _ := cw.StoreOf(w)

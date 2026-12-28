@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -101,7 +101,7 @@ func address(port uint16) netip.AddrPort { return netip.AddrPortFrom(netip.IPv4U
 func (b *table) start(i int) *player {
 	b.t.Helper()
 	p := &player{toy: &toy{}, skew: time.Duration(i) * 5 * time.Millisecond}
-	app := core.NewApp(world.New(), p.toy)
+	app := core.NewApp(store.New(), p.toy)
 	p.app = app
 	if err := app.Start(); err != nil {
 		b.t.Fatal(err)

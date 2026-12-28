@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/ragdoll"
 )
@@ -44,7 +44,7 @@ func Example_ragdoll() {
 
 	// The joints of a character, here by IDs that go on from its own.
 	jointID := func(root uuid.UUID, i int) uuid.UUID { root[15] = byte(i + 1); return root }
-	app := core.NewApp(worldplugin.New(), physicsplugin.New(), ragdoll.New(ragdoll.Config{
+	app := core.NewApp(store.New(), physicsplugin.New(), ragdoll.New(ragdoll.Config{
 		Dolls: map[string]ragdoll.Doll{"person": person},
 		Joints: func(w *core.World, root uuid.UUID, dst []world.Entity) []world.Entity {
 			store, _ := world.StoreOf(w)

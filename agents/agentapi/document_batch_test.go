@@ -10,7 +10,7 @@ import (
 
 	"github.com/trogonengine/trogon/agents/agentapi"
 	"github.com/trogonengine/trogon/core/contracts/agent"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // Field writes sent straight to an open document are steps of its

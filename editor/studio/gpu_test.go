@@ -18,7 +18,7 @@ import (
 	wgpu "github.com/trogonengine/gpu"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render/window"
 	"github.com/trogonengine/ui/offscreen"
 	"github.com/trogonengine/ui/widget"

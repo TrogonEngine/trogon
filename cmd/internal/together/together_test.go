@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/exact/exacttest"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
@@ -78,7 +78,7 @@ func (p *party) turnOn(player int) *machine {
 	}
 	m := &machine{game: together.New(together.Config{Seed: p.seed, Players: len(p.all)}), hashes: map[uint64]uint64{}}
 	m.app = core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}),
-		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scenerender.Config{World: together.WorldName, Width: 64, Height: 36, Camera: together.Person(player).Camera}),
 		physicsplugin.New(), terrain.New(together.Terrain()), m.game)
 	if err := m.app.Start(); err != nil {

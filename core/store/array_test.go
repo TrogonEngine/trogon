@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func arrayTypes(t *testing.T) *cw.Types {
@@ -62,12 +62,12 @@ func TestArraySceneAsset(t *testing.T) {
 		t.Fatalf("unstable JSON: %s (%v)", again, err)
 	}
 	in := newInput(t, src, nil)
-	if err := world.NewSceneImporter(types).Import(t.Context(), in); err != nil {
+	if err := store.NewSceneImporter(types).Import(t.Context(), in); err != nil {
 		t.Fatal(err)
 	}
 	baked := in.scene()
-	dst := world.NewStore(types)
-	if err := world.LoadScene(dst, baked); err != nil {
+	dst := store.NewStore(types)
+	if err := store.LoadScene(dst, baked); err != nil {
 		t.Fatal(err)
 	}
 	// Baking and canonical JSON both normalize negative zero. Compare
@@ -80,11 +80,11 @@ func TestArraySceneAsset(t *testing.T) {
 		if _, err := cw.ParseScene([]byte(src), types, nil); !errors.Is(err, cw.ErrScene) {
 			t.Fatalf("bad JSON reference %s: %v", bad, err)
 		}
-		empty := world.NewStore(types)
+		empty := store.NewStore(types)
 		if _, err := cw.Instantiate(empty, cw.Capture(direct, core.ScenePersist), core.ScenePersist); !errors.Is(err, cw.ErrScene) || empty.Len() != 0 {
 			t.Fatalf("bad direct reference %s: %v", bad, err)
 		}
-		if err := world.LoadScene(empty, baked); !errors.Is(err, cw.ErrSnapshot) || empty.Len() != 0 {
+		if err := store.LoadScene(empty, baked); !errors.Is(err, cw.ErrSnapshot) || empty.Len() != 0 {
 			t.Fatalf("bad baked reference %s: %v", bad, err)
 		}
 	}
@@ -130,7 +130,7 @@ func TestArraySnapshotLimits(t *testing.T) {
 	}
 	a[4] = large
 	wire := cw.AppendWorld(nil, src, core.SnapshotPersist)
-	dst := world.NewStore(types)
+	dst := store.NewStore(types)
 	if len(wire) < 1<<21 {
 		t.Fatalf("did not exercise four-byte length: %d", len(wire))
 	}
@@ -147,7 +147,7 @@ func TestArraySnapshotLimits(t *testing.T) {
 	}
 	for _, bad := range []core.Array{invalid, a[2]} {
 		a[0] = bad
-		empty := world.NewStore(types)
+		empty := store.NewStore(types)
 		if err := cw.LoadWorld(empty, cw.AppendWorld(nil, src, core.SnapshotPersist), core.SnapshotPersist); !errors.Is(err, cw.ErrSnapshot) || empty.Len() != 0 {
 			t.Fatalf("invalid array loaded: %v", err)
 		}
@@ -309,7 +309,7 @@ func TestArraySnapshotPreflight(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := core.ArrayTableLen()
-	empty := world.NewStore(reader)
+	empty := store.NewStore(reader)
 	if err := cw.LoadWorld(empty, wire, core.SnapshotPersist); !errors.Is(err, cw.ErrSnapshot) || empty.Len() != 0 || core.ArrayTableLen() != before {
 		t.Fatalf("bad flags retained or loaded: %v", err)
 	}

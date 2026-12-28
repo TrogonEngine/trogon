@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"bytes"
@@ -12,19 +12,19 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/core/tools/schemagen/schemalock"
-	"github.com/trogonengine/trogon/core/world"
 )
 
 // TestConformance runs the contracts/world conformance suite against the
 // Ark store.
 func TestConformance(t *testing.T) {
-	worldtest.Run(t, func(types *cw.Types) cw.Store { return world.NewStore(types) })
+	worldtest.Run(t, func(types *cw.Types) cw.Store { return store.NewStore(types) })
 }
 
 // The store meets both contracts.
 func TestInterfaces(t *testing.T) {
-	var s any = world.NewStore(worldtest.NewTypes())
+	var s any = store.NewStore(worldtest.NewTypes())
 	if _, ok := s.(cw.Store); !ok {
 		t.Fatal("*Store is not a world.Store")
 	}
@@ -54,7 +54,7 @@ func (g *game) Build(app *core.App) error {
 
 func startApp(t *testing.T, build func(app *core.App) error) *core.App {
 	t.Helper()
-	app := core.NewApp(world.New(), &game{build: build})
+	app := core.NewApp(store.New(), &game{build: build})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestFlushOrdering(t *testing.T) {
 			})
 		}
 	}
-	bad := core.NewApp(world.New(), &game{build: queue(false)})
+	bad := core.NewApp(store.New(), &game{build: queue(false)})
 	if err := bad.Start(); err == nil || !strings.Contains(err.Error(), "world.flush") {
 		if err == nil {
 			_ = bad.Shutdown()
@@ -416,7 +416,7 @@ func TestPlayFromEdit(t *testing.T) {
 // NaN not the canonical one. What the engine writes is canonical.)
 func FuzzLoadWorld(f *testing.F) {
 	types := worldtest.NewTypes()
-	s := world.NewStore(types)
+	s := store.NewStore(types)
 	for n := range 3 {
 		e, _ := s.Spawn(worldtest.ID(n))
 		_, _ = s.Add(e, worldtest.BodyComponentID)
@@ -424,12 +424,12 @@ func FuzzLoadWorld(f *testing.F) {
 	}
 	f.Add(cw.AppendWorld(nil, s, core.SavePersist))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		r := world.NewStore(types)
+		r := store.NewStore(types)
 		if err := cw.LoadWorld(r, data, core.SavePersist); err != nil {
 			return
 		}
 		out := cw.AppendWorld(nil, r, core.SavePersist)
-		r2 := world.NewStore(types)
+		r2 := store.NewStore(types)
 		if err := cw.LoadWorld(r2, out, core.SavePersist); err != nil {
 			t.Fatalf("re-encoded data does not load: %v", err)
 		}
@@ -508,7 +508,7 @@ func TestSiblingOrderRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Get(e, cw.SiblingOrderComponentID).(*cw.SiblingOrder).Key = bad
-	dst := world.NewStore(s.Types())
+	dst := store.NewStore(s.Types())
 	if err := cw.LoadWorld(dst, cw.AppendWorld(nil, s, core.ScenePersist), core.ScenePersist); !errors.Is(err, cw.ErrSnapshot) || dst.Len() != 0 {
 		t.Fatal("bad key in binary editor scene", err)
 	}

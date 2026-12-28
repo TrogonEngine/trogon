@@ -23,7 +23,7 @@ import (
 	"fmt"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // Bell rings once a second of simulation time.
@@ -46,7 +46,7 @@ func (b *Bell) Build(app *core.App) error {
 }
 
 func main() {
-	app := core.NewApp(world.New(), &Bell{})
+	app := core.NewApp(store.New(), &Bell{})
 	if err := app.Start(); err != nil {
 		panic(err)
 	}
@@ -61,7 +61,7 @@ func main() {
 }
 ```
 
-It prints `ding at tick 60` and `ding at tick 120` at the default tick rate. The [world plugin](world) provides entities and scene storage. You can omit it for a counter like this.
+It prints `ding at tick 60` and `ding at tick 120` at the default tick rate. The [world plugin](store) provides entities and scene storage. You can omit it for a counter like this.
 
 1. Embed [`core.BasePlugin`](plugin.go) and give the plugin a unique `ID`. Declare required capabilities in `Requires`. Each capability has one provider.
 2. Register systems in `Build`. Each [system](system.go) lists the shared components and resources it reads and writes. Order conflicting systems in the same stage with `After` or `Before`, or the app refuses to start.
@@ -285,7 +285,7 @@ To load the scene into a game, capture a fresh store with `world.Capture(st, cor
 | Package | What it does |
 | --- | --- |
 | [`core`](.) | App, plugins, stages, clock, input, events, tasks and commands |
-| [`world`](world) | The world plugin: entities, components, hierarchy and saves |
+| [`store`](store) | The world plugin: entities, components, hierarchy and saves |
 | [`contracts`](contracts) | Types that modules share without importing each other: `world`, `physics`, `gfx`, `assets`, `audio`, `platform`, `ui`, `perf` and `agent` |
 | [`gameplay/code`](gameplay/code) | Go definitions for scenes, bounded gameplay programs and fixed-tick tests |
 | [`saves`](saves/README.md) | Save slots with pictures, backups and a folder for each player |

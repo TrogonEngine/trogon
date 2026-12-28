@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/audio"
 	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/headless"
 	"github.com/trogonengine/trogon/mixer"
 	"github.com/trogonengine/trogon/playtest"

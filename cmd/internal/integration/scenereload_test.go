@@ -19,12 +19,12 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // Scene hot reload end to end, as a dev build runs it: the world plugin's
 // scene importer runs in the bake library (bake.Adapt), an edit world is
-// bound to a baked scene (worldplugin.BindScene), and saving the scene
+// bound to a baked scene (store.BindScene), and saving the scene
 // file, or a prefab it instances, re-bakes it, reloads the asset and
 // rebuilds the world at the next frame's safe point. The M2 exit gate is
 // scene hot reload in under 200 ms, measured here from the save to the
@@ -128,7 +128,7 @@ func newSceneRig(t *testing.T, mode assetsplugin.WatchMode) *sceneRig {
 		writeSceneFile(t, root, p+bake.MetaExt, string(meta))
 	}
 	quiet := slog.New(slog.DiscardHandler)
-	wp := worldplugin.New()
+	wp := store.New()
 	b, err := bake.Open(bake.Config{
 		Root:      root,
 		Importers: append(bake.DefaultImporters(), bake.Adapt(wp.SceneImporter())),
@@ -164,7 +164,7 @@ func newSceneRig(t *testing.T, mode assetsplugin.WatchMode) *sceneRig {
 	}
 	s, _ := world.StoreOf(w)
 	r := &sceneRig{t: t, root: root, app: app, baker: b, w: w, s: s}
-	if err := worldplugin.BindScene(w, roomGUID); err != nil {
+	if err := store.BindScene(w, roomGUID); err != nil {
 		t.Fatal(err)
 	}
 	r.waitBuild(0, time.Now())
@@ -182,8 +182,8 @@ func (r *sceneRig) step() {
 	}
 }
 
-func (r *sceneRig) status() worldplugin.SceneState {
-	st, ok := worldplugin.SceneStatus(r.w)
+func (r *sceneRig) status() store.SceneState {
+	st, ok := store.SceneStatus(r.w)
 	if !ok {
 		r.t.Fatal("the world is not bound to a scene")
 	}
@@ -258,7 +258,7 @@ func (r *sceneRig) jsonWorld() world.Store {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	s := worldplugin.NewStore(types)
+	s := store.NewStore(types)
 	if _, err := world.Instantiate(s, flat, core.ScenePersist); err != nil {
 		r.t.Fatal(err)
 	}

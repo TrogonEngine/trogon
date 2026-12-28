@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render/scenerender"
 )
@@ -28,7 +28,7 @@ func (componentHost) Build(app *core.App) error   { return scenerender.RegisterC
 // Every component the default plugins register has to be here, or a release
 // refuses the scenes that use it.
 func TestSceneTypesMatchPlugins(t *testing.T) {
-	app := core.NewApp(world.New(), physics.New(), componentHost{})
+	app := core.NewApp(store.New(), physics.New(), componentHost{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

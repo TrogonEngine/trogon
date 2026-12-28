@@ -36,7 +36,7 @@ import (
 	contractassets "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
@@ -245,7 +245,7 @@ func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plug
 	if cfg.Lite {
 		registry.Registry.Loaders = 1
 	}
-	data := []core.Plugin{worldplugin.New(), assets.NewPlugin(registry)}
+	data := []core.Plugin{store.New(), assets.NewPlugin(registry)}
 	if cfg.Lite && cfg.FPS == 0 {
 		return append(data, sceneSchema{})
 	}

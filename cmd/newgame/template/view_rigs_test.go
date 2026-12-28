@@ -7,7 +7,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/mods/manager"
 	"github.com/trogonengine/trogon/mods/placements"
 	"github.com/trogonengine/trogon/mods/records"
@@ -22,7 +22,7 @@ func TestPlayerSocket(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	store := worldplugin.NewStore(types)
+	store := store.NewStore(types)
 	player, err := store.Spawn(placements.EntityID("@game:player"))
 	if err != nil {
 		t.Fatal(err)

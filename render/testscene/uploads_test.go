@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
@@ -65,7 +65,7 @@ func TestCollectRoomUploads(t *testing.T) {
 	dev := null.NewPlugin(null.Config{Lag: 2})
 	rp := render.NewPlugin(render.Config{NoBackgroundPrewarm: true})
 	p := scenerender.New(scenerender.Config{Width: 64, Height: 36})
-	app := core.NewApp(dev, rp, reg, worldplugin.New(), p)
+	app := core.NewApp(dev, rp, reg, store.New(), p)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

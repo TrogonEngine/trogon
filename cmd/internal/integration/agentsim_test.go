@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // fallPlugin adds a FixedUpdate system that moves every entity of a play
@@ -45,7 +45,7 @@ func startSim(t *testing.T) *agentapi.Plugin {
 	t.Helper()
 	api := agentapi.NewPlugin(agentapi.Config{StepOnly: true, Tokens: []agentapi.Token{
 		{AgentID: "a", Token: token, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim}}}})
-	app := core.NewApp(worldplugin.New(), fallPlugin{}, api)
+	app := core.NewApp(store.New(), fallPlugin{}, api)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

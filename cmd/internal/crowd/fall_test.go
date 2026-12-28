@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/ragdoll"
 	"github.com/trogonengine/trogon/render"
@@ -67,7 +67,7 @@ func newStage(t testing.TB, people *person.People, device core.Plugin, width, he
 		chars.AnimateAfter = []string{terrain.SystemGround}
 		chars.DrawAfter = append(chars.DrawAfter, terrain.SystemDraw)
 	}
-	st.app = core.NewApp(append(more, device, render.NewPlugin(render.Config{}), worldplugin.New(), physicsplugin.New(),
+	st.app = core.NewApp(append(more, device, render.NewPlugin(render.Config{}), store.New(), physicsplugin.New(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scenerender.Config{World: "play", Width: width, Height: height}),
 		presence.New(chars), ragdoll.New(ragdoll.Config{

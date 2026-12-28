@@ -55,6 +55,6 @@ To choose or check a clip without hearing it, run `go run ./cmd/assetbake scan d
 
 The SDK packer bakes `.scene` and `.prefab` sources using the engine, scene renderer and physics component definitions. Each needs a committed sidecar with its own stable GUID. Use `world.scene` as the importer. The packaging preflight rejects missing sidecars before the baker can create a new identity. The standalone reference checker still accepts loose scenes for authoring checks.
 
-A game with additional component definitions should supply its complete type registry to `world.NewSceneImporter` through `bake.Adapt` in its own baker. Unknown components produce warnings and are omitted from baked data. Keep warnings fatal for release unless you have reviewed that loss.
+A game with additional component definitions should supply its complete type registry to `store.NewSceneImporter` through `bake.Adapt` in its own baker. Unknown components produce warnings and are omitted from baked data. Keep warnings fatal for release unless you have reviewed that loss.
 
 [The isolated installation test](../../cmd/assetbake/scene_test.go) writes a desktop pack twice in different source orders and compares every byte. With the original trees and caches gone, it opens the pack using `assets.OpenPakFile`, decodes its entries and loads the scene and prefab with `world.LoadScene`. The test also tries to publish a truncated file and verifies that the original installation remains intact.

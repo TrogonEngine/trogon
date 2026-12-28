@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"fmt"
@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // tickScene is a FixedUpdate stage shaped like a game's: per-world
@@ -154,7 +154,7 @@ func newTickScene(tb testing.TB, entities, workers int, setup func(*core.App) er
 		}
 		return nil
 	}
-	sc.app = core.NewApp(world.New(), &game{build: build})
+	sc.app = core.NewApp(store.New(), &game{build: build})
 	if err := sc.app.SetSystemWorkers(workers); err != nil {
 		tb.Fatal(err)
 	}

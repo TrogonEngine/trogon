@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/ragdoll"
 )
@@ -92,7 +92,7 @@ func newFaller(t testing.TB) *faller {
 	}
 	state := g.Start()
 	f := &faller{t: t, p: params, l: anim.Layer{Graph: g, State: &state, Weight: 1, Inertia: &anim.Inertia{}}}
-	f.app = core.NewApp(worldplugin.New(), physicsplugin.New(), f, ragdoll.New(ragdoll.Config{
+	f.app = core.NewApp(store.New(), physicsplugin.New(), f, ragdoll.New(ragdoll.Config{
 		Dolls:  map[string]ragdoll.Doll{"guard": d},
 		Joints: func(_ *core.World, _ uuid.UUID, dst []world.Entity) []world.Entity { return f.find(dst) },
 		After:  []string{"test.animate"},

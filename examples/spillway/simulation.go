@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/rigid"
 	"github.com/trogonengine/trogon/render"
@@ -76,7 +76,7 @@ func (s *simulation) solid(n byte, p vec, half vec) (world.Entity, error) {
 
 // Use one fixed-step physics world for both interactive and offline playback.
 func newSimulation(saved []byte) (*simulation, error) {
-	s := &simulation{app: core.NewApp(worldplugin.New(), physicsplugin.New())}
+	s := &simulation{app: core.NewApp(store.New(), physicsplugin.New())}
 	if err := s.app.Start(); err != nil {
 		return nil, err
 	}

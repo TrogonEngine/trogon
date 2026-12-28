@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/saves"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/mods/manager"
 	modmenu "github.com/trogonengine/trogon/mods/menu"
 	modruntime "github.com/trogonengine/trogon/mods/runtime"
@@ -122,7 +122,7 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 	win := window.New(window.Config{Title: title, Width: 1280, Height: 720})
 	plugins := []core.Plugin{
 		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
-		world.New(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
+		store.New(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
 		physics.New(), scenerender.New(scenerender.Config{Surface: true, World: game.WorldName}),
 		g, &view{game: g, follow: follow},
 	}

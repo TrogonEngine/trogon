@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/testscene"
@@ -37,7 +37,7 @@ func runWindow(limit time.Duration) error {
 	st := &stage{stops: stops}
 	app := core.NewApp(append([]core.Plugin{
 		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{AntiAliasing: render.AAAuto}),
-		worldplugin.New(), assets.NewPlugin(assets.Config{Source: src}),
+		store.New(), assets.NewPlugin(assets.Config{Source: src}),
 		scenerender.New(scenerender.Config{Surface: true, World: worldName}), st,
 	}, plugins...)...)
 	if limit > 0 {

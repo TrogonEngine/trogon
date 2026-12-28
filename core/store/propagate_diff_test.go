@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"math"
@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // TestPropagateMatchesFullSweep drives two stores through the same random
@@ -29,9 +29,9 @@ func diffRun(t *testing.T, seed uint64) {
 	t.Helper()
 	const pool = 24
 	rng := rand.New(rand.NewPCG(seed, 7))
-	got, ref := world.NewStore(worldtest.NewTypes()), world.NewStore(worldtest.NewTypes())
-	both := func(f func(s *world.Store)) { f(got); f(ref) }
-	lookup := func(s *world.Store, n int) (cw.Entity, bool) { return s.Lookup(worldtest.ID(n)) }
+	got, ref := store.NewStore(worldtest.NewTypes()), store.NewStore(worldtest.NewTypes())
+	both := func(f func(s *store.Store)) { f(got); f(ref) }
+	lookup := func(s *store.Store, n int) (cw.Entity, bool) { return s.Lookup(worldtest.ID(n)) }
 	num := func() float32 {
 		switch rng.IntN(12) {
 		case 0:
@@ -62,7 +62,7 @@ func diffRun(t *testing.T, seed uint64) {
 		switch op {
 		case 0, 1: // spawn, with a transform and maybe a parent
 			tr, parent := pose(), rng.IntN(2) == 0
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				if _, ok := lookup(s, n); ok {
 					return
 				}
@@ -75,14 +75,14 @@ func diffRun(t *testing.T, seed uint64) {
 				}
 			})
 		case 2: // destroy
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				if e, ok := lookup(s, n); ok {
 					_ = s.Destroy(e)
 				}
 			})
 		case 3: // add or remove the transform
 			tr := pose()
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				e, ok := lookup(s, n)
 				switch {
 				case !ok:
@@ -94,7 +94,7 @@ func diffRun(t *testing.T, seed uint64) {
 				}
 			})
 		case 4: // add or remove the parent
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				e, ok := lookup(s, n)
 				switch {
 				case !ok:
@@ -107,7 +107,7 @@ func diffRun(t *testing.T, seed uint64) {
 			})
 		case 5: // reparent through a pointer, the command bus or a buffer
 			how := rng.IntN(3)
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				e, ok := lookup(s, n)
 				if !ok || !s.Has(e, cw.ParentComponentID) {
 					return
@@ -126,7 +126,7 @@ func diffRun(t *testing.T, seed uint64) {
 			}
 		case 6, 7, 8, 9: // move: through Get, a write view, the command bus or a buffer
 			how, tr := rng.IntN(4), pose()
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				e, ok := lookup(s, n)
 				if !ok || !s.Has(e, cw.TransformComponentID) {
 					return
@@ -147,7 +147,7 @@ func diffRun(t *testing.T, seed uint64) {
 			}
 		case 10, 11: // write a global transform directly
 			how, g := rng.IntN(2), pose()
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				e, ok := lookup(s, n)
 				if !ok || !s.Has(e, cw.GlobalTransformComponentID) {
 					return
@@ -161,13 +161,13 @@ func diffRun(t *testing.T, seed uint64) {
 				p.Position = g.Position
 			})
 		case 12: // teleport
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				if e, ok := lookup(s, n); ok {
 					_ = s.Teleport(e)
 				}
 			})
 		case 13: // add or remove the global transform alone
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				e, ok := lookup(s, n)
 				switch {
 				case !ok:
@@ -178,7 +178,7 @@ func diffRun(t *testing.T, seed uint64) {
 				}
 			})
 		case 14: // read only
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				if e, ok := lookup(s, n); ok {
 					_ = cw.Read[cw.Transform](nil, s).Get(e)
 					_ = cw.Read[cw.GlobalTransform](nil, s).Get(e)
@@ -195,7 +195,7 @@ func diffRun(t *testing.T, seed uint64) {
 				buf[i].Destroy(cw.RefID(worldtest.ID(gone)))
 			}
 		case 20: // keep pointers
-			for i, s := range []*world.Store{got, ref} {
+			for i, s := range []*store.Store{got, ref} {
 				held[i], heldG[i] = nil, nil
 				if e, ok := lookup(s, n); ok {
 					held[i], _ = s.Get(e, cw.TransformComponentID).(*cw.Transform)
@@ -212,7 +212,7 @@ func diffRun(t *testing.T, seed uint64) {
 					heldG[i].Scale = tr.Scale
 				}
 			}
-			both(func(s *world.Store) {
+			both(func(s *store.Store) {
 				if e, ok := lookup(s, m); ok {
 					if p := cw.Read[cw.Transform](nil, s).Get(e); p != nil {
 						p.Rotation = tr.Rotation
@@ -225,7 +225,7 @@ func diffRun(t *testing.T, seed uint64) {
 			}
 			buf[0].Flush(got, 1)
 			buf[1].Flush(ref, 1)
-			world.ForceFullPropagate(ref)
+			store.ForceFullPropagate(ref)
 			g0, r0 := got.Changes(), ref.Changes()
 			got.Propagate()
 			ref.Propagate()
@@ -237,7 +237,7 @@ func diffRun(t *testing.T, seed uint64) {
 	}
 }
 
-func diffCompare(t *testing.T, seed uint64, step int, got, ref *world.Store) {
+func diffCompare(t *testing.T, seed uint64, step int, got, ref *store.Store) {
 	t.Helper()
 	if got.Len() != ref.Len() || got.Cycles() != ref.Cycles() {
 		t.Fatalf("seed %d step %d: len %d/%d cycles %d/%d", seed, step, got.Len(), ref.Len(), got.Cycles(), ref.Cycles())
@@ -280,8 +280,8 @@ func sameGlobal(a, b cw.GlobalTransform) bool {
 // so their holes outnumber what the store keeps before it rebuilds the
 // sweep, and checks the result against a full sweep.
 func TestPropagateClosesHoles(t *testing.T) {
-	got, ref := world.NewStore(worldtest.NewTypes()), world.NewStore(worldtest.NewTypes())
-	for _, s := range []*world.Store{got, ref} {
+	got, ref := store.NewStore(worldtest.NewTypes()), store.NewStore(worldtest.NewTypes())
+	for _, s := range []*store.Store{got, ref} {
 		for i := range 400 {
 			e, _ := s.Spawn(worldtest.ID(i))
 			p, _ := s.Add(e, cw.TransformComponentID)
@@ -302,7 +302,7 @@ func TestPropagateClosesHoles(t *testing.T) {
 		e, _ := s.Lookup(worldtest.ID(399))
 		s.Get(e, cw.TransformComponentID).(*cw.Transform).Position = mgl32.Vec3{-1, 0, 0}
 	}
-	world.ForceFullPropagate(ref)
+	store.ForceFullPropagate(ref)
 	got.Propagate()
 	ref.Propagate()
 	diffCompare(t, 0, 0, got, ref)
@@ -313,8 +313,8 @@ func TestPropagateClosesHoles(t *testing.T) {
 // again with no pose to blend from, though its sweep node survives the
 // rebuild.
 func TestPropagateTransformReadded(t *testing.T) {
-	got, ref := world.NewStore(worldtest.NewTypes()), world.NewStore(worldtest.NewTypes())
-	for _, s := range []*world.Store{got, ref} {
+	got, ref := store.NewStore(worldtest.NewTypes()), store.NewStore(worldtest.NewTypes())
+	for _, s := range []*store.Store{got, ref} {
 		p, _ := s.Spawn(worldtest.ID(1))
 		_, _ = s.Add(p, cw.TransformComponentID)
 		c, _ := s.Spawn(worldtest.ID(2))
@@ -326,7 +326,7 @@ func TestPropagateTransformReadded(t *testing.T) {
 		_ = s.Remove(p, cw.TransformComponentID)
 		_, _ = s.Add(p, cw.TransformComponentID)
 	}
-	world.ForceFullPropagate(ref)
+	store.ForceFullPropagate(ref)
 	got.Propagate()
 	ref.Propagate()
 	diffCompare(t, 0, 0, got, ref)

@@ -44,7 +44,7 @@ cfg.Rigs = []presence.Rig{{Rig: rig, Joints: joints}} // presence.Joints(model) 
 cfg.Parts = []presence.Part{{Part: coat, Mesh: coatMesh, Skin: heroModel}, {Part: face, Mesh: faceMesh, Skin: heroModel}}
 cfg.Presets = []presence.Preset{{Rig: rig.ID, Preset: guide}}
 cfg.Scripts = map[string]characters.Script{"greet": greet}
-app := core.NewApp(world.New(), assets, render, scenerender.New(...), presence.New(cfg))
+app := core.NewApp(store.New(), assets, render, scenerender.New(...), presence.New(cfg))
 ```
 
 Give an entity with a transform a `characters.character` that names the preset and a script ([example](presence/example_test.go)). Then:

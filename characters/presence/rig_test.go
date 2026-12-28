@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // The test catalog: a rig of four joints, two heads whose meshes order their
@@ -304,7 +304,7 @@ func newTestRig(t testing.TB, cfg Config, w plugins) *testRig {
 	g.scene = &scenePlugin{have: library(), draws: w == screen}
 	cfg.Log = slog.New(slog.NewTextHandler(io.MultiWriter(g.log), nil))
 	g.p = New(cfg)
-	list := []core.Plugin{worldplugin.New(), g.p}
+	list := []core.Plugin{store.New(), g.p}
 	if w >= scene {
 		list = append(list, g.scene)
 	}

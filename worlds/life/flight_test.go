@@ -8,7 +8,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -155,7 +155,7 @@ func TestThrowGateAndSettlement(t *testing.T) {
 func TestFlightProjectionAndRewind(t *testing.T) {
 	cfg := buildings(t)
 	cfg.Items = []life.Item{carried("stone")}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "throws", core.WorldPlay)
 	a, _ := life.Of(w)
 	s, _ := cw.StoreOf(w)

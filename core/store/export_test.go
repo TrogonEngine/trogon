@@ -1,4 +1,4 @@
-package world
+package store
 
 // ForceFullPropagate makes s's next Propagate do what propagation did
 // before it compared what changed: rebuild the sweep wherever a structural

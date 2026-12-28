@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func (g *testRig) hash() uint64 {
@@ -442,7 +442,7 @@ func TestConfigErrors(t *testing.T) {
 	} {
 		cfg := testConfig(t)
 		change(&cfg)
-		app := core.NewApp(worldplugin.New(), New(cfg))
+		app := core.NewApp(store.New(), New(cfg))
 		err := app.Start()
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v does not say %s", err, want)

@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
@@ -28,7 +28,7 @@ type physicsWorld struct {
 
 func startPhysics(t *testing.T) *physicsWorld {
 	t.Helper()
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.New(), physicsplugin.New())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

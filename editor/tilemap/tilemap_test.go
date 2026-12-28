@@ -11,12 +11,12 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/map2d"
+	"github.com/trogonengine/trogon/core/store"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
-	store "github.com/trogonengine/trogon/core/world"
 	"github.com/trogonengine/trogon/editor/document"
 )
 

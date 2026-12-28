@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -87,7 +87,7 @@ func TestShelterRoadCutAndCheckpoint(t *testing.T) {
 			t.Fatal("invalid shelters accepted")
 		}
 	}
-	app := engine(t, world.NewSimulation(), plugin)
+	app := engine(t, store.NewSimulation(), plugin)
 	w := create(t, app, "shelters", core.WorldPlay)
 	a, _ := life.Of(w)
 	check(t, a.Respond("A", "emergency", primary.Name, 5000))

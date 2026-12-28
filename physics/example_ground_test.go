@@ -12,14 +12,14 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
 // Two grounds side by side make a slope, and a character walks up it from
 // one to the other.
 func Example_terrain() {
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.New(), physicsplugin.New())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

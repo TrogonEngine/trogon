@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/extension"
 	"github.com/trogonengine/trogon/editor/project"

@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/testscene"
@@ -38,7 +38,7 @@ func WorldPlugins(o Options) ([]core.Plugin, error) {
 		return nil, err
 	}
 	return []core.Plugin{
-		worldplugin.New(),
+		store.New(),
 		assets.NewPlugin(assets.Config{Source: src}),
 		scenerender.New(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}),
 	}, nil

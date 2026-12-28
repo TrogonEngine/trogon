@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/ragdoll"
 )
@@ -1444,7 +1444,7 @@ func TestRagdollConfig(t *testing.T) {
 		{ragdoll.Config{Joints: joints, Dolls: map[string]ragdoll.Doll{"guard": good, "thief": bad}}, `doll "thief": joint 0 "hips": the bone's Radius`},
 		{ragdoll.Config{Joints: joints, Dolls: map[string]ragdoll.Doll{strings.Repeat("x", 1000): good}}, `doll "xxx`},
 	} {
-		app := core.NewApp(worldplugin.New(), physicsplugin.New(), ragdoll.New(c.cfg))
+		app := core.NewApp(store.New(), physicsplugin.New(), ragdoll.New(c.cfg))
 		if err := app.Start(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v, want %q", err, c.want)
 		}

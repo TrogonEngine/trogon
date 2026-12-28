@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // plainStore hides what a *world.Store offers beside world.Store, so that
@@ -78,7 +78,7 @@ func TestListedEncoding(t *testing.T) {
 	for seed := range uint64(4) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		types, late := worldtest.NewTypes(), gameTypes()
-		s := world.NewStore(types)
+		s := store.NewStore(types)
 		n := uint64(0)
 		for step := range 6000 {
 			if step%500 == 250 && len(late) > 0 {
@@ -145,7 +145,7 @@ func sameScene(a, b *cw.Scene) bool { return reflect.DeepEqual(a, b) }
 
 // TestListNoTypes: a store without component types still lists.
 func TestListNoTypes(t *testing.T) {
-	s := world.NewStore(cw.NewTypes())
+	s := store.NewStore(cw.NewTypes())
 	want, _ := s.Spawn(worldtest.ID(1))
 	if e, id, has := s.List(0); e != want || id != worldtest.ID(1) || has != (cw.TypeSet{}) {
 		t.Fatalf("List = %v, %v, %v", e, id, has)

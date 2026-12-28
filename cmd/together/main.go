@@ -44,7 +44,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/together"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/core"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/rollback"
 	"github.com/trogonengine/trogon/physics"
@@ -142,7 +142,7 @@ func run() error {
 		}
 	}
 	scene := scenerender.Config{World: together.WorldName, Camera: together.Person(me.player).Camera, Log: log}
-	plugins := []core.Plugin{render.NewPlugin(render.Config{Logger: log}), worldplugin.New(),
+	plugins := []core.Plugin{render.NewPlugin(render.Config{Logger: log}), store.New(),
 		assets.NewPlugin(assets.Config{Source: src, Log: log}), physics.New(), terrain.New(together.Terrain()), game}
 	p := &play{last: *ticks, start: time.Now(), game: game, auto: *auto || *headless, seat: together.Seat{Endpoint: end, Keys: me.keys, Local: me.player, Host: me.host}}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

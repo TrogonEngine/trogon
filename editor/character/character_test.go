@@ -15,7 +15,7 @@ import (
 
 	"github.com/trogonengine/trogon/characters"
 	"github.com/trogonengine/trogon/core"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 )
 

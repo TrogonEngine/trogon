@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"slices"
@@ -8,11 +8,11 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestTransformChanges(t *testing.T) {
-	s := world.NewStore(worldtest.NewTypes())
+	s := store.NewStore(worldtest.NewTypes())
 	parent, child := worldtest.ID(1), worldtest.ID(2)
 	p, _ := s.Spawn(parent)
 	c, _ := s.Spawn(child)
@@ -72,7 +72,7 @@ func TestTransformChanges(t *testing.T) {
 }
 
 func TestTransformHistoryBounded(t *testing.T) {
-	s := world.NewStore(worldtest.NewTypes())
+	s := store.NewStore(worldtest.NewTypes())
 	start := s.Changes()
 	s.ChangedTransforms(start, nil)
 	for range 65536 {
@@ -88,7 +88,7 @@ func TestTransformHistoryBounded(t *testing.T) {
 }
 
 func TestStructureChangedSince(t *testing.T) {
-	s := world.NewStore(worldtest.NewTypes())
+	s := store.NewStore(worldtest.NewTypes())
 	prev := s.Changes()
 	check := func(want bool) {
 		t.Helper()
@@ -129,7 +129,7 @@ func TestStructureChangedSince(t *testing.T) {
 
 func TestPropagateChangeCount(t *testing.T) {
 	for _, track := range []bool{false, true} {
-		s := world.NewStore(worldtest.NewTypes())
+		s := store.NewStore(worldtest.NewTypes())
 		var roots []*cw.Transform
 		for i := range 20 {
 			e, _ := s.Spawn(worldtest.ID(i + 1))

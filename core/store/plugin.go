@@ -1,4 +1,4 @@
-// Package world is the world plugin: entity storage on Ark behind
+// Package store is the world plugin: entity storage on Ark behind
 // contracts/world (blueprint §7). It provides the "world.store"
 // capability.
 //
@@ -28,7 +28,7 @@
 // registry present, Init subscribes to its events for that.
 //
 // Ark types never leave this package.
-package world
+package store
 
 import (
 	"fmt"

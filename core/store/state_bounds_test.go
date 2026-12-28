@@ -1,4 +1,4 @@
-package world_test
+package store_test
 
 import (
 	"testing"
@@ -8,7 +8,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // TestStateOutOfBounds: rounding takes a rotation that is turned every tick
@@ -43,7 +43,7 @@ func TestStateOutOfBounds(t *testing.T) {
 	}
 
 	for _, m := range []core.ClassMask{core.SavePersist, core.SnapshotPersist} {
-		loaded := world.NewStore(s.Types())
+		loaded := store.NewStore(s.Types())
 		if err := cw.LoadWorld(loaded, cw.AppendWorld(nil, s, m), m); err != nil {
 			t.Fatalf("mask %#x: %v", m, err)
 		}
@@ -55,7 +55,7 @@ func TestStateOutOfBounds(t *testing.T) {
 			t.Errorf("mask %#x: the loaded world differs", m)
 		}
 	}
-	if err := cw.LoadWorld(world.NewStore(s.Types()), cw.AppendWorld(nil, s, core.BakedPersist), core.BakedPersist); err == nil {
+	if err := cw.LoadWorld(store.NewStore(s.Types()), cw.AppendWorld(nil, s, core.BakedPersist), core.BakedPersist); err == nil {
 		t.Error("a baked scene with values out of bounds loaded")
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestEditorCrashRecovery(t *testing.T) {

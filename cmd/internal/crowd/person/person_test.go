@@ -23,7 +23,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/testscene"
@@ -63,7 +63,7 @@ func studio(t *testing.T, file string, scripts map[string]characters.Script, eye
 	}
 	cfg := p.Config()
 	cfg.Scripts = scripts
-	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), worldplugin.New(),
+	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), store.New(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.New(scenerender.Config{Width: width, Height: height}), presence.New(cfg))
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {

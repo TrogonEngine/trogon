@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode/rollback"
 )
 
@@ -57,7 +57,7 @@ func (p *toy) Build(app *core.App) error {
 func newToy(t testing.TB) (*core.App, *toy) {
 	t.Helper()
 	p := &toy{state: &state{}}
-	app := core.NewApp(world.New(), p)
+	app := core.NewApp(store.New(), p)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func TestFails(t *testing.T) {
 
 func TestSessionOwnership(t *testing.T) {
 	_, p := newToy(t)
-	app := core.NewApp(world.New())
+	app := core.NewApp(store.New())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -59,7 +59,7 @@ func InProject(path, dir string) bool {
 	case "assets", "render", "physics", "animation", "navigation", "mixer", "diagnostics", "effects", "text":
 		return !Under(rel, "tools") && !Under(rel, "cmd")
 	case "core":
-		return Under(rel, "world")
+		return Under(rel, "store")
 	case "agents":
 		return Under(rel, "agentapi")
 	case "editor":

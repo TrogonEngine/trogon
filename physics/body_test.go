@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
@@ -37,7 +37,7 @@ type scene struct {
 
 func newScene(t testing.TB, extra ...core.Plugin) *scene {
 	t.Helper()
-	app := core.NewApp(append([]core.Plugin{worldplugin.New(), physicsplugin.New()}, extra...)...)
+	app := core.NewApp(append([]core.Plugin{store.New(), physicsplugin.New()}, extra...)...)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
