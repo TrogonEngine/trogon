@@ -314,6 +314,7 @@ type item struct {
 	it   designer.Item
 	from geometry.Point
 	down bool
+	gone bool // this press became a drag, which Escape may have ended
 }
 
 // Event starts a drag when the pointer moves with the button down.
@@ -326,12 +327,13 @@ func (w *item) Event(ctx widget.Context, ev event.Event) bool {
 	pc, _ := ctx.(widget.PointerCapturer)
 	switch {
 	case e.IsPress() && e.IsLeftButton():
-		w.from, w.down = e.GlobalPosition, true
+		w.from, w.down, w.gone = e.GlobalPosition, true, false
 		if pc != nil {
 			pc.CapturePointer(w)
 		}
 	case (e.IsMove() || e.IsDrag()) && w.down:
-		if stage.g == nil && far(e.GlobalPosition, w.from) >= slack && !w.it.Effect && w.it.Text != "" {
+		if !w.gone && stage.g == nil && far(e.GlobalPosition, w.from) >= slack && !w.it.Effect && w.it.Text != "" {
+			w.gone = true
 			w.leave(ctx, e) // so that it does not count as a click
 			stage.beginAdd(w.it)
 		}
@@ -351,6 +353,9 @@ func (w *item) Event(ctx widget.Context, ev event.Event) bool {
 			if g.land != nil {
 				w.p.add(w.it, g.land)
 			}
+			return true
+		}
+		if w.gone {
 			return true
 		}
 		// A captured pointer comes in window coordinates.

@@ -421,6 +421,31 @@ func TestDragFromAddList(t *testing.T) {
 	}
 }
 
+func TestEscapeEndsDragFromAddList(t *testing.T) {
+	b := setup(t, harbor)
+	was := b.ed.Text()
+	from := b.button("Button").ScreenBounds().Center()
+	for _, end := range []geometry.Point{b.on(204, 500), from} {
+		b.hold(from, b.on(200, 500), 0)
+		if b.stage.g == nil {
+			t.Fatal("no drag")
+		}
+		b.key(event.KeyEscape, 0)
+		b.mouse(event.MouseMove, end, 0)
+		if b.stage.g != nil {
+			t.Error("the drag starts again after Escape")
+		}
+		b.mouse(event.MouseRelease, end, 0)
+		if b.ed.Text() != was {
+			t.Fatal("a cancelled drag adds something")
+		}
+	}
+	b.drag(from, b.on(200, 500), 0)
+	if b.ed.Text() == was {
+		t.Error("the next drag adds nothing")
+	}
+}
+
 func TestGuides(t *testing.T) {
 	b := setup(t, harbor)
 	was := b.ed.Text()
