@@ -36,10 +36,11 @@ fn grade_scene(center: vec3<f32>, uv: vec2<f32>, glow: vec3<f32>, air: vec4<f32>
         // skin, lens blur and filtering that no tap has.
         let axis = (uv * 2.0 - 1.0) * frame.output_size.xy / length(frame.output_size.xy);
         let d = axis * dot(axis, axis) * frame.balance.w * frame.viewport.xy * frame.output_size.zw;
-        let red = grade_tap(p + d, glow, air).r;
-        let blue = grade_tap(p - d, glow, air).b;
-        let here = grade_tap(p, glow, air);
-        rgb += vec3<f32>(red - here.r, 0.0, blue - here.b) * focus;
+        // The loop has one copy of the tap, which keeps the entry point
+        // inside the size that DXIL takes.
+        var taps: array<vec3<f32>, 3>;
+        for (var i = 0; i < 3; i = i + 1) { taps[i] = grade_tap(p + d*f32(i - 1), glow, air); }
+        rgb += vec3<f32>(taps[2].r - taps[1].r, 0.0, taps[0].b - taps[1].b) * focus;
     }
 
     let luma = scene_luma();

@@ -56,11 +56,13 @@ fn hdr_hue() -> bool { return frame.gamut_compression>0.0 && frame.display.y>0.0
 // scene_tone is the curve of the pixel and of every tap that its filters
 // compare with it.
 fn scene_tone(c: vec3<f32>) -> vec3<f32> {
+    // One call of the curve: each tap of the filters inlines this, and DXIL
+    // limits the size of an entry point.
     let peak=max(c.r,max(c.g,c.b));
-    if hdr_hue() && peak>0.0 {
-        return max(c,vec3<f32>(0.0))*(tone_map(vec3<f32>(peak)).g/peak);
-    }
-    return tone_map(c);
+    let whole=hdr_hue() && peak>0.0;
+    let m=tone_map(select(c,vec3<f32>(peak),whole));
+    if whole {return max(c,vec3<f32>(0.0))*(m.g/peak);}
+    return m;
 }
 
 #include "present.wgsl"
