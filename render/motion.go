@@ -193,7 +193,7 @@ func (r *Renderer) drawMotion(ctx *gfx.PassContext, t *viewTargets) (bool, error
 	for _, run := range r.motion.particles.runs {
 		layers += run.count
 	}
-	if layers == 0 && t.rtOn && !t.path.alone && r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
+	if layers == 0 && t.rtOn && r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
 		// The trace prepass already produced the full opaque field.
 		return true, nil
 	}
@@ -256,9 +256,10 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 			return false, err
 		}
 	}
-	var active, particle gfx.PipelineID
-	if len(runs) > 0 {
+	var active gfx.PipelineID
+	for i := range runs {
 		key := particleMotionKey()
+		key.Shader = runs[i].shader
 		if weighted {
 			key.Features |= 2
 			key.Blend = gfx.BlendAdditive
@@ -271,13 +272,14 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 			}
 			return false, nil
 		}
-		particle = pipe
+		runs[i].pipe = pipe
 	}
 	// Overflow layers may interleave several meshes with a particle
 	// emitter. Draw motion in the same order as the colour snapshot so
 	// that the foremost covered fragment supplies the history depth.
 	emitParticles := func(before int) {
 		for len(runs) > 0 && (before < 0 || runs[0].before == before) {
+			particle := runs[0].pipe
 			if active != particle {
 				c.SetPipeline(particle)
 				c.SetBindGroup(0, ctx.FrameGroup)

@@ -76,17 +76,6 @@ fn fs_main(in: LitOut) ->
     let emissive_tex_c=picture_sample(emissive_tex,in.picture_a,in.picture_b,in.picture_mix);
 #else
     // Every implicit-LOD sample comes first, in uniform control flow.
-#ifdef VIRTUAL_BASE_COLOR
-    let base_tex = virtual_base_color(lit_uv(in, 0u));
-#ifdef VIRTUAL_DETAIL
-    let detail_sample = virtual_sample(normal_tex,lit_uv(in,0u));
-    let detail_xy = detail_sample.xy * 2.0 - vec2<f32>(1.0);
-    let normal_texel = vec4<f32>(detail_sample.xy, 0.5+0.5*sqrt(max(0.0,1.0-dot(detail_xy,detail_xy))),1.0);
-    let mr_tex = vec4<f32>(1.0,detail_sample.zw,1.0);
-#else
-    let mr_tex = vec4<f32>(1.0);
-#endif
-#else
 #ifdef NEURAL_BASE_COLOR
     let base_uv = lit_uv(in, 0u);
     let modes = material.uv_sets.w;
@@ -96,29 +85,12 @@ fn fs_main(in: LitOut) ->
     } else {
         base_tex = textureSample(base_color_tex,material_sampler,base_uv);
     }
-#else
-    var base_tex = textureSample(base_color_tex, material_sampler, lit_uv(in, 0u));
-#ifndef BASIC_PBR
-    let iris_depth = f32(material.uv_sets.w >> 16u) / 65535.0;
-    if iris_depth > 0.0 {
-        let uv = lit_uv(in,0u);
-        let eye = iris_uv(uv,in.normal,in.tangent,in.world,iris_depth);
-        base_tex = textureSampleGrad(base_color_tex,material_sampler,eye,dpdx(uv),dpdy(uv));
-    }
-#endif
-#endif
-#ifdef NEURAL_BASE_COLOR
     var mr_tex: vec4<f32>;
     if (modes & 64u) != 0u {
         mr_tex = neural_channel(metal_rough_tex,lit_uv(in,1u));
     } else {
         mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
     }
-#else
-    let mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
-#endif
-#endif
-#ifdef NEURAL_BASE_COLOR
     var normal_texel: vec4<f32>;
     if (modes & 128u) != 0u {
         normal_texel = neural_channel(normal_tex,lit_uv(in,2u));
@@ -138,9 +110,37 @@ fn fs_main(in: LitOut) ->
         emissive_tex_c = textureSample(emissive_tex,material_sampler,lit_uv(in,4u));
     }
 #else
-#ifndef VIRTUAL_DETAIL
-    let normal_texel = textureSample(normal_tex, material_sampler, lit_uv(in, 2u));
+    var base_tex:vec4<f32>;
+    var mr_tex:vec4<f32>;
+    var normal_texel:vec4<f32>;
+    if material.uv_sets.y!=0u {
+        base_tex=virtual_base_color(lit_uv(in,0u));
+        mr_tex=vec4<f32>(1.0);
+        if (material.uv_sets.w & 2048u)!=0u {
+            let detail_sample = virtual_sample(normal_tex,lit_uv(in,2u));
+            var metallic_detail = detail_sample.zw;
+            if ((material.uv_sets.x >> 1u) ^ (material.uv_sets.x >> 2u)) % 2u != 0u {
+                metallic_detail = virtual_sample(normal_tex,lit_uv(in,1u)).zw;
+            }
+            let detail_xy = detail_sample.xy * 2.0 - vec2<f32>(1.0);
+            normal_texel = vec4<f32>(detail_sample.xy, 0.5+0.5*sqrt(max(0.0,1.0-dot(detail_xy,detail_xy))),1.0);
+            mr_tex = vec4<f32>(1.0,metallic_detail,1.0);
+        } else {
+            normal_texel=textureSample(normal_tex,material_sampler,lit_uv(in,2u));
+        }
+    } else {
+        base_tex = textureSample(base_color_tex, material_sampler, lit_uv(in, 0u));
+#ifndef BASIC_PBR
+        let iris_depth = f32(material.uv_sets.w >> 16u) / 65535.0;
+        if iris_depth > 0.0 {
+            let uv = lit_uv(in,0u);
+            let eye = iris_uv(uv,in.normal,in.tangent,in.world,iris_depth);
+            base_tex = textureSampleGrad(base_color_tex,material_sampler,eye,dpdx(uv),dpdy(uv));
+        }
 #endif
+        mr_tex=textureSample(metal_rough_tex,material_sampler,lit_uv(in,1u));
+        normal_texel=textureSample(normal_tex,material_sampler,lit_uv(in,2u));
+    }
     let occ_tex = textureSample(occlusion_tex, material_sampler, lit_uv(in, 3u));
     let emissive_tex_c = textureSample(emissive_tex, material_sampler, lit_uv(in, 4u));
 #endif
@@ -214,7 +214,15 @@ fn fs_main(in: LitOut) ->
     // Composite material inputs, before anti-aliasing and lighting. Use
     // the receiver's geometric normal for projection, even under overlaps.
     let at = vec4<f32>(in.world, 1.0);
-    for (var i = 0u; i < projections.count; i = i + 1u) {
+    let grid_pos = (in.world-projections.grid_min.xyz)*projections.grid_scale.xyz;
+    let cell = vec3<u32>(clamp(grid_pos,vec3<f32>(0.0),vec3<f32>(7.0,3.0,7.0)));
+    var candidates = projections.cells[cell.x+8u*cell.y+32u*cell.z].xy;
+    // Ascending bits retain the packet's stable order, including overlaps.
+    while any(candidates!=vec2<u32>(0u)) {
+        let word = select(1u,0u,candidates.x!=0u);
+        let bits = select(candidates.x,candidates.y,word==1u);
+        let i = 32u*word + firstTrailingBit(bits);
+        if word==0u {candidates.x=bits&(bits-1u);} else {candidates.y=bits&(bits-1u);}
         let box = projections.boxes[i];
 #ifdef EXCLUDE_RESTRICTED
         if (box.params.z > 0.5) { continue; }
@@ -537,7 +545,9 @@ fn fs_main(in: LitOut) ->
         let own = screen.y * select(1.0, occ_tex.a, picture && frame.sun_dir.w >= 0.5);
 #endif
         let sun_vis = sun_shadow(in.world + sun_l*lift, bias_normal, view_dist, spin) * own;
-        let direct = shade_scatter(n, v, sun_l, frame.sun_color.rgb * (sun_vis*sun_focus), diffuse, f0, rough, material.scatter, layers);
+        var sunlight=frame.sun_color.rgb*(sun_vis*sun_focus);
+        if frame.counts.y>0u && frame.glass_table!=0u {sunlight*=pane_light(frame.glass_table,in.world,sun_l,1e5,frame.light_extra.y);}
+        let direct = shade_scatter(n, v, sun_l, sunlight, diffuse, f0, rough, material.scatter, layers);
         color += direct.rgb;
         diffuse_energy += direct.w;
     }
@@ -560,7 +570,7 @@ fn fs_main(in: LitOut) ->
         }
 #endif
         if (any(moon > vec3<f32>(0.0))) {
-            let direct = shade_scatter(n, v, moon_l, moon, diffuse, f0, rough, material.scatter, layers);
+            let direct = shade_scatter(n, v, moon_l, moon*pane_light(frame.glass_table,in.world,moon_l,1e5,frame.light_extra.z&255u), diffuse, f0, rough, material.scatter, layers);
             color += direct.rgb;
             diffuse_energy += direct.w;
         }

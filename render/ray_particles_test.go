@@ -14,7 +14,7 @@ func TestParticleMirror(t *testing.T) {
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("Vulkan")
 	}
-	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true})
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true, NoBackgroundPrewarm: true})
 	p := s.p
 	p.Environment.RayTracing = true
 	p.Environment.Intensity = .001
@@ -65,5 +65,27 @@ func TestParticleMirror(t *testing.T) {
 	near := func(a, b float32) bool { return mgl32.Abs(a-b) < .035 }
 	if !near(front[0], .5) || !near(front[2], .25) || !near(back[0], .25) || !near(back[2], .5) || !near(only[0], 0) || !near(only[2], .5) || spark[1] < .55 || gone[1] > .02 {
 		t.Fatal("mirror compositing")
+	}
+
+	atlas, err := s.r.UploadTexture(&gfx.TextureData{Width: 2, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{255, 0, 0, 255, 0, 255, 0, 255}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.GPUEmitters = nil
+	p.Looks = []gfx.ParticleLook{{Texture: atlas, Atlas: [2]uint16{2, 1}}}
+	card.Color = white
+	card.Look = 1
+	p.Billboards = []gfx.Billboard{card}
+	red := draw()
+	p.Billboards[0].Age = .75
+	green := draw()
+	p.Billboards[0].Look = 0
+	p.Billboards[0].GaussianDepth = .25
+	blue := mgl32.Vec4{0, 0, 1, 1}
+	p.Billboards[0].Color = blue
+	splat := draw()
+	t.Log("atlas and Gaussian", red, green, splat)
+	if red[0] < .65 || red[1] > .2 || green[1] < .65 || green[0] > .2 || splat[2] < .7 {
+		t.Fatal("particle appearance")
 	}
 }

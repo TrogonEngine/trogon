@@ -430,6 +430,7 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, tw, th uint32) [MaxVolumetricLights]int {
 	f := &r.frame
 	f.PixelLights = uint32(r.cfg.PixelLights)
+	f.RayDecals = r.rt.coverage.decalAt
 	f.View, f.Proj = view, proj
 	f.ViewProj = proj.Mul4(view)
 	f.InvProj = proj.Inv()
@@ -460,6 +461,7 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	r.grass.fill(f)
 	f.HairInfo = r.hair.place()
 	f.HairInfo[3] = r.worldTrace.active
+	f.GlassTable = r.worldTrace.glass
 	g := &r.shared.ground
 	f.GroundOffset = g.offset
 	f.GroundPatch, f.Storms, f.Precipitation = g.patch, g.cells, g.precipitation

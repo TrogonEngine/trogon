@@ -183,14 +183,18 @@ type WindBend struct {
 // the built-in bind-group layouts; Features names its feature keys. The
 // renderer adds NORMAL_MAP when Normal is set and ALPHA_MASK for AlphaMask.
 type MaterialDesc struct {
-	Surface  *SurfaceGraph
-	Wind     WindBend
-	Label    string
-	Shader   string
-	Features []string
-	Params   MaterialParams
-	Textures MaterialTextures
-	Alpha    AlphaMode
+	// VirtualTile is the interior tile size for a virtual texture binding.
+	// AlphaCutoff remains an independent coverage threshold in every pass.
+	VirtualTile                  uint32
+	VirtualRepeat, VirtualDetail bool // wrap addressing and packed normal/roughness atlas
+	Surface                      *SurfaceGraph
+	Wind                         WindBend
+	Label                        string
+	Shader                       string
+	Features                     []string
+	Params                       MaterialParams
+	Textures                     MaterialTextures
+	Alpha                        AlphaMode
 	// NoCastShadows leaves the material's instances out of shadow maps:
 	// a lamp's bulb around its light, glass, decals.
 	NoCastShadows bool

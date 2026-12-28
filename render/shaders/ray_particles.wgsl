@@ -1,3 +1,4 @@
+#include "particle_atlas.wgsl"
 struct ParticleRayHit {
     distance: f32,
     color: vec4<f32>,
@@ -26,7 +27,8 @@ fn reflected_card(start:vec3<f32>,dir:vec3<f32>,reach:f32)->ParticleRayHit{
         node+=8u;
         for(var j=0u;j<count;j++){
             let k=node;
-            node+=18u;
+            let tex=rt_out[k+19u];
+            node+=select(20u,28u,tex!=0u);
             let centre=card_vector(k);
             var across=card_vector(k+4u);
             var up=card_vector(k+8u);
@@ -42,6 +44,25 @@ fn reflected_card(start:vec3<f32>,dir:vec3<f32>,reach:f32)->ParticleRayHit{
                 if !streak {up=cross(across,dir);}
             }
             let normal=cross(across,up);
+            let third=bitcast<f32>(rt_out[k+18u]);
+            if third>0.0 {
+                // Maximum density on the ray in standard deviation units.
+                let scale=vec3<f32>(bitcast<f32>(rt_out[k+7u]),bitcast<f32>(rt_out[k+11u]),third);
+                let basis=transpose(mat3x3<f32>(across,up,normal));
+                let delta=(basis*(centre-start))/scale;
+                let axis=(basis*dir)/scale;
+                let time=dot(delta,axis)/max(1e-16,dot(axis,axis));
+                let v=delta-time*axis;
+                let radius=dot(v,v);
+                if time>0.00001 && time<closest && radius<=9.0 {
+                    let alpha=min(0.999,bitcast<f32>(rt_out[k+15u])*exp(-0.5*radius));
+                    if alpha>0.0 {
+                        closest=time;
+                        hit=ParticleRayHit(time,vec4<f32>(alpha*card_vector(k+12u),alpha));
+                    }
+                }
+                continue;
+            }
             let denom=dot(dir,normal);
             if abs(denom)<1e-6 {continue;}
             let t=dot(centre-start,normal)/denom;
@@ -53,11 +74,22 @@ fn reflected_card(start:vec3<f32>,dir:vec3<f32>,reach:f32)->ParticleRayHit{
             let uv=vec2<f32>(cs*axis.x+sn*axis.y,cs*axis.y-sn*axis.x)/vec2<f32>(bitcast<f32>(rt_out[k+7u]),bitcast<f32>(rt_out[k+11u]));
             if any(abs(uv)>vec2<f32>(1.0)){continue;}
             let radial=max(0.0,1.0-dot(uv,uv));
-            let shape=select(radial*radial,1.0,fixed);
+            var shape=select(radial*radial,1.0,fixed);
+            var color=vec4<f32>(1.0);
+            if tex!=0u {
+                let grid=vec4<f32>(card_vector(k+20u),bitcast<f32>(rt_out[k+23u]));
+                var size=vec3<f32>(0.0);
+                let frames=particle_frames(grid,u32(bitcast<f32>(rt_out[k+24u])),card_vector(k+25u),&size);
+                let st=(vec2<f32>(0.5,-0.5)*uv+0.5)*size.xy;
+                color=projection_texel(tex,7u,frames.xy+st);
+                if size.z>0.0 {color=mix(color,projection_texel(tex,7u,frames.zw+st),size.z);}
+                if color.a<=0.0 {continue;}
+                shape=1.0;
+            }
             if shape<=0.0 {continue;}
             let mode=bitcast<f32>(rt_out[k+3u]);
-            let opacity=shape*clamp(bitcast<f32>(rt_out[k+15u]),0.0,1.0);
-            let light=card_vector(k+12u)*select(opacity,shape,mode==2.0);
+            let opacity=color.a*shape*clamp(bitcast<f32>(rt_out[k+15u]),0.0,1.0);
+            let light=color.rgb*card_vector(k+12u)*select(opacity,shape,mode==2.0);
             closest=t;
             hit=ParticleRayHit(t,vec4<f32>(light,select(opacity,0.0,mode==1.0)));
         }

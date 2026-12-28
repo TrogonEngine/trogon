@@ -167,7 +167,12 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
     var shells = 0u;
     for (var step = 0u; step < CAUSTIC_FACES; step++) {
         let medium = media[depth];
-        let h = ref_hit(o, d, vec2<u32>(ray, caustic_word(4u)), 97u * step, medium);
+        let transport=ref_transport(o,d,vec2<u32>(ray,caustic_word(4u)),97u*step,medium);
+        let h=transport.surface;
+        o=transport.leg.start;
+        d=transport.leg.direction;
+        travelled+=transport.leg.distance;
+        light*=ref_spectrum(transport.leg.gain,basis);
         if (!h.hit) { return; }
         travelled += h.t;
         if (!bent && ref_shadowless(h)) { // such as the bulb around a lamp

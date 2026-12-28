@@ -55,6 +55,8 @@ struct Frame {
     output_size: vec4<f32>,     // native width, height and reciprocals
     hud: vec4<f32>,             // origin in pixels, inverse size (zero when hidden)
     hud_opacity: f32,           // scales both colour and coverage after tone mapping
+    glass_table: u32, // zero uses ordinary dithered depth shadows
+    ray_decals: u32, // optional word offset in the ray coverage buffer
     fog: vec4<f32>,             // density at the camera (0: no fog), falloff per metre, clear distance, sun glow
     fog_color: vec4<f32>,       // rgb, w most opacity
     lens: vec4<f32>,            // vignette, grain, grain seed, auto exposure on
@@ -284,7 +286,12 @@ struct SurfaceBox {
 };
 
 struct SurfaceDecals {
-    boxes: array<SurfaceBox, 8>,
+    boxes: array<SurfaceBox, 64>,
+    // One 64-bit candidate mask per world cell. Wide alignment matches
+    // the uniform layout on all backends.
+    cells: array<vec4<u32>, 256>,
+    grid_min: vec4<f32>,
+    grid_scale: vec4<f32>,
     count: u32,
 };
 #endif

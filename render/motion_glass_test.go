@@ -104,6 +104,25 @@ func TestMotionParticles(t *testing.T) {
 	p.Looks = []gfx.ParticleLook{{Texture: tex}}
 	p.Billboards[1].Look = 1
 	check(0, 0)
+	if err := r.AddParticleShader("moving", plainSurface); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AddParticleShader("invisible", "fn surface(p: Particle) -> Surface {return painted(vec4<f32>(p.color.rgb,0.0));}"); err != nil {
+		t.Fatal(err)
+	}
+	p.Looks = append(p.Looks, gfx.ParticleLook{Blend: gfx.ParticleAdditive}, gfx.ParticleLook{Shader: gfx.ParticleShaderOf("moving")}, gfx.ParticleLook{Shader: gfx.ParticleShaderOf("invisible")})
+	for _, look := range []uint32{2, 3} {
+		q := &p.Billboards[1]
+		q.Look = look
+		q.Position[0] = 0
+		check(0, 0xbc00)
+		q.Position[0] = a.Position[0]
+		check(0xb000, 0x3328)
+		q.Emitter++
+		check(0, 0xbc00)
+	}
+	p.Billboards[1].Look = 4
+	check(0, 0)
 }
 
 func TestOverlappingMotion(t *testing.T) {

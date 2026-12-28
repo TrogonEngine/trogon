@@ -234,8 +234,14 @@ func (p *Plugin) queueColor(e *meshEntry, in gfx.Instance, pages *streamedColor,
 	model := r.PageModel(in, motion.radius)
 	// Two materials on the same submesh may use different UV sets.
 	// Missing UV1 follows the vertex shader and reads UV0.
+	p.queueUV(e, in, pages, m, r, model, pages.uv1)
+	if _, ok := m.Layout.Offset(assets.AttrUV1); pages.bothUV && ok {
+		p.queueUV(e, in, pages, m, r, model, !pages.uv1)
+	}
+}
+func (p *Plugin) queueUV(e *meshEntry, in gfx.Instance, pages *streamedColor, m *assets.Mesh, r *render.Renderer, model render.PageModel, uv1 bool) {
 	set, offset := 0, 24
-	if pages.uv1 {
+	if uv1 {
 		if at, ok := m.Layout.Offset(assets.AttrUV1); ok {
 			set, offset = 1, int(at)
 		}

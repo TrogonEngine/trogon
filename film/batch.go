@@ -182,6 +182,12 @@ func (s Sequence) capture(ctx context.Context, r *render.Renderer, base *gfx.Fra
 		}
 		a, b := (y-start)*width, (y+n-start)*width
 		copy(out.Pixels[y*width:], part.Pixels[a:b])
+		if part.Glass != nil {
+			if out.Glass == nil {
+				out.Glass = make([]render.ReferenceGlass, width*height)
+			}
+			copy(out.Glass[y*width:], part.Glass[a:b])
+		}
 		if part.Coverage != nil {
 			copy(out.Coverage[y*width:], part.Coverage[a:b])
 		}

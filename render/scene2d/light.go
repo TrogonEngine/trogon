@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// Four header vectors followed by pairs of vectors per light, box and edge.
+// Four header vectors. Light leaves use two records, boxes and edges one.
 const (
 	lightSize      = 64
 	particleStride = 128
@@ -32,7 +32,8 @@ type Lighting struct {
 	// travels: Z is negative towards the scene. With an Angle above 0 its
 	// shadows are soft.
 	Sun gfx.DirectionalLight
-	// Lights are point lights; spot lights shine all round. A light's
+	// Lights use their world-space direction, cone and area. Set Shadows
+	// on each lamp that should be blocked by raised sprites or walls. A light's
 	// intensity falls with the square of the distance in metres. A Radius
 	// above 0 is the lamp's size, which softens its shadows with the distance
 	// from what casts them; the light stops rising that near to it.
@@ -127,8 +128,9 @@ func (e *Effects) unit(l *Lighting) float32 { return orOne(cmp.Or(e.Unit, l.Unit
 // records have a negative fourth component giving the subtree length.
 // Small scenes consist entirely of leaves and require no sorting.
 type lightItem struct {
-	a, b   mgl32.Vec4
-	lo, hi mgl32.Vec2
+	a, b        mgl32.Vec4
+	lo, hi      mgl32.Vec2
+	axis, shape mgl32.Vec4
 }
 
 func appendLightTree(dst []byte, items []lightItem) []byte {
@@ -136,6 +138,10 @@ func appendLightTree(dst []byte, items []lightItem) []byte {
 		for _, v := range items {
 			dst = appendFloats(dst, v.a[:]...)
 			dst = appendFloats(dst, v.b[:]...)
+			if v.a[3] > 0 {
+				dst = appendFloats(dst, v.axis[:]...)
+				dst = appendFloats(dst, v.shape[:]...)
+			}
 		}
 		return dst
 	}
@@ -178,7 +184,50 @@ func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
 		if g.Radius > 0 {
 			least = -(g.Radius * px) * (g.Radius * px)
 		}
-		items = append(items, lightItem{mgl32.Vec4{x, y, at[2] * cam.Scale, r}, c.Vec4(least), mgl32.Vec2{x - r, y - r}, mgl32.Vec2{x + r, y + r}})
+		// Axis.w carries the shape code. The sign controls shadowing.
+		code := float32(1)
+		dir := g.Direction
+		if dir.LenSqr() < 1e-12 {
+			dir = mgl32.Vec3{0, 0, -1}
+		} else {
+			dir = dir.Normalize()
+		}
+		extent := r
+		var shape mgl32.Vec4
+		switch g.Type {
+		case gfx.LightSpot:
+			code = 2
+			outer := min(max(g.Outer, 0), math.Pi)
+			low := float32(math.Cos(float64(outer)))
+			high := float32(math.Cos(float64(min(max(g.Inner, 0), outer))))
+			shape = mgl32.Vec4{low, 1 / max(1e-6, high-low), 0, 0}
+		case gfx.LightRect, gfx.LightDisc, gfx.LightTube:
+			code = 3
+			up := g.Up
+			if up.Cross(dir).LenSqr() < 1e-10 {
+				up = mgl32.Vec3{0, 1, 0}
+				if mgl32.Abs(dir[1]) > .99 {
+					up = mgl32.Vec3{0, 0, 1}
+				}
+			}
+			w, h := max(g.Width, 0)*px*.5, max(g.Height, 0)*px*.5
+			if g.Type == gfx.LightDisc {
+				code = 4
+				h = w
+			}
+			if g.Type == gfx.LightTube {
+				code = 5
+			}
+			if g.TwoSided && code != 5 {
+				code += 3
+			}
+			shape = up.Cross(dir).Normalize().Mul(w).Vec4(h)
+			extent += w + h
+		}
+		if !g.Shadows {
+			code = -code
+		}
+		items = append(items, lightItem{a: mgl32.Vec4{x, y, at[2] * cam.Scale, r}, b: c.Vec4(least), lo: mgl32.Vec2{x - extent, y - extent}, hi: mgl32.Vec2{x + extent, y + extent}, axis: dir.Vec4(code), shape: shape})
 	}
 	for i := range l.Lights {
 		// A light's Range is in metres and its Position in world units.
@@ -190,7 +239,10 @@ func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
 			g := &fx[i].Packet.Lights[j]
 			// A light in the scene's plane would graze it: lift it half a metre.
 			at := mgl32.Vec3{fx[i].X + g.Position[0]*unit, fx[i].Y - g.Position[1]*unit, (g.Position[2] + .5) * unit}
-			add(g, at, unit)
+			lamp := *g
+			lamp.Direction[1] *= -1
+			lamp.Up[1] *= -1
+			add(&lamp, at, unit)
 		}
 	}
 
@@ -234,12 +286,12 @@ func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
 
 // boxItem is a box from the plane up to high, and edgeItem a wall.
 func boxItem(lo, hi mgl32.Vec2, high float32) lightItem {
-	return lightItem{lo.Vec4(0, 0), hi.Vec4(high, 0), lo, hi}
+	return lightItem{a: lo.Vec4(0, 0), b: hi.Vec4(high, 0), lo: lo, hi: hi}
 }
 
 func edgeItem(a, b mgl32.Vec2, high float32) lightItem {
-	return lightItem{a.Vec4(high, 0), b.Sub(a).Vec4(0, 0),
-		mgl32.Vec2{min(a[0], b[0]), min(a[1], b[1])}, mgl32.Vec2{max(a[0], b[0]), max(a[1], b[1])}}
+	return lightItem{a: a.Vec4(high, 0), b: b.Sub(a).Vec4(0, 0),
+		lo: mgl32.Vec2{min(a[0], b[0]), min(a[1], b[1])}, hi: mgl32.Vec2{max(a[0], b[0]), max(a[1], b[1])}}
 }
 
 // place converts an effect's billboards to pixels.

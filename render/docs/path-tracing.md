@@ -18,7 +18,7 @@ packet.Environment.LightTracing.Mode = gfx.TracedFull // or gfx.TracedDirect
 
 `Renderer.LightTracingActive(view)` reports what the last frame did. The raster
 lighting stays while the pipelines are being built, and for good where the mode
-cannot run: without ray tracing, with multisampling, in orthographic views, on
+cannot run without ray tracing, with multisampling, on
 GLES and in the browser. Hardware ray queries (build tag `trogon_rayquery`,
 `Config.HardwareRayQueries`) are used when available and not required.
 
@@ -125,21 +125,25 @@ and of the whole frame:
 | market | full, 3 bounces | 9.6 ms | 10.9 ms | 25.6 ms |
 
 The raster frames include traced ambient occlusion and reflections, which
-`TracedFull` does not need. Memory is 128 bytes per pixel: 265 MB at 1920 x 1080.
+`TracedFull` does not need. Path storage costs 120 bytes per pixel of
+the rounded render target plus a small header. The neural filter adds
+36 bytes per pixel. Both perspective and orthographic cameras work.
 
 ## Limits
 
 - Materials with `NoCastShadows` let traced light pass, so a bulb can surround
   its lamp. Mirrors and bounced light still see it.
-- A view of more than about 2.2 million pixels keeps its raster lighting: the
-  working memory must fit into one buffer, and the device allows 256 MB. At
-  2560 x 1440 or above, render at a lower scale and let the upscaler finish.
-
+- With 11 storage buffers per stage and 19 bindings per group the path
+  data can span four buffers. At 256 MiB each, a 3840 × 2176 target fits.
+  Other devices use one buffer. Actual GPU memory must also cover the
+  rest of the frame. Check `LightTracingActive` after the frame settles.
 - One path per pixel is noisy. Light needs about half a second to settle after
   a cut, and glass stays grainy while the camera moves.
-- History follows the camera, not moving objects.
-- Paths see each instance's material and textures, but not custom shaders, whose
-  surfaces keep their raster lighting. Particles and blended surfaces other than
-  glass are drawn over the picture and do not appear in reflections.
+- Opaque history uses motion vectors when available. Assign a stable
+  `MotionID` to each moving part and change it on teleports. Without a
+  velocity sample reprojection uses the camera.
+- Custom surface shaders keep their raster lighting. Ray reflections
+  approximate particle textures, animated frames and Gaussian footprints.
+  Arbitrary custom fragment functions run only during rasterization.
 - Lamps have no visible shape. Give one a glowing mesh whose material sets
   `NoCastShadows`, or place the light just outside the mesh.

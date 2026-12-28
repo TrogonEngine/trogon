@@ -95,17 +95,27 @@ fn path_encode_material(diffuse: f32, f0: f32, rough: f32, kind: u32) -> u32 {
 
 // The eye, and the ray through a pixel's centre with a view distance of 1.
 // Both belong to this frame's camera or the last one's.
-fn path_eye(old: bool) -> vec3<f32> { return path_vec3(select(48u, 60u, old)); }
-
-fn path_ray(px: vec2<f32>, old: bool) -> vec3<f32> {
+fn path_offset(px: vec2<f32>, old: bool) -> vec3<f32> {
     let at = select(48u, 60u, old);
     let size = vec2<f32>(select(path_size(), path_old_size(), old));
     let ndc = (px + 0.5) / size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
-    return path_vec3(at + 9u) + ndc.x * path_vec3(at + 3u) + ndc.y * path_vec3(at + 6u);
+    return ndc.x * path_vec3(at + 3u) + ndc.y * path_vec3(at + 6u);
+}
+
+fn path_origin(px:vec2<f32>, old:bool) -> vec3<f32> {
+    let eye=path_vec3(select(48u,60u,old));
+    if path_flag(32u) {return eye+path_offset(px,old);}
+    return eye;
+}
+
+fn path_ray(px:vec2<f32>, old:bool) -> vec3<f32> {
+    let d=path_vec3(select(57u,69u,old));
+    if path_flag(32u) {return d;}
+    return d+path_offset(px,old);
 }
 
 fn path_position(px: vec2<i32>, z: f32, old: bool) -> vec3<f32> {
-    return path_eye(old) + path_ray(vec2<f32>(px), old) * z;
+    return path_origin(vec2<f32>(px),old) + path_ray(vec2<f32>(px), old) * z;
 }
 
 // Where p was in the last frame, in its pixels, and its view distance.

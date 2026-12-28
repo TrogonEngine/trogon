@@ -118,3 +118,30 @@ func TestFilteredLinearMip(t *testing.T) {
 		}
 	}
 }
+
+func TestRectangleAndDetailResampling(t *testing.T) {
+	tex := gfx.TextureData{Width: 6, Height: 3, Format: gfx.FormatRGBA8UnormSRGB, Mips: [][]byte{make([]byte, 6*3*4)}}
+	for i := range 18 {
+		tex.Mips[0][4*i] = byte(i + 1)
+	}
+	read, err := textureSource(&tex, 4, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := image.NewNRGBA(image.Rect(-1, -1, 5, 5))
+	if err = read(Page{X: 1, Y: 1}, dst); err != nil {
+		t.Fatal(err)
+	}
+	// Virtual centres (7.5,7.5) and (8.5,8.5) in the 8x8 addressing grid.
+	if dst.NRGBAAt(3, 3).R != 18 || dst.NRGBAAt(4, 4).R != 1 {
+		t.Fatal("wrapped edge", dst.NRGBAAt(3, 3), dst.NRGBAAt(4, 4))
+	}
+	normal := gfx.TextureData{Width: 2, Height: 2, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{bytes.Repeat([]byte{77, 88, 0, 255}, 4)}}
+	c, err := FromMaterial(&tex, &normal, nil, 4, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.detail.Mips[0][0] != 77 || c.detail.Mips[0][1] != 88 {
+		t.Fatal("normal missing from root")
+	}
+}

@@ -31,15 +31,15 @@ type GeometryStats struct {
 func (p *Plugin) GeometryStats() GeometryStats { return p.geometryStats }
 
 type streamedColor struct {
-	binding *virtualtexture.Binding
-	cache   *virtualtexture.Cache
-	guid    assets.GUID
-	rev     uint32
-	extent  int
-	regions []image.Rectangle
-	uv1     bool
-	detail  detailKey
-	queries map[*uvBlock]*uvQuery
+	binding     *virtualtexture.Binding
+	cache       *virtualtexture.Cache
+	guid        assets.GUID
+	rev         uint32
+	extent      int
+	regions     []image.Rectangle
+	uv1, bothUV bool
+	detail      detailKey
+	queries     map[*uvBlock]*uvQuery
 }
 
 func (p *Plugin) refreshPolicy() bool {
@@ -249,14 +249,14 @@ func (p *Plugin) freeMaterial(e *materialEntry) {
 
 func (p *Plugin) virtualBase(m *assets.Material) (gfx.TextureData, uint32) {
 	g := m.Textures[assets.SlotBaseColor].Texture
-	if !p.virtual || g.IsZero() || m.Shader != assets.ShaderPBR || m.AlphaMode != assets.AlphaOpaque || m.Surface != nil {
+	if !p.virtual || g.IsZero() || m.Shader != assets.ShaderPBR || m.AlphaMode == assets.AlphaBlend || (m.Surface != nil && (m.Surface.Triplanar || m.Surface.Stochastic || m.Surface.Parallax > 0 || m.Surface.UVScale != 0 && m.Surface.UVScale != 1)) {
 		return gfx.TextureData{}, 0
 	}
 	e := p.requestTexture(g)
 	if e.h != 0 && p.reg.Status(e.h).State == assets.StateReady {
 		if t, ok := p.reg.Texture(e.h); ok {
 			d := t.TextureData()
-			if d.Width == d.Height && d.Width >= 1024 && d.Width&(d.Width-1) == 0 && d.Format.IsSRGB() {
+			if max(d.Width, d.Height) >= 1024 && virtualtexture.Extent(d.Width, d.Height, 128) > 0 && d.Format.IsSRGB() {
 				return d, p.reg.Status(e.h).Revision
 			}
 		}
@@ -274,15 +274,16 @@ func (p *Plugin) bindMaps(g assets.GUID, data *gfx.TextureData, rev uint32, deta
 	}
 	// Keep small sources below the cost of an ordinary upload, including
 	// on devices that sample compressed blocks directly.
-	side := min(9, int(data.Width)/256)
+	extent := virtualtexture.Extent(data.Width, data.Height, 128)
+	side := min(9, extent/256)
 	if data.Format == gfx.FormatBC1RGBAUnormSRGB {
-		side = min(side, int(data.Width)/384)
+		side = min(side, extent/384)
 	}
 	// Reserve the atlas and page table as a pair. A smaller atlas
 	// coarsens the desired mip while keeping the root available.
 	free := r.StreamingHeadroom()
 	cost := func() uint64 {
-		b := atlasBytes(side, int(data.Width)/128)
+		b := atlasBytes(side, extent/128)
 		if detail.key != (detailKey{}) {
 			b += atlasBytes(side, 0)
 		}
@@ -302,7 +303,14 @@ func (p *Plugin) bindMaps(g assets.GUID, data *gfx.TextureData, rev uint32, deta
 	if err != nil {
 		return nil, err
 	}
-	return &streamedColor{binding: b, detail: detail.key, cache: c, guid: g, rev: rev, extent: int(data.Width), uv1: p.desc.Textures.UV1&gfx.TexBaseColor != 0}, nil
+	uv := p.desc.Textures.UV1
+	both := false
+	for k, flag := range []gfx.TextureSet{gfx.TexNormal, gfx.TexMetallicRoughness} {
+		if detail.data[k] != nil && (uv&gfx.TexBaseColor != 0) != (uv&flag != 0) {
+			both = true
+		}
+	}
+	return &streamedColor{binding: b, bothUV: both, detail: detail.key, cache: c, guid: g, rev: rev, extent: extent, uv1: p.desc.Textures.UV1&gfx.TexBaseColor != 0}, nil
 }
 
 // Resolve once per material after all instances and views have contributed.
@@ -380,15 +388,12 @@ func (s *streamedColor) owns(slot assets.TextureSlot, g assets.GUID) bool {
 	return false
 }
 
-// Only pages sampled with the same coordinates can share the page table.
-func (p *Plugin) virtualDetail(m *assets.Material, width uint32) (d detailMaps, ok bool) {
+// Each map addresses the shared pyramid with its own UV selector.
+func (p *Plugin) virtualDetail(m *assets.Material, _ uint32) (d detailMaps, ok bool) {
 	for i, slot := range []assets.TextureSlot{assets.SlotNormal, assets.SlotMetallicRoughness} {
 		ref := m.Textures[slot]
 		if ref.Texture.IsZero() {
 			continue
-		}
-		if ref.TexCoord != m.Textures[assets.SlotBaseColor].TexCoord {
-			return d, false
 		}
 		e := p.requestTexture(ref.Texture)
 		if e.h == 0 {
@@ -408,7 +413,7 @@ func (p *Plugin) virtualDetail(m *assets.Material, width uint32) (d detailMaps, 
 			return d, false
 		}
 		t := src.TextureData()
-		if t.Width != width || t.Height != width || t.Format.IsSRGB() {
+		if min(t.Width, t.Height) == 0 || t.Format.IsSRGB() {
 			return d, false
 		}
 		d.key.guid[i], d.key.rev[i], d.data[i] = ref.Texture, st.Revision, &t

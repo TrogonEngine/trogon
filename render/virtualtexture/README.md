@@ -40,7 +40,7 @@ and switch on a green point light. Both use the fully resident pages.
 
 ## Lit surfaces
 
-Use `BindPBR` in place of `Bind` for an opaque, lit material. The fragment
+Use `BindPBR` in place of `Bind` for a lit opaque or alpha-masked material. The fragment
 shader resolves the virtual base colour before running the built-in PBR
 lighting, including sky and probe reflections, sun and local lights,
 diffuse irradiance, ambient occlusion and shadows.
@@ -64,7 +64,12 @@ texture handles unset. The binding reserves those two slots for the sRGB
 atlas and linear page table. Metallic and roughness come from the material
 parameters multiplied by the source maps. Use
 `FromMaterial(base, normal, metallicRoughness, tile, side, repeat)` for
-linear detail maps that share the base dimensions and UVs. Either map can
+linear detail maps. Each source uses its own dimensions and UV selector.
+The page pyramid covers a normalised square, with the longer base edge
+rounded up to a power of two. Use ordinary UVs for surface graphs.
+Triplanar, stochastic, parallax and rescaled coordinates require a
+different feedback projection. Ray hits use the permanently resident
+root for colour, mask and packed detail. Either map can
 be nil. With detail enabled, leave the normal handle unset. A second
 linear atlas stores normal XY, roughness G and metallic B together,
 adding `4 × (Side × (Tile + 2))²` bytes per copy. Both atlases share
@@ -81,7 +86,7 @@ The CPU also holds one staging tile and the residency map. Pages must be
 a power of two up to 4096, Tile between 1 and 2048, Side between 2 and
 256 and the physical atlas at most 8192 texels on each axis.
 
-The requested mip limits the finest available detail. Both opaque variants
+The requested mip limits the finest available detail. The raster shaders
 measure the unwrapped UV footprint per fragment and blend the two adjoining
 levels for colour and packed detail. Coarse page tables share a half-height
 band below the base table. Call `cache.UpdatePyramid(rects, mip, budget)`

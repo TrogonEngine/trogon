@@ -86,7 +86,7 @@ func TestLight(t *testing.T) {
 	}
 	// A light to the left of the post: near is brighter than far, the far
 	// side of the post lies in its shadow, and only its left edge is bright.
-	lamp := &Lighting{Unit: 8, Lights: []gfx.Light{{Position: mgl32.Vec3{10, 16, 5}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1.2, Range: 20}}}
+	lamp := &Lighting{Unit: 8, Lights: []gfx.Light{{Shadows: true, Position: mgl32.Vec3{10, 16, 5}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1.2, Range: 20}}}
 	img := draw(lamp)
 	near, far, shadow := img.NRGBAAt(12, 16).R, img.NRGBAAt(10, 30).R, img.NRGBAAt(28, 16).R
 	if near < far+30 || far < shadow+20 || shadow != 0 {
@@ -103,7 +103,7 @@ func TestLight(t *testing.T) {
 		t.Errorf("sun: lit %d, shadow %d", lit, shaded)
 	}
 	// The same light from an effect, whose Y points up, in metres.
-	fx := gfx.FramePacket{Lights: []gfx.Light{{Position: mgl32.Vec3{0, 1, .125}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1.2, Range: 20}}}
+	fx := gfx.FramePacket{Lights: []gfx.Light{{Shadows: true, Position: mgl32.Vec3{0, 1, .125}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1.2, Range: 20}}}
 	same := draw(&Lighting{Unit: 8}, Effects{Packet: &fx, X: 10, Y: 24})
 	for _, at := range []image.Point{{12, 16}, {10, 30}, {28, 16}} {
 		if a, b := int(img.NRGBAAt(at.X, at.Y).R), int(same.NRGBAAt(at.X, at.Y).R); a-b > 2 || b-a > 2 {
@@ -160,7 +160,7 @@ func TestLight(t *testing.T) {
 func TestThinWallSoftShadow(t *testing.T) {
 	s := newStage(t, 32, 16)
 	scene := Scene{Width: 32, Height: 16, Camera: Camera{Scale: 1}, Sprites: []Sprite{{Rect: Rect{0, 0, 32, 16}, Color: color.NRGBA{255, 255, 255, 255}, Light: 1}}}
-	lit := Lighting{Lights: []gfx.Light{{Position: mgl32.Vec3{22.5, .5, 10}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 800, Range: 64, Radius: 8}}}
+	lit := Lighting{Lights: []gfx.Light{{Shadows: true, Position: mgl32.Vec3{22.5, .5, 10}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 800, Range: 64, Radius: 8}}}
 	read := func(name string) int { return int(s.draw(name, &scene, &lit).NRGBAAt(2, 0).R) }
 	clear := read("lamp-clear")
 	lit.Occluders = []Polygon{{Points: []mgl32.Vec2{{12.5, -.5}, {12.5, 1.5}, {12.51, .5}}, Height: 6}}

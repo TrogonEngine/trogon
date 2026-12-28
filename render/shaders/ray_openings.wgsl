@@ -7,8 +7,11 @@ struct RayLeg {
     distance:f32,
 };
 
-fn ray_opening(origin:vec3<f32>,dir:vec3<f32>,limit:f32)->RayLeg{
-    var leg=RayLeg(origin,dir,vec3<f32>(1.0),0.0);
+struct RayWindow {
+    index:u32,
+    distance:f32,
+};
+fn ray_window(origin:vec3<f32>,dir:vec3<f32>,limit:f32)->RayWindow{
     var best=limit+0.0001;
     var found=16u;
     for(var i=0u;i<16u;i++){
@@ -25,6 +28,14 @@ fn ray_opening(origin:vec3<f32>,dir:vec3<f32>,limit:f32)->RayLeg{
         found=i;
         best=d;
     }
+    return RayWindow(found,best);
+}
+
+fn ray_opening(origin:vec3<f32>,dir:vec3<f32>,limit:f32)->RayLeg{
+    var leg=RayLeg(origin,dir,vec3<f32>(1.0),0.0);
+    let opening=ray_window(origin,dir,limit);
+    let found=opening.index;
+    let best=opening.distance;
     if found==16u{return leg;}
     let m=frame.openings[found].transfer;
     leg.direction=normalize((m*vec4<f32>(dir,0.0)).xyz);

@@ -71,8 +71,8 @@ fn path_candidates(s: PathLobes, p: vec3<f32>, px: vec2<u32>, seed: u32, tries: 
 fn path_forget(px: vec2<i32>) {
     if (!path_flag(PATH_REUSE)) { return; }
     let at = path_at(path_reservoirs(false), 2u, px);
-    rt_out[at] = 0u;
-    rt_out[at + 1u] = 0u;
+    path_put(at, 0u);
+    path_put(at + 1u, 0u);
 }
 
 fn path_open(k: u32, p: vec3<f32>, u: vec2<f32>) -> bool {
@@ -91,7 +91,7 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
     let seed = 16384u;
     if (path_word(11u) == 0u) { return PathPick(0u, vec2<f32>(0.0), 0.0); }
     let here = path_surface(path_at(path_surfaces(false), 3u, px));
-    let s = path_gray_lobes(here, p, path_eye(false));
+    let s = path_gray_lobes(here, p, path_origin(vec2<f32>(px),false));
     var pick = path_candidates(s, p, upx, seed + 5u, PATH_CANDIDATES);
     var seen = pick.weight > 0.0;
     if (seen && !path_open(pick.light, p, pick.point)) {
@@ -108,7 +108,10 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
     // The same place in the last frame, then two pixels near it.
     var near: array<vec2<i32>, 3>;
     var share = vec3<f32>(0.0);
-    let old = path_reproject(p);
+    var old = path_reproject(p);
+    if frame.motion_active!=0u && textureDimensions(rt_velocity).x>1u {
+        old = traced_previous(old,px,textureLoad(rt_velocity,px,0),vec2<f32>(path_old_size()),vec2<f32>(0.0));
+    }
     let old_size = path_old_size();
     if (path_has_history() && old.z > 0.0) {
         for (var j = 0; j < 3; j++) {
@@ -154,7 +157,7 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
             if (share[j] <= 0.0) { continue; }
             if (j != source) {
                 let there = path_surface(path_at(path_surfaces(true), 3u, near[j]));
-                let away = path_eye(true);
+                let away = path_origin(vec2<f32>(near[j]),true);
                 let ray = path_ray(vec2<f32>(near[j]), true);
                 let v = -normalize(ray);
                 let q = away + ray * there.z + (there.n + v) * (0.0004 * there.z + 0.0005);
@@ -167,8 +170,8 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
     }
     let at = path_at(path_reservoirs(false), 2u, px);
     let cell = vec2<u32>(pick.point * 64.0);
-    rt_out[at] = pick.light | (u32(min(mass, PATH_MEMORY)) << 12u) | (cell.x << 20u) | (cell.y << 26u);
-    rt_out[at + 1u] = bitcast<u32>(pick.weight);
+    path_put(at, pick.light | (u32(min(mass, PATH_MEMORY)) << 12u) | (cell.x << 20u) | (cell.y << 26u));
+    path_put(at + 1u, bitcast<u32>(pick.weight));
     return pick;
 }
 

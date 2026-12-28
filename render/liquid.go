@@ -159,40 +159,44 @@ type LiquidStep struct {
 	Reset   bool // starts empty
 }
 
-// Liquid is a simulated liquid. It lives on the GPU: the game cannot read it
-// back, and two runs may differ in small drops.
+// Liquid is a GPU simulation. RequestSurface samples its upper envelope.
+// Two runs may differ in small drops.
 type Liquid struct {
-	r         *Renderer
-	id        gfx.LiquidID
-	cfg       LiquidConfig
-	cells     [3]uint32
-	used      uint32    // slots that may hold a particle
-	carry     []float32 // distance that each source has poured
-	kernel    mgl32.Vec4
-	size      uint64
-	place     gfx.BufferID
-	buffers   [8]gfx.BufferID // all, the place first
-	group     gfx.BindGroupID
-	look      gfx.BufferID
-	params    gfx.BufferID
-	lookGroup gfx.BindGroupID
-	lastLook  []byte
-	seed      uint32
-	added     []byte
-	data      [gpuLiquidSize]byte
-	cmd       gfx.CommandList
-	async     liquidAsync
+	r               *Renderer
+	id              gfx.LiquidID
+	cfg             LiquidConfig
+	cells           [3]uint32
+	used            uint32    // slots that may hold a particle
+	carry           []float32 // distance that each source has poured
+	kernel          mgl32.Vec4
+	size            uint64
+	place           gfx.BufferID
+	buffers         [8]gfx.BufferID // all, the place first
+	group           gfx.BindGroupID
+	look            gfx.BufferID
+	params          gfx.BufferID
+	lookGroup       gfx.BindGroupID
+	lastLook        []byte
+	seed            uint32
+	added           []byte
+	data            [gpuLiquidSize]byte
+	cmd             gfx.CommandList
+	async           liquidAsync
+	probe           liquidQuery
+	surface         liquidMesh
+	revision, epoch uint64
 }
 
 type liquidPrograms struct {
 	layout                                                                       gfx.BindGroupLayoutID
 	clear, add, count, scan, sums, starts, sort, live, press, part, keep, finish gfx.PipelineID
+	sample                                                                       gfx.PipelineID
 	showLayout                                                                   gfx.BindGroupLayoutID
 	show                                                                         gfx.PipelineID // see liquid_async.go
 }
 
 func (s *liquidPrograms) all() map[string]*gfx.PipelineID {
-	return map[string]*gfx.PipelineID{"cs_liquid_clear": &s.clear, "cs_liquid_add": &s.add, "cs_liquid_count": &s.count,
+	return map[string]*gfx.PipelineID{"cs_liquid_surface": &s.sample, "cs_liquid_clear": &s.clear, "cs_liquid_add": &s.add, "cs_liquid_count": &s.count,
 		"cs_liquid_scan": &s.scan, "cs_liquid_sums": &s.sums, "cs_liquid_starts": &s.starts, "cs_liquid_sort": &s.sort, "cs_liquid_live": &s.live,
 		"cs_liquid_press": &s.press, "cs_liquid_part": &s.part, "cs_liquid_keep": &s.keep, "cs_liquid_finish": &s.finish}
 }
@@ -330,7 +334,7 @@ func (r *Renderer) NewLiquid(cfg LiquidConfig) (_ *Liquid, err error) {
 		name  string
 		size  uint64
 		usage gfx.BufferUsage
-	}{{"place", n * 16, store | gfx.BufferVertex}, {"speed", n * 16, store}, {"old_place", n * 16, store}, {"old_speed", n * 16, store}, {"guess", n * 16, store},
+	}{{"place", n * 16, store | gfx.BufferVertex}, {"speed", n * 16, store}, {"old_place", n * 16, store}, {"old_speed", n * 16, store}, {"guess", n * 16, store | gfx.BufferCopySrc},
 		{"cells", words * 4, store | write}, {"added", n * 32, store | write}, {"field", uint64(len(field)) * 4, store | write}} {
 		if l.buffers[i], err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "liquid." + b.name, Size: b.size, Usage: b.usage, Tag: gfx.MemMesh, Async: async}); err != nil {
 			return nil, err
@@ -438,6 +442,10 @@ func (l *Liquid) Step(step LiquidStep) error {
 		return err
 	}
 	l.used = used
+	l.revision++
+	if step.Reset {
+		l.epoch++
+	}
 	if used == 0 {
 		l.async.used[l.async.last] = 0
 		return nil
@@ -619,6 +627,12 @@ func (l *Liquid) Close() error {
 	if r == nil || r.closed {
 		return nil
 	}
+	if l.surface.mesh != 0 {
+		_ = r.DestroyMesh(l.surface.mesh)
+	}
+	if l.surface.mat != 0 {
+		_ = r.DestroyMaterial(l.surface.mat)
+	}
 	r.liquids.liquids.Remove(liquidHandle(l.id))
 	r.liquids.bytes -= l.size
 	l.drop(r)
@@ -628,6 +642,16 @@ func (l *Liquid) Close() error {
 
 func (l *Liquid) drop(r *Renderer) {
 	l.r = nil
+	if q := &l.probe; q.poll != nil {
+		_ = r.dev.Wait(q.idx)
+		_, _ = q.poll(nil)
+	}
+	l.probe = liquidQuery{}
+	if q := &l.surface.query; q.poll != nil {
+		_ = r.dev.Wait(q.idx)
+		_, _ = q.poll(nil)
+	}
+	l.surface = liquidMesh{}
 	l.async.drop(r)
 	r.Defer(l.group.Resource())
 	r.Defer(l.lookGroup.Resource())

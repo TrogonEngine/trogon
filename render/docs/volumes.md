@@ -48,5 +48,8 @@ Bricks of 8³ cells live in one buffer that grows up to `Config.VolumeMemory` (2
 - 16 volumes in a frame; a ray crosses up to 8 at once.
 - GPU emitters on devices with indirect first-instance support draw at the nearest of nine depth boundaries spanning the visible volumes. Widely separated volumes reduce depth precision. Other devices draw the emitter as a whole.
 - Mirrors and portals show volumes. On devices with ten storage buffer bindings per shader stage, the first leg of glossy reflections and each offline path segment also integrate the sparse grids. With fewer bindings, glossy rays omit smoke and reference capture reports `gfx.ErrUnsupported` for scenes with volumes.
-- Traced integration divides the path at box boundaries, shares extinction across all overlapping grids and samples up to 48 times per interval. It accounts for emission and single scattering. The sun uses geometry visibility and the other sources use the volume light grid. The offline capture includes these contributions in the indirect pass. Volume scattering does not generate new path directions or affect photon tracing.
+- Traced integration divides the path at box boundaries, shares extinction across all overlapping grids and samples up to 48 times per interval. The default includes emission and single scattering. Set
+  `render.Config.VolumeScattering` to 2 through 8 to add secondary scattering
+  events. Each event samples another direction and the local illumination.
+  More events increase both cost and noise. The sun uses geometry visibility and the other sources use the volume light grid. The offline capture includes these contributions in the indirect pass. The extra scattering events do not affect photon tracing.
 - Light inside is on a coarse grid: a sharp shadow edge within smoke is soft.

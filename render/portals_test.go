@@ -460,3 +460,46 @@ func TestVulkanPortalTransport(t *testing.T) {
 		}
 	}
 }
+
+func TestPortalDirectVisibility(t *testing.T) {
+	s := causticStage(t, 32, 32, Config{})
+	s.looksDown(1.5)
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{4, 4, 4}}
+	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+	portal := gfx.Portal{Transform: mgl32.Translate3D(0, 2, 0).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Exit: mgl32.Translate3D(50, 2, 0).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)), Size: mgl32.Vec2{4, 4}, Round: true, Tint: mgl32.Vec3{1, .25, .5}}
+	look := func(openings ...gfx.Portal) mgl32.Vec3 {
+		s.p.Portals = openings
+		f := captureCaustics(t, s, ReferenceSettings{Scene: true, Centred: true, Samples: 4, Bounces: 1, ResetHistory: true})
+		return f.Pixels[16*32+16].Direct
+	}
+	clear := look()
+	tint := look(portal)
+	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{50, 4, 0}, mgl32.Vec3{3, .1, 3})
+	dark := look(portal)
+	t.Log("direct", clear, tint, dark)
+	if clear[0] < .05 || tint[0] < clear[0]*.8 || tint[1] > .35*tint[0] || tint[2] < .4*tint[0] || dark[0] > .1*clear[0] {
+		t.Fatal("portal shadow or tint")
+	}
+}
+
+func TestPortalSpotVisibility(t *testing.T) {
+	s := causticStage(t, 32, 32, Config{})
+	s.looksDown(1.5)
+	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+	gate := gfx.Portal{Transform: mgl32.Translate3D(0, 2, 0).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Exit: mgl32.Translate3D(50, 2, 0).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)), Size: mgl32.Vec2{3, 3}, Round: true, Tint: mgl32.Vec3{1, .25, .5}}
+	s.p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{50, 6, 0}, Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 100, Range: 12, Radius: -1, Shadows: true}}
+	look := func(gates ...gfx.Portal) mgl32.Vec3 {
+		s.p.Portals = gates
+		f := captureCaustics(t, s, ReferenceSettings{Scene: true, Centred: true, Samples: 4, Bounces: 1, ResetHistory: true})
+		return f.Pixels[16*32+16].Direct
+	}
+	off := look()
+	lit := look(gate)
+	duplicate := look(gate, gate)
+	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{50, 4, 0}, mgl32.Vec3{1, .1, 1})
+	blocked := look(gate)
+	t.Log("spot off, tinted, duplicate, blocked", off, lit, duplicate, blocked)
+	if lit[0] < .05 || lit[1] > .35*lit[0] || lit[2] < .4*lit[0] || duplicate.Sub(lit).Len() > .003 || off[0] > .01 || blocked[0] > .01 {
+		t.Fatal("portal spotlight connection")
+	}
+}

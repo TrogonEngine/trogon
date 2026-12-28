@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"math"
+	"os"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -138,8 +139,8 @@ func TestSurfaceDecals(t *testing.T) {
 	for i := range s.p.Decals {
 		s.p.Decals[i] = d
 	}
-	if err := s.r.Render(s.p); err == nil {
-		t.Fatal("overflow accepted")
+	if err := s.r.Render(s.p); err != nil || s.r.stats.Decals.Overflow != 1 {
+		t.Fatal("overflow", err, s.r.stats.Decals)
 	}
 	if err := s.r.SetSurfaceDecals(nil); err != nil || len(s.r.decals.surface.groups) != 0 || s.r.decals.surface.buffer != 0 {
 		t.Fatal("reset", err)
@@ -160,8 +161,8 @@ func TestSurfaceDecalLimitsAndRecovery(t *testing.T) {
 	for range MaxSurfaceDecals + 1 {
 		s.p.Decals = append(s.p.Decals, d)
 	}
-	if err := s.r.prepareDecals(s.p); err == nil {
-		t.Fatal("too many projectors accepted")
+	if err := s.r.prepareDecals(s.p); err != nil || s.r.stats.Decals.Overflow != 1 || s.r.decals.surface.count != MaxSurfaceDecals {
+		t.Fatal("projector overflow", s.r.stats.Decals, err)
 	}
 	s.p.Decals = s.p.Decals[:MaxSurfaceDecals]
 	s.p.Decals[0].Material = 0 // the renderer's default material
@@ -190,7 +191,7 @@ func TestSurfaceDecalLimitsAndRecovery(t *testing.T) {
 }
 
 func TestAnimatedGraphDecals(t *testing.T) {
-	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff, DisableRayTracing: true})
+	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	white := mgl32.Vec4{1, 1, 1, 1}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	mesh := solid()
@@ -244,5 +245,87 @@ func TestAnimatedGraphDecals(t *testing.T) {
 	s.draw()
 	if s.r.decals.surface.sheet.pending || tiles != s.r.decals.surface.sheet.maps {
 		t.Fatal("pose change rebuilt projector maps")
+	}
+}
+
+func TestSurfaceGridAndCameras(t *testing.T) {
+	var u gpuSurfaceDecals
+	var boxes [64]projectionBounds
+	for i := range boxes {
+		boxes[i] = projectionBox(mgl32.Translate3D(float32(i*8), 0, -2))
+	}
+	indexProjections(&u, boxes[:])
+	if u.Cells[0][0]&1 == 0 || u.Cells[0][1] != 0 || u.Cells[7][1]&(1<<31) == 0 || u.Cells[7][0] != 0 {
+		t.Fatal("spatial masks", u.Cells[0], u.Cells[7])
+	}
+	views := []gfx.View{{Proj: gfx.PerspectiveReverseZ(1, 1, .1), View: mgl32.Ident4()}}
+	if boxes[63].visible(views) || !boxes[0].visible(views) {
+		t.Fatal("first camera")
+	}
+	views = append(views, gfx.View{View: mgl32.Translate3D(-504, 0, 0), Proj: views[0].Proj})
+	if !boxes[63].visible(views) {
+		t.Fatal("second camera")
+	}
+}
+
+func TestReferenceSurfaceProjection(t *testing.T) {
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	s := newStage(t, 33, 33, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	base := s.surface(gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{0, .25, 0}})
+	paint := s.surface(gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{2, 0, 0}})
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(solid()), Material: base, Color: white, Transform: mgl32.Translate3D(-2, -1, -2).Mul4(mgl32.Scale3D(4, 1, 4))}}
+	if err := s.r.SetSurfaceDecals(func(gfx.Decal) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return DecalEmissive }); err != nil {
+		t.Fatal(err)
+	}
+	trace := func() ReferencePixel {
+		s.p.Frame++
+		f, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Centred: true, Samples: 1, Bounces: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Pixels[16*33+16]
+	}
+	before := s.draw().NRGBAAt(16, 16)
+	a := trace()
+	s.p.Decals = []gfx.Decal{{Transform: mgl32.HomogRotate3DX(-math.Pi / 2).Mul4(mgl32.Scale3D(2, 2, .2)), Color: white, Material: paint}}
+	s.p.Frame++
+	pr, err := s.r.CreateProbe("paint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.p.Probes = []gfx.ProbePlacement{{Probe: pr, Position: mgl32.Vec3{0, 2, 0}, BoxMin: mgl32.Vec3{-4, -4, -4}, BoxMax: mgl32.Vec3{4, 4, 4}}}
+	s.finish()
+	for range 3 {
+		if s.r.pendingProbes() == 0 {
+			break
+		}
+		s.p.Frame++
+		s.finish()
+	}
+	if s.r.pendingProbes() != 0 {
+		t.Fatal("painted probe pending")
+	}
+	after := s.read().NRGBAAt(16, 16)
+	b := trace()
+	if err := s.r.SetDecalFilter(DecalFilter{Receiver: func(_ int, _ gfx.Instance) bool { return false }}); err != nil {
+		t.Fatal(err)
+	}
+	excluded := trace()
+	if excluded.Emission != a.Emission {
+		t.Fatal("ray ignored decal receiver filter", excluded.Emission)
+	}
+	s.p.Decals = nil
+	s.p.Instances[0].Material = paint
+	c := trace()
+	t.Logf("raster before/after %v %v, reference emission before/after/direct material %v %v %v", before, after, a.Emission, b.Emission, c.Emission)
+	if int(after.R) < int(before.R)+40 || a.Object != 1 || b.Object != 1 || a.Emission[1] < .2 || b.Emission != c.Emission || c.Emission[0] < 1 {
+		t.Fatal("check projection controls")
 	}
 }

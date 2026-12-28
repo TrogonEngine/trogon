@@ -104,6 +104,9 @@ fn fs_mask(in: ShadowOut) {
         let a = material.base_color.a * in.color.a * material_alpha(uv);
 #endif
         if (material.alpha.z < 0.0) {
+            // Keep opaque depth intact when the lighting pass integrates
+            // RGB transmission through every represented pane.
+            if frame.glass_table!=0u && material.alpha.w>0.0 {discard;}
             let phase = fract(in.clip.z * 241.0);
             let r = fract(52.9829189 * fract(dot(floor(in.clip.xy - shadow.tile.xy),vec2<f32>(0.06711056,0.00583715))) + phase);
             if (a <= r) { discard; }

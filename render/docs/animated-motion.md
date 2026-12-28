@@ -34,11 +34,12 @@ finish drawing. Multiple instances share the snapshot. A stream updated
 several times between frames uses its last submitted positions. Unchanged
 streams skip the capture dispatch.
 
-Give a built-in alpha billboard a stable `gfx.Billboard.MotionID`. The
+Give each visible billboard a stable `gfx.Billboard.MotionID`. The
 Effects system supplies these IDs automatically. They are separate from
 instance IDs. A reused emitter ID with a decreasing age, or two particles
-sharing an ID in a frame, invalidates the previous position. Additive and
-custom particle shaders have no tracked motion.
+sharing an ID in a frame, invalidates the previous position. This includes
+additive and custom looks. The motion pass evaluates the registered
+particle function to keep alpha coverage aligned with the colour pass.
 
 ### Transparent layers
 

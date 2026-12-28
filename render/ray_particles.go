@@ -18,16 +18,20 @@ type rayParticles struct {
 }
 
 func (a *rayParticles) add(p *gfx.FramePacket, q gfx.Billboard) {
-	if q.GaussianDepth > 0 || q.HalfSize[0] <= 0 || q.HalfSize[1] <= 0 || !finite(q.HalfSize[0], q.HalfSize[1], q.Spin) || !finite(q.Position[:]...) || !finite(q.Color[:]...) {
+	if !finite(q.GaussianDepth) || q.HalfSize[0] <= 0 || q.HalfSize[1] <= 0 || !finite(q.HalfSize[0], q.HalfSize[1], q.Spin) || !finite(q.Position[:]...) || !finite(q.Color[:]...) {
 		return
 	}
 	blend := lookOf(p, &q).Blend
 	if blend == gfx.ParticleUnseen || q.Color[3] <= 0 && blend != gfx.ParticlePremultiplied {
 		return
 	}
-	// The packed record needs only the blend, not the raster shader.
-	q.Look = uint32(blend)
 	radius := q.HalfSize.Len()
+	if q.GaussianDepth > 0 {
+		if !finite(q.Right[:]...) || !finite(q.Up[:]...) || q.Right.Cross(q.Up).Len() < 1e-5 {
+			return
+		}
+		radius = 3 * max(q.GaussianDepth, q.HalfSize[0], q.HalfSize[1])
+	}
 	extent := mgl32.Vec3{radius, radius, radius}
 	a.cards = append(a.cards, q)
 	a.tree.lo = append(a.tree.lo, q.Position.Sub(extent))
@@ -91,7 +95,7 @@ func (a *rayParticles) emitter(p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.
 			return start.Add(v.Mul(t)).Add(accel.Mul(.5 * t * t))
 		}
 		u := t / life
-		q := gfx.Billboard{Position: pathAt(t), HalfSize: e.Start.Mul(1 - u).Add(e.End.Mul(u)), Color: e.Color, Look: e.Look}
+		q := gfx.Billboard{Position: pathAt(t), HalfSize: e.Start.Mul(1 - u).Add(e.End.Mul(u)), Color: e.Color, Look: e.Look, Age: u, Seconds: t, Seed: .5*rayEffectRandom(seed) + .5}
 		if !e.Ribbon {
 			q.Color[3] *= 1 - u
 		}
@@ -107,23 +111,36 @@ func (a *rayParticles) emitter(p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.
 	}
 }
 
+func particleCoverage(id gfx.TextureID) coverageKey {
+	return coverageKey{maps: [5]gfx.TextureID{id}}
+}
+
 // A node has bounds, a relative escape address and the leaf count.
 // Leaf records follow their node. Branch children are consecutive subtrees.
-func (a *rayParticles) flatten(i uint32) {
+func (a *rayParticles) flatten(i uint32, p *gfx.FramePacket, r *Renderer) {
 	n := a.tree.nodes[i]
 	first := len(a.data)
 	a.data = appendFloats(a.data, n.lo[0], n.lo[1], n.lo[2], 0, n.hi[0], n.hi[1], n.hi[2], 0)
 	putU32(a.data[first+28:], n.count)
 	if n.count == 0 {
-		a.flatten(n.leftOrFirst)
-		a.flatten(n.leftOrFirst + 1)
+		a.flatten(n.leftOrFirst, p, r)
+		a.flatten(n.leftOrFirst+1, p, r)
 	} else {
 		for _, j := range a.tree.order[n.leftOrFirst : n.leftOrFirst+n.count] {
 			q := &a.cards[j]
-			a.data = appendFloats(a.data, q.Position[0], q.Position[1], q.Position[2], float32(q.Look),
+			look := lookOf(p, q)
+			a.data = appendFloats(a.data, q.Position[0], q.Position[1], q.Position[2], float32(look.Blend),
 				q.Right[0], q.Right[1], q.Right[2], q.HalfSize[0], q.Up[0], q.Up[1], q.Up[2], q.HalfSize[1])
 			a.data = appendFloats(a.data, q.Color[:]...)
-			a.data = appendFloats(a.data, float32(math.Cos(float64(q.Spin))), float32(math.Sin(float64(q.Spin))))
+			a.data = appendFloats(a.data, float32(math.Cos(float64(q.Spin))), float32(math.Sin(float64(q.Spin))), q.GaussianDepth, 0)
+			if slot := r.looks.slot(q.Look); slot != 0 && look.Texture != 0 && q.GaussianDepth <= 0 {
+				if head := r.rt.coverage.headers[particleCoverage(look.Texture)]; head != 0 {
+					putU32(a.data[len(a.data)-4:], head)
+					base := (slot - 1) * lookFloats * 4
+					a.data = append(a.data, r.looks.data[base:base+20]...)
+					a.data = appendFloats(a.data, q.Age, q.Seconds, q.Seed)
+				}
+			}
 		}
 	}
 	putU32(a.data[first+12:], uint32((len(a.data)-first)/4))
@@ -144,7 +161,7 @@ func (r *Renderer) prepareRayParticles(p *gfx.FramePacket, t *viewTargets, v *gf
 	}
 	if len(a.cards) > 0 {
 		a.tree.build(4)
-		a.flatten(0)
+		a.flatten(0, p, r)
 	}
 	pixels := r.traceBytes(t.bw, t.bh)
 	need := uint64(len(a.data))

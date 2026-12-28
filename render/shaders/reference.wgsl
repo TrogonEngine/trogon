@@ -33,10 +33,10 @@ fn ref_scale_groups(base:u32,count:u32,scale:f32){
 
 // The upper bits of the flags say where the area light table starts.
 fn path_ltc(i:u32)->u32{return rt_out[(rt_out[7]>>5u)+i];}
-fn ref_direction(uv:vec2<f32>)->vec3<f32>{
+fn ref_plane(uv:vec2<f32>)->vec3<f32>{
     let clip=vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),1.0,1.0);
     let p=frame.inv_view_proj*clip;
-    return normalize(p.xyz/p.w-frame.camera_pos.xyz);
+    return p.xyz/p.w;
 }
 fn ref_diffuse(n:vec3<f32>,sample_uv:vec2<f32>)->vec3<f32>{
     let angle=6.2831853*sample_uv.x;
@@ -63,14 +63,18 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
     let fields=select(31u,select(32u,43u,grid!=0u),measure);
     let group_count=rt_out[11];
     let primary_count=rt_out[12];
-    let stride=fields+group_count*3u+primary_count+select(0u,1u,tolerance>0.0);
+    let has_front=(rt_coverage[0]&1u)!=0u;
+    let stride=fields+select(0u,10u,has_front)+group_count*3u+primary_count+select(0u,1u,tolerance>0.0);
     let at=15u+(id.y*width+id.x)*stride;
-    let layer_base=at+fields;
+    let front_at=at+fields;
+    if has_front {rt_out[front_at]=0u;}
+    let layer_base=front_at+select(0u,10u,has_front);
     let primary_base=layer_base+3u*group_count;
     for(var j=0u;j<3u*group_count;j++){rt_out[layer_base+j]=0u;}
     let size=vec2<f32>(f32(width),f32(height));
-    let center=ref_direction((vec2<f32>(pixel)+0.5)/size);
-    let eye=frame.camera_pos.xyz;
+    let point=ref_plane((vec2<f32>(pixel)+0.5)/size);
+    let eye=trace_eye(point);
+    let center=normalize(point-eye);
     let guide=transport_primary(eye,center);
     let first=guide.surface;
     var direct=vec3<f32>(0.0);
@@ -86,7 +90,20 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         let h=raw_trace(origin,guide.leg.direction,RT_FAR,false);
         if (!h.hit){break;}
         if hit_coverage(h).x>0.0 {
-            if layers==0u {glass_pixel=ref_glass(h)!=0u;}
+            if layers==0u {
+                glass_pixel=ref_glass(h)!=0u;
+                if has_front && glass_pixel {
+                    let surface=origin+h.t*guide.leg.direction;
+                    var normal=mapped_hit_normal(h);
+                    if dot(normal,guide.leg.direction)>0.0 {normal=-normal;}
+                    rt_out[front_at]=h.inst+1u;
+                    ref_write(front_at+1u,surface);
+                    ref_write(front_at+4u,normal);
+                    rt_out[front_at+7u]=h.tri-rt_instances[h.inst].offsets.y;
+                    rt_out[front_at+8u]=bitcast<u32>(h.uv.x);
+                    rt_out[front_at+9u]=bitcast<u32>(h.uv.y);
+                }
+            }
             layers++;
         }
         origin+=guide.leg.direction*past_hit(h.t);
@@ -100,8 +117,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         rt_out[at+28u]=first.tri-mat.offsets.y;
         rt_out[at+29u]=bitcast<u32>(first.uv.x);
         rt_out[at+30u]=bitcast<u32>(first.uv.y);
-        let base=mat.albedo.rgb*surface_color(first).rgb*ray_map(first,7u,1u);
-        let rough=take_surface(mat.albedo.w)*ray_map(first,9u,2u).g;
+        let projected=ray_paint(first,p,n);
+        let base=projected.base;
+        let rough=projected.rough;
+        n=projected.normal;
         ref_write(at+9u,n);
         ref_write(at+12u,base);
         ref_write(at+15u,p);
@@ -149,8 +168,9 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         let seed=rt_out[6]+s*97u;
         var offset=hash2(pixel,seed);
         if (samples==1u || (rt_out[7]&8u)!=0u){offset=vec2<f32>(0.5);}
-        var d=ref_direction((vec2<f32>(pixel)+offset)/size);
-        var o=eye;
+        let sample_point=ref_plane((vec2<f32>(pixel)+offset)/size);
+        var o=trace_eye(sample_point);
+        var d=normalize(sample_point-o);
         if thin_lens {
             // Keep the focal plane stationary as the ray origin moves
             // across the pupil. Centre-ray AOVs above remain unblurred.
@@ -251,13 +271,14 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             let front=dot(n,d)<0.0;
             if !front {n=-n;}
             let m=rt_instances[h.inst];
-            let hit_rough=take_surface(m.albedo.w);
-            let mr=ray_map(h,9u,2u);
-            let metal=clamp(m.emission.w*mr.b,0.0,1.0);
+            let paint=ray_paint(h,pos,n);
+            n=paint.normal;
+            let hit_rough=paint.rough;
+            let metal=paint.metal;
             let reflectance=ref_curve(m.offsets.w,0u,nm,1.0);
-            let base_color=m.albedo.rgb*surface_color(h).rgb*ray_map(h,7u,1u);
+            let base_color=paint.base;
             let albedo=ref_spectrum(base_color,basis)*reflectance;
-            var glow=ref_spectrum(m.emission.rgb*ray_map(h,8u,16u),basis)*ref_curve(m.offsets.w,1u,nm,1.0);
+            var glow=ref_spectrum(paint.glow,basis)*ref_curve(m.offsets.w,1u,nm,1.0);
             if through_caster>0u && ref_mapped(pairs,0xfffffffdu,through_caster-1u) {glow=vec3<f32>(0.0);}
             if chosen!=0u {indirect+=beta*glow;break;}
             if regular>0.0 && straight && any(glow!=vec3<f32>(0.0)) {
@@ -284,7 +305,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     let shift=hash2(pixel,rt_out[6]+2645u).x;
                     event.y=fract((f32(cycle)+event.y)/f32(cycles)+shift);
                 }
-                if !entering || event.x<ref_transmission(g,mr) {
+                if !entering || event.x<ref_transmission(g,ray_map(h,9u,2u)) {
                     var incident=ref_ior(medium,nm);
                     var target_ior=ref_ior(g,nm);
                     if !entering {
@@ -296,7 +317,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         target_ior=ref_ior(media[max(1u,depth)-1u],nm);
                     }
                     let eta=incident/target_ior;
-                    let facet = ref_facet(n, d, eta, sheet, hit_rough * mr.g, hash2(pixel,rt_out[6]+cycle*97u+7u*bounce+14393u));
+                    let facet = ref_facet(n, d, eta, sheet, hit_rough, hash2(pixel,rt_out[6]+cycle*97u+7u*bounce+14393u));
                     var f = facet.fresnel;
                     var reflected_rgb=vec3<f32>(f.x);
                     if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
@@ -378,45 +399,11 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     }
                 }
             }
-            if metal<1.0 || hit_rough*mr.g>0.35 {through_caster=0u;}
-            specular_chain=specular_chain && metal>=1.0 && hit_rough*mr.g<=0.35;
+            if metal<1.0 || hit_rough>0.35 {through_caster=0u;}
+            specular_chain=specular_chain && metal>=1.0 && hit_rough<=0.35;
             let film=ray_film(m.offsets.w);
             let tint=base_color*reflectance;
             let coated=ray_f0(mix(vec3<f32>(0.04),tint,metal),-dot(n,d),film,nm);
-            if scene {
-                let s=path_lobes(n,-d,tint*(1.0-metal),coated,clamp(hit_rough*mr.g,0.045,1.0));
-                var sum=vec3<f32>(0.0);
-                let toward=path_sunward();
-                let day=path_reflect(s,toward,frame.sun_color.rgb);
-                let day_sum=s.diffuse*day.diffuse+day.specular;
-                if any(day_sum>vec3<f32>(0.0)) && hit_shares(frame.light_extra.y) {
-                    let l=cone_dir(toward,frame.soft.x*0.5,hash2(pixel,sample_id+1u));
-                    sum+=ref_spectrum(day_sum,basis)*cloud_visibility(pos)*ref_light_visibility(o,l,RT_FAR,nm,basis,pairs,0xffffffffu);
-                    if group_count>0u {ref_group(layer_base,0u,beta*sum);}
-                }
-                for(var k=0u;k<arrayLength(&rt_lights);k++){
-                    if !hit_shares(shadow_mask(k)) {continue;}
-                    let part=path_projected(k,pos,s);
-                    let c=s.diffuse*part.diffuse+part.specular;
-                    if !any(c>vec3<f32>(0.0)) {continue;}
-                    var open=vec3<f32>(1.0);
-                    if rt_lights[k].color_shadow.w>=0.0 {
-                        let beam=path_light_point(k,o,hash2(pixel,sample_id+401u+k*13u))-o;
-                        let extent=length(beam);
-                        if extent>0.002 {open=ref_light_visibility(o,beam/extent,extent-0.001,nm,basis,pairs,k);}
-                    }
-                    let lamp=ref_spectrum(c,basis)*open;
-                    sum+=lamp;
-                    if group_count>0u {ref_group(layer_base,k+2u,beta*lamp);}
-                }
-                if (bounce==0u){direct+=beta*sum;emissive+=beta*glow;}else{indirect+=beta*(sum+glow);}
-                gather_origin=grid!=0u && metal<1.0;
-                let next=path_bounce(s,hash2(pixel,sample_id+3u).x,hash2(pixel,sample_id+2u));
-                beta*=ref_spectrum(next.weight,basis);
-                d=next.dir;
-                if(all(abs(beta)<vec3<f32>(0.0001))){break;}
-                continue;
-            }
             var probability=metal;
             var specular=albedo*metal;
             var matte=albedo*(1.0-metal);
@@ -426,53 +413,133 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 probability=max(metal,dot(specular,vec3<f32>(0.33333333)));
             }
             let gain_lambert=beta*matte*0.318309886;
+            // One shared call for direct lighting keeps the portal and glass walk
+            // at one call site on backends that inline all shader functions.
+            let lobes=path_lobes(n,-d,tint*(1.0-metal),coated,clamp(hit_rough,0.045,1.0));
             var light=vec3<f32>(0.0);
-            // Share the shadow traversal across both celestial sources.
-            for(var source=0u;source<2u;source++){
-                let lunar=source==1u;
-                let channels=select(frame.light_extra.y,frame.light_extra.z,lunar);
-                let axis=select(-frame.sun_dir.xyz,-frame.moon_dir.xyz,lunar);
-                let strength=select(frame.sun_color.rgb,frame.moon_color.rgb,lunar);
-                if dot(n,axis)<=0.0 || !hit_shares(channels) || (lunar && !any(strength>vec3<f32>(0.0))) {continue;}
-                let l=cone_dir(select(normalize(axis),axis,lunar),select(frame.soft.x,frame.moon_color.w,lunar)*0.5,hash2(pixel,sample_id+1u+3u*source));
-                var open=vec3<f32>(1.0);
-                if !lunar || (channels & 256u)!=0u {open=ref_light_visibility(o,l,RT_FAR,nm,basis,pairs,0xffffffffu-source);}
-                var beam=ref_spectrum(strength,basis)*max(dot(n,l),0.0);
-                if lunar {
-                    beam*=moon_cloud_visibility(pos)*open;
-                }else{
-                    let vis=cloud_visibility(pos)*open;
-                    if bounce==0u {sun+=dot(vis,vec3<f32>(0.33333333));}
-                    beam*=vis;
-                }
-                light+=beam;
-                if group_count>0u {ref_group(layer_base,source,gain_lambert*beam);}
+            let count=select(frame.ray_light_count,arrayLength(&rt_lights),scene);
+            // For finite lights also try the source seen through each
+            // aperture. Sample its shape and cone in the exit's space.
+            var routes=1u;
+            for(var i=0u;i<16u;i++){
+                if frame.openings[i].tint.w==0.0 {break;}
+                routes++;
             }
-            for(var k=0u;k<frame.ray_light_count;k++){
-                var local=local_target(k,pos,n,-d);
-                if !any(local>vec3<f32>(0.0)) {continue;}
-                local=ref_spectrum(local,basis);
-                if rt_lights[k].color_shadow.w>=0.0 {
-                    let start=pos+n*0.001;
-                    var beam=rt_lights[k].position_range.xyz-start;
-                    if is_tube(rt_lights[k].direction_type.w) {
-                        beam=tube_point(k,start,hash2(pixel,sample_id+401u+k*13u))-start;
+            for(var link=0u;link<count*routes+2u;link++){
+                var source=link;
+                var route=0u;
+                if link>=2u {
+                    source=2u+(link-2u)/routes;
+                    route=(link-2u)%routes;
+                }
+                var contribution=vec3<f32>(0.0);
+                var start=o;
+                var axis=vec3<f32>(0.0);
+                var reach=0.0;
+                var emitter=0xffffffffu-source;
+                if source<2u {
+                    let lunar=source==1u;
+                    let channels=select(frame.light_extra.y,frame.light_extra.z,lunar);
+                    if !hit_shares(channels) {continue;}
+                    if scene {
+                        if lunar {continue;}
+                        let toward=path_sunward();
+                        let day=path_reflect(lobes,toward,frame.sun_color.rgb);
+                        let day_sum=lobes.diffuse*day.diffuse+day.specular;
+                        if !any(day_sum>vec3<f32>(0.0)) {continue;}
+                        contribution=ref_spectrum(day_sum,basis);
+                        axis=cone_dir(toward,frame.soft.x*0.5,hash2(pixel,sample_id+1u));
+                    } else {
+                        let dir=select(-frame.sun_dir.xyz,-frame.moon_dir.xyz,lunar);
+                        let strength=select(frame.sun_color.rgb,frame.moon_color.rgb,lunar);
+                        if dot(n,dir)<=0.0 || (lunar && !any(strength>vec3<f32>(0.0))) {continue;}
+                        axis=cone_dir(select(normalize(dir),dir,lunar),select(frame.soft.x,frame.moon_color.w,lunar)*0.5,hash2(pixel,sample_id+1u+3u*source));
+                        contribution=ref_spectrum(strength,basis)*max(dot(n,axis),0.0);
                     }
-                    let extent=length(beam);
-                    if extent>0.001 {
-                        local*=ref_light_visibility(start,beam/extent,extent-0.001,nm,basis,pairs,k);
+                    if !lunar || (channels&256u)!=0u {reach=RT_FAR;}
+                } else {
+                    let k=source-2u;
+                    emitter=k;
+                    var local=vec3<f32>(0.0);
+                    var sample_pos=pos;
+                    var sample_start=start;
+                    var sample_lobes=lobes;
+                    if !scene {
+                        start=pos+n*0.001;
+                        sample_start=start;
+                    }
+                    if route>0u {
+                        let transfer=frame.openings[route-1u].transfer;
+                        sample_pos=(transfer*vec4<f32>(pos,1.0)).xyz;
+                        sample_start=(transfer*vec4<f32>(start,1.0)).xyz;
+                        sample_lobes.n=(transfer*vec4<f32>(n,0.0)).xyz;
+                        sample_lobes.v=(transfer*vec4<f32>(-d,0.0)).xyz;
+                    }
+                    if scene {
+                        if !hit_shares(shadow_mask(k)) {continue;}
+                        let part=path_projected(k,sample_pos,sample_lobes);
+                        local=lobes.diffuse*part.diffuse+part.specular;
+                    } else {
+                        local=local_target(k,sample_pos,sample_lobes.n,sample_lobes.v);
+                    }
+                    if !any(local>vec3<f32>(0.0)) {continue;}
+                    contribution=ref_spectrum(local,basis);
+                    let shadowed=rt_lights[k].color_shadow.w>=0.0;
+                    if shadowed || routes>1u {
+                        let uv=hash2(pixel,sample_id+401u+k*13u);
+                        var point=rt_lights[k].position_range.xyz;
+                        if scene {point=path_light_point(k,sample_start,uv);}
+                        else if is_tube(rt_lights[k].direction_type.w) {point=tube_point(k,sample_start,uv);}
+                        let extent=length(point-sample_start);
+                        if extent>select(0.001,0.002,scene) {
+                            let toward=(point-sample_start)/extent;
+                            axis=toward;
+                            if route>0u {
+                                // The upper 3x3 is orthogonal, also for mirrors.
+                                let mtx=frame.openings[route-1u].transfer;
+                                axis=vec3<f32>(dot(toward,mtx[0].xyz),dot(toward,mtx[1].xyz),dot(toward,mtx[2].xyz));
+                            }
+                            if routes>1u {
+                                let entry=ray_window(start,axis,extent-0.001);
+                                if route==0u {
+                                    if entry.index!=16u {continue;}
+                                } else {
+                                    if entry.index!=route-1u {continue;}
+                                    let beyond=entry.distance+0.001;
+                                    if ray_window(sample_start+toward*beyond,toward,extent-beyond).index!=16u {continue;}
+                                    if !shadowed {contribution*=ref_spectrum(frame.openings[route-1u].tint.rgb,basis);}
+                                }
+                            }
+                            if shadowed {reach=extent-0.001;}
+                        } else if route>0u {continue;}
                     }
                 }
-                light+=local;
-                if group_count>0u {ref_group(layer_base,k+2u,gain_lambert*local);}
-                if(bounce==0u && k<32u && any(local>vec3<f32>(0.00001))){indices|=1u<<k;}
+                var open=vec3<f32>(1.0);
+                if reach>0.0 {open=ref_light_visibility(start,axis,reach,nm,basis,pairs,emitter);}
+                if source==0u {
+                    open*=cloud_visibility(pos);
+                    if !scene && bounce==0u {sun+=dot(open,vec3<f32>(0.33333333));}
+                } else if source==1u {open*=moon_cloud_visibility(pos);}
+                contribution*=open;
+                light+=contribution;
+                if group_count>0u {ref_group(layer_base,source,select(gain_lambert,beta,scene)*contribution);}
+                if !scene && bounce==0u && source>=2u && source<34u && any(contribution>vec3<f32>(0.00001)) {indices|=1u<<(source-2u);}
+            }
+            if scene {
+                if bounce==0u {direct+=beta*light;emissive+=beta*glow;}else{indirect+=beta*(light+glow);}
+                gather_origin=grid!=0u && metal<1.0;
+                let next=path_bounce(lobes,hash2(pixel,sample_id+3u).x,hash2(pixel,sample_id+2u));
+                beta*=ref_spectrum(next.weight,basis);
+                d=next.dir;
+                if all(abs(beta)<vec3<f32>(0.0001)){break;}
+                continue;
             }
             let lit=matte*light*0.318309886;
             if (bounce==0u){direct+=beta*lit;emissive+=beta*glow;}else{indirect+=beta*(lit+glow);}
             let rnd=hash2(pixel,sample_id+2u);
             if(hash2(pixel,sample_id+3u).x<probability){
                 beta*=specular/max(probability,1e-10);
-                let rough=hit_rough*mr.g;
+                let rough=hit_rough;
                 d=cone_dir(reflected_direction(d,n),rough*rough,rnd);
                 if(dot(n,d)<=0.0){break;}
             }else{

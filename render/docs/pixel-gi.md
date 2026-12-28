@@ -47,19 +47,20 @@ within 14%.
 
 ## Transparent receivers
 
-The first alpha-blended PBR surface in front of opaque geometry or the sky
-gets its own path, depth and history. Its light is resolved separately and
-sampled only at matching depths. This costs an extra eight bytes of history
-and one RGBA16F band per full-resolution pixel. If the larger allocation
-exceeds device limits, opaque GI stays active and blends keep ambient light.
-Materials sampling a separate refraction snapshot also keep ambient light.
+Up to two alpha-blended PBR surfaces ahead of opaque geometry or sky
+get separate depth and history. The receiver samples the nearest matching
+depth. Each layer costs eight bytes of history and an RGBA16F band per
+full-resolution pixel. If device limits prevent two layers, the renderer
+tries one and then opaque GI alone. Materials sampling a separate
+refraction snapshot keep ambient light.
 
 ## Limits
 
 - A change in bounced light beyond a lamp's range can take several frames
   to settle. Very narrow specular paths can be noisy.
-- History follows the camera, not moving objects. Those reuse the light at
-  their new place when a surface with the same depth and direction was there.
+- Tracked opaque parts reuse history at their previous pixel and view
+  depth. Enable temporal AA and assign unique, stable motion IDs. Without
+  motion data the filter follows the camera.
 - Deeper transparent layers, particles, plumage and materials with baked
   lightmaps keep their own ambient light.
 - Custom shaders that compute ambient light themselves need

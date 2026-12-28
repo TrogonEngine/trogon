@@ -16,41 +16,42 @@ import (
 // material is a material's GPU side: its uniform and group-2 bind group,
 // and the pipeline keys it draws with.
 type material struct {
-	opacity                     string
-	customVertex                bool
-	mirror                      *oceanMirror
-	coatingFactors, coatingGlow mgl32.Vec4
-	cutoff                      float32
-	maps                        materialBindings // borrowed by pre-lighting projections
-	uniform                     gfx.BufferID
-	group                       gfx.BindGroupID
-	blend, refractive           bool
-	disperses                   bool    // glass with an Abbe number
-	strandShadow                float32 // of hair that shades itself
-	glass                       *rayGlass
-	spectrum                    *raySpectrum
-	film                        mgl32.Vec3
-	mask                        bool // alpha-tested: the masked depth and shadow programs
-	wind                        gfx.WindBend
-	margin                      float32
-	rigid                       bool       // declared safe to cull against the original mesh bounds
-	noCast                      bool       // left out of shadow maps
-	shadowless                  bool       // its descriptor says so
-	base                        mgl32.Vec4 // base colour, for ray-traced reflections
-	rayMaps                     gfx.MaterialTextures
-	virtualBase, clampBase      bool
-	emission                    mgl32.Vec4        // RGB emission and metallic weight for ray hits
-	rough                       float32           // roughness, for ray-traced reflections
-	lit                         gfx.PipelineKey   // opaque pass
-	capture                     gfx.PipelineKey   // room-probe capture
-	relief                      *displacedSurface // nil for a surface that keeps its shape
-	extra                       gfx.BindGroupID   // group 3 of a wind sea, which owns it
-	table                       uint32            // its place in the material table, 0 for none
-	tableAdded                  uint64
-	tableClass                  uint16 // the materials that can share a draw sort together
-	tableMaps                   [5]uint32
-	rate                        gfx.ShadingRate
-	cuts                        bool // its shader discards pixels
+	opacity                               string
+	customVertex                          bool
+	mirror                                *oceanMirror
+	coatingFactors, coatingGlow           mgl32.Vec4
+	cutoff                                float32
+	maps                                  materialBindings // borrowed by pre-lighting projections
+	uniform                               gfx.BufferID
+	group                                 gfx.BindGroupID
+	blend, refractive                     bool
+	disperses                             bool    // glass with an Abbe number
+	strandShadow                          float32 // of hair that shades itself
+	glass                                 *rayGlass
+	spectrum                              *raySpectrum
+	film                                  mgl32.Vec3
+	mask                                  bool // alpha-tested: the masked depth and shadow programs
+	wind                                  gfx.WindBend
+	margin                                float32
+	rigid                                 bool       // declared safe to cull against the original mesh bounds
+	noCast                                bool       // left out of shadow maps
+	shadowless                            bool       // its descriptor says so
+	base                                  mgl32.Vec4 // base colour, for ray-traced reflections
+	rayMaps                               gfx.MaterialTextures
+	virtualBase, clampBase, virtualDetail bool
+	rootAlpha                             *rayAlpha
+	emission                              mgl32.Vec4        // RGB emission and metallic weight for ray hits
+	rough                                 float32           // roughness, for ray-traced reflections
+	lit                                   gfx.PipelineKey   // opaque pass
+	capture                               gfx.PipelineKey   // room-probe capture
+	relief                                *displacedSurface // nil for a surface that keeps its shape
+	extra                                 gfx.BindGroupID   // group 3 of a wind sea, which owns it
+	table                                 uint32            // its place in the material table, 0 for none
+	tableAdded                            uint64
+	tableClass                            uint16 // the materials that can share a draw sort together
+	tableMaps                             [5]uint32
+	rate                                  gfx.ShadingRate
+	cuts                                  bool // its shader discards pixels
 }
 
 func materialHandle(id gfx.MaterialID) core.Handle[material] { return core.Handle[material](id) }
@@ -429,16 +430,31 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	// The virtual texture page table occupies the metallic slot only in
 	// the raster bindings. Reflection tiles sample the pinned root page.
-	virtual := shader == virtualtexture.Shader
+	virtual := d.VirtualTile != 0
+	if virtual && (d.VirtualTile > 2048 || t.BaseColor == 0 || t.MetallicRoughness == 0 || shader != virtualtexture.Shader && shader != LitShader && d.Surface == nil || d.VirtualDetail && d.Textures.Normal == 0) {
+		return material{}, fmt.Errorf("render: invalid virtual material binding")
+	}
 	rayMaps := t
 	if virtual {
-		u.UvSets[1] = uint32(p.AlphaCutoff)
+		u.UvSets[1] = d.VirtualTile
+		if d.VirtualDetail {
+			u.UvSets[3] |= 2048
+		}
+		if d.VirtualRepeat {
+			u.UvSets[3] |= 1024
+		}
 		rayMaps.MetallicRoughness = 0
+		if d.VirtualDetail {
+			rayMaps.MetallicRoughness = t.Normal
+		}
 	}
 	var data [gpuMaterialSize]byte
 	u.Encode(data[:])
-	m := material{customVertex: customVertex, opacity: opacity, coatingFactors: u.Params, coatingGlow: p.Emissive.Vec4(u.Alpha[1]), cutoff: u.Alpha[0], wind: bend, margin: margin, rigid: shader == LitShader || d.Surface != nil || slices.Contains(r.cfg.RigidShaders, shader), mask: d.Alpha == gfx.AlphaMask, noCast: d.NoCastShadows, shadowless: d.NoCastShadows, base: p.BaseColor, rough: p.Roughness, rayMaps: rayMaps, virtualBase: virtual, clampBase: virtual && !slices.Contains(names, "VIRTUAL_REPEAT"), emission: p.Emissive.Vec4(p.Metallic),
+	m := material{customVertex: customVertex, opacity: opacity, coatingFactors: u.Params, coatingGlow: p.Emissive.Vec4(u.Alpha[1]), cutoff: u.Alpha[0], wind: bend, margin: margin, rigid: shader == LitShader || d.Surface != nil || slices.Contains(r.cfg.RigidShaders, shader), mask: d.Alpha == gfx.AlphaMask, noCast: d.NoCastShadows, shadowless: d.NoCastShadows, base: p.BaseColor, rough: p.Roughness, rayMaps: rayMaps, virtualBase: virtual, virtualDetail: virtual && d.VirtualDetail, clampBase: virtual && !d.VirtualRepeat, emission: p.Emissive.Vec4(p.Metallic),
 		lit: materialKey(shader, features, hdrFormat), capture: captureKey(shader, features)}
+	if virtual && m.mask {
+		m.rootAlpha = r.rt.alpha[t.BaseColor].root(d.VirtualTile)
+	}
 	if impostor {
 		m.opacity = impostorSuffix
 		m.lit.Shader += impostorSuffix

@@ -75,6 +75,9 @@ type Config struct {
 	// simulations of NewSmoke and NewLiquid, in bytes. Zero is 256 MB, of
 	// which none is used before the first of them.
 	VolumeMemory uint64
+	// VolumeScattering caps scattering events along a traced segment.
+	// Zero or one integrates only direct illumination. Maximum eight.
+	VolumeScattering uint8
 	// GroundGrid reserves one square catchment (2..512 samples per side).
 	// Zero leaves the ground simulation off. Storms work independently.
 	GroundGrid int
@@ -214,7 +217,9 @@ type Config struct {
 	// MaxVolumetricLights. Low evaluates at most four. Shadow maps still
 	// share LocalShadowLayers with surface lighting.
 	VolumetricLights int
-	// TransparentShadows uses stable alpha coverage in raster shadow maps.
+	// TransparentShadows enables stable alpha coverage in shadow maps.
+	// In raster views with a complete caster table, direct sun, moon,
+	// spot and point lighting also resolve coloured transmission through glass.
 	TransparentShadows bool
 	// OrderIndependentTransparency accumulates optical depths of overlapping
 	// built-in surfaces and particles in a fixed-size HDR target per view.
@@ -228,8 +233,9 @@ type Config struct {
 	// Preset selects the initial quality policy (Low, Default or High).
 	// Leave it empty to use the environment's per-frame lighting policy.
 	Preset string
-	// DisableRayTracing skips building mesh acceleration structures and
-	// ignores ray tracing requests, including those from quality presets.
+	// DisableRayTracing ignores ray tracing requests, including those from
+	// quality presets. TransparentShadows still retains mesh data for the
+	// raster transmission pass when explicitly enabled.
 	DisableRayTracing bool
 	// HardwareRayQueries opts into native traversal when the device
 	// supports it. Scene updates are queued ahead of the tracing pass.
@@ -1053,7 +1059,7 @@ func (u *MeshUpload) publish(staticGeometry bool) (gfx.MeshID, error) {
 	id := gfx.MeshID(r.meshes.Insert(msh))
 	r.autoGI.mesh(id, m)
 	if staticGeometry && r.builtins {
-		if !r.cfg.DisableRayTracing {
+		if !r.cfg.DisableRayTracing || r.cfg.TransparentShadows {
 			r.rt.addMesh(id, m, u.deltas, r.cfg.HardwareRayQueries, r.log)
 		}
 		if msh.joints == 0 && (len(m.Meshlets) > 0 || slices.ContainsFunc(m.LODs, func(l gfx.MeshLOD) bool { return len(l.Meshlets) > 0 })) {

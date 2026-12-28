@@ -11,7 +11,13 @@
 #include "fog.wgsl"
 #endif
 
-fn path_word(i: u32) -> u32 { return path_result[i]; }
+fn path_word(i:u32) -> u32 {
+    let span = arrayLength(&path_result);
+    if i < span { return path_result[i]; }
+    if i < 2u*span { return result_a[i-span]; }
+    if i < 3u*span { return result_b[i-2u*span]; }
+    return result_c[i-3u*span];
+}
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {

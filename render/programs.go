@@ -193,7 +193,7 @@ func (l *layouts) create(dev gfx.Device) error {
 		{&l.skin, layoutSkin()}, {&l.frame, layoutFrame()}, {&l.litPass, layoutLitPass()}, {&l.material, layoutMaterial()},
 		{&l.shadowPass, layoutShadowPass()}, {&l.aoPass, layoutAoPass()}, {&l.postPass, layoutPostPass()},
 		{&l.envPass, layoutEnvPass()}, {&l.bloomPass, layoutBloomPass()},
-		{&l.caustics, layoutCausticsCompute()}, {&l.causticsDraw, layoutCausticsPass()}, {&l.path, layoutPathCompute()}, {&l.pathResolve, layoutPathResolvePass()}, {&l.pixelGI, layoutPixelGiCompute()}, {&l.rtCompute, layoutRtCompute()}, {&l.rtResolvePass, layoutRtResolvePass()}, {&l.cullCompute, layoutCullCompute()},
+		{&l.caustics, layoutCausticsCompute()}, {&l.causticsDraw, layoutCausticsPass()}, {&l.path, withPathPages(layoutPathCompute())}, {&l.pathResolve, layoutPathResolvePass()}, {&l.pixelGI, layoutPixelGiCompute()}, {&l.rtCompute, layoutRtCompute()}, {&l.rtResolvePass, layoutRtResolvePass()}, {&l.cullCompute, layoutCullCompute()},
 		{&l.hzbCompute, layoutHzbCompute()}, {&l.occlusionCompute, layoutOcclusionCompute()},
 		{&l.blitPass, layoutBlitPass()}, {&l.airSamples, layoutAirSamples()}, {&l.airFilterPass, layoutAirFilterPass()}, {&l.temporalPass, layoutTemporalPass()}, {&l.decalPass, layoutDecalPass()}, {&l.lensPass, layoutLensPass()}, {&l.outlinePass, layoutOutlinePass()},
 		{&l.particleLook, layoutParticleLook()}, {&l.particleScene, layoutParticleScene()},

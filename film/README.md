@@ -1,6 +1,6 @@
 # Film sequences
 
-Use this SDK package to drive an offscreen perspective camera and render linear EXR files. Start with a populated frame packet, one view, a fixed scene revision and full-resolution scene targets. The renderer needs a Vulkan, DX12 or Metal device with compute and storage buffer readback. For reference work choose `render.AAOff` so the ray samples control their own pixel jitter. Prewarm the materials and built-ins before starting the job.
+Use this SDK package to drive an offscreen perspective or orthographic camera and render linear EXR files. Start with a populated frame packet, one view, a fixed scene revision and full-resolution scene targets. The renderer needs a Vulkan, DX12 or Metal device with compute and storage buffer readback. For reference work choose `render.AAOff` so the ray samples control their own pixel jitter. Prewarm the materials and built-ins before starting the job.
 
 ```go
 shot := film.Sequence{
@@ -25,7 +25,11 @@ return shot.Run(ctx, renderer, packet, outputDir, film.Job{
 
 Enable `Job.Spectral` for 16-band wavelength sampling. Use a multiple of 16 samples per pass, such as 64. Enable `Job.ThinLens` to trace rays through the camera iris. The depth, normal, motion and object channels continue to use the centre ray. Both options participate in resume checks.
 
-For a closed glass mesh, set `AlphaBlend`, a positive `GlassIOR`, and `MaterialOptics.SolidGlass`. Set `MaterialOptics.AbbeNumber` to enable dispersion in spectral jobs. Zero keeps the index constant. Allow at least three bounces to see an emitter through both faces. The beauty channels include refracted light. Depth, normal, motion and ID describe the first opaque or masked surface. Update `SceneKey` when editing material optics.
+For a closed glass mesh, set `AlphaBlend`, a positive `GlassIOR`, and `MaterialOptics.SolidGlass`. Set `MaterialOptics.AbbeNumber` to enable dispersion in spectral jobs. Zero keeps the index constant. Allow at least three bounces to see an emitter through both faces. The beauty channels include refracted light. Depth, normal, motion and ID describe the first opaque or masked surface. A separate optional set of EXR channels describes the nearest glass
+interface on the centre ray. Use `Glass.ID`, `Glass.Z`, `Glass.N.X/Y/Z` and
+`Glass.Motion.X/Y` for its identity, depth, normal and motion. The glass ID
+is zero elsewhere. Physical and thin lenses require perspective projection.
+Update `SceneKey` when editing material optics.
 
 Set `job.Caustics = render.ReferenceCaustics{Photons: 1 << 18, Radius: .05}` to gather [focused light](../render/docs/caustics.md#offline-captures) in the indirect and beauty channels. Each pass builds its own photon map using its sample seed. Both settings participate in resume checks.
 

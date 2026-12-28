@@ -15,7 +15,7 @@ import (
 var le = binary.LittleEndian
 
 // EXR writes a single-part uncompressed scanline OpenEXR image. All
-// channels are linear FLOAT except ID (packet instance number + 1) and
+// channels are linear FLOAT except ID and Glass.ID (packet instance number + 1) and
 // optional Samples (paths across passes and subframes), both UINT.
 // When Denoised is present it supplies RGB, with the original beauty in Raw.
 func EXR(w io.Writer, f *render.ReferenceFrame) error {
@@ -50,6 +50,14 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 		countIndex = len(names)
 		names = append(names, "Samples")
 	}
+	glassIndex := -1
+	if f.Glass != nil {
+		if len(f.Glass) != len(f.Pixels) {
+			return fmt.Errorf("film: invalid glass image dimensions")
+		}
+		glassIndex = len(names)
+		names = append(names, "Glass.ID", "Glass.Z", "Glass.N.X", "Glass.N.Y", "Glass.N.Z", "Glass.Motion.X", "Glass.Motion.Y")
+	}
 	layers, err := extraLayers(f)
 	if err != nil {
 		return err
@@ -72,7 +80,7 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 	}
 	for _, i := range order {
 		channels.WriteString(names[i] + "\x00")
-		if names[i] == "ID" || i == countIndex {
+		if names[i] == "ID" || i == glassIndex || i == countIndex {
 			put(&channels, 0)
 		} else {
 			put(&channels, 2)
@@ -106,10 +114,14 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 	packLine := func(line []byte, y int) {
 		for x, p := range f.Pixels[y*f.Width : (y+1)*f.Width] {
 			c := p.Beauty()
-			values := [30]float32{c[0], c[1], c[2], p.Depth, p.Normal[0], p.Normal[1], p.Normal[2], p.Motion[0], p.Motion[1], 0, p.Direct[0], p.Direct[1], p.Direct[2], p.Indirect[0], p.Indirect[1], p.Indirect[2], p.Emission[0], p.Emission[1], p.Emission[2], p.Albedo[0], p.Albedo[1], p.Albedo[2], p.Roughness, p.Sun, p.Raster[0], p.Raster[1], p.Raster[2]}
+			values := [38]float32{c[0], c[1], c[2], p.Depth, p.Normal[0], p.Normal[1], p.Normal[2], p.Motion[0], p.Motion[1], 0, p.Direct[0], p.Direct[1], p.Direct[2], p.Indirect[0], p.Indirect[1], p.Indirect[2], p.Emission[0], p.Emission[1], p.Emission[2], p.Albedo[0], p.Albedo[1], p.Albedo[2], p.Roughness, p.Sun, p.Raster[0], p.Raster[1], p.Raster[2]}
 			if f.Denoised != nil {
 				copy(values[27:], c[:])
 				copy(values[:3], f.Denoised[y*f.Width+x][:])
+			}
+			if glassIndex >= 0 {
+				g := f.Glass[y*f.Width+x]
+				copy(values[glassIndex+1:], []float32{g.Depth, g.Normal[0], g.Normal[1], g.Normal[2], g.Motion[0], g.Motion[1]})
 			}
 			if len(layers.channels) > 0 {
 				layers.sample(f, y*f.Width+x)
@@ -119,6 +131,8 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 				switch i {
 				case 9:
 					bits = p.Object
+				case glassIndex:
+					bits = f.Glass[y*f.Width+x].Object
 				case countIndex:
 					bits = f.SampleCounts[y*f.Width+x]
 				default:

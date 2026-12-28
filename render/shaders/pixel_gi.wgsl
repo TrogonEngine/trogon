@@ -5,6 +5,7 @@
 // rt_irradiance the environment's filtered specular map: a path that
 // leaves the scene needs radiance.
 #include "rt.wgsl"
+#include "trace_motion.wgsl"
 #include "pixel_gi_data.wgsl"
 
 // Longer paths matter where a hit is out of view: the rest end at a
@@ -25,7 +26,17 @@ fn pg_cosine(n: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
 // the remaining bounces without tracing them.
 fn pg_cached(p: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     if (!pg_history_at(p)) { return vec4<f32>(0.0); }
-    let old = pg_reproject(p);
+    var old = pg_reproject(p);
+    if frame.motion_active!=0u && textureDimensions(rt_velocity).x>1u {
+        let clip = frame.view_proj*vec4<f32>(p,1.0);
+        if clip.w>0.0 {
+            let ndc=clip.xyz/clip.w;
+            let px=vec2<i32>((ndc.xy*vec2<f32>(0.5,-0.5)+0.5)*frame.viewport.xy);
+            if all(abs(ndc.xy)<vec2<f32>(1.0)) && abs(textureLoad(rt_depth,px,0)-ndc.z)<0.015*ndc.z {
+                old=traced_previous(old,px,textureLoad(rt_velocity,px,0),vec2<f32>(pg_float(8u),pg_float(9u)),frame.temporal_jitter.zw-frame.temporal_jitter.xy);
+            }
+        }
+    }
     if (old.z <= 0.0) { return vec4<f32>(0.0); }
     let cells = pg_old_cells();
     let cell = min(vec2<i32>(old.xy) / 2, cells - vec2<i32>(1));
@@ -152,11 +163,12 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
         if (dot(n, d) > 0.0) { n = -n; }
         o = p + n * (0.001 + 0.0001 * hit.t);
         let inst = rt_instances[hit.inst];
-        let albedo = clamp(inst.albedo.rgb * ray_map(hit, 7u, 1u) * surface_color(hit).rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-        sum += beta * inst.emission.rgb * ray_map(hit, 8u, 16u);
-        let mr = ray_map(hit,9u,2u);
-        let rough = clamp(take_surface(inst.albedo.w)*mr.g,0.045,1.0);
-        let metal = hash2(id,214u+4u*k+977u*turn).x < inst.emission.w*mr.b;
+        let paint=ray_paint(hit,p,n);
+        n=paint.normal;
+        let albedo = clamp(paint.base, vec3<f32>(0.0), vec3<f32>(1.0));
+        sum += beta * paint.glow;
+        let rough = clamp(paint.rough,0.045,1.0);
+        let metal = hash2(id,214u+4u*k+977u*turn).x < paint.metal;
         let alpha = select(0.0, rough*rough, metal);
         if !metal { beta *= albedo; }
         if (all(beta < vec3<f32>(0.001))) { break; }
@@ -235,8 +247,9 @@ fn pg_store(i: u32, l: PgLight) {
 }
 
 // Transparent receivers have no depth prepass. Walk through cutouts
-// to the first covered blend in front of the opaque scene.
-fn pg_front(eye: vec3<f32>, dir: vec3<f32>, reach: f32) -> Hit {
+// to the requested covered blend in front of the opaque scene.
+fn pg_front(wanted:u32,eye: vec3<f32>, dir: vec3<f32>, reach: f32) -> Hit {
+    var found=0u;
     var distance = 0.0;
     for (var layer=0u; layer<24u && distance<reach; layer++) {
         var h = raw_trace(eye+dir*distance,dir,reach-distance,false);
@@ -244,15 +257,16 @@ fn pg_front(eye: vec3<f32>, dir: vec3<f32>, reach: f32) -> Hit {
         h.t += distance;
         let mask = hit_coverage(h);
         if mask.x>0.0 {
-            if mask.y<0.0 { return h; }
-            break;
+            if mask.y>=0.0 {break;}
+            if found==wanted {return h;}
+            found++;
         }
         distance = past_hit(h.t);
     }
     return Hit(RT_FAR,0u,0u,false,vec2<f32>(0.0));
 }
 
-fn pg_keep_front(at: u32, world: vec3<f32>, n: vec3<f32>, z: f32, light: vec3<f32>) {
+fn pg_keep_front(layer:u32,at: u32, world: vec3<f32>, n: vec3<f32>, z: f32, light: vec3<f32>) {
     var color = light;
     var frames = 1.0;
     if pg_history_at(world) {
@@ -260,7 +274,7 @@ fn pg_keep_front(at: u32, world: vec3<f32>, n: vec3<f32>, z: f32, light: vec3<f3
         if old.z>0.0 {
             let size = pg_old_cells();
             let q = min(vec2<i32>(old.xy)/2,size-vec2<i32>(1));
-            let i = pg_at(pg_blended(true),4u,q,size.x);
+            let i = pg_at(pg_blended(true,layer),4u,q,size.x);
             let s = pg_surface(i);
             if s.z>0.0 && abs(s.z-old.z)<0.01+old.z*0.01 && dot(n,s.n)>0.9 {
                 let previous = pg_blend_light(i);
@@ -284,8 +298,9 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     let surface_at = pg_at(pg_surfaces(false), 2u, cell, cells.x);
     let px = pg_pixel(cell);
     let depth = textureLoad(rt_depth, px, 0);
-    let transparent = id.z == 1u;
-    let blend_at = pg_at(pg_blended(false),4u,cell,cells.x);
+    let transparent = id.z>0u;
+    let layer=max(id.z,1u)-1u;
+    let blend_at = pg_at(pg_blended(false,layer),4u,cell,cells.x);
     if (!transparent && depth <= 0.0) {
         rt_out[surface_at] = 0u;
         rt_out[surface_at + 1u] = 0u;
@@ -297,9 +312,9 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     var n: vec3<f32>;
     var p: vec3<f32>;
     if transparent {
-        let eye = frame.camera_pos.xyz;
+        let eye = trace_eye(world);
         let dir = normalize(world-eye);
-        let h = pg_front(eye,dir,select(RT_FAR,length(world-eye),depth>0.0));
+        let h = pg_front(layer,eye,dir,select(RT_FAR,length(world-eye),depth>0.0));
         if !h.hit {
             rt_out[blend_at] = 0u;
             rt_out[blend_at+1u] = 0u;
@@ -321,13 +336,13 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     // Leave the surface towards the eye as well: at the foot of a wall the
     // normal alone can keep the start on the other face.
     let clear = 0.001 * length(p) + 0.003;
-    var light = pg_path(world + n * clear + normalize(frame.camera_pos.xyz - world) * clear, d, id.xy, turn);
+    var light = pg_path(world + n * clear + normalize(trace_eye(world) - world) * clear, d, id.xy, turn);
     // Bound rare bright samples relative to what the picture can show.
     let limit = 32.0 / max(frame.env.y, 0.0001);
     let peak = max(light.r, max(light.g, light.b));
     if (peak > limit) { light *= limit / peak; }
     if transparent {
-        pg_keep_front(blend_at,world,n,-p.z,light);
+        pg_keep_front(layer,blend_at,world,n,-p.z,light);
         return;
     }
     let c = pg_split(light);

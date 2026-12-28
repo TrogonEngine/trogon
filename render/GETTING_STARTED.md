@@ -130,10 +130,11 @@ Each extraction shares a 1 MiB detail budget across streams, up to
 256 KiB per submesh. Coarse surfaces remain visible until their children
 are ready. See [world streaming](docs/world-stream.md) for animation inputs.
 
-Virtual textures apply to square, power-of-two sRGB base colors of at
-least 1,024 texels on opaque standard materials. Linear normal and
-metallic-roughness maps can share the same size and UV set. The plugin
-streams up to four 128-pixel tiles per material per draw. On Vulkan,
+Virtual textures accept sRGB base colours at least 1,024 texels along the
+longer edge. Opaque and masked PBR materials and surface graphs with ordinary
+UVs qualify. Rectangular and non-power-of-two maps share a square page grid.
+Linear normal and metallic-roughness maps may have different sizes and UV
+sets. The plugin streams up to four 128-pixel tiles per material per draw. On Vulkan,
 DirectX 12 and Metal, asynchronous depth feedback rejects hidden UV
 blocks. CPU clipping covers other backends and initial frames. Visible
 regions across cameras share a tile budget. The plugin estimates motion
@@ -308,8 +309,11 @@ values headlessly and on screen.
 
 `Pass.Show` lights the scene in 3D. Sprites take light with `Light`, stand out
 and cast shadows with `Height`, and catch light on their edges with `Bevel` and
-`Shine`. `Lighting` holds the ambient light, a sun and point lights in
-front of the scene. `Effects` places the particles and lights of an
+`Shine`. `Lighting` holds the ambient light, a sun and local lights in
+front of the scene. Point and spot lights use their position and range.
+Spot lights use the authored direction and cone. Rectangles, discs and
+tubes use four samples. Set `Shadows: true` on each local light that
+should cast shadows. `Effects` places the particles and lights of an
 [effect](https://github.com/TrogonEngine/trogon/tree/main/effects) between the sprites' layers.
 A sprite with no `Light` keeps its exact colour. A light with a `Radius`, or a
 sun with an `Angle`, has soft shadows.
@@ -524,20 +528,21 @@ if err := r.SetDecalChannels(func(d gfx.Decal) render.DecalChannels {
 }
 ```
 
-Use the same packet decals as before. Up to eight selected boxes can
-share a set of atlas textures. A packet exceeding that limit or using
-different atlas sets returns a render error. The boxes blend in stable
-`Order` sequence, before conventional decals. Each blend uses the
-projector's base texture alpha, material alpha, tint alpha and angle
-fade. A channel selection of zero leaves the surface alone. The receiver
-filter also works for these boxes and splits mixed batches as needed.
+The raster pass selects up to 64 projectors across the active views and
+probe boxes. A spatial grid narrows the list for each fragment. Projectors
+blend in stable `Order` sequence before conventional decals. Check
+`Stats().Decals.Overflow` for visible projectors beyond the limit.
+Alpha comes from the base map, material, tint and angle fade. A channel
+selection of zero leaves the surface unchanged.
 
-Built-in PBR and surface graph receivers include rigid, skinned and
-morphed draws. Unlit and third-party shaders, probe captures and the
-ray-tracing scene keep their original inputs. The extra shader variant and uniform
-are created on demand. Every participating fragment checks the selected
-boxes, so keep the list short. Pass `nil` to `SetSurfaceDecals` to release
-the projector data and return to conventional projection.
+Built-in PBR and surface graphs accept decals on rigid, skinned and
+morphed receivers. Probe captures apply the receiver filter for view zero.
+Traced hits use the first 64 projectors in draw order, including offscreen
+ones, and resolve their maps from 128 × 128 tiles. The primary hit can
+therefore differ from a filtered raster view. Projected emission contributes
+at a hit without creating an extra light source. Unlit and third-party
+receivers keep their original inputs. Pass `nil` to `SetSurfaceDecals`
+to release the projector data.
 
 Run `go test -count=1 . -run 'Fog|Decal|Exposure|Vignette|DepthOfField'` for
 the checks against computed pixels. Set `TROGON_ATMOSPHERE_OUT` to an existing

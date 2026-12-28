@@ -11,12 +11,28 @@
 #include "surface_buffer.wgsl"
 #include "path_data.wgsl"
 #include "path_bsdf.wgsl"
+#include "trace_motion.wgsl"
 #include "path_reservoir.wgsl"
 
 // Glass faces a path may cross besides its bounces.
 const PATH_FACES: u32 = 8u;
 
-fn path_word(i: u32) -> u32 { return rt_out[i]; }
+#ifdef PATH_SEGMENTS
+#include "path_pages_compute.wgsl"
+fn path_word(i:u32) -> u32 {
+    let span = arrayLength(&rt_out);
+    if i < span { return rt_out[i]; }
+    return path_page_read(i,span);
+}
+fn path_put(i:u32, value:u32) {
+    let span = arrayLength(&rt_out);
+    if i < span { rt_out[i]=value; }
+    else { path_page_write(i,span,value); }
+}
+#else
+fn path_word(i:u32) -> u32 { return rt_out[i]; }
+fn path_put(i:u32, value:u32) { rt_out[i]=value; }
+#endif
 fn path_ltc(i: u32) -> u32 { return rt_out[PATH_LTC + i]; }
 
 // A sequence that fills the unit cube evenly over frames, shifted for each
@@ -152,18 +168,19 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
             out.normal = n;
         }
         let m = rt_instances[h.inst];
-        let mr = ray_map(h, 9u, 2u);
-        let albedo = clamp(m.albedo.rgb * surface_color(h).rgb * ray_map(h, 7u, 1u), vec3<f32>(0.0), vec3<f32>(1.0));
+        let paint = ray_paint(h,pos,n);
+        n=paint.normal;
+        let albedo = clamp(paint.base, vec3<f32>(0.0), vec3<f32>(1.0));
         let g = ref_glass(h);
         if (medium != 0u) { beta *= ref_absorption(medium, h.t,basis,nm); }
-        out.light += beta * ref_spectrum(m.emission.rgb * ray_map(h, 8u, 16u), basis) * ref_curve(m.offsets.w,1u,nm,1.0);
+        out.light += beta * ref_spectrum(paint.glow, basis) * ref_curve(m.offsets.w,1u,nm,1.0);
         if (g != 0u) {
             let thickness = ref_value(g + 2u);
             let sheet = thickness >= 0.0;
             let entering = front || sheet;
             var event = path_random(px, seed + 11u);
             if (step == 0u) { event = path_even(px, 1201u).xy; }
-            if (!entering || event.x < ref_transmission(g, mr)) {
+            if (!entering || event.x < ref_transmission(g,ray_map(h,9u,2u))) {
                 if (path_flag(PATH_DISPERSION) && nm == 0.0 && !sheet && (ref_value(g + 1u) > 0.0 || (rt_coverage[g-6u] & 0x0f000000u) != 0u)) {
                     // From here on the path carries one wavelength. The
                     // bands' responses add up to white over 16 frames.
@@ -181,7 +198,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
                     target_ior = ref_ior(media[max(1u, depth) - 1u], nm);
                 }
                 let eta = incident / target_ior;
-                let facet = ref_facet(n, d, eta, sheet, take_surface(m.albedo.w) * mr.g, path_random(px, seed + 113u));
+                let facet = ref_facet(n, d, eta, sheet, paint.rough, path_random(px, seed + 113u));
                 var f = facet.fresnel;
                 var reflected_rgb=vec3<f32>(f.x);
                 if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
@@ -222,10 +239,10 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
                 continue;
             }
         }
-        let metal = clamp(m.emission.w * mr.b, 0.0, 1.0);
+        let metal = paint.metal;
         let tint = albedo * ref_curve(m.offsets.w,0u,nm,1.0);
         let f0 = ray_f0(mix(vec3<f32>(0.04),tint,metal),-dot(n,d),ray_film(m.offsets.w),nm);
-        let s = path_lobes(n, -d, tint * (1.0 - metal), f0, clamp(take_surface(m.albedo.w) * mr.g, 0.045, 1.0));
+        let s = path_lobes(n, -d, tint * (1.0 - metal), f0, clamp(paint.rough, 0.045, 1.0));
         o = pos + n * max(0.0003, 0.00002 * h.t);
         out.light += beta * path_direct(s, o, px, seed + 23u, nm, basis);
         if (left <= 1u) { break; }
@@ -254,17 +271,17 @@ fn path_bound(c: vec3<f32>) -> vec3<f32> {
 
 fn path_store(i: u32, l: PathLight) {
     let w = path_encode(l);
-    rt_out[i] = w.x;
-    rt_out[i + 1u] = w.y;
-    rt_out[i + 2u] = w.z;
-    rt_out[i + 3u] = w.w;
+    path_put(i, w.x);
+    path_put(i + 1u, w.y);
+    path_put(i + 2u, w.z);
+    path_put(i + 3u, w.w);
 }
 
 fn path_keep_surface(px: vec2<i32>, z: f32, n: vec3<f32>, material: u32) {
     let at = path_at(path_surfaces(false), 3u, px);
-    rt_out[at] = bitcast<u32>(z);
-    rt_out[at + 1u] = path_encode_normal(n);
-    rt_out[at + 2u] = material;
+    path_put(at, bitcast<u32>(z));
+    path_put(at + 1u, path_encode_normal(n));
+    path_put(at + 2u, material);
 }
 
 // The surface a pixel shows, as both stages start from it.
@@ -289,7 +306,7 @@ fn path_start(px: vec2<i32>) -> PathStart {
     let z = -view_pos(px).z;
     // Leave the surface towards the eye as well: at the foot of a wall the
     // normal alone can keep the start on the other face.
-    let p = path_eye(false) + ray * z + (n + v) * (0.0004 * z + 0.0005);
+    let p = path_origin(vec2<f32>(px),false) + ray * z + (n + v) * (0.0004 * z + 0.0005);
     return PathStart(s, p, z, select(0u, PATH_OPAQUE, texel.valid));
 }
 
@@ -305,7 +322,7 @@ fn cs_direct(@builtin(global_invocation_id) id: vec3<u32>) {
         // Glass in front of what the depth holds: the pixel shows it.
         let ray = path_ray(vec2<f32>(px), false);
         let away = length(ray);
-        if (path_glass_ahead(path_eye(false), ray / away, select(RT_FAR, start.z * away * 0.9999, start.z > 0.0))) {
+        if (path_glass_ahead(path_origin(vec2<f32>(px),false), ray / away, select(RT_FAR, start.z * away * 0.9999, start.z > 0.0))) {
             path_keep_surface(px, 0.0001, vec3<f32>(0.0, 0.0, 1.0), path_encode_material(0.0, 1.0, 0.0, PATH_GLASS));
             path_store(path_at(PATH_A, 4u, px), out);
             return;
@@ -347,7 +364,7 @@ fn cs_path(@builtin(global_invocation_id) id: vec3<u32>) {
     if (kind == 0u) { return; }
     let at = path_at(PATH_A, 4u, px);
     var out = path_light(at);
-    var o = path_eye(false);
+    var o = path_origin(vec2<f32>(px),false);
     let ray = path_ray(vec2<f32>(px), false);
     var next = PathBounce(normalize(ray), vec3<f32>(1.0), true);
     var bounces = path_word(9u) + 1u;

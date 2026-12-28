@@ -476,14 +476,18 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
 #ifdef DEEP_HAIR
     hair_tau = hair_march(dir, sqrt(dist2), spin);
 #endif
+    var lamp=lights[k].color_shadow.rgb;
+    if slot>=0.0 && frame.glass_table!=0u {
+        lamp*=pane_light(frame.glass_table,world,dir,sqrt(dist2),u32(fract(spot.w*4.0)*256.0));
+    }
 #ifdef TROGON_LIGHT_EXTRAS
     let picture = light_picture(k);
     if (picture > 0u) {
-        let color = lights[k].color_shadow.rgb * projected_image(lights[k], picture, dir, picture_pixel(world, sqrt(dist2)));
+        let color = lamp * projected_image(lights[k], picture, dir, picture_pixel(world, sqrt(dist2)));
         return shade_scatter(n, v, dir, color * atten, diffuse, f0, rough, scatter, layers);
     }
 #endif
-    return shade_scatter(n, v, dir, lights[k].color_shadow.rgb * atten, diffuse, f0, rough, scatter, layers);
+    return shade_scatter(n, v, dir, lamp * atten, diffuse, f0, rough, scatter, layers);
 }
 
 fn point_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec3<f32>, f0: vec3<f32>, rough: f32, spin: vec2<f32>, scatter: vec4<f32>, layers: Layers) -> vec3<f32> {

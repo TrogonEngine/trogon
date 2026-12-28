@@ -412,6 +412,14 @@ func (p *Plugin) updateMaterial(g uuid.UUID, e *materialEntry) bool {
 		p.desc = plain.MaterialDesc(p.textureID)
 		// The virtual binding supplies the atlas after material extraction.
 		// Keep its authored UV selector while suppressing the full-size upload.
+		if colorRev != 0 {
+			if m.Textures[assets.SlotNormal].TexCoord == 1 {
+				p.desc.Textures.UV1 |= gfx.TexNormal
+			}
+			if m.Textures[assets.SlotMetallicRoughness].TexCoord == 1 {
+				p.desc.Textures.UV1 |= gfx.TexMetallicRoughness
+			}
+		}
 		if m.Textures[assets.SlotBaseColor].TexCoord == 1 {
 			p.desc.Textures.UV1 |= gfx.TexBaseColor
 		}

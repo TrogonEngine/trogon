@@ -363,3 +363,35 @@ fn cs_liquid_finish(@builtin(global_invocation_id) id: vec3<u32>) {
     place[i] = vec4<f32>(p, company + 0.98 * foam);
     speed[i] = vec4<f32>(v, 0.0);
 }
+
+// One group per requested XZ. The highest overlapping particle supplies
+// the surface velocity. Subtract horizontal distance before reducing so
+// the result changes continuously between neighbours in still water.
+var<workgroup> liquid_top: array<vec4<f32>,64>;
+@compute @workgroup_size(64)
+fn cs_liquid_surface(@builtin(workgroup_id) g:vec3<u32>,@builtin(local_invocation_index) lane:u32) {
+    let xz=added[g.x].xy;
+    let radius=2.0*liquid.lo.w;
+    var best=vec4<f32>(0.0,0.0,0.0,liquid.lo.y-1.0);
+    let count=min(liquid_live(),liquid.count.x);
+    if all(xz>=liquid.lo.xz) && all(xz<=liquid.hi.xz) {
+        for(var k=lane;k<count;k+=64u) {
+            let p=place[k];
+            let d=p.xz-xz;
+            let d2=dot(d,d);
+            if p.w<0.0 || d2>=radius*radius {continue;}
+            let y=p.y+sqrt(radius*radius-d2)-0.5*radius;
+            if y>best.w {best=vec4<f32>(speed[k].xyz,y);}
+        }
+    }
+    liquid_top[lane]=best;
+    workgroupBarrier();
+    for(var half_size=32u;half_size>0u;half_size/=2u) {
+        if lane<half_size {
+            let other=liquid_top[lane+half_size];
+            if other.w>liquid_top[lane].w {liquid_top[lane]=other;}
+        }
+        workgroupBarrier();
+    }
+    if lane==0u {guess[g.x]=liquid_top[0];}
+}

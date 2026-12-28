@@ -38,6 +38,7 @@ const (
 	pathFlagDispersion = 4
 	pathFlagCaustics   = 8
 	pathFlagMoved      = 16
+	pathFlagOrtho      = 32
 
 	passPath        gfx.PassOrder = 192
 	passPathResolve gfx.PassOrder = 205
@@ -48,6 +49,7 @@ const (
 
 // pathPipelines are shared by every view.
 type pathPipelines struct {
+	segmented    gfx.BindGroupLayoutID
 	trace        [2][2]gfx.PipelineID // portable, native: direct light, then paths
 	filter       [6]gfx.PipelineID    // cs_accumulate, then the smoothing passes
 	neural       [6]gfx.PipelineID    // cs_network, then its smoothing passes
@@ -64,6 +66,10 @@ type pathPipelines struct {
 
 // pathTargets is a view's working memory and history.
 type pathTargets struct {
+	pages           pathPagesComputeBindings
+	span            uint64
+	netTail         gfx.BufferID
+	velocity        gfx.TextureID
 	buf             gfx.BufferID
 	surface         gfx.TextureID
 	trace           [2]rayTraceGroup
@@ -82,6 +88,7 @@ type pathTargets struct {
 
 type pathCamera struct {
 	pixelGICamera
+	ortho bool
 	basis [9]float32 // right, up and forward to the picture's edges
 	mode  gfx.LightTracing
 }
@@ -115,17 +122,32 @@ func (r *Renderer) LightTracingActive(i int) gfx.TracedLight {
 
 func pathBytes(w, h uint32) uint64 { return pathPixelsAt + uint64(w)*uint64(h)*pathPixelBytes }
 
+// Keep one logical word address across the trace, filter, resolve and
+// readback stages. Each continuation has the same size except the last.
+// The eight-storage-buffer path remains available on smaller devices.
+func withPathPages(desc gfx.BindGroupLayoutDesc) gfx.BindGroupLayoutDesc {
+	desc.Entries = append(desc.Entries, layoutPathPagesCompute().Entries...)
+	return desc
+}
+func (r *Renderer) pathSegments() bool {
+	return r.limits.MaxStorageBuffersPerShaderStage >= 11 && r.limits.MaxBindingsPerBindGroup >= 19
+}
+func (r *Renderer) pathSpan() uint64 {
+	return min(r.limits.MaxBufferSize, r.limits.MaxStorageBufferBindingSize, uint64(1<<32-4)) &^ 3
+}
+
 func (r *Renderer) checkPath(t *viewTargets, v *gfx.View) error {
 	l := &r.limits
-	most := min(l.MaxBufferSize, l.MaxStorageBufferBindingSize)
+	most := r.pathSpan()
+	if r.pathSegments() && most >= pathPixelsAt {
+		most *= 4
+	}
 	switch n := pathBytes(t.bw, t.bh); {
 	case r.msaa():
 		return fmt.Errorf("%w: traced lighting needs a scene without multisampling", gfx.ErrUnsupported)
-	case v.Proj[15] != 0:
-		return fmt.Errorf("%w: traced lighting needs a perspective view", gfx.ErrUnsupported)
 	case !r.dev.Caps().Backend.DesktopCompute():
 		return fmt.Errorf("%w: traced lighting needs a desktop GPU backend", gfx.ErrUnsupported)
-	case n > most:
+	case n > most || n/4 > math.MaxUint32:
 		return fmt.Errorf("%w: %dx%d needs %d bytes, storage capacity %d", gfx.ErrUnsupported, t.bw, t.bh, n, most)
 	case max(t.bw, t.bh)/8 >= uint32(min(l.MaxComputeWorkgroupsPerDimension, math.MaxUint32)):
 		return fmt.Errorf("%w: %dx%d exceeds MaxComputeWorkgroupsPerDimension", gfx.ErrUnsupported, t.bw, t.bh)
@@ -136,7 +158,20 @@ func (r *Renderer) checkPath(t *viewTargets, v *gfx.View) error {
 func (r *Renderer) buildPath(neural bool) error {
 	p := &r.path
 	idx, native := 0, r.rt.native.active
-	groups := []gfx.BindGroupLayoutID{r.lay.frame, r.lay.rtCompute}
+	layout := r.lay.rtCompute
+	if r.pathSegments() {
+		if p.segmented == 0 {
+			d := withPathPages(layoutRtCompute())
+			d.Label = "path.trace"
+			id, err := r.dev.CreateBindGroupLayout(&d)
+			if err != nil {
+				return err
+			}
+			p.segmented = id
+		}
+		layout = p.segmented
+	}
+	groups := []gfx.BindGroupLayoutID{r.lay.frame, layout}
 	if native {
 		idx = 1
 		groups = append(groups, r.rt.native.layout)
@@ -191,6 +226,7 @@ func (p *pathPipelines) free(r *Renderer) {
 	for _, id := range slices.Concat(p.trace[0][:], p.trace[1][:], p.filter[:], p.neural[:]) {
 		r.Defer(id.Resource())
 	}
+	r.Defer(p.segmented.Resource())
 	r.Defer(p.dummy.Resource())
 	r.Defer(p.spare.Resource())
 	r.Defer(p.weights.Resource())
@@ -325,9 +361,19 @@ func (r *Renderer) pathTargets(t *viewTargets, label string) error {
 		Format: hdrFormat, Usage: gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
-	if g.buf, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".path", Size: pathBytes(t.bw, t.bh),
-		Usage: gfx.BufferStorage | gfx.BufferCopyDst | gfx.BufferCopySrc, Tag: gfx.MemRenderTarget}); err != nil {
+	g.span = r.pathSpan()
+	// Unused storage bindings must still be distinct, valid resources.
+	allocate := func(id *gfx.BufferID, name string, size uint64) error {
+		*id, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + name, Size: max(size, 4), Usage: gfx.BufferStorage | gfx.BufferCopyDst | gfx.BufferCopySrc, Tag: gfx.MemRenderTarget})
 		return err
+	}
+	left := pathBytes(t.bw, t.bh)
+	for _, id := range g.buffers() {
+		size := min(left, g.span)
+		if err = allocate(id, ".path", size); err != nil {
+			return err
+		}
+		left -= size
 	}
 	if err = r.dev.WriteBuffer(g.buf, pathHeaderWords*4, packedLTC()); err != nil {
 		return err
@@ -340,26 +386,47 @@ func (r *Renderer) pathTargets(t *viewTargets, label string) error {
 			return err
 		}
 	}
-	weights, net := r.path.dummy, r.path.spare
+	var tail uint64
 	if g.neural {
-		if weights, err = r.pathWeights(); err != nil {
+		if _, err = r.pathWeights(); err != nil {
 			return err
 		}
-		if g.net, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".path_net", Size: uint64(t.bw) * uint64(t.bh) * pathNetBytes,
-			Usage: gfx.BufferStorage, Tag: gfx.MemRenderTarget}); err != nil {
+		size := uint64(t.bw) * uint64(t.bh) * pathNetBytes
+		if err = allocate(&g.net, ".path_net", min(size, g.span)); err != nil {
 			return err
 		}
-		net = g.net
+		tail = size - min(size, g.span)
 	}
-	fb := pathComputeBindings{PathData: g.buf, PathWeights: weights, PathNet: net}
-	if g.filter, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".path_filter", Layout: r.lay.path,
-		Entries: fb.entries()}); err != nil {
+	if err = allocate(&g.netTail, ".path_net_tail", tail); err != nil {
 		return err
 	}
-	rb := pathResolvePassBindings{PathResult: g.buf, PathSurfaceMap: g.surface}
+	rb := pathResolvePassBindings{PathResult: g.buf, PathSurfaceMap: g.surface, ResultA: g.pages.PathPageA, ResultB: g.pages.PathPageB, ResultC: g.pages.PathPageC}
 	g.resolve, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".path_resolve", Layout: r.lay.pathResolve,
 		Entries: rb.entries()})
 	return err
+}
+
+func (g *pathTargets) buffers() [4]*gfx.BufferID {
+	return [4]*gfx.BufferID{&g.buf, &g.pages.PathPageA, &g.pages.PathPageB, &g.pages.PathPageC}
+}
+
+// The motion target can be created or replaced independently of the path buffers.
+func (g *pathTargets) bindFilter(r *Renderer, velocity gfx.TextureID) error {
+	if g.filter != 0 && velocity == g.velocity {
+		return nil
+	}
+	weights, net := r.path.dummy, r.path.spare
+	if g.neural {
+		weights, net = r.path.weights, g.net
+	}
+	fb := pathComputeBindings{PathData: g.buf, PathWeights: weights, PathNet: net, PathNetTail: g.netTail, PathVelocity: velocity}
+	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "path.filter", Layout: r.lay.path, Entries: append(fb.entries(), g.pages.entries()...)})
+	if err != nil {
+		return err
+	}
+	r.Defer(g.filter.Resource())
+	g.filter, g.velocity = id, velocity
+	return nil
 }
 
 // packedLTC is the area light table without its padding.
@@ -372,7 +439,10 @@ func (g *pathTargets) free(r *Renderer) {
 	for _, id := range []gfx.BindGroupID{g.trace[0].id, g.trace[1].id, g.filter, g.resolve} {
 		r.Defer(id.Resource())
 	}
-	r.Defer(g.buf.Resource())
+	for _, id := range g.buffers() {
+		r.Defer(id.Resource())
+	}
+	r.Defer(g.netTail.Resource())
 	r.Defer(g.net.Resource())
 	r.Defer(g.surface.Resource())
 	*g = pathTargets{}
@@ -577,6 +647,9 @@ func pathBasis(f *gpuFrame) (b [9]float32) {
 	right, up, back := f.View.Row(0).Vec3(), f.View.Row(1).Vec3(), f.View.Row(2).Vec3()
 	x, y := 1/f.Proj[0], 1/f.Proj[5]
 	middle := right.Mul(f.Proj[8] * x).Add(up.Mul(f.Proj[9] * y)).Sub(back)
+	if f.Proj[15] != 0 {
+		middle = back.Mul(-1)
+	}
 	for i := range 3 {
 		b[i], b[3+i], b[6+i] = right[i]*x, up[i]*y, middle[i]
 	}
@@ -607,7 +680,7 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 	frame := r.stats.Frames + 1
 	c := env.LightTracing
 	g.next = pathCamera{pixelGICamera: pixelGICamera{frame: frame, viewProj: r.steadyViewProj(), view: r.frame.View, origin: v.Lens.Origin, w: t.w, h: t.h},
-		basis: pathBasis(&r.frame), mode: c}
+		ortho: r.frame.Proj[15] != 0, basis: pathBasis(&r.frame), mode: c}
 	g.flip = 1 - g.flip
 	last := &g.last
 	b := &g.header
@@ -627,8 +700,12 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 		flags |= pathFlagDispersion
 	}
 	kept := last.frame != 0 && last.frame+1 == frame && !v.Lens.Cut &&
-		last.mode.Mode == c.Mode && last.mode.NoReuse == c.NoReuse
+		last.ortho == g.next.ortho && last.mode.Mode == c.Mode && last.mode.NoReuse == c.NoReuse
 	eye := r.frame.CameraPos.Vec3()
+	if g.next.ortho {
+		flags |= pathFlagOrtho
+		eye = pathOrthoCentre(eye, g.next.basis, r.frame.Proj)
+	}
 	put := func(at int, v ...float32) { putFloats(b[at*4:], v) }
 	put(48, eye[:]...)
 	put(51, g.next.basis[:]...)
@@ -645,6 +722,9 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 		put(32, row[:]...)
 		// The eye is where the view matrix takes the origin's opposite.
 		old := view.Inv().Col(3).Vec3()
+		if last.ortho {
+			old = pathOrthoCentre(old, last.basis, clip.Mul4(view.Inv()))
+		}
 		put(60, old[:]...)
 		put(63, last.basis[:]...)
 		if view != r.frame.View {
@@ -717,6 +797,9 @@ func (p pathPass) Encode(ctx *gfx.PassContext) error {
 	if err := r.drawSurfaceBuffer(ctx, t, g.surface); err != nil {
 		return err
 	}
+	if err := g.bindFilter(r, r.traceVelocity(t)); err != nil {
+		return err
+	}
 	group, err := r.traceGroup(t, &g.trace, g.surface, g.buf)
 	if err != nil {
 		return fmt.Errorf("render: traced lighting: %w", err)
@@ -765,22 +848,28 @@ func (p pathPass) Encode(ctx *gfx.PassContext) error {
 func (r *Renderer) traceGroup(t *viewTargets, slots *[2]rayTraceGroup, surface gfx.TextureID, out gfx.BufferID) (gfx.BindGroupID, error) {
 	s, slot := &r.rt, &slots[0]
 	lights := r.path.lights.buf
-	if slot.id != 0 && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.lights == lights && slot.depth == surface {
+	velocity := r.traceVelocity(t)
+	if slot.id != 0 && slot.velocity == velocity && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.lights == lights && slot.depth == surface {
 		return slot.id, nil
 	}
 	probes, err := r.giBuffer()
 	if err != nil {
 		return 0, err
 	}
-	b := rtComputeBindings{RtVelocity: r.shared.whiteLinear, CloudShadeMap: r.cloudShade(), RtPreviousHdr: surface, RtPreviousDepth: r.shared.whiteLinear, RtPreviousRefl: r.shared.whiteLinear,
+	b := rtComputeBindings{RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: surface, RtPreviousDepth: r.shared.whiteLinear, RtPreviousRefl: r.shared.whiteLinear,
 		RtLights: lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris,
 		TlasNodes: s.tlasNodes, RtInstances: s.instances, RtOut: out, RtIrradiance: r.shared.envSpec, RtSampler: r.shared.clampSampler}
-	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "light.trace", Layout: r.lay.rtCompute, Entries: b.entries()})
+	layout, entries := r.lay.rtCompute, b.entries()
+	if out == t.path.buf && r.path.segmented != 0 {
+		layout = r.path.segmented
+		entries = append(entries, t.path.pages.entries()...)
+	}
+	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "light.trace", Layout: layout, Entries: entries})
 	if err != nil {
 		return 0, err
 	}
 	r.Defer(slot.id.Resource())
-	*slot = rayTraceGroup{id: id, sceneGen: s.gen, giGen: r.gi.gen, lights: lights, depth: surface}
+	*slot = rayTraceGroup{id: id, velocity: velocity, sceneGen: s.gen, giGen: r.gi.gen, lights: lights, depth: surface}
 	return id, nil
 }
 
@@ -862,3 +951,11 @@ func (r *Renderer) pathGlass(b batch) bool {
 }
 
 func (r *Renderer) showPathGlass() { r.blended, r.path.shown = r.path.shown, nil }
+
+// Off-axis orthographic windows shift the ray origins in the image plane.
+func pathOrthoCentre(eye mgl32.Vec3, basis [9]float32, proj mgl32.Mat4) mgl32.Vec3 {
+	for i := range eye {
+		eye[i] -= proj[12]*basis[i] + proj[13]*basis[3+i]
+	}
+	return eye
+}

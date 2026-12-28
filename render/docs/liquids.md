@@ -63,12 +63,36 @@ Expect little. On an RTX 3070 Ti at 1920x1080, a scene with 227,000 particles to
 
 Run `go run ./render/cmd/water -scene afterglow -out pictures` to compare the same flame and pool. The right-hand view enables fire shadows on the colonnade and places lit blue panels above the camera frustum. Their reflections are visible in the pool.
 
+## Querying a pool
+
+Call `liquid.RequestSurface(points)` between frames with world XZ coordinates.
+A batch accepts up to 256 positions or the configured particle capacity,
+whichever is smaller. If a request is pending, the call returns false.
+On later frames call `liquid.PollSurface(samples)` with a slice of
+`render.LiquidSurface` of the same length. Once ready, results are in input
+order. Check `Wet` before reading `Height` or `Velocity`. The values describe
+the upper particle envelope of a submitted simulation step. They can lag a
+moving surface. Keep deterministic game rules independent of these samples.
+
+For ray hits and photon caustics, call `ok, err := liquid.AppendTraced(packet)`
+once per packet in place of `Append`. Until the first mesh is available it
+appends the screen-space liquid and returns false. The closed mesh uses the
+upper surface on a grid up to 16 × 16, a flat bottom and a refractive index
+of 1.333. It suits pools. Overhangs, separated drops and foam need the
+ordinary screen-space pass. Both APIs require asynchronous buffer feedback
+on the graphics queue. Leave asynchronous simulation off.
+
 ## Limits
 
-- Fire and water share a table of up to 16,384 opaque triangles. It requires desktop compute, buffer readback for the initial table growth and mesh BVHs. Leave `Config.DisableRayTracing` off to build those BVHs. The camera does not need to enable full-scene ray tracing.
-- The hierarchy uses rigid instance transforms and skips masked, blended, missing and over-budget parts. Off-screen shading uses material factors, emission and environment intensity. Texture detail and secondary reflections require an on-screen hit.
-
-- It needs compute on Vulkan, DirectX 12 or Metal. Browsers and the software backend report `gfx.ErrUnsupported`.
-- The game cannot read the particles, so nothing floats by itself. Two runs may differ in small drops: do not use a liquid for game rules.
-- The sun shadow estimates the direct share of the scene colour. Separate streams on one light ray share one interval. Caustics and ray-traced hits on the liquid are absent.
+- Fire and water share up to 65,536 triangles. The table requires desktop
+  compute, initial buffer readback and mesh data. Leave
+  `Config.DisableRayTracing` off. Full scene tracing can remain inactive.
+- The hierarchy includes animation and approximates masked coverage on
+  an 8 × 8 grid per triangle. Glass shadow casters take priority, then
+  nearby geometry. Check `Renderer.WorldTraceStats()` for omissions.
+  Offscreen shading uses material factors, emission and environment intensity.
+- The ordinary sun shadow estimates the direct share of scene colour.
+  Separate streams on one light ray share one interval.
+- Simulation needs compute on Vulkan, DirectX 12 or Metal. Browsers and the
+  software backend report `gfx.ErrUnsupported`.
 - Separated drops retain their own silhouettes. Multiple disconnected volumes along a camera ray can distort the estimated underwater exit.

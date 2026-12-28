@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"slices"
+
 	"strings"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -21,7 +22,7 @@ func Register(r interface {
 	MaterialProgram(string, string, ...string) *gfx.ShaderProgram
 	RegisterShader(*gfx.ShaderProgram) error
 }) error {
-	features := []string{"VIRTUAL_BASE_COLOR", "NORMAL_MAP", "VIRTUAL_REPEAT", "VIRTUAL_DETAIL"}
+	var features []string
 	if m, ok := r.(interface {
 		RegisterMorphMaterial(string, string, ...string) error
 	}); ok {
@@ -46,22 +47,25 @@ type Binding struct {
 
 // Bind creates a persistent unlit material. Register first.
 func (c *Cache) Bind(r gfx.Renderer) (*Binding, error) {
-	return c.bind(r, gfx.MaterialDesc{})
+	return c.bind(r, gfx.MaterialDesc{Shader: Shader})
 }
 
-// BindPBR creates an opaque material with paged base colour. Set
+// BindPBR creates an opaque or alpha-tested material with paged base colour. Set
 // Params.BaseColor to white to preserve the original texture. The renderer
 // applies independent maps in mesh UVs. FromMaterial packs optional
 // normal and metallic-roughness sources together and reserves the normal
 // slot. Keep any independently supplied textures alive for the binding.
 func (c *Cache) BindPBR(r gfx.Renderer, d gfx.MaterialDesc) (*Binding, error) {
-	if d.Shader != "" || len(d.Features) != 0 || d.Alpha != gfx.AlphaOpaque {
-		return nil, errors.New("virtualtexture: expected an opaque built-in PBR material")
+	if d.Shader != "" || len(d.Features) != 0 || d.Alpha != gfx.AlphaOpaque && d.Alpha != gfx.AlphaMask {
+		return nil, errors.New("virtualtexture: expected opaque or alpha-tested built-in PBR")
 	}
 	if d.Textures.BaseColor != 0 || d.Textures.MetallicRoughness != 0 {
 		return nil, errors.New("virtualtexture: base color and metallic-roughness slots are reserved for the atlas and page table")
 	}
-	d.Features = []string{"VIRTUAL_BASE_COLOR"}
+	if g := d.Surface; g != nil && (g.Triplanar || g.Stochastic || g.Parallax > 0 || g.UVScale != 0 && g.UVScale != 1) {
+		return nil, errors.New("virtualtexture: surface projection requires remapped page feedback")
+	}
+
 	return c.bind(r, d)
 }
 
@@ -90,19 +94,14 @@ func (c *Cache) bind(r gfx.Renderer, d gfx.MaterialDesc) (*Binding, error) {
 		if b.detail, err = r.UploadTexture(&c.detail); err != nil {
 			return nil, errors.Join(err, b.Close())
 		}
-		d.Features = append(d.Features, "VIRTUAL_DETAIL")
+		d.VirtualDetail = true
 		d.Textures.Normal = b.detail
 	}
-	if c.repeat {
-		d.Features = append(d.Features, "VIRTUAL_REPEAT")
-	}
-	d.Shader = Shader
+	d.VirtualRepeat = c.repeat
 	if d.Label == "" {
 		d.Label = Shader
 	}
-	// Both variants are opaque, leaving the cutoff uniform free for
-	// the physical tile size. NormalScale remains available to PBR.
-	d.Params.AlphaCutoff = float32(c.cfg.Tile)
+	d.VirtualTile = uint32(c.cfg.Tile)
 	d.Textures.BaseColor, d.Textures.MetallicRoughness = b.atlas, b.table
 	b.material, err = r.CreateMaterial(&d)
 	if err != nil {

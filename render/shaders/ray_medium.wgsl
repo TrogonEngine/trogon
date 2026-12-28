@@ -1,3 +1,85 @@
+#ifndef LIQUID_VOLUMES
+// Importance-sample the Henyey-Greenstein phase. The phase divided by
+// its sampling density is one, leaving only the scattering albedo.
+fn plume_direction(d:vec3<f32>,g:f32,u:vec2<f32>)->vec3<f32>{
+    var mu=2.0*u.x-1.0;
+    if abs(g)>0.001 {
+        let a=(1.0-g*g)/(1.0-g+2.0*g*u.x);
+        mu=clamp((1.0+g*g-a*a)/(2.0*g),-1.0,1.0);
+    }
+    let side=normalize(cross(d,select(vec3<f32>(0.0,1.0,0.0),vec3<f32>(1.0,0.0,0.0),abs(d.y)>0.9)));
+    let phi=6.2831853*u.y;
+    return d*mu+sqrt(max(0.0,1.0-mu*mu))*(side*cos(phi)+cross(d,side)*sin(phi));
+}
+
+// At an overlap choose the scattering volume in proportion to extinction.
+// Sample free flight by accumulating the optical depth through all volumes.
+fn plume_walk(start:vec3<f32>,incoming:vec3<f32>,jitter:f32,ambient:vec3<f32>)->vec3<f32>{
+    var p=start;
+    var d=incoming;
+    var beta=vec3<f32>(1.0);
+    var sum=vec3<f32>(0.0);
+    let seed=bitcast<vec2<u32>>(start.xy)+vec2<u32>(bitcast<u32>(jitter),bitcast<u32>(start.z));
+    for(var event=0u;event<plumes.count.w;event++){
+        var sigma=0.0;
+        var point=0u;
+        var density=0.0;
+        for(var i=0u;i<plumes.count.x;i++){
+            let c=plume_cells(i,p);
+            if any(c<vec3<f32>(0.0))||any(c>plumes.items[i].lattice.xyz){continue;}
+            let v=plume_at(i,c);
+            if v.empty {continue;}
+            let e=plume_extinction(i,v.value);
+            sigma+=e;
+            if e>0.0 && hash2(seed,event*53u+i).x*sigma<e {
+                point=i;
+                density=plumes.items[i].range.x*v.value.x/e;
+            }
+        }
+        if sigma<=0.0 || density<=0.0 {break;}
+        let medium=plumes.items[point];
+        beta*=medium.albedo.rgb*clamp(density,0.0,1.0);
+        if all(beta<vec3<f32>(0.0001)){break;}
+        if event>0u {
+            let lit=plume_lit(point,plume_cells(point,p));
+            var source=lit.glow+ambient*lit.sky;
+            if plumes.sun.w>0.0 {
+                let sun=lit.sun*plume_phase(medium.albedo.w,dot(d,plumes.sun.xyz));
+                source+=0.25*sun*frame.sun_color.rgb*visibility(p,plumes.sun.xyz,RT_FAR,false,frame.light_extra.y);
+            }
+            sum+=beta*source;
+        }
+        if event+1u>=plumes.count.w {break;}
+        d=plume_direction(d,medium.albedo.w,hash2(seed,1000u+event));
+        let random=hash2(seed,2000u+event);
+        var optical=-log(max(1e-6,1.0-random.x));
+        var far=0.0;
+        for(var i=0u;i<plumes.count.x;i++){
+            let span=plume_span(i,p,d);
+            if span.y>max(span.x,0.0){far=max(far,span.y);}
+        }
+        if far<=0.0 {break;}
+        let wall=raw_trace(p,d,far,false);
+        if wall.hit {far=wall.t;}
+        let stride=far/32.0;
+        var arrived=false;
+        for(var j=0u;j<32u;j++){
+            let q=p+d*((f32(j)+random.y)*stride);
+            var loss=0.0;
+            for(var i=0u;i<plumes.count.x;i++){
+                let c=plume_cells(i,q);
+                if any(c<vec3<f32>(0.0))||any(c>plumes.items[i].lattice.xyz){continue;}
+                loss+=plume_extinction(i,plume_at(i,c).value);
+            }
+            optical-=loss*stride;
+            if optical<=0.0 {p=q;arrived=true;break;}
+        }
+        if !arrived {break;}
+    }
+    return sum;
+}
+#endif
+
 // Integrate the source and extinction together between box boundaries.
 // Empty stretches do not consume steps. Concurrent volumes share one
 // transmittance so submission order does not affect the result.
@@ -15,6 +97,13 @@ fn ray_medium(origin:vec3<f32>,dir:vec3<f32>,reach:f32,jitter:f32)->vec4<f32>{
     }
     var color=vec3<f32>(0.0);
     var thru=1.0;
+#ifndef LIQUID_VOLUMES
+    // Draw one primary collision with probability equal to the loss of
+    // transmittance. The deterministic march still integrates order one.
+    let threshold=fract(131.71*jitter+0.37);
+    var collision=vec3<f32>(0.0);
+    var multiple=false;
+#endif
     if end<=t {return vec4<f32>(color,thru);}
 #ifdef LIQUID_VOLUMES
     let ambient=textureSampleLevel(env_irradiance,clamp_sampler,vec3<f32>(0.0,1.0,0.0),0,0.0).rgb*frame.env.x;
@@ -69,10 +158,19 @@ fn ray_medium(origin:vec3<f32>,dir:vec3<f32>,reach:f32,jitter:f32)->vec4<f32>{
                 }
                 let transmitted=exp(-extinction*dt);
                 color+=thru*light*select(dt,(1.0-transmitted)/max(extinction,1e-8),extinction*dt>1e-4);
+#ifndef LIQUID_VOLUMES
+                if plumes.count.w>1u && thru>=threshold && thru*transmitted<threshold {
+                    collision=p;
+                    multiple=true;
+                }
+#endif
                 thru*=transmitted;
             }
         }
         t=boundary;
     }
+#ifndef LIQUID_VOLUMES
+    if multiple {color+=plume_walk(collision,dir,jitter,ambient);}
+#endif
     return vec4<f32>(color,thru);
 }

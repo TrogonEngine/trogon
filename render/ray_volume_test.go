@@ -64,3 +64,30 @@ func TestVulkanVolumeTransport(t *testing.T) {
 		}
 	}
 }
+
+func TestSmokeScatteringOrders(t *testing.T) {
+	s := causticStage(t, 24, 24, Config{})
+	s.looksDown(3)
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{1, -.15, 0}, Color: mgl32.Vec3{3, 3, 3}}
+	s.put(testscene.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+	id := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
+	s.p.Volumes = []gfx.Volume{{Volume: id, Transform: mgl32.Translate3D(0, 1.2, 0), Albedo: mgl32.Vec3{.85, .85, .85}}}
+	sample := func(n uint8, density float32) float32 {
+		s.r.cfg.VolumeScattering = n
+		s.p.Volumes[0].Density = density
+		f := captureCaustics(t, s, ReferenceSettings{Samples: 32, Bounces: 1, ResetHistory: true, Centred: true})
+		sum := float32(0)
+		for y := 8; y < 16; y++ {
+			for x := 8; x < 16; x++ {
+				sum += f.Pixels[y*24+x].Beauty()[0]
+			}
+		}
+		return sum / 64
+	}
+	def, one, two, four := sample(0, 2), sample(1, 2), sample(2, 2), sample(4, 2)
+	thin := sample(4, .02) - sample(1, .02)
+	t.Log("default, one, two, four, thin gain", def, one, two, four, thin)
+	if mgl32.Abs(def-one) > .0001 || two <= one || four <= two || four > 3 || thin >= four-one {
+		t.Fatal("volume energy")
+	}
+}

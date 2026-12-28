@@ -82,3 +82,54 @@ func checkReferenceAnimatedMotion(t *testing.T, backend gfx.Backend) {
 		t.Fatal("motion", hit.Motion, "want", expected, "at", hit.Position)
 	}
 }
+
+func TestOrthoGlassMotion(t *testing.T) {
+	s := newIndirectStage(t, 48, 48, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	p := s.p
+	proj := mgl32.Ident4()
+	proj[0], proj[5], proj[10], proj[14] = .5, .5, 1/float32(9.9), 10/float32(9.9)
+	p.Views[0].Proj = proj
+	white := mgl32.Vec4{1, 1, 1, 1}
+	pane := s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: .1, Roughness: .1})
+	wall := s.surface(gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{1, .2, .1}, Roughness: 1})
+	mesh := s.mesh(solid())
+	p.Instances = []gfx.Instance{
+		{Mesh: mesh, Material: wall, Transform: mgl32.Translate3D(-.5, -.5, -6), Color: white, MotionID: 1},
+		{Mesh: mesh, Material: pane, Transform: mgl32.Translate3D(-.5, -.5, -3), Color: white, MotionID: 2},
+		{Mesh: mesh, Material: pane, Transform: mgl32.Translate3D(-.5, -.5, -4), Color: white, MotionID: 3},
+	}
+	prev := *p
+	prev.Instances = append([]gfx.Instance(nil), p.Instances...)
+	prev.Instances[1].Transform[12] += .25
+	f, err := s.r.TraceReference(t.Context(), p, ReferenceSettings{Samples: 1, Previous: &prev, Bounces: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Glass) != len(f.Pixels) {
+		t.Fatal("missing glass pass")
+	}
+	i := 24*48 + 24
+	a, b := f.Pixels[i], f.Glass[i]
+	t.Log("opaque", a.Object, a.Depth, a.Motion, "glass", b)
+	if a.Object != 1 || b.Object != 2 || mgl32.Abs(a.Depth-5) > .001 || mgl32.Abs(a.PreviousDepth-5) > .001 || mgl32.Abs(b.Depth-2) > .001 || a.Motion.Len() > .001 || mgl32.Abs(b.Motion[0]-3) > .001 || b.Normal[2] < .99 {
+		t.Fatal("incorrect projection or guides")
+	}
+	var back, front int
+	for x := range 48 {
+		if f.Pixels[24*48+x].Object != 0 {
+			back++
+		}
+		if f.Glass[24*48+x].Object != 0 {
+			front++
+		}
+	}
+	if back != 12 || front != back {
+		t.Fatal("orthographic width", back, front)
+	}
+	p.Environment.RayTracing = true
+	p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 2}
+	image := s.traced(gfx.TracedFull, 2)
+	if image[i][0] < .1 || image[i][0] <= image[i][1] {
+		t.Fatal("orthographic path", image[i])
+	}
+}

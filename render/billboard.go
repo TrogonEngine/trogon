@@ -98,6 +98,25 @@ func (r *Renderer) AddParticleShader(name, wgsl string) error {
 	if err := r.cache.Prewarm(keys[0], keys[1]); err != nil {
 		return err
 	}
+	// Reuse the very same surface function for temporal coverage, including
+	// procedural alpha and discard. Keep hot reload in sync with colour.
+	motion := r.particleMotionProgram(wgsl)
+	motion.Name = particleMotionShader + "/" + program.Name
+	if r.cache.has(motion.Name) {
+		err = r.ReloadShader(motion.Name, motion.WGSL)
+	} else {
+		err = r.cache.register(motion)
+	}
+	if err != nil {
+		return err
+	}
+	if r.cfg.AntiAliasing == AATemporal {
+		key := particleMotionKey()
+		key.Shader = motion.Name
+		if err = r.cache.Prewarm(key); err != nil {
+			return err
+		}
+	}
 	r.cache.Request(keys[2:]...)
 	if r.anyMSAA() && !r.msaa() {
 		for _, k := range keys {

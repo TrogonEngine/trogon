@@ -43,7 +43,7 @@ fn box_t(bmin: vec3<f32>, bmax: vec3<f32>, o: vec3<f32>, inv: vec3<f32>, tmax: f
     return select(BOX_MISS, t0, t0 <= t1);
 }
 
-#include "ray_particles.wgsl"
+
 
 #ifdef NATIVE_RAYS
 // All geometry is opaque triangles. The native scene keeps the same
@@ -76,12 +76,12 @@ fn tri_hit(o: vec3<f32>, d: vec3<f32>, a: vec3<f32>, b: vec3<f32>, c: vec3<f32>)
     let inv = 1.0 / det;
     let s = o - a;
     let u = dot(s, p) * inv;
-    if (u < 0.0 || u > 1.0) {
+    if (u < -0.0000005 || u > 1.0000005) {
         return vec3<f32>(-1.0);
     }
     let q = cross(s, e1);
     let v = dot(d, q) * inv;
-    if (v < 0.0 || u + v > 1.0) {
+    if (v < -0.0000005 || u + v > 1.0000005) {
         return vec3<f32>(-1.0);
     }
     return vec3<f32>(dot(e2, q) * inv, u, v);
@@ -228,6 +228,7 @@ fn corner_uv(index: u32) -> vec2<f32> {
 }
 
 #include "rt_surface.wgsl"
+#include "ray_particles.wgsl"
 
 const PI: f32 = 3.14159265;
 fn f_schlick(f0: vec3<f32>, vh: f32) -> vec3<f32> {
@@ -259,7 +260,10 @@ fn hit_coverage(h: Hit) -> vec2<f32> {
     if (start != 0u) {
         let uv = surface_uv(h, header, 1u);
         let size = vec2<i32>(i32(rt_coverage[header + 3u]), i32(rt_coverage[header + 4u]));
-        let st = fract(uv) * vec2<f32>(size) - vec2<f32>(0.5);
+        var st = fract(uv) * vec2<f32>(size) - vec2<f32>(0.5);
+        if (rt_coverage[header+6u]&0x80000000u)!=0u {
+            st=clamp(uv*vec2<f32>(size)-0.5,vec2<f32>(0.0),vec2<f32>(size)-1.0);
+        }
         let p = vec2<i32>(floor(st));
         let f = fract(st);
         // A single call site keeps model inference bounded on targets
@@ -296,24 +300,42 @@ fn excluded_blocker(h: Hit, mask: u32) -> bool {
 }
 
 fn visibility(origin: vec3<f32>, dir: vec3<f32>, reach: f32, ao: bool, mask: u32) -> f32 {
+    var start=origin;
+    var direction=dir;
+    var hops=0u;
+    let portals=!ao && frame.openings[0].tint.w!=0.0;
     var distance = 0.0;
     var transmitted = 1.0;
     var result = 0.0;
     // Native any-hit traversal can stop at a more distant excluded
     // blocker. Use ordered hits whenever the light leaves objects out.
-    let fast = !ao && (rt_coverage[0] & 1u) == 0u && mask == 0u;
+    let fast = !portals && !ao && (rt_coverage[0] & 1u) == 0u && mask == 0u;
     for (var layer = 0u; layer < 24u && distance < reach; layer++) {
-        let h = raw_trace(origin + dir * distance, dir, reach - distance, fast);
+        let h=raw_trace(start,direction,reach-distance,fast);
+        if portals {
+            let leg=ray_opening(start,direction,min(h.t,reach-distance));
+            if leg.distance>0.0 && leg.distance<reach-distance {
+                if hops>=4u {return 0.0;}
+                hops++;
+                transmitted*=dot(leg.gain,vec3<f32>(0.2126,0.7152,0.0722));
+                distance+=leg.distance+0.001;
+                start=leg.start;
+                direction=leg.direction;
+                continue;
+            }
+        }
         if (!h.hit) { break; }
         if excluded_blocker(h,mask) {
-            distance = past_hit(distance+h.t);
+            start+=direction*past_hit(h.t);
+            distance+=past_hit(h.t);
             continue;
         }
         let opacity = hit_coverage(h).x;
         if (ao) { result += transmitted * opacity * (distance + h.t) / reach; }
         transmitted *= 1.0 - opacity;
         if (transmitted < 0.001) { break; }
-        distance = past_hit(distance + h.t);
+        start+=direction*past_hit(h.t);
+        distance+=past_hit(h.t);
     }
     return result + transmitted;
 }
@@ -365,6 +387,14 @@ fn hit_normal(h: Hit) -> vec3<f32> {
     let inst = rt_instances[h.inst];
     // Normals transform by the inverse transpose: the inverse's rows.
     return normalize(inst.inv0.xyz * n.x + inst.inv1.xyz * n.y + inst.inv2.xyz * n.z);
+}
+
+// The orthographic eye lies in the camera plane, directly above the
+// requested world point. Perspective pixels share the lens centre.
+fn trace_eye(world:vec3<f32>) -> vec3<f32> {
+    if frame.proj[3].w==0.0 {return frame.camera_pos.xyz;}
+    let back=vec3<f32>(frame.view[0].z,frame.view[1].z,frame.view[2].z);
+    return world-back*dot(world-frame.camera_pos.xyz,back);
 }
 
 fn view_pos(px: vec2<i32>) -> vec3<f32> {
@@ -554,7 +584,7 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
         depth, 1.0);
     let world = world4.xyz / world4.w;
     let n = normalize((vec4<f32>(nv, 0.0) * frame.view).xyz);
-    let dist = length(p);
+    let dist = select(length(p),-p.z,frame.proj[3].w!=0.0);
     let o = world + n * (0.002 * dist + 0.01);
 
     // The sun: one shadow ray in its cone.
@@ -587,7 +617,7 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     // finds the surface (its roughness and smooth normal), and the
     // reflection uses direct light, indirect irradiance and emission.
     var refl = vec4<f32>(0.0);
-    let eye = frame.camera_pos.xyz;
+    let eye = trace_eye(world);
     let to_p = world - eye;
     let primary = primary_hit(eye, normalize(to_p), length(to_p) * 1.02 + 0.05);
     var rough = 1.0;

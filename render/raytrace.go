@@ -682,7 +682,7 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		pending = s.bvh.browserFrame(s.on, r.log)
 	}
 	if !s.on {
-		if pending && r.worldTrace.base != 0 && (len(p.Liquids) > 0 || r.plumes.radiant) {
+		if pending && r.worldTrace.base != 0 && (len(p.Liquids) > 0 || r.plumes.radiant || r.cfg.TransparentShadows) {
 			r.incomplete = true
 		}
 		return nil
@@ -723,7 +723,7 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 	if want := s.honest || env.LightTracing.Mode != gfx.TracedLightOff || env.Caustics.Photons > 0; s.shadowless != want {
 		s.shadowless, reuse = want, false
 	}
-	if previous && reuse && scene != nil && scene.tail == 0 && !scene.full && !pending && !s.dirty && s.delta.native == (native != nil) && len(s.delta.index) == len(p.Instances) {
+	if len(p.Looks) == 0 && len(r.decals.surface.rays) == 0 && s.coverage.decalAt == 0 && previous && reuse && scene != nil && scene.tail == 0 && !scene.full && !pending && !s.dirty && s.delta.native == (native != nil) && len(s.delta.index) == len(p.Instances) {
 		if ok, err := r.patchRayScene(p, scene, native); ok || err != nil {
 			s.sparse = err == nil
 			if err != nil {
@@ -1028,6 +1028,13 @@ func (r *Renderer) rtGroup(t *viewTargets) (gfx.BindGroupID, error) {
 	return r.rayGroup(t, &t.rtTrace, t.rtOut, r.shared.envIrr)
 }
 
+func (r *Renderer) traceVelocity(t *viewTargets) gfx.TextureID {
+	if r.frame.MotionActive != 0 && r.frame.RayHistory != 0 && t.taa.velocity != 0 {
+		return t.taa.velocity
+	}
+	return r.shared.whiteLinear
+}
+
 // rayGroup is a cached group of the ray-tracing layout that writes to out
 // and lights rays with env.
 func (r *Renderer) rayGroup(t *viewTargets, slots *[2]rayTraceGroup, out gfx.BufferID, env gfx.TextureID) (gfx.BindGroupID, error) {
@@ -1037,10 +1044,7 @@ func (r *Renderer) rayGroup(t *viewTargets, slots *[2]rayTraceGroup, out gfx.Buf
 	if depth == 0 {
 		depth = r.shared.whiteLinear
 	}
-	velocity := t.taa.velocity
-	if velocity == 0 {
-		velocity = r.shared.whiteLinear
-	}
+	velocity := r.traceVelocity(t)
 	slot := &slots[prev]
 	if slot.id != 0 && slot.velocity == velocity && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.depth == depth && slot.lights == t.lb.lights {
 		return slot.id, nil
@@ -1078,20 +1082,20 @@ func (p rtPass) Encode(ctx *gfx.PassContext) error {
 		return errBuiltinFailed
 	}
 	c := ctx.Cmds
+	// Draw current opaque motion before ray tracing consumes the previous
+	// HDR. Later blended passes must not overwrite the receiver velocity.
+	if r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
+		if err := r.ensureVelocity(t); err != nil {
+			return err
+		}
+		if ready, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); err != nil || !ready {
+			return err
+		}
+	}
 	if t.path.alone {
 		// Traced paths light every material: nothing reads these results.
 		ok1, ok2 = false, false
 	} else {
-		// Draw current opaque motion before ray tracing consumes the previous
-		// HDR. Later blended passes must not overwrite the receiver velocity.
-		if r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
-			if err := r.ensureVelocity(t); err != nil {
-				return err
-			}
-			if ready, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); err != nil || !ready {
-				return err
-			}
-		}
 		g, err := r.rtGroup(t)
 		if err != nil {
 			return fmt.Errorf("render: ray tracing: %w", err)

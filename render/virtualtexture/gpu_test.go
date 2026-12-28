@@ -11,7 +11,7 @@ func TestPBRReservedSlots(t *testing.T) {
 	for _, desc := range []gfx.MaterialDesc{
 		{Shader: "custom"},
 		{Features: []string{"UNLIT"}},
-		{Alpha: gfx.AlphaMask},
+		{Alpha: gfx.AlphaMask, Surface: &gfx.SurfaceGraph{Triplanar: true}},
 		{Alpha: gfx.AlphaBlend},
 		{Textures: gfx.MaterialTextures{BaseColor: 1}},
 		{Textures: gfx.MaterialTextures{MetallicRoughness: 1}},

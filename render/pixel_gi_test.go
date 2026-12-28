@@ -329,7 +329,7 @@ func TestPixelGITransparent(t *testing.T) {
 	draw := func(x float32) mgl32.Vec3 {
 		s.p.Instances[3].Transform = mgl32.Translate3D(x, 1, 0).Mul4(mgl32.Scale3D(.3, 1, .32))
 		pix := s.settle(40)
-		if !s.r.PixelGIActive(0) || !s.r.views[0].indirect.blend {
+		if !s.r.PixelGIActive(0) || s.r.views[0].indirect.layers == 0 {
 			t.Fatal("missing transparent receiver")
 		}
 		return around(pix, s.floorPixel(1.5*x, 0), 80, 3)
@@ -365,5 +365,52 @@ func TestPixelGIAreaLightHistory(t *testing.T) {
 				t.Fatalf("%+v: radius %v", tc, radius)
 			}
 		}
+	}
+}
+
+func TestPixelGILayerLimits(t *testing.T) {
+	var r Renderer
+	r.limits.MaxTextureDimension2D = 8192
+	r.limits.MaxComputeWorkgroupsPerDimension = 65535
+	r.limits.MaxBufferSize = 256 << 20
+	for n := uint32(0); n <= 2; n++ {
+		r.limits.MaxStorageBufferBindingSize = pixelGILayerBytes(1280, 720, n)
+		if got := r.pixelGILayers(1280, 720); got != n {
+			t.Fatal(got, n)
+		}
+	}
+}
+
+func TestPixelGITwoSheets(t *testing.T) {
+	s := causticStage(t, 64, 64, Config{PixelGI: true})
+	s.looksDown(4)
+	s.put(testscene.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	m, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .5}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mesh := s.mesh(testscene.QuadMesh())
+	for _, y := range []float32{1, 2} {
+		s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: mesh, Material: m, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, y, 0)})
+	}
+	for range 2 {
+		s.settle(6)
+		view := &s.r.views[0]
+		if view.indirect.layers != 2 {
+			t.Fatal("layer count", view.indirect.layers)
+		}
+		b := make([]byte, view.bw*view.bh*5*8)
+		if err := s.r.dev.ReadTexture(view.rtRefl, b); err != nil {
+			t.Fatal(err)
+		}
+		for n := range 2 {
+			at := (uint32(n+3)*view.bw*view.bh + 32*view.bw + 32) * 8
+			z := halfValue(b[at+6:])
+			t.Log("layer", n, "view depth", z)
+			if mgl32.Abs(z-float32(2+n)) > .01 {
+				t.Fatal("wrong depth", n, z)
+			}
+		}
+		s.p.Instances[1], s.p.Instances[2] = s.p.Instances[2], s.p.Instances[1]
 	}
 }

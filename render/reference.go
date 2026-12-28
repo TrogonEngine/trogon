@@ -49,6 +49,16 @@ type ReferenceSettings struct {
 	Previous         *gfx.FramePacket
 	Raster           bool // add the linear real-time HDR image at native scene size
 }
+
+// ReferenceGlass describes a glass interface visible to the centre ray.
+// The ordinary guides still describe the opaque receiver behind it.
+type ReferenceGlass struct {
+	Object uint32
+	Depth  float32
+	Normal mgl32.Vec3
+	Motion mgl32.Vec2
+}
+
 type ReferencePixel struct {
 	// PreviousDepth is the predicted view depth of the reprojected
 	// surface in metres. Zero indicates no matching previous pose.
@@ -62,6 +72,7 @@ type ReferencePixel struct {
 func (p ReferencePixel) Beauty() mgl32.Vec3 { return p.Direct.Add(p.Indirect).Add(p.Emission) }
 
 type ReferenceFrame struct {
+	Glass       []ReferenceGlass // optional, row-major, zero ID outside the glass
 	LightLayers []ReferenceLightLayer
 	Coverage    [][]ReferenceCoverage
 	// LightSlots maps the first 32 resident lights to packet indices.
@@ -146,8 +157,8 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 		r.limits.MaxStorageBuffersPerShaderStage < 8 {
 		return nil, gfx.ErrUnsupported
 	}
-	if p == nil || len(p.Views) != 1 || p.Views[0].Target != gfx.TargetOffscreen || p.Views[0].Proj[15] != 0 || len(p.Instances) == 0 || c.Samples < 1 || c.Samples > 1024 || c.Bounces < 1 || c.Bounces > 12 {
-		return nil, fmt.Errorf("render: reference needs a populated offscreen perspective view, 1–1024 samples and 1–12 bounces")
+	if p == nil || len(p.Views) != 1 || p.Views[0].Target != gfx.TargetOffscreen || len(p.Instances) == 0 || c.Samples < 1 || c.Samples > 1024 || c.Bounces < 1 || c.Bounces > 12 {
+		return nil, fmt.Errorf("render: reference needs a populated offscreen view, 1–1024 samples and 1–12 bounces")
 	}
 	if c.Scene && (c.Sources.Emissive || c.Sources.Sky) {
 		return nil, fmt.Errorf("render: importance sampling requires the radiometric reference")
@@ -172,6 +183,9 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 		return nil, fmt.Errorf("render: spectral capture needs a multiple of 16 samples")
 	}
 	v := p.Views[0]
+	if v.Proj[15] != 0 && (len(c.Lens) != 0 || c.ThinLens) {
+		return nil, fmt.Errorf("render: a lens prescription or aperture requires perspective")
+	}
 	lens, err := c.lensTable(v)
 	if err != nil {
 		return nil, err
@@ -350,6 +364,12 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 		return err
 	}
 	stride := c.referenceStride(len(grid) > 0)
+	if len(s.coverage.data) > 0 && s.coverage.data[0]&1 != 0 {
+		stride += 40
+		if result.Glass == nil {
+			result.Glass = make([]ReferenceGlass, len(result.Pixels))
+		}
+	}
 	rowBytes := uint64(width) * uint64(stride)
 	// Limit each strip to eight rows of 8x8 groups and the available storage.
 	work := uint64(width) * uint64(c.Samples*c.Bounces)
@@ -528,6 +548,22 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 				continue
 			}
 			*dst = ReferencePixel{Direct: triple(0), Indirect: triple(3), Emission: triple(6), Normal: triple(9), Albedo: triple(12), Position: triple(15), Depth: scalar(18), Roughness: scalar(20), Sun: scalar(21), LightMask: word(22), Layers: word(23), Irradiance: triple(24), Reflection: word(27)}
+			if result.Glass != nil {
+				base := end - 10
+				if k := word(base); k > 0 {
+					if int(k) > len(s.tlas.order) {
+						return fmt.Errorf("render: invalid glass hit %d", k)
+					}
+					pos := triple(base + 1)
+					front := &result.Glass[pixel]
+					front.Object = uint32(s.instOrder[s.tlas.order[k-1]]) + 1
+					front.Depth = -v.View.Mul4x1(pos.Vec4(1))[2]
+					front.Normal = triple(base + 4)
+					if motion != nil {
+						front.Motion, _ = motion[front.Object-1].vector(pos, word(base+7), scalar(base+8), scalar(base+9), width, int(v.Height), (c.FirstRow+y)*width+i)
+					}
+				}
+			}
 			if k := word(19); k > 0 {
 				if int(k) > len(s.tlas.order) {
 					return fmt.Errorf("render: invalid reference hit %d", k)
@@ -545,6 +581,7 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 // A reference hit identifies a point on a triangle. Interpolate the same
 // corners after evaluating the previous pose, before perspective division.
 type previousSurface struct {
+	depth     mgl32.Vec2
 	transform mgl32.Mat4
 	corners   []uint32
 	vertices  []mgl32.Vec4
@@ -617,7 +654,12 @@ func (r *Renderer) previousSurfaces(prev *gfx.FramePacket, current []gfx.Instanc
 		if !posed.deformVertices(rt.deform, pose) {
 			continue
 		}
-		out[i] = previousSurface{vp.Mul4(old.Transform), rt.parts[in.Submesh].corners, posed.vertices}
+		out[i] = previousSurface{transform: vp.Mul4(old.Transform), corners: rt.parts[in.Submesh].corners, vertices: posed.vertices}
+	}
+	if proj := prev.Views[0].Proj; proj[15] != 0 && proj[10] != 0 && proj != mgl32.Ident4() {
+		for i := range out {
+			out[i].depth = mgl32.Vec2{proj[14], proj[10]}
+		}
 	}
 	return out
 }
@@ -634,5 +676,9 @@ func (s previousSurface) vector(pos mgl32.Vec3, triangle uint32, u, v float32, w
 	if clip[3] <= 0 || !finite(clip[:]...) {
 		return mgl32.Vec2{}, 0
 	}
-	return mgl32.Vec2{(clip[0]/clip[3]+1)*.5*float32(width) - float32(index%width) - .5, (1-clip[1]/clip[3])*.5*float32(height) - float32(index/width) - .5}, clip[3]
+	depth := clip[3]
+	if s.depth[1] != 0 {
+		depth = (s.depth[0] - clip[2]) / s.depth[1]
+	}
+	return mgl32.Vec2{(clip[0]/clip[3]+1)*.5*float32(width) - float32(index%width) - .5, (1-clip[1]/clip[3])*.5*float32(height) - float32(index/width) - .5}, depth
 }

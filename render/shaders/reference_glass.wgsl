@@ -194,15 +194,31 @@ fn ref_mapped(pairs: RefPairs, light: u32, inst: u32) -> bool {
 
 fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: vec3<f32>, pairs: RefPairs, light: u32) -> vec3<f32> {
     let channels = shadow_mask(light);
-    if (rt_coverage[0] & 1u) == 0u { return vec3<f32>(visibility(o,d,reach,false,channels)); }
+    if (rt_coverage[0] & 1u) == 0u && frame.openings[0].tint.w==0.0 { return vec3<f32>(visibility(o,d,reach,false,channels)); }
+    var start=o;
+    var direction=d;
+    var hops=0u;
     var distance = 0.0;
     var transmittance = vec3<f32>(1.0);
     var entry = 0.0;
     for (var layer = 0u; layer < 24u && distance < reach; layer++) {
-        let h = raw_trace(o+d*distance,d,reach-distance,false);
+        let h=raw_trace(start,direction,reach-distance,false);
+        if frame.openings[0].tint.w!=0.0 {
+            let leg=ray_opening(start,direction,min(h.t,reach-distance));
+            if leg.distance>0.0 && leg.distance<reach-distance {
+                if hops>=4u {return vec3<f32>(0.0);}
+                hops++;
+                transmittance*=ref_spectrum(leg.gain,basis);
+                distance+=leg.distance+0.001;
+                start=leg.start;
+                direction=leg.direction;
+                continue;
+            }
+        }
         if !h.hit { break; }
         if ref_shadowless(h) || excluded_blocker(h,channels) {
-            distance = past_hit(distance+h.t);
+            start+=direction*past_hit(h.t);
+            distance+=past_hit(h.t);
             continue;
         }
         let mask = hit_coverage(h);
@@ -212,7 +228,7 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
             let ior = ref_ior(g,nm);
             let thickness = ref_value(g+2u);
             let sheet = thickness >= 0.0;
-            let cosine = clamp(-dot(hit_normal(h),d),-1.0,1.0);
+            let cosine = clamp(-dot(hit_normal(h),direction),-1.0,1.0);
             let entering = cosine >= 0.0 || sheet;
             // Straight light connections give the exterior direction at
             // both faces. Evaluate the exit in reverse by reciprocity.
@@ -231,7 +247,8 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
         }
         transmittance *= mix(vec3<f32>(1.0), filter_rgb, mask.x);
         if all(transmittance < vec3<f32>(0.0001)) { break; }
-        distance = past_hit(distance+h.t);
+        start+=direction*past_hit(h.t);
+            distance+=past_hit(h.t);
     }
     return transmittance;
 }

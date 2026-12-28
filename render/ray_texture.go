@@ -10,7 +10,7 @@ const rayTileBytes = 128 * 128 * 4
 
 type raySource struct {
 	texture gfx.TextureID
-	root    gfx.BufferID // virtual base only, supplies immutable root dimensions
+	root    gfx.BufferID // virtual base or packed detail, supplies immutable root dimensions
 }
 type rayTile struct {
 	source raySource
@@ -35,7 +35,7 @@ func (t *rayTiles) prepare(start, align, limit uint64, keys []coverageKey, heade
 				continue
 			}
 			source := raySource{texture: id}
-			if channel == 0 {
+			if channel == 0 || k.detail && (channel == 2 || channel == 3) {
 				source.root = k.root
 			}
 			offset, ok := seen[source]

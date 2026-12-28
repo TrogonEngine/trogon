@@ -26,7 +26,11 @@ The renderer skips an opening that faces away, lies out of the view or is behind
 Limits:
 
 - An opening casts and receives no shadow. Put a wall behind it if light must not pass.
-- Traced reflections, pixel GI and path rays can pass through the first 16 valid openings up to four times per segment. They preserve the aperture shape, transform and tint. Normal-map distortion, roughness and Fresnel belong to the raster image. Direct shadow rays and photons stay local. Raster views inside the opening use shadow maps and screen-space occlusion.
+- Traced reflections, pixel GI and path rays can pass through the first 16 valid openings up to four times per segment. They preserve the aperture shape, transform and tint. Normal-map distortion, roughness and Fresnel belong to the raster image. Direct visibility rays and caustic photons can cross an aperture along
+  their segment. The offline direct-light calculation also applies the tint.
+  For local lights the reference renderer evaluates each directly visible
+  connection through one opening. It transforms the light cone and rejects
+  paths that miss the aperture or cross another opening. Raster views inside the opening use shadow maps and screen-space occlusion.
 - Puddle reflections, the smoke of `StepSmoke`, bloom and depth of field apply to the opening as a flat surface, not to the image in it.
 - Temporal filters use reflected depth for camera motion and tracked solid meshes for object motion in a first-level mirror. Nested views, moving openings and distortion are approximate. Rough mirrors blur distant subjects more than those close to the glass.
 - Several views in a frame turn off the reuse of shadow maps between frames.

@@ -3,6 +3,7 @@
 // that stay on its surface (cs_smooth1 to cs_smooth8).
 #include "frame.wgsl"
 #include "pixel_gi_compute.wgsl"
+#include "trace_motion.wgsl"
 #include "pixel_gi_data.wgsl"
 
 const PG_FRAMES: f32 = 32.0;
@@ -62,7 +63,11 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     // A slanted surface changes depth quickly between cells.
     let slant = max(0.1, abs(dot(here.n, normalize(pg_unrotate(view)))));
     if (pg_history_at(world)) {
-        let old = pg_reproject(world);
+        var old = pg_reproject(world);
+        if frame.motion_active!=0u && textureDimensions(pg_velocity).x>1u {
+            let pixel = pg_pixel(cell);
+            old = traced_previous(old,pixel,textureLoad(pg_velocity,pixel,0),vec2<f32>(pg_float(8u),pg_float(9u)),frame.temporal_jitter.zw-frame.temporal_jitter.xy);
+        }
         if (old.z > 0.0) {
             let grid = (old.xy - 0.5) * 0.5;
             home = vec2<i32>(floor(grid + 0.5));

@@ -18,13 +18,22 @@ const NET_THIRD: u32 = NET_SECOND + NET_HIDDEN * (4u * NET_HIDDEN + 1u);
 
 // The network's results: a word of features for every pixel, then eight
 // words with a byte for each of 30 parameters.
+fn net_put(i:u32, value:u32) {
+    let span = arrayLength(&path_net);
+    if i < span { path_net[i]=value; }
+    else { path_net_tail[i-span]=value; }
+}
+fn net_word(i:u32) -> u32 {
+    let span = arrayLength(&path_net);
+    if i < span { return path_net[i]; }
+    return path_net_tail[i-span];
+}
 fn net_at(px: vec2<i32>) -> u32 { return u32(px.y) * path_word(10u) + u32(px.x); }
 fn net_params(at: u32) -> u32 { return path_word(7u) + 8u * at; }
 
 const NET_SIDE: u32 = 10u; // a workgroup's pixels and their neighbours
 var<workgroup> net_in: array<array<vec4<f32>, 4>, 100>;
 
-fn path_word(i: u32) -> u32 { return path_data[i]; }
 
 fn net_share(l: vec2<f32>, v: vec2<f32>, e: f32) -> vec2<f32> {
     let s = sqrt(max(v, vec2<f32>(0.0)));
@@ -65,7 +74,7 @@ fn cs_network(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
     let z = net_in[centre][3].z;
     let to = net_at(px);
     if (z <= 0.0) {
-        path_net[to] = 0u;
+        net_put(to, 0u);
         return;
     }
 
@@ -95,10 +104,10 @@ fn cs_network(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
     let s1 = net_bend(net_layer(NET_SECOND + 17u, h0, h1, h2, h3));
     let s2 = net_bend(net_layer(NET_SECOND + 34u, h0, h1, h2, h3));
     let s3 = net_bend(net_layer(NET_SECOND + 51u, h0, h1, h2, h3));
-    path_net[to] = pack4x8snorm(tanh(clamp(net_layer(NET_THIRD, s0, s1, s2, s3), vec4<f32>(-20.0), vec4<f32>(20.0))));
+    net_put(to, pack4x8snorm(tanh(clamp(net_layer(NET_THIRD, s0, s1, s2, s3), vec4<f32>(-20.0), vec4<f32>(20.0)))));
     for (var g = 1u; g < NET_OUT; g++) {
         let v = net_layer(NET_THIRD + g * 17u, s0, s1, s2, s3);
-        path_net[net_params(to) + g - 1u] = pack4x8unorm(1.0 / (1.0 + exp(-clamp(v, vec4<f32>(-20.0), vec4<f32>(20.0)))));
+        net_put(net_params(to) + g - 1u, pack4x8unorm(1.0 / (1.0 + exp(-clamp(v, vec4<f32>(-20.0), vec4<f32>(20.0))))));
     }
 }
 
@@ -122,11 +131,11 @@ fn net_blend(px: vec2<i32>, level: u32, source: u32, dest: u32) {
     if (here.z > 0.0) {
         let reach = 1 << level;
         let net = net_at(px);
-        let mine = unpack4x8snorm(path_net[net]);
+        let mine = unpack4x8snorm(net_word(net));
         // Three parameters for diffuse light, then three for highlights.
         let first = level * 6u;
-        let a = unpack4x8unorm(path_net[net_params(net) + first / 4u]);
-        let b = unpack4x8unorm(path_net[net_params(net) + first / 4u + 1u]);
+        let a = unpack4x8unorm(net_word(net_params(net) + first / 4u));
+        let b = unpack4x8unorm(net_word(net_params(net) + first / 4u + 1u));
         let even = first % 4u == 0u;
         let one = select(vec3<f32>(a.zw, b.x), a.xyz, even);
         let two = select(b.yzw, vec3<f32>(a.w, b.xy), even);
@@ -153,7 +162,7 @@ fn net_blend(px: vec2<i32>, level: u32, source: u32, dest: u32) {
                 w.x *= select(pow(facing, 32.0), 0.0, here.kind == PATH_GLASS);
                 w.y *= pow(facing, facing_power) * max(0.0, 1.0 - 8.0 * abs(s.rough - here.rough));
                 let other = path_light(path_at(source, 4u, c));
-                let unlike = unpack4x8snorm(path_net[net_at(c)]) - mine;
+                let unlike = unpack4x8snorm(net_word(net_at(c))) - mine;
                 let gap = abs(vec2<f32>(path_luma(other.diffuse), path_luma(other.specular)) - l) / tolerance;
                 w *= open * exp(-sharp * gap - apart * dot(unlike, unlike));
                 sum.diffuse += other.diffuse * w.x;
@@ -168,10 +177,10 @@ fn net_blend(px: vec2<i32>, level: u32, source: u32, dest: u32) {
     }
     let to = path_at(dest, 4u, px);
     let e = path_encode(sum);
-    path_data[to] = e.x;
-    path_data[to + 1u] = e.y;
-    path_data[to + 2u] = e.z;
-    path_data[to + 3u] = e.w;
+    path_put(to, e.x);
+    path_put(to + 1u, e.y);
+    path_put(to + 2u, e.z);
+    path_put(to + 3u, e.w);
 }
 
 @compute @workgroup_size(8, 8)

@@ -83,8 +83,16 @@ func (r *Renderer) CaptureTracedLight(p *gfx.FramePacket, smoothed bool) (*pathd
 	t := &r.views[0]
 	g := &t.path
 	raw := make([]byte, pathBytes(t.bw, t.bh))
-	if err := reader.ReadBuffer(g.buf, 0, raw); err != nil {
-		return nil, err
+	tail := raw
+	for _, id := range g.buffers() {
+		if len(tail) == 0 {
+			break
+		}
+		n := min(uint64(len(tail)), g.span)
+		if err := reader.ReadBuffer(*id, 0, tail[:n]); err != nil {
+			return nil, err
+		}
+		tail = tail[n:]
 	}
 	texels := make([]byte, int(t.w)*int(t.h)*8)
 	if err := r.dev.ReadTextureRegion(g.surface, t.w, t.h, texels); err != nil {
@@ -129,8 +137,15 @@ func (r *Renderer) CaptureTracedLight(p *gfx.FramePacket, smoothed bool) (*pathd
 			s.Frames, s.Distance = half(at(8+6*bank, 6, x, y) + 4)
 			s.Distance = max(0, min(60000, s.Distance))
 			nx, ny := (float32(x)+.5)/float32(w)*2-1, 1-(float32(y)+.5)/float32(h)*2
-			ray := v3(57).Add(v3(51).Mul(nx)).Add(v3(54).Mul(ny))
-			s.Position = v3(48).Add(ray.Mul(s.Z))
+			offset := v3(51).Mul(nx).Add(v3(54).Mul(ny))
+			ray := v3(57)
+			eye := v3(48)
+			if u(8)&pathFlagOrtho != 0 {
+				eye = eye.Add(offset)
+			} else {
+				ray = ray.Add(offset)
+			}
+			s.Position = eye.Add(ray.Mul(s.Z))
 			if s.Glass {
 				s.Coat = [3]float32{1, 1, 1}
 				continue

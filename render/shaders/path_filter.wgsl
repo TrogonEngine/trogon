@@ -4,17 +4,17 @@
 // Spatiotemporal Variance-Guided Filtering.
 #include "frame.wgsl"
 #include "path_compute.wgsl"
+#include "trace_motion.wgsl"
 #include "path_data.wgsl"
 #include "path_gloss.wgsl"
 
-fn path_word(i: u32) -> u32 { return path_data[i]; }
 
 fn path_store(i: u32, l: PathLight) {
     let w = path_encode(l);
-    path_data[i] = w.x;
-    path_data[i + 1u] = w.y;
-    path_data[i + 2u] = w.z;
-    path_data[i + 3u] = w.w;
+    path_put(i, w.x);
+    path_put(i + 1u, w.y);
+    path_put(i + 2u, w.z);
+    path_put(i + 3u, w.w);
 }
 
 // Rounds to a half float up or down by chance. A long history changes by
@@ -79,8 +79,8 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     let kept_at = path_at(path_history(false), 6u, px);
     let out_at = path_at(PATH_B, 4u, px);
     if (here.z <= 0.0) {
-        for (var i = 0u; i < 6u; i++) { path_data[kept_at + i] = 0u; }
-        for (var i = 0u; i < 4u; i++) { path_data[out_at + i] = 0u; }
+        for (var i = 0u; i < 6u; i++) { path_put(kept_at + i, 0u); }
+        for (var i = 0u; i < 4u; i++) { path_put(out_at + i, 0u); }
         return;
     }
     let raw = path_light(path_at(PATH_A, 4u, px));
@@ -92,16 +92,24 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     var home = vec2<i32>(-1);
     var gloss_frames = 0.0;
     if (path_has_history()) {
-        let old = path_reproject(world);
+        var old = path_reproject(world);
+        var previous = world;
+        if here.kind == PATH_OPAQUE && frame.motion_active!=0u && textureDimensions(path_velocity).x>1u {
+            let v = textureLoad(path_velocity,px,0);
+            old = traced_previous(old,px,v,vec2<f32>(path_old_size()),vec2<f32>(0.0));
+            if v.w>0.0 && old.z>0.0 {
+                previous = path_origin(old.xy-0.5,true)+path_ray(old.xy-0.5,true)*old.z;
+            }
+        }
         if (old.z > 0.0) {
-            past = path_past(old.xy, world, here);
+            past = path_past(old.xy, previous, here);
             home = vec2<i32>(floor(old.xy));
             gloss_frames = past.frames;
         }
-        if (moved && here.rough < 0.5 && here.kind == PATH_OPAQUE) {
+        if (old.z>0.0 && moved && here.rough < 0.5 && here.kind == PATH_OPAQUE) {
             // What a mirror shows moves like its image behind the surface,
             // not like the surface.
-            let eye = path_eye(false);
+            let eye = path_origin(vec2<f32>(px),false);
             let image = path_reproject(world + normalize(world - eye) * raw.extra.x);
             var mirrored = PathPast(PathLight(vec3<f32>(0.0), vec3<f32>(0.0), vec2<f32>(0.0)), 0.0, vec2<f32>(0.0));
             if (raw.extra.x > 0.0 && image.z > 0.0) { mirrored = path_past(image.xy, world, here); }
@@ -177,7 +185,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     kept.diffuse = path_dither(kept.diffuse, r.x);
     kept.specular = path_dither(kept.specular, r.y);
     path_store(kept_at, kept);
-    path_data[kept_at + 4u] = pack2x16float(vec2<f32>(min(frames.x, frames.y), raw.extra.x));
+    path_put(kept_at + 4u, pack2x16float(vec2<f32>(min(frames.x, frames.y), raw.extra.x)));
 
     // The variance left after accumulation: over time once there are enough
     // frames, else over the neighbourhood. A few samples say little about
@@ -185,7 +193,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     // pull lone bright pixels to the range around them. This is only for
     // display, the history keeps their light.
     let few = vec2<f32>(1.0) / frames;
-    path_data[kept_at + 5u] = pack2x16float(min(mix(past.recent, v, max(few, vec2<f32>(PATH_RECENT))), vec2<f32>(60000.0)));
+    path_put(kept_at + 5u, pack2x16float(min(mix(past.recent, v, max(few, vec2<f32>(PATH_RECENT))), vec2<f32>(60000.0))));
     let level = vec2<f32>(path_luma(kept.diffuse), path_luma(kept.specular));
     let over_time = max(kept.extra - level * level, vec2<f32>(0.0));
     let lonely = select(spread, max(spread, mean * mean), count < 6.0);
