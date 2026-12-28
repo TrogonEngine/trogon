@@ -152,6 +152,19 @@ func (s Sequence) validate(p *gfx.FramePacket) error {
 	return nil
 }
 
+// setOpacity gives an emitter an opacity. A premultiplied colour holds that of
+// the scene, and one that covers nothing is all light, which it scales.
+func setOpacity(p, scene *gfx.FramePacket, emitter int, opacity float32) {
+	e, c := &p.GPUEmitters[emitter], scene.GPUEmitters[emitter].Color
+	if look := int(e.Look); e.Mesh != 0 || look == 0 || look > len(p.Looks) || p.Looks[look-1].Blend != gfx.ParticlePremultiplied {
+		e.Color[3] = opacity
+	} else if c[3] > 0 {
+		e.Color = c.Vec3().Mul(opacity / c[3]).Vec4(opacity)
+	} else {
+		e.Color = c.Mul(opacity)
+	}
+}
+
 // Sample starts from the unmodified scene on each seek. Sound cues give
 // absolute playback offsets so the mixer can seek without replaying events.
 func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []Cue, error) {
@@ -206,7 +219,7 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 		value, ok := t.sample(at)
 		if !ok {
 			if t.Kind == FX {
-				p.GPUEmitters[t.Target].Color[3] = 0
+				setOpacity(&p, base, t.Target, 0)
 			}
 			continue
 		}
@@ -243,7 +256,7 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 		case FX:
 			e := &p.GPUEmitters[j]
 			e.Origin = value.Vec3()
-			e.Color[3] = value[3]
+			setOpacity(&p, base, j, value[3])
 			e.StartTick = uint64(float64(t.Keys[0].Frame) * 60 / s.FPS)
 		case Sound:
 			cues = append(cues, Cue{j, t.Name, (at - float64(t.Keys[0].Frame)) / s.FPS, max(0, value[0])})

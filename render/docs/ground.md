@@ -38,7 +38,7 @@ err = flag.Step(render.ClothFrame{Seconds: seconds, Attachments: []mgl32.Mat4{po
 packet.Instances = append(packet.Instances, gfx.Instance{Mesh: flag.Mesh(), Transform: flag.Transform(), MotionID: 7})
 ```
 
-Each pin holds a vertex to one of the frame's attachments: a pole, a hand, or the shoulders of a figure, taken from its joints. Colliders are spheres, capsules and boxes with rounded edges, 32 at most. They and the pins move in a straight line between two frames.
+Each pin holds a vertex to one of the frame's attachments: a pole, a hand, or the shoulders of a figure, taken from its joints. Colliders are spheres, capsules and boxes with rounded edges, 32 at most. They and the pins move in a straight line from the last tick solved to the frame.
 
 The solver takes fixed ticks of 1/120 s with four steps each, whatever the frame rate is, and looks ahead by the rest of a tick when it draws. Of a longer pause between two steps it takes a quarter of a second and skips what is left. The threads, their diagonals and the bending each have a stiffness in physical units, and the way to the nearest pin along the sheet is a hard limit. So a fine sheet does not sag like rubber. Threads give way when they are pushed together, because real ones buckle in waves that are smaller than a cell.
 

@@ -86,7 +86,8 @@ func (s *splatSorter) ensure(r *Renderer, b *splatOrder, id gfx.TextureID, n int
 			return err
 		}
 	}
-	if b.cloud == id && b.group != 0 {
+	// A stream slot keeps its texture when a page of another size moves in.
+	if b.cloud == id && b.group != 0 && b.capacity >= n {
 		return nil
 	}
 	if b.capacity < n {

@@ -220,6 +220,12 @@ func TestSetAndFields(t *testing.T) {
 	if len(fields) < 200 {
 		t.Errorf("only %d fields", len(fields))
 	}
+	e.Sources[1].Name, e.Glows[0].Name = "steam 1.5", "v1.0"
+	for _, f := range e.Fields() {
+		if _, err := e.Set(f.Path, f.Value); err != nil {
+			t.Fatalf("with dots in the names: %v", err)
+		}
+	}
 }
 
 func TestGlow(t *testing.T) {

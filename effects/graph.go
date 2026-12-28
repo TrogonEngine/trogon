@@ -119,7 +119,11 @@ func (g Graph) Append(p *gfx.FramePacket, events []Event) error {
 			tick := float32(age) + p.Alpha
 			size, speed := sampleCurve(c.Size, tick), sampleCurve(c.Speed, tick)
 			s.Start, s.End = s.Start.Mul(size), s.End.Mul(size)
-			s.Color[3] = min(1, s.Color[3]*sampleCurve(c.Opacity, tick))
+			opacity := sampleCurve(c.Opacity, tick)
+			if s.Mesh == 0 && t.Look.Blend == gfx.ParticlePremultiplied {
+				s.Color = s.Color.Vec3().Mul(opacity).Vec4(s.Color[3])
+			}
+			s.Color[3] = min(1, s.Color[3]*opacity)
 			s.Velocity, s.Jitter = s.Velocity.Mul(speed), s.Jitter.Mul(speed)
 			s.Look = 0
 			if s.Mesh == 0 {

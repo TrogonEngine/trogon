@@ -2,6 +2,7 @@ package render
 
 import (
 	"encoding/binary"
+	"errors"
 	"math"
 	"testing"
 
@@ -201,6 +202,45 @@ func TestHairIsLit(t *testing.T) {
 	near := draw(1, -.6, true)
 	if a, b := mean(near, 66, 74), mean(near, 28, 44); a[0] < 1.5*b[0] || mgl32.Abs(a[0]-edge[0]) > 45 {
 		t.Errorf("with a lamp the edge has %v and the inside %v, with the sun %v", a, b, edge)
+	}
+}
+
+// The shadow map sees hair as solid, so a lamp with shadows must ask it
+// outside the volume. The hair is alone, so shadows change nothing.
+func TestHairLampShadows(t *testing.T) {
+	const w = 96
+	s := newStage(t, w, w, Config{DisableRayTracing: true})
+	needsCompute(t, s.r)
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 0, .5}, mgl32.Vec3{}, mgl32.Vec3{0, 1, 0})
+	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.6, 1, .05)
+	s.p.HairVolumes = []gfx.HairVolume{{Radius: .16}}
+	s.p.Sun = gfx.DirectionalLight{}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(lockMesh(mgl32.Vec3{.1, .1, .05}, 40, 20, .0006)), Material: hairMaterial(t, s, mgl32.Vec3{.6, .4, .2}, 1), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4(), MotionID: 1}}
+	way := mgl32.Vec3{-1, 0, .6}.Normalize() // from behind
+	for _, kind := range []gfx.LightType{gfx.LightPoint, gfx.LightRect, gfx.LightDisc, gfx.LightTube} {
+		var red [2]float32
+		for i := range red {
+			l := gfx.Light{Type: kind, Position: way.Mul(-2), Direction: way, Range: 20, Color: mgl32.Vec3{1, 1, 1}, Intensity: 4, Shadows: i == 1}
+			if kind != gfx.LightPoint {
+				l.Width, l.Height, l.Up = .3, .3, mgl32.Vec3{0, 1, 0}
+			}
+			if kind == gfx.LightTube {
+				l.Height = .05
+			}
+			s.p.Lights = []gfx.Light{l}
+			if err := errors.Join(s.r.PrewarmMaterials(), s.r.PrewarmFrame(s.p)); err != nil {
+				t.Fatal(err)
+			}
+			px := s.draw().Pix
+			for y := w / 3; y < 2*w/3; y++ {
+				for x := 50; x < 74; x++ {
+					red[i] += float32(px[4*(y*w+x)]) / (w / 3 * 24)
+				}
+			}
+		}
+		if red[0] < 50 || mgl32.Abs(red[1]-red[0]) > 3 {
+			t.Errorf("light %v: the hair has %v without shadows and %v with them", kind, red[0], red[1])
+		}
 	}
 }
 

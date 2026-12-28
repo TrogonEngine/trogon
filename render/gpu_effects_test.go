@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math"
+	"os"
 	"testing"
 	"time"
 
@@ -216,5 +217,39 @@ func TestVulkanVolumeSparks(t *testing.T) {
 	}
 	if end != 0 {
 		t.Fatalf("%d undrawn", end)
+	}
+}
+
+// A sprite fades over its life with every blend.
+func TestVulkanEmitterFades(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("select Vulkan")
+	}
+	s, _ := newParityStage(t, 64, 64, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
+	p := s.p
+	for _, b := range []gfx.ParticleBlend{gfx.ParticleAlpha, gfx.ParticleAdditive, gfx.ParticlePremultiplied} {
+		p.Looks = []gfx.ParticleLook{{Blend: b}}
+		p.GPUEmitters = []gfx.GPUEmitter{{Count: 1, Lifetime: 60, Burst: true, Look: 1, Origin: mgl32.Vec3{0, 0, -2}, Start: mgl32.Vec2{.5, .5}, End: mgl32.Vec2{.5, .5}, Color: mgl32.Vec4{.5, 0, 0, 1}}}
+		var red [3]uint8
+		for i, tick := range []uint64{0, 30, 59} {
+			p.Tick = tick
+			p.Frame++
+			red[i] = s.draw().NRGBAAt(32, 32).R
+			// Reflections see the same colour, times its alpha unless it is
+			// premultiplied.
+			var a rayParticles
+			a.emitter(s.r, p, &p.GPUEmitters[0], mgl32.Vec3{})
+			c := a.cards[0].Color
+			light := c[0]
+			if b != gfx.ParticlePremultiplied {
+				light *= c[3]
+			}
+			if want := .5 * (1 - float32(tick)/60); abs32(light-want) > 1e-4 {
+				t.Errorf("blend %d at tick %d: a reflection has the light %v, want %v", b, tick, light, want)
+			}
+		}
+		if red[0] < 190 || red[1] > red[0]-25 || red[1] < 100 || red[2] > 30 {
+			t.Errorf("blend %d fades as %v", b, red)
+		}
 	}
 }

@@ -88,6 +88,7 @@ func (a *rayParticles) emitter(r *Renderer, p *gfx.FramePacket, e *gfx.GPUEmitte
 	}
 	count := min(e.Count, uint32(math.Ceil(float64(ratio*float32(e.Count)))))
 	solids, nsolids := r.effectSolids(p, e)
+	premultiplied := lookOf(p, &gfx.Billboard{Look: e.Look}).Blend == gfx.ParticlePremultiplied
 	for j := range count {
 		seed := e.Seed + j*7
 		if e.Ribbon {
@@ -126,7 +127,11 @@ func (a *rayParticles) emitter(r *Renderer, p *gfx.FramePacket, e *gfx.GPUEmitte
 		q := gfx.Billboard{Position: pos, HalfSize: e.Start.Mul(1 - u).Add(e.End.Mul(u)), Color: e.Color, Look: e.Look}
 		q.Age, q.Seconds, q.Seed = u, t, .5*rayEffectRandom(seed)+.5
 		if !e.Ribbon {
-			q.Color[3] *= 1 - u
+			if premultiplied {
+				q.Color = q.Color.Mul(1 - u)
+			} else {
+				q.Color[3] *= 1 - u
+			}
 		}
 		if trail > 0 {
 			tail, _ := effectWorldPath(pathAt, solids[:nsolids], life, max(0, t-trail), e.Restitution)
