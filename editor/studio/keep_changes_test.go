@@ -3,14 +3,19 @@ package studio
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	store "github.com/trogonengine/trogon/core/world"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
@@ -166,7 +171,7 @@ func TestKeepChangesValidatesParentLinks(t *testing.T) {
 			}
 			for i, c := range s.kept.list {
 				if c.field != nil && c.field.Field.Entity == id(2) {
-					s.kept.choose(i, true)
+					s.kept.list[i].on = true // without what it needs
 				}
 			}
 			s.keepChanges()
@@ -201,6 +206,89 @@ func TestKeepChangesValidatesParentLinks(t *testing.T) {
 				t.Fatal("undo lost original tree")
 			}
 		})
+	}
+}
+
+type portalTypes struct{ core.BasePlugin }
+
+func (portalTypes) ID() string                  { return "test.portals" }
+func (portalTypes) Requires() []core.Capability { return []core.Capability{world.Capability} }
+func (portalTypes) Build(a *core.App) error {
+	return world.Register(a, world.Define(gfx.DefaultScenePortal()))
+}
+
+// A change that names a new object is chosen together with it.
+func TestKeepChangesSelectsNamedObjects(t *testing.T) {
+	root, id := t.TempDir(), worldtest.ID
+	scene := fmt.Sprintf(`{"schema_version":1,"entities":[{"id":"%s","components":{"world.transform":{},"gfx.portal":{}}}]}`, id(1))
+	if err := os.WriteFile(filepath.Join(root, "marker.scene"), []byte(scene), 0600); err != nil {
+		t.Fatal(err)
+	}
+	copyFile(t, "../examples/minimal/scenes/marker.scene.meta", filepath.Join(root, "marker.scene.meta"))
+	app := core.NewApp(store.New(), previewTypes{}, portalTypes{})
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Shutdown() })
+	s := &studio{root: root, path: "marker.scene"}
+	if err := s.Init(app); err != nil {
+		t.Fatal(err)
+	}
+	s.paint(testSize)
+	s.execute(keyPlay, false)
+	st := s.play.Store()
+	portal := func(e world.Entity) *gfx.ScenePortal { return st.Get(e, gfx.ScenePortalComponentID).(*gfx.ScenePortal) }
+	for _, n := range []int{20, 21} {
+		obj, err := st.Spawn(id(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.Add(obj, world.TransformComponentID)
+		if n == 21 {
+			st.Add(obj, gfx.ScenePortalComponentID)
+			portal(obj).Exit = id(20)
+		}
+	}
+	first, _ := st.Lookup(id(1))
+	portal(first).Exit = id(21)
+	s.notePlay(id(1), gfx.ScenePortalComponentID, 3)
+	s.execute(keyPlay, false)
+	if s.kept == nil || len(s.kept.list) != 3 {
+		t.Fatalf("changes %+v", s.kept)
+	}
+	on := func() (n int) {
+		for _, c := range s.kept.list {
+			if c.on {
+				n++
+			}
+		}
+		return n
+	}
+	// The user's own change is chosen from the start, so is what it needs.
+	if on() != 3 {
+		t.Fatalf("chosen %d of %+v", on(), s.kept.list)
+	}
+	for i, c := range s.kept.list {
+		if c.spawned == id(20) {
+			if s.kept.choose(i, false); on() != 0 {
+				t.Fatal("changes stay chosen without the object they name")
+			}
+		}
+	}
+	s.kept.choose(0, true)
+	s.changesSheet()
+	s.keepChanges()
+	edit, _ := world.StoreOf(s.scene.Document.World())
+	if s.kept != nil || edit.Len() != 3 {
+		t.Fatalf("%d objects, %q", edit.Len(), s.status)
+	}
+	at := id(1)
+	for range 2 {
+		obj, _ := edit.Lookup(at)
+		at = edit.Get(obj, gfx.ScenePortalComponentID).(*gfx.ScenePortal).Exit
+		if _, ok := edit.Lookup(at); !ok {
+			t.Fatal("a portal without its exit")
+		}
 	}
 }
 

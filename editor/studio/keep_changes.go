@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"uuid"
@@ -29,8 +30,8 @@ type playChange struct {
 	was             core.Value // what the scene had
 	spawned         uuid.UUID
 	removed         uuid.UUID
-	removedRevision uint64    // from the authored world when Play stopped
-	parent          uuid.UUID // of a spawned object that the scene lacks too
+	removedRevision uint64      // from the authored world when Play stopped
+	needs           []uuid.UUID // new objects that it names, such as a parent
 }
 
 // playResult is what the last Play changed. Nothing of it reaches the scene
@@ -107,7 +108,7 @@ func (e *studio) comparePlay() *playResult {
 					continue
 				}
 				cmd := core.SetField(id, ct.ID(), f.ID, b)
-				c := playChange{group: groupGame, label: name + "    " + fieldTitle(ct, f), note: shortValue(f, a) + "  →  " + shortValue(f, b), field: &cmd, was: a}
+				c := playChange{group: groupGame, label: name + "    " + fieldTitle(ct, f), note: shortValue(f, a) + "  →  " + shortValue(f, b), field: &cmd, was: a, needs: document.PlayTargets(was, now, f, b)}
 				if err := doc.CanKeep(cmd.Field, b); err != nil {
 					c.off = sentence(err)
 				}
@@ -130,9 +131,16 @@ func (e *studio) comparePlay() *playResult {
 			continue
 		}
 		c := playChange{group: groupNew, label: storeName(now, obj), spawned: id}
-		if p, ok := now.Get(obj, world.ParentComponentID).(*world.Parent); ok && p.Entity != (uuid.UUID{}) {
-			if _, ok := was.Lookup(p.Entity); !ok {
-				c.parent = p.Entity
+		for k := range now.Types().Len() {
+			ct := now.Types().At(k)
+			part := now.Get(obj, ct.ID())
+			if part == nil {
+				continue
+			}
+			for _, f := range ct.Schema().Fields {
+				if v, ok := ct.GetField(part, f.ID); ok && f.Class == core.Authored {
+					c.needs = append(c.needs, document.PlayTargets(was, now, f, v)...)
+				}
 			}
 		}
 		fresh = append(fresh, c)
@@ -155,9 +163,12 @@ func (e *studio) comparePlay() *playResult {
 			}
 		}
 		for i := range res.list {
-			if err != nil && res.list[i].group == groupNew {
-				res.list[i].off = sentence(err)
+			if c := &res.list[i]; err != nil && (c.group == groupNew || len(c.needs) > 0) {
+				c.on, c.off = false, sentence(err)
 			}
+		}
+		for i := range res.yours {
+			res.choose(i, res.list[i].on)
 		}
 	}
 	return res
@@ -290,7 +301,8 @@ func (e *studio) changesSheet() {
 	e.showSheet(s)
 }
 
-// choose turns a change on or off. A new object needs its new parents.
+// choose turns a change on or off, together with the new objects that it
+// names, or that name it.
 func (r *playResult) choose(i int, on bool) {
 	c := &r.list[i]
 	if c.off != "" {
@@ -299,10 +311,10 @@ func (r *playResult) choose(i int, on bool) {
 	c.on = on
 	for k := range r.list {
 		o := &r.list[k]
-		if on && c.parent != (uuid.UUID{}) && o.spawned == c.parent && !o.on {
+		if on && !o.on && o.spawned != (uuid.UUID{}) && slices.Contains(c.needs, o.spawned) {
 			r.choose(k, true)
 		}
-		if !on && c.spawned != (uuid.UUID{}) && o.parent == c.spawned && o.on {
+		if !on && o.on && c.spawned != (uuid.UUID{}) && slices.Contains(o.needs, c.spawned) {
 			r.choose(k, false)
 		}
 	}
