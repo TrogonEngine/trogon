@@ -87,7 +87,8 @@ func (d *Document) top() (applied, bool, error) {
 // UndoOwn is the editor's Ctrl+Z. It steps back the editor's own edits
 // only: when the newest edit is the editor's, it is [Document.Undo];
 // when an agent batch is newer, it takes back the editor's latest edit
-// still in effect as a new step and leaves the agent's work alone.
+// still in effect as a new step and leaves the agent's work alone. Redo then
+// still finds the edits that were undone before.
 // [Document.Undo] stays plain navigation of the whole history.
 // [UndoOwnChecked] does the same over every open document.
 func (d *Document) UndoOwn() error {
@@ -98,7 +99,7 @@ func (d *Document) UndoOwn() error {
 	if !ok || top.own() {
 		return d.navigate(-1) // the editor's own edit is newest: plain undo
 	}
-	return d.revertOwn(false)
+	return revertNewest([]*Document{d}, false, nil)
 }
 
 // RedoOwn is the editor's Ctrl+Y, the counterpart of [Document.UndoOwn].
@@ -106,7 +107,7 @@ func (d *Document) RedoOwn() error {
 	if d.history.cursor < d.history.count {
 		return d.navigate(1)
 	}
-	return d.revertOwn(true)
+	return revertNewest([]*Document{d}, true, nil)
 }
 
 // own reports whether a record is an original edit of the editor's.
@@ -178,21 +179,104 @@ func UndoOwnChecked(docs []*Document, redo bool, check func(*Document, string, [
 			return NavigateChecked(docs, false, check)
 		}
 	}
+	return revertNewest(docs, redo, check)
+}
+
+// newestTarget is the document of docs with the latest own target, or nil.
+func newestTarget(docs []*Document, redo bool) (*Document, error) {
 	var chosen *Document
 	var at *applied
 	for _, d := range docs {
 		t, err := d.ownTarget(redo)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if t != nil && (at == nil || t.Order > at.Order) {
 			chosen, at = d, t
 		}
 	}
 	if chosen == nil {
-		return ErrHistory
+		return nil, ErrHistory
 	}
-	return chosen.revertOwn(redo)
+	return chosen, nil
+}
+
+// revertNewest takes back the latest own target of docs as a new step.
+func revertNewest(docs []*Document, redo bool, check func(*Document, string, []byte) error) error {
+	d, err := newestTarget(docs, redo)
+	if err != nil {
+		return err
+	}
+	if !redo {
+		if err := keepRedo(docs, check); err != nil {
+			return err
+		}
+	}
+	return d.revertOwn(redo)
+}
+
+// keepRedo is called before a step that undoes out of order. That step cuts
+// off what plain undo left to redo, so those edits are brought back and
+// undone again as steps of the same kind, which redo finds. The documents
+// end as they were. Edits that can only be undone in order are cut off.
+func keepRedo(docs []*Document, check func(*Document, string, []byte) error) error {
+	var branch int64
+	for _, d := range docs {
+		branch = max(branch, d.lastEdit)
+	}
+	undone := 0
+	for _, d := range docs {
+		if d.branch < branch {
+			continue
+		}
+		for i := d.history.cursor; i < d.redoEnd; i++ {
+			s, err := d.at(i)
+			if err != nil {
+				return err
+			}
+			r, err := d.journal.read(s)
+			if err != nil {
+				return err
+			}
+			if a := (applied{r, s.offset + 1}); !a.own() || d.inOrder(a) {
+				return nil
+			}
+			undone++
+		}
+	}
+	for range undone {
+		if err := NavigateChecked(docs, true, check); err != nil {
+			return err
+		}
+	}
+	for range undone {
+		d, err := newestTarget(docs, false)
+		if err != nil {
+			return err
+		}
+		if err := d.revertOwn(false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// inOrder reports an edit that [Document.revert] cannot take back.
+func (d *Document) inOrder(t applied) bool {
+	if t.Opaque != nil || len(t.Lights) > 0 || len(t.Parents) > 0 || t.Peer != "" || len(t.Changes) == 0 && !t.structural() {
+		return true
+	}
+	st, _ := world.StoreOf(d.w)
+	for _, data := range [][]byte{t.Replaced, t.Entities} {
+		if len(data) == 0 {
+			continue
+		}
+		// A scene that cannot be read is for revert to report.
+		if sc, err := world.ParseScene(data, st.Types(), world.SceneMigrations()); err == nil && len(sc.Instances) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // UndoBatch takes back one agent batch, named by the revision its
@@ -253,7 +337,7 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 	steps := make([]sides, len(targets))
 	whole := make(map[uuid.UUID]*world.SceneEntity)
 	for i, t := range targets {
-		if t.Opaque != nil || len(t.Lights) > 0 || len(t.Parents) > 0 || t.Peer != "" || len(t.Changes) == 0 && !t.structural() {
+		if d.inOrder(t) {
 			return core.Codef(core.CodeConflict, "%q can only be undone in order", t.Label)
 		}
 		for j, data := range [][]byte{t.Replaced, t.Entities} {
@@ -262,9 +346,6 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 				sc, err := world.ParseScene(data, types, world.SceneMigrations())
 				if err != nil {
 					return err
-				}
-				if len(sc.Instances) > 0 {
-					return core.Codef(core.CodeConflict, "%q can only be undone in order", t.Label)
 				}
 				for k := range sc.Entities {
 					e := &sc.Entities[k]
