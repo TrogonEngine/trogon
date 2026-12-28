@@ -359,6 +359,9 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 		if err := warmup.Err(); err != nil {
 			return nil, fmt.Errorf("render: preparing reference geometry: %w", err)
 		}
+		// Hits are places in this tree. Build it from the pose alone: saved
+		// strips are read by a process that drew other frames before.
+		r.rt.tlas.nodes = r.rt.tlas.nodes[:0]
 		if err := r.PrewarmFrame(&packet); err != nil {
 			return nil, err
 		}

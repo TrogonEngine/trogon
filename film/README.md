@@ -129,7 +129,7 @@ Use a dedicated directory for each job. Change `SceneKey` when any scene input o
 
 Set `Job.CheckpointRows` to a positive strip height such as 32 to save partial frames. Device limits can reduce this height. The adjacent `.parts` directory holds one raw GPU readback per completed strip, pass, shutter sample and scan band. Rerun with the same scene, renderer build, device settings and job. The renderer verifies each strip, traces missing or damaged work, then replays the original accumulation order. It still prepares geometry, raster passes and photon maps. Only completed strips skip path tracing. Zero keeps frame-level recovery.
 
-Allow scratch space for every pass and subframe of the current frame. A strip starts at 124 bytes per pixel, plus optional guide, sample, light and matte data. A successful publish removes the strips used by that run. Changed jobs and different strip sizes can leave separate partial files.
+Allow scratch space for every pass and subframe of the current frame. A strip starts at 124 bytes per pixel, plus optional guide, sample, light and matte data. A successful publish removes the strips used by that run. Running a job again also removes what an interruption left beside its finished frames. Changed jobs can leave separate partial files.
 
 ## Small bright sources
 

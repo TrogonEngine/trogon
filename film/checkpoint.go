@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Keep independent strips until both the EXR and its receipt are durable.
@@ -23,8 +24,12 @@ type stripSample struct {
 	sample int
 }
 
+func stripDir(frame string, signature [32]byte) string {
+	return fmt.Sprintf("%s.%x.parts", frame, signature)
+}
+
 func newFrameStrips(frame string, signature [32]byte) (*frameStrips, error) {
-	dir := fmt.Sprintf("%s.%x.parts", frame, signature)
+	dir := stripDir(frame, signature)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -104,11 +109,23 @@ func (s *frameStrips) cleanup() error {
 			return err
 		}
 	}
-	// A worker with different device limits may have left other strip
-	// sizes. Remove only files actually consumed by this invocation.
 	entries, err := os.ReadDir(s.dir)
-	if err != nil || len(entries) > 0 {
+	if err != nil {
 		return err
+	}
+	// A worker with different device limits may have left other strip
+	// sizes. Remove only files actually consumed by this invocation, and
+	// what a program that was killed while it saved a strip left of it.
+	left := 0
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), ".saving-") {
+			left++
+		} else if err := os.Remove(filepath.Join(s.dir, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if left > 0 {
+		return nil
 	}
 	return os.Remove(s.dir)
 }
