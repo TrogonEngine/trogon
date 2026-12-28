@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trogonengine/trogon/assets/link"
 )
@@ -137,6 +138,91 @@ func TestSyncTrustsCheckout(t *testing.T) {
 	if r := sync(t, l); len(r) != 1 {
 		t.Fatalf("the edit was missed: %+v", r)
 	}
+}
+
+// The first edit after a fresh checkout finds out what the originals read. A
+// committed result stays until one of those files changes.
+func TestCheckoutLearnsDependencies(t *testing.T) {
+	checkout := func(t *testing.T) (string, *copier, *link.Link) {
+		dir := t.TempDir()
+		write(t, dir, "a.src", "a")
+		write(t, dir, "a.src.out", "committed")
+		c := &copier{dep: write(t, dir, "tex/wood.png", "1")}
+		l := open(t, link.Config{From: dir, Tools: []link.Tool{c}})
+		sync(t, l)
+		return dir, c, l
+	}
+	edit := func(t *testing.T, dir, name string) {
+		t.Helper()
+		later := time.Now().Add(time.Second) // file times are coarse
+		if err := os.Chtimes(write(t, dir, name, "2"), later, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changed := func(t *testing.T, l *link.Link, name string) []link.Result {
+		t.Helper()
+		r, err := l.Changed(t.Context(), []string{name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	result := func(t *testing.T, dir string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(dir, "a.src.out"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	t.Run("watched", func(t *testing.T) {
+		dir, _, l := checkout(t)
+		edit(t, dir, "tex/wood.png")
+		if r := changed(t, l, "tex/wood.png"); len(r) != 1 || r[0].Err != nil || result(t, dir) != "a" {
+			t.Fatalf("%+v, result %q", r, result(t, dir))
+		}
+	})
+	t.Run("not watched", func(t *testing.T) {
+		dir, c, l := checkout(t)
+		edit(t, dir, "tex/wood.png")
+		again := open(t, link.Config{From: dir, Tools: []link.Tool{c}})
+		if r := sync(t, again); len(r) != 1 || r[0].Err != nil || result(t, dir) != "a" {
+			t.Fatalf("%+v, result %q", r, result(t, dir))
+		}
+		if r := sync(t, l); len(r) != 0 {
+			t.Fatalf("converted again: %+v", r)
+		}
+	})
+	t.Run("another file", func(t *testing.T) {
+		dir, c, l := checkout(t)
+		for _, name := range []string{"level.scene", "a.src.out.meta"} {
+			edit(t, dir, name)
+			if r := changed(t, l, name); len(r) != 0 || len(c.ran) != 0 {
+				t.Fatalf("%s: ran %v, %+v", name, c.ran, r)
+			}
+		}
+		for range 2 {
+			edit(t, dir, "notes.txt")
+			if r := changed(t, l, "notes.txt"); len(r) != 0 || len(c.ran) != 1 || result(t, dir) != "committed" {
+				t.Fatalf("ran %v, %+v, result %q", c.ran, r, result(t, dir))
+			}
+		}
+		edit(t, dir, "tex/wood.png")
+		if r := changed(t, l, "tex/wood.png"); len(r) != 1 || result(t, dir) != "a" {
+			t.Fatalf("%+v, result %q", r, result(t, dir))
+		}
+	})
+	t.Run("without the program", func(t *testing.T) {
+		dir, c, l := checkout(t)
+		c.fail = errors.New("not installed")
+		for range 2 {
+			edit(t, dir, "tex/wood.png")
+			if r := changed(t, l, "tex/wood.png"); len(r) != 0 || len(c.ran) != 1 || result(t, dir) != "committed" {
+				t.Fatalf("ran %v, %+v, result %q", c.ran, r, result(t, dir))
+			}
+		}
+	})
 }
 
 func TestChanged(t *testing.T) {

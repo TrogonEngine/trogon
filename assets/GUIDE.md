@@ -207,6 +207,11 @@ You need only the programs of the files you have; it is checked with Blender
 or a build server then needs none of the programs. `-once` converts and stops,
 and `-to` puts the results in another folder.
 
+A committed result counts as up to date in a fresh checkout. The first time that
+you change another file there, a texture for example, `assetlink` runs Blender
+once for each model to learn which files it reads, and converts the models that
+read this one. Without Blender it says so and leaves the results alone.
+
 In Blender you can skip even the save. `assetlink -install-blender` adds a
 **Trogon** tab to the sidebar of the 3D view (press N). **Send** exports the
 scene, **Export on save** does so with every save, and **Live** does so a
