@@ -11,9 +11,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/trogonengine/trogon/assets/bake/vfs"
 	"github.com/trogonengine/trogon/core/contracts/assets"
@@ -74,7 +76,7 @@ type source struct {
 // one runtime loader. cmd/assetbake will be a thin command over it.
 //
 // Methods are safe for concurrent use; a source bakes on one goroutine at
-// a time.
+// a time, and different sources at the same time.
 type Baker struct {
 	cfg   Config
 	root  *os.Root
@@ -82,6 +84,8 @@ type Baker struct {
 	cache cache
 	log   *slog.Logger
 	byExt map[string]Importer
+	// workers is the number of sources that BakeAll bakes at a time.
+	workers int
 
 	mu         sync.Mutex
 	sources    map[string]*source         // by path
@@ -92,6 +96,11 @@ type Baker struct {
 	refused    map[assets.GUID][]string   // paths whose GUID another source had
 	problems   []Problem
 }
+
+// maxWorkers bounds the memory of a bake: each worker can hold a whole model
+// or decoded image. Four keep a computer busy, since the encoders of large
+// textures use several goroutines themselves.
+const maxWorkers = 4
 
 // Open opens the asset root, scans it and creates missing .meta files. It
 // does not bake: sources bake on first use, or with [Baker.BakeAll].
@@ -120,6 +129,7 @@ func Open(cfg Config) (*Baker, error) {
 		cache:      cache{dir: cfg.CacheDir},
 		log:        log,
 		byExt:      map[string]Importer{},
+		workers:    min(runtime.GOMAXPROCS(0), maxWorkers),
 		sources:    map[string]*source{},
 		byGUID:     map[assets.GUID]*source{},
 		outIndex:   map[assets.GUID]*source{},
@@ -346,15 +356,41 @@ func (b *Baker) Bake(ctx context.Context, p string) (*Result, error) {
 	return r, nil
 }
 
-// BakeAll bakes every source and returns the joined errors of those that
-// failed. The others are baked either way.
+// BakeAll bakes every source, several at a time, and returns the joined
+// errors of those that failed, in source order. The others are baked either
+// way.
 func (b *Baker) BakeAll(ctx context.Context) error {
-	var errs []error
-	for _, s := range b.allSources() {
-		if _, err := b.ensure(ctx, s); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", s.path, err))
-		}
+	return b.bakeSources(ctx, b.allSources())
+}
+
+// BakePaths does what [Baker.BakeAll] does for the sources at paths.
+func (b *Baker) BakePaths(ctx context.Context, paths []string) error {
+	sources := make([]*source, len(paths))
+	b.mu.Lock()
+	for i, p := range paths {
+		sources[i] = b.sources[p]
 	}
+	b.mu.Unlock()
+	if i := slices.Index(sources, nil); i >= 0 {
+		return fmt.Errorf("%w: no source %s", assets.ErrNotFound, paths[i])
+	}
+	return b.bakeSources(ctx, sources)
+}
+
+func (b *Baker) bakeSources(ctx context.Context, sources []*source) error {
+	errs := make([]error, len(sources))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(b.workers, len(sources)) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < len(sources); i = int(next.Add(1)) - 1 {
+				if _, err := b.ensure(ctx, sources[i]); err != nil {
+					errs[i] = fmt.Errorf("%s: %w", sources[i].path, err)
+				}
+			}
+		})
+	}
+	wg.Wait()
 	return errors.Join(errs...)
 }
 
@@ -553,8 +589,15 @@ func (b *Baker) index(s *source, m *manifest) {
 	s.order = make([]manifestOutput, 0, len(m.Outputs))
 	for _, o := range m.Outputs {
 		if other, ok := b.outIndex[o.GUID]; ok && other != s {
-			b.problems = append(b.problems, Problem{Path: s.path, Msg: fmt.Sprintf("output %s is also baked by %s", o.GUID, other.path)})
-			continue
+			// The first path keeps it, so the order of the bakes is no matter.
+			first, second := other, s
+			if s.path < other.path {
+				first, second = s, other
+			}
+			b.problems = append(b.problems, Problem{Path: second.path, Msg: fmt.Sprintf("output %s is also baked by %s", o.GUID, first.path)})
+			if first == other {
+				continue
+			}
 		}
 		outputs[o.GUID] = o.Object
 		s.order = append(s.order, o)
@@ -647,9 +690,7 @@ func (b *Baker) Open(ctx context.Context, g assets.GUID) ([]byte, error) {
 	s := b.owner(g)
 	if s == nil {
 		// A sub-asset of a source not baked yet: bake the rest to find it.
-		for _, s := range b.allSources() {
-			_, _ = b.ensure(ctx, s)
-		}
+		_ = b.BakeAll(ctx)
 		if s = b.owner(g); s == nil {
 			return nil, assets.NotFound(g)
 		}
@@ -679,6 +720,16 @@ func (b *Baker) object(ctx context.Context, s *source, g assets.GUID) ([]byte, e
 		s.current, s.reimport = false, true
 		s.mu.Unlock()
 	}
+}
+
+// ownOutputs returns s's outputs, without those that an earlier source also
+// baked.
+func (b *Baker) ownOutputs(s *source) []manifestOutput {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(s.order), func(o manifestOutput) bool { return b.outIndex[o.GUID] != s })
 }
 
 func (b *Baker) owner(g assets.GUID) *source {
@@ -857,10 +908,7 @@ func (b *Baker) Export(ctx context.Context, dir string) error {
 	}
 	keep := map[string]bool{}
 	for _, s := range b.allSources() {
-		s.mu.Lock()
-		order := slices.Clone(s.order)
-		s.mu.Unlock()
-		for _, o := range order {
+		for _, o := range b.ownOutputs(s) {
 			data, err := b.object(ctx, s, o.GUID)
 			if err != nil {
 				return fmt.Errorf("%s: %w", s.path, err)
@@ -893,10 +941,7 @@ func (b *Baker) Objects(ctx context.Context) ([]Object, error) {
 	}
 	var out []Object
 	for _, s := range b.allSources() {
-		s.mu.Lock()
-		order := slices.Clone(s.order)
-		s.mu.Unlock()
-		for _, o := range order {
+		for _, o := range b.ownOutputs(s) {
 			data, err := b.object(ctx, s, o.GUID)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", s.path, err)

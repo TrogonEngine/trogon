@@ -148,6 +148,9 @@ func bakeBundle(ctx context.Context, b *bake.Baker, selection assetcheck.Selecti
 	if len(selection.Sources) == 0 {
 		return b.Objects(ctx)
 	}
+	if err := b.BakePaths(ctx, selection.Sources); err != nil {
+		return nil, err
+	}
 	var objects []bake.Object
 	for _, name := range selection.Sources {
 		result, err := b.Bake(ctx, name)
