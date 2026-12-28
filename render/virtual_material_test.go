@@ -19,7 +19,7 @@ import (
 func mappedWall() *gfx.MeshData {
 	m := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangentUV1Color, Indices: []uint32{0, 1, 2, 0, 2, 3}}
 	for _, q := range [][2]float32{{0, 0}, {1, 0}, {1, 1}, {0, 1}} {
-		m.Vertices = append(m.Vertices, 4*q[0]-2, 4*q[1]-2, -3, 0, 0, 1, q[0], 1-q[1], 1, 0, 0, 1, .75-.5*q[0], 1-q[1], 1, 1, 1, 1)
+		m.Vertices = append(m.Vertices, 4*q[0]-2, 4*q[1]-2, -3, 0, 0, 1, q[0], 1-q[1], 1, 0, 0, 1, 1-.5*q[0], 1-q[1], 1, 1, 1, 1)
 	}
 	return m
 }
@@ -64,6 +64,7 @@ func TestVulkanPagedMaterialMatchesWhole(t *testing.T) {
 		{name: "odd size", base: colour(100, 72)},
 		{name: "mask", base: colour(128, 128), mask: true},
 		{name: "graph", base: colour(128, 128), mr: rough, mask: true, graph: &gfx.SurfaceGraph{Nodes: []gfx.PixelNode{{Op: "base_g"}, {Op: "roughness_map"}, {Op: "multiply", Inputs: []int{1, 2}}}, Outputs: map[string]int{"green": 3}}},
+		{name: "roughness alone", base: colour(128, 128), mr: rough},
 		{name: "small maps", base: colour(128, 128), normal: normal, mr: rough},
 		{name: "normal on UV1", base: colour(128, 128), normal: normal, mr: rough, uv1: gfx.TexNormal},
 		{name: "roughness on UV1", base: colour(128, 128), normal: normal, mr: rough, uv1: gfx.TexMetallicRoughness},
