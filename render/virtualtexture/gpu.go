@@ -94,6 +94,11 @@ func (c *Cache) bind(r gfx.Renderer, d gfx.MaterialDesc) (*Binding, error) {
 			return nil, errors.Join(err, b.Close())
 		}
 		d.Features = append(d.Features, "VIRTUAL_DETAIL")
+		if c.flat {
+			// A packed 8-bit channel cannot represent 0.5 exactly. Suppress
+			// its small slope when there is no normal map. Zero means 1.
+			d.Params.NormalScale = 1e-6
+		}
 		d.Textures.Normal = b.detail
 	}
 	if c.anisotropic {
