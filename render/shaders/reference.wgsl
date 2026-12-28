@@ -324,7 +324,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             q.scramble+=(s%batch)*3779u;
         }
         var offset=ref_pair(q,0u,seed,0u);
-        if (samples==1u || (rt_out[7]&8u)!=0u){offset=vec2<f32>(0.5);}
+        if ((rt_out[7]&8u)!=0u){offset=vec2<f32>(0.5);}
         var d=ref_direction((vec2<f32>(pixel)+offset)/size);
         var o=ref_origin((vec2<f32>(pixel)+offset)/size);
         if thin_lens {

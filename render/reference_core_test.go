@@ -137,3 +137,25 @@ func TestReferencePhotonProjection(t *testing.T) {
 		}
 	}
 }
+
+// Passes of one path cover the pixel like one pass of many.
+func TestReferenceOneSample(t *testing.T) {
+	s := causticStage(t, 32, 32, Config{})
+	s.p.Sun = gfx.DirectionalLight{}
+	s.looksDown(2)
+	glow := matte(0)
+	glow.Emissive = mgl32.Vec3{1, 1, 1}
+	s.put(testscene.QuadMesh(), glow, mgl32.Vec3{}, mgl32.Vec3{.313, 1, .313})
+	for _, centred := range []bool{false, true} {
+		f := captureCaustics(t, s, ReferenceSettings{Samples: 1, DenoisePasses: 16, Centred: centred, Bounces: 1, Seed: 3, ResetHistory: true})
+		part := 0
+		for _, p := range f.Pixels {
+			if p.Emission[0] > .01 && p.Emission[0] < .99 {
+				part++
+			}
+		}
+		if (part > 0) == centred {
+			t.Errorf("centred %v: %d partly covered pixels", centred, part)
+		}
+	}
+}
