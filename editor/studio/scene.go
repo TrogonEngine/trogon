@@ -74,11 +74,15 @@ type session struct {
 	scene       *project.Scene
 	play        *project.Preview
 	nodes       []node
-	selected    int
-	vertex      vertexSelection
+	// places are the indices of the nodes by ID, for find and at.
+	places   map[uuid.UUID]int
+	selected int
+	vertex   vertexSelection
 	// group holds a multiple selection in the order it was picked. It is
-	// empty while only the current node is selected.
+	// empty while only the current node is selected. Set it as a whole: marks
+	// notices another slice, not another ID in the same one.
 	group []uuid.UUID
+	marks groupMarks
 	logic logicPanel
 	held  bool // Play is paused
 	// alone holds the objects that are shown without the rest.
@@ -127,6 +131,7 @@ func (s *session) refresh(focus uuid.UUID) {
 	st := s.store()
 	st.Propagate()
 	s.nodes = s.nodes[:0]
+	clear(s.places)
 	holds := map[uuid.UUID]bool{}
 	view := s.front().View()
 	maps := tilemap.IDs(s.scene.Document)
@@ -205,6 +210,7 @@ func (s *session) refresh(focus uuid.UUID) {
 			s.nodes = append(s.nodes, n)
 		}
 	}
+	s.index(0)
 	s.guard()
 	if s.selected >= 0 { // or nothing is selected
 		s.selected = max(0, min(s.selected, len(s.nodes)-1))
@@ -212,11 +218,7 @@ func (s *session) refresh(focus uuid.UUID) {
 	// An undo, a play copy or a scene switch can remove a grouped entity,
 	// and a command can move the current node out of the group.
 	if len(s.group) > 0 {
-		shown := make(map[uuid.UUID]bool, len(s.nodes))
-		for _, n := range s.nodes {
-			shown[n.id] = true
-		}
-		s.group = slices.DeleteFunc(s.group, func(id uuid.UUID) bool { return !shown[id] })
+		s.group = slices.DeleteFunc(slices.Clone(s.group), func(id uuid.UUID) bool { return s.at(id) < 0 })
 	}
 	if len(s.group) < 2 || !s.marked(s.current().id) {
 		s.group = nil
@@ -252,7 +254,31 @@ func (s *session) selection() []uuid.UUID {
 	return []uuid.UUID{s.current().id}
 }
 
-func (s *session) marked(id uuid.UUID) bool { return slices.Contains(s.group, id) }
+// groupMarks is the group as a set. A scene is asked about each of its nodes,
+// and the group can hold thousands.
+type groupMarks struct {
+	group []uuid.UUID // what the set was made from
+	ids   map[uuid.UUID]bool
+}
+
+func (s *session) marked(id uuid.UUID) bool {
+	g, m := s.group, &s.marks
+	if len(g) < 8 {
+		return slices.Contains(g, id)
+	}
+	if len(m.group) != len(g) || &m.group[0] != &g[0] {
+		m.group, m.ids = g, idSet(g)
+	}
+	return m.ids[id]
+}
+
+func idSet(ids []uuid.UUID) map[uuid.UUID]bool {
+	set := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
+}
 
 func (s *session) current() node {
 	if s.none() {
@@ -343,11 +369,27 @@ func (s *session) localAt(id uuid.UUID, at mgl32.Vec3) (mgl32.Vec3, error) {
 	return local.Position, err
 }
 
+// index notes where the nodes from i on are.
+func (s *session) index(i int) {
+	if s.places == nil {
+		s.places = make(map[uuid.UUID]int, len(s.nodes))
+	}
+	for ; i < len(s.nodes); i++ {
+		s.places[s.nodes[i].id] = i
+	}
+}
+
+// at is the index of a node, or -1.
+func (s *session) at(id uuid.UUID) int {
+	if i, ok := s.places[id]; ok {
+		return i
+	}
+	return -1
+}
+
 func (s *session) find(id uuid.UUID) (node, bool) {
-	for _, n := range s.nodes {
-		if n.id == id {
-			return n, true
-		}
+	if i := s.at(id); i >= 0 {
+		return s.nodes[i], true
 	}
 	return node{}, false
 }

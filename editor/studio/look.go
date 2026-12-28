@@ -201,15 +201,6 @@ func (e *studio) under(i int) bool {
 	return false
 }
 
-func (e *studio) at(id uuid.UUID) int {
-	for i := range e.nodes {
-		if e.nodes[i].id == id {
-			return i
-		}
-	}
-	return -1
-}
-
 // bounds is the world box of what the viewport draws for n.
 func (v *viewport) bounds(n *node) (lo, hi vec) {
 	b := v.solid(n)

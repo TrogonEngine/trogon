@@ -347,11 +347,15 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 		return id, err
 	}
 	unguard(sc.Entities)
+	from := make(map[uuid.UUID]uuid.UUID, len(picked))
+	for _, id := range picked {
+		from[fresh[id]] = id
+	}
 	freeName := e.freeNames()
 	for i := range sc.Entities {
-		old := ids[slices.IndexFunc(ids, func(id uuid.UUID) bool { return fresh[id] == sc.Entities[i].ID })]
+		old, ok := from[sc.Entities[i].ID]
 		n, _ := e.find(old)
-		if !slices.Contains(picked, old) || n.parent != (uuid.UUID{}) && set[n.parent] {
+		if !ok || n.parent != (uuid.UUID{}) && set[n.parent] {
 			continue
 		}
 		local := n.local.Add(step)

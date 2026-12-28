@@ -578,9 +578,10 @@ func (e *studio) clipLabel() string {
 // inOrder sorts ids as the hierarchy shows them.
 func (e *studio) inOrder(ids []uuid.UUID) []uuid.UUID {
 	order, _ := e.sceneOrder()
+	set := idSet(ids)
 	var out []uuid.UUID
 	for _, i := range order {
-		if slices.Contains(ids, e.nodes[i].id) {
+		if set[e.nodes[i].id] {
 			out = append(out, e.nodes[i].id)
 		}
 	}

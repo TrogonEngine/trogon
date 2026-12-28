@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"testing"
@@ -116,6 +117,34 @@ func BenchmarkStudioMove(b *testing.B) {
 			}
 			if s.failed != "" {
 				b.Fatal(s.failed)
+			}
+		})
+	}
+}
+
+// BenchmarkSelectedScene is a repaint, and the search for the objects that
+// are under no other one, with one object selected and with all of them.
+func BenchmarkSelectedScene(b *testing.B) {
+	for _, all := range []bool{false, true} {
+		s := benchStudio(b, 4000)
+		s.group = nil
+		name := "one"
+		if all {
+			name = "all"
+			s.selectAll()
+			if len(s.group) != len(s.nodes) {
+				b.Fatal(len(s.group), s.status)
+			}
+		}
+		b.Run("paint/"+name, func(b *testing.B) {
+			for range b.N {
+				s.painted = image.Point{}
+				s.paint(testSize)
+			}
+		})
+		b.Run("topmost/"+name, func(b *testing.B) {
+			for range b.N {
+				s.topmost(s.selection())
 			}
 		})
 	}

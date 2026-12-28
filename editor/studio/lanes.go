@@ -112,10 +112,35 @@ func laneNumber(v float32) string {
 func (e *studio) paintLanes(p painter, dock image.Rectangle, y int) int {
 	p.hline(dock.Min.X, dock.Max.X, y, theme.Seam)
 	y += 6
+	s := e.laneState()
 	for row := range 3 {
-		y = e.paintLane(p, dock, y, row)
+		y = e.paintLane(p, dock, y, row, s)
 	}
 	return y + 4
+}
+
+// laneState is what the three rows of the transform show.
+type laneState struct {
+	values [swatch]float32
+	mixed  [swatch]bool // the objects differ in it
+}
+
+// laneState goes through all objects of the inspector: do it once a paint.
+func (e *studio) laneState() laneState {
+	n := e.subject()
+	s := laneState{values: e.laneValues(&n)}
+	for _, id := range e.subjects() {
+		i := e.at(id)
+		if i < 0 {
+			continue
+		}
+		for f, v := range e.laneValues(&e.nodes[i]) {
+			if v != s.values[f] && !s.mixed[f] {
+				s.mixed[f] = laneNumber(v) != laneNumber(s.values[f])
+			}
+		}
+	}
+	return s
 }
 
 const laneRowH = 18 + ctlH + 2
@@ -140,23 +165,14 @@ func (e *studio) paintJoin(p painter, r image.Rectangle) int {
 }
 
 // laneValues are the numbers of a node's transform.
-func (e *studio) laneValues(n node) [swatch]float32 {
+func (e *studio) laneValues(n *node) [swatch]float32 {
 	a := e.degrees(n.id, n.turn)
 	return [swatch]float32{n.local[0], n.local[1], n.local[2], a[0], a[1], a[2], n.size[0], n.size[1], n.size[2]}
 }
 
 // paintLane draws the position, the rotation or the scale.
-func (e *studio) paintLane(p painter, dock image.Rectangle, y, row int) int {
-	n, g := e.subject(), e.componentGesture()
-	values := e.laneValues(n)
-	var mixed [swatch]bool
-	for _, id := range e.subjects() {
-		if other, ok := e.find(id); ok {
-			for f, v := range e.laneValues(other) {
-				mixed[f] = mixed[f] || laneNumber(v) != laneNumber(values[f])
-			}
-		}
-	}
+func (e *studio) paintLane(p painter, dock image.Rectangle, y, row int, s laneState) int {
+	g := e.componentGesture()
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
 	f0 := componentField(row * 3)
 	title := []string{"Position", "Rotation", "Scale"}[row]
@@ -184,8 +200,8 @@ func (e *studio) paintLane(p painter, dock image.Rectangle, y, row int) int {
 		f := f0 + componentField(lane)
 		r := image.Rect(x0+(x1-x0+4)*lane/3, y, x0+(x1-x0+4)*(lane+1)/3-4, y+ctlH-2)
 		typing := g != nil && g.field == f && g.typing
-		value := laneNumber(values[f])
-		if mixed[f] {
+		value := laneNumber(s.values[f])
+		if s.mixed[f] {
 			value = "Mixed"
 		}
 		p.well(r, g != nil && g.field == f)
