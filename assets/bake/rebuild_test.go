@@ -267,6 +267,7 @@ func TestPackRecoversFromDamagedCache(t *testing.T) {
 				return
 			}
 			defer b.Close()
+			b.workers = 1 // the gates count imports in source order
 			errs[i] = b.BakeAll(ctxs[i])
 		})
 	}

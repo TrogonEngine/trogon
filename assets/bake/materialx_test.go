@@ -42,6 +42,7 @@ func importMTLX(t *testing.T, body, settings string, files map[string][]byte) (*
 	if err := (MaterialXImporter{}).Import(context.Background(), in); err != nil {
 		return nil, err
 	}
+	CheckListing(t, MaterialXImporter{}, in)
 	out := &mtlx{in: in, textures: map[assets.GUID]*assets.Texture{}}
 	for _, o := range in.Outputs() {
 		switch o.Kind {

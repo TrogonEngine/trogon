@@ -8,12 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/trogonengine/trogon/assets/bake/vfs"
 	"github.com/trogonengine/trogon/core/contracts/assets"
@@ -64,6 +67,8 @@ type source struct {
 	warnings []Warning
 	err      error // last bake error
 	metaErr  error // failed sidecar read, cleared only by successful registration
+
+	listed bool // its outputs are in outIndex or parts; held by Baker.mu
 }
 
 // Baker is the in-process bake library (§11): it owns an asset root,
@@ -74,7 +79,7 @@ type source struct {
 // one runtime loader. cmd/assetbake will be a thin command over it.
 //
 // Methods are safe for concurrent use; a source bakes on one goroutine at
-// a time.
+// a time, and different sources at the same time.
 type Baker struct {
 	cfg   Config
 	root  *os.Root
@@ -82,16 +87,26 @@ type Baker struct {
 	cache cache
 	log   *slog.Logger
 	byExt map[string]Importer
+	// workers is the number of sources that BakeAll bakes at a time.
+	workers int
 
 	mu         sync.Mutex
 	sources    map[string]*source         // by path
 	byGUID     map[assets.GUID]*source    // source GUIDs
 	outIndex   map[assets.GUID]*source    // output GUIDs
+	parts      map[assets.GUID]*source    // outputs of sources not baked yet, as listed
 	dependents map[string]map[string]bool // dependency -> source paths, of the last bakes
 	reading    map[string]map[string]bool // the same, of the bakes that run now
 	refused    map[assets.GUID][]string   // paths whose GUID another source had
 	problems   []Problem
+
+	listing sync.Mutex // held while listing a source, so that each is listed once
 }
+
+// maxWorkers bounds the memory of a bake: each worker can hold a whole model
+// or decoded image. Four keep a computer busy, since the encoders of large
+// textures use several goroutines themselves.
+const maxWorkers = 4
 
 // Open opens the asset root, scans it and creates missing .meta files. It
 // does not bake: sources bake on first use, or with [Baker.BakeAll].
@@ -120,9 +135,11 @@ func Open(cfg Config) (*Baker, error) {
 		cache:      cache{dir: cfg.CacheDir},
 		log:        log,
 		byExt:      map[string]Importer{},
+		workers:    min(runtime.GOMAXPROCS(0), maxWorkers),
 		sources:    map[string]*source{},
 		byGUID:     map[assets.GUID]*source{},
 		outIndex:   map[assets.GUID]*source{},
+		parts:      map[assets.GUID]*source{},
 		dependents: map[string]map[string]bool{},
 		reading:    map[string]map[string]bool{},
 		refused:    map[assets.GUID][]string{},
@@ -234,7 +251,10 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.mu.Unlock()
 	if ok && old.guid == m.GUID {
 		old.mu.Lock()
-		old.meta, old.imp, old.current, old.metaErr = m, imp, false, nil
+		b.mu.Lock() // for list, which reads them without waiting for a bake
+		old.meta, old.imp, old.listed = m, imp, false
+		b.mu.Unlock()
+		old.current, old.metaErr = false, nil
 		old.mu.Unlock()
 		return old, nil
 	}
@@ -289,6 +309,7 @@ func (b *Baker) removeLocked(s *source) {
 			delete(b.outIndex, g)
 		}
 	}
+	maps.DeleteFunc(b.parts, func(_ assets.GUID, o *source) bool { return o == s })
 	for _, d := range s.deps {
 		delete(b.dependents[d], s.path)
 	}
@@ -346,15 +367,41 @@ func (b *Baker) Bake(ctx context.Context, p string) (*Result, error) {
 	return r, nil
 }
 
-// BakeAll bakes every source and returns the joined errors of those that
-// failed. The others are baked either way.
+// BakeAll bakes every source, several at a time, and returns the joined
+// errors of those that failed, in source order. The others are baked either
+// way.
 func (b *Baker) BakeAll(ctx context.Context) error {
-	var errs []error
-	for _, s := range b.allSources() {
-		if _, err := b.ensure(ctx, s); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", s.path, err))
-		}
+	return b.bakeSources(ctx, b.allSources())
+}
+
+// BakePaths does what [Baker.BakeAll] does for the sources at paths.
+func (b *Baker) BakePaths(ctx context.Context, paths []string) error {
+	sources := make([]*source, len(paths))
+	b.mu.Lock()
+	for i, p := range paths {
+		sources[i] = b.sources[p]
 	}
+	b.mu.Unlock()
+	if i := slices.Index(sources, nil); i >= 0 {
+		return fmt.Errorf("%w: no source %s", assets.ErrNotFound, paths[i])
+	}
+	return b.bakeSources(ctx, sources)
+}
+
+func (b *Baker) bakeSources(ctx context.Context, sources []*source) error {
+	errs := make([]error, len(sources))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(b.workers, len(sources)) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < len(sources); i = int(next.Add(1)) - 1 {
+				if _, err := b.ensure(ctx, sources[i]); err != nil {
+					errs[i] = fmt.Errorf("%s: %w", sources[i].path, err)
+				}
+			}
+		})
+	}
+	wg.Wait()
 	return errors.Join(errs...)
 }
 
@@ -553,14 +600,21 @@ func (b *Baker) index(s *source, m *manifest) {
 	s.order = make([]manifestOutput, 0, len(m.Outputs))
 	for _, o := range m.Outputs {
 		if other, ok := b.outIndex[o.GUID]; ok && other != s {
-			b.problems = append(b.problems, Problem{Path: s.path, Msg: fmt.Sprintf("output %s is also baked by %s", o.GUID, other.path)})
-			continue
+			// The first path keeps it, so the order of the bakes is no matter.
+			first, second := other, s
+			if s.path < other.path {
+				first, second = s, other
+			}
+			b.problems = append(b.problems, Problem{Path: second.path, Msg: fmt.Sprintf("output %s is also baked by %s", o.GUID, first.path)})
+			if first == other {
+				continue
+			}
 		}
 		outputs[o.GUID] = o.Object
 		s.order = append(s.order, o)
 		b.outIndex[o.GUID] = s
 	}
-	s.outputs = outputs
+	s.outputs, s.listed = outputs, true
 	s.warnings = m.Warnings
 	deps := map[string]string{}
 	for _, d := range m.Deps {
@@ -646,15 +700,77 @@ func (b *Baker) readFile(p string) ([]byte, error) {
 func (b *Baker) Open(ctx context.Context, g assets.GUID) ([]byte, error) {
 	s := b.owner(g)
 	if s == nil {
-		// A sub-asset of a source not baked yet: bake the rest to find it.
-		for _, s := range b.allSources() {
-			_, _ = b.ensure(ctx, s)
+		// A sub-asset of a source not baked yet.
+		if s = b.findPart(ctx, g); s != nil {
+			if _, err := b.ensure(ctx, s); err != nil {
+				return nil, err
+			}
+			s = b.owner(g)
 		}
+	}
+	if s == nil {
+		// No source lists it: bake the rest to find it.
+		_ = b.BakeAll(ctx)
 		if s = b.owner(g); s == nil {
 			return nil, assets.NotFound(g)
 		}
 	}
 	return b.object(ctx, s, g)
+}
+
+// findPart returns the source that lists the output g, or nil. It reads the
+// documents of glTF and MaterialX sources until one has it, and bakes
+// nothing. What it says can be out of date.
+func (b *Baker) findPart(ctx context.Context, g assets.GUID) *source {
+	for _, s := range b.allSources() {
+		if found := b.listedPart(g); found != nil {
+			return found
+		}
+		b.listParts(ctx, s)
+	}
+	return b.listedPart(g)
+}
+
+func (b *Baker) listedPart(g assets.GUID) *source {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.parts[g]
+}
+
+// listParts notes the outputs of s, if its importer can name them and they
+// are not known yet.
+func (b *Baker) listParts(ctx context.Context, s *source) {
+	b.listing.Lock()
+	defer b.listing.Unlock()
+	b.mu.Lock()
+	l, ok := s.imp.(lister)
+	ok = ok && !s.listed && ctx.Err() == nil
+	settings := s.meta.Settings
+	if ok {
+		s.listed = true // before it is read: a change from here on counts
+	}
+	b.mu.Unlock()
+	if !ok {
+		return
+	}
+	src, err := b.readFile(s.path)
+	if err != nil {
+		return
+	}
+	in := NewImportContext(s.path, s.guid, src, settings, b.cfg.Limits, b.readFile)
+	in.Target = b.cfg.Target
+	out, err := l.list(ctx, in)
+	if err != nil {
+		return // its bake says what is wrong
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.sources[s.path] != s {
+		return
+	}
+	for _, part := range slices.Concat(out.Sure, out.Maybe) {
+		b.parts[part] = s
+	}
 }
 
 // object returns the baked bytes of s's output g, baking s first if needed.
@@ -679,6 +795,16 @@ func (b *Baker) object(ctx context.Context, s *source, g assets.GUID) ([]byte, e
 		s.current, s.reimport = false, true
 		s.mu.Unlock()
 	}
+}
+
+// ownOutputs returns s's outputs, without those that an earlier source also
+// baked.
+func (b *Baker) ownOutputs(s *source) []manifestOutput {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(s.order), func(o manifestOutput) bool { return b.outIndex[o.GUID] != s })
 }
 
 func (b *Baker) owner(g assets.GUID) *source {
@@ -857,10 +983,7 @@ func (b *Baker) Export(ctx context.Context, dir string) error {
 	}
 	keep := map[string]bool{}
 	for _, s := range b.allSources() {
-		s.mu.Lock()
-		order := slices.Clone(s.order)
-		s.mu.Unlock()
-		for _, o := range order {
+		for _, o := range b.ownOutputs(s) {
 			data, err := b.object(ctx, s, o.GUID)
 			if err != nil {
 				return fmt.Errorf("%s: %w", s.path, err)
@@ -893,10 +1016,7 @@ func (b *Baker) Objects(ctx context.Context) ([]Object, error) {
 	}
 	var out []Object
 	for _, s := range b.allSources() {
-		s.mu.Lock()
-		order := slices.Clone(s.order)
-		s.mu.Unlock()
-		for _, o := range order {
+		for _, o := range b.ownOutputs(s) {
 			data, err := b.object(ctx, s, o.GUID)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", s.path, err)

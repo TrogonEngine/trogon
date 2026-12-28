@@ -114,6 +114,11 @@ func (im *gltfImport) bindLinear(index int, m *assets.Material, slot assets.Text
 			channels = append(channels, channel{baseImage, 1, 1}, channel{baseImage, 2, 2})
 		}
 	}
+	key := "layers/" + im.materialID[index] + "/" + slot.String()
+	if im.listing != nil {
+		im.lists(assets.KindTexture, key)
+		return nil
+	}
 	// Decode each contributing image once. Process the original slot
 	// first and keep at most one source alongside the destination.
 	var rgba []byte
@@ -158,7 +163,6 @@ func (im *gltfImport) bindLinear(index int, m *assets.Material, slot assets.Text
 		}
 		channels = left
 	}
-	key := "layers/" + im.materialID[index] + "/" + slot.String()
 	s := TextureSettings{Compression: im.s.Compression, MaxSize: im.s.MaxTextureSize, Target: im.in.Target, ColorSpace: "linear"}
 	if s.Compression == "bc1" || s.Compression == "etc2" {
 		s.Compression = "auto"

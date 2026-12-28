@@ -9,7 +9,7 @@ go run ./cmd/assetbake pak -root /path/to/assets -cache /path/to/cache -out game
 
 The pack command runs the same read-only check before opening the baker. Import new sources with the editor first. Keep each source and its `.meta` together when renaming, moving or committing. For a copy that needs a new identity, assign a fresh GUID and update the intended references.
 
-Both commands report path collisions, missing or orphaned metadata and duplicate GUIDs. They also follow material textures, mesh and collider references, decals, cloud maps, colour tables, OpenVDB volumes, prefab instances and overrides, and explicit links between scenes within the root. If a texture breaks, diagnostics name the material and the scenes that use it. A dry glTF import resolves generated sub-assets when a sidecar alone cannot account for a reference.
+Both commands report path collisions, missing or orphaned metadata and duplicate GUIDs. They also follow material textures, mesh and collider references, decals, cloud maps, colour tables, OpenVDB volumes, prefab instances and overrides, and explicit links between scenes within the root. If a texture breaks, diagnostics name the material and the scenes that use it. When a sidecar alone cannot account for a reference, the checker reads the names of the parts that glTF and MaterialX documents generate. It bakes nothing for that, except when something refers to a texture of a MaterialX material. A damaged mesh or image inside a model shows up in the bake that follows.
 
 The checker treats game-specific components as opaque. It checks identity and references. The subsequent bake still validates source bytes and importer settings. An invalid preflight leaves the sources, destination and cache untouched.
 

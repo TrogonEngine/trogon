@@ -388,6 +388,25 @@ func TestLODChain(t *testing.T) {
 	}
 }
 
+// One run makes the whole chain. Each level must be what a run of its own
+// from the full mesh gives, or a cached bake would differ from a new one.
+func TestLODChainMatchesSimplify(t *testing.T) {
+	for name, m := range map[string]mesh{"sphere": uvSphere(64, 48, 1), "grid": grid(60, 1, wavy)} {
+		lock := SeamLocks(m.pos, m.stride, m.idx)
+		levels := LODChain(m.pos, m.stride, m.idx, 30, 12)
+		if len(levels) < 4 {
+			t.Fatalf("%s: %d levels, want several", name, len(levels))
+		}
+		for i, l := range levels[1:] {
+			target := len(levels[i].Indices) / 3 / 2
+			want, err := Simplify(m.pos, m.stride, m.idx, 3*target, 0, lock)
+			if !slices.Equal(l.Indices, want) || l.Error != max(err, levels[i].Error) {
+				t.Errorf("%s level %d: %d indices with error %g, want %d with %g", name, i+1, len(l.Indices), l.Error, len(want), err)
+			}
+		}
+	}
+}
+
 // canonTri rotates a triangle so its smallest index comes first, keeping
 // the winding.
 func canonTri(a, b, c uint32) [3]uint32 {

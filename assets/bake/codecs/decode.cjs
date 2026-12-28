@@ -1,28 +1,52 @@
-// Only the embedded decoder and WASM come from the baker. Mesh bytes
-// follow them on stdin and are passed to the decoder as a byte array.
-const fs = require("node:fs");
-const [kind, codeBytes, wasmBytes, options] = process.argv.slice(1);
-const input = fs.readFileSync(0);
-const offset = Number(codeBytes) + Number(wasmBytes);
-if (input.length <= offset) throw Error("truncated input");
-const factory = {exports: {}};
-require("node:vm").compileFunction(input.toString("utf8", 0, Number(codeBytes)),
-    ["module", "exports", "require", "__dirname"])(factory, factory.exports, require, ".");
-const wasmBinary = input.subarray(Number(codeBytes), offset);
-const data = new Uint8Array(input.buffer, input.byteOffset + offset, input.length - offset);
-const cfg = JSON.parse(options);
+// One process serves all requests of one import. A request on stdin is a
+// length, a JSON header of that length, the decoder and its WASM if this
+// process does not have them yet, and the compressed bytes. The answer on
+// stdout is a status (0 or 1), a length, and the result or the message.
+// Only the decoders come from the baker; the rest is passed to them as bytes.
+const libs = {};
+const input = process.stdin[Symbol.asyncIterator]();
+let rest = Buffer.alloc(0);
 
-async function decode() {
+async function take(size) {
+    const out = Buffer.alloc(size);
+    for (let at = 0; at < size;) {
+        if (!rest.length) {
+            const next = await input.next();
+            if (next.done) process.exit(0);
+            rest = next.value;
+        }
+        const n = rest.copy(out, at);
+        at += n;
+        rest = rest.subarray(n);
+    }
+    return out;
+}
+
+function compile(code, wasmBinary) {
+    const factory = {exports: {}};
+    require("node:vm").compileFunction(code.toString("utf8"),
+        ["module", "exports", "require", "__dirname"])(factory, factory.exports, require, ".");
+    return {exports: factory.exports, wasmBinary};
+}
+
+async function instance(lib) {
+    if (!lib.instance) {
+        lib.instance = await lib.exports({wasmBinary: lib.wasmBinary, print() {}, printErr() {}});
+        if (lib.instance.initializeBasis) lib.instance.initializeBasis();
+    }
+    return lib.instance;
+}
+
+async function decode(library, kind, cfg, data) {
     if (kind === "meshopt") {
-        const decoder = factory.exports;
+        const decoder = library.exports;
         await decoder.ready;
         const out = new Uint8Array(cfg.count * cfg.byteStride);
         decoder.decodeGltfBuffer(out, cfg.count, cfg.byteStride, data, cfg.mode, cfg.filter);
         return out;
     }
-    const lib = await factory.exports({wasmBinary, print() {}, printErr() {}});
+    const lib = await instance(library);
     if (kind === "basis-file") {
-        lib.initializeBasis();
         const file = new lib.BasisFile(data);
         try {
             if (file.getNumImages() !== 1 || file.getNumLevels(0) < 1) throw Error("expected one Basis image");
@@ -45,7 +69,6 @@ async function decode() {
         }
     }
     if (kind === "basis") {
-        lib.initializeBasis();
         const file = new lib.KTX2File(data);
         try {
             if (!file.isValid() || file.getWidth() !== cfg.Width || file.getHeight() !== cfg.Height ||
@@ -88,10 +111,37 @@ async function decode() {
             pos += cfg.IndexSize;
         }
     }
+    for (const used of [face, buffer, mesh, decoder]) lib.destroy(used);
     return out;
 }
 
-decode().then(out => process.stdout.write(out)).catch(err => {
+async function send(data) {
+    await new Promise((done, fail) => process.stdout.write(data, err => err ? fail(err) : done()));
+}
+
+async function serve() {
+    for (;;) {
+        const req = JSON.parse(String(await take((await take(4)).readUInt32LE())));
+        const code = await take(req.code), wasm = await take(req.wasm), data = await take(req.data);
+        let status = 0, out;
+        try {
+            if (req.code) libs[req.lib] = compile(code, wasm);
+            out = await decode(libs[req.lib], req.kind, req.options, data);
+        } catch (err) {
+            // A decoder that failed can be left in any state. Start it afresh.
+            if (libs[req.lib]) libs[req.lib].instance = null;
+            status = 1;
+            out = Buffer.from(String(err?.message ?? err));
+        }
+        const head = Buffer.alloc(8);
+        head.writeUInt32LE(status);
+        head.writeUInt32LE(out.length, 4);
+        await send(head);
+        await send(out);
+    }
+}
+
+serve().catch(err => {
     console.error(err.message);
-    process.exitCode = 1;
+    process.exit(1);
 });

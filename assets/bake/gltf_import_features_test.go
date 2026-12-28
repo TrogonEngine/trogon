@@ -128,6 +128,7 @@ func TestCameraAndLayers(t *testing.T) {
 	if err := (bake.GLTFImporter{}).Import(context.Background(), in); err != nil {
 		t.Fatal(err)
 	}
+	bake.CheckListing(t, bake.GLTFImporter{}, in)
 	out := decoded(t, in)
 	nodes := out[""].(*assets.Model).Nodes
 	p, o := nodes[0].Camera, nodes[1].Camera
@@ -231,6 +232,7 @@ func TestGLTFPackedLayerTextures(t *testing.T) {
 	if err := (bake.GLTFImporter{}).Import(context.Background(), in); err != nil {
 		t.Fatal(err)
 	}
+	bake.CheckListing(t, bake.GLTFImporter{}, in)
 	if len(in.Warnings()) != 0 {
 		t.Fatal(in.Warnings())
 	}

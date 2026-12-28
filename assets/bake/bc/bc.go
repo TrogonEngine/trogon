@@ -19,6 +19,9 @@ package bc
 import (
 	"encoding/binary"
 	"fmt"
+	"runtime"
+	"sync"
+	"sync/atomic"
 
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/texcodec"
@@ -48,19 +51,30 @@ func Encode(f assets.TextureFormat, rgba []byte, w, h int) ([]byte, error) {
 	bw, bh := (w+3)/4, (h+3)/4
 	size := f.BlockBytes()
 	out := make([]byte, bw*bh*size)
-	var px [64]byte
-	for by := range bh {
-		for bx := range bw {
-			for y := range 4 {
-				sy := min(by*4+y, h-1)
-				for x := range 4 {
-					sx := min(bx*4+x, w-1)
-					copy(px[(y*4+x)*4:], rgba[(sy*w+sx)*4:(sy*w+sx)*4+4])
+	// Blocks do not depend on each other, so goroutines share the rows of an
+	// image that is large enough to pay for them.
+	var next atomic.Int64
+	rows := func() {
+		var px [64]byte
+		for by := int(next.Add(1)) - 1; by < bh; by = int(next.Add(1)) - 1 {
+			for bx := range bw {
+				for y := range 4 {
+					sy := min(by*4+y, h-1)
+					for x := range 4 {
+						sx := min(bx*4+x, w-1)
+						copy(px[(y*4+x)*4:], rgba[(sy*w+sx)*4:(sy*w+sx)*4+4])
+					}
 				}
+				enc(out[(by*bw+bx)*size:], &px)
 			}
-			enc(out[(by*bw+bx)*size:], &px)
 		}
 	}
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), bh, w*h/(64*64)) - 1 {
+		wg.Go(rows)
+	}
+	rows()
+	wg.Wait()
 	return out, nil
 }
 

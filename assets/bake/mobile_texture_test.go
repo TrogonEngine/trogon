@@ -3,12 +3,14 @@ package bake
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"image/color"
 	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,6 +183,30 @@ func writeKTX2(t *testing.T, tx *assets.Texture) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// A level count of zero asks the loader for the mip chain.
+func TestImportKTX2GeneratesMips(t *testing.T) {
+	lim := assets.DefaultLimits()
+	rgba := mobileImage(32, 32, true)
+	full, _, err := BakeTexture("p", rgba, 32, 32, TextureSettings{Compression: "none"}, lim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := *full
+	top.Mips = full.Mips[:1]
+	file := writeKTX2(t, &top)
+	for _, c := range []struct {
+		count  uint32
+		noMips bool
+		want   [][]byte
+	}{{1, false, top.Mips}, {0, false, full.Mips}, {0, true, top.Mips}} {
+		binary.LittleEndian.PutUint32(file[40:], c.count)
+		got, warn, err := ImportKTX2("p.ktx2", file, TextureSettings{NoMips: c.noMips}, lim)
+		if err != nil || len(warn) != 0 || got.Format != top.Format || !slices.EqualFunc(got.Mips, c.want, bytes.Equal) {
+			t.Errorf("level count %d, no mips %v: %d levels of %s, want %d: %v %v", c.count, c.noMips, len(got.Mips), got.Format, len(c.want), warn, err)
+		}
+	}
 }
 
 // TestImportKTX2 keeps a file's levels when the target samples them and
