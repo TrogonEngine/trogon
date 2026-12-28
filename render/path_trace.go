@@ -519,7 +519,20 @@ func lightChange(last, now []gfx.Light, oldSun, sun *gfx.DirectionalLight) float
 		g, m := compare(a, b)
 		gap, sum = gap+g, sum+m
 	}
-	return max(share(gap, sum), share(compare(oldSun.Color, sun.Color)))
+	change := max(share(gap, sum), share(compare(oldSun.Color, sun.Color)))
+	// The same radiance from a new direction can move every shadow.
+	// Use the chord length of the unit directions so slow motion decays
+	// gently, and a large turn immediately limits the history.
+	if oldSun.Direction != sun.Direction && sun.Color.LenSqr() > 0 {
+		if oldSun.Direction.LenSqr() == 0 || sun.Direction.LenSqr() == 0 {
+			return 1
+		}
+		turn := oldSun.Direction.Normalize().Sub(sun.Direction.Normalize()).Len()
+		if finite(turn) {
+			change = max(change, min(1, turn))
+		}
+	}
+	return change
 }
 
 // alias fills the table that draws light i with probability power[i] from

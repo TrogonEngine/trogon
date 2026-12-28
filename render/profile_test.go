@@ -207,3 +207,41 @@ func TestVulkanPassCapture(t *testing.T) {
 		t.Fatal("duplicate or cancelled capture", calls)
 	}
 }
+
+func TestProfileFrameCaptureStages(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, d)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	p.Views = append(p.Views, p.Views[0])
+	if err := r.Render(p); err != nil {
+		t.Fatal(err)
+	}
+	first, err := r.ProfileFrame(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var next []PassSample
+	err = r.CaptureNextFrame(func(got []PassSample, err error) {
+		if err != nil {
+			t.Error(err)
+		}
+		next = got
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Render(p); err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != len(next) || len(first) != 2*r.Stats().Passes+7 {
+		t.Fatalf("two views: synchronous %d, callback %d, registered passes %d", len(first), len(next), r.Stats().Passes)
+	}
+	for i, s := range first {
+		if s.Name != next[i].Name || s.View != next[i].View {
+			t.Fatalf("stage %d: %q view %d, want %q view %d", i, s.Name, s.View, next[i].Name, next[i].View)
+		}
+	}
+}

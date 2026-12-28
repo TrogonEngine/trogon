@@ -126,3 +126,61 @@ func TestVulkanPaneFocus(t *testing.T) {
 		t.Fatal("layers did not focus independently")
 	}
 }
+
+// Keep a prewarmed pipeline pending for exactly one frame without racing
+// the builder. A settled frame before this call supplies the control image.
+func withPendingPipeline(t *testing.T, s *stage, key gfx.PipelineKey) {
+	t.Helper()
+	r := s.r
+	c := r.cache
+	c.mu.Lock()
+	id := c.pipes[key]
+	if id == 0 {
+		c.mu.Unlock()
+		t.Fatal("missing control pipeline", key)
+	}
+	delete(c.pipes, key)
+	c.pending[key] = nil
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.pending, key)
+		c.pipes[key] = id
+		c.mu.Unlock()
+	}()
+	s.p.Frame++
+	if err := r.Render(s.p); err != nil {
+		t.Fatal(err)
+	}
+	if !r.lastIncomp {
+		t.Error("pending pipeline reported complete")
+	}
+}
+
+func TestPendingOpticalComposite(t *testing.T) {
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, OrderIndependentTransparency: true, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	if err := s.r.AddParticleShader("plain", plainSurface); err != nil {
+		t.Fatal(err)
+	}
+	p := s.p
+	shader := gfx.ParticleShaderOf("plain")
+	p.Looks = []gfx.ParticleLook{{Shader: shader}, {Shader: shader, Blend: gfx.ParticleAdditive}}
+	p.Billboards = []gfx.Billboard{
+		{Position: mgl32.Vec3{0, 0, -2}, HalfSize: mgl32.Vec2{.5, .5}, Color: mgl32.Vec4{0, 0, 1, .5}, Look: 1},
+		{Position: mgl32.Vec3{0, 0, -2}, HalfSize: mgl32.Vec2{.5, .5}, Color: mgl32.Vec4{1, 0, 0, .25}, Look: 2},
+	}
+	s.draw()
+	if s.r.frame.OpticalBlend != 1 {
+		t.Fatal("missing optical accumulation")
+	}
+	before := s.r.stats.SkippedDraws
+	withPendingPipeline(t, s, s.r.sceneKey(opticalKey(), false))
+	lost := s.r.stats.SkippedDraws - before
+	t.Logf("skipped draws %d, pixel %v", lost, s.read().NRGBAAt(32, 32))
+	if lost != 1 {
+		t.Error("expected one skipped composite")
+	}
+	wantPixel(t, "additive alone", s.read(), 32, 32, mgl32.Vec3{.25, 0, 0})
+	p.Frame++
+	wantPixel(t, "composite recovered", s.draw(), 32, 32, mgl32.Vec3{.25, 0, .5})
+}

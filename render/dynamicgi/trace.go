@@ -156,6 +156,12 @@ func prepare(surfaces []Surface, lights []gfx.Light) ([]face, []emitter, error) 
 // intersect finds the closest surface along a unit direction before limit. Secondary rays skip
 // their source sheet so both sides are free of self-shadow artifacts.
 func intersect(origin, dir mgl32.Vec3, limit float32, faces []face, skip int, channels uint8) (int, float32) {
+	// A probe has no source surface to move away from. Even a very
+	// close positive entry can separate it from an adjoining room.
+	var near float32
+	if skip >= 0 {
+		near = 1e-5
+	}
 	hit := -1
 	for i := range faces {
 		if i == skip || !sharesLight(faces[i].Channels, channels) {
@@ -175,7 +181,7 @@ func intersect(origin, dir mgl32.Vec3, limit float32, faces []face, skip int, ch
 			// Only entering hits count. Probes inside a solid still
 			// sample the surrounding room, avoiding black borders.
 			entry := along - float32(math.Sqrt(float64(disc)))
-			if entry > 1e-5 && entry < limit {
+			if entry > near && entry < limit {
 				hit, limit = i, entry
 			}
 			continue
@@ -186,7 +192,7 @@ func intersect(origin, dir mgl32.Vec3, limit float32, faces []face, skip int, ch
 		}
 		rel := s.Center.Sub(origin)
 		d := rel.Dot(s.n) / denom
-		if !(d > 1e-5 && d < limit) {
+		if !(d > near && d < limit) {
 			continue
 		}
 		p := dir.Mul(d).Sub(rel)

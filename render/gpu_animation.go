@@ -83,7 +83,7 @@ func (r *Renderer) SetPosePlayback(c *PoseClip, tracks []PoseTrack) error {
 		return err
 	}
 	a := &r.animation
-	moving := false
+	moving, fast := false, false
 	if c == nil {
 		if len(tracks) != 0 {
 			return errors.New("render: tracks require a pose clip")
@@ -97,6 +97,7 @@ func (r *Renderer) SetPosePlayback(c *PoseClip, tracks []PoseTrack) error {
 				return fmt.Errorf("render: invalid pose track %d", i)
 			}
 			moving = moving || t.FramesPerTick != 0
+			fast = fast || t.fastPlayback()
 		}
 	}
 	if c == a.clip && slices.Equal(tracks, a.tracks) {
@@ -115,6 +116,7 @@ func (r *Renderer) SetPosePlayback(c *PoseClip, tracks []PoseTrack) error {
 	r.motion.finish(false)
 	a.clip = c
 	a.tracks = append(a.tracks[:0], tracks...)
+	a.fast = fast
 	a.playing = c != nil && moving && (c.timed || !c.program && c.frames > 1)
 	a.valid = false
 	r.invalidateResident()
@@ -145,6 +147,7 @@ type posePlayback struct {
 	allChanged, timeChanged              bool
 	tracks                               []PoseTrack
 	playing, valid, gpu, changed, failed bool
+	fast                                 bool // at least one track needs a fresh phase on every clock change
 	tick                                 uint64
 	alpha                                float32
 	epoch                                uint64
@@ -322,16 +325,31 @@ func (a *posePlayback) restore(p *gfx.FramePacket) {
 // long sessions. Between rebases only a 16-byte header changes per tick.
 const posePeriod = 256
 
-func (c *PoseClip) phase(t PoseTrack, epoch uint64) (float32, float32) {
+// Beyond 2^23 elapsed frames a float32 no longer keeps subframe
+// precision, and the rounded quotient can even produce a negative index.
+func (t PoseTrack) fastPlayback() bool {
+	return abs32(t.FramesPerTick) >= (1<<23)/posePeriod
+}
+
+func (c *PoseClip) phase(t PoseTrack, epoch uint64, p *gfx.FramePacket) (float32, float32) {
 	// Whole loops can be omitted for the integer epoch, but keep the
 	// full rate for the fractional alpha at the end of a tick.
 	frames := float64(c.frames)
 	rate := math.Mod(float64(t.FramesPerTick), frames)
-	phase := math.Mod(math.Mod(float64(t.Frame), frames)+math.Mod(float64(epoch)*rate, frames), frames)
+	initial := math.Mod(float64(t.Frame), frames)
+	playback := t.FramesPerTick
+	if t.fastPlayback() {
+		// Reduce the integer and fractional offsets separately. Send this
+		// exact phase with zero velocity so the GPU samples the same frame.
+		epoch = p.Tick
+		initial += math.Mod(float64(p.Alpha)*float64(playback), frames)
+		playback = 0
+	}
+	phase := math.Mod(initial+math.Mod(float64(epoch)*rate, frames), frames)
 	if phase < 0 {
 		phase += float64(c.frames)
 	}
-	return float32(phase), t.FramesPerTick
+	return float32(phase), playback
 }
 
 // Portable traversal needs CPU triangles. Keep the GPU palette live for
@@ -380,9 +398,13 @@ func (a *posePlayback) sample(p *gfx.FramePacket) {
 func (c *PoseClip) sampleActor(p *gfx.FramePacket, t PoseTrack, out []mgl32.Mat4) {
 	epoch := p.Tick / posePeriod * posePeriod
 	elapsed := float32(p.Tick-epoch) + p.Alpha
-	phase, rate := c.phase(t, epoch)
+	phase, rate := c.phase(t, epoch, p)
 	time := phase + elapsed*rate
 	frame := time - float32(math.Floor(float64(time/float32(c.frames))))*float32(c.frames)
+	if frame < 0 || frame >= float32(c.frames) {
+		// Rounding close to the loop boundary must never index outside it.
+		frame = 0
+	}
 	if c.program {
 		c.evaluate(frame/float32(c.frames), t.Controls, out)
 		return
@@ -473,10 +495,10 @@ func (a *posePlayback) upload(r *Renderer, p *gfx.FramePacket) error {
 	h := [4]float32{float32(a.clip.frames), float32(a.clip.joints), float32(p.Tick-epoch) + p.Alpha, float32(a.stats.Joints)}
 	putFloats(a.controls, h[:])
 	data := a.controls[:16]
-	if !a.valid || a.epoch != epoch {
+	if !a.valid || a.epoch != epoch || a.fast && a.timeChanged {
 		data = a.controls[:16*(len(a.tracks)+1)]
 		for i, t := range a.tracks {
-			phase, rate := a.clip.phase(t, epoch)
+			phase, rate := a.clip.phase(t, epoch, p)
 			v := [2]float32{phase, rate}
 			putFloats(a.controls[(1+i)*16:], v[:])
 		}

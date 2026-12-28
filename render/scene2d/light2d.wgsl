@@ -66,8 +66,8 @@ fn l2_reaches(p: vec3<f32>, d: vec3<f32>) -> bool {
 }
 
 // l2_reaches_soft is how much of a round source at the end of d, spread wide
-// around it in the plane, reaches p. Four rays near its edge are enough where
-// nothing or everything is in the way.
+// around it in the plane, reaches p. A narrow wall can block only the
+// centre, and a narrow opening can expose only the centre.
 fn l2_reaches_soft(p: vec3<f32>, d: vec3<f32>, spread: f32) -> f32 {
     let turn = 6.2831853 * fract(52.9829189 * fract(dot(floor(p.xy), vec2<f32>(0.06711056, 0.00583715))));
     var seen = 0.0;
@@ -75,7 +75,11 @@ fn l2_reaches_soft(p: vec3<f32>, d: vec3<f32>, spread: f32) -> f32 {
         let a = turn + f32(i) * 1.5707963;
         if (l2_reaches(p, d + vec3<f32>(cos(a), sin(a), 0.0) * spread * 0.95)) { seen += 1.0; }
     }
-    if (seen == 0.0 || seen == 4.0) { return seen * 0.25; }
+    if (seen == 0.0 || seen == 4.0) {
+        // The centre only decides whether to refine. Keep the existing
+        // disk weights when the edge and centre disagree.
+        if (l2_reaches(p, d) == (seen == 4.0)) { return seen * 0.25; }
+    }
     for (var i = 0u; i < 16u; i++) {
         let a = turn + f32(i) * 2.3999632;
         let r = sqrt((f32(i) + 0.5) / 16.0) * 0.9 * spread;
@@ -85,6 +89,7 @@ fn l2_reaches_soft(p: vec3<f32>, d: vec3<f32>, spread: f32) -> f32 {
 }
 
 fn l2_visible(p: vec3<f32>, d: vec3<f32>, spread: f32) -> f32 {
+    if (lighting.sun.w == 0.0 && lighting.sun_color.w == 0.0) { return 1.0; }
     if (spread > 0.0) { return l2_reaches_soft(p, d, spread); }
     return select(0.0, 1.0, l2_reaches(p, d));
 }

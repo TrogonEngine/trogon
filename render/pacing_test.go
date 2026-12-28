@@ -55,4 +55,28 @@ func TestVulkanFramePacing(t *testing.T) {
 	if !slices.Equal(ticks, []int64{0, 10, 20, 30, 40, 66, 76, 86, 96}) || !slices.Equal(generated, []bool{false, true, false, true, false, false, false, true, false}) {
 		t.Error("unexpected pacing around stall or cut")
 	}
+	// Miss the midpoint inside the timer, after the interpolation succeeded.
+	before := clock
+	late := before.Add(25 * time.Millisecond)
+	pacer.wait = func(ctx context.Context, d time.Time) error {
+		clock = d
+		if clock.Before(late) {
+			clock = late
+		}
+		return ctx.Err()
+	}
+	ticks, generated = nil, nil
+	s.p.Frame++
+	s.draw()
+	if err := pacer.Present(t.Context(), s.r, 0, func(f PacedFrame) error {
+		ticks = append(ticks, clock.Sub(before).Milliseconds())
+		generated = append(generated, f.Generated)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("delayed wake ticks %v generated %v", ticks, generated)
+	if !slices.Equal(ticks, []int64{25}) || !slices.Equal(generated, []bool{false}) || !pacer.last.Equal(late) {
+		t.Error("stale midpoint delayed the real frame")
+	}
 }

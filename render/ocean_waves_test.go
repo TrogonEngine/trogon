@@ -25,10 +25,15 @@ func TestSeaNeedsCompute(t *testing.T) {
 
 func seaStage(t *testing.T, w, h int, cfg OceanConfig) (*stage, *Ocean, gfx.BufferReader) {
 	t.Helper()
+	return seaStageWithHost(t, w, h, cfg, false)
+}
+
+func seaStageWithHost(t *testing.T, w, h int, cfg OceanConfig, retain bool) (*stage, *Ocean, gfx.BufferReader) {
+	t.Helper()
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("requires Vulkan")
 	}
-	s := newStage(t, w, h, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	s := newStage(t, w, h, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true, RetainGISources: retain})
 	dev := s.r.dev
 	s.r.dev = inspectStreamBuffer{dev}
 	o, err := s.r.NewOcean(cfg)
@@ -179,5 +184,99 @@ func TestVulkanSeaReachesHorizon(t *testing.T) {
 	}
 	if edge == 0 {
 		t.Fatal("no horizon")
+	}
+}
+
+func TestVulkanSeaHostMesh(t *testing.T) {
+	s, o, read := seaStageWithHost(t, 64, 64, OceanConfig{Grid: 128, Radius: 1500, WindAngle: .7, Sea: &SeaConfig{Wind: 16, Fetch: 300e3, Seed: 2, Foam: -1}}, true)
+	for _, seconds := range []float64{12.125, 86400.37} {
+		s.p.Instances = nil
+		if err := o.Append(s.p, OceanFrame{Center: mgl32.Vec3{5, 1, -3}, Origin: [2]float64{8e6, -3e6}, Seconds: seconds, Calm: .25}); err != nil {
+			t.Fatal(err)
+		}
+		m, _ := s.r.meshes.Get(meshHandle(o.mesh))
+		got := make([]byte, len(o.data))
+		if err := read.ReadBuffer(m.vbuf, 0, got); err != nil {
+			t.Fatal(err)
+		}
+		var sum, worst [2]float64
+		var samples [2]int
+		for k := 0; k < len(got); k += meshVertexStride {
+			pos := readStreamVec(got[k:])
+			host := readStreamVec(o.data[k:])
+			group := 0
+			if max(mgl32.Abs(pos[0]), mgl32.Abs(pos[2])) > 30 {
+				group = 1
+			}
+			e := float64(pos.Sub(host).Len())
+			samples[group]++
+			sum[group] += e * e
+			worst[group] = max(worst[group], e)
+		}
+		for group, n := range samples {
+			rms := math.Sqrt(sum[group] / float64(n))
+			t.Logf("time %g group %d: %d vertices, RMS %.3f mm, max %.3f mm", seconds, group, n, rms*1000, worst[group]*1000)
+			if n == 0 || !(rms < .01 && worst[group] < .05) {
+				t.Error("retained positions diverged from drawn mesh")
+			}
+		}
+	}
+}
+
+func TestSeaHostSpacing(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{RetainGISources: true})
+	defer closeAll(t, r, d)
+	s := &oceanSea{Sea: testSea(t, SeaConfig{Wind: 16, Seed: 2})}
+	// The preceding cell is wider than every level of every cascade
+	// at the two ends and at -1. The centre has one-metre spacing.
+	axis := []float32{-1024, -1, 0, 1, 1024}
+	n := len(axis)
+	s.describe(n, 1024)
+	o := &Ocean{r: r, sea: s, axis: axis, scratch: make([]byte, n*n*meshVertexStride)}
+	for k := range n * n {
+		putF32(o.scratch[k*meshVertexStride+24:], 100)
+	}
+	for _, seconds := range []float64{12.125, 32.5, 12.125} {
+		o.seconds = seconds
+		s.uniform.Clock[0] = float32(seaPhase(seconds))
+		h := s.Height(0, 0, seconds)
+		s.host(o)
+		if s.Height(0, 0, seconds) != h {
+			t.Error("mesh filtering changed point query")
+		}
+		for j, z := range axis {
+			for i, x := range axis {
+				at := readStreamVec(o.scratch[(j*n+i)*meshVertexStride:])
+				flat := at == (mgl32.Vec3{x, 0, z})
+				if want := i < 2 || i == n-1 || j < 2 || j == n-1; flat != want {
+					t.Fatalf("t=%g at %g,%g: got %v, expected flat=%t", seconds, x, z, at, want)
+				}
+			}
+		}
+	}
+}
+
+// Isolate the host copy used for GI, without a driver or presentation.
+func BenchmarkRetainedSeaMesh(b *testing.B) {
+	r, d := newRenderer(b, null.Config{}, Config{RetainGISources: true})
+	defer closeAll(b, r, d)
+	const radius = 1500
+	o, err := r.NewOcean(OceanConfig{Grid: 128, Radius: radius})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer o.Close()
+	s := &oceanSea{Sea: testSea(b, SeaConfig{Wind: 16, Fetch: 300e3, Seed: 2, Foam: -1})}
+	s.describe(len(o.axis), radius)
+	o.sea = s
+	o.scratch = make([]byte, len(o.data))
+	o.rows(OceanFrame{}, 0, len(o.axis))
+	s.host(o)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		o.seconds = float64(i+1) / 60
+		s.uniform.Clock[0] = float32(seaPhase(o.seconds))
+		s.host(o)
 	}
 }

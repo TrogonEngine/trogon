@@ -22,6 +22,34 @@ func litPacket(m gfx.MeshID) *gfx.FramePacket {
 	return p
 }
 
+func TestAOPipelineSwitch(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	for _, mode := range []uint32{0, ssaoHorizon, 0} {
+		p.Environment.AO.Horizon = mode == ssaoHorizon
+		want, ok := r.cache.Lookup(fullscreenKey(ssaoShader, mode, aoFormat))
+		if !ok {
+			t.Fatalf("AO mode %d was not prewarmed", mode)
+		}
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, c := range dev.LastSubmit().Cmds {
+			if c.Op == gfx.OpSetPipeline && c.ID == uint64(want) {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("did not switch to AO mode %d", mode)
+		}
+	}
+}
+
 func TestEffectsAndScaleAtRunTime(t *testing.T) {
 	r, dev := newRenderer(t, null.Config{Lag: 2}, Config{})
 	defer closeAll(t, r, dev)

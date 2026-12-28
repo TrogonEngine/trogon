@@ -80,6 +80,14 @@ func TestReferencePreviewOutliers(t *testing.T) {
 	}
 	src[4] = black
 	check("isolated dark speck", light)
+	// Subtracting shared photon flux from repeated paths through
+	// glass can leave roundoff in an otherwise constant signal.
+	variance[4] = 2.4e-16
+	check("black shadow behind glass", black)
+	src[4] = light.Mul(.5)
+	variance[4] = 1e-16
+	check("resolved shadow behind glass", src[4])
+	src[4] = black
 	variance[4] = 0
 	check("stable black", black)
 	variance[4] = 1
@@ -338,5 +346,27 @@ func TestReferenceDenoisePasses(t *testing.T) {
 		if pixel.Beauty() != raw[i] {
 			t.Fatal("raw mean differs at pixel", i)
 		}
+	}
+}
+
+func TestReferencePreviewZeroVariance(t *testing.T) {
+	const size = 64
+	p := ReferencePreview{}
+	f := &ReferenceFrame{Width: size, Height: size, Pixels: make([]ReferencePixel, size*size)}
+	for i := range f.Pixels {
+		f.Pixels[i].Indirect = mgl32.Vec3{.25, .75, 1}
+	}
+	for range 2 {
+		if err := p.Add(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(p.Beauty(true), p.Beauty(false)) {
+		t.Fatal("different outputs")
+	}
+	a := testing.AllocsPerRun(8, func() { p.Beauty(false) })
+	b := testing.AllocsPerRun(8, func() { p.Beauty(true) })
+	if b > a+1 {
+		t.Errorf("identical passes: raw %.0f allocations, denoised %.0f", a, b)
 	}
 }

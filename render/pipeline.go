@@ -47,6 +47,9 @@ func (c *pipelineCache) shaderModule(src *gfx.ShaderProgram, k gfx.PipelineKey) 
 	if k.Lighting == 1 && strings.Contains(src.WGSL, lightSwitch) {
 		m |= lightModule
 	}
+	if k.Lighting == dryLighting && strings.Contains(src.WGSL, drySwitch) {
+		m |= dryModule
+	}
 	return m
 }
 
@@ -79,7 +82,7 @@ type pipelineCache struct {
 	moduleSources map[gfx.ShaderID]string
 	pipes         map[gfx.PipelineKey]gfx.PipelineID
 	failed        map[gfx.PipelineKey]error
-	pending       map[gfx.PipelineKey]struct{}
+	pending       map[gfx.PipelineKey]chan struct{} // nil while queued, closed on build completion
 	queue         []gfx.PipelineKey
 	stats         gfx.PipelineStats
 	closed        bool
@@ -110,7 +113,7 @@ func newPipelineCache(dev gfx.Device, log *slog.Logger, maxVariants int, include
 		moduleSources: make(map[gfx.ShaderID]string),
 		pipes:         make(map[gfx.PipelineKey]gfx.PipelineID),
 		failed:        make(map[gfx.PipelineKey]error),
-		pending:       make(map[gfx.PipelineKey]struct{}),
+		pending:       make(map[gfx.PipelineKey]chan struct{}),
 		reloadState:   make(map[string]*gfx.ShaderReload),
 		wake:          make(chan struct{}, 1),
 		done:          make(chan struct{}),
@@ -137,6 +140,8 @@ func (c *pipelineCache) registerProgram(p *gfx.ShaderProgram, builtin bool, shap
 		return fmt.Errorf("render: shader %q: %s is reserved for vertex layout 1", p.Name, extraSwitch)
 	case slices.Contains(p.Features, lightSwitch):
 		return fmt.Errorf("render: shader %q: %s is reserved for the extra lighting", p.Name, lightSwitch)
+	case slices.Contains(p.Features, drySwitch):
+		return fmt.Errorf("render: shader %q: %s is reserved for dry surfaces", p.Name, drySwitch)
 	case len(p.VertexLayouts) > 256:
 		return fmt.Errorf("render: shader %q: too many vertex layouts", p.Name)
 	}
@@ -241,49 +246,21 @@ func (c *pipelineCache) Lookup(key gfx.PipelineKey) (gfx.PipelineID, bool) {
 
 // Get implements [gfx.PipelineCache].
 func (c *pipelineCache) Get(key gfx.PipelineKey) (gfx.PipelineID, error) {
-	c.mu.Lock()
-	if id, ok := c.pipes[key]; ok {
-		c.stats.Hits++
-		c.mu.Unlock()
+	if id, ok := c.Lookup(key); ok {
 		return id, nil
 	}
-	c.stats.Misses++
-	if err, ok := c.failed[key]; ok {
-		c.mu.Unlock()
-		return 0, err
-	}
-	c.mu.Unlock()
-	inFrame := c.inFrame.Load()
-	if inFrame {
-		c.log.Warn("render: pipeline compiled inside a frame; prewarm it", "shader", key.Shader, "features", key.Features)
-	}
-	return c.build(key, buildSync(inFrame))
+	return c.build(key, buildGet)
 }
 
 // Prewarm implements [gfx.PipelineCache].
 func (c *pipelineCache) Prewarm(keys ...gfx.PipelineKey) error {
 	var errs []error
 	for _, k := range keys {
-		if _, ok := c.peek(k); ok {
-			continue
-		}
-		c.unqueue(k)
-		if _, err := c.build(k, buildSync(c.inFrame.Load())); err != nil {
+		if _, err := c.build(k, buildPrewarm); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// unqueue takes a key off the background builder's queue if it has not
-// started on it: the caller builds it instead.
-func (c *pipelineCache) unqueue(key gfx.PipelineKey) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if i := slices.Index(c.queue, key); i >= 0 {
-		c.queue = slices.Delete(c.queue, i, i+1)
-		delete(c.pending, key)
-	}
 }
 
 func (c *pipelineCache) peek(key gfx.PipelineKey) (gfx.PipelineID, bool) {
@@ -311,7 +288,7 @@ func (c *pipelineCache) Request(keys ...gfx.PipelineKey) {
 		if _, ok := c.failed[k]; ok {
 			continue
 		}
-		c.pending[k] = struct{}{}
+		c.pending[k] = nil
 		c.queue = append(c.queue, k)
 		added = true
 	}
@@ -431,25 +408,71 @@ func (c *pipelineCache) Stats() gfx.PipelineStats {
 type buildKind uint8
 
 const (
-	buildPrewarm buildKind = iota
+	buildGet buildKind = iota
+	buildPrewarm
 	buildInFrame
 	buildBackground
 )
 
-func buildSync(inFrame bool) buildKind {
-	if inFrame {
-		return buildInFrame
-	}
-	return buildPrewarm
-}
-
-// build compiles key. Device calls run without the lock held, so a slow
-// compile on the background goroutine does not block lookups.
+// build claims a queued key even when the worker already dequeued it.
+// Only an active build can make callers wait. Wait and compile outside
+// the cache lock so unrelated lookups and requests can proceed.
 func (c *pipelineCache) build(key gfx.PipelineKey, kind buildKind) (id gfx.PipelineID, err error) {
+	c.mu.Lock()
+	retry := kind == buildPrewarm
+	for {
+		if c.closed {
+			c.mu.Unlock()
+			return 0, gfx.ErrClosed
+		}
+		if id, ok := c.pipes[key]; ok {
+			c.mu.Unlock()
+			return id, nil
+		}
+		if failure := c.failed[key]; failure != nil && !retry {
+			c.mu.Unlock()
+			return 0, failure
+		}
+		done, queued := c.pending[key]
+		if kind == buildBackground && (!queued || done != nil) {
+			// A synchronous caller took ownership of this job.
+			c.mu.Unlock()
+			return 0, nil
+		}
+		if done == nil {
+			if queued && kind != buildBackground {
+				if i := slices.Index(c.queue, key); i >= 0 {
+					c.queue = slices.Delete(c.queue, i, i+1)
+				}
+			}
+			break
+		}
+		c.mu.Unlock()
+		select {
+		case <-done:
+		case <-c.done:
+			return 0, gfx.ErrClosed
+		}
+		// Share failures too. Only a new Prewarm may explicitly retry.
+		retry = false
+		c.mu.Lock()
+	}
+	done := make(chan struct{})
+	c.pending[key] = done
+	delete(c.failed, key)
+	c.mu.Unlock()
+	if kind != buildBackground {
+		kind = buildPrewarm
+		if c.inFrame.Load() {
+			kind = buildInFrame
+		}
+	}
+
 	start := time.Now()
 	defer func() {
 		c.mu.Lock()
 		delete(c.pending, key)
+		close(done)
 		if c.closed && errors.Is(err, gfx.ErrClosed) { // shutdown is not a shader failure
 			c.mu.Unlock()
 			return
@@ -467,6 +490,9 @@ func (c *pipelineCache) build(key gfx.PipelineKey, kind buildKind) (id gfx.Pipel
 		}
 	}()
 
+	if kind == buildInFrame {
+		c.log.Warn("render: pipeline compiled inside a frame; prewarm it", "shader", key.Shader, "features", key.Features)
+	}
 	for attempt := 0; ; attempt++ {
 		desc, gen, err := c.describe(key)
 		if errors.Is(err, errReloaded) && attempt < 3 {
@@ -489,7 +515,7 @@ func (c *pipelineCache) build(key gfx.PipelineKey, kind buildKind) (id gfx.Pipel
 		}
 		break
 	}
-	if old, ok := c.pipes[key]; ok { // built twice concurrently: keep the first
+	if old, ok := c.pipes[key]; ok { // published by a shader reload
 		c.mu.Unlock()
 		_ = c.dev.Release(id.Resource())
 		return old, nil
@@ -596,6 +622,8 @@ func (c *pipelineCache) compile(name string, src *gfx.ShaderProgram, where *sour
 			return variant&extraModule != 0
 		case lightSwitch:
 			return variant&lightModule != 0
+		case drySwitch:
+			return variant&dryModule != 0
 		}
 		i := slices.Index(src.Features, n)
 		return i >= 0 && features&(1<<i) != 0
@@ -612,6 +640,9 @@ func (c *pipelineCache) compile(name string, src *gfx.ShaderProgram, where *sour
 	}
 	if variant&lightModule != 0 {
 		label += ".lights"
+	}
+	if variant&dryModule != 0 {
+		label += ".dry"
 	}
 	desc := &gfx.ShaderDesc{Label: label, WGSL: wgsl}
 	var m gfx.ShaderID
@@ -716,8 +747,8 @@ func (c *pipelineCache) prepareReload(name, wgsl string) (*reloadBuild, error) {
 	c.mu.Lock()
 	b := &reloadBuild{name: name, p: p, gen: p.gen, src: p.src, where: where}
 	b.src.WGSL = where.text
-	// Adding the switch can split one module in two. Removing it merges
-	// them. Derive variants from the new source and actual sample counts.
+	// Adding or removing switches can split or merge modules. Derive
+	// variants from the new source and the pipeline keys in use.
 	orphan := maps.Clone(p.variants)
 	var masks []moduleKey
 	var keys []gfx.PipelineKey
@@ -739,6 +770,9 @@ func (c *pipelineCache) prepareReload(name, wgsl string) (*reloadBuild, error) {
 		}
 		if !strings.Contains(b.src.WGSL, lightSwitch) {
 			m &^= lightModule
+		}
+		if !strings.Contains(b.src.WGSL, drySwitch) {
+			m &^= dryModule
 		}
 		masks = append(masks, m)
 	}

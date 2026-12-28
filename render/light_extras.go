@@ -12,6 +12,9 @@ import (
 const (
 	lightSwitch           = "TROGON_LIGHT_EXTRAS"
 	lightModule moduleKey = 1 << 34
+	drySwitch             = "TROGON_DRY_SURFACE"
+	dryModule   moduleKey = 1 << 35
+	dryLighting uint8     = 2
 )
 
 // lightExtras is what the current frame's lights need.
@@ -69,6 +72,63 @@ func (r *Renderer) lightKey(k gfx.PipelineKey) gfx.PipelineKey {
 		k.Lighting = 1
 	}
 	return k
+}
+
+func supportsDry(k gfx.PipelineKey) bool {
+	return k.Shader == LitShader && k.Features == litBasic && k.Lighting == 0 && !k.ShadingRate && k.Blend == gfx.BlendOpaque
+}
+
+// dryOpaque selects one surface model for the whole opaque pass. Mixing
+// the simplified and general fragment programs produced unstable pixels on
+// Intel Vulkan with normal maps, cutouts and grouped draws. Check the base
+// material before applying the rigid, skin or morph vertex layout.
+func (r *Renderer) dryOpaque() bool {
+	if !r.drySurfaces || r.lightExtras.on || r.rates.drawing || r.decals.surface.count != 0 {
+		return false
+	}
+	// A ground patch can contain water even after rain has stopped.
+	// Climate.w is time, not coverage.
+	c := r.frame.Climate
+	if c[0] != 0 || c[1] != 0 || c[2] != 0 || r.frame.GroundPatch[3] >= 2 {
+		return false
+	}
+	for _, b := range r.batches {
+		m, ok := r.material(b.material)
+		if !ok || m.blend || b.shadowOnly {
+			continue
+		}
+		if !supportsDry(m.lit) {
+			return false
+		}
+	}
+	// All fallback draws must agree too. A material table run can fall
+	// back to individual draws, and a mirrored or animated mesh may
+	// still be waiting for its own pipeline. Queue all missing layouts
+	// together and stay on the general program until they are ready.
+	// Mirrored and ordinary batches can alternate throughout the list.
+	// Reuse each winding's most recent check without allocating a map.
+	var last [2]gfx.PipelineKey
+	ready := true
+	for _, b := range r.batches {
+		m, mesh, ok := r.batchObjects(b)
+		if !ok || m.blend || b.shadowOnly {
+			continue
+		}
+		key := r.sceneKey(r.materialShape(mesh, m.lit, b), true)
+		key.Lighting = dryLighting
+		winding := 0
+		if b.mirrored {
+			key = mirrorKey(key)
+			winding = 1
+		}
+		if key != last[winding] {
+			if selected, _ := r.readyLight(key); selected != key {
+				ready = false
+			}
+			last[winding] = key
+		}
+	}
+	return ready
 }
 
 // fogLightKey is the same for the programs that march through the fog.

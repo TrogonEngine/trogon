@@ -462,3 +462,22 @@ func TestPathShadowless(t *testing.T) {
 		}
 	}
 }
+
+func TestPathSunMotion(t *testing.T) {
+	a := gfx.DirectionalLight{Direction: mgl32.Vec3{-1, -1, 0}.Normalize(), Color: mgl32.Vec3{1, 1, 1}}
+	b := a
+	b.Direction[0] = -a.Direction[0]
+	if change := lightChange(nil, nil, &a, &b); change == 0 {
+		t.Error("90 degree direction change returned zero lighting change")
+	}
+
+	b.Direction = a.Direction.Mul(2)
+	if got := lightChange(nil, nil, &a, &b); got > 1e-5 {
+		t.Fatal("direction magnitude changed history", got)
+	}
+	b.Direction[0] = -b.Direction[0]
+	a.Color, b.Color = mgl32.Vec3{}, mgl32.Vec3{}
+	if got := lightChange(nil, nil, &a, &b); got != 0 {
+		t.Fatal("unlit sun changed history", got)
+	}
+}

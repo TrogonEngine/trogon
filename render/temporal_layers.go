@@ -32,6 +32,7 @@ type temporalLayers struct {
 	compose     [2][maxTemporalLayers]gfx.BindGroupID
 	count, last int
 	split       bool
+	snapshot    gfx.PipelineID
 }
 
 func (l *temporalLayers) release(r *Renderer) {
@@ -79,6 +80,16 @@ func (r *Renderer) beginTemporalLayers(ctx *gfx.PassContext) error {
 	if !r.temporal() || r.adapter.Upscale != nil || r.cur.look.style.draws() || len(r.motion.blended)+len(r.motion.particles.runs) == 0 {
 		return nil
 	}
+	// All cuts in this view use the same pipeline. If it is still
+	// building, ready marks this frame incomplete and finish drops history.
+	pipe, ready, failed := r.ready(refractionKey())
+	if failed {
+		return errBuiltinFailed
+	}
+	if !ready {
+		return nil
+	}
+	l.snapshot = pipe
 	if err := r.captureTemporalLayer(ctx, &l.panes[0].below); err != nil {
 		return err
 	}
@@ -107,17 +118,10 @@ func (r *Renderer) captureTemporalLayer(ctx *gfx.PassContext, s *layerSnapshot) 
 	if err := r.layerSurface(&s.hdr, "taa.snapshot", t.bw, t.bh); err != nil {
 		return err
 	}
-	pipe, ready, failed := r.ready(refractionKey())
-	if failed {
-		return errBuiltinFailed
-	}
-	if !ready {
-		return nil
-	}
 	if ctx.Samples > 1 {
 		t.resolveScene(ctx.Cmds)
 	}
-	drawLayer(ctx, "taa.snapshot", s.hdr, pipe, t.postGroup, t.w, t.h)
+	drawLayer(ctx, "taa.snapshot", s.hdr, t.taa.layers.snapshot, t.postGroup, t.w, t.h)
 	return nil
 }
 

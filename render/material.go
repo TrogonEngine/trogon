@@ -80,6 +80,12 @@ func (m *material) depthKey(fading bool) gfx.PipelineKey {
 	return k
 }
 
+// Only the built-in, solid shader guarantees full triangle coverage.
+// A caller can also request ALPHA_MASK directly in MaterialDesc.Features.
+func (m *material) canPrimeMSDepth() bool {
+	return m.lit.Shader == LitShader && !m.blend && !m.mask && m.lit.Features&LitAlphaMask == 0
+}
+
 func (m *material) casterKey(clip bool) gfx.PipelineKey {
 	if m.lit.Shader == cableShader || m.lit.Shader == gfx.ShaderFuzz {
 		k := shadowKey(true)
@@ -140,8 +146,22 @@ func (r *Renderer) PrewarmMaterials() error {
 	var keys []gfx.PipelineKey
 	add := func(m *material) {
 		needed := append(m.keys(), m.depthKey(true), shadowKey(true), r.sceneKey(m.lit, !m.blend))
+		if r.msDepthPrepass && r.msaa() && m.canPrimeMSDepth() {
+			needed = append(needed, multisampled(m.depthKey(false), true))
+		}
 		if m.table != 0 {
 			needed = append(needed, r.sceneKey(tableKey(m.lit), true))
+		}
+		if r.drySurfaces && supportsDry(m.lit) {
+			dry := m.lit
+			dry.Lighting = dryLighting
+			if r.msaa() {
+				dry = multisampled(dry, true)
+			}
+			needed = append(needed, dry)
+			if m.table != 0 {
+				needed = append(needed, tableKey(dry))
+			}
 		}
 		if r.ratesWanted() && !m.blend {
 			rated := r.sceneKey(m.lit, true)
@@ -202,6 +222,14 @@ func (r *Renderer) createMaterial(d *gfx.MaterialDesc, impostor bool) (gfx.Mater
 	id := gfx.MaterialID(r.materials.Insert(m))
 	r.autoGI.material(id, d)
 	return id, nil
+}
+
+// basicPBR selects the short fragment path from immutable material properties.
+// Weather still varies the wetness and roughness of these surfaces per pixel.
+func basicPBR(p *gfx.MaterialParams) bool {
+	return p.GlassIOR == 0 && p.Clearcoat == 0 && p.Anisotropy == 0 && p.Sheen == 0 &&
+		p.Subsurface == (mgl32.Vec3{}) && p.Scatter == (mgl32.Vec3{}) &&
+		!p.Optics.Strand && p.Optics.IrisDepth == 0 && p.Optics.Film == 0
 }
 
 func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, error) {
@@ -315,6 +343,14 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	if !(bend.Push >= 0 && bend.Push <= 100 && bend.Sway >= 0 && bend.Bend >= 0 && bend.Flutter >= 0 && margin <= 10000) {
 		return material{}, fmt.Errorf("render: invalid wind displacement for material %q", d.Label)
+	}
+	if shader == LitShader {
+		// Only the renderer chooses this specialization. Programs that share
+		// lit.wgsl keep the general path, including authored surface graphs.
+		features &^= litBasic
+		if features&(LitUnlit|LitThinGlass|litDeepHair|litDispersion) == 0 && basicPBR(&p) {
+			features |= litBasic
+		}
 	}
 	o := p.Optics
 	if o.Strand || o.IrisDepth != 0 {

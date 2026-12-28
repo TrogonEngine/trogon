@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -182,5 +183,73 @@ func checkVirtualShadowPixels(t *testing.T, r *Renderer, plane gfx.MeshID, kind 
 	checkMoved(draw())
 	if s := r.VirtualShadowStats(); s.FineFaces == 0 || s.CoarseFaces != 0 {
 		t.Fatal("single light did not recover full detail", s)
+	}
+}
+
+// Reverse the four physical quadrants of a single spot light, leaving
+// its projection, casters and receivers unchanged.
+type relocateShadowPages struct{ r *Renderer }
+
+func (relocateShadowPages) Name() string     { return "relocate-pages" }
+func (relocateShadowPages) OwnTargets() bool { return true }
+func (p relocateShadowPages) Encode(ctx *gfx.PassContext) error {
+	if ctx.Packet.Frame == 0 {
+		return nil
+	}
+	r, t := p.r, p.r.cur
+	base := r.cfg.Cascades
+	pages := &r.virtual.table.Faces[0].Pages
+	for i := range 2 {
+		j := 3 - i
+		pages[i], pages[j] = pages[j], pages[i]
+		t.shadowVP[base+i], t.shadowVP[base+j] = t.shadowVP[base+j], t.shadowVP[base+i]
+	}
+	return r.uploadShadowPages(t)
+}
+
+func TestVulkanTransparentPageRelocation(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	s := newStage(t, 128, 128, Config{VirtualShadows: true, NoShadowCache: true, TransparentShadows: true, AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	r, p := s.r, s.p
+	if err := r.RegisterPass(gfx.PassShadow-1, relocateShadowPages{r}); err != nil {
+		t.Fatal(err)
+	}
+	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 8, 0}, Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 0, 0}, Intensity: 80, Range: 16, Shadows: true, Radius: -1}}
+	desc := defaultMaterialDesc()
+	desc.Alpha, desc.DoubleSided = gfx.AlphaBlend, true
+	glass, err := r.CreateMaterial(&desc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := s.mesh(testscene.QuadMesh())
+	p.Instances = []gfx.Instance{
+		{Mesh: q, Transform: mgl32.Scale3D(4, 1, 4), Color: mgl32.Vec4{1, 1, 1, 1}},
+		{Mesh: q, Material: glass, Transform: mgl32.Translate3D(0, 6, 0).Mul4(mgl32.Scale3D(.5, 1, .5)), Color: mgl32.Vec4{1, 1, 1, .5}},
+	}
+	before := s.draw()
+	pages := r.virtual.table.Faces[0].Pages
+	p.Frame++
+	after := s.draw()
+	moved := r.virtual.table.Faces[0].Pages
+	changes := 0
+	for i := 0; i < len(before.Pix); i += 4 {
+		if before.Pix[i] != after.Pix[i] {
+			changes++
+		}
+	}
+	t.Logf("pages %v -> %v, changed pixels %d", pages, moved, changes)
+	if pages == moved || r.ShadowCacheStats().Rendered != 4 || before.NRGBAAt(12, 64).R < 100 {
+		t.Fatal("expected four relocated and redrawn pages on a lit floor")
+	}
+	if changes != 0 {
+		t.Error("glass shadow changed with atlas location")
+	}
+	p.Instances = p.Instances[:1]
+	p.Frame++
+	if bytes.Equal(after.Pix, s.draw().Pix) {
+		t.Error("glass cast no shadow")
 	}
 }

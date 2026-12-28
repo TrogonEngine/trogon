@@ -77,3 +77,17 @@ func TestPhysicalLens(t *testing.T) {
 		t.Fatal("unexpected lens response")
 	}
 }
+
+func TestNearlyFlatLensIntersection(t *testing.T) {
+	view := gfx.View{Width: 1280, Height: 720, Proj: gfx.PerspectiveReverseZ(1, 16./9, .1)}
+	view.Lens.FocusDistance, view.Lens.FStop = 5, 4
+	lens := []LensSurface{{3, 1e6, 100, 1.5, 52}, {.006, -1e6, 100, 1, 0}}
+	c := ReferenceSettings{Lens: append(lens, Doublet()...)}
+	if _, err := c.lensTable(view); err == nil {
+		t.Error("accepted crossing surfaces: edge offset 0.010 mm exceeds spacing 0.006 mm")
+	}
+	c.Lens[1].Distance = .012
+	if _, err := c.lensTable(view); err != nil {
+		t.Fatal("valid gap", err)
+	}
+}

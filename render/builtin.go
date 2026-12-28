@@ -462,10 +462,14 @@ func (p ssaoPass) Encode(ctx *gfx.PassContext) error {
 	}
 	var pipe gfx.PipelineID
 	var ok, failed bool
+	var features uint32
+	if ctx.Packet.Environment.AO.Horizon {
+		features |= ssaoHorizon
+	}
 	if ctx.View.Clip == (mgl32.Vec4{}) {
-		pipe, ok, failed = r.ready(fullscreenKey(ssaoShader, 0, aoFormat))
+		pipe, ok, failed = r.ready(fullscreenKey(ssaoShader, features, aoFormat))
 	} else {
-		pipe, ok, failed = r.optional(fullscreenKey(ssaoShader, ssaoOblique, aoFormat))
+		pipe, ok, failed = r.optional(fullscreenKey(ssaoShader, features|ssaoOblique, aoFormat))
 	}
 	if failed {
 		return errBuiltinFailed
@@ -481,6 +485,62 @@ func (p ssaoPass) Encode(ctx *gfx.PassContext) error {
 	}
 	c.EndPass()
 	return nil
+}
+
+// primeMSDepth gives the opaque pass early depth rejection at the actual
+// sample positions. The single-sample depth used by SSAO cannot do that.
+// Leave depth writes enabled for colour so any batches we omit draw normally.
+func (r *Renderer) primeMSDepth(ctx *gfx.PassContext) {
+	// Avoid another geometry pass for small targets. Tracing, surface decals
+	// and variable-rate shading can substitute a different colour pipeline.
+	t := r.cur
+	if ctx.DepthLoad != gfx.LoadClear || uint64(ctx.Width)*uint64(ctx.Height) < 1280*720 ||
+		len(r.order) < 2 || t.path.mode != gfx.TracedLightOff || t.rates.on || r.decals.surface.count != 0 {
+		return
+	}
+	c := ctx.Cmds
+	var bound gfx.PipelineID
+	// Use the original batches. A merged depth batch may span materials
+	// with different pipeline readiness or sample coverage.
+	for _, b := range r.batches {
+		m, msh, ok := r.batchObjects(b)
+		if !ok || b.fading || !m.canPrimeMSDepth() || !r.batchInView(b, t) {
+			continue
+		}
+		color := r.sceneKey(r.materialShape(msh, m.lit, b), true)
+		depth := multisampled(r.meshKey(msh, m.depthKey(false), b), true)
+		if b.mirrored {
+			color, depth = mirrorKey(color), mirrorKey(depth)
+		}
+		// Never occlude visible geometry with a draw that could be skipped.
+		if _, ok := r.cache.Lookup(color); !ok {
+			continue
+		}
+		pipe, state := r.cache.state(depth)
+		if state != pipeReady {
+			if state == pipeMissing {
+				r.cache.Request(depth)
+			}
+			continue
+		}
+		if bound == 0 {
+			c.BeginPass(gfx.RenderPassDesc{Label: "opaque.ms-depth", HasDepth: true,
+				Width: ctx.Width, Height: ctx.Height,
+				Depth: gfx.DepthAttachment{Target: ctx.DepthTarget, Load: gfx.LoadClear, Clear: gfx.DepthClearReverseZ}})
+			c.SetBindGroup(0, ctx.FrameGroup)
+			c.SetBindGroup(1, t.litGroup)
+		}
+		if pipe != bound {
+			c.SetPipeline(pipe)
+			bound = pipe
+		}
+		c.SetBindGroup(2, m.group)
+		r.drawBatch(b, msh, drawCulled)
+	}
+	if bound != 0 {
+		c.EndPass()
+		ctx.DepthLoad = gfx.LoadKeep
+	}
 }
 
 // opaquePass draws the packet's instances, batched by mesh and material,
@@ -509,6 +569,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 	c := ctx.Cmds
 	c.SetBindGroup(0, ctx.FrameGroup)
 	c.SetBindGroup(1, t.litGroup)
+	dry := variant == 0 && r.dryOpaque()
 	var bound gfx.PipelineID
 	for i := 0; i < len(r.batches); i++ {
 		b := r.batches[i]
@@ -530,6 +591,9 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 			}
 			bound = 0
 			continue
+		}
+		if dry {
+			lit.Lighting = dryLighting
 		}
 		key := r.sceneKey(r.materialShape(msh, lit, b), true)
 		if variant == 0 {

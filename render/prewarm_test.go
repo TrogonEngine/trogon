@@ -39,7 +39,7 @@ func TestPrewarmCoversAllSettings(t *testing.T) {
 
 	combinations := 0
 	for _, preset := range []string{"Low", "Default", "High"} {
-		for _, aa := range []AntiAliasing{AAAuto, AAOff, AAFXAA, AAMSAA4x} {
+		for _, aa := range []AntiAliasing{AAAuto, AAOff, AAFXAA, AAMSAA4x, AASpatial, AAQuality, AATemporal, AATemporal4x} {
 			for _, scale := range []float32{0, .5, .75, 1} {
 				for effects := range 8 {
 					if err := r.SetPreset(preset); err != nil {
@@ -95,6 +95,24 @@ func TestPrewarmSettingsOnSoftware(t *testing.T) {
 	for _, k := range r.BuiltinKeys() {
 		if k.SampleCount > 1 {
 			t.Fatal("multisampled pipelines asked of the software driver")
+		}
+	}
+}
+
+func TestTemporalKeysBeforeFirstSwitch(t *testing.T) {
+	for _, all := range []bool{true, false} {
+		r, d := newRenderer(t, null.Config{}, Config{AntiAliasing: AAOff})
+		defer closeAll(t, r, d)
+		if all {
+			r.PrewarmSettings()
+		} else if err := r.SetAntiAliasing(AATemporal); err != nil {
+			t.Fatal(err)
+		}
+		waitPipelines(t, r)
+		for _, k := range []gfx.PipelineKey{temporalKey(), particleMotionKey(), motionKey(), streamMotionKey(), r.skinKey(motionKey())} {
+			if _, ok := r.cache.peek(k); !ok {
+				t.Errorf("all settings %t: missing %+v", all, k)
+			}
 		}
 	}
 }

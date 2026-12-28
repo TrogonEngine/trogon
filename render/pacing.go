@@ -89,7 +89,13 @@ func (p *FramePacer) Present(ctx context.Context, r *Renderer, view int, show fu
 		if err := wait(ctx, deadline); err != nil {
 			return err
 		}
-		p.last = now()
+		at := now()
+		// The timer itself can miss the midpoint. Keep the last real
+		// deadline so the next emit can show the full frame immediately.
+		if generated && !at.Before(p.last.Add(dt+dt/2)) {
+			return nil
+		}
+		p.last = at
 		return show(PacedFrame{Texture: id, Format: format, Width: t.nativeW, Height: t.nativeH, Generated: generated, Deadline: deadline})
 	}
 	consecutive := p.renderer == r && p.view == view && p.frame+1 == r.stats.Frames

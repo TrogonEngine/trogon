@@ -92,6 +92,9 @@ func (g *lightRanking) prepare(lights []gfx.Light, eye mgl32.Vec3, near float32,
 		b := g.data[rankHeader+i*rankStride:]
 		same := i < len(g.last) && *l == g.last[i]
 		if !cameraChanged && same {
+			// Cone.w belongs only to the ranking input. An unchanged
+			// record can use the bonus again after a change of owner.
+			putF32(b[gpuLightSize+44:], 0)
 			if binary.LittleEndian.Uint32(b[gpuLightSize+40:])>>31 == 0 {
 				reachable++
 			}
@@ -120,6 +123,9 @@ func (g *lightRanking) prepare(lights []gfx.Light, eye mgl32.Vec3, near float32,
 		}
 		v := lightVolume(l, g.view)
 		volume := gpuClusterLight{PositionRange: v.pos.Vec4(v.reach), DirectionSin: v.dir.Vec4(v.sin), Cone: mgl32.Vec4{v.cos, 0, power, 0}}
+		if !same && !g.reset {
+			volume.Cone[3] = 1
+		}
 		if v.spot {
 			volume.Cone[1] = 1
 		}

@@ -404,6 +404,8 @@ type Renderer struct {
 	log                       *slog.Logger
 	cache                     *pipelineCache
 	builtins                  bool
+	msDepthPrepass            bool
+	drySurfaces               bool
 
 	passes   passList
 	deletion deletionQueue
@@ -585,6 +587,11 @@ func New(dev gfx.Device, cfg Config) (*Renderer, error) {
 	}
 	r.cfg.RigidShaders = slices.Clone(cfg.RigidShaders)
 	r.builtins = !cfg.NoBuiltinPasses && !cfg.NoOpaquePass
+	desktopVulkan := caps.Backend == gfx.BackendVulkan &&
+		(caps.DeviceType == gfx.DeviceIntegratedGPU || caps.DeviceType == gfx.DeviceDiscreteGPU)
+	r.msDepthPrepass = desktopVulkan
+	// Don't spend a caller's reduced variant budget on an optional fast path.
+	r.drySurfaces = desktopVulkan && r.cfg.MaxVariants == 0
 	r.surf, _ = dev.(gfx.SurfaceDevice)
 	r.variants = deformationPrograms()
 	r.cache = newPipelineCache(dev, r.log, cfg.MaxVariants, cfg.Include)
@@ -798,10 +805,16 @@ func (r *Renderer) Pipelines() gfx.PipelineCache { return r.cache }
 func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 	keys := []gfx.PipelineKey{
 		depthKey(false), depthKey(true), shadowKey(false), shadowKey(true),
-		fullscreenKey(ssaoShader, 0, aoFormat), r.defMat.lit, r.defMat.capture, skyKey(), quadKey(),
+		fullscreenKey(ssaoShader, 0, aoFormat), fullscreenKey(ssaoShader, ssaoHorizon, aoFormat),
+		r.defMat.lit, r.defMat.capture, skyKey(), quadKey(),
 		fullscreenKey(envSkyShader, 0, hdrFormat), fullscreenKey(envSpecShader, 0, hdrFormat),
 		fullscreenKey(envIrrShader, 0, hdrFormat), errorKey(false), errorKey(true),
 		refractionKey(), volumeKey(), r.tonemapKey(r.cfg.ColorFormat), bloomDownKey(true), bloomDownKey(false), bloomUpKey(),
+	}
+	if r.drySurfaces {
+		dry := r.defMat.lit
+		dry.Lighting = dryLighting
+		keys = append(keys, dry)
 	}
 	if r.table.on {
 		keys = append(keys, r.sceneKey(tableKey(r.defMat.lit), true))
@@ -824,8 +837,8 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 			keys = append(keys, r.skinKey(k))
 		}
 	}
-	if r.temporal() {
-		keys = append(keys, temporalKey(), particleMotionKey(), motionKey(), streamMotionKey(), r.skinKey(motionKey()))
+	if r.temporal() || r.allSettings {
+		keys = append(keys, r.temporalKeys()...)
 	}
 	if r.cfg.TemporalAtmosphere {
 		keys = append(keys, airFilterKey())
@@ -843,11 +856,23 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 		keys = append(keys, r.msKeys()...)
 	}
 	if r.allSettings {
+		add := func(k gfx.PipelineKey) {
+			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+		add(r.edgeInputFor(AATemporal))
+		if r.fsr() {
+			add(r.edgeInputFor(AAFXAA))
+		}
 		for _, f := range append([]gfx.TextureFormat{r.cfg.ColorFormat}, outputs...) {
 			for _, fxaa := range []bool{false, true} {
-				if k := tonemapKey(f, fxaa); !slices.Contains(keys, k) {
-					keys = append(keys, k)
-				}
+				add(tonemapKey(f, fxaa))
+			}
+			add(r.spatialKey(f, AASpatial))
+			add(r.spatialKey(f, AATemporal))
+			if r.fsr() {
+				add(r.spatialKey(f, AAOff))
 			}
 		}
 	}
@@ -1233,9 +1258,11 @@ func (r *Renderer) Render(p *gfx.FramePacket) error {
 
 func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error) {
 	var setup passTimer
-	capturing := r.captureProfile != nil && r.captureProfile.done != nil
+	capturing := r.captureProfile != nil
 	if capturing {
-		defer func() { r.finishCapture(err) }()
+		if r.captureProfile.done != nil {
+			defer func() { r.finishCapture(err) }()
+		}
 		setup.start(r)
 		setup.first = 0
 	}
@@ -2163,7 +2190,7 @@ func (r *Renderer) acquireSurface() (gfx.SurfaceTexture, bool, error) {
 // older picture.
 func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 	var setup passTimer
-	capturing := r.captureProfile != nil && r.captureProfile.done != nil
+	capturing := r.captureProfile != nil
 	if capturing {
 		setup.start(r)
 	}
@@ -2346,6 +2373,9 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 			timer.start(r)
 		}
 		if !e.own {
+			if _, opaque := e.pass.(opaquePass); opaque && r.msDepthPrepass && ctx.Samples == 4 {
+				r.primeMSDepth(ctx)
+			}
 			r.cmds.BeginPass(r.passFor(ctx, e.pass))
 		}
 		err := e.pass.Encode(ctx)

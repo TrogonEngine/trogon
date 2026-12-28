@@ -47,6 +47,7 @@ const (
 	blitShader          = "god3.blit"
 	outlineShader       = "trogon.outline"
 	ssaoOblique         = 1 // feature of ssaoShader: a view with a Clip plane
+	ssaoHorizon         = 2 // integrate visibility between horizons instead of hemisphere taps
 )
 
 // Feature keys of [LitShader], as bits of [gfx.PipelineKey.Features].
@@ -70,13 +71,15 @@ const (
 	litDispersion
 	// litDeepHair lets strands shade each other in a gfx.HairVolume.
 	litDeepHair
+	// Plain metallic-roughness surfaces omit the optional optical layers.
+	litBasic
 
 	litFeatureEnd // the first bit after litFeatures
 )
 
 // litFeatures are the names of LitShader's feature bits, in bit order.
 func litFeatures() []string {
-	return []string{"UNLIT", "NORMAL_MAP", "ALPHA_MASK", "THIN_GLASS", "SURFACE_BUFFER", "EMISSION_ONLY", "NO_DIRECT", "DISPERSION", "DEEP_HAIR"}
+	return []string{"UNLIT", "NORMAL_MAP", "ALPHA_MASK", "THIN_GLASS", "SURFACE_BUFFER", "EMISSION_ONLY", "NO_DIRECT", "DISPERSION", "DEEP_HAIR", "BASIC_PBR"}
 }
 
 // Formats of the renderer's own targets.
@@ -277,7 +280,7 @@ func builtinPrograms() []builtinProgram {
 		}, false, []string{"LINEAR_OUT"}},
 		{ssaoShader, "ssao.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.frame, l.aoPass}
-		}, false, []string{"OBLIQUE"}},
+		}, false, []string{"OBLIQUE", "HORIZON_AO"}},
 		{skyShader, "sky.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.frame, l.litPass}
 		}, false, nil},
@@ -485,21 +488,25 @@ func skyKey() gfx.PipelineKey {
 func skyCaptureKey() gfx.PipelineKey { return skyKey() }
 
 func (r *Renderer) tonemapKey(out gfx.TextureFormat) gfx.PipelineKey {
-	k := tonemapKey(out, r.aa == AAFXAA)
 	if r.spatial() {
-		f := k.Features & 1
-		if r.temporal() {
-			f |= 2 // TEMPORAL
-		}
-		if r.fsr() {
-			f |= 4 // RCAS
-			if r.aa == AASpatial || r.aa == AAQuality || r.temporal() {
-				f |= 8
-			}
-		}
-		return fullscreenKey(spatialShader, f, out)
+		return r.spatialKey(out, r.aa)
 	}
-	return r.scenePostKey(k.Features, out)
+	return r.scenePostKey(tonemapKey(out, r.aa == AAFXAA).Features, out)
+}
+
+func (r *Renderer) spatialKey(out gfx.TextureFormat, aa AntiAliasing) gfx.PipelineKey {
+	f := tonemapKey(out, false).Features
+	temporal := aa == AATemporal || aa == AATemporal4x
+	if temporal {
+		f |= 2
+	} // TEMPORAL
+	if r.fsr() {
+		f |= 4 // RCAS
+		if aa == AASpatial || aa == AAQuality || temporal {
+			f |= 8
+		}
+	}
+	return fullscreenKey(spatialShader, f, out)
 }
 
 func tonemapKey(out gfx.TextureFormat, fxaa bool) gfx.PipelineKey {

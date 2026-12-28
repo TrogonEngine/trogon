@@ -36,6 +36,7 @@ type oceanSea struct {
 
 	rows, columns, froth, calm, maps, levels, mesh, copy gfx.PipelineID
 
+	field   *seaMeshField
 	uniform gpuSea
 	tick    int64 // of the last step of the foam
 	foamy   bool  // the foam holds that step
@@ -329,6 +330,7 @@ func (s *oceanSea) free(r *Renderer) {
 	if s == nil {
 		return
 	}
+	s.field = nil
 	for _, g := range []gfx.BindGroupID{s.fieldGroup, s.drawGroup, s.moveGroup, s.surfaceGroup} {
 		r.Defer(g.Resource())
 	}
@@ -417,20 +419,113 @@ func (o *Ocean) seaHeight(x, z float32) (float32, bool) {
 	return level + flattened(y, depth), true
 }
 
+// The mesh needs every cascade, including waves omitted by HeightAt.
+// Reuse one cascade's transform and mip chain across all five passes.
+// Raster-only oceans never allocate this field.
+type seaMeshField struct {
+	a, b  [seaCapacity]complex64
+	chain [seaChain]mgl32.Vec3
+	lod   []float32
+}
+
+// Like cs_sea_levels, average 2x2 samples at each reduction.
+func (f *seaMeshField) reduce() {
+	prev := f.chain[:]
+	for n := seaSize / 2; n >= seaSize>>(seaLevels-1); n /= 2 {
+		stride := 2 * n
+		next := prev[stride*stride:]
+		for j := range n {
+			for i := range n {
+				k := 2 * (stride*j + i)
+				next[j*n+i] = prev[k].Add(prev[k+1]).Add(prev[k+stride]).Add(prev[k+stride+1]).Mul(.25)
+			}
+		}
+		prev = next
+	}
+}
+
+// Periodic bilinear sampling with the texel centres used by sea_tap.
+// Level zero starts at the lattice origin. Each coarser texel is
+// centred on the group of samples it averages.
+func (f *seaMeshField) tap(u, v float32, level int) mgl32.Vec3 {
+	n := seaSize >> level
+	first := (seaCapacity - n*n) * 4 / 3
+	t := f.chain[first:]
+	axis := func(p float32) (int, int, float32) {
+		x := (p+.5/seaSize)*float32(n) - .5
+		lo := int(math.Floor(float64(x)))
+		return lo & (n - 1), (lo + 1) & (n - 1), x - float32(lo)
+	}
+	x0, x1, fx := axis(u)
+	z0, z1, fz := axis(v)
+	return mixVec(mixVec(t[z0*n+x0], t[z0*n+x1], fx), mixVec(t[z1*n+x0], t[z1*n+x1], fx), fz)
+}
+
+// fetch blends adjacent levels, then fades the last level to zero.
+func (f *seaMeshField) fetch(u, v, lod float32) mgl32.Vec3 {
+	if lod >= seaLevels {
+		return mgl32.Vec3{}
+	}
+	base := int(lod)
+	a := f.tap(u, v, base)
+	if base == seaLevels-1 {
+		return a.Mul(seaLevels - lod)
+	}
+	if t := lod - float32(base); t > 0 {
+		return mixVec(a, f.tap(u, v, base+1), t)
+	}
+	return a
+}
+
 // host moves the CPU's copy of the vertices, for traced rays and probes.
 func (s *oceanSea) host(o *Ocean) {
 	if o.r.autoGI.src.Meshes == nil && o.r.rt.streams[o.mesh] == nil {
 		return
 	}
 	n := len(o.axis)
-	seaRows(n, func(j int) {
+	if s.field == nil {
+		s.field = &seaMeshField{lod: make([]float32, n)}
+	}
+	f := s.field
+	for k, c := range s.uniform.Cascade {
+		// sea_mesh uses the larger of the row and column spacings. Since
+		// log2 is monotonic we can compute it once per axis coordinate.
+		scale := seaSize * float32(math.Hypot(float64(c[0]), float64(c[1])))
 		for i, x := range o.axis {
-			b := o.scratch[(j*n+i)*meshVertexStride:]
-			level := readStreamFloat(b[28:])
-			d := s.shift(o, x, o.axis[j], readStreamFloat(b[24:])+level)
-			putFloats(b, []float32{x + d[0], level + d[1], o.axis[j] + d[2]})
+			other := i - 1
+			if i == 0 {
+				other = 1
+			}
+			gap := mgl32.Abs(o.axis[other] - x)
+			f.lod[i] = float32(math.Log2(float64(max(1, gap*scale))))
 		}
-	})
+		clear(f.a[:])
+		clear(f.b[:])
+		s.surface(k, seaSize, float64(s.uniform.Clock[0]), f.chain[:seaCapacity], f.a[:], f.b[:])
+		f.reduce()
+		seaRows(n, func(j int) {
+			z := o.axis[j]
+			for i, x := range o.axis {
+				b := o.scratch[(j*n+i)*meshVertexStride:]
+				level := readStreamFloat(b[28:])
+				depth := readStreamFloat(b[24:]) + level
+				share := s.shoal(depth)
+				w := share[0]
+				if k >= 2 {
+					w = share[1] * s.uniform.Shape[2]
+				}
+				u, v := c[0]*x+c[1]*z+c[2], c[0]*z-c[1]*x+c[3]
+				d := f.fetch(u, v, max(f.lod[i], f.lod[j])).Mul(w)
+				if k > 0 {
+					d = readStreamVec(b).Add(d)
+				}
+				if k == seaCascades-1 {
+					d = mgl32.Vec3{x + d[0], level + flattened(d[1], depth), z + d[2]}
+				}
+				putFloats(b, d[:])
+			}
+		})
+	}
 }
 
 // Immerse is OceanFrame.Immerse with the waves of the last Append: a camera

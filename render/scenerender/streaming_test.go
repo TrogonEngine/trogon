@@ -15,6 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/geometrypages"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/testscene/testdevice"
 	"github.com/trogonengine/trogon/render/virtualtexture"
@@ -531,4 +532,90 @@ func TestAnimationBoundsForUVs(t *testing.T) {
 			t.Fatal("scaled animation", got)
 		}
 	}
+}
+
+func TestStreamingMixedProjections(t *testing.T) {
+	a := gfx.View{Width: 800, Height: 600, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 4./3, .1)}
+	b := a
+	b.Proj = mgl32.Ortho(-1, 1, -1, 1, .1, 100)
+	for _, views := range [][]gfx.View{{a, b}, {b, a}, {a, {Width: 0, Height: 600}}, {a}} {
+		p := Plugin{packet: &gfx.FramePacket{Views: views}}
+		s := &streamedMesh{}
+		me := meshEntry{stream: &streamedMesh{parts: []*streamedMesh{s}}}
+		p.queueMesh(&me, gfx.Instance{Transform: mgl32.Ident4()}, displacement{})
+		want := len(views) == 2 && views[1].Width > 0
+		if s.unbounded != want || !want && len(s.packet.Views) != 1 {
+			t.Fatalf("views %v: unbounded=%v, bounded views=%d", views, s.unbounded, len(s.packet.Views))
+		}
+	}
+}
+
+// The perspective camera cannot see this mesh. The orthographic view
+// still needs the red detail page instead of the blue fallback.
+func TestRenderedMixedProjectionStreaming(t *testing.T) {
+	dev, err := testdevice.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	r, err := render.New(dev, render.Config{AntiAliasing: render.AAOff, ShadowSize: 256, ProbeSize: 16, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	pages := []geometrypages.Page{
+		{Parent: -1, Center: mgl32.Vec3{0, 0, -3}, Radius: 2, Error: 1},
+		{Parent: 0, Center: mgl32.Vec3{0, 0, -3}, Radius: 2},
+	}
+	for i, col := range []mgl32.Vec4{{0, 0, 1, 1}, {1, 0, 0, 1}} {
+		pages[i].Material, err = r.CreateMaterial(&gfx.MaterialDesc{Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: col}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
+	stream, err := geometrypages.New(r, geometrypages.Config{Pages: pages, Slots: 2, PageBytes: 4096, PixelError: 1, Load: func(int) (*gfx.MeshData, error) {
+		return &gfx.MeshData{Vertices: []float32{-1, -1, -3, 0, 0, 1, 1, -1, -3, 0, 0, 1, 0, 1, -3, 0, 0, 1}, Indices: []uint32{0, 1, 2}}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	const size = 64
+	packet := &gfx.FramePacket{Views: []gfx.View{
+		{Width: size, Height: size, View: mgl32.Translate3D(-20, 0, 0), Proj: gfx.PerspectiveReverseZ(1, 1, .1)},
+		{Width: size, Height: size, View: mgl32.Ident4(), Proj: mgl32.Mat4{0: .5, 5: .5, 10: 1. / 9.9, 14: 10. / 9.9, 15: 1}},
+	}, Environment: gfx.Environment{NoBloom: true, NoAO: true, NoContactShadows: true}}
+	plugin := Plugin{r: r, packet: packet, log: slog.Default()}
+	part := &streamedMesh{stream: stream}
+	entry := meshEntry{stream: &streamedMesh{parts: []*streamedMesh{part}}}
+	draw := func(want gfx.MaterialID) {
+		t.Helper()
+		packet.Instances = packet.Instances[:0]
+		plugin.queueMesh(&entry, gfx.Instance{Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}}, displacement{})
+		plugin.flushMeshes()
+		if len(packet.Instances) != 1 || packet.Instances[0].Material != want {
+			t.Fatalf("unexpected cut for %d views: %+v", len(packet.Views), packet.Instances)
+		}
+	}
+	draw(pages[1].Material)
+	if err = r.Render(packet); err != nil {
+		t.Fatal(err)
+	}
+	pixels := make([]byte, size*size*4)
+	if err = r.ReadView(1, pixels); err != nil {
+		t.Fatal(err)
+	}
+	center := pixels[(size*32+32)*4:][:4]
+	if center[0] < 180 || center[1] > 2 || center[2] > 2 {
+		t.Fatal("orthographic detail pixel", center)
+	}
+	t.Log("orthographic detail pixel", center)
+	packet.Views = packet.Views[:1]
+	draw(pages[0].Material)
 }

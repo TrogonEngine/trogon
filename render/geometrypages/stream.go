@@ -70,12 +70,16 @@ type node struct {
 type candidate struct {
 	index  int
 	pixels float32
+	resume bool
 }
 
 type queue []candidate
 
 func (q queue) Len() int { return len(q) }
 func (q queue) Less(i, j int) bool {
+	if q[i].resume != q[j].resume {
+		return q[i].resume
+	}
 	if q[i].pixels == q[j].pixels {
 		return q[i].index < q[j].index
 	}
@@ -105,6 +109,7 @@ type Stream struct {
 	frame         uint64
 	// These lists scale with the working set, not the number of source meshes.
 	live, want, victims []int
+	resume              []int
 	frontier            queue
 	upload              *render.MeshUpload
 	loading, remaining  int
@@ -229,11 +234,37 @@ func (s *Stream) request(i int, views []gfx.View) {
 		}
 	}
 	if pixels > s.cfg.PixelError {
-		heap.Push(&s.frontier, candidate{i, pixels})
+		last := len(s.resume) - 1
+		resume := last >= 0 && s.resume[last] == i
+		if resume {
+			s.resume = s.resume[:last]
+		}
+		heap.Push(&s.frontier, candidate{index: i, pixels: pixels, resume: resume})
+	}
+}
+
+// Keep the path to the last unfinished sibling group ahead of competing
+// refinements. Each ancestor must still pass the normal visibility, error,
+// slot and memory tests. This also covers a budget ending between siblings.
+func (s *Stream) resumeGroup() {
+	s.resume = s.resume[:0]
+	last := &s.nodes[s.loading]
+	parent := last.page.Parent
+	if parent < 0 || last.used != s.frame || (s.upload == nil && last.mesh == 0) {
+		return
+	}
+	for _, i := range s.nodes[parent].children {
+		if s.nodes[i].mesh == 0 {
+			for j := parent; j >= 0; j = s.nodes[j].page.Parent {
+				s.resume = append(s.resume, j)
+			}
+			return
+		}
 	}
 }
 
 func (s *Stream) plan(views []gfx.View, st *Stats) {
+	s.resumeGroup()
 	s.frame++
 	s.want = s.want[:0]
 	for _, i := range s.roots {
@@ -414,6 +445,14 @@ func (s *Stream) AppendInstances(p *gfx.FramePacket, instances []gfx.Instance, b
 	return s.AppendBoundedInstances(p, instances, nil, budget)
 }
 
+// SupportsView reports whether the stream can estimate projected errors
+// for this camera. Use AppendFullInstances for other projections.
+func SupportsView(v *gfx.View) bool {
+	return v.Width != 0 && v.Height != 0 && v.Proj[11] == -1 && v.Proj[10] == 0 &&
+		v.Proj[0] > 0 && v.Proj[5] > 0 && v.Proj[14] > 0 &&
+		finite(v.Proj[0]+v.Proj[5]+v.Proj[14])
+}
+
 // AppendBoundedInstances is like AppendInstances with local animation
 // displacement in metres per placement. A non-nil slice replaces the
 // configured MotionRadius for this call. Material wind is added separately.
@@ -425,10 +464,8 @@ func (s *Stream) AppendBoundedInstances(p *gfx.FramePacket, instances []gfx.Inst
 	if p == nil || len(p.Views) == 0 || budget < 0 {
 		return st, errors.New("geometrypages: need a view and a nonnegative budget")
 	}
-	for _, v := range p.Views {
-		if v.Height == 0 || v.Width == 0 || v.Proj[11] != -1 || v.Proj[10] != 0 ||
-			!(v.Proj[0] > 0 && v.Proj[5] > 0 && v.Proj[14] > 0) ||
-			!finite(v.Proj[0]+v.Proj[5]+v.Proj[14]) {
+	for i := range p.Views {
+		if !SupportsView(&p.Views[i]) {
 			return st, errors.New("geometrypages: expected a reverse-Z perspective view")
 		}
 	}

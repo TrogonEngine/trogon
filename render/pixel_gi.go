@@ -336,6 +336,8 @@ func (g *pixelGITargets) lampChanges(now []gfx.Light, originDelta mgl32.Vec3) {
 		if old.Type == next.Type && old.Channels == next.Channels && old.Shadows == next.Shadows &&
 			old.Projector == next.Projector && old.Image == next.Image && old.Pattern == next.Pattern &&
 			old.Direction.Sub(next.Direction).LenSqr() < .04 && distance < .01*r*r &&
+			mgl32.Abs(old.Width-next.Width) <= .2*max(old.Width, next.Width) &&
+			mgl32.Abs(old.Height-next.Height) <= .2*max(old.Height, next.Height) &&
 			mgl32.Abs(old.Range-next.Range) < .2*r && a.Sub(c).LenSqr() <= .04*max(a.LenSqr(), c.LenSqr()) {
 			continue
 		}

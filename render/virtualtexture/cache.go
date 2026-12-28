@@ -130,7 +130,7 @@ func (c *Cache) hide(p Page) {
 	for mip := max(c.selected, p.Mip+1); mip < c.root; mip++ {
 		parent := Page{p.X >> (mip - p.Mip), p.Y >> (mip - p.Mip), mip}
 		if e := c.live[parent]; e != nil {
-			c.paint(p, e.Value.(slot))
+			c.paint(p, *e.Value.(*slot))
 			return
 		}
 	}
@@ -152,7 +152,7 @@ func (c *Cache) selectMip(mip int) {
 	for level := old - 1; level >= mip; level-- {
 		for p, e := range c.live {
 			if p.Mip == level {
-				c.paint(p, e.Value.(slot))
+				c.paint(p, *e.Value.(*slot))
 			}
 		}
 	}
@@ -238,20 +238,26 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 		if err := c.cfg.Read(p, c.scratch); err != nil {
 			return s, fmt.Errorf("virtualtexture: page %+v: %w", p, err)
 		}
-		i := len(c.live) + 1
-		if i > capacity {
-			victim := c.lru.Remove(c.lru.Back()).(slot)
-			i = victim.index
+		// Read succeeded. Reuse the victim's node and its physical slot
+		// together, keeping the LRU allocation-free once the atlas is full.
+		var e *list.Element
+		if len(c.live) == capacity {
+			e = c.lru.Back()
+			victim := e.Value.(*slot)
 			delete(c.live, victim.page)
 			if victim.page.Mip >= mip {
 				c.hide(victim.page)
 			}
+			c.lru.MoveToFront(e)
 			s.Evicted++
+		} else {
+			e = c.lru.PushFront(&slot{index: len(c.live) + 1})
 		}
-		c.store(i)
-		page := slot{p, i}
-		c.live[p] = c.lru.PushFront(page)
-		c.paint(p, page)
+		page := e.Value.(*slot)
+		page.page = p
+		c.store(page.index)
+		c.live[p] = e
+		c.paint(p, *page)
 		s.Loaded++
 		s.Pending--
 	}

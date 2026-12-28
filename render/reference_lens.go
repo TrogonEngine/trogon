@@ -41,11 +41,14 @@ func (c ReferenceSettings) lensTable(v gfx.View) ([]byte, error) {
 	a, b, u, w := 1., 0., 0., 1.
 	index := 1.
 	var z float32
-	sag := func(r, h float32) float32 {
+	sag := func(radius, height float32) float64 {
+		r, h := float64(radius), float64(height)
 		if r == 0 {
 			return 0
 		}
-		return r - float32(math.Copysign(math.Sqrt(float64(r*r-h*h)), float64(r)))
+		// Rationalize the difference to retain the edge offset even
+		// when the surface is nearly flat.
+		return h * h / (r + math.Copysign(math.Sqrt(r*r-h*h), r))
 	}
 	var last LensSurface
 	for i, s := range c.Lens {
@@ -56,7 +59,7 @@ func (c ReferenceSettings) lensTable(v gfx.View) ([]byte, error) {
 		if i > 0 {
 			height = min(height, last.ClearRadius)
 		}
-		if s.Distance+sag(s.Radius, height) <= sag(last.Radius, height) {
+		if float64(s.Distance)+sag(s.Radius, height) <= sag(last.Radius, height) {
 			return nil, fmt.Errorf("render: lens surfaces cross at %d", i)
 		}
 		last = s

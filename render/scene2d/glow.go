@@ -46,7 +46,6 @@ func glowKeys(out gfx.TextureFormat) []gfx.PipelineKey {
 
 // glowView is a view's pictures: the first is half the view's size.
 type glowView struct {
-	w, h     uint32
 	textures []gfx.TextureID
 	groups   []gfx.BindGroupID
 	sizes    [][2]uint32
@@ -84,7 +83,8 @@ func (p *Pass) glowView(index int, w, h uint32) (*glowView, error) {
 		p.glow = append(p.glow, glowView{})
 	}
 	g := &p.glow[index]
-	if g.w == w && g.h == h {
+	// All later levels depend only on the first rounded half-size.
+	if len(g.sizes) != 0 && g.sizes[0] == [2]uint32{max(1, (w+1)/2), max(1, (h+1)/2)} {
 		return g, nil
 	}
 	g.free(p.r)
@@ -105,7 +105,6 @@ func (p *Pass) glowView(index int, w, h uint32) (*glowView, error) {
 		}
 		g.groups = append(g.groups, b)
 	}
-	g.w, g.h = w, h
 	return g, nil
 }
 

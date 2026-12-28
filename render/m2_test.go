@@ -129,7 +129,7 @@ func TestMaterialSettles(t *testing.T) {
 	gate := make(chan struct{})
 	r.cache.mu.Lock()
 	r.cache.queue = append(r.cache.queue, gfx.PipelineKey{Shader: "test.gate"})
-	r.cache.pending[gfx.PipelineKey{Shader: "test.gate"}] = struct{}{}
+	r.cache.pending[gfx.PipelineKey{Shader: "test.gate"}] = nil
 	r.cache.mu.Unlock()
 	_ = r.RegisterShader(&gfx.ShaderProgram{Name: "test.gate", WGSL: "gate"})
 	r.cache.gate = gate
@@ -244,19 +244,33 @@ func TestErrorMaterialAndReload(t *testing.T) {
 
 	// A bad reload of the built-in PBR shader keeps every pipeline, and the
 	// error names the file and line.
-	lit := LitKey(hdrFormat, 0)
-	before, _ := r.cache.Lookup(lit)
-	text, _ := builtinFile("pbr.wgsl")
+	// The default material uses the short shader. Also load the general
+	// program so a reload must preserve or replace both variants together.
+	general := LitKey(hdrFormat, 0)
+	if err := r.cache.Prewarm(general); err != nil {
+		t.Fatal(err)
+	}
+	before := make(map[gfx.PipelineKey]gfx.PipelineID)
+	for _, k := range []gfx.PipelineKey{r.defMat.lit, general} {
+		id, ok := r.cache.Lookup(k)
+		if !ok || id == 0 {
+			t.Fatalf("missing PBR pipeline %+v", k)
+		}
+		before[k] = id
+	}
+	if len(before) != 2 {
+		t.Fatal("expected two PBR variants")
+	}
 	bad, _ := builtinFile("lit.wgsl")
-	_ = text
 	bad = strings.Replace(bad, "let v = normalize", "let v = BAD + normalize", 1)
 	err = r.ReloadShader(LitShader, bad)
 	if err == nil || !strings.Contains(err.Error(), "(at god3.pbr:") {
 		t.Fatalf("bad reload: %v", err)
 	}
-	after, _ := r.cache.Lookup(lit)
-	if after != before {
-		t.Fatal("a failed reload replaced the pipeline")
+	for k, id := range before {
+		if now, ok := r.cache.Lookup(k); !ok || now != id {
+			t.Fatalf("a failed reload lost pipeline %+v", k)
+		}
 	}
 	if s := r.Stats().Shaders; s.Reloads != 1 || s.ReloadFailures != 1 {
 		t.Fatalf("shader stats %+v", s)
@@ -266,8 +280,10 @@ func TestErrorMaterialAndReload(t *testing.T) {
 	if err := r.ReloadShader(LitShader, good2+"\n// edited\n"); err != nil {
 		t.Fatal(err)
 	}
-	if now, _ := r.cache.Lookup(lit); now == before {
-		t.Fatal("a good reload kept the old pipeline")
+	for k, id := range before {
+		if now, ok := r.cache.Lookup(k); !ok || now == id || now == 0 {
+			t.Fatalf("a good reload did not replace pipeline %+v", k)
+		}
 	}
 	if err := r.Render(p); err != nil {
 		t.Fatal(err)

@@ -26,7 +26,9 @@ type cellRead struct {
 // publish into a later request for the same cell.
 type AsyncCells struct {
 	decode  CellDecoder
-	running chan struct{}
+	limit   int
+	mu      sync.Mutex
+	running map[WorldKey]bool // includes cancelled reads until the decoder returns
 	pending map[WorldKey]*cellRead
 	workers sync.WaitGroup
 }
@@ -35,7 +37,7 @@ func NewAsyncCells(workers int, decode CellDecoder) (*AsyncCells, error) {
 	if workers < 1 || workers > 256 || decode == nil {
 		return nil, errors.New("render: invalid asynchronous cell source")
 	}
-	return &AsyncCells{decode: decode, running: make(chan struct{}, workers), pending: make(map[WorldKey]*cellRead)}, nil
+	return &AsyncCells{decode: decode, limit: workers, running: make(map[WorldKey]bool, workers), pending: make(map[WorldKey]*cellRead)}, nil
 }
 func (a *AsyncCells) Acquire(k WorldKey) ([]gfx.Instance, bool, error) {
 	if a.pending == nil {
@@ -49,17 +51,22 @@ func (a *AsyncCells) Acquire(k WorldKey) ([]gfx.Instance, bool, error) {
 			return nil, false, nil
 		}
 	}
-	select {
-	case a.running <- struct{}{}:
-	default:
+	a.mu.Lock()
+	if len(a.running) == a.limit || a.running[k] {
+		a.mu.Unlock()
 		return nil, false, nil
 	}
+	a.running[k] = true
+	a.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	request := &cellRead{done: make(chan struct{}), cancel: cancel}
 	a.pending[k] = request
 	a.workers.Go(func() {
-		defer func() { <-a.running; close(request.done) }()
 		request.data, request.err = a.decode(ctx, k)
+		a.mu.Lock()
+		delete(a.running, k)
+		a.mu.Unlock()
+		close(request.done)
 	})
 	return nil, false, nil
 }

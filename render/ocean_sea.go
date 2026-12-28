@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"math/bits"
 	"math/rand/v2"
 	"runtime"
 	"sync"
@@ -288,7 +289,9 @@ func (s *Sea) at(seconds float64) *seaState {
 	}
 	g := &seaState{seconds: seconds}
 	for i := range g.grids {
-		s.surface(g, i)
+		n := seaQuerySide(i)
+		g.grids[i] = make([]mgl32.Vec3, n*n)
+		s.surface(i, n, seaPhase(seconds), g.grids[i], make([]complex64, n*n), make([]complex64, n*n))
 	}
 	s.state.Store(g)
 	return g
@@ -303,11 +306,12 @@ func seaPhase(seconds float64) float64 {
 	return t
 }
 
-func (s *Sea) surface(g *seaState, i int) {
-	c, n := &s.cascades[i], seaQuerySide(i)
+// surface transforms one cascade into an n by n displacement field.
+// The two complex scratch planes must be zero on entry.
+func (s *Sea) surface(i, n int, phase float64, out []mgl32.Vec3, a, b []complex64) {
+	c := &s.cascades[i]
 	reach := min(c.reach, n/2-1)
-	a, b := make([]complex64, n*n), make([]complex64, n*n)
-	phase, chop := seaPhase(g.seconds), float32(s.cfg.Chop)
+	chop := float32(s.cfg.Chop)
 	seaRows(2*reach+1, func(j int) {
 		mz := j - reach
 		row := (mz + n) % n * n
@@ -317,7 +321,8 @@ func (s *Sea) surface(g *seaState, i int) {
 			if m.turns == 0 {
 				continue
 			}
-			sin, cos := math.Sincos(2 * math.Pi * math.Mod(float64(m.turns)*phase, 1))
+			rotations := float64(m.turns) * phase
+			sin, cos := math.Sincos(2 * math.Pi * (rotations - math.Floor(rotations)))
 			turn := complex(float32(cos), -float32(sin))
 			h := complex(m.re, m.im)*turn + complex(o.re, -o.im)*complex(real(turn), -imag(turn))
 			x, z := float32(c.cos*float64(mx)-c.sin*float64(mz)), float32(c.sin*float64(mx)+c.cos*float64(mz))
@@ -328,19 +333,11 @@ func (s *Sea) surface(g *seaState, i int) {
 			a[at] = h - h*complex(x*inv, 0)
 			b[at] = h * complex(0, z*inv)
 		}
-		seaFFT(a[row:row+n], n, 1)
-		seaFFT(b[row:row+n], n, 1)
+		seaFFT(a[row:row+n], b[row:row+n], n, 1, nil)
 	})
-	out := make([]mgl32.Vec3, n*n)
 	seaRows(n, func(x int) {
-		seaFFT(a[x:], n, n)
-		seaFFT(b[x:], n, n)
-		for z := range n {
-			k := z*n + x
-			out[k] = mgl32.Vec3{imag(a[k]), real(a[k]), real(b[k])}
-		}
+		seaFFT(a[x:], b[x:], n, n, out[x:])
 	})
-	g.grids[i] = out
 }
 
 func seaRows(n int, f func(int)) {
@@ -364,36 +361,38 @@ var seaTwiddles = func() (t [seaSize / 2]complex64) {
 	return
 }()
 
-// seaFFT sums v[m]*exp(2*pi*i*m*x/n) in place over every stride-th element.
-func seaFFT(v []complex64, n, stride int) {
-	var line [seaSize]complex64
+// seaFFT transforms the two displacement fields together. Rows are
+// written back for the column transform, which emits the final vertices.
+func seaFFT(a, b []complex64, n, stride int, out []mgl32.Vec3) {
+	type pair struct{ x, z complex64 }
+	var line [seaSize]pair
 	d := line[:n]
+	// Load the two power-of-two grid sizes directly in bit-reversed order.
+	shift := 8 - bits.TrailingZeros(uint(n))
 	for i := range d {
-		d[i] = v[i*stride]
-	}
-	for i, j := 1, 0; i < n; i++ {
-		bit := n >> 1
-		for ; j&bit != 0; bit >>= 1 {
-			j ^= bit
-		}
-		j ^= bit
-		if i < j {
-			d[i], d[j] = d[j], d[i]
-		}
+		k := int(bits.Reverse8(uint8(i))>>shift) * stride
+		d[i] = pair{a[k], b[k]}
 	}
 	for half := 1; half < n; half *= 2 {
 		step := seaSize / (2 * half)
 		for start := 0; start < n; start += 2 * half {
 			lo, hi := d[start:start+half], d[start+half:start+2*half]
 			for i := range lo {
-				w, b := seaTwiddles[i*step], hi[i]
-				b = complex(real(b)*real(w)-imag(b)*imag(w), real(b)*imag(w)+imag(b)*real(w))
-				lo[i], hi[i] = lo[i]+b, lo[i]-b
+				w, p, q := seaTwiddles[i*step], lo[i], hi[i]
+				x := complex(real(q.x)*real(w)-imag(q.x)*imag(w), real(q.x)*imag(w)+imag(q.x)*real(w))
+				z := complex(real(q.z)*real(w)-imag(q.z)*imag(w), real(q.z)*imag(w)+imag(q.z)*real(w))
+				lo[i], hi[i] = pair{p.x + x, p.z + z}, pair{p.x - x, p.z - z}
 			}
 		}
 	}
-	for i := range d {
-		v[i*stride] = d[i]
+	if out == nil {
+		for i, p := range d {
+			a[i], b[i] = p.x, p.z
+		}
+		return
+	}
+	for i, p := range d {
+		out[i*stride] = mgl32.Vec3{imag(p.x), real(p.x), real(p.z)}
 	}
 }
 

@@ -91,7 +91,9 @@ func TestAdaptiveFrameBudget(t *testing.T) {
 	if st.Scale != 1 || st.Changes != 2 || st.LastGPU != d.duration || r.stats.OutputWidth != 128 || r.stats.InternalWidth != 128 {
 		t.Fatal("low GPU cost", st)
 	}
-	draw(2)
+	for i := 0; i < 5 && !d.busy; i++ {
+		draw(1)
+	}
 	if !d.busy {
 		t.Fatal("expected a pending measurement")
 	}
@@ -194,4 +196,39 @@ func checkAdaptiveProbeTiming(t *testing.T, backend gfx.Backend) {
 		}
 	}
 	t.Fatal("missing GI interval", s.r.AdaptiveStats(), s.r.autoGI.active)
+}
+
+func TestAdaptivePeriodicLoad(t *testing.T) {
+	for phase := range 4 {
+		d := &delayedFrameTimer{Device: null.New(null.Config{Features: gfx.FeatureTimestampQuery})}
+		r, err := New(d, Config{AdaptiveFrameBudget: frameBudget, NoBackgroundPrewarm: true, Logger: quietLogger()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeAll(t, r, d.Device)
+		if err := r.PrewarmBuiltins(); err != nil {
+			t.Fatal(err)
+		}
+		p := packet(nil, 0)
+		last := -4
+		for i := range 100 {
+			d.duration = 24 * time.Millisecond
+			if i%4 == phase {
+				d.duration = 8 * time.Millisecond
+			}
+			calls := d.calls
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+			if calls != d.calls {
+				if i-last < 4 {
+					t.Fatalf("samples too close at %d and %d", last, i)
+				}
+				last = i
+			}
+		}
+		if s := r.AdaptiveStats(); s.Scale != .75 || s.Changes != 1 {
+			t.Fatalf("phase %d: %+v", phase, s)
+		}
+	}
 }
