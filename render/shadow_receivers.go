@@ -26,7 +26,7 @@ func (s *shadowReceivers) collect(r *Renderer, p *gfx.FramePacket, t *viewTarget
 		return
 	}
 	for i := range p.Billboards {
-		if lookOf(p, &p.Billboards[i]).Light > 0 {
+		if b := &p.Billboards[i]; b.GaussianMaterial != 0 || lookOf(p, b).Light > 0 {
 			s.full = true
 			return
 		}

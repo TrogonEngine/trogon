@@ -2,10 +2,12 @@ package render
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/photometry"
 )
 
 // Per-pixel indirect diffuse light (Config.PixelGI). While rays are traced,
@@ -406,11 +408,11 @@ func (g *pixelGITargets) lampChanges(now []gfx.Light, originDelta mgl32.Vec3) {
 	b := g.header[:]
 	count := 0
 	add := func(l gfx.Light) {
-		if l.Intensity <= 0 || l.Range <= 0 || l.Color.LenSqr() == 0 {
+		if l.Intensity <= 0 || l.Color.LenSqr() == 0 {
 			return
 		}
 		if count < 7 {
-			region := l.Position.Vec4(l.Range*1.5 + max(l.Width, l.Height))
+			region := l.Position.Vec4(effectiveRange(&l)*1.5 + max(l.Width, l.Height))
 			putFloats(b[(36+count*4)*4:], region[:])
 		}
 		count++
@@ -429,15 +431,16 @@ func (g *pixelGITargets) lampChanges(now []gfx.Light, originDelta mgl32.Vec3) {
 		}
 		a, c := old.Color.Mul(old.Intensity), next.Color.Mul(next.Intensity)
 		distance := old.Position.Sub(next.Position).LenSqr()
-		r := max(old.Range, next.Range)
+		reach, nextReach := effectiveRange(&old), effectiveRange(&next)
+		r := max(reach, nextReach)
 		if old.Type == next.Type && old.Channels == next.Channels && old.Shadows == next.Shadows &&
 			old.Projector == next.Projector && old.Image == next.Image && old.Pattern == next.Pattern &&
 			old.Direction.Sub(next.Direction).LenSqr() < .04 && distance < .01*r*r &&
-			mgl32.Abs(old.Range-next.Range) < .2*r && a.Sub(c).LenSqr() <= .04*max(a.LenSqr(), c.LenSqr()) {
+			mgl32.Abs(reach-nextReach) < .2*r && sameBeam(&old, &next) && a.Sub(c).LenSqr() <= .04*max(a.LenSqr(), c.LenSqr()) {
 			continue
 		}
 		add(old)
-		if distance != 0 || next.Range > old.Range || old.Intensity <= 0 || a.LenSqr() == 0 ||
+		if distance != 0 || nextReach > reach || old.Intensity <= 0 || a.LenSqr() == 0 ||
 			max(next.Width, next.Height) > max(old.Width, old.Height) {
 			add(next)
 		}
@@ -447,6 +450,31 @@ func (g *pixelGITargets) lampChanges(now []gfx.Light, originDelta mgl32.Vec3) {
 		}
 	}
 	putU32(b[10*4:], uint32(count))
+}
+
+// sameBeam reports whether a light still shines much the same way: its cone,
+// profile and size may change a little.
+func sameBeam(a, b *gfx.Light) bool {
+	near := func(x, y float32) bool { return abs32(x-y) <= .2*max(x, y) }
+	if a.Type == gfx.LightSpot {
+		// The share of all directions that the cone lights.
+		share := func(l *gfx.Light) float32 {
+			inner, outer := photometry.SpotCone(l)
+			return 1 - float32(math.Cos(float64(inner))+math.Cos(float64(outer)))/2
+		}
+		if !near(share(a), share(b)) {
+			return false
+		}
+	}
+	if isArea(a) && (a.TwoSided != b.TwoSided || !near(a.Width, b.Width) || !near(a.Height, b.Height) || a.Up.Sub(b.Up).LenSqr() >= .04) {
+		return false
+	}
+	for i := range a.Profile {
+		if abs32(a.Profile[i]-b.Profile[i]) > .2 {
+			return false
+		}
+	}
+	return true
 }
 
 // finish keeps this frame as history if it reached the device complete.
