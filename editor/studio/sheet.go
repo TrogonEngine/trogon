@@ -3,6 +3,7 @@ package studio
 import (
 	"image"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/trogonengine/trogon/core"
@@ -28,11 +29,17 @@ type sheet struct {
 	// problem is what went wrong; it goes away with the next key.
 	problem string
 	// paintChart draws above the rows, chart points high.
-	chart      int
-	paintChart func(painter, image.Rectangle)
-	back       func() // what Esc does, instead of closing
-	side       bool   // at the right edge, so that the scene stays in sight
-	full       bool   // over the whole window
+	chart         int
+	paintChart    func(painter, image.Rectangle)
+	canvas, scrub image.Rectangle
+	animate       func(time.Time) bool
+	key           func(platform.Key, bool) bool
+	dismiss       func()
+	stroke        func(image.Point, bool)
+	stroking      bool
+	back          func() // what Esc does, instead of closing
+	side          bool   // at the right edge, so that the scene stays in sight
+	full          bool   // over the whole window
 	// listen takes the next key press with its modifiers.
 	listen func(chord)
 	paste  func(string) string // makes one line of what the clipboard holds
@@ -122,6 +129,20 @@ func (e *studio) leaveSheet() {
 // sheetInput takes one event while a sheet is open.
 func (e *studio) sheetInput(ev core.InputEvent, x, y float32) {
 	pt, size, ok := e.logicalAt(x, y)
+	if s := e.sheet; s != nil && s.stroke != nil {
+		first := ev.Kind == core.InputPress && ev.Device == core.DeviceMouse && ev.Code == platform.MouseLeft
+		release := ev.Kind == core.InputRelease && ev.Device == core.DeviceMouse && ev.Code == platform.MouseLeft
+		typing := ev.Kind == core.InputPress && ev.Device == core.DeviceKeyboard
+		if release || typing || ev.Kind == core.InputFocus || ev.Kind == core.InputReset {
+			s.stroking = false
+		}
+		if ok && (pt.In(s.canvas) || pt.In(s.scrub)) && (first || s.stroking && ev.Kind == core.InputPointer) {
+			s.stroking = true
+			s.stroke(pt, first)
+			e.painted = image.Point{}
+			return
+		}
+	}
 	switch {
 	case ev.Kind == core.InputFocus:
 		e.access.inactive = ev.X == 0
@@ -199,6 +220,10 @@ func (e *studio) sheetKey(key platform.Key, ctrl bool) {
 	s.mute = s.listen != nil
 	if s.mute {
 		s.listen(chord{key: key, ctrl: ctrl, shift: e.access.shift, alt: e.alt})
+		e.painted = image.Point{}
+		return
+	}
+	if s.key != nil && s.key(key, ctrl) {
 		e.painted = image.Point{}
 		return
 	}
@@ -411,7 +436,11 @@ func (e *studio) paintSheet(p painter) {
 			p.box(c, 5, theme.Raised, theme.Bevel)
 		}
 		p.icon("close", (c.Min.X+c.Max.X)/2, (c.Min.Y+c.Max.Y)/2, 14, theme.Soft)
-		p.register(c, button{name: "Close", shortcut: "Esc", field: "sheet/close", do: e.closeSheet})
+		dismiss := s.dismiss
+		if dismiss == nil {
+			dismiss = e.closeSheet
+		}
+		p.register(c, button{name: "Close", shortcut: "Esc", field: "sheet/close", do: dismiss})
 	}
 	y += 38
 	if s.note != "" {

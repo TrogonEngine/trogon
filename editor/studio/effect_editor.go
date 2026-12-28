@@ -26,6 +26,8 @@ func (e *studio) openEffects() {
 			return
 		}
 	}
+	muted := map[string]bool{}
+	solo := ""
 	tick, clip, channel := 20, 0, 0
 	d.encode = func() ([]byte, error) { return g.Save() }
 	d.step = func(n int) { tick = max(0, min(tick+n, 1<<24)); d.redraw = true }
@@ -39,13 +41,44 @@ func (e *studio) openEffects() {
 		p.Environment = gfx.Environment{Exposure: 1, NoAO: true}
 		p.Tick = uint64(tick)
 		p.Alpha = 0
-		return g.Append(p, []effects.Event{{Name: g.Clips[clip].Event}})
+		preview := g.Preview(muted, solo)
+		if len(preview.Clips) == 0 {
+			return nil
+		}
+		return preview.Append(p, []effects.Event{{Name: g.Clips[clip].Event}})
 	}
 	d.paint = func(p *previewPanel) {
 		c := &g.Clips[clip]
 		t := &g.Emitters[c.Template]
 		p.heading(false, "Event links")
 		p.stepper(false, "clip", fmt.Sprintf("Clip %d / %d", clip+1, len(g.Clips)), false, func(n int) { clip = (clip + n + len(g.Clips)) % len(g.Clips) })
+		p.act(p.row(true), "lock", map[bool]string{true: "Unlock track", false: "Lock track"}[c.Locked], true, func() { c.Locked = !c.Locked })
+		if c.Folder != "" {
+			p.act(p.row(true), "mute", map[bool]string{true: "Unmute ", false: "Mute "}[muted[c.Folder]]+c.Folder, false, func() { muted[c.Folder] = !muted[c.Folder] })
+			p.act(p.row(true), "solo", map[bool]string{true: "Clear solo", false: "Solo folder"}[solo == c.Folder], false, func() {
+				if solo == c.Folder {
+					solo = ""
+				} else {
+					solo = c.Folder
+				}
+			})
+		}
+		if c.Locked {
+			return
+		}
+		p.stepper(true, "folder", "Folder "+c.Folder, true, func(n int) {
+			names := []string{"", "Main", "Main/Details", "Weather"}
+			c.Folder = names[(max(0, slices.Index(names, c.Folder))+len(names)+n)%len(names)]
+		})
+		p.act(p.row(true), "nest", "Nest copy of effect", false, func() {
+			n := len(g.Clips)
+			if err := g.Nest("Copy", g); err != nil {
+				d.message = err.Error()
+				return
+			}
+			clip = n
+			d.dirty = true
+		})
 		p.act(p.row(false), "event", "On "+c.Event, true, func() {
 			for i, x := range g.Emitters {
 				if x.Name == c.Event {

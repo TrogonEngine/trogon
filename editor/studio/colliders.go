@@ -70,7 +70,7 @@ func (e *studio) prepareColliders(r *render.Renderer) {
 		c.owner, c.pass, c.broken, c.shown = r, nil, false, false
 	}
 	shapes := e.shownShapes()
-	show := (c.on || len(shapes) > 0 || e.view.shade == shadeLines) && !c.broken && !e.flat && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && e.game.host == nil && e.scene != nil
+	show := (e.navVisible() || c.on || len(shapes) > 0 || e.view.shade == shadeLines) && !c.broken && !e.flat && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && e.game.host == nil && e.scene != nil
 	if !show {
 		if c.shown {
 			c.pass.Clear()
@@ -93,6 +93,7 @@ func (e *studio) prepareColliders(r *render.Renderer) {
 	c.pass.Clear()
 	c.shown, c.drawn = true, e.view.generation
 	e.drawMeshLines()
+	e.drawNavigation()
 	for _, n := range shapes {
 		for _, l := range e.viewLines(n) {
 			c.pass.Line(l[0], l[1], shapeLine)

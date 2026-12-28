@@ -28,7 +28,7 @@ var folderImports = map[string][]string{
 	"characters":  {"animation", "core", "physics"},
 	"core":        {},
 	"diagnostics": {"core"},
-	"editor": {"animation", "assets", "characters", "core", "effects", "mixer", "physics", "procedural", "render", "text", "worlds",
+	"editor": {"animation", "assets", "characters", "core", "diagnostics", "effects", "mixer", "navigation", "physics", "procedural", "render", "text", "worlds",
 		orgPath + "canvas", orgPath + "gpu", orgPath + "ui"},
 	"effects":    {"core"},
 	"mixer":      {"core", orgPath + "audio"},

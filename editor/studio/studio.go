@@ -502,6 +502,9 @@ func (e *studio) Build(a *core.App) error {
 			})
 		}
 		post(func() {
+			if s := e.sheet; s != nil && s.animate != nil && s.animate(time.Now()) {
+				e.painted = image.Point{}
+			}
 			e.stepDesign(time.Now())
 			e.stepOver(time.Now())
 			if m := e.menu; m != nil {

@@ -19,8 +19,7 @@ import (
 	"unicode"
 )
 
-// Target is a system that a game can be built for on this computer. Games
-// need no C compiler, so the Go tool builds each of them everywhere.
+// Target describes a desktop, web or native mobile build.
 type Target struct{ ID, Label, OS, Arch string }
 
 // Targets are the systems that the engine ships packages for.
@@ -28,6 +27,10 @@ var Targets = []Target{
 	{"linux-amd64", "Linux", "linux", "amd64"},
 	{"windows-amd64", "Windows", "windows", "amd64"},
 	{"darwin-arm64", "macOS, Apple chip", "darwin", "arm64"},
+	{"web", "Web (WebAssembly)", "js", "wasm"},
+	{"android-arm64", "Android (APK)", "android", "arm64"},
+	{"ios-arm64", "iOS (device)", "ios", "arm64"},
+	{"ios-simulator", "iOS Simulator", "ios", "arm64"},
 }
 
 // HostTarget is the index of this computer in Targets, or 0.
@@ -94,11 +97,25 @@ func (b Build) Run(ctx context.Context) (folder string, err error) {
 	if err := os.Chmod(tmp, 0o755); err != nil { // MkdirTemp keeps other people out
 		return "", err
 	}
-	b.step("Building the program", 0, 0)
-	if err := b.compile(ctx, filepath.Join(tmp, program)); err != nil {
-		return "", err
+	mobile := b.Target.OS == "android" || b.Target.OS == "ios"
+	web := b.Target.OS == "js"
+	if web {
+		program = "game.wasm"
 	}
-	dst, err := os.OpenRoot(tmp)
+	if !mobile {
+		b.step("Building the program", 0, 0)
+		if err := b.compile(ctx, filepath.Join(tmp, program)); err != nil {
+			return "", err
+		}
+	}
+	data := tmp
+	if web || mobile {
+		data = filepath.Join(tmp, "data")
+		if err = os.Mkdir(data, 0755); err != nil {
+			return "", err
+		}
+	}
+	dst, err := os.OpenRoot(data)
 	if err != nil {
 		return "", err
 	}
@@ -114,6 +131,11 @@ func (b Build) Run(ctx context.Context) (folder string, err error) {
 	}
 	if err := dst.Close(); err != nil { // Windows renames no open folder
 		return "", err
+	}
+	if mobile || web {
+		if err = b.portable(ctx, tmp, files); err != nil {
+			return "", err
+		}
 	}
 	// Never replace an older build: somebody may play it, with saves in it.
 	for i := 1; ; i++ {
@@ -215,7 +237,7 @@ func gameFiles(files fs.FS) ([]string, error) {
 			return nil
 		case !d.Type().IsRegular():
 			return fmt.Errorf("%s is a link. Put the file itself into the project", name)
-		case path.Ext(name) == ".go" || slices.Contains([]string{"go.mod", "go.sum", "go.work", "go.work.sum"}, d.Name()):
+		case strings.HasSuffix(name, ".screen.scenario.json"), path.Ext(name) == ".go" || slices.Contains([]string{"go.mod", "go.sum", "go.work", "go.work.sum"}, d.Name()):
 			return nil
 		}
 		out = append(out, name)
@@ -229,6 +251,8 @@ func gameFiles(files fs.FS) ([]string, error) {
 func forTools(files fs.FS, dir string) bool {
 	sign := ""
 	switch path.Base(dir) {
+	case "engine-sdk":
+		sign = path.Join(dir, "go.mod")
 	case "vendor":
 		sign = path.Join(dir, "modules.txt")
 	case "testdata":

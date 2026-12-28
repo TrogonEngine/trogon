@@ -73,6 +73,9 @@ func (p *Plugin) bindEvents(es gpucontext.EventSource, in *core.Input) *windowIn
 			if ev.PointerType != gpucontext.PointerTypeMouse {
 				p.eventThread()
 				w, h := p.gp.Size()
+				if ev.PointerType == gpucontext.PointerTypePen {
+					p.pen.push(ev)
+				}
 				p.touch.event(ev, p.gp.ScaleFactor(), float32(w), float32(h))
 				return
 			}
@@ -108,6 +111,9 @@ func (p *Plugin) bindEvents(es gpucontext.EventSource, in *core.Input) *windowIn
 		})
 	}
 	w.focus = func(focused bool) {
+		if !focused {
+			p.pen.push(gpucontext.PointerEvent{Type: gpucontext.PointerCancel})
+		}
 		w.heard = true
 		tracker.focus(focused)
 		var x float32

@@ -22,10 +22,11 @@ type BodyClip struct {
 // ClipChannel animates a local joint property. Translation is a parent-space
 // offset, rotation a local XYZW quaternion and scale a per-axis multiplier.
 type ClipChannel struct {
-	Joint string    `json:"joint"`
-	Path  string    `json:"path"`
-	Step  bool      `json:"step,omitempty"`
-	Keys  []ClipKey `json:"keys"`
+	Check *LoopCheck `json:"check,omitempty"`
+	Joint string     `json:"joint"`
+	Path  string     `json:"path"`
+	Step  bool       `json:"step,omitempty"`
+	Keys  []ClipKey  `json:"keys"`
 }
 
 type ClipKey struct {
