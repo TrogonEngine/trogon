@@ -755,6 +755,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             var light=vec3<f32>(0.0);
             // One shadow traversal for both material models and all light
             // types. The direct DXIL writer inlines each traversal site.
+            let openings=frame.openings[0].tint.w!=0.0;
             for(var path=0u;path<=16u;path++){
                 if path!=0u {
                     let kind=frame.openings[path-1u].tint.w;
@@ -763,7 +764,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 }
                 let origin=select(pos+n*0.001,o,scene);
                 let route=lamp_route(path,origin);
-                for(var source=select(0u,2u,path!=0u);source<lamp_count+2u;source++){
+                let facing=route.rotation*n;
+                for(var source=0u;source<lamp_count+2u;source++){
                     var start=o;
                     var l=vec3<f32>(0.0);
                     var reach=0.0;
@@ -776,18 +778,23 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         let channels=select(frame.light_extra.y,frame.light_extra.z,lunar);
                         let axis=select(-frame.sun_dir.xyz,-frame.moon_dir.xyz,lunar);
                         let strength=select(frame.sun_color.rgb,frame.moon_color.rgb,lunar);
-                        if dot(n,axis)<=0.0 || !hit_shares(channels) || (lunar && !any(strength>vec3<f32>(0.0))) {continue;}
+                        if dot(facing,axis)<=0.0 || !hit_shares(channels) || (lunar && !any(strength>vec3<f32>(0.0))) {continue;}
                         let spread=select(frame.soft.x,frame.moon_color.w,lunar);
                         stochastic=spread>0.0;
                         l=cone_dir(select(normalize(axis),axis,lunar),spread*0.5,ref_pair(q,dim+2u,sample_id+1u+3u*source,source));
-                        if (channels & 256u)!=0u {reach=RT_FAR;}
-                        lamp=ref_spectrum(strength,basis)*max(dot(n,l),0.0);
-                        if lunar {cloud=moon_cloud_visibility(pos);} else {cloud=cloud_visibility(pos);}
+                        if openings || (channels & 256u)!=0u {reach=RT_FAR;}
+                        if path!=0u {start=origin;}
+                        lamp=ref_spectrum(strength,basis)*max(dot(facing,l),0.0);
+                        let sky=select(pos,route.pos,path!=0u);
+                        if lunar {cloud=moon_cloud_visibility(sky);} else {cloud=cloud_visibility(sky);}
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
                         if scene {
-                            var day=path_reflect(scene_lobes,select(path_sunward(),axis,lunar),strength);
-                            if through_caster>0u && ref_mapped(pairs,index,h.inst) {day.specular=vec3<f32>(0.0);}
+                            var surface=scene_lobes;
+                            surface.n=facing;
+                            surface.v=route.rotation*(-d);
+                            var day=path_reflect(surface,select(path_sunward(),axis,lunar),strength);
+                            if path==0u && through_caster>0u && ref_mapped(pairs,index,h.inst) {day.specular=vec3<f32>(0.0);}
                             lamp=ref_spectrum(scene_lobes.diffuse*day.diffuse+day.specular,basis);
                         }
 #endif
@@ -802,7 +809,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         if scene {
                             if !hit_shares(shadow_mask(k)) {continue;}
                             var surface=scene_lobes;
-                            surface.n=route.rotation*n;
+                            surface.n=facing;
                             surface.v=route.rotation*(-d);
                             var part=path_shade_lamp(k,site,surface,sharp);
                             if path==0u && through_caster>0u && ref_mapped(pairs,k,h.inst) {part.specular=vec3<f32>(0.0);}
@@ -810,7 +817,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         }
 #endif
 #endif
-                        if !scene {local=local_target(k,site,route.rotation*n,route.rotation*(-d));}
+                        if !scene {local=local_target(k,site,facing,route.rotation*(-d));}
                         if !any(local>vec3<f32>(0.0)) {continue;}
                         lamp=ref_spectrum(local,basis);
 #ifdef REFERENCE_CONNECT
@@ -830,7 +837,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             }
                         }
 #endif
-                        if path!=0u || light_shadows(k) {
+                        if openings || light_shadows(k) {
                             start=origin;
                             var beam=rt_lights[k].position_range.xyz-route.pos;
                             if scene || is_tube(rt_lights[k].direction_type.w) {

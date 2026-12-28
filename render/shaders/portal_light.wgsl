@@ -17,9 +17,18 @@ fn lamp_route(i:u32,p:vec3<f32>)->LampRoute {
     return LampRoute((transform*vec4<f32>(p,1.0)).xyz,rotation,frame.openings[i-1u].tint.rgb,i);
 }
 
-// A linked lamp has two independent shadow segments. Clip to the aperture
+// The sun and the moon have no record in the light list.
+fn route_shadows(k:u32)->bool {
+    if k==0xffffffffu {return (frame.light_extra.y & 256u)!=0u;}
+    if k==0xfffffffeu {return (frame.light_extra.z & 256u)!=0u;}
+    return light_shadows(k);
+}
+
+// A linked light has two independent shadow segments. Clip to the aperture
 // even for a light that is configured not to cast shadows. Share a single
 // traversal site so the direct DXIL backend can inline the integrator.
+// Another opening on the way takes the light, as it takes a camera ray. Of
+// two openings in one place only the first counts, as in ray_opening.
 fn lamp_filter(route:LampRoute, start:vec3<f32>, toward:vec3<f32>, reach:f32,
                nm:f32, basis:vec3<f32>, pairs:RefPairs,k:u32)->vec3<f32> {
     let linked=route.index!=0u;
@@ -30,13 +39,17 @@ fn lamp_filter(route:LampRoute, start:vec3<f32>, toward:vec3<f32>, reach:f32,
         local=transpose(route.rotation)*toward;
         extent=aperture_distance(route.index-1u,start,local,reach);
         if extent==0.0 {return vec3<f32>(0.0);}
-        if !light_shadows(k) {return through;}
+        for(var i=0u;i<route.index-1u;i++){
+            if aperture_distance(i,start,local,extent*1.00001+0.0005)!=0.0 {return vec3<f32>(0.0);}
+        }
     }
+    let shadows=route_shadows(k);
     for(var leg=0u;leg<select(1u,2u,linked);leg++){
         let origin=select(start,route.pos+toward*(extent+0.0005),leg!=0u);
         let dir=select(local,toward,leg!=0u);
         let distance=select(extent-select(0.0,0.0005,linked),reach-extent-0.0005,leg!=0u);
-        through*=ref_light_visibility(origin,dir,distance,nm,basis,pairs,k);
+        if opening_between(origin,dir,distance) {return vec3<f32>(0.0);}
+        if shadows {through*=ref_light_visibility(origin,dir,distance,nm,basis,pairs,k);}
         if !any(through>vec3<f32>(0.0)) {break;}
     }
     return through;

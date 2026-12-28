@@ -21,6 +21,15 @@ fn aperture_distance(i:u32,origin:vec3<f32>,dir:vec3<f32>,limit:f32)->f32{
     return d;
 }
 
+// Whether a ray would leave through an opening before the limit. Light on
+// the straight way there comes from another place, or not at all.
+fn opening_between(origin:vec3<f32>,dir:vec3<f32>,limit:f32)->bool{
+    for(var i=0u;i<16u && frame.openings[i].tint.w!=0.0;i++){
+        if aperture_distance(i,origin,dir,limit)!=0.0 {return true;}
+    }
+    return false;
+}
+
 fn ray_opening(origin:vec3<f32>,dir:vec3<f32>,limit:f32,sample_uv:vec2<f32>)->RayLeg{
     var leg=RayLeg(origin,dir,vec3<f32>(1.0),0.0,vec3<f32>(0.0));
     var best=limit+0.0001;

@@ -60,13 +60,20 @@ ray texture cache and repeat in metres. A cone of ray directions approximates
 the raster roughness filter. This needs multiple samples for a smooth
 result. The central depth guide keeps the unblurred direction.
 
-Traced direct and full lighting and both reference modes connect local
-lamps through one linked opening. The light still needs to be in the
-traced light list. The receiver and lamp see the same rectangle or
-ellipse. A shadow-casting lamp tests blockers on each side, including
-glass, and its range covers the sum of both distances. Real-time lighting
-rotates a sample of at most eight lamps per pixel. The reference renderer
-uses every lamp. The raster lighting pass keeps its local shadow maps.
+Traced direct and full lighting and both reference modes connect lamps,
+the sun and the moon through one linked opening. A lamp still needs to be
+in the traced light list. The receiver and the light see the same rectangle
+or ellipse. A light that casts shadows tests blockers on each side,
+including glass, and the range of a lamp covers the sum of both distances.
+Clouds shade the place behind the opening. Real-time lighting rotates a
+sample of at most eight lamps per pixel. The reference renderer uses every
+lamp. The raster lighting pass keeps its local shadow maps.
+
+An opening or a mirror also takes the light that would pass through it
+straight on, even from a light without shadows, because the receiver sees
+another place there. Of two openings in the same place only the first one
+counts. Light that a mirror sends on arrives as a reflection or as photons.
+Later bounces of real-time full lighting still see the local lights only.
 
 Caustic photons travel through up to four openings along a path in air.
 They carry the accumulated tint, distance and direction to the next
