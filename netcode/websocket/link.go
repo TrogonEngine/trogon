@@ -20,7 +20,9 @@ import (
 const (
 	// idle ends a connection that carried nothing for so long. A session
 	// sends far more often and times out sooner.
-	idle       = 30 * time.Second
+	idle = 30 * time.Second
+	// joinLimit is how long a connection may take to get a session.
+	joinLimit  = 10 * time.Second
 	writeLimit = 5 * time.Second
 
 	opContinue = 0
@@ -49,6 +51,8 @@ type link struct {
 	out     []byte
 	closing bool
 	wake    chan struct{}
+	joined  bool      // it has had a session
+	ends    time.Time // without a session; zero for a client
 }
 
 func newLink(conn net.Conn, r *bufio.Reader, client bool) *link {
@@ -67,6 +71,35 @@ func (l *link) send(op byte, b []byte) error {
 	l.out = appendFrame(l.out, op, b, l.client)
 	l.signal()
 	return nil
+}
+
+// keep notes that the connection has a session.
+func (l *link) keep(now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.ends = now.Add(idle)
+	if !l.joined { // read waits already, only for as long as without one
+		l.joined = true
+		_ = l.conn.SetReadDeadline(l.ends)
+	}
+}
+
+// idles reports whether the connection has no session.
+func (l *link) idles(now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return !l.joined || !now.Add(idle-joinLimit).Before(l.ends)
+}
+
+// expect ends the connection if nothing more comes for a while.
+func (l *link) expect(now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := now.Add(idle)
+	if !l.ends.IsZero() && l.ends.Before(t) {
+		t = l.ends
+	}
+	_ = l.conn.SetReadDeadline(t)
 }
 
 func (l *link) signal() {
@@ -112,7 +145,7 @@ func (l *link) read(got func([]byte)) error {
 	started := false
 	var control [125]byte
 	for {
-		_ = l.conn.SetReadDeadline(time.Now().Add(idle))
+		l.expect(time.Now())
 		var h [8]byte
 		if _, err := io.ReadFull(l.r, h[:2]); err != nil {
 			return err

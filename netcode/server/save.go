@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,52 @@ import (
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 )
+
+// saver writes saves beside the ticks, one at a time. Its methods are for the
+// goroutine that runs the ticks.
+type saver struct {
+	tasks *core.TaskGroup
+	done  chan error
+	busy  bool
+}
+
+func newSaver() *saver {
+	return &saver{tasks: core.NewTaskGroup(context.Background(), "netcode.server", nil), done: make(chan error, 1)}
+}
+
+// start begins a save. None may be under way.
+func (s *saver) start(write func() error) {
+	s.busy = true
+	err := s.tasks.Go("save", func(context.Context) error {
+		err := errors.New("the save panicked")
+		defer func() { s.done <- err }()
+		err = write()
+		return nil // the ticks report it
+	})
+	if err != nil {
+		s.done <- err
+	}
+}
+
+// poll reports whether a save has just ended, and how.
+func (s *saver) poll() (finished bool, err error) {
+	select {
+	case err = <-s.done:
+		s.busy = false
+		return true, err
+	default:
+		return false, nil
+	}
+}
+
+// wait ends the save under way, if any, and returns its error.
+func (s *saver) wait() error {
+	if !s.busy {
+		return nil
+	}
+	s.busy = false
+	return <-s.done
+}
 
 // Allow for the base64 encoding of a full snapshot and all 256 public keys.
 const maxSaveBytes = 6 << 20

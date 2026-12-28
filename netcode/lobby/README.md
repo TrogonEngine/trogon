@@ -144,8 +144,9 @@ room, err := cluster.FindOrCreate(ctx, playerKey, queue)
 ```
 
 All servers use the same writable database, pool name and room limit. Keep
-their clocks synchronized. The constructor creates `trogon_lobby` and
-`trogon_lobby_starts` and a row for this pool if needed. Use a deadline
+their clocks synchronized. The constructor creates `trogon_lobby`,
+`trogon_lobby_leases` and `trogon_lobby_starts` and a row for this pool if
+needed. Use a deadline
 for each operation. The application supplies its database driver. Restrict
 database access to trusted servers and authenticate the caller before
 using a player key. The database holds membership and public keys.
@@ -153,7 +154,8 @@ using a player key. The database holds membership and public keys.
 The pool holds all queues in one bounded snapshot. Mutations check the
 revision in SQL and retry on contention, also while another connection
 has a SQLite file locked, for about five seconds. A player can hold one seat across
-all queues in the pool. Heartbeats extend the usual 30-second lease.
+all queues in the pool. Each seat's 30-second lease has a row of its own,
+and a heartbeat updates only that row.
 Requests expire old seats even after a restart. A successful `Start`
 removes the room and stores the roster in the same transaction.
 `List` reads the pool on any server and leaves out expired seats.
@@ -169,8 +171,11 @@ game's durable storage. Once the game has saved the roster, call
 confirmation is safe. Later starts clean up expired receipts in the pool.
 HTTP clusters return `ErrNoSharedStore` for both operations.
 
-This mode is intended for modest pools. Each update rewrites the snapshot.
-Separate pools reduce contention and have independent membership. Database
+This mode is intended for modest pools. Heartbeats cost the same in a pool
+of any size, but each arrival, departure, vote and start rewrites the
+snapshot. On a SQLite file that took about 3 ms with 200 waiting players and
+15 ms with 2,000, one change at a time. Use separate pools beyond that. They
+reduce contention and have independent membership. Database
 availability is still required. An outage returns an error and leaves the
 local server without a second copy of the queue.
 

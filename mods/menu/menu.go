@@ -3,6 +3,8 @@
 package menu
 
 import (
+	"context"
+	"errors"
 	"image"
 	"log/slog"
 	"slices"
@@ -37,6 +39,18 @@ type Menu struct {
 	early         early
 	held          [9]bool // by place in keys
 	x, y          float32 // of the pointer
+	tasks         *core.TaskGroup
+	done          chan result
+	loading       bool // until the result is taken
+}
+
+// result is what a look at the mods has found.
+type result struct {
+	items  []manager.Info
+	keep   string // the file to select
+	change bool   // of the preferences, before the look
+	saved  bool   // the change, if there was one
+	err    error
 }
 
 type input struct {
@@ -59,8 +73,10 @@ type early struct {
 }
 
 // New accepts the same directory and script API as the asset plugin.
-func New(win Surface, o manager.Options) *Menu { return &Menu{win: win, options: o} }
-func (*Menu) ID() string                       { return "modmenu" }
+func New(win Surface, o manager.Options) *Menu {
+	return &Menu{win: win, options: o, done: make(chan result, 1), tasks: core.NewTaskGroup(context.Background(), "modmenu", nil)}
+}
+func (*Menu) ID() string { return "modmenu" }
 
 func (m *Menu) Build(app *core.App) error {
 	// Capture edges even when several simulation ticks share a frame. Keep
@@ -75,13 +91,23 @@ func (m *Menu) Build(app *core.App) error {
 		return err
 	}
 	if err := app.AddSystem(core.Update, core.System{Name: "modmenu.update", Run: func(*core.SystemCtx) {
+		select {
+		case r := <-m.done:
+			m.show(r)
+		default:
+		}
 		// No tick takes the input while the clock is paused.
 		m.waiting = app.Input().AppendPending(m.waiting[:0])
 		m.early = m.read(m.waiting)
-		if m.Visible {
+		if m.Visible && !m.loading {
 			m.queued = append(m.queued, input{x: m.x, y: m.y})
 		}
+		taken := 0
 		for _, in := range m.queued {
+			if m.loading && m.Visible && in.key != platform.KeyF1 && in.key != platform.KeyEscape {
+				break // it is for the list that comes
+			}
+			taken++
 			if in.key != 0 {
 				m.key(in.key)
 				continue
@@ -96,7 +122,7 @@ func (m *Menu) Build(app *core.App) error {
 				m.pointer(image.Pt(int(x), int(y)), in.click)
 			}
 		}
-		m.queued = m.queued[:0]
+		m.queued = slices.Delete(m.queued, 0, taken)
 		if m.Visible && m.panel == nil {
 			m.panel = m.paint()
 		}
@@ -168,33 +194,67 @@ func (m *Menu) Init(*core.App) error {
 		return err
 	}
 	if m.Visible {
-		m.refresh("")
+		m.load(nil, "")
+		m.settle()
 	}
 	return nil
 }
-func (m *Menu) Shutdown(*core.App) error { m.fonts.close(); return nil }
 
-func (m *Menu) refresh(keep string) {
-	m.items = nil
+func (m *Menu) Shutdown(*core.App) error {
+	m.settle() // a change must reach the disk
+	m.fonts.close()
+	return nil
+}
+
+// load looks at the mods beside the frames, as many mods take a while. The
+// change of the preferences, if any, comes first. The list before stays until
+// the new one is there.
+func (m *Menu) load(change func() error, keep string) {
+	m.loading = true
 	m.panel = nil
 	m.failed = false
-	m.message = ""
-	next, err := manager.Open(m.options)
-	if err != nil {
-		m.problem(err)
-		return
-	}
-	m.items = next.List()
-	if err := next.Close(); err != nil {
-		m.problem(err)
-	}
-	m.selected = 0
-	for i, c := range m.items {
-		if c.File == keep {
-			m.selected = i
+	m.message = "Reading the mods."
+	o := m.options
+	if err := m.tasks.Go("load", func(context.Context) error {
+		r := result{keep: keep, change: change != nil, err: errors.New("reading the mods panicked")}
+		defer func() { m.done <- r }()
+		if change != nil {
+			if r.err = change(); r.err != nil {
+				return nil // the menu shows it
+			}
+			r.saved = true
 		}
+		next, err := manager.Open(o)
+		if r.err = err; err == nil {
+			r.items, r.err = next.List(), next.Close()
+		}
+		return nil
+	}); err != nil {
+		m.done <- result{err: err}
 	}
-	m.scroll()
+}
+
+// settle waits for the look under way, if any.
+func (m *Menu) settle() {
+	if m.loading {
+		m.show(<-m.done)
+	}
+}
+
+func (m *Menu) show(r result) {
+	m.loading = false
+	m.panel = nil
+	m.message = ""
+	if !r.change || r.saved {
+		m.items = r.items
+		m.selected = max(0, slices.IndexFunc(r.items, func(c manager.Info) bool { return c.File == r.keep }))
+		m.scroll()
+	}
+	if r.err != nil {
+		m.problem(r.err)
+	} else if r.saved {
+		m.message = "Saved. Restart the game to apply changes."
+	}
 }
 
 func (m *Menu) problem(err error) {
@@ -218,8 +278,8 @@ func (m *Menu) scroll() {
 func (m *Menu) key(key platform.Key) {
 	if key == platform.KeyF1 {
 		m.Visible = !m.Visible
-		if m.Visible {
-			m.refresh("")
+		if m.Visible && !m.loading {
+			m.load(nil, "")
 		}
 		return
 	}
@@ -231,14 +291,14 @@ func (m *Menu) key(key platform.Key) {
 		return
 	}
 	if key == platform.KeyR {
-		m.refresh("")
+		m.load(nil, "")
 		return
 	}
 	if len(m.items) == 0 {
 		return
 	}
 	c := m.items[m.selected]
-	var err error
+	var change func() error
 	switch key {
 	case platform.KeyUp, platform.KeyDown:
 		step := 1
@@ -253,7 +313,7 @@ func (m *Menu) key(key platform.Key) {
 		if c.ID == "" {
 			return
 		}
-		err = m.options.SetEnabled(c.ID, c.Disabled)
+		change = func() error { return m.options.SetEnabled(c.ID, c.Disabled) }
 	case platform.KeyPageUp, platform.KeyPageDown:
 		if c.ID == "" {
 			return
@@ -277,18 +337,11 @@ func (m *Menu) key(key platform.Key) {
 			ids = append(ids, item.ID)
 		}
 		ids[other], ids[m.selected] = ids[m.selected], ids[other]
-		err = m.options.SetOrder(ids)
+		change = func() error { return m.options.SetOrder(ids) }
 	default:
 		return
 	}
-	if err != nil {
-		m.problem(err)
-		return
-	}
-	m.refresh(c.File)
-	if !m.failed {
-		m.message = "Saved. Restart the game to apply changes."
-	}
+	m.load(change, c.File)
 }
 
 func (m *Menu) pointer(pt image.Point, click bool) {

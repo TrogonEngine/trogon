@@ -62,6 +62,8 @@ if session.Connected() && session.SendCommand(next, command) == nil {
 }
 ```
 
+Say in a command which keys the player holds, not only what was pressed in that tick. When commands wait at the server, such as after a short gap in the connection, `NextCommand` skips one now and then until they are on time again.
+
 - **Distance.** `Radius` is how far a player sees. `Always` in the options shows an entity to everyone, and `Visible` in the server's settings can hide one, such as behind a wall or of the other team.
 - **Parents.** If entities stand on others, such as a crew on a ship, put `world.parent` in the layout and track the parents too. A player who sees the sailor then also gets the ship, even beyond `Radius`. When `Visible` hides the ship, it hides the crew as well.
 - **Traffic.** `BytesPerSend` limits what one player gets, 4 KB a send by default. When that is not enough, the player's own entities go first, with up to half of it, then near ones, and the others follow. Give an entity that the player predicts a higher `Priority` if the player owns many.
@@ -95,7 +97,7 @@ err := server.RunWorld(ctx, server.WorldConfig{
 ```
 
 - **Players** need not be known before. `Authorize` decides by the public key of each.
-- **Saves.** `SaveFile` keeps the components of all entities. It is read at the start, and written once a minute and when `ctx` ends. A crash loses what came after the last save. What the game keeps outside of components is not saved. A damaged save, or one of another protocol, stops the start and is left as it is. A world that could not be loaded again, for example one with a NaN or with an enum value that has no name, is not saved: the last good save stays, and the log names the entity and the component.
+- **Saves.** `SaveFile` keeps the components of all entities. The server reads it at startup, saves once a minute in the background and writes the final state when `ctx` ends. A crash loses changes made after the last save. State outside components is omitted. A damaged save or a protocol mismatch stops startup and leaves the file intact. If a component contains a value that cannot be loaded, such as a NaN or an unknown enum value, the server keeps the last good save and reports the entity and component.
 - **Going on.** After a restart `Start` gets `loaded` set. Look the entities up by their `StableID` and track them again.
 
 The lobby works with `rollback` only.
@@ -156,6 +158,7 @@ peer, err := endpoint.Dial(0, websocket.ServerAddr(), serverKey)
 
 - **Certificate.** A page that came over https may open only `wss` addresses, so that server needs a certificate. The session is encrypted without one too.
 - **Pages.** Only a page from the same host may connect. Name others in `Origins`.
+- **Places.** `MaxConns` limits the connections, 256 by default. One that has no session after ten seconds is closed, and sooner when all places are taken. So open a connection only to dial at once.
 - **Delay.** WebSocket runs over TCP. When something is lost, all that follows waits about one round trip. Prefer UDP for players who have it.
 - **Limits.** Players in browsers need a server: they cannot join a game that another player hosts, unless that program serves HTTP. `Client` does not connect again by itself.
 

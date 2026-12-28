@@ -95,7 +95,9 @@ The optional quest schema includes locations, NPCs with a home, branching
 [dialogue and trades](quests/README.md), items and ordered route quests.
 To move NPCs, merge [patrol fields](actors/README.md) into the NPC schema.
 Set `Options.ValidateContent` to check the base and every resolved record
-batch. A failed check blocks the mod and its dependents. Run `mods verify`
+batch. A failed check blocks the mod and its dependents. It runs once for each
+mod with records, so read them with `Catalog.Walk(kind)`, which copies nothing.
+The mod menu runs the checks beside the game: they must not touch its state. Run `mods verify`
 after installation because the installer allows missing dependencies.
 Extend the schema with your own fields. For another genre, supply your own
 `records.Schema` and `Base` records. Supported types include numbers with inclusive bounds, text, booleans,

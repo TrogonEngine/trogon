@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/store"
@@ -30,8 +31,11 @@ func TestSaveWorldKeepsLastGood(t *testing.T) {
 	}
 	body := p.(*physics.RigidBody)
 	path := filepath.Join(t.TempDir(), "world.save")
+	save := func() error {
+		return writeWorld(path, "test", types, appendSave(nil, "test", s), core.WriteFileAtomic)
+	}
 	body.Mass = 5
-	if err := saveWorld(path, "test", s); err != nil {
+	if err := save(); err != nil {
 		t.Fatal(err)
 	}
 	for _, spoil := range []func(){
@@ -39,7 +43,7 @@ func TestSaveWorldKeepsLastGood(t *testing.T) {
 		func() { body.LockRotation, body.Mass = 0, float32(math.NaN()) },
 	} {
 		spoil()
-		err := saveWorld(path, "test", s)
+		err := save()
 		if err == nil || !strings.Contains(err.Error(), id.String()) || !strings.Contains(err.Error(), "physics.body") {
 			t.Errorf("save of a world that cannot be loaded: %v", err)
 		}

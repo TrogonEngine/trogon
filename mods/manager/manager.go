@@ -55,6 +55,8 @@ type Options struct {
 	// ValidateContent checks game-specific invariants on the base and after
 	// each resolved record batch. A failure rejects that whole mod. It must
 	// be deterministic and side-effect free, including during verification.
+	// It runs once for each mod with records, so read with Catalog.Walk. The
+	// mod menu calls it, ValidateAssets and OpenPack beside the running game.
 	ValidateContent func(*records.Catalog) error
 	// ValidateAssets checks the effective records against the winning pack
 	// bytes before each content or pack mount commits. Only inspect the
@@ -233,23 +235,42 @@ func Base(o Options) (*Manager, error) {
 }
 
 func openWith(o Options, override *loadout) (*Manager, error) {
-	dir, err := o.Directory()
+	m, err := Base(o)
 	if err != nil {
 		return nil, err
 	}
-	m, err := Base(o)
+	root, err := m.discover(o, override)
+	if err != nil {
+		return nil, err
+	}
+	if root == nil {
+		return m, nil
+	}
+	defer root.Close()
+	m.resolve(root, o)
+	return m, nil
+}
+
+// discover reads the preferences and finds the installed mods, without a look
+// at what they hold. The root is nil if there is no directory.
+func (m *Manager) discover(o Options, override *loadout) (_ *os.Root, err error) {
+	dir, err := o.Directory()
 	if err != nil {
 		return nil, err
 	}
 	m.dir = dir
 	root, err := os.OpenRoot(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return m, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() {
+		if err != nil {
+			root.Close()
+		}
+	}()
 	if override != nil {
 		m.loadout = *override
 	} else if err = readJSON(root, preferences, &m.loadout); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -289,8 +310,7 @@ func openWith(o Options, override *loadout) (*Manager, error) {
 	slices.SortStableFunc(m.discovered, func(a, b *candidate) int {
 		return rank[a.ID] - rank[b.ID]
 	})
-	m.resolve(root, o)
-	return m, nil
+	return root, nil
 }
 
 func regular(root *os.Root, path string) (*os.File, error) {

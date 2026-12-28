@@ -35,6 +35,8 @@ type host struct {
 	start time.Time
 	peers map[*netcode.Peer]uint64
 	gone  int
+
+	guests []*guest
 }
 
 func newHost(t *testing.T, c Config) *host {
@@ -83,6 +85,10 @@ func (h *host) turn() {
 		h.peers[p] = tick
 	}
 	h.end.Flush(now)
+	for _, g := range h.guests {
+		g.end.Poll(now)
+		g.end.Flush(now)
+	}
 }
 
 func (h *host) until(what string, ok func() bool) {
@@ -212,15 +218,12 @@ func TestRefused(t *testing.T) {
 		if got := ask(c.change); got != c.want {
 			t.Errorf("%s: status %d, want %d", name, got, c.want)
 		}
-		h.until("the connection ends", func() bool { h.ws.mu.Lock(); defer h.ws.mu.Unlock(); return h.ws.taken == 0 })
+		h.until("the connection ends", func() bool { h.ws.mu.Lock(); defer h.ws.mu.Unlock(); return len(h.ws.conns) == 0 })
 	}
 
-	c, err := Dial(h.url())
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := h.join()
 	defer c.Close()
-	h.until("the only place is taken", c.Open)
+	h.until("the only place is taken", func() bool { return c.peer.Connected() && len(h.peers) == 1 })
 	if got := ask(func(*http.Request) {}); got != 503 {
 		t.Errorf("a full server answers %d", got)
 	}
@@ -235,6 +238,141 @@ func TestRefused(t *testing.T) {
 	}
 	h.until("an error tells that nobody is there", func() bool { return none.Err() != nil })
 	_ = none.Close()
+}
+
+// guest is a player over WebSocket.
+type guest struct {
+	*Client
+	end  *netcode.Endpoint
+	peer *netcode.Peer
+}
+
+// join starts a session and keeps it up in every turn of the host.
+func (h *host) join() *guest {
+	h.Helper()
+	c, err := Dial(h.url())
+	if err != nil {
+		h.Fatal(err)
+	}
+	g := &guest{Client: c}
+	if g.end, err = netcode.NewEndpoint(c, netcode.Config{Key: netcode.GenerateKey(), Protocol: "echo"}); err != nil {
+		h.Fatal(err)
+	}
+	if g.peer, err = g.end.Dial(time.Since(h.start), ServerAddr(), h.key.Public()); err != nil {
+		h.Fatal(err)
+	}
+	h.guests = append(h.guests, g)
+	return g
+}
+
+// Connections without a session keep no player out.
+func TestFullOfIdlers(t *testing.T) {
+	h := newHost(t, Config{MaxConns: 4})
+	idlers := make([]*Client, 0, 4)
+	for range 4 {
+		c, err := Dial(h.url())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		h.until("a connection opens", c.Open)
+		idlers = append(idlers, c)
+	}
+	for i := range 4 {
+		g := h.join()
+		defer g.Close()
+		h.until("a player gets a session", func() bool { return g.peer.Connected() && len(h.peers) == i+1 })
+	}
+	for _, c := range idlers {
+		h.until("the idle connection ends", func() bool { return c.Err() != nil })
+	}
+	if n := h.ws.Conns(); n != 4 {
+		t.Errorf("%d connections, want 4", n)
+	}
+}
+
+// Of the connections without a session, one from the address that has the most
+// has to leave first.
+func TestDismiss(t *testing.T) {
+	s := NewServer(nil, Config{MaxConns: 5})
+	defer s.Close()
+	links := map[string]*link{}
+	add := func(name, remote string) *link {
+		at, out, ok := s.reserve(remote)
+		if !ok {
+			t.Fatalf("no place for %s", name)
+		}
+		l := &link{conn: quiet{}, wake: make(chan struct{}, 1), ends: time.Now().Add(joinLimit)}
+		links[name], s.conns[at].link = l, l
+		return out
+	}
+	add("player", "192.0.2.1:1")
+	links["player"].keep(time.Now())
+	add("joining", "192.0.2.2:1")
+	add("first", "[2001:db8::1]:1")
+	add("second", "[2001:db8::2]:1")
+	add("other", "192.0.2.3:1")
+	for i, want := range []string{"first", "joining", "second"} {
+		if out := add(fmt.Sprint("new ", i), fmt.Sprintf("192.0.2.%d:1", 10+i)); out != links[want] {
+			t.Errorf("place %d is not that of %q", i, want)
+		}
+	}
+	for _, p := range s.conns {
+		p.link.keep(time.Now())
+	}
+	if _, out, ok := s.reserve("192.0.2.9:1"); ok || out != nil {
+		t.Error("a player with a session had to leave")
+	}
+}
+
+// A connection that never gets a session ends, whatever it sends.
+func TestNoSession(t *testing.T) {
+	h := newHost(t, Config{})
+	h.ws.limit = time.Second
+	g := h.join()
+	defer g.Close()
+	h.until("a player gets a session", g.peer.Connected)
+	c, err := Dial(h.url())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h.until("a connection opens", c.Open)
+	h.until("the connection without a session ends", func() bool {
+		c.mu.Lock()
+		l := c.link
+		c.mu.Unlock()
+		_ = l.send(opPing, nil)
+		return c.Err() != nil
+	})
+	if g.Err() != nil || !g.peer.Connected() {
+		t.Errorf("the player lost the connection: %v", g.Err())
+	}
+}
+
+// A session that starts late keeps the connection, also if the player is then
+// quiet until after the time to get one.
+func TestLateSession(t *testing.T) {
+	h := newHost(t, Config{})
+	h.ws.limit = 300 * time.Millisecond
+	c, err := Dial(h.url())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h.until("a connection opens", func() bool { return c.Open() && h.ws.Conns() == 1 })
+	var l *link
+	h.ws.mu.Lock()
+	for _, p := range h.ws.conns {
+		l = p.link
+	}
+	h.ws.mu.Unlock()
+	time.Sleep(50 * time.Millisecond) // it reads by now
+	l.keep(time.Now())
+	time.Sleep(2 * h.ws.limit)
+	if c.Err() != nil || h.ws.Conns() != 1 {
+		t.Errorf("the connection ended: %v", c.Err())
+	}
 }
 
 // raw reads frames that come from the network as given.

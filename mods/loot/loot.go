@@ -81,7 +81,7 @@ func Compile(c *records.Catalog) (*Tables, error) {
 			}
 		}
 	}
-	items, groups := c.List("loot_entry"), c.List("loot_table")
+	items, groups := slices.Collect(c.Walk("loot_entry")), slices.Collect(c.Walk("loot_table"))
 	if len(items) > maxEntries || len(groups) > maxTables {
 		return nil, fmt.Errorf("loot: limit of %d entries and %d tables", maxEntries, maxTables)
 	}

@@ -27,7 +27,7 @@ func TestPostgresRecoverStart(t *testing.T) {
 		defer cancel()
 		if len(dbs) > 0 {
 			last := dbs[len(dbs)-1]
-			for _, query := range []string{`DELETE FROM trogon_lobby_starts WHERE pool=$1`, `DELETE FROM trogon_lobby WHERE pool=$1`} {
+			for _, query := range []string{`DELETE FROM trogon_lobby_starts WHERE pool=$1`, `DELETE FROM trogon_lobby_leases WHERE pool=$1`, `DELETE FROM trogon_lobby WHERE pool=$1`} {
 				if _, err := last.ExecContext(ctx, query, pool); err != nil {
 					t.Error(err)
 				}

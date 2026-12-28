@@ -722,6 +722,40 @@ func TestServiceAtTheGoal(t *testing.T) {
 	}
 }
 
+// strict is a service that names what it cannot take and keeps the rest.
+type strict struct {
+	*online.Local
+	bad string
+}
+
+func (s strict) Report(ctx context.Context, changed []online.Progress) ([]online.Progress, error) {
+	is := func(p online.Progress) bool { return p.ID == s.bad }
+	known, err := s.Local.Report(ctx, slices.DeleteFunc(slices.Clone(changed), is))
+	return slices.DeleteFunc(known, is), errors.Join(err, fmt.Errorf("no achievement %q", s.bad))
+}
+
+// What a service refuses stays queued and holds up nothing else.
+func TestServiceRefusesSome(t *testing.T) {
+	service, defs := local(t), definitions(t)
+	if _, err := service.Report(t.Context(), []online.Progress{{ID: "crabs", Value: 6, Goal: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	a := achievements(t, t.TempDir(), defs)
+	do(t, a.Unlock("first"))
+	if err := a.Send(t.Context(), strict{service, "first"}); err == nil || !a.Pending() || a.All()[1].Value != 6 {
+		t.Errorf("%v, pending %t, %+v", err, a.Pending(), a.All())
+	}
+	do(t, a.Reach("crabs", 8))
+	if err := a.Send(t.Context(), strict{service, "crabs"}); err == nil || !a.Pending() {
+		t.Errorf("%v, pending %t", err, a.Pending())
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 2 || known[0].Value != 8 || known[1].Unlocked.IsZero() || a.Pending() {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
+	}
+}
+
 // picky knows only some achievements, as a store does before the others are
 // set up there. It lists those it knows, locked or not.
 type picky struct {
