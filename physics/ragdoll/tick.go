@@ -205,6 +205,21 @@ func ease(k, n uint32) float32 {
 	return float32(float32(x*x) * (3 - float32(2*x)))
 }
 
+// Share is how much of the pose of a joint is the animation's after
+// [SystemPose]: all of it, 1, while the character is up, nothing while bodies
+// have it, and more by the tick as it gets up. An animation that writes a
+// world.global_transform after world.propagate leaves the rest to the
+// world.transform of the joint. A joint without a Link has nil.
+func (r *Ragdoll) Share(l *Link) float32 {
+	switch {
+	case r.State == Up || l == nil || l.FromTurn == quat{}:
+		return 1
+	case r.State == Rising || r.State == Falling && r.Length > 0:
+		return ease(r.Ticks, r.Length)
+	}
+	return 0
+}
+
 // blend moves a doll that gets up on by a tick.
 func (t *runner) blend(l *live, rd *Ragdoll) {
 	was := ease(rd.Ticks, rd.Length)
