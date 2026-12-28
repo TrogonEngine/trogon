@@ -407,3 +407,20 @@ func TestStretchFromUniform(t *testing.T) {
 		}
 	}
 }
+
+// Ctrl turns corner snapping on in the middle of a drag as it does before one.
+func TestCornerSnapMidDrag(t *testing.T) {
+	half := vec{.5, .5, .5}
+	for _, late := range []bool{false, true} {
+		s := cubeStudio(t, cubeAt{half: half}, cubeAt{at: vec{3.3, 0, 0}, half: half})
+		selectObjects(t, s, 1)
+		g, pt := selectHandle(t, s, moveHandles, axisHandle, 0)
+		s.mouse = pt.Add(g.project(vec{2.23, 0, 0}).Sub(g.project(vec{})))
+		s.ctrl = !late
+		s.dragTo(s.mouse, testSize)
+		s.ctrl = true
+		s.redrag()
+		s.release()
+		checkPosition(t, s, 1, vec{2.3, 0, 0})
+	}
+}
