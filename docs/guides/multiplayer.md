@@ -158,6 +158,7 @@ peer, err := endpoint.Dial(0, websocket.ServerAddr(), serverKey)
 
 - **Certificate.** A page that came over https may open only `wss` addresses, so that server needs a certificate. The session is encrypted without one too.
 - **Pages.** Only a page from the same host may connect. Name others in `Origins`.
+- **Places.** `MaxConns` limits the connections, 256 by default. One that has no session after ten seconds is closed, and sooner when all places are taken. So open a connection only to dial at once.
 - **Delay.** WebSocket runs over TCP. When something is lost, all that follows waits about one round trip. Prefer UDP for players who have it.
 - **Limits.** Players in browsers need a server: they cannot join a game that another player hosts, unless that program serves HTTP. `Client` does not connect again by itself.
 
