@@ -146,7 +146,7 @@ func (p Plane) trail(from, to nav.Point, budget *int) (nav.Trail, error) {
 	if *budget <= 0 {
 		return nav.Trail{}, errors.New("patrol search budget exhausted")
 	}
-	path := p.Grid.Query(nav.Query{Start: from.Cell(), Goal: to.Cell(), Limit: min(nav.MaxExpansions, *budget)})
+	path := p.Grid.Query(nav.Query{Start: from.Cell(), Goal: to.Cell(), Limit: *budget})
 	*budget -= path.Expanded
 	if path.Partial {
 		return nav.Trail{}, fmt.Errorf("no path (%s)", path.Failure.Reason)

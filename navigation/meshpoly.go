@@ -207,8 +207,9 @@ func (st *meshSetup) mergeValue(pa, pb *mergePoly, verts [][3]int32) (int64, int
 
 // polys turns the contours of a tile into convex polygons of at most
 // maxPolyVerts vertices, links them to each other, and marks the edges on
-// the sides of the tile.
-func (st *meshSetup) polys(conts []contour, td *tileData) error {
+// the sides of the tile. It returns the region of each polygon.
+func (st *meshSetup) polys(conts []contour, td *tileData) ([]uint32, error) {
+	var regs []uint32
 	var verts [][3]int32
 	find := map[[2]int32][]int32{}
 	add := func(v contourVert) int32 {
@@ -278,14 +279,14 @@ func (st *meshSetup) polys(conts []contour, td *tileData) error {
 			for i := range m.n {
 				p.v[i] = uint16(m.v[m.n-1-i])
 			}
-			polys = append(polys, p)
+			polys, regs = append(polys, p), append(regs, ct.reg)
 		}
 	}
 	if len(verts) > 0xffff || len(polys) >= portalFlag {
-		return fmt.Errorf("tile %d, %d has %d vertices and %d polygons, too many", td.tx, td.tz, len(verts), len(polys))
+		return nil, fmt.Errorf("tile %d, %d has %d vertices and %d polygons, too many", td.tx, td.tz, len(verts), len(polys))
 	}
 	td.setPolys(verts, polys)
-	return nil
+	return regs, nil
 }
 
 // setPolys fills the tile with polygons and finds their neighbours, which
@@ -371,8 +372,18 @@ func (st *meshSetup) bakeTile(work *bakeWork, solids []preparedSolid, tx, tz int
 	if err := c.regions(); err != nil {
 		return nil, err
 	}
-	if err := st.polys(c.contours(st.maxError), td); err != nil {
-		return nil, err
+	// One step up or down inside a polygon is as it should be, and a slope
+	// may lie up to a layer more beside the corners of its voxels.
+	rise := float64(st.climb + 1)
+	for {
+		regs, err := st.polys(c.contours(st.maxError, rise), td)
+		if err != nil {
+			return nil, err
+		}
+		if again, err := c.split(td, regs, rise); err != nil {
+			return nil, err
+		} else if !again {
+			return td, nil
+		}
 	}
-	return td, nil
 }

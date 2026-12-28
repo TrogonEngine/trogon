@@ -83,7 +83,7 @@ A step costs the mean of its two cells, one on plain ground. `Path.Cost` measure
 
 ## When a route falls short
 
-- Check `Path.Partial` and `Path.Failure` before following a route. A blocked start or an endpoint outside a single grid gives no waypoints. For an unreachable goal, `Grid.Find` can return a usable prefix. To request that behaviour with `Grid.Query`, set `Closest`.
+- Check `Path.Partial` and `Path.Failure` before following a route. A blocked start or an endpoint outside a single grid gives no waypoints. For an agent that stands on a blocked cell, or in the middle of a link, start from the cell that `Grid.WayOut` returns. For an unreachable goal, `Grid.Find` can return a usable prefix. To request that behaviour with `Grid.Query`, set `Closest`.
 - Searches expand at most 20,000 nodes by default. Raise `Query.Limit` for costly areas on large grids. Search memory is pooled and follows the ground a search covers, not the size of the map. Above 262,144 cells, `Find` and other `Closest` queries still search up to the limit for an unreachable goal. Without `Closest`, `Grid.Query` fails at once, as on smaller grids.
 - [`Stitch`](stitch.go) joins adjacent door cells in world coordinates. `Bridge` joins nonadjacent cells by a link. Both rooms share one search budget. Keep the start in the first room and the goal in the second. If the second room has a zero `Grid` or the goal lies outside it, `Seam.Find` stops at the exit if it can reach it.
 
@@ -114,11 +114,11 @@ Use world cells for access endpoints and local cells when baking each room. The 
 
 Walk each leg on its own surface and take only its indicated exit. A final exit of −1 means stop. When the reason is `Unloaded`, request `Missing` and replan after loading. A partial route never charges for or traverses the missing connection. Call `SetRoom(id, nav.Room{})` to unload a surface. Replace a room after a door or terrain change, or call `SetAccess(index, false)` to close a connection. Call `Find` again before moving. Start a new plan if the agent moved or its profile changed.
 
-The planner compares complete routes by cost, preferring earlier discoveries on ties. Without a complete route it can return the cheapest reachable frontier whose remaining levels are connected ignoring grid obstacles. Each call limits new grid expansions. Exhaustion yields no route. The plan caches walks between endpoints, which can take quadratic space in the number of endpoints in a room. Use a small set of relevant regions. [Tests](levels_test.go) exercise alternate exits, reloading and impassable stairs.
+The planner compares complete routes by cost, preferring earlier discoveries on ties. Without a complete route it can return the cheapest reachable frontier whose remaining levels are connected ignoring grid obstacles. Each call limits new grid expansions. When they run out it returns the cheapest complete route found until then, or none. The plan caches walks between endpoints, which can take quadratic space in the number of endpoints in a room. Use a small set of relevant regions. [Tests](levels_test.go) exercise alternate exits, reloading and impassable stairs.
 
 ## Crowds
 
-The caller owns the [agents](crowd.go) and moves them by the `Velocity` that `Crowd.Step` picks. Positions and radii are in cells. Centres stay on open cells, so bake the clearance from walls into the grid; `Radius` only counts towards other agents. An agent that waits at a link reports `AtLink` until `Resume`, and one without progress reports `Stuck`. Agents who share a goal fill the road up to it: `Arrived` means at the end, or up against others who arrived there before, so a goal with many agents has a queue, not `Stuck` ones. Agents at rest step aside for those who want through, and one carried away from its goal walks back, so `Arrived` can turn into `Moving` again. Walls stop a crowded agent, areas do not: others may push it into a forbidden one. Results are the same to the last bit whatever the order of the agents, and a copy of the agents is a checkpoint.
+The caller owns the [agents](crowd.go) and moves them by the `Velocity` that `Crowd.Step` picks. Positions and radii are in cells. Centres stay on open cells, so bake the clearance from walls into the grid; `Radius` only counts towards other agents. An agent that waits at a link reports `AtLink` until `Resume`, and one without progress reports `Stuck`. Agents who share a goal fill the road up to it: `Arrived` means at the end, or up against others who arrived there before, so a goal with many agents has a queue, not `Stuck` ones. Agents at rest step aside for those who want through, and one carried away from its goal walks back, so `Arrived` can turn into `Moving` again. Set `Agent.Profile` to the profile of its route, so that the agent keeps off the same ground as the route does. Walls stop a crowded agent, areas do not: others may push it into a forbidden one, and a fast agent with little `Acceleration` may swing into one in a turn. Results are the same to the last bit whatever the order of the agents, and a copy of the agents is a checkpoint.
 
 ### Larger crowds
 
@@ -154,9 +154,9 @@ if err != nil {
 person.Follow(route)
 ```
 
-The planner looks for straight, one-cell-wide passages with room for a turn at both ends. Each approach needs two open rows of three cells across the path. The waiting bay sits to one side of the opening to keep the exit clear. Other stretches use ordinary steering. This planner accepts radii above zero and up to 0.45 cells, leaving room to turn. A normal queue keeps its place without stalling. A closure on the approach, crossing or exit lets the stall timer run so the caller can replan when the agent reports `Stuck`. Use `Smooth` for links and weighted ground. The grid still defines clearance from walls. For extra separation between neighbours set `CrowdConfig.Padding` in cells per agent.
+The planner looks for straight, one-cell-wide passages with room for a turn at both ends. Each approach needs two open rows of three cells across the path. The waiting bay sits to one side of the opening to keep the exit clear. Other stretches use ordinary steering. This planner accepts radii above zero and up to 0.45 cells, leaving room to turn. A normal queue keeps its place without stalling. A closure on the approach, crossing or exit lets the stall timer run so the caller can replan when the agent reports `Stuck`. So does someone in the passage who cannot make way. Use `Smooth` for links and weighted ground. The grid still defines clearance from walls. For extra separation between neighbours set `CrowdConfig.Padding` in cells per agent.
 
-The front of the longest-waiting line enters first, with ties broken by stable ID. Up to four people follow in a group. An opposing line ready at handover gets the next turn. A fixed occupant or a closed cell blocks admission. A person may spend considerable time waiting at a busy passage. `Agent.Waiting` counts seconds in the approach queue, and `Agent.Batch` records the position in the active group. Save both with the route and the other agent fields. Recheck connectivity if the grid changes, and let a queue resume when temporary obstacles move.
+The front of the longest-waiting line enters first, with ties broken by stable ID. Up to four people follow in a group. An opposing line ready at handover gets the next turn. A closed cell blocks admission, and so does an occupant at a link or one who walks there without a `PedestrianTrail`. Those at rest in the passage step ahead of whoever enters. A person may spend considerable time waiting at a busy passage. `Agent.Waiting` counts seconds in the approach queue, and `Agent.Batch` records the position in the active group. Save both with the route and the other agent fields. Recheck connectivity if the grid changes, and let a queue resume when temporary obstacles move.
 
 ## Navigation meshes
 
@@ -177,7 +177,7 @@ if path.Partial {
 walk(path.Points) // corners, both ends included
 ~~~
 
-The bake works as Recast does. It voxelizes the solids, then keeps the tops that are flat enough, have room above for the agent and lie beyond its radius from any edge. A step no higher than `MaxClimb` joins two tops; anything higher is a wall or a drop. The remaining ground splits into regions, and their simplified outlines become polygons of up to six corners. Walls keep the agent's radius from solids, give or take a cell and `MaxEdgeError` cells. A mesh face counts as ground on the side from which its corners turn counter-clockwise, as in glTF. Give a solid an `Area` to price its top through a `Profile`, or mark it `Unwalkable` to keep agents off it.
+The bake works as Recast does. It voxelizes the solids, then keeps the tops that are flat enough, have room above for the agent and lie beyond its radius from any edge. A step no higher than `MaxClimb` joins two tops; anything higher is a wall or a drop. Heights are whole layers of `CellHeight`, tops rounded up and the climb down, so choose a `CellHeight` that divides `MaxClimb` and the heights of the steps. The remaining ground splits into regions, and their simplified outlines become polygons of up to six corners. Where a polygon would lie more than `MaxClimb` and a layer above or below the ground, as on a round hill, it is split into smaller ones. Walls keep the agent's radius from solids, give or take a cell and `MaxEdgeError` cells. A mesh face counts as ground on the side from which its corners turn counter-clockwise, as in glTF. Give a solid an `Area` to price its top through a `Profile`, or mark it `Unwalkable` to keep agents off it.
 
 The mesh is baked in square tiles of `TileSize` cells. When a collider moves, is added or is removed, call `Rebake` with all the solids and the bounds of the change: before and after a move. It rebuilds only the tiles in reach and returns a new mesh, leaving the old one as it was. The same solids and configuration bake the same bytes of `MarshalBinary` on every processor, and a rebaked tile matches a fresh bake.
 
@@ -207,13 +207,13 @@ for _, hop := range path.Hops {
 Between `Points[Step]` and `Points[Step+1]` the agent takes the link. It walks straight between all other points. `NewProfile` names the kinds that an agent cannot take.
 
 - For a door, bake the level with the door shut and put a link across it. The ends go where an agent stands before and behind the door, at least its radius away.
-- The ends snap to the closest ground, up to two agent radii and a cell to the side and half the agent's height up or down. `Mesh.LinkEnds` returns where they landed, or false when an end has no ground or both share a polygon.
+- The ends snap to the closest ground, up to two agent radii and a cell to the side and half the agent's height up or down. `Mesh.LinkEnds` returns where they landed, or false when an end has no ground or both share a polygon. `Mesh.WayOut` returns the end by which an agent gets back from the middle of a link.
 - `Rebake` keeps the links and looks for their ground again. `MarshalBinary` includes them.
 - A `PathCache` drops the paths that a change to a link can affect. `WithLinks` makes it drop them all, so set the links once and use `WithLink` while the game runs.
 - A link that costs less than the walk between its ends, such as a teleport, makes every search on the mesh look at more polygons, even while it is disabled.
 - `Raycast` and `Neighbours` ignore links.
 
-Not yet built: obstacles that move without a rebake; a detail mesh, so heights inside a polygon that spans a bend between a slope and flat ground are only approximate; and crowds on meshes.
+Not yet built: obstacles that move without a rebake; a detail mesh, so heights inside a polygon are only approximate; and crowds on meshes.
 
 ## Test
 

@@ -13,7 +13,8 @@ import (
 // MeshConfig says how to bake a Mesh: where, how finely, and for what
 // agent. Lengths are in metres and MaxSlope in radians.
 type MeshConfig struct {
-	// Bounds holds the mesh. Geometry beyond it still shapes the edges.
+	// Bounds holds the mesh. Geometry beyond it still shapes the edges, but
+	// nobody stands there.
 	Bounds Bounds
 	// CellSize is the width of a voxel, CellHeight its height. A third of
 	// the agent's radius and half the climb are good starts.
@@ -45,6 +46,10 @@ type meshSetup struct {
 const (
 	maxPolyVerts = 6
 	maxCells     = 1 << 20
+
+	// snap is how far, in voxels, a length may miss a whole number by its
+	// rounding: 0.3 / 0.1 is a little less than 3.
+	snap = 1e-6
 )
 
 func (c MeshConfig) setup() (meshSetup, error) {
@@ -79,9 +84,9 @@ func (c MeshConfig) setup() (meshSetup, error) {
 	if int(st.tilesX)*int(st.tilesZ) > math.MaxUint16 {
 		return st, fmt.Errorf("%d by %d tiles is more than %d", st.tilesX, st.tilesZ, math.MaxUint16)
 	}
-	st.height = int32(math.Ceil(c.AgentHeight / st.ch))
-	st.climb = int32(math.Floor(c.MaxClimb / st.ch))
-	st.radius = int32(math.Ceil(c.AgentRadius / st.cs))
+	st.height = int32(math.Ceil(c.AgentHeight/st.ch - snap))
+	st.climb = int32(math.Floor(c.MaxClimb/st.ch + snap))
+	st.radius = int32(math.Ceil(c.AgentRadius/st.cs - snap))
 	st.border = st.radius + 3
 	cos := exact.Cos(c.MaxSlope)
 	st.cos2 = float64(cos * cos)
@@ -268,7 +273,7 @@ func cover(lo, hi float64, first, n int32) (int32, int32, bool) {
 }
 
 // rasterize calls put for each column of the field that the triangle
-// covers, with the layers it spans there. Each column is cut from the
+// covers, with the height it spans there. Each column is cut from the
 // whole triangle, so a tile sees the same spans as its neighbour does in
 // their shared border.
 func (hf *heightfield) rasterize(t *vtri, put func(col int32, ylo, yhi float64)) {
@@ -303,9 +308,6 @@ func (hf *heightfield) rasterize(t *vtri, put func(col int32, ylo, yhi float64))
 			for _, p := range cell[1:] {
 				ylo, yhi = min(ylo, p.Y), max(yhi, p.Y)
 			}
-			if yhi < 0 || ylo > float64(hf.top) {
-				continue
-			}
 			put((z-hf.oz)*hf.w+x-hf.ox, ylo, yhi)
 		}
 	}
@@ -322,10 +324,13 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 		acc, stamp = make([]convexColumn, len(hf.heads)), make([]uint32, len(hf.heads))
 		work.acc, work.stamp, work.mark = acc, stamp, 0
 	}
+	// A top above the bounds holds nobody, and is no step up from ground
+	// right under them.
+	beyond := hf.top + st.climb + 2
 	for si := range solids {
 		s := &solids[si]
 		if s.max.X < float64(hf.ox) || s.min.X > float64(hf.ox+hf.w) || s.max.Z < float64(hf.oz) || s.min.Z > float64(hf.oz+hf.d) ||
-			s.max.Y < 0 || s.min.Y > float64(hf.top) {
+			s.max.Y < -snap || s.min.Y > float64(hf.top) {
 			continue
 		}
 		switch s.mode {
@@ -337,11 +342,18 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 					area = 0
 				}
 				hf.rasterize(t, func(col int32, ylo, yhi float64) {
-					smin := clampFloor(ylo, 0, hf.top)
+					if yhi < -snap || ylo > float64(hf.top) && s.mode == rasterSurface {
+						return
+					}
+					smin := clampFloor(ylo+snap, 0, hf.top)
 					if s.mode == rasterGround {
 						smin = 0
 					}
-					hf.addSpan(col, smin, clampCeil(yhi, smin+1, hf.top+1), area, st.climb)
+					smax, area := clampCeil(yhi-snap, smin+1, hf.top+1), area
+					if yhi > float64(hf.top)+snap {
+						smax, area = beyond, 0
+					}
+					hf.addSpan(col, smin, smax, area, st.climb)
 				})
 			}
 		case rasterConvex:
@@ -354,14 +366,18 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 				hf.rasterize(t, func(col int32, ylo, yhi float64) {
 					// A solid is as thick as it is: no layer is added
 					// to make a flat face one layer thick.
-					smin, smax := clampFloor(ylo, 0, hf.top), clampCeil(yhi, 0, hf.top+1)
+					smin, smax := clampFloor(ylo+snap, 0, hf.top), clampCeil(yhi-snap, 0, hf.top+1)
+					// Faces beyond the bounds count too: a wall higher than
+					// they are fills its column.
+					rises, starts := yhi >= -snap, ylo <= float64(hf.top)
 					c := &acc[col]
 					if stamp[col] != mark {
 						stamp[col] = mark
-						*c = convexColumn{smin, smax, t.walk}
+						*c = convexColumn{smin, smax, t.walk, rises, starts}
 						cols = append(cols, col)
 						return
 					}
+					c.rises, c.starts = c.rises || rises, c.starts || starts
 					c.smin = min(c.smin, smin)
 					if smax > c.smax {
 						c.smax, c.walk = smax, t.walk
@@ -372,9 +388,15 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 			}
 			for _, col := range cols {
 				c := acc[col]
+				if !c.rises || !c.starts {
+					continue // all of it lies under or over the bounds
+				}
 				area := s.area
 				if !c.walk {
 					area = 0
+				}
+				if c.smax > hf.top {
+					c.smax, area = beyond, 0
 				}
 				hf.addSpan(col, c.smin, max(c.smax, c.smin+1), area, st.climb)
 			}
@@ -388,6 +410,8 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 type convexColumn struct {
 	smin, smax int32
 	walk       bool
+	// rises above the bottom of the bounds, starts below their top
+	rises, starts bool
 }
 
 const openTop = math.MaxInt32 / 2
@@ -493,6 +517,7 @@ type compact struct {
 	first  []int32 // per column, the index of its first span; one more at the end
 	spans  []cspan
 	border int32
+	next   uint32 // the first free region id
 }
 
 func (c *compact) neighbour(x, z int32, s *cspan, dir int) int32 {
@@ -701,5 +726,93 @@ func (c *compact) regions() error {
 			}
 		}
 	}
+	c.next = id
 	return nil
+}
+
+// split cuts the regions whose polygons stray more than rise layers from the
+// ground in four, at the place where they stray most, so that a corner of
+// the next outlines lies there. It reports whether it cut any. Regs holds the
+// region of each polygon.
+func (c *compact) split(td *tileData, regs []uint32, rise float64) (bool, error) {
+	type cut struct {
+		by                     float64
+		x, z                   int32
+		minX, maxX, minZ, maxZ int32
+	}
+	var cuts []cut
+	of := map[uint32]int{} // the cut of each region
+	for pi := range td.polys {
+		p, box, reg := &td.polys[pi], td.boxes[pi], regs[pi]
+		for z := box[2]; z < box[5]; z++ {
+			for x := box[0]; x < box[3]; x++ {
+				at := Vec3{X: float64(td.ox+x) + 0.5, Z: float64(td.oz+z) + 0.5}
+				if !td.holds(p, at) {
+					continue
+				}
+				y, by := td.height(p, at), math.Inf(1)
+				col := (z+c.border)*c.w + x + c.border
+				for i := c.first[col]; i < c.first[col+1]; i++ {
+					if s := &c.spans[i]; s.reg == reg {
+						by = min(by, math.Abs(y-float64(s.y)))
+					}
+				}
+				if by <= rise || math.IsInf(by, 1) {
+					continue
+				}
+				k, ok := of[reg]
+				if !ok {
+					k = len(cuts)
+					of[reg] = k
+					cuts = append(cuts, cut{minX: c.w, minZ: c.d})
+				}
+				if u := &cuts[k]; by > u.by {
+					u.by, u.x, u.z = by, x+c.border, z+c.border
+				}
+			}
+		}
+	}
+	if len(cuts) == 0 {
+		return false, nil
+	}
+	each := func(f func(x, z int32, s *cspan, u *cut, k int)) {
+		for z := c.border; z < c.d-c.border; z++ {
+			for x := c.border; x < c.w-c.border; x++ {
+				col := z*c.w + x
+				for i := c.first[col]; i < c.first[col+1]; i++ {
+					if k, ok := of[c.spans[i].reg]; ok {
+						f(x, z, &c.spans[i], &cuts[k], k)
+					}
+				}
+			}
+		}
+	}
+	each(func(x, z int32, _ *cspan, u *cut, _ int) {
+		u.minX, u.maxX, u.minZ, u.maxZ = min(u.minX, x), max(u.maxX, x), min(u.minZ, z), max(u.maxZ, z)
+	})
+	// A cut before the first cell leaves nothing on that side: cut after it.
+	done := false
+	for k := range cuts {
+		u := &cuts[k]
+		done = done || u.minX < u.maxX || u.minZ < u.maxZ
+		u.x, u.z = max(u.x, u.minX+1), max(u.z, u.minZ+1)
+	}
+	if c.next+uint32(3*len(cuts)) >= regBorder {
+		return false, fmt.Errorf("a tile has more than %d regions", regBorder)
+	}
+	first := c.next
+	each(func(x, z int32, s *cspan, u *cut, k int) {
+		part := uint32(0)
+		if x >= u.x {
+			part++
+		}
+		if z >= u.z {
+			part += 2
+		}
+		if part > 0 {
+			s.reg = first + uint32(3*k) + part - 1
+		}
+	})
+	c.next += uint32(3 * len(cuts))
+	return done, nil
 }

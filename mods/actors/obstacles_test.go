@@ -167,3 +167,35 @@ func TestBarrierWorkLimits(t *testing.T) {
 		t.Fatal("overlapping barrier work limit ignored", err)
 	}
 }
+
+// A long way around a wall stays valid however many doors the floor has that
+// it does not need.
+func TestPatrolIgnoresOtherDoors(t *testing.T) {
+	for _, doors := range []int{1, 2, 8} {
+		o, _ := scene(t)
+		maps.Copy(o.Content.Schema, actors.ObstacleSchema())
+		maps.Copy(o.Content.Schema, actors.Schema())
+		place := func(id string, x, y, z float64) records.Record {
+			return records.Record{ID: id, Kind: "location", Fields: map[string]any{"name": id, "x": x, "y": y, "z": z, "radius": 1.}}
+		}
+		base := []records.Record{place("@game:l", -40, 0, -60), place("@game:r", 40, 0, -60), o.Content.Base[3], barrier("@game:wall", 0, 0, -64, 0, 62)}
+		for i := range doors {
+			from, to := fmt.Sprint("@game:in", i), fmt.Sprint("@game:out", i)
+			x := float64(10 + 5*i)
+			base = append(base, place(from, x, 0, -50), place(to, x, 3, -50),
+				records.Record{ID: fmt.Sprint("@game:stair", i), Kind: "door", Fields: map[string]any{"from": from, "to": to}})
+		}
+		o.Content.Base = base
+		c, err := records.New(*o.Content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := actors.BakeWorld(c, 128, 128, nav.Point{X: -64, Z: -64}, []float64{0, 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Validate(c); err != nil {
+			t.Errorf("%d doors: %v", doors, err)
+		}
+	}
+}
