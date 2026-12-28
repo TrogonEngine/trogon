@@ -20,7 +20,7 @@ func WriteFileAtomic(name string, data []byte) error {
 // A failed check leaves the destination untouched. Rename is atomic,
 // but an uncooperative writer could still race between check and rename.
 func WriteFileAtomicChecked(name string, data []byte, check func() error) error {
-	return writeFile(name, 0o600, 0o600, data, check)
+	return writeFile(name, 0o600, false, data, check)
 }
 
 // WriteProjectFile is WriteFileAtomicChecked for a file that people share, such
@@ -39,16 +39,20 @@ func WriteProjectFile(name string, data []byte, check func() error) error {
 	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return writeFile(name, 0o666, 0, data, check)
+		return writeFile(name, 0o666, false, data, check)
 	case err != nil:
 		return err
 	}
-	return writeFile(name, 0o600, info.Mode().Perm(), data, check)
+	return writeFile(name, info.Mode().Perm(), true, data, check)
 }
 
-// writeFile stages the file with the mode create, less what the system takes
-// from it, and gives it the mode perm, unless that is 0, before the rename.
-func writeFile(name string, create, perm fs.FileMode, data []byte, check func() error) error {
+// A replacement starts private. Restore the existing mode, including mode
+// zero, on the open file before publishing it. New files follow the umask.
+func writeFile(name string, mode fs.FileMode, preserve bool, data []byte, check func() error) error {
+	create := mode
+	if preserve {
+		create = 0o600
+	}
 	dir := filepath.Dir(name)
 	f, err := os.OpenFile(filepath.Join(dir, "."+filepath.Base(name)+".tmp."+rand.Text()[:10]), os.O_WRONLY|os.O_CREATE|os.O_EXCL, create)
 	if err != nil {
@@ -56,9 +60,8 @@ func writeFile(name string, create, perm fs.FileMode, data []byte, check func() 
 	}
 	defer os.Remove(f.Name())
 	_, err = f.Write(data)
-	if perm != 0 && perm != create {
-		// The data matters more than the mode, which not every file system has.
-		_ = os.Chmod(f.Name(), perm)
+	if err == nil && preserve {
+		err = f.Chmod(mode)
 	}
 	if err == nil {
 		err = f.Sync()

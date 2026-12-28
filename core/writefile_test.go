@@ -44,11 +44,13 @@ func TestWriteProjectFile(t *testing.T) {
 	}
 
 	// One that is there keeps its own, whatever the umask.
-	for _, perm := range []os.FileMode{0o664, 0o600, 0o755} {
+	for _, perm := range []os.FileMode{0, 0o664, 0o600, 0o755} {
 		if err := os.Chmod(plain, perm); err != nil {
 			t.Fatal(err)
 		}
-		write(plain)
+		if err := core.WriteProjectFile(plain, []byte("new"), nil); err != nil {
+			t.Fatal(err)
+		}
 		if got := mode(plain); got != perm {
 			t.Errorf("mode %v, want %v", got, perm)
 		}
