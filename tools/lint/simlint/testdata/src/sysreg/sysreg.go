@@ -7,19 +7,26 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/camera"
 )
 
 type plugin struct {
 	last  time.Time
 	orbit gfx.Interpolated
 	frame *gfx.Packet
+
+	systems world.Systems
+	light   gfx.SceneLight
+	eye     camera.Follow
 }
 
 func (p *plugin) Build(app *core.App) error {
 	if err := app.AddSystem(core.FixedUpdate, core.System{
 		Name: "sim.lit",
 		Run: func(c *core.SystemCtx) {
-			_ = time.Now() // want `simlint: time.Now reads the wall clock; .* \(in FixedUpdate system registered at sysreg.go:19\)`
+			_ = time.Now() // want `simlint: time.Now reads the wall clock; .* \(in FixedUpdate system registered at sysreg.go:26\)`
 			helper()
 		},
 	}); err != nil {
@@ -36,6 +43,12 @@ func (p *plugin) Build(app *core.App) error {
 	}
 	sys := core.System{Name: "sim.var", Run: viaVar}
 	if err := app.AddSystem(core.FixedUpdate, sys); err != nil {
+		return err
+	}
+	if err := p.systems.AddSystem(core.FixedUpdate, world.System{Decl: core.System{Name: "sim.world"}, Run: p.walk}); err != nil {
+		return err
+	}
+	if err := p.systems.AddSystem(core.Update, world.System{Decl: core.System{Name: "view.world"}, Run: p.look}); err != nil {
 		return err
 	}
 	// Other stages are presentation work: nothing here is checked.
@@ -64,6 +77,19 @@ func (p *plugin) move(c *core.SystemCtx) {
 func (p *plugin) tick(c *core.SystemCtx) {
 	p.last = time.Now() // want `simlint: time.Now reads the wall clock`
 	_ = c.Time().Frame  // want `simlint: core.FrameTime.Frame is presentation data`
+}
+
+func (p *plugin) walk(c *core.SystemCtx, s world.Store) {
+	p.last = time.Now()                // want `simlint: time.Now reads the wall clock`
+	for range map[world.Entity]int{} { // want `simlint: range over a map`
+	}
+	p.light.Intensity = p.eye.Update() // a component and the camera are fine
+	p.light.Dim()
+	_ = render.Frames() // want `simlint: simulation code may not read render.Frames, which is render or UI state`
+}
+
+func (p *plugin) look(c *core.SystemCtx, s world.Store) {
+	p.last = time.Now()
 }
 
 func viaVar(c *core.SystemCtx) {

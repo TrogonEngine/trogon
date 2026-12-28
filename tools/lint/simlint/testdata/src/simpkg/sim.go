@@ -17,6 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/vec"
 	"github.com/trogonengine/trogon/render" // want `simlint: simulation code may not import github.com/trogonengine/trogon/render, which holds render or UI state`
+	"github.com/trogonengine/trogon/render/camera"
 )
 
 var packet = gfx.Last() // want `simlint: simulation code may not read gfx.Last, which is render or UI state`
@@ -31,6 +32,13 @@ func interpolation(s *gfx.Interpolated, n float32) float32 {
 	_ = s.Pose(0.5)   // want `simlint: simulation code may not read gfx.Interpolated.Pose, which is render or UI state`
 	_ = s.Curr.Mat4() // want `simlint: simulation code may not read gfx.Pose.Mat4, which is render or UI state`
 	return s.Prev.Position[0] + s.Curr.Scale
+}
+
+// Components are world state, and the camera is made for simulations.
+func components(l *gfx.SceneLight, f *camera.Follow) int {
+	l.Intensity = f.Update()
+	l.Dim()
+	return gfx.SceneLightComponentID
 }
 
 func maps1(m map[int]int) (sum int) {

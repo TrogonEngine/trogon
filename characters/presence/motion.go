@@ -3,6 +3,7 @@ package presence
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"uuid"
 
@@ -298,11 +299,7 @@ func (a *animator) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	a.local, a.global = world.Read[world.Transform](ctx, s), world.Write[world.GlobalTransform](ctx, s)
 	s.Each(a.withChar, a.visit)
 	if len(a.known) > 64 {
-		for id, k := range a.known {
-			if k.seen != a.tick {
-				delete(a.known, id)
-			}
-		}
+		maps.DeleteFunc(a.known, func(_ uuid.UUID, k *animated) bool { return k.seen != a.tick })
 	}
 	a.store, a.chars = nil, world.View[Character, *Character]{}
 	a.local, a.global = world.View[world.Transform, *world.Transform]{}, world.View[world.GlobalTransform, *world.GlobalTransform]{}
