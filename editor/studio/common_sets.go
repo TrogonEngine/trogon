@@ -315,37 +315,47 @@ func decodeClip(text string, types *world.Types) (*objectClip, error) {
 	return c, nil
 }
 
-// shareClip gives the copy to the desktop. This window can paste it even if
-// that fails.
-func (e *studio) shareClip(c *objectClip) {
-	if e.win == nil {
-		return
+// desktopClip is the clipboard that all programs share.
+type desktopClip interface {
+	ClipboardRead() (string, error)
+	ClipboardWrite(text string) error
+}
+
+// shareClip gives the copy to the desktop, and says where it can be pasted.
+// This window can paste it even if that fails.
+func (e *studio) shareClip(c *objectClip) string {
+	if e.win == nil || e.putClip(e.win, c) {
+		return "Ctrl+V pastes, also in another scene or window"
 	}
+	return "Ctrl+V pastes, but only in this window"
+}
+
+func (e *studio) putClip(d desktopClip, c *objectClip) bool {
 	text, err := c.encode(e.store().Types())
 	if err == nil {
-		err = e.win.ClipboardWrite(text)
+		err = d.ClipboardWrite(text)
 	}
-	if err != nil {
-		e.log.Warn("the copy stays in this window", "error", err)
-		return
+	if err == nil {
+		e.clipSeen = text
+		return true
 	}
-	c.text = text
+	e.log.Warn("the copy stays in this window", "error", err)
+	// What the desktop still has is older than this copy.
+	if text, err = d.ClipboardRead(); err == nil {
+		e.clipSeen = text
+	}
+	return false
 }
 
 // fetchClip takes what another window copied since.
-func (e *studio) fetchClip() {
-	if e.win == nil {
-		return
+func (e *studio) fetchClip(d desktopClip) {
+	if text, err := d.ClipboardRead(); err == nil {
+		e.takeClip(text)
 	}
-	text, err := e.win.ClipboardRead()
-	if err != nil {
-		return
-	}
-	e.takeClip(text)
 }
 
 func (e *studio) takeClip(text string) {
-	if !strings.HasPrefix(text, clipHead) || e.clip != nil && e.clip.text == text {
+	if !strings.HasPrefix(text, clipHead) || text == e.clipSeen {
 		return
 	}
 	c, err := decodeClip(text, e.store().Types())
@@ -353,6 +363,5 @@ func (e *studio) takeClip(text string) {
 		e.log.Warn("paste", "error", err)
 		return
 	}
-	c.text = text
-	e.clip = c
+	e.clip, e.clipSeen = c, text
 }

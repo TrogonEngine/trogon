@@ -168,6 +168,102 @@ func TestMoveSeveralAssets(t *testing.T) {
 	}
 }
 
+// Ctrl+Z while files are being changed takes that change back once it is
+// done, and leaves the older ones in the list.
+func TestUndoWhileFilesChange(t *testing.T) {
+	s := pictureStudio(t)
+	ui := s.assetPanel
+	remove := func(name string) {
+		t.Helper()
+		it, ok := ui.item(name)
+		if !ok {
+			t.Fatal("no", name)
+		}
+		s.deleteAssets([]browser.Item{it})
+	}
+	// Nothing was changed before: the key is for the files, not the scene.
+	remove(pic1)
+	if s.execute(platform.KeyZ, true); !ui.busy() {
+		t.Fatal("no job runs")
+	}
+	s.wait()
+	if !s.exists(pic1) || len(s.fileSteps) != 0 {
+		t.Fatal(ui.note, s.fileSteps)
+	}
+
+	remove(pic1)
+	s.wait()
+	remove(pic2)
+	s.execute(platform.KeyZ, true)
+	s.wait()
+	if s.exists(pic1) || !s.exists(pic2) || len(s.fileSteps) != 1 || s.fileSteps[0].trashed[0].Item.Path != pic1 {
+		t.Fatal("the older deletion was taken back", ui.note, s.fileSteps)
+	}
+	s.execute(platform.KeyZ, true)
+	s.wait()
+	if !s.exists(pic1) || len(s.fileSteps) != 0 {
+		t.Fatal(ui.note, s.fileSteps)
+	}
+
+	// Twice at once, and the third time it is the turn of the scene.
+	remove(pic1)
+	s.wait()
+	remove(pic2)
+	s.execute(platform.KeyZ, true)
+	s.execute(platform.KeyZ, true)
+	s.wait()
+	if !s.exists(pic1) || !s.exists(pic2) || len(s.fileSteps) != 0 {
+		t.Fatal(ui.note, s.fileSteps)
+	}
+
+	// An edit of the scene after the deletion comes first.
+	remove(pic1)
+	id, err := s.add(func(p vec) vec { return p })
+	s.must(err)
+	s.refresh(id)
+	n := len(s.nodes)
+	s.execute(platform.KeyZ, true)
+	if len(s.nodes) != n-1 {
+		t.Fatal("the edit stayed", s.status)
+	}
+	s.wait()
+	if s.exists(pic1) || len(s.fileSteps) != 1 {
+		t.Fatal(ui.note)
+	}
+}
+
+// Everything that is asked for during one scan happens, in that order.
+func TestSeveralFileRequestsDuringScan(t *testing.T) {
+	s := pictureStudio(t)
+	ui := s.assetPanel
+	scan := func() {
+		t.Helper()
+		s.assetsChanged()
+		s.pollAssetPanel()
+		if ui.done == nil || ui.busy() {
+			t.Fatal("no silent scan runs")
+		}
+	}
+	scan()
+	s.moveInto([]string{pic1}, "assets/two")
+	s.moveInto([]string{pic2}, "assets/two")
+	it, _ := ui.item(pic3)
+	s.deleteAssets([]browser.Item{it})
+	s.wait()
+	if s.exists(pic1) || s.exists(pic2) || s.exists(pic3) || !s.exists("assets/two/checker.png") || !s.exists("assets/two/checker 2.png") || len(s.fileSteps) != 3 {
+		t.Fatal(ui.note, s.fileSteps)
+	}
+
+	// One that fails says so, also after the next one went well.
+	scan()
+	s.moveInto([]string{pic4}, "assets/none")
+	s.moveInto([]string{"assets/two/checker.png"}, "assets/one")
+	s.wait()
+	if !s.exists(pic4) || !s.exists(pic1) || ui.problem || !strings.Contains(s.failed, "Nothing was moved") {
+		t.Fatal(ui.note, s.failed)
+	}
+}
+
 func TestMoveSeveralRefused(t *testing.T) {
 	s := pictureStudio(t)
 	ui := s.assetPanel

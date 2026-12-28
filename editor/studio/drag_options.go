@@ -3,6 +3,7 @@ package studio
 import (
 	"errors"
 	"math"
+	"slices"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
@@ -95,6 +96,7 @@ func (e *studio) leaveOriginals(d *transformDrag) error {
 	for _, p := range d.edit.order {
 		ids[p.id] = uuid.NewV7()
 	}
+	stay := len(e.nodes)
 	for _, n := range e.nodes {
 		if id, ok := ids[n.id]; ok {
 			n.id = id
@@ -104,6 +106,7 @@ func (e *studio) leaveOriginals(d *transformDrag) error {
 			e.nodes = append(e.nodes, n)
 		}
 	}
+	e.index(stay)
 	d.left = true
 	return nil
 }
@@ -145,6 +148,7 @@ func (e *studio) releaseCopy(t *transformEdit, id uuid.UUID) (uuid.UUID, error) 
 	if err := doc.Insert("Duplicate", doc, sc.Entities); err != nil {
 		return id, err
 	}
+	e.group = slices.Clone(e.group)
 	for i, old := range e.group {
 		e.group[i] = fresh[old]
 	}

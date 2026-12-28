@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"errors"
 	"image"
 	"log/slog"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -205,6 +207,46 @@ func TestRepeatAndArray(t *testing.T) {
 	}
 }
 
+// An object and one under it can be selected together: both get the value,
+// though the one above moves the other one along.
+func TestPasteOnlyOnParentAndChild(t *testing.T) {
+	for _, what := range []string{"position", "rotation", "scale"} {
+		for _, ids := range [][]int{{1, 2}, {3, 1}, {2, 3, 1}} { // 3 is under 2, and 2 under 1
+			s := familyStudio(t)
+			turn := mgl32.QuatRotate(.7, vec{0, 1, 0})
+			for _, cmd := range []core.Command{
+				core.SetField(worldtest.ID(1), world.TransformComponentID, 2, core.QuatValue(vec{0, .6, 0}.Vec4(.8))),
+				core.SetField(worldtest.ID(4), world.TransformComponentID, 2, core.QuatValue(turn.V.Vec4(turn.W))),
+				core.SetField(worldtest.ID(4), world.TransformComponentID, 1, core.Vec3Value(vec{4, .5, 2})),
+				core.SetField(worldtest.ID(4), world.TransformComponentID, 3, core.Vec3Value(vec{2, 2, 2})),
+			} {
+				if err := s.scene.Document.Edit("Move", cmd); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.refresh(worldtest.ID(4))
+			s.pick(s.at(worldtest.ID(4)), false)
+			if err := s.copyObjects(); err != nil {
+				t.Fatal(err)
+			}
+			want := s.current().pose
+			selectObjects(t, s, ids...)
+			s.pastePose(what)
+			for _, id := range ids {
+				n, _ := s.find(worldtest.ID(id))
+				far := map[string]float32{
+					"position": n.pose.Position.Sub(want.Position).Len(),
+					"rotation": n.pose.Rotation.Sub(want.Rotation).Len(),
+					"scale":    n.pose.Scale.Sub(want.Scale).Len(),
+				}
+				if far[what] > 1e-3 {
+					t.Error(what, ids, "object", id, n.pose, "want", want, s.status)
+				}
+			}
+		}
+	}
+}
+
 func TestPasteOnlyAndRename(t *testing.T) {
 	s := hierarchyStudio(t)
 	selectObjects(t, s, 4)
@@ -317,6 +359,55 @@ func TestClipBetweenWindows(t *testing.T) {
 	n, m := b.current(), a.current()
 	if len(b.nodes) != before+2 || n.pose.Scale.Sub(m.pose.Scale).Len() > 1e-3 || !n.parenting {
 		t.Fatal(len(b.nodes), n, m)
+	}
+}
+
+// fakeClip is a clipboard of the desktop that may refuse what it is given.
+type fakeClip struct {
+	text string
+	full bool
+}
+
+func (c *fakeClip) ClipboardRead() (string, error) { return c.text, nil }
+
+func (c *fakeClip) ClipboardWrite(text string) error {
+	if c.full {
+		return errors.New("full")
+	}
+	c.text = text
+	return nil
+}
+
+// A copy that the desktop does not take is still newer than what is there.
+func TestClipThatStaysHere(t *testing.T) {
+	a, b := hierarchyStudio(t), hierarchyStudio(t)
+	a.log, b.log = slog.New(slog.DiscardHandler), slog.New(slog.DiscardHandler)
+	desk := &fakeClip{}
+	copied := func(s *studio, id int, shared bool) *objectClip {
+		t.Helper()
+		selectObjects(t, s, id)
+		if err := s.copyObjects(); err != nil {
+			t.Fatal(err)
+		}
+		if s.putClip(desk, s.clip) != shared {
+			t.Fatal("shared", !shared)
+		}
+		return s.clip
+	}
+	for i, from := range []*studio{a, b} { // the older copy is of this window, or of another one
+		desk.full = false
+		copied(from, 3-i, true) // the scenes are the same, so another object
+		desk.full = true
+		c := copied(a, 4, false)
+		if a.fetchClip(desk); a.clip != c {
+			t.Fatal("would paste", a.clip.label(), "instead of", c.label())
+		}
+	}
+	// A newer one of another window comes first again.
+	desk.full = false
+	copied(b, 3, true)
+	if a.fetchClip(desk); a.clip.label() != b.clip.label() {
+		t.Fatal("would paste", a.clip.label())
 	}
 }
 

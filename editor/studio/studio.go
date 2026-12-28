@@ -235,6 +235,7 @@ type studio struct {
 	wheel                float32 // part of a step that a fine wheel has turned
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
+	clipSeen             string                    // what the desktop's clipboard held when clip was set
 	alt                  bool                      // held
 	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
@@ -1077,6 +1078,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyS:
 		e.save()
 		id = e.current().id
+	case ctrl && key == platform.KeyZ && e.filesNext():
+		e.undoAfterFiles()
+		return
 	case ctrl && key == platform.KeyZ && e.filesLast():
 		e.undoFiles()
 		return

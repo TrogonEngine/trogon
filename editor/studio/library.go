@@ -52,6 +52,7 @@ type library struct {
 	sourceNames map[uuid.UUID]string
 	items       []browser.Item // immutable latest browser snapshot
 	models      []string       // paths in the assets folder, sorted
+	prefabs     []browser.Item // of the same folder, which items leaves out
 	page        int            // first row of the list
 
 	report func(note string, items []browser.Item, err error) // from any goroutine
@@ -294,8 +295,12 @@ func (e *studio) openAssets(a *core.App) error {
 		// Index off the app thread. The Fields pane only looks up its two visible references.
 		names := make(map[uuid.UUID]string)
 		var models []string
-		var cards []browser.Item
+		var cards, prefabs []browser.Item
 		for _, it := range items {
+			if kindOf(it.Path) == prefabKind {
+				prefabs = append(prefabs, it)
+				continue
+			}
 			id := it.ID
 			switch it.Importer {
 			case (bake.GLTFImporter{}).Name():
@@ -310,7 +315,7 @@ func (e *studio) openAssets(a *core.App) error {
 		}
 		if err := a.Post(func() {
 			e.library.items, e.library.sourceNames = cards, names
-			e.library.models = models
+			e.library.models, e.library.prefabs = models, prefabs
 			e.assetsChanged()
 			e.out.stale.Store(true) // the baker may have another answer
 			e.library.page = min(e.library.page, max(0, len(models)-1)/modelRows*modelRows)

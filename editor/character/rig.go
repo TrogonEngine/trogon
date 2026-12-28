@@ -111,7 +111,7 @@ func slotIndex(p *Preset, id string) int {
 // LibrarySlots lists slot IDs advertised by part sources but absent from the rig.
 func (e *Editor) LibrarySlots() ([]string, error) {
 	ids := map[string]bool{}
-	err := visitLibrary(e.fsys, e.preset, func(_ string, n node) {
+	err := e.library.visit(e.fsys, e.preset, func(_ string, n node) {
 		if strings.TrimSpace(n.slot) != "" && slotIndex(e.preset, n.slot) < 0 {
 			ids[n.slot] = true
 		}

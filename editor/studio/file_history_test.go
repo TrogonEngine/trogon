@@ -10,6 +10,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/filehistory"
 )
 
 // historyStudio opens a project that keeps the history of its files.
@@ -104,6 +105,44 @@ func TestFileHistory(t *testing.T) {
 	}
 	if e.canUndoRollback() {
 		t.Error("undo twice")
+	}
+}
+
+// A search finds a file whose last change is older than all in the list.
+func TestFileHistoryOldChange(t *testing.T) {
+	e := hierarchyStudio(t)
+	l, err := filehistory.Open(e.root, filehistory.Config{}) // in memory
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if err := l.Scan(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{"old.txt"}
+	for i := range historyListed + 10 {
+		paths = append(paths, fmt.Sprintf("%d.txt", i))
+	}
+	for _, p := range paths {
+		writeProject(t, e, p, "new")
+	}
+	if err := l.Update(paths); err != nil {
+		t.Fatal(err)
+	}
+	e.versions.on, e.versions.ready = true, true
+	if e.versions.rows, e.versions.since, err = allChanges(l); err != nil {
+		t.Fatal(err)
+	}
+	e.showFileHistory()
+	list := e.sheet.rows("")
+	if last := list[len(list)-1]; !strings.HasPrefix(last.label, "Older changes") {
+		t.Errorf("the list ends with %q", last.label)
+	}
+	if found := e.sheet.rows("old.txt"); len(found) != 2 || found[1].label != "old.txt" || found[1].do == nil {
+		t.Errorf("%+v", found)
+	}
+	if found := e.sheet.rows("nowhere"); len(found) != 1 || found[0].label != "No changes of a file with this name" {
+		t.Errorf("%+v", found)
 	}
 }
 

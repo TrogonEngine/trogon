@@ -26,7 +26,6 @@ type objectClip struct {
 	roots     []clipRoot
 	anchor    int // the root that goes to the pointer
 	sun, land bool
-	text      string // as the clipboard of the desktop has it
 }
 
 type clipRoot struct {
@@ -151,8 +150,7 @@ func (e *studio) copyObjects() error {
 		return err
 	}
 	e.clip = c
-	e.shareClip(c)
-	e.status = "Copied " + c.label() + "    /    Ctrl+V pastes, also in another scene or window"
+	e.status = "Copied " + c.label() + "    /    " + e.shareClip(c)
 	return nil
 }
 
@@ -168,8 +166,7 @@ func (e *studio) cutObjects() (uuid.UUID, error) {
 		return id, err
 	}
 	e.clip = c
-	e.shareClip(c)
-	e.status = "Cut " + c.label() + "    /    Ctrl+V pastes, also in another scene or window"
+	e.status = "Cut " + c.label() + "    /    " + e.shareClip(c)
 	return id, nil
 }
 
@@ -177,7 +174,9 @@ func (e *studio) cutObjects() (uuid.UUID, error) {
 // selects them. They go to the place under at. Without one they go under
 // the pointer, or to the middle of the view if the pointer is elsewhere.
 func (e *studio) pasteObjects(at *image.Point) (uuid.UUID, error) {
-	e.fetchClip()
+	if e.win != nil {
+		e.fetchClip(e.win)
+	}
 	id, c := e.current().id, e.clip
 	switch {
 	case e.play != nil:

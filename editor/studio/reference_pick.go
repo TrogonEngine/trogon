@@ -238,7 +238,7 @@ func (e *studio) referenceButtons(p painter, r image.Rectangle, name, field stri
 
 // openObject selects the object that a reference points to.
 func (e *studio) openObject(id uuid.UUID) {
-	at := slices.IndexFunc(e.nodes, func(n node) bool { return n.id == id })
+	at := e.at(id)
 	if at < 0 {
 		e.fail(errors.New("this object is gone"))
 		return

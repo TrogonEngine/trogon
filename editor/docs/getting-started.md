@@ -396,7 +396,7 @@ In **Settings → Saving & recovery**, choose how often to save. The default is 
 
 ### Go back to an older version of a file
 
-**File history** in the Studio menu shows every file that was added, edited or deleted in the project, by Studio or by any other program. It is off until you press **Keep file history** there, because it starts with a copy of the project.
+**File history** in the Studio menu shows every file that was added, edited or deleted in the project, by Studio or by any other program. It is off until you press **Keep file history** there, because it starts with a copy of the project. The list shows the newest 2,000 changes, and a search goes through all that are kept.
 
 - Click a change to see all versions of that file, and a version to compare it with the file as it is now. **Go back to this version** restores only that file.
 - The arrow at the end of a row rolls everything back to before that change. Studio first lists the files that go back, come back or are deleted.

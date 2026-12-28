@@ -337,8 +337,9 @@ func (e *studio) transformRows(dock image.Rectangle) []partRow {
 		p.tip(image.Rect(y.Min.X, y.Min.Y, y.Max.X-26, y.Max.Y), partTip(ct.Schema()))
 		e.partMenuButton(p, r, ct)
 	}}}
+	s := e.laneState()
 	for row := range 3 {
-		rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, row) }})
+		rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, row, s) }})
 	}
 	rows = append(rows, e.sizeRows()...)
 	return append(rows, partRow{6, func(painter, image.Rectangle) {}})
