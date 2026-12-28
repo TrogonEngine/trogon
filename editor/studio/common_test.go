@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"errors"
 	"image"
 	"log/slog"
 	"slices"
@@ -317,6 +318,55 @@ func TestClipBetweenWindows(t *testing.T) {
 	n, m := b.current(), a.current()
 	if len(b.nodes) != before+2 || n.pose.Scale.Sub(m.pose.Scale).Len() > 1e-3 || !n.parenting {
 		t.Fatal(len(b.nodes), n, m)
+	}
+}
+
+// fakeClip is a clipboard of the desktop that may refuse what it is given.
+type fakeClip struct {
+	text string
+	full bool
+}
+
+func (c *fakeClip) ClipboardRead() (string, error) { return c.text, nil }
+
+func (c *fakeClip) ClipboardWrite(text string) error {
+	if c.full {
+		return errors.New("full")
+	}
+	c.text = text
+	return nil
+}
+
+// A copy that the desktop does not take is still newer than what is there.
+func TestClipThatStaysHere(t *testing.T) {
+	a, b := hierarchyStudio(t), hierarchyStudio(t)
+	a.log, b.log = slog.New(slog.DiscardHandler), slog.New(slog.DiscardHandler)
+	desk := &fakeClip{}
+	copied := func(s *studio, id int, shared bool) *objectClip {
+		t.Helper()
+		selectObjects(t, s, id)
+		if err := s.copyObjects(); err != nil {
+			t.Fatal(err)
+		}
+		if s.putClip(desk, s.clip) != shared {
+			t.Fatal("shared", !shared)
+		}
+		return s.clip
+	}
+	for i, from := range []*studio{a, b} { // the older copy is of this window, or of another one
+		desk.full = false
+		copied(from, 3-i, true) // the scenes are the same, so another object
+		desk.full = true
+		c := copied(a, 4, false)
+		if a.fetchClip(desk); a.clip != c {
+			t.Fatal("would paste", a.clip.label(), "instead of", c.label())
+		}
+	}
+	// A newer one of another window comes first again.
+	desk.full = false
+	copied(b, 3, true)
+	if a.fetchClip(desk); a.clip.label() != b.clip.label() {
+		t.Fatal("would paste", a.clip.label())
 	}
 }
 
