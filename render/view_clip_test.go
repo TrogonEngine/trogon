@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
-// A white wall 12 m ahead, before which a picture shows what dims it.
+// whiteWall puts a bright wall behind what dims it.
 func (s *stage) whiteWall(z float32) {
 	s.p.Environment.Intensity = .00001
 	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
