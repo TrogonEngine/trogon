@@ -71,8 +71,17 @@ fn silhouette(p:vec2<i32>, last:vec2<i32>, uv:vec2<f32>, depth:f32, old:vec4<f32
     // Reuse neither its velocity nor its coverage on those pixels.
     if length(v.xy*frame.output_size.xy*0.5)>2.0 {return single;}
     let now = uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0);
-    let other = select(v.z,back,depth>=0.94*front);
-    return vec4<f32>(now+v.xy,old.z,other);
+    let on_front = depth>=0.94*front;
+    let other = select(v.z,back,on_front);
+    var previous = now+v.xy;
+    // A second tracked blade can sit just behind the nearest one.
+    // Follow its own drift while both movements agree within a fraction
+    // of a pixel. At a crossing, follow the foreground to avoid trails.
+    if old.w==1.0 && !on_front {
+        let drift = length((old.xy-previous)*frame.output_size.xy*0.5);
+        previous = mix(old.xy,previous,smoothstep(0.15,0.35,drift));
+    }
+    return vec4<f32>(previous,old.z,other);
 }
 
 fn depth_error(z:f32, edge:vec4<f32>) -> f32 {
@@ -204,7 +213,7 @@ fn recenter(p:vec2<i32>, last:vec2<i32>, c:vec4<f32>) -> vec4<f32> {
     // otherwise turn a single bright sky sample into a flashing rim.
     var radius = j*j;
     if silhouette_motion {
-        radius = mix(radius,abs(j),smoothstep(0.02,0.24,motion));
+        radius = mix(radius,abs(j),smoothstep(0.0,0.14,motion));
     }
     let wx = vec3<f32>(0.5*(radius.x-j.x),1.0-radius.x,0.5*(radius.x+j.x));
     let wy = vec3<f32>(0.5*(radius.y-j.y),1.0-radius.y,0.5*(radius.y+j.y));
@@ -238,7 +247,7 @@ fn recenter(p:vec2<i32>, last:vec2<i32>, c:vec4<f32>) -> vec4<f32> {
     let moving = smoothstep(0.25,5.0,motion);
     let width = sigma*mix(1.65,1.1,moving)+0.002;
     var filtered = accum/total;
-    if silhouette_motion && total>0.99 && motion>0.025 {
+    if silhouette_motion && total>0.99 && motion>0.005 {
         // Recover contrast along each axis, omitting the four corners
         // of the 4x4 footprint. Clip the result to this frame below.
         let x = vec2<i32>(1,0);
@@ -247,7 +256,10 @@ fn recenter(p:vec2<i32>, last:vec2<i32>, c:vec4<f32>) -> vec4<f32> {
         let rx = outer_pair(base+2*x,y,phase.y,last,edge,filtered);
         let ly = outer_pair(base-y,x,phase.x,last,edge,filtered);
         let ry = outer_pair(base+2*y,x,phase.x,last,edge,filtered);
-        filtered += 0.62*((filtered-mix(lx,rx,f.x))*spread.x+(filtered-mix(ly,ry,f.y))*spread.y);
+        // Slow drift resamples the same thin features for many frames.
+        // Recover more of the lost contrast while displacement is small.
+        let gain = mix(0.85,0.62,smoothstep(0.06,0.18,motion));
+        filtered += gain*((filtered-mix(lx,rx,f.x))*spread.x+(filtered-mix(ly,ry,f.y))*spread.y);
     }
     let history = to_ycocg(filtered);
     // Correct only native, camera-reprojected surfaces with matching
@@ -330,8 +342,11 @@ fn recenter(p:vec2<i32>, last:vec2<i32>, c:vec4<f32>) -> vec4<f32> {
         // A stationary silhouette has only raster jitter. Keep its settled
         // coverage longer, then favour fresh samples as motion increases.
         let settled = smoothstep(0.80,0.89,frame.temporal_weight)*stable_depth;
-        let limit = mix(0.96,0.72,smoothstep(0.0,0.46,motion));
-        weight = mix(weight,limit,settled);
+        // At 1/16 pixel per frame a 0.96 weight averages 1.5 pixels of
+        // travel. Shorten that window before narrow gaps close up.
+        let drift_limit = mix(0.96,0.91,smoothstep(0.0,1.0/16.0,motion));
+        let motion_limit = mix(0.96,0.72,smoothstep(0.0,0.46,motion));
+        weight = mix(weight,min(drift_limit,motion_limit),settled);
     }
     if frame.temporal_upscale!=0u {
         // An output pixel near a source texel centre has a reliable new
