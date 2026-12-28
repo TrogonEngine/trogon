@@ -1077,6 +1077,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyS:
 		e.save()
 		id = e.current().id
+	case ctrl && key == platform.KeyZ && e.filesNext():
+		e.undoAfterFiles()
+		return
 	case ctrl && key == platform.KeyZ && e.filesLast():
 		e.undoFiles()
 		return
