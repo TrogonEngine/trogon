@@ -498,3 +498,29 @@ func TestFlatViewDuringPlayKeepsTheCamera(t *testing.T) {
 		t.Fatal("the 3D view is at", now, "and was at", was)
 	}
 }
+
+// The same when the 2D view comes in front before the first tick of Play.
+func TestFlatViewBeforeTheFirstTick(t *testing.T) {
+	s := partStudio(t)
+	addObject(t, s, "Floor")
+	addObject(t, s, "Player")
+	s.view.focus, s.view.pitch, s.view.yaw = vec{2, 0, 0}, .7, .3
+	was := s.view.camera3D()
+	s.execute(keyPlay, false)
+	s.execute(keyFlat, false)
+	flat := s.view.camera3D()
+	s.advance(1)
+	if s.sim == nil || s.sim.player == (uuid.UUID{}) || s.view.camera3D() != flat {
+		t.Fatal("the player took the 2D view", s.view.camera3D(), flat)
+	}
+	s.execute(keyFlat, false)
+	s.advance(1)
+	if s.view.distance != was.Distance || !s.walking() {
+		t.Fatal("the player does not see", s.view.camera3D())
+	}
+	s.execute(keyPlay, false)
+	s.endSim()
+	if now := s.view.camera3D(); now != was {
+		t.Fatal("the 3D view is at", now, "and was at", was)
+	}
+}

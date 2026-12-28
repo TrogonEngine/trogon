@@ -259,12 +259,17 @@ func (s *session) refreshMoved(moved []int) ([]int, bool) {
 		if !ok {
 			return moved, false
 		}
-		if *g == n.pose {
+		// Under a parent that moved, an object can stay and still have another
+		// place in it.
+		if *g == n.pose && n.parent == (uuid.UUID{}) {
 			continue
 		}
 		tr, ok := st.Get(e, world.TransformComponentID).(*world.Transform)
-		if !ok || g.Scale != n.pose.Scale {
+		if !ok || g.Scale != n.pose.Scale || tr.Scale != n.size {
 			return moved, false
+		}
+		if *g == n.pose && tr.Position == n.local && tr.Rotation == n.turn {
+			continue
 		}
 		n.stand(st, e, tr, *g)
 		moved = append(moved, i)

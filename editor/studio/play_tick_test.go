@@ -97,6 +97,37 @@ func TestQuietTicksShowTheSame(t *testing.T) {
 	}
 }
 
+// An object can keep its place in the scene while its parent moves.
+func TestMovedParentOfAStillObject(t *testing.T) {
+	s := partStudio(t)
+	addObject(t, s, "Cube")
+	up := s.current().id
+	addObject(t, s, "Cube")
+	child := s.current().id
+	st := s.store()
+	obj, _ := st.Lookup(child)
+	c, err := st.Add(obj, world.ParentComponentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.(*world.Parent).Entity = up
+	st.HierarchyChanged()
+	s.refresh(child)
+	was := s.current()
+	parent := part[*world.Transform](t, s, up)
+	by := 2 / parent.Scale[0]
+	parent.Position[0] += 2
+	part[*world.Transform](t, s, child).Position[0] -= by
+	st.Touch()
+	if _, ok := s.refreshMoved(nil); !ok {
+		t.Fatal("it takes a refresh")
+	}
+	now := s.current()
+	if now.pose != was.pose || now.local[0] != was.local[0]-by {
+		t.Fatal(now.pose, now.local, "was", was.pose, was.local)
+	}
+}
+
 // A joint that broke stays broken.
 func TestBrokenJointInPlay(t *testing.T) {
 	s := partStudio(t)

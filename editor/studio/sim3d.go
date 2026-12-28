@@ -429,9 +429,18 @@ func (e *studio) beginWalk(play world.Store) {
 			if g, ok := play.Get(obj, world.GlobalTransformComponentID).(*world.GlobalTransform); ok {
 				f := g.Rotation.Rotate(vec{0, 0, -1})
 				s.before = e.view.camera3D()
-				e.view.ortho, e.view.pitch = false, 1e-4 // 0 stands for the project's default
+				if e.flat && e.remembers() { // the 2D view came before the first tick
+					if was := e.cameras().Scene; was != nil {
+						s.before = *was
+					}
+				}
+				s.eyes = s.before
+				s.eyes.Ortho, s.eyes.Pitch = false, 1e-4 // 0 stands for the project's default
 				if f[0] != 0 || f[2] != 0 {
-					e.view.yaw = float32(math.Atan2(float64(-f[0]), float64(-f[2])))
+					s.eyes.Yaw = float32(math.Atan2(float64(-f[0]), float64(-f[2])))
+				}
+				if !e.flat {
+					e.view.setCamera3D(s.eyes)
 				}
 			}
 			e.status = walkHint

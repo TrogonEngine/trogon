@@ -55,8 +55,6 @@ type rowHit struct {
 	id     uuid.UUID
 }
 
-// A treeRow is a row of the panel. faint marks a parent that shows only
-// because the search found something under it.
 // keptOrder is what sceneOrder found last.
 type keptOrder struct {
 	play           *project.Preview
@@ -64,6 +62,8 @@ type keptOrder struct {
 	order, parents []int
 }
 
+// A treeRow is a row of the panel. faint marks a parent that shows only
+// because the search found something under it.
 type treeRow struct {
 	index, depth        int
 	parent, open, faint bool
