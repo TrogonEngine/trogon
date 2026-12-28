@@ -19,7 +19,7 @@ Choose **UI Design** or press **U** to edit menus, HUDs and other game screens. 
 
 **Colours and texts** holds the named colours and text styles of the project. A screen uses the name, so a change shows in all screens. These changes are saved at once, and **Ctrl+Z** does not take them back.
 
-Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere. A part keeps its places for other screen sizes. Several widgets that each have such places in a Stack cannot become one part: make a part of each.
+Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere. Values of the game keep working in it, and what it uses of a **List** row or of the enclosing part is passed on to it. A part keeps its places for other screen sizes. Several widgets that each have such places in a Stack cannot become one part: make a part of each.
 
 Point at a row in **Structure** to hide a widget or lock it while you edit. **How it looks** in the inspector shows a button at rest, under the pointer, pressed, with the focus and turned off.
 
