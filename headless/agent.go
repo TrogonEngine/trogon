@@ -193,22 +193,18 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 		out = o.Logger.Handler()
 	}
 	o.Logger = slog.New(core.NewRedactHandler(slog.NewMultiHandler(out, logs.Handler())))
-	// viewport.describe boxes each entity by the mesh it draws.
-	meshes := o.WorldAssets
-	if meshes == nil {
-		meshes = testscene.Assets()
-	}
 	if src == nil {
+		meshes := o.WorldAssets
+		if meshes == nil {
+			meshes = testscene.Assets()
+		}
 		src, err = memorySource(meshes)
 		if err != nil {
 			return nil, err
 		}
 	}
-	plugins := agentPlugins(o, cfg, src)
-	local, err := agentapi.MeshBounds(meshes)
-	if err != nil {
-		return nil, err
-	}
+	// viewport.describe boxes each entity by the mesh it draws.
+	local := agentapi.SourceBounds(src.Open)
 	if project := o.LocalBounds; project != nil {
 		mesh := local
 		local = func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool) {
@@ -221,7 +217,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true, Limits: limits, CaptureInterval: interval,
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
 		Scenarios: scenarios(o), Farm: farm(o), Audio: sound(o), Screen: screens(o, cfg.AssetRoot), WatchFiles: watchFiles(o.Logger), FileHistory: cfg.FileHistory})
-	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
+	h.app = core.NewApp(append(agentPlugins(o, cfg, src), physics.New(), h.api)...)
 	if err := trogon.ParallelSystems(h.app, o.SystemWorkers); err != nil {
 		return nil, err
 	}

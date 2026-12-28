@@ -359,6 +359,34 @@ func MeshBounds(baked [][]byte) (func(world.Store, world.Entity) (lo, hi [3]floa
 	}, nil
 }
 
+// SourceBounds is [MeshBounds] for a host that draws from files: open returns
+// the baked bytes of an asset, as an asset source does. It reads a mesh when an
+// entity with it is first asked for, and keeps its bounds.
+func SourceBounds(open func(context.Context, assets.GUID) ([]byte, error)) func(world.Store, world.Entity) (lo, hi [3]float32, ok bool) {
+	boxes := map[uuid.UUID]*assets.AABB{} // nil for one that is broken
+	return func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool) {
+		mi, found := s.Get(e, gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
+		if !found || mi.Mesh == (uuid.UUID{}) {
+			return lo, hi, false
+		}
+		b, found := boxes[mi.Mesh]
+		if !found {
+			raw, err := open(context.Background(), assets.GUID(mi.Mesh))
+			if err != nil {
+				return lo, hi, false // it may be baked later
+			}
+			if _, m, err := assets.DecodeMesh(raw, assets.DefaultLimits()); err == nil {
+				b = new(m.Bounds)
+			}
+			boxes[mi.Mesh] = b
+		}
+		if b == nil {
+			return lo, hi, false
+		}
+		return b.Min, b.Max, true
+	}
+}
+
 // standinBounds is the stand-in rule until the world plugin has
 // transforms and meshes: the first vec3 field named "position" is the
 // centre; a vec3 "scale" in the same component is the size (1 m cube
