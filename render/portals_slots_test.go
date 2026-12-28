@@ -2,6 +2,7 @@ package render
 
 import (
 	"testing"
+	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
 
@@ -98,7 +99,8 @@ func TestMirrorFollowsResizeAtRest(t *testing.T) {
 	var pk gfx.Packets
 	rest := func() uint32 {
 		t.Helper()
-		for range 40 {
+		// Pipelines build in the background, so allow time and not frames.
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 			*pk.Back() = *p
 			pk.Publish()
 			if !r.NeedsFrame(&pk) {
