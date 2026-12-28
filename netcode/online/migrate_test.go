@@ -277,6 +277,133 @@ func TestNewHostHasSnapshot(t *testing.T) {
 	}
 }
 
+// snapshots gives the players of a table snapshots of size bytes and a history
+// of so many ticks.
+func (b *table) snapshots(size, history int, every uint64) {
+	configure := b.configure
+	b.configure = func(p *player, cfg *online.Config) {
+		configure(p, cfg)
+		cfg.HistoryTicks, cfg.SnapshotInterval = history, every
+		cfg.SaveSnapshot = func() ([]byte, error) {
+			return binary.BigEndian.AppendUint64(make([]byte, size-8, size), p.toy.sum), nil
+		}
+		cfg.LoadSnapshot = func(data []byte) error {
+			p.toy.sum = binary.BigEndian.Uint64(data[len(data)-8:])
+			return nil
+		}
+	}
+}
+
+// A snapshot takes far longer than a guest waits for an answer. As long as
+// some of it arrives, the guest does not look for another host.
+func TestSlowSnapshot(t *testing.T) {
+	b, hashes := migrating(t, 3, netcode.Link{Delay: 40 * time.Millisecond, Bandwidth: 128 << 10})
+	b.snapshots(1<<20, 1024, 0)
+	b.start(0)
+	b.start(1)
+	b.must(20 * time.Second)
+	b.start(2)
+	b.must(20 * time.Second)
+	b.plays(0, 1, 2)
+	same(t, hashes, 0, 0, 1, 2)
+}
+
+// The host leaves when player 1 is just back from longer than the others keep
+// ticks. As the candidate it takes a snapshot from one of them, or drops out
+// if they have none. Either way the others go on.
+func TestCandidateLongAway(t *testing.T) {
+	for _, snapshots := range []bool{true, false} {
+		t.Run(fmt.Sprint("snapshots ", snapshots), func(t *testing.T) {
+			b, hashes := migrating(t, 4, netcode.Link{Delay: 20 * time.Millisecond})
+			b.snapshots(100<<10, netcode.CommandWindow, 0)
+			configure := b.configure
+			b.configure = func(p *player, cfg *online.Config) {
+				configure(p, cfg)
+				cfg.Migrate.Quorum = 2
+				if !snapshots {
+					cfg.SaveSnapshot, cfg.LoadSnapshot = nil, nil
+				}
+			}
+			b.tolerant = true
+			for i := range 4 {
+				b.start(i)
+			}
+			b.must(5 * time.Second)
+			one := b.players[1]
+			b.players[1] = nil
+			b.must(10 * time.Second)
+			at := b.players[0].s.Known()
+			b.players[0].end.Close()
+			b.players[0], b.players[1] = nil, one
+			b.must(15 * time.Second)
+			if snapshots {
+				b.plays(1, 2, 3)
+				same(t, hashes, at, 1, 2, 3)
+				b.settle(1, 2, 3)
+				return
+			}
+			if !errors.Is(b.failed[1], online.ErrHistoryExpired) {
+				t.Errorf("player 1: %v", b.failed[1])
+			}
+			b.plays(2, 3)
+			same(t, hashes, at, 2, 3)
+		})
+	}
+}
+
+// Player 2 has just joined with a snapshot, whose hash is of a tick that
+// player 1 has none of, when the host leaves. Player 1 does not wait for one.
+func TestHostLeavesAfterSnapshot(t *testing.T) {
+	for late := range 30 {
+		b, _ := migrating(t, 3, netcode.Link{Delay: 20 * time.Millisecond})
+		b.snapshots(8, netcode.CommandWindow, 100)
+		b.start(0)
+		b.start(1)
+		b.must(10*time.Second + time.Duration(late)*50*time.Millisecond)
+		two := b.start(2)
+		for !two.g.Connected(0) || two.g.Behind() > 0 {
+			b.must(b.frame)
+		}
+		b.must(100 * time.Millisecond)
+		b.players[0].end.Close()
+		b.players[0] = nil
+		b.must(5 * time.Second)
+		b.plays(1, 2)
+	}
+}
+
+// The first host crashes and comes back with a new world, as a guest. It joins
+// the match that player 1 leads, and so does a player who comes later. As a
+// guest it finds the host again after an outage in which it was a candidate,
+// and goes on when that one leaves too.
+func TestFirstHostReturns(t *testing.T) {
+	b, hashes := migrating(t, 5, bad)
+	for i := range 4 {
+		b.start(i)
+	}
+	b.must(5 * time.Second)
+	b.players[0] = nil
+	b.must(8 * time.Second)
+	b.guest = true
+	b.start(0)
+	b.must(3 * time.Second)
+	b.start(4)
+	b.must(10 * time.Second)
+	b.plays(1, 0, 2, 3, 4)
+	b.cut = func(from, to int) bool { return from == 0 || to == 0 }
+	b.must(12 * time.Second)
+	b.cut = nil
+	b.must(10 * time.Second)
+	b.plays(1, 0, 2, 3, 4)
+	at := b.players[1].s.Known()
+	b.players[1].end.Close()
+	b.players[1] = nil
+	b.must(8 * time.Second)
+	b.plays(2, 0, 3, 4)
+	same(t, hashes, at, 0, 2, 3, 4)
+	b.settle(0, 2, 3, 4)
+}
+
 // The migrations above on 20 more networks.
 func TestMigrationSeeds(t *testing.T) {
 	if testing.Short() {
@@ -288,6 +415,121 @@ func TestMigrationSeeds(t *testing.T) {
 		for name, f := range map[string]func(*testing.T){"leaves": TestHostLeaves, "quits": TestHostQuits,
 			"two": TestTwoHostsLeave, "partition": TestPartition, "handover": TestHandOver, "noquorum": TestNoQuorum} {
 			t.Run(fmt.Sprint(name, seed), f)
+		}
+	}
+}
+
+// The network splits, and the new host leaves as soon as it is whole again.
+// The next candidate knows less than the others of its side, and a guest that
+// stayed with the old host comes to it with many more ticks. Those are of
+// another way: the candidate refuses that guest before it takes any.
+func TestHandOverAfterPartition(t *testing.T) {
+	b, hashes := migrating(t, 7, netcode.Link{Delay: 20 * time.Millisecond})
+	b.tolerant = true
+	for i := range 7 {
+		b.start(i)
+	}
+	b.must(8 * time.Second)
+	side := func(p int) bool { return p == 0 || p == 6 }
+	b.cut = func(from, to int) bool { return side(from) != side(to) }
+	b.must(5 * time.Second)
+	b.cut = func(from, to int) bool { return side(from) != side(to) || from+to == 3 }
+	b.must(300 * time.Millisecond)
+	two, three, six := b.players[2].s.Known(), b.players[3].s.Known(), b.players[6].s.Known()
+	if two >= three || three >= six {
+		t.Fatalf("players 2, 3 and 6 know %d, %d and %d", two, three, six)
+	}
+	b.players[1].end.Close()
+	b.players[0], b.players[1], b.cut = nil, nil, nil
+	b.must(40 * time.Second)
+	for i := 2; i < 6; i++ {
+		if b.failed[i] != nil {
+			t.Fatalf("player %d: %v", i, b.failed[i])
+		}
+	}
+	if !errors.Is(b.failed[6], online.ErrForked) {
+		t.Errorf("player 6: %v", b.failed[6])
+	}
+	b.plays(2, 3, 4, 5)
+	same(t, hashes, three, 2, 3, 4, 5)
+	b.settle(2, 3, 4, 5)
+}
+
+// Player 3 holds the others as a candidate for a moment, until it reaches
+// player 2, who hears later that the host left. It sends them there: they
+// need not look for a host from the start.
+func TestCandidateSendsOn(t *testing.T) {
+	b, _ := migrating(t, 7, netcode.Link{Delay: 20 * time.Millisecond})
+	b.tolerant = true
+	for i := range 7 {
+		b.start(i)
+	}
+	b.must(8 * time.Second)
+	side := func(p int) bool { return p == 0 || p == 6 }
+	b.cut = func(from, to int) bool { return side(from) != side(to) }
+	b.must(5 * time.Second)
+	b.cut = func(from, to int) bool { return side(from) != side(to) || from+to == 3 }
+	b.must(300 * time.Millisecond)
+	b.players[1].end.Close()
+	b.players[0], b.players[1], b.players[6], b.cut = nil, nil, nil, nil
+	b.must(10 * time.Second)
+	b.plays(2, 3, 4, 5)
+}
+
+// A guest that claims to know a later host does not end the match of this one:
+// neither a stranger to the match nor one that has played in it.
+func TestHostileEpoch(t *testing.T) {
+	for _, migrate := range []bool{false, true} {
+		for _, played := range []bool{false, true} {
+			t.Run(fmt.Sprintf("migrate %v, played %v", migrate, played), func(t *testing.T) {
+				b := newTable(t, 3, netcode.Link{})
+				if migrate {
+					b, _ = migrating(t, 3, netcode.Link{})
+				}
+				host := b.start(0)
+				b.start(1)
+				b.must(time.Second)
+				end, err := netcode.NewEndpoint(b.net.Port(address(9)), netcode.Config{Key: b.keys[2], Protocol: "toy"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				// say sends a hello, and returns the first bytes of the answer.
+				say := func(h []byte) []byte {
+					p, err := end.Dial(b.now, address(1), b.public[0])
+					if err != nil {
+						t.Fatal(err)
+					}
+					var answer []byte
+					for range 60 {
+						end.Poll(b.now)
+						for e, ok := end.NextEvent(); ok; e, ok = end.NextEvent() {
+							if e.Kind == netcode.EventConnected {
+								p.SendBulk(h)
+							}
+						}
+						var in [256]byte
+						answer = append(answer, in[:p.RecvBulk(in[:])]...)
+						end.Flush(b.now)
+						b.must(time.Second / 60)
+					}
+					p.Close()
+					return answer
+				}
+				h := make([]byte, 16+8+24+8+1+16)
+				binary.BigEndian.PutUint64(h[16:], 2) // the delay
+				if played {
+					copy(h, say(h)[:16])
+				}
+				h[16+8+24+7] = 9
+				say(h)
+				if migrate && played && host.g.Connected(2) {
+					t.Error("the host welcomed a guest of a later host")
+				}
+				end.Close()
+				b.start(2)
+				b.must(4 * time.Second)
+				b.plays(0, 1, 2)
+			})
 		}
 	}
 }

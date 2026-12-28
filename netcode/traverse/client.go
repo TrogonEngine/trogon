@@ -47,7 +47,7 @@ type Route uint8
 // directly.
 const (
 	Unknown  Route = iota
-	Punching       // sent to directly while both try to open the way
+	Punching       // both try to open the way; sent to directly, or through a relay that served before
 	Direct         // the other's datagrams have come straight
 	Relayed        // through the server
 )
@@ -62,15 +62,18 @@ func (r Route) String() string {
 type route struct {
 	state Route
 	since time.Duration
+	relay bool          // to relay while Punching
 	probe time.Duration // when the last probe went out
 	asks  bool          // whether this client asked for the introduction
 	asked time.Duration // when it last did
 	heard time.Duration // when the other's last datagram came, or since
 }
 
-// restart opens the way again.
+// restart opens the way again. Where only the relay was left, that carries the
+// datagrams meanwhile: one who dials for less than PunchTimeout would never
+// get through otherwise.
 func (r *route) restart(now time.Duration) {
-	*r = route{state: Punching, since: now, heard: now, probe: now - probeEvery}
+	*r = route{state: Punching, relay: r.state == Relayed, since: now, heard: now, probe: now - probeEvery}
 }
 
 // stale reports whether the way was silent for so long that a NAT may have
@@ -222,7 +225,7 @@ func (c *Client) Send(now time.Duration, to netip.AddrPort, b []byte) error {
 		r.asks, r.asked = true, now-retry
 		c.Poll(now) // asks for the introduction, and sends the first probe
 	}
-	if r.state == Relayed {
+	if r.state == Relayed || r.state == Punching && r.relay {
 		if len(b) > netcode.MTU {
 			return errors.New("traverse: a datagram over MTU")
 		}
@@ -308,12 +311,10 @@ func (c *Client) fromServer(now time.Duration, d, b []byte) (int, netip.AddrPort
 			return 0, netip.AddrPort{}, false
 		}
 		m := c.members[i]
-		// The other relays: so does this one, unless the way is open.
+		// The other relays: so does this one, unless the way is open. It may
+		// still open.
 		r := c.punch(now, m)
-		r.heard = now
-		if r.state != Direct {
-			r.state = Relayed
-		}
+		r.heard, r.relay = now, true
 		return copy(b, d[relayHead:]), m.Addr, true
 	}
 	return 0, netip.AddrPort{}, false

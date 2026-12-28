@@ -306,9 +306,15 @@ cfg.Migrate = &online.Migration{
 }
 ```
 
-A guest without host dials the players in order, from the old host on, for `Wait` (1 s) each. The first player that has played and is reached becomes the candidate. It holds the guests that reach it until a quorum, by default more than half of the roster, is together. A guest that confirmed ticks the candidate lacks hands them over first, so no confirmed tick is decided again. A guest whose last confirmed state hash differs from the candidate's is refused with `online.ErrForked`. Then the candidate is promoted with `Session.Promote`. It decides from the next tick on and welcomes the others as after a reconnection. The match keeps its identity. Later players and returning players find the new host the same way.
+A guest without host dials the players in order, from the old host on, for `Wait` (1 s) each. The first player that has played and is reached becomes the candidate. It holds the guests that reach it until a quorum, by default more than half of the roster, is together. A guest that confirmed ticks the candidate lacks hands them over first, so no confirmed tick is decided again. A candidate that was away for longer than the others keep ticks gets a snapshot first; without snapshots its `Tick` fails with `online.ErrHistoryExpired` and the others go on. A guest whose last confirmed state hash differs from the candidate's, or that followed the old host after another had replaced it, is refused with `online.ErrForked`. Then the candidate is promoted with `Session.Promote`. It decides from the next tick on and welcomes the others as after a reconnection. The match keeps its identity. Later players and returning players find the new host the same way.
 
 Of two candidates, the lower player index wins. A network split continues only on the side with a quorum. A host that loses its quorum stops after one `Wait` per player with `online.ErrNoQuorum`. It and the guests that stayed with it decided ticks the others never saw. When they return, the new host refuses them with `online.ErrForked`; with a new world they can join again.
+
+Player 0 leads a new match when it starts, so a former host that comes back needs `rollback.Config.Guest`. With it player 0 asks the others in turn and joins the match one of them leads. It waits as long as nobody plays: start without `Guest` for a new match.
+
+```go
+s, err := rollback.New(rollback.Config{App: app, World: w, Players: len(keys), Local: local, Guest: returning})
+```
 
 With the endpoint's `Timeout` at 2 s, a crashed host is replaced after about 3.8 s (median; 90th percentile 4.5 s at 100 ms and 5% loss, 6 s at 15% loss). A host that closes its endpoint saves the timeout: the dedicated server's shutdown hands over in about a second. Meanwhile guests predict up to `MaxAhead` and then wait.
 
@@ -324,7 +330,7 @@ Package `traverse` lets players behind home routers reach each other through an 
 1. The operator keeps a secret of 16 bytes or more and issues a `traverse.Token` for a room, for instance with each invitation (`traverse.IssueToken`, or `dedicated -introducer-secret secret.key -issue-token lobby`). A room name has at most 16 bytes.
 2. Each player wraps its socket: `traverse.NewClient(udp, traverse.ClientConfig{Server: introducer, Token: token, Key: myKey})` and gives the client to `netcode.NewEndpoint` as its transport.
 3. Once registered, `Client.Public` is the address the player's NAT shows. `Client.Peer(key)` is where to dial another member of the room, also for `online.Config.Host` and `Migration.Address`.
-4. The first datagram to a member asks the introducer to introduce both. Both send probes to each other's public address. When a probe or datagram arrives directly, the route is `Direct`. After `PunchTimeout` (2 s) without one, datagrams go through the introducer's relay. The relay is only available when the server enables it with `ServerConfig.Relay`. `Client.Route` tells which path is in use. After 10 seconds without a datagram from a member, the next one sent to it opens the way again.
+4. The first datagram to a member asks the introducer to introduce both. Both send probes to each other's public address. When a probe or datagram arrives directly, the route is `Direct`. After `PunchTimeout` (2 s) without one, datagrams go through the introducer's relay. The relay is only available when the server enables it with `ServerConfig.Relay`. `Client.Route` tells which path is in use. After 10 seconds without a datagram from a member, the next one sent to it opens the way again. If the relay carried the datagrams before, it does so until the way is direct.
 
 The server checks that a registration comes from its address with a cookie. Its answers to unverified addresses are never larger than their requests. Control datagrams are rate-limited by address and relayed bytes by member. Rooms and members are bounded, and silent members expire. It relays only between members of one room. Game datagrams stay encrypted end to end by the netcode. The control datagrams are not encrypted: an observer can see and reuse a token until it expires.
 

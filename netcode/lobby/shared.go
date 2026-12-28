@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -52,7 +53,7 @@ func NewSQLCluster(ctx context.Context, db *sql.DB, pool string, maxRooms int) (
 			return nil, err
 		}
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO trogon_lobby(pool,capacity,revision,snapshot)
+	if _, err := execute(ctx, db, `INSERT INTO trogon_lobby(pool,capacity,revision,snapshot)
 		VALUES ($1,$2,0,'{}') ON CONFLICT(pool) DO NOTHING`, pool, maxRooms); err != nil {
 		return nil, err
 	}
@@ -72,7 +73,7 @@ const createPools = `CREATE TABLE IF NOT EXISTS trogon_lobby (
 func createTable(ctx context.Context, db *sql.DB, query string) error {
 	const retries = 3
 	for attempt := 0; ; attempt++ {
-		_, err := db.ExecContext(ctx, query)
+		_, err := execute(ctx, db, query)
 		if err == nil || attempt == retries {
 			return err
 		}
@@ -84,13 +85,50 @@ func createTable(ctx context.Context, db *sql.DB, query string) error {
 	}
 }
 
+// whenUnlocked runs fn, and again for some seconds while another connection
+// has the SQLite file: unless the application sets a busy timeout, SQLite
+// does not wait but fails, and has done nothing then.
+func whenUnlocked(ctx context.Context, fn func() error) error {
+	const retries = 500
+	for attempt := 0; ; attempt++ {
+		err := fn()
+		if attempt == retries || !locked(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(pause(attempt)):
+		}
+	}
+}
+
+// locked goes by the text, as each driver has error types of its own.
+func locked(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "database is locked") ||
+		strings.Contains(err.Error(), "database table is locked"))
+}
+
+// pause is how long to wait before another attempt.
+func pause(attempt int) time.Duration { return time.Millisecond * time.Duration(min(attempt+1, 10)) }
+
+func execute(ctx context.Context, db *sql.DB, query string, args ...any) (res sql.Result, err error) {
+	err = whenUnlocked(ctx, func() error {
+		res, err = db.ExecContext(ctx, query, args...)
+		return err
+	})
+	return res, err
+}
+
 var errSnapshot = errors.New("lobby: invalid shared directory snapshot")
 
 func (s *sharedDirectory) read(ctx context.Context) (*Directory, int64, time.Time, error) {
 	var revision int64
 	var capacity int
 	var raw string
-	err := s.db.QueryRowContext(ctx, `SELECT revision,capacity,snapshot FROM trogon_lobby WHERE pool=$1`, s.pool).Scan(&revision, &capacity, &raw)
+	err := whenUnlocked(ctx, func() error {
+		return s.db.QueryRowContext(ctx, `SELECT revision,capacity,snapshot FROM trogon_lobby WHERE pool=$1`, s.pool).Scan(&revision, &capacity, &raw)
+	})
 	if err != nil {
 		return nil, 0, time.Time{}, err
 	}
@@ -159,10 +197,13 @@ func (s *sharedDirectory) call(ctx context.Context, op operation) (reply, error)
 		}
 		var committed bool
 		if op.Op == "start" && opErr == nil {
-			committed, err = s.commitStart(ctx, rev, string(raw), op, result.Roster, now)
+			err = whenUnlocked(ctx, func() (err error) {
+				committed, err = s.commitStart(ctx, rev, string(raw), op, result.Roster, now)
+				return err
+			})
 		} else {
 			var res sql.Result
-			res, err = s.db.ExecContext(ctx, updatePool, string(raw), s.pool, rev)
+			res, err = execute(ctx, s.db, updatePool, string(raw), s.pool, rev)
 			if err == nil {
 				var n int64
 				n, err = res.RowsAffected()
@@ -180,7 +221,7 @@ func (s *sharedDirectory) call(ctx context.Context, op operation) (reply, error)
 		select {
 		case <-ctx.Done():
 			return reply{}, ctx.Err()
-		case <-time.After(time.Millisecond * time.Duration(min(attempt+1, 10))):
+		case <-time.After(pause(attempt)):
 		}
 	}
 	return reply{}, errors.New("lobby: shared directory busy")
