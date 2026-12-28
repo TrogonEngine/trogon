@@ -116,7 +116,7 @@ func TestRefIndexLinks(t *testing.T) {
 			return r.Scene, ok
 		}
 	}
-	relinked, err := world.RelinkScene([]byte(fileA), types, resolve(sceneA))
+	relinked, err := world.RelinkScene([]byte(fileA), sceneA, types, resolve(sceneA))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestRefIndexLinks(t *testing.T) {
 	if got := index.StaleLinks(); !slices.Equal(got, []uuid.UUID{sceneA}) {
 		t.Fatalf("stale after move %v", got)
 	}
-	moved, err := world.RelinkScene(relinked, types, resolve(sceneA))
+	moved, err := world.RelinkScene(relinked, sceneA, types, resolve(sceneA))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,5 +148,38 @@ func TestRefIndexLinks(t *testing.T) {
 	set(sceneA, strings.Replace(strings.Replace(fileA, `"entities":[`, `"entities":[{"id":"`+id(2).String()+`","components":{}},`, 1), "LINKS", "", 1))
 	if got := index.Links(sceneA); len(got) != 1 || got[id(7)] != sceneC {
 		t.Fatalf("local target still linked %v", got)
+	}
+}
+
+// TestRelinkOwnPrefabPart: a reference to a part of the scene's own prefab
+// instance is local. A link to it would make the file impossible to open.
+func TestRelinkOwnPrefabPart(t *testing.T) {
+	types := linkTypes(t)
+	sceneA, sceneB, prefab, instance, other := id(900), id(901), id(100), id(10), id(2)
+	part := world.SubID(instance, id(1))
+	lib := library{prefab: {Entities: []world.SceneEntity{ent(id(1), 0, uuid.UUID{})}}}
+	file := `{"schema_version":1,"entities":[{"id":"` + id(5).String() + `","components":{"worldtest.arrays":{"targets":["` + part.String() + `","` + other.String() + `"]}}}],"instances":[{"id":"` + instance.String() + `","prefab":"` + prefab.String() + `"}]}`
+	index := world.NewRefIndex()
+	set := func(scene uuid.UUID, data string) {
+		t.Helper()
+		if err := index.IndexFile(scene, []byte(data), types, nil, lib.source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(sceneA, file)
+	set(sceneB, `{"schema_version":1,"entities":[{"id":"`+other.String()+`","components":{}}]}`)
+	out, err := world.RelinkScene([]byte(file), sceneA, types, func(e uuid.UUID) (uuid.UUID, bool) {
+		r, ok := index.Resolve(sceneA, e)
+		return r.Scene, ok
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set(sceneA, string(out))
+	if got := index.StaleLinks(); len(got) != 0 {
+		t.Errorf("stale after relink %v", got)
+	}
+	if sc, err := parseWith(t, types, string(out)); err != nil || !maps.Equal(sc.Links, map[uuid.UUID]uuid.UUID{other: sceneB}) {
+		t.Errorf("links %v, %v", sc.Links, err)
 	}
 }

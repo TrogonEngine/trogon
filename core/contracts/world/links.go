@@ -56,7 +56,9 @@ func EntityTargets(sc *Scene, types *Types) []uuid.UUID {
 // QualifyLinks sets sc.Links to the links its references need: for every
 // entity target that is not an entity or instance of sc itself, the scene
 // resolve names. A target resolve does not know stays bare, read as an
-// entity of the same scene or one the reference index resolves.
+// entity of the same scene or one the reference index resolves. The parts of
+// a prefab instance are in no list of sc, so resolve must not answer with the
+// scene of sc.
 func QualifyLinks(sc *Scene, types *Types, resolve func(uuid.UUID) (uuid.UUID, bool)) {
 	own := make(map[uuid.UUID]bool, len(sc.Entities)+len(sc.Instances))
 	for i := range sc.Entities {
@@ -82,17 +84,22 @@ func QualifyLinks(sc *Scene, types *Types, resolve func(uuid.UUID) (uuid.UUID, b
 	}
 }
 
-// RelinkScene rewrites a scene file's links table: it parses data
+// RelinkScene rewrites the links table of the file of scene: it parses data
 // (migrating it in memory), qualifies its references with resolve as
-// [QualifyLinks] does, and writes it canonically. Everything else in the
+// [QualifyLinks] does, and writes it canonically. A target in scene itself
+// gets no link, also one that comes from a prefab instance, which only
+// resolve can tell. Everything else in the
 // file is kept. It is how a move rewrites the links of a scene that is not
 // loaded (blueprint §9, "Moving an entity to another sub-scene").
-func RelinkScene(data []byte, types *Types, resolve func(uuid.UUID) (uuid.UUID, bool)) ([]byte, error) {
+func RelinkScene(data []byte, scene uuid.UUID, types *Types, resolve func(uuid.UUID) (uuid.UUID, bool)) ([]byte, error) {
 	sc, err := ParseScene(data, types, nil)
 	if err != nil {
 		return nil, err
 	}
-	QualifyLinks(sc, types, resolve)
+	QualifyLinks(sc, types, func(id uuid.UUID) (uuid.UUID, bool) {
+		s, ok := resolve(id)
+		return s, ok && s != scene
+	})
 	return MarshalScene(sc, types)
 }
 

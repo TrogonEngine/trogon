@@ -66,14 +66,16 @@ type PrefabSource func(guid uuid.UUID) (*Scene, bool)
 // failing (blueprint §15.7); world.diagnostics lists them.
 type Diagnostic struct {
 	// Kind is "orphan_override" (its entity, component or field is not in
-	// the prefab: kept in the instance, not applied), "orphan_removal"
+	// the prefab, or it is a parent that would close a loop with the links
+	// of the prefab: kept in the instance, not applied), "orphan_removal"
 	// (removes an entity the prefab no longer has) or "rehomed" (an
 	// entity whose parent left the prefab now hangs from the instance
 	// root). An entity is re-homed when its parent left the prefab: the
 	// base removed it, the instance removed it, or the base reparented the
 	// entity under one the instance removed. Its overrides still apply,
 	// since they name the entity, not its place. When the instance root is
-	// gone too, an added entity hangs from the instance's parent.
+	// gone too, or is the entity itself or below it, the entity hangs from
+	// the instance's parent.
 	Kind     string
 	Instance uuid.UUID
 	Entity   uuid.UUID
@@ -211,7 +213,9 @@ func (x *expander) instance(in *Instance, path []uuid.UUID) ([]SceneEntity, erro
 			root = uuid.UUID{}
 		}
 	}
-	// Overrides, onto prefab-space entities.
+	// Overrides, onto prefab-space entities. base holds the prefab's own
+	// parent of each entity whose parent is overridden.
+	base := map[uuid.UUID]uuid.UUID{}
 	for _, o := range in.Overrides {
 		i := find(o.Entity)
 		if i < 0 || o.Raw != nil {
@@ -228,10 +232,17 @@ func (x *expander) instance(in *Instance, path []uuid.UUID) ([]SceneEntity, erro
 			x.orphan(in, o, "entity, component or field not in the prefab")
 			continue
 		}
+		if _, ok := base[o.Entity]; o.Component == parentName && !ok {
+			base[o.Entity] = parentOf(&es[i])
+		}
 		setSceneField(c, fs.ID, o.Value)
 	}
 	// Added entities join in prefab space.
 	es = append(es, cloneEntities(in.Added)...)
+	below := func(id, top uuid.UUID) bool { return id == top }
+	if len(base) > 0 {
+		below = x.openLoops(in, es, base)
+	}
 	inSet := func(id uuid.UUID) bool {
 		_, ok := slices.BinarySearchFunc(ids, id, uuid.UUID.Compare)
 		return ok && !removed[id]
@@ -249,10 +260,11 @@ func (x *expander) instance(in *Instance, path []uuid.UUID) ([]SceneEntity, erro
 		if par != (uuid.UUID{}) && !inSet(par) && !added[par] {
 			x.diags = append(x.diags, Diagnostic{Kind: "rehomed", Instance: in.ID, Entity: e.ID, Detail: "parent " + par.String() + " is not in the prefab"})
 			to := root
-			if to == (uuid.UUID{}) && added[e.ID] {
-				// The instance root is gone too: an added entity hangs
-				// from the instance's parent, as the prefab's roots do.
-				externalParent = true
+			if to == (uuid.UUID{}) && added[e.ID] || below(to, e.ID) {
+				// The instance root is gone too, or hangs from this
+				// entity: it hangs from the instance's parent, as the
+				// prefab's roots do.
+				to, externalParent = uuid.UUID{}, true
 			}
 			setParent(e, to)
 			par = to
@@ -288,6 +300,46 @@ func (x *expander) instance(in *Instance, path []uuid.UUID) ([]SceneEntity, erro
 		}
 	}
 	return es, nil
+}
+
+// openLoops takes back the overridden parents that close a loop in es, the
+// entities of in: the prefab may have changed since they were set. The members
+// of a loop count as roots, so they would leave the instance without a word.
+// It returns a function that reports whether id is top or somewhere below it.
+func (x *expander) openLoops(in *Instance, es []SceneEntity, base map[uuid.UUID]uuid.UUID) func(id, top uuid.UUID) bool {
+	parents := make(map[uuid.UUID]uuid.UUID, len(es))
+	for i := range es {
+		parents[es[i].ID] = parentOf(&es[i])
+	}
+	below := func(id, top uuid.UUID) bool {
+		for range len(parents) + 1 { // the prefab itself may hold a loop
+			if id == top {
+				return true
+			}
+			var ok bool
+			if id, ok = parents[id]; !ok {
+				break
+			}
+		}
+		return false
+	}
+	// Taking one back can close a loop with another one.
+	for again := true; again; {
+		again = false
+		for _, o := range in.Overrides {
+			own, ok := base[o.Entity]
+			if !ok || o.Component != parentName || !below(parents[o.Entity], o.Entity) {
+				continue
+			}
+			i := slices.IndexFunc(es, func(e SceneEntity) bool { return e.ID == o.Entity })
+			setSceneField(componentOf(&es[i], parentName), 1, core.UUIDValue(own))
+			parents[o.Entity] = own
+			delete(base, o.Entity)
+			x.orphan(in, o, "the parent is the entity itself or below it")
+			again = true
+		}
+	}
+	return below
 }
 
 // chain writes a path of prefab GUIDs and the next one as "a -> b -> c".
