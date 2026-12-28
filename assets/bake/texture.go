@@ -30,7 +30,8 @@ type TextureSettings struct {
 	// RG11 for normal maps and ASTC 4x4 otherwise, or ETC2 on an "-etc2"
 	// target. A format of the other family is baked as its counterpart
 	// (bc1 and etc2, bc4 and eac-r11, bc5 and eac-rg11, bc7 and ASTC), so
-	// one setting serves every target.
+	// one setting serves every target. BC1 is for opaque images: one with
+	// alpha is baked as BC7.
 	Compression string `json:"compression,omitempty"`
 	// NormalMap marks a tangent-space normal map: linear, and with auto
 	// compression stored as BC5 with Z reconstructed by the shader.
@@ -214,6 +215,8 @@ func BakeTexture(name string, rgba []byte, w, h int, s TextureSettings, lim asse
 		}
 		warn = append(warn, fmt.Sprintf("%dx%d is not a multiple of %d; %s", w, h, b, stored))
 		format = fallback
+	} else if s.Compression == "bc1" && (format == assets.TexBC7 || format == assets.TexBC7SRGB) {
+		warn = append(warn, "bc1 would lose the alpha; stored as "+format.String())
 	}
 	t := &assets.Texture{Name: name, Format: format, Width: uint32(w), Height: uint32(h)}
 	if (format == assets.TexBC5 || format == assets.TexEACRG11) && s.NormalMap {
@@ -245,7 +248,7 @@ func BakeTexture(name string, rgba []byte, w, h int, s TextureSettings, lim asse
 }
 
 // pickFormat returns the format the settings ask for on their target. An
-// opaque image takes ETC2 without alpha.
+// opaque image takes ETC2 without alpha, and only an opaque one BC1.
 func pickFormat(s TextureSettings, srgb, opaque bool) (assets.TextureFormat, error) {
 	pick := func(linear, color assets.TextureFormat) assets.TextureFormat {
 		if srgb {
@@ -253,8 +256,9 @@ func pickFormat(s TextureSettings, srgb, opaque bool) (assets.TextureFormat, err
 		}
 		return linear
 	}
-	etc2 := pick(assets.TexETC2RGBA8, assets.TexETC2RGBA8SRGB)
+	etc2, bc1 := pick(assets.TexETC2RGBA8, assets.TexETC2RGBA8SRGB), pick(assets.TexBC7, assets.TexBC7SRGB)
 	if opaque {
+		bc1 = pick(assets.TexBC1, assets.TexBC1SRGB)
 		etc2 = pick(assets.TexETC2RGB8, assets.TexETC2RGB8SRGB)
 	}
 	mobile := MobileTarget(s.Target)
@@ -274,7 +278,7 @@ func pickFormat(s TextureSettings, srgb, opaque bool) (assets.TextureFormat, err
 		desktop = pick(assets.TexRGBA8, assets.TexRGBA8SRGB)
 		phone = desktop
 	case "bc1", "etc2":
-		desktop, phone = pick(assets.TexBC1, assets.TexBC1SRGB), etc2
+		desktop, phone = bc1, etc2
 	case "bc4", "eac-r11":
 		desktop, phone = assets.TexBC4, assets.TexEACR11
 	case "bc5", "eac-rg11":
