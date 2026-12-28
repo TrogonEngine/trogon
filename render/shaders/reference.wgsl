@@ -140,7 +140,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
     let error_words=select(0u,3u,confidence);
     let covariance=(rt_out[16]&8192u)!=0u;
     let covariance_words=select(0u,6u,covariance);
-    let fields=base_fields+guide_words+area_words+error_words+covariance_words+deep_words+select(0u,15u,separate);
+    // The first glass that the centre ray meets.
+    let see_through=(rt_out[16]&16384u)!=0u;
+    let front_words=select(0u,10u,see_through);
+    let fields=base_fields+guide_words+area_words+error_words+covariance_words+front_words+deep_words+select(0u,15u,separate);
     let group_count=rt_out[11];
     let primary_count=rt_out[12];
     let weighted_mattes=(rt_out[16]&16u)!=0u;
@@ -156,7 +159,9 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
     let area_base=guide_base+guide_words;
     let error_base=area_base+area_words;
     let covariance_base=error_base+error_words;
-    deep_base=covariance_base+covariance_words;
+    let front_base=covariance_base+covariance_words;
+    if see_through {rt_out[front_base]=0u;}
+    deep_base=front_base+front_words;
     let layer_base=at+fields;
     let primary_base=layer_base+3u*group_count;
     for(var j=0u;j<3u*group_count;j++){rt_out[layer_base+j]=0u;}
@@ -236,7 +241,19 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 let mask=hit_coverage(h);
                 if guide_ray==0u {
                     if mask.x>0.0 {
-                        if layers==0u {glass_pixel=ref_glass(h)!=0u;}
+                        if layers==0u {
+                            glass_pixel=ref_glass(h)!=0u;
+                            if see_through && glass_pixel {
+                                var normal=hit_normal(h);
+                                if dot(normal,dir)>0.0 {normal=-normal;}
+                                rt_out[front_base]=h.inst+1u;
+                                ref_write(front_base+1u,origin+dir*h.t);
+                                ref_write(front_base+4u,normal);
+                                rt_out[front_base+7u]=h.tri-rt_instances[h.inst].offsets.y;
+                                rt_out[front_base+8u]=bitcast<u32>(h.uv.x);
+                                rt_out[front_base+9u]=bitcast<u32>(h.uv.y);
+                            }
+                        }
                         layers++;
                     }
                     origin+=dir*past_hit(h.t);

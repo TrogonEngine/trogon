@@ -115,6 +115,16 @@ type ReferenceSettings struct {
 	Previous         *gfx.FramePacket
 	Raster           bool // add the linear real-time HDR image at native scene size
 }
+
+// ReferenceGlass is the glass that the centre of a pixel sees first. The
+// pixel's other guides describe the opaque surface behind it.
+type ReferenceGlass struct {
+	Object uint32 // as ReferencePixel.Object, zero without glass
+	Depth  float32
+	Normal mgl32.Vec3
+	Motion mgl32.Vec2
+}
+
 type ReferencePixel struct {
 	// PreviousDepth is the predicted view depth of the reprojected
 	// surface in metres. Zero indicates no matching previous pose.
@@ -150,6 +160,7 @@ type ReferenceFrame struct {
 	Panorama    bool
 	LightLayers []ReferenceLightLayer
 	Passes      []ReferencePasses
+	Glass       []ReferenceGlass // one for each pixel, nil in a scene without see-through materials
 	Deep        [][]DeepSample
 	Confidence  []ReferenceConfidence
 	Coverage    [][]ReferenceCoverage
@@ -219,7 +230,12 @@ func (r *Renderer) referencePipeline(native, connect, skin bool) (gfx.PipelineID
 	return id, err
 }
 
-const referenceHeader = 19 * 4
+const (
+	referenceHeader = 19 * 4
+	// The first glass of a pixel: its instance, position, normal, triangle
+	// and place on it.
+	referenceGlassWords = 10
+)
 
 func (c ReferenceSettings) referenceStride(hasMap bool) int {
 	// Single-pass denoising adds path variance. A live map also
@@ -591,6 +607,13 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 		return err
 	}
 	stride := c.referenceStride(len(grid) > 0)
+	seeThrough := len(s.coverage.data) > 0 && s.coverage.data[0]&1 != 0
+	if seeThrough {
+		stride += referenceGlassWords * 4
+		if result.Glass == nil {
+			result.Glass = make([]ReferenceGlass, len(result.Pixels))
+		}
+	}
 	rowBytes := uint64(width) * uint64(stride)
 	// Limit each strip to eight rows of 8x8 groups and the available storage.
 	work := uint64(width) * uint64(c.Samples*c.Bounces)
@@ -709,6 +732,9 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 	}
 	if c.Confidence {
 		modes |= 4096
+	}
+	if seeThrough {
+		modes |= 16384
 	}
 	if noise.covariance != nil {
 		modes |= 8192
@@ -899,14 +925,14 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 				}
 				result.Deep[pixel] = stack
 			}
-			if c.DenoiseDirect || c.ApertureGuides || c.Confidence || noise.covariance != nil {
-				start := 31
-				if c.DenoisePasses == 1 {
-					start = 32
-					if len(grid) > 0 {
-						start = 54
-					}
+			start := 31
+			if c.DenoisePasses == 1 {
+				start = 32
+				if len(grid) > 0 {
+					start = 54
 				}
+			}
+			if c.DenoiseDirect || c.ApertureGuides || c.Confidence || noise.covariance != nil {
 				if c.ApertureGuides {
 					noise.aperture[pixel] = triple(start)
 					start += 3
@@ -925,6 +951,7 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 				}
 				if noise.covariance != nil {
 					noise.covariance[pixel] = colorCovariance{triple(start), triple(start + 3)}
+					start += 6
 				}
 			}
 			if noise.paths != nil {
@@ -950,6 +977,24 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 				continue
 			}
 			*dst = ReferencePixel{Direct: triple(0), Indirect: triple(3), Emission: triple(6), Normal: triple(9), Albedo: triple(12), Position: triple(15), Depth: scalar(18), Roughness: scalar(20), Sun: scalar(21), LightMask: word(22), Layers: word(23), Irradiance: triple(24), Reflection: word(27)}
+			if k := uint32(0); seeThrough {
+				if k = word(start); int(k) > len(s.tlas.order) {
+					return fmt.Errorf("render: invalid reference glass %d", k)
+				}
+				if k > 0 {
+					pos, front := triple(start+1), &result.Glass[pixel]
+					front.Object = uint32(s.instOrder[s.tlas.order[k-1]]) + 1
+					front.Normal = triple(start + 4)
+					eye := v.View.Mul4x1(pos.Vec4(1)).Vec3()
+					front.Depth = -eye[2]
+					if c.Panorama {
+						front.Depth = eye.Len()
+					}
+					if motion != nil {
+						front.Motion, _ = motion[front.Object-1].vector(pos, word(start+7), scalar(start+8), scalar(start+9), width, int(v.Height), (c.FirstRow+y)*width+i, c.Panorama)
+					}
+				}
+			}
 			if k := word(19); k > 0 {
 				if int(k) > len(s.tlas.order) {
 					return fmt.Errorf("render: invalid reference hit %d", k)
@@ -968,6 +1013,7 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 // corners after evaluating the previous pose, before perspective division.
 type previousSurface struct {
 	transform mgl32.Mat4
+	depth     mgl32.Vec2 // of a parallel projection: how clip depth follows view depth
 	corners   []uint32
 	vertices  []mgl32.Vec4
 }
@@ -1051,7 +1097,13 @@ func (r *Renderer) previousSurfaces(prev *gfx.FramePacket, current []gfx.Instanc
 		if !posed.deformVertices(rt.deform, pose) {
 			continue
 		}
-		out[i] = previousSurface{vp.Mul4(old.Transform), rt.parts[in.Submesh].corners, posed.vertices}
+		out[i] = previousSurface{transform: vp.Mul4(old.Transform), corners: rt.parts[in.Submesh].corners, vertices: posed.vertices}
+	}
+	// Clip w holds the depth in a perspective view only.
+	if proj := &prev.Views[0].Proj; !panorama && proj[15] != 0 && proj[10] != 0 && proj[14] != 0 {
+		for i := range out {
+			out[i].depth = mgl32.Vec2{proj[14], proj[10]}
+		}
 	}
 	return out
 }
@@ -1074,5 +1126,9 @@ func (s previousSurface) vector(pos mgl32.Vec3, triangle uint32, u, v float32, w
 		dx -= float32(width) * float32(math.Round(float64(dx)/float64(width)))
 		return mgl32.Vec2{dx, uv[1]*float32(height) - float32(index/width) - .5}, clip.Vec3().Len()
 	}
-	return mgl32.Vec2{(clip[0]/clip[3]+1)*.5*float32(width) - float32(index%width) - .5, (1-clip[1]/clip[3])*.5*float32(height) - float32(index/width) - .5}, clip[3]
+	depth := clip[3]
+	if s.depth[1] != 0 {
+		depth = (s.depth[0] - clip[2]) / s.depth[1]
+	}
+	return mgl32.Vec2{(clip[0]/clip[3]+1)*.5*float32(width) - float32(index%width) - .5, (1-clip[1]/clip[3])*.5*float32(height) - float32(index/width) - .5}, depth
 }
