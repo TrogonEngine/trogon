@@ -134,7 +134,7 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
     // The same place in the last frame, then two pixels near it.
     var near: array<vec2<i32>, 3>;
     var share = vec3<f32>(0.0);
-    let old = path_reproject(p);
+    let old = path_follow(px, p, here).at;
     let old_size = path_old_size();
     if (path_has_history() && old.z > 0.0) {
         for (var j = 0; j < 3; j++) {

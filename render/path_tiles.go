@@ -13,6 +13,7 @@ type pathTile struct {
 	buf, net              gfx.BufferID
 	trace                 [2]rayTraceGroup
 	filter, resolve       gfx.BindGroupID
+	velocity              gfx.TextureID // in filter
 }
 
 // The five spatial passes reach 31 rows. Leave another 25 for the

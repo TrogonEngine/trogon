@@ -12,6 +12,7 @@
 #include "path_data.wgsl"
 #include "path_bsdf.wgsl"
 #include "path_emitters.wgsl"
+#include "path_motion.wgsl"
 #include "portal_light.wgsl"
 #include "path_reservoir.wgsl"
 #include "path_indirect.wgsl"
@@ -25,6 +26,11 @@ const PATH_FACES: u32 = 8u;
 const PATH_MOON: u32 = 0xfffffffeu;
 
 fn path_word(i: u32) -> u32 { return rt_out[i]; }
+fn path_moved(px: vec2<i32>) -> vec4<f32> {
+    if (textureDimensions(rt_velocity).x <= 1u) { return vec4<f32>(0.0); }
+    return textureLoad(rt_velocity, path_global(px), 0);
+}
+
 fn path_ltc(i: u32) -> u32 { return rt_out[PATH_LTC + i]; }
 
 // Read the current frame's world-space photons at a secondary surface.
@@ -515,12 +521,13 @@ fn path_take_channels(px: vec2<i32>, z: f32) {
 // another pixel. Only the next dispatch reads a partner's classification.
 fn path_priority(px: vec2<i32>, here: PathSurface) -> u32 {
     let world = path_position(px,here.z,false);
-    let old = path_reproject(world);
+    let last = path_follow(px,world,here);
+    let old = last.at;
     if old.z<=0.0 {return 1u;}
     let q = vec2<i32>(floor(old.xy));
     if any(q>=path_old_size()) {return 1u;}
     let was = path_surface(path_at(path_surfaces(true),3u,q));
-    if was.z<=0.0 || !path_same(here,was,world,path_position(q,was.z,true)) {return 1u;}
+    if was.z<=0.0 || !path_same(here,was,last.world,path_position(q,was.z,true)) {return 1u;}
     let at = path_at(path_history(true),6u,q);
     let age = unpack2x16float(path_word(at+4u)).x;
     if age<5.0 {return 1u;}

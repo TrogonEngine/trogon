@@ -4,3 +4,5 @@
 @group(1) @binding(1) var<storage, read> path_weights: array<vec4<f32>>;
 // What the network chose for each pixel (path_neural.wgsl), or unused.
 @group(1) @binding(2) var<storage, read_write> path_net: array<u32>;
+// Velocities of the opaque scene, or one white texel.
+@group(1) @binding(3) var path_velocity: texture_2d<f32>;

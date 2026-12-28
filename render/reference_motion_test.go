@@ -232,3 +232,60 @@ func TestReferenceGlass(t *testing.T) {
 		}
 	}
 }
+
+// A parallel view reports metres, and the first glass of a pixel has guides
+// of its own.
+func TestOrthoGlassMotion(t *testing.T) {
+	const w, h = 48, 48
+	s := newIndirectStage(t, w, h, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	p := s.p
+	p.Views[0].Proj = orthoReverseZ(2, 2, .1, 10)
+	white := mgl32.Vec4{1, 1, 1, 1}
+	pane := s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: .1, Roughness: .1})
+	wall := s.surface(gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{1, .2, .1}, Roughness: 1})
+	mesh := s.mesh(solid())
+	p.Instances = []gfx.Instance{
+		{Mesh: mesh, Material: wall, Transform: mgl32.Translate3D(-.5, -.5, -6), Color: white, MotionID: 1},
+		{Mesh: mesh, Material: pane, Transform: mgl32.Translate3D(-.5, -.5, -3), Color: white, MotionID: 2},
+		{Mesh: mesh, Material: pane, Transform: mgl32.Translate3D(-.5, -.5, -4), Color: white, MotionID: 3},
+	}
+	prev := *p
+	prev.Instances = slices.Clone(p.Instances)
+	prev.Instances[1].Transform[12] += .25
+	prev.Instances[0].Transform[14] -= .5
+	for _, c := range []ReferenceSettings{
+		{Samples: 1, Bounces: 2},
+		{Samples: 16, Bounces: 2, DenoisePasses: 1, Mattes: true, SeparatePasses: true},
+		{Samples: 2, Bounces: 2, DenoisePasses: 2, Confidence: true, DeepSamples: 8},
+	} {
+		c.Previous = &prev
+		f, err := s.r.TraceReference(t.Context(), p, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f.Glass) != len(f.Pixels) {
+			t.Fatal("no guides of the glass")
+		}
+		i := h/2*w + w/2
+		a, b := f.Pixels[i], f.Glass[i]
+		t.Log("opaque", a.Object, a.Depth, a.PreviousDepth, a.Motion, "glass", b)
+		near := func(a, b float32) bool { return mgl32.Abs(a-b) < .001 }
+		if a.Object != 1 || !near(a.Depth, 5) || !near(a.PreviousDepth, 5.5) || a.Motion.Len() > .001 {
+			t.Error("the surface behind the glass is misplaced")
+		}
+		if b.Object != 2 || !near(b.Depth, 2) || !near(b.Motion[0], 3) || !near(b.Motion[1], 0) || b.Normal[2] < .99 {
+			t.Error("the glass is misplaced")
+		}
+		if f.Glass[0] != (ReferenceGlass{}) {
+			t.Error("glass beside the pane")
+		}
+	}
+	p.Instances = p.Instances[:1]
+	f, err := s.r.TraceReference(t.Context(), p, ReferenceSettings{Samples: 1, Bounces: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Glass != nil {
+		t.Error("guides without glass")
+	}
+}

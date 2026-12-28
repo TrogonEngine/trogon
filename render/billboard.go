@@ -47,6 +47,10 @@ func (r *Renderer) particleKeys(program string) [6]gfx.PipelineKey {
 	return keys
 }
 
+// particlePrograms are the programs of one particle shader, for colour and
+// for motion.
+type particlePrograms struct{ colour, motion string }
+
 func quadLayout() []gfx.VertexBufferLayout {
 	return []gfx.VertexBufferLayout{{Stride: instanceStride, Instance: true, Attributes: []gfx.VertexAttribute{
 		{Format: gfx.VertexFloat32x3, Location: 0},
@@ -85,18 +89,26 @@ func (r *Renderer) AddParticleShader(name, wgsl string) error {
 		return errors.New("render: AddParticleShader inside a frame")
 	}
 	program := r.particleProgram(particlePrefix+name, wgsl)
-	var err error
-	if r.cache.has(program.Name) {
-		err = r.ReloadShader(program.Name, program.WGSL)
-	} else {
-		err = r.cache.register(program)
-	}
-	if err != nil {
+	if err := r.addParticleProgram(program); err != nil {
 		return err
 	}
 	keys := r.particleKeys(program.Name)
 	if err := r.cache.Prewarm(keys[0], keys[1]); err != nil {
 		return err
+	}
+	// The motion pass runs the same function, so that it covers what the
+	// colour pass covers.
+	motion := r.particleMotionProgram(wgsl)
+	motion.Name = particleMotionShader + "/" + name
+	if err := r.addParticleProgram(motion); err != nil {
+		return err
+	}
+	if r.temporal() {
+		if err := r.cache.Prewarm(motionKeyOf(motion.Name)); err != nil {
+			return err
+		}
+	} else if r.allSettings {
+		r.cache.Request(motionKeyOf(motion.Name))
 	}
 	r.cache.Request(keys[2:]...)
 	if r.anyMSAA() && !r.msaa() {
@@ -105,10 +117,17 @@ func (r *Renderer) AddParticleShader(name, wgsl string) error {
 		}
 	}
 	if r.particles == nil {
-		r.particles = make(map[gfx.ParticleShader]string)
+		r.particles = make(map[gfx.ParticleShader]particlePrograms)
 	}
-	r.particles[gfx.ParticleShaderOf(name)] = program.Name
+	r.particles[gfx.ParticleShaderOf(name)] = particlePrograms{colour: program.Name, motion: motion.Name}
 	return nil
+}
+
+func (r *Renderer) addParticleProgram(p *gfx.ShaderProgram) error {
+	if r.cache.has(p.Name) {
+		return r.ReloadShader(p.Name, p.WGSL)
+	}
+	return r.cache.register(p)
 }
 
 // quadRun is a range of a view's sorted billboards that draw with one
@@ -137,7 +156,7 @@ func lookOf(p *gfx.FramePacket, q *gfx.Billboard) (look gfx.ParticleLook) {
 func (r *Renderer) lookKey(l *gfx.ParticleLook) gfx.PipelineKey {
 	program := quadShader
 	if p, ok := r.particles[l.Shader]; ok {
-		program = p
+		program = p.colour
 	}
 	return r.sceneKey(particleKey(program, l.Light > 0, l.Blend), false)
 }

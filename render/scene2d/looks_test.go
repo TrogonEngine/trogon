@@ -109,7 +109,7 @@ func TestLitTiles(t *testing.T) {
 	m.Set(1, map2d.Point{X: 3, Y: 2}, 1)
 	sc := Scene{Camera: Camera{Scale: 1}, TileMaps: []TileMap{{Map: m, Y: 32, Texture: tex, Size: image.Pt(16, 8)}}}
 	tm := &sc.TileMaps[0]
-	lamp := &Lighting{Unit: 8, Lights: []gfx.Light{{Position: mgl32.Vec3{10, 16, 5}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1.2, Range: 20}}}
+	lamp := &Lighting{Unit: 8, Lights: []gfx.Light{{Shadows: true, Position: mgl32.Vec3{10, 16, 5}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1.2, Range: 20}}}
 	if got := s.draw("tiles-unlit", &sc, lamp).NRGBAAt(40, 16); got != grey {
 		t.Errorf("a map without Light is %v", got)
 	}
@@ -291,7 +291,7 @@ func TestLookPicture(t *testing.T) {
 		c    color.NRGBA
 	}{{7.5, 5.5, color.NRGBA{255, 170, 70, 255}}, {20, 4, color.NRGBA{80, 190, 255, 255}}, {24.5, 13.5, color.NRGBA{255, 70, 160, 255}}} {
 		sc.Sprites = append(sc.Sprites, Sprite{Rect: Rect{l.x - .25, l.y - .25, .5, .5}, Color: l.c, Glow: 3})
-		light.Lights = append(light.Lights, gfx.Light{Position: mgl32.Vec3{l.x, l.y, 1.2}, Intensity: 5, Range: 14, Radius: .35,
+		light.Lights = append(light.Lights, gfx.Light{Shadows: true, Position: mgl32.Vec3{l.x, l.y, 1.2}, Intensity: 5, Range: 14, Radius: .35,
 			Color: mgl32.Vec3{float32(math.Pow(float64(l.c.R)/255, 2.2)), float32(math.Pow(float64(l.c.G)/255, 2.2)), float32(math.Pow(float64(l.c.B)/255, 2.2))}})
 	}
 	s.draw("look", &sc, light)

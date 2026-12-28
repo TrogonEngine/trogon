@@ -952,7 +952,11 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 					noise.covariance[pixel] = colorCovariance{triple(start), triple(start + 3)}
 					start += 6
 				}
-				if k := word(start); glass && pass == 0 && k > 0 {
+				var k uint32
+				if glass && pass == 0 {
+					k = word(start)
+				}
+				if k > 0 {
 					if int(k) > len(s.tlas.order) {
 						return fmt.Errorf("render: invalid glass hit %d", k)
 					}
@@ -1008,6 +1012,7 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 // A reference hit identifies a point on a triangle. Interpolate the same
 // corners after evaluating the previous pose, before perspective division.
 type previousSurface struct {
+	depth     mgl32.Vec2 // clip depth offset and scale for parallel projections
 	transform mgl32.Mat4
 	corners   []uint32
 	vertices  []mgl32.Vec4
@@ -1092,7 +1097,13 @@ func (r *Renderer) previousSurfaces(prev *gfx.FramePacket, current []gfx.Instanc
 		if !posed.deformVertices(rt.deform, pose) {
 			continue
 		}
-		out[i] = previousSurface{vp.Mul4(old.Transform), rt.parts[in.Submesh].corners, posed.vertices}
+		out[i] = previousSurface{transform: vp.Mul4(old.Transform), corners: rt.parts[in.Submesh].corners, vertices: posed.vertices}
+	}
+	// Clip w holds the depth in a perspective view only.
+	if proj := &prev.Views[0].Proj; !panorama && proj[15] != 0 && proj[10] != 0 && proj[14] != 0 {
+		for i := range out {
+			out[i].depth = mgl32.Vec2{proj[14], proj[10]}
+		}
 	}
 	return out
 }
@@ -1115,5 +1126,9 @@ func (s previousSurface) vector(pos mgl32.Vec3, triangle uint32, u, v float32, w
 		dx -= float32(width) * float32(math.Round(float64(dx)/float64(width)))
 		return mgl32.Vec2{dx, uv[1]*float32(height) - float32(index/width) - .5}, clip.Vec3().Len()
 	}
-	return mgl32.Vec2{(clip[0]/clip[3]+1)*.5*float32(width) - float32(index%width) - .5, (1-clip[1]/clip[3])*.5*float32(height) - float32(index/width) - .5}, clip[3]
+	depth := clip[3]
+	if s.depth[1] != 0 {
+		depth = (s.depth[0] - clip[2]) / s.depth[1]
+	}
+	return mgl32.Vec2{(clip[0]/clip[3]+1)*.5*float32(width) - float32(index%width) - .5, (1-clip[1]/clip[3])*.5*float32(height) - float32(index/width) - .5}, depth
 }
