@@ -15,9 +15,10 @@ fn guide_store(px: vec2<i32>, sample: vec4<f32>) {
 fn guide_find(px: vec2<i32>, p: vec3<f32>) -> vec4<f32> {
     var best = vec4<f32>(0.0);
     if (!path_has_history()) { return best; }
-    let old = path_reproject(p);
-    if (old.z <= 0.0) { return best; }
     let here = path_surface(path_at(path_surfaces(false), 3u, px));
+    let was = path_follow(px, p, here);
+    let old = was.at;
+    if (old.z <= 0.0) { return best; }
     let u = path_random(vec2<u32>(path_global(px)), 6111u);
     // Share discoveries along the surface, including during camera moves.
     for (var i = 0u; i < 6u; i++) {
@@ -31,7 +32,7 @@ fn guide_find(px: vec2<i32>, p: vec3<f32>) -> vec4<f32> {
         if (score <= max(best.w, 0.001)) { continue; }
         let s = path_surface(path_at(path_surfaces(true), 3u, q));
         let receiver = path_position(q, s.z, true);
-        if (!path_same(here, s, p, receiver)) { continue; }
+        if (!path_same(here, s, was.world, receiver)) { continue; }
         let delta = receiver - p + vec3<f32>(unpack2x16float(path_word(at)), zw.x);
         if (dot(delta, here.n) < 0.12 * length(delta) + 0.001) { continue; }
         best = vec4<f32>(delta, score);

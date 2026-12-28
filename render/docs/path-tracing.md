@@ -231,8 +231,11 @@ that cannot fit 168 rows still leave large views on raster lighting.
   its lamp. Mirrors and bounced light still see it.
 - One path per pixel is noisy. Light needs about half a second to settle after
   a cut, and glass stays grainy while the camera moves.
-- Opaque lighting history follows the camera. The split glass mode can
-  also follow the rigid objects seen through or reflected by a pane.
+- With temporal anti-aliasing the lighting history of opaque surfaces also
+  follows moving and bending objects. Give each moving part a stable
+  `MotionID`, and change it when the part jumps elsewhere. Without one,
+  history follows only the camera. The split glass mode can also follow the
+  rigid objects seen through or reflected by a pane.
 - Paths see each instance's material and textures, but not custom shaders, whose
   surfaces keep their raster lighting. Particles and blended surfaces other than
   glass are drawn over the picture and do not appear in reflections.

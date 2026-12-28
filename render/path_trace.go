@@ -81,6 +81,7 @@ type pathTargets struct {
 	flip       uint32
 	last, next pathCamera
 	glass      pathGlassMotion
+	velocity   gfx.TextureID // of the opaque scene in this frame, or zero
 	header     [pathHeaderWords * 4]byte
 	table      []byte
 	light      gfx.BufferID
@@ -379,26 +380,40 @@ func (r *Renderer) newPathTile(t *viewTargets, g *pathTile, label string) error 
 			return err
 		}
 	}
-	weights, net := r.path.dummy, r.path.spare
 	if t.path.neural {
-		if weights, err = r.pathWeights(); err != nil {
-			return err
-		}
 		if g.net, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".path_net", Size: uint64(t.bw) * uint64(g.rows) * pathNetBytes,
 			Usage: gfx.BufferStorage, Tag: gfx.MemRenderTarget}); err != nil {
 			return err
 		}
-		net = g.net
-	}
-	fb := pathComputeBindings{PathData: g.buf, PathWeights: weights, PathNet: net}
-	if g.filter, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".path_filter", Layout: r.lay.path,
-		Entries: fb.entries()}); err != nil {
-		return err
 	}
 	rb := pathResolvePassBindings{PathResult: g.buf, PathSurfaceMap: t.path.surface}
 	g.resolve, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".path_resolve", Layout: r.lay.pathResolve,
 		Entries: rb.entries()})
 	return err
+}
+
+// pathFilterGroup is the tile's group of the filter stages. It is made again
+// when the scene's velocities come or go.
+func (r *Renderer) pathFilterGroup(t *viewTargets, g *pathTile) (gfx.BindGroupID, error) {
+	velocity := pick(t.path.velocity, r.shared.whiteLinear)
+	if g.filter != 0 && g.velocity == velocity {
+		return g.filter, nil
+	}
+	b := pathComputeBindings{PathData: g.buf, PathWeights: r.path.dummy, PathNet: r.path.spare, PathVelocity: velocity}
+	if t.path.neural {
+		weights, err := r.pathWeights()
+		if err != nil {
+			return 0, err
+		}
+		b.PathWeights, b.PathNet = weights, g.net
+	}
+	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "light.filter", Layout: r.lay.path, Entries: b.entries()})
+	if err != nil {
+		return 0, err
+	}
+	r.Defer(g.filter.Resource())
+	g.filter, g.velocity = id, velocity
+	return id, nil
 }
 
 // packedLTC is the area light table without its padding.
@@ -834,6 +849,10 @@ func (p pathPass) Encode(ctx *gfx.PassContext) error {
 		if err != nil {
 			return fmt.Errorf("render: traced lighting: %w", err)
 		}
+		filter, err := r.pathFilterGroup(t, tile)
+		if err != nil {
+			return fmt.Errorf("render: traced lighting: %w", err)
+		}
 		c := ctx.Cmds
 		x, y := (t.w+7)/8, (min(tile.rows, t.h-tile.top)+7)/8
 		stages := r.path.trace[0][:]
@@ -865,7 +884,7 @@ func (p pathPass) Encode(ctx *gfx.PassContext) error {
 			c.BeginCompute()
 			c.SetPipeline(pipe)
 			c.SetBindGroup(0, ctx.FrameGroup)
-			c.SetBindGroup(1, tile.filter)
+			c.SetBindGroup(1, filter)
 			c.Dispatch(x, y, 1)
 			c.EndPass()
 		}
@@ -878,15 +897,15 @@ func (p pathPass) Encode(ctx *gfx.PassContext) error {
 // packet's own light list.
 func (r *Renderer) traceGroup(t *viewTargets, slots *[2]rayTraceGroup, surface gfx.TextureID, out gfx.BufferID) (gfx.BindGroupID, error) {
 	s, slot := &r.rt, &slots[0]
-	lights := r.path.lights.buf
-	if slot.id != 0 && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.lights == lights && slot.depth == surface {
+	lights, velocity := r.path.lights.buf, pick(t.path.velocity, r.shared.whiteLinear)
+	if slot.id != 0 && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.lights == lights && slot.depth == surface && slot.velocity == velocity {
 		return slot.id, nil
 	}
 	probes, err := r.giBuffer()
 	if err != nil {
 		return 0, err
 	}
-	b := rtComputeBindings{RtNeural: pick(r.neural.atlas, r.shared.whiteLinear), RtVelocity: r.shared.whiteLinear, CloudShadeMap: r.cloudShade(), RtPreviousHdr: surface, RtPreviousDepth: r.shared.whiteLinear, RtPreviousRefl: r.shared.whiteLinear,
+	b := rtComputeBindings{RtNeural: pick(r.neural.atlas, r.shared.whiteLinear), RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: surface, RtPreviousDepth: r.shared.whiteLinear, RtPreviousRefl: r.shared.whiteLinear,
 		RtLights: lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris,
 		TlasNodes: s.tlasNodes, RtInstances: s.instances, RtOut: out, RtIrradiance: r.shared.envSpec, RtSampler: r.shared.clampSampler}
 	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "light.trace", Layout: r.lay.rtCompute, Entries: b.entries()})
@@ -894,7 +913,7 @@ func (r *Renderer) traceGroup(t *viewTargets, slots *[2]rayTraceGroup, surface g
 		return 0, err
 	}
 	r.Defer(slot.id.Resource())
-	*slot = rayTraceGroup{id: id, sceneGen: s.gen, giGen: r.gi.gen, lights: lights, depth: surface}
+	*slot = rayTraceGroup{id: id, sceneGen: s.gen, giGen: r.gi.gen, lights: lights, depth: surface, velocity: velocity}
 	return id, nil
 }
 
