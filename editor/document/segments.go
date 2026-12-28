@@ -48,7 +48,7 @@ func (j *journal) locate(offset int64) (string, int64) {
 
 func (m marker) validate() error {
 	if m.Barrier < 0 || m.Barrier > m.Count {
-		return errors.New("invalid save marker")
+		return errCheckpoint
 	}
 	var prev segment
 	for _, s := range m.Segments {
@@ -70,10 +70,12 @@ type journalPosition struct {
 	count, barrier int
 	end            int64
 	segments       []segment
+	state          *checkpoint
 }
 
-func (j *journal) position() journalPosition {
-	return journalPosition{j.path, j.count, j.barrier, j.end, j.segments}
+func (d *Document) journalPosition() journalPosition {
+	j := &d.journal
+	return journalPosition{j.path, j.count, j.barrier, j.end, j.segments, d.checkpoint()}
 }
 
 func (p journalPosition) tail() int64 {
@@ -83,16 +85,12 @@ func (p journalPosition) tail() int64 {
 	return p.segments[len(p.segments)-1].End
 }
 
-// Only publish the new table when both the scene and its marker have
-// been committed. Until then the existing file remains the active tail.
-func (j *journal) prepareMarker(base [32]byte, revision uint64) (marker, error) {
-	return j.position().marker(base, revision)
-}
-
 // marker seals the active file at p.end. The records up to there must be
-// on disk, and none after it.
+// on disk, and none after it. Only publish the new table when both the scene
+// and its marker have been committed. Until then the existing file remains
+// the active tail.
 func (p journalPosition) marker(base [32]byte, revision uint64) (marker, error) {
-	m := marker{Base: base, Count: p.count, Barrier: p.barrier, Segments: p.segments}
+	m := marker{Base: base, Count: p.count, Barrier: p.barrier, Segments: p.segments, State: p.state}
 	start := p.tail()
 	if start == p.end {
 		return m, nil

@@ -36,6 +36,7 @@ type journal struct {
 	segments []segment
 	preimage []byte
 	requests map[requestKey]requestIndex // app thread only
+	decoded  int                         // records read by scanning, for the tests
 	// sealed holds the records from sealEnd on in memory while a save
 	// that seals the active file there is in flight: they belong to the
 	// file that save starts, which exists only once it is accepted.
@@ -106,6 +107,7 @@ type marker struct {
 	Base     [32]byte
 	Count    int
 	Barrier  int
+	State    *checkpoint `json:",omitempty"`
 }
 
 func (d *Document) recordFields(label string, dir int, parents []parentChange) error {
@@ -162,7 +164,7 @@ func (d *Document) appendRecord(r record) error {
 	j := &d.journal
 	line = append(line, '\n')
 	s := step{j.end, int64(len(line))}
-	if err := d.history.advance(r.Direction, s); err != nil {
+	if err := d.history.push(r.Direction, s); err != nil {
 		return err
 	}
 	j.remember(r.Request, s)
@@ -330,8 +332,9 @@ func (j *journal) writeLines(start int64, lines [][]byte) (int64, error) {
 	return start, nil
 }
 
-func (j *journal) markSaved(base [32]byte, revision uint64) error {
-	m, err := j.prepareMarker(base, revision)
+func (d *Document) markSaved() error {
+	j := &d.journal
+	m, err := d.journalPosition().marker(d.base, 0)
 	if err != nil {
 		return err
 	}
@@ -402,7 +405,7 @@ func (d *Document) readJournal(recovery Recovery) error {
 		if _, err := os.Stat(j.path); !errors.Is(err, os.ErrNotExist) {
 			return ErrRecovery
 		}
-		return j.markSaved(d.base, 0)
+		return d.markSaved()
 	}
 	if err != nil {
 		return err
@@ -416,9 +419,17 @@ func (d *Document) readJournal(recovery Recovery) error {
 	}
 	j.segments = m.Segments
 	j.barrier = m.Barrier
-	f, err := j.openLog()
-	if errors.Is(err, os.ErrNotExist) && m.Count == 0 {
-		return j.markSaved(d.base, 0)
+	var f io.ReadCloser
+	if m.State != nil {
+		if err := d.resume(m); err != nil {
+			return err
+		}
+		f, err = j.openTail()
+	} else {
+		f, err = j.openLog()
+		if errors.Is(err, os.ErrNotExist) && m.Count == 0 {
+			return d.markSaved()
+		}
 	}
 	if err != nil {
 		return err
@@ -465,6 +476,7 @@ func (d *Document) readJournal(recovery Recovery) error {
 			break
 		}
 		r, err := decodeAt(line, j.end)
+		j.decoded++
 		if err == nil && r.Request != nil {
 			err = j.restoreRequest(r, step{j.end, int64(len(line))})
 		}
@@ -520,7 +532,7 @@ func (d *Document) readJournal(recovery Recovery) error {
 				d.restoreOmissions(r.Changes)
 			}
 		}
-		if err := d.history.advance(r.Direction, step{j.end, int64(len(line))}); err != nil {
+		if err := d.history.push(r.Direction, step{j.end, int64(len(line))}); err != nil {
 			return err
 		}
 		d.observeOrder(r)
@@ -554,9 +566,10 @@ func (d *Document) readJournal(recovery Recovery) error {
 		// No unsaved tail. Keep the old history as a barrier when the file
 		// changed while closed, so undo cannot write over external work.
 		d.history = history{}
+		d.lastEdit, d.branch, d.redoEnd = 0, 0, 0
 		d.current, d.saved = 0, 0
 		j.barrier = j.count
-		return j.markSaved(d.base, 0)
+		return d.markSaved()
 	}
 	if quarantine != "" {
 		if err := f.Close(); err != nil {
