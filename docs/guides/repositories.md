@@ -10,7 +10,7 @@ The product name identifies what developers use. The code location identifies wh
 | --- | --- | --- |
 | Trogon Procedural | Execute reusable generation graphs | [procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) |
 | Trogon Worlds | Generate terrain and placement data | [worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) |
-| Trogon Game UI | Lay out screens and route player input | [gameui](https://github.com/TrogonEngine/trogon/tree/main/gameui) |
+| Trogon Game UI | Lay out screens and route player input | [ui/screen](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) |
 | Trogon Characters | Assemble characters and play facial tracks | [characters](https://github.com/TrogonEngine/trogon/tree/main/characters) |
 | Trogon Studio | Edit scenes and projects | [editor](https://github.com/TrogonEngine/trogon/tree/main/editor) |
 | Trogon Mods | Manage game extensions and run bounded gameplay scripts | [mods](https://github.com/TrogonEngine/trogon/tree/main/mods) |
@@ -43,7 +43,6 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [agents](https://github.com/TrogonEngine/trogon/tree/main/agents) | Provider adapters, proposals, optional agent API and MCP bridge | User approval and edit previews live in the host editor |
 | [procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | Seeded fields, layout graphs, points, instances and incremental evaluation by cell | Terrain rules belong in Worlds |
 | [worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | Terrain generation and streaming, roads, interiors and the terrain plugin | Shared graph evaluation lives in Procedural |
-| [gameui](https://github.com/TrogonEngine/trogon/tree/main/gameui) | Runtime widget trees, layout, clipping, focus, input events and the optional RGBA painter | Studio owns the visual designer. The UI fork owns shared styles |
 | [characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | Part compatibility, character presets and facial animation tracks | Mesh import belongs in assets, skeletal playback in animation and shading in render |
 | [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the engine folder that owns the code, with a reproducer |
 | [docs](https://github.com/TrogonEngine/docs) | The [engine guide](https://trogonengine.github.io/docs/guide/), site generator, navigation and search | Edit a page next to the code it describes and [preview the site](https://github.com/TrogonEngine/docs#build-and-preview) |

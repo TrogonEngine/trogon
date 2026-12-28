@@ -40,7 +40,7 @@ A test that passes only in the workspace means the game still needs an update of
 
 ## Optional packages
 
-A game compiles only the packages it imports. The terrain plugin of Worlds and the presence plugin of Characters use Core. The root packages of Procedural and Game UI use only the Go standard library.
+A game compiles only the packages it imports. The terrain plugin of Worlds and the presence plugin of Characters use Core. The root package of Procedural uses only the Go standard library.
 
 | Go import | Entry point |
 | --- | --- |
@@ -48,23 +48,19 @@ A game compiles only the packages it imports. The terrain plugin of Worlds and t
 | `github.com/trogonengine/trogon/worlds` | `New(DefaultConfig())`, then `Terrain.Walk` |
 | `github.com/trogonengine/trogon/worlds/terrain` | `terrain.New(terrain.DefaultConfig())` in a Core app |
 | `github.com/trogonengine/trogon/mods/runtime` | `NewPlugin` for headless or graphical games. The optional `mods/menu` package adds the F1 overlay. |
-| `github.com/trogonengine/trogon/gameui` | `Compile`, then `Screen.Layout` |
-| `github.com/trogonengine/trogon/gameui/paint` | `Painter.Draw` on the same frame that handles input |
 | `github.com/trogonengine/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |
 | `github.com/trogonengine/trogon/characters` | `Assemble`, then `Character.Compile` and `Clip.Sample` |
 | `github.com/trogonengine/trogon/characters/presence` | Configure rigs, parts and presets, then call `presence.New(cfg)` |
 
 ### Shared Studio styles
 
-The [optional Game UI painter](https://github.com/TrogonEngine/trogon/tree/main/gameui/paint) uses the [style module](https://github.com/TrogonEngine/ui/tree/main/style) inside the UI fork. It takes an RGBA target, the frame returned by `Screen.Layout` and a set of hovered, focused and pressed IDs. Supply `Painter.Text` to draw labels. Use `Painter.Resolve` to change the Studio defaults and `Painter.Materials` to register textures and CPU shaders.
-
-The style module has its own import path and no desktop toolkit dependency. To edit styles next to the engine, start in the parent directory of the checkout and include the nested style module explicitly.
+The [style module](https://github.com/TrogonEngine/ui/tree/main/style) inside the UI fork draws Studio's styles onto an RGBA target. It has its own import path and no desktop toolkit dependency. To edit styles next to the engine, start in the parent directory of the checkout and include the nested style module explicitly.
 
 ```sh
 git clone https://github.com/TrogonEngine/ui.git
 unset GOWORK
 go work init ./trogon ./ui/style
-CGO_ENABLED=0 go -C trogon test ../ui/style/... ./gameui/paint ./editor/ui
+CGO_ENABLED=0 go -C trogon test ../ui/style/... ./editor/ui
 ```
 
 ## Old import paths

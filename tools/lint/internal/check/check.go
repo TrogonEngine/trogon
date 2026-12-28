@@ -21,7 +21,7 @@ const (
 // folders are the engine folders with a layout of their own: a rule for
 // "cmd" covers editor/cmd as well as cmd.
 var folders = []string{
-	"agents", "animation", "assets", "characters", "core", "diagnostics", "editor", "effects", "gameui",
+	"agents", "animation", "assets", "characters", "core", "diagnostics", "editor", "effects",
 	"mixer", "mods", "navigation", "physics", "playtest", "procedural", "render", "text", "worlds",
 }
 

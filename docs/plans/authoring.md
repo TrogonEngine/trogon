@@ -12,7 +12,7 @@ The proposed integration demonstration is a village crossed by a road. The creat
 | --- | --- |
 | [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk ./procedural` evaluates a graph with negative coordinates |
 | [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./cmd/worlds -seed 42` generates a terrain with a reserved passage |
-| [Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) | `go run ./gameui/examples/pause` tests focus, keyboard and pointer in a windowless menu |
+| [Game UI](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) | `go run ./editor/examples/screen-play` shows the screens of a small project as a game does |
 | [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./examples/dialogue` evaluates an expression and a viseme at different instants |
 
 The village is an integration goal. Visual editing, importing character models and generating complete worlds remain on the roadmap.
@@ -56,7 +56,7 @@ In Game UI, the creator will be able to assemble a HUD over a running scene, sim
 | GAMEUI-03 | Timeline, transitions, focus, keyboard, controller and reduced motion | Closing the inventory returns focus to the game without triggering the confirm action again |
 | GAMEUI-04 | Interactive components on 3D surfaces and on screen | A terminal behind a wall receives no clicks. The same component works on the HUD |
 
-The [optional Game UI painter](https://github.com/TrogonEngine/trogon/tree/main/gameui/paint) uses the same frame that receives the clicks. It draws on an RGBA surface with the [shared Studio styles](https://github.com/TrogonEngine/ui/tree/main/style). The game chooses how to draw text and can register textures and CPU shaders. The visual designer and controls on 3D surfaces remain on the roadmap.
+Games show [screen files](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) with the [game package](https://github.com/TrogonEngine/ui/tree/main/screen/game) of the UI fork. Controls on 3D surfaces remain on the roadmap.
 
 ## 4. Trogon Characters · character creation and animation
 

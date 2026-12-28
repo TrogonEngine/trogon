@@ -31,7 +31,6 @@ var folderImports = map[string][]string{
 	"editor": {"animation", "assets", "characters", "core", "effects", "mixer", "physics", "procedural", "render", "text", "worlds",
 		orgPath + "canvas", orgPath + "gpu", orgPath + "ui"},
 	"effects":    {"core"},
-	"gameui":     {orgPath + "ui/style"},
 	"mixer":      {"core", orgPath + "audio"},
 	"mods":       {"core", "navigation"},
 	"navigation": {"core"},
@@ -117,8 +116,6 @@ func TestFolderImportRules(t *testing.T) {
 		{"editor", modulePath + "/cmd/newgame", false},
 		{"mixer", modulePath + "/mixer/audio3d/binaural", true},
 		{"mixer", orgPath + "audio", true},
-		{"gameui", orgPath + "ui/style", true},
-		{"gameui", orgPath + "ui/widget", false},
 		{"playtest", orgPath + "waterworks/game", false},
 	} {
 		if _, got := folderImport(tt.folder, tt.path); got != tt.want {

@@ -180,13 +180,13 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 ## Trogon Game UI
 
-[Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) supports anchored layout, clipping, focus and hit testing. Its [optional painter](https://github.com/TrogonEngine/trogon/tree/main/gameui/paint) draws to RGBA surfaces with [Studio styles](https://github.com/TrogonEngine/ui/tree/main/style), host-provided text, textures and CPU shaders. The [Studio screen designer](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/screens.md) previews local data and actions. Full game integration and world-space acceptance checks remain separate work.
+Menus and HUDs are [screen files](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md), which the [game package](https://github.com/TrogonEngine/ui/tree/main/screen/game) of the UI fork lays out, draws and connects to input. The [Studio screen designer](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/screens.md) previews local data and actions. World-space acceptance checks remain separate work.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |
-| [GAMEUI-01][GAMEUI-01] | [gameui](https://github.com/TrogonEngine/trogon/issues) | **Define a game widget tree independent of the editor.** A headless host lays out a HUD and a pause menu with stable IDs. Invalid bindings and cyclic component references fail before play. | — |
+| [GAMEUI-01][GAMEUI-01] | [ui](https://github.com/TrogonEngine/trogon/issues) | **Define a game widget tree independent of the editor.** A headless host lays out a HUD and a pause menu with stable IDs. Invalid bindings and cyclic component references fail before play. | — |
 | [GAMEUI-02][GAMEUI-02] | [editor](https://github.com/TrogonEngine/trogon/issues) | **Design screens on a live canvas.** Author a health meter and inventory without code. Verify safe areas at 16:9, 21:9 and 4:3, larger text and long translations. | GAMEUI-01, M4-04 |
-| [GAMEUI-03][GAMEUI-03] | [gameui](https://github.com/TrogonEngine/trogon/issues) | **Animate and navigate game screens.** Pause and resume with keyboard and gamepad. Restore focus and never leak the confirming action into gameplay. | GAMEUI-02 |
+| [GAMEUI-03][GAMEUI-03] | [ui](https://github.com/TrogonEngine/trogon/issues) | **Animate and navigate game screens.** Pause and resume with keyboard and gamepad. Restore focus and never leak the confirming action into gameplay. | GAMEUI-02 |
 | [GAMEUI-04][GAMEUI-04] | [render](https://github.com/TrogonEngine/trogon/issues) | **Render interactive widgets in world space.** A visible control activates exactly once. Occlusion blocks interaction and scaling keeps hit areas aligned. | GAMEUI-01 |
 
 ## Trogon Characters

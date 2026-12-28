@@ -56,7 +56,7 @@ var sdk = []recipe{
 	{"Characters, face and dialogue", "characters", "Performance", "Combine speech, blinks and gaze with the character rig. See characters/presence for runtime behaviour."},
 	{"Input, game loop and plugins", "core", "App", "Register plugins with core.NewApp, bind input and run simulation on fixed ticks. See harbor/game/run.go."},
 	{"Gameplay graphs and triggers", "core/gameplay", "Graph", "Define nodes and channels and step the graph with simulation ticks. See harbor/game/groups.go."},
-	{"Game UI, HUD and menus", "gameui", "Screen", "Lay out widgets in a viewport. Use the same layout for rendering and routing pointer or keyboard events."},
+	{"Game UI, HUD and menus", "editor/gameui", "UI", "Show .screen files over a game and send it the input events. Design the screens in Studio. See editor/docs/screens.md."},
 	{"Spatial audio, sound and music", "mixer/audio3d", "Renderer", "Position voices relative to the listener. Use mixer/audio3d/binaural for headphones and mixer for output."},
 	{"Assets, loading and hot reload", "assets", "Registry", "Resolve stable asset IDs from a source. Use a Watcher during development and PakSource for packaged assets."},
 	{"Let an AI agent play the game, and save its run as a test", "agents/attach", "Config", "Set an agent.Playable resource and add the plugin of attach.New in a build with -tags agentapi. Runs saved by play.save play again with agents/plays. See agents/GETTING_STARTED.md."},
