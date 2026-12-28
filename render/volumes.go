@@ -757,12 +757,10 @@ func (r *Renderer) shadePlumes(v *gfx.View, t *viewTargets) {
 	vp := clippedProj(v).Mul4(v.View)
 	for i := range s.drawn {
 		item := &s.drawn[i]
-		// A mirror's view starts at its glass.
-		if v.Clip != (mgl32.Vec4{}) && v.Clip.Dot(item.center.Vec4(1)) < 0 {
-			continue
-		}
 		d := plumeSlab{near: math.MaxFloat32, mask: 1 << i, rect: mgl32.Vec4{1, 1, -1, -1}}
+		kept := v.Clip == (mgl32.Vec4{})
 		for _, c := range item.corners {
+			kept = kept || !(v.Clip.Dot(c.Vec4(1)) < 0)
 			away := -v.View.Mul4x1(c.Vec4(1))[2]
 			d.near, d.far = min(d.near, away), max(d.far, away)
 			if q := vp.Mul4x1(c.Vec4(1)); q[3] > 1e-3 {
@@ -776,7 +774,7 @@ func (r *Renderer) shadePlumes(v *gfx.View, t *viewTargets) {
 		for a := range 2 {
 			d.rect[a], d.rect[a+2] = max(d.rect[a], -1), min(d.rect[a+2], 1)
 		}
-		if d.far <= 0 || d.rect[0] >= d.rect[2] || d.rect[1] >= d.rect[3] {
+		if !kept || d.far <= 0 || d.rect[0] >= d.rect[2] || d.rect[1] >= d.rect[3] {
 			continue
 		}
 		g.mask |= d.mask

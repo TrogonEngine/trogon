@@ -99,6 +99,36 @@ func TestVulkanSmoke(t *testing.T) {
 	}
 }
 
+// An orthographic view shows the fire of StepSmoke where it burns, and a clip
+// plane behind the fire hides it.
+func TestVulkanSmokeOrthographic(t *testing.T) {
+	s := volumeStage(t, Config{SmokeGrid: 17, AntiAliasing: AAOff})
+	s.p.Environment.Intensity = .00001
+	s.p.Views[0].Proj = orthoReverseZ(4, 4, .1, 50)
+	for range 3 {
+		if err := s.r.StepSmoke(SmokeStep{Min: mgl32.Vec3{1, -1, -7}, Width: 2, Seconds: .05, Sources: []SmokeSource{{Position: mgl32.Vec3{2, 0, -6}, Radius: .5, Heat: 10, Density: 6}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	red := func() (sum, at float32) {
+		img := s.draw()
+		for x := range 64 {
+			v := float32(img.NRGBAAt(x, 32).R)
+			sum += v
+			at += v * ((float32(x)+.5)/8 - 4)
+		}
+		return sum, at / max(sum, 1)
+	}
+	sum, at := red()
+	if sum < 500 || !within(at, 2, .2) {
+		t.Errorf("the fire at x 2 shows at %v with brightness %v", at, sum)
+	}
+	s.p.Views[0].Clip = mgl32.Vec4{0, 0, -1, -7.5}
+	if behind, _ := red(); behind > .05*sum {
+		t.Errorf("a fire before the clip plane shows: %v of %v", behind, sum)
+	}
+}
+
 // Smoke that moves or goes wakes a window that redraws on change.
 func TestSmokeWakesWindow(t *testing.T) {
 	dev := &computeRecorder{Device: null.New(null.Config{SurfaceWidth: 64, SurfaceHeight: 32}), backend: gfx.BackendVulkan, dispatches: make(map[string]int)}

@@ -64,3 +64,67 @@ func TestVulkanLiquidBehindMirror(t *testing.T) {
 		t.Fatalf("a pool behind the mirror shows in it: %v, want %v", got, clear)
 	}
 }
+
+// Smoke is dimmed by the length of the ray beyond the plane, not by all or
+// nothing of the volume.
+func TestVulkanVolumeClip(t *testing.T) {
+	s := volumeStage(t, Config{AntiAliasing: AAOff})
+	s.whiteWall(-12)
+	see := func() float32 { return s.settle(3)[32*64+32][0] }
+	clear := see()
+	id := s.volume(block(t, 3, gfx.VolumePoint{Density: .5}))
+	put := func(z float32) {
+		s.p.Volumes = []gfx.Volume{{Volume: id, Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.Scale3D(1, 1, 2))}}
+	}
+	put(-7)
+	for _, c := range []struct {
+		clip   mgl32.Vec4
+		metres float64
+	}{{mgl32.Vec4{}, 4}, {mgl32.Vec4{0, 0, -1, -4}, 4}, {mgl32.Vec4{0, 0, -1, -6.5}, 2.5}, {mgl32.Vec4{0, 0, -1, -7.5}, 1.5}, {mgl32.Vec4{.3, 0, -2, -15}, 1.5}, {mgl32.Vec4{0, 0, -1, -9.5}, 0}} {
+		s.p.Views[0].Clip = c.clip
+		if got, want := see()/clear, float32(math.Exp(-.5*c.metres)); !within(got, want, .02) {
+			t.Errorf("clip %v lets %.3f through, want %.3f", c.clip, got, want)
+		}
+	}
+	// A plume across a mirror: the ray crosses the 2 m before it twice,
+	// wherever the plume's middle is.
+	s.p.Views[0].Clip = mgl32.Vec4{}
+	s.p.Volumes = nil
+	s.whiteWall(9)
+	s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 0, -3), Size: mgl32.Vec2{4, 4}}}
+	clear = see()
+	for _, z := range []float32{-2.95, -3.05} {
+		put(z)
+		if got, want := see()/clear, float32(math.Exp(-.5*2*float64(z+5))); !within(got, want, .02) {
+			t.Errorf("a plume at %v across the mirror lets %.3f through, want %.3f", z, got, want)
+		}
+	}
+}
+
+// The rays of an orthographic view are parallel: a volume is as wide as it
+// is, wherever it stands.
+func TestVulkanVolumeOrthographic(t *testing.T) {
+	s := volumeStage(t, Config{AntiAliasing: AAOff})
+	s.whiteWall(-12)
+	s.p.Views[0].Proj = orthoReverseZ(4, 4, .1, 50)
+	clear := s.settle(3)
+	id := s.volume(block(t, 3, gfx.VolumePoint{Density: .5}))
+	s.p.Volumes = []gfx.Volume{{Volume: id, Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Transform: mgl32.Translate3D(2, 0, -6)}}
+	for _, clip := range []mgl32.Vec4{{}, {0, 0, -1, -6}} {
+		s.p.Views[0].Clip = clip
+		got := s.settle(3)
+		inside := float32(math.Exp(-1))
+		if clip != (mgl32.Vec4{}) {
+			inside = float32(math.Exp(-.5))
+		}
+		for x := range 64 {
+			at, want := (float32(x)+.5)/8-4, float32(1)
+			if at > 1 && at < 3 {
+				want = inside
+			}
+			if through := got[32*64+x][0] / clear[32*64+x][0]; !within(through, want, .02) {
+				t.Errorf("clip %v: at x %.2f %.3f gets through, want %.3f", clip, at, through, want)
+			}
+		}
+	}
+}

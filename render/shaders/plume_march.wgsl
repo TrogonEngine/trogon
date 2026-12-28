@@ -6,6 +6,8 @@
 #include "plume_pass.wgsl"
 #include "plume_sample.wgsl"
 #include "fog.wgsl"
+#include "air_media.wgsl"
+#include "view_ray.wgsl"
 
 struct PlumeOut {
     @builtin(position) clip: vec4<f32>,
@@ -44,12 +46,13 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
     let depth = textureLoad(plume_scene, px, 0);
     let uv = in.clip.xy * frame.viewport.zw;
     let far = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, select(0.5, depth, depth > 0.0), 1.0);
-    let ray = far.xyz / far.w - frame.camera_pos.xyz;
-    let dir = normalize(ray);
+    let point = far.xyz / far.w;
+    let ray = view_ray(point);
+    let dir = ray.dir;
     let ahead = -(frame.view * vec4<f32>(dir, 0.0)).z; // depth along the view for each metre of the ray
-    let origin = frame.camera_pos.xyz;
-    let stop = min(select(1e6, length(ray), depth > 0.0), bitcast<f32>(in.slab.y) / ahead);
-    let begin = max(0.0, bitcast<f32>(in.slab.x) / ahead);
+    let origin = ray.origin;
+    let stop = min(min(select(1e6, distance(point, origin), depth > 0.0), ray.kept.y), bitcast<f32>(in.slab.y) / ahead);
+    let begin = max(ray.kept.x, bitcast<f32>(in.slab.x) / ahead);
 
     // Intervals of the volumes that this ray meets.
     var ids: array<u32, 8>;
