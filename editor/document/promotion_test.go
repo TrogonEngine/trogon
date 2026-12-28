@@ -316,3 +316,36 @@ func TestPromotionWithoutInstances(t *testing.T) {
 		t.Fatal("undo did not restore the prefab")
 	}
 }
+
+// Closing a scene takes the promotion it did not save out of the others.
+func TestPromotionClosedUnsaved(t *testing.T) {
+	for _, discard := range []bool{true, false} {
+		t.Run(fmt.Sprint("discard=", discard), func(t *testing.T) {
+			a, root, refs := prefabRoom(t)
+			room := openRoom(t, a, root, false)
+			hall, err := Open(a, root, "hall.scene", false)
+			must(t, err)
+			must(t, room.Promote(editLamp(t, room, refs[0])))
+			bright := core.SetField(refs[3].Entity, refs[3].Component, 3, core.Float32Value(9))
+			must(t, hall.Edit("bright", bright))
+			assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+			if discard {
+				must(t, DiscardChanges(room))
+			}
+			must(t, room.Close())
+			assertLamp(t, hall, refs[3], redLamp, redLamp, false)
+			must(t, hall.CheckPrefabs())
+			must(t, SaveAll([]*Document{hall}))
+			if f, _ := hall.PrefabField(bright.Field); f.Resolved != bright.Value {
+				t.Fatal("lost the edit of the other scene", f.Resolved)
+			}
+			room = openRoom(t, a, root, true)
+			if discard {
+				assertLamp(t, room, refs[0], redLamp, redLamp, false)
+				return
+			}
+			assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+			must(t, SaveAll([]*Document{hall, room}))
+		})
+	}
+}

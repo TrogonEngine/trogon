@@ -108,6 +108,7 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 	ok := false
 	defer func() {
 		if !ok {
+			_ = d.withdrawPromotions()
 			_ = app.DestroyWorld(w)
 		}
 	}()
@@ -177,6 +178,9 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 func (d *Document) World() *core.World { return d.w }
 func (d *Document) Dirty() bool        { return d.pendingMerge || d.relinked || d.current != d.saved }
 func (d *Document) Revision() uint64   { return d.structural + d.w.Commands().Revision() }
+
+// Close writes the journal and ends the edit world. A promotion that was not
+// saved leaves the other open documents with it.
 func (d *Document) Close() error {
 	if err := d.journal.flush(); err != nil {
 		return err
@@ -187,7 +191,7 @@ func (d *Document) Close() error {
 		d.journal.stop = nil
 	}
 	d.journal.mu.Unlock()
-	return d.w.App().DestroyWorld(d.w)
+	return errors.Join(d.withdrawPromotions(), d.w.App().DestroyWorld(d.w))
 }
 
 func (d *Document) apply(label string, cmd []core.Command) error {
