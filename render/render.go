@@ -2664,13 +2664,14 @@ func (r *Renderer) Close() error {
 	r.defMat.free(r)
 	r.stereo.release(r)
 	r.table.release(r)
+	// The puddle mirrors of the views take their textures out of r.textures.
+	for i := range r.views {
+		r.freeTargets(&r.views[i], false)
+	}
 	for id := range r.textures {
 		r.Defer(id.Resource())
 	}
 	clear(r.textures)
-	for i := range r.views {
-		r.freeTargets(&r.views[i], false)
-	}
 	r.Defer(r.hud.texture.Resource())
 	r.looks.free(r)
 	r.look.free(r)

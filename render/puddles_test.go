@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -138,6 +139,26 @@ func checkPuddleReflection(t *testing.T, aa AntiAliasing) {
 			t.Fatal("missing reflected panel", side, count)
 		}
 		t.Log("reflected pixels", side, count)
+	}
+}
+
+func TestCloseWithPuddleMirrors(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	mesh, err := r.CreateMesh(cube())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := packet([]gfx.MeshID{mesh}, 1)
+	p.Environment.Climate = gfx.Climate{Puddles: 1, PuddleReflections: 1}
+	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1.3, 0}, mgl32.Vec3{0, .85, -1}, mgl32.Vec3{0, 1, 0})
+	p.Instances[0].Transform = mgl32.Translate3D(0, -.1, -3)
+	p.Instances[0].ReflectInWater = true
+	if err := r.Render(p); err != nil {
+		t.Fatal(err)
+	}
+	if r.views[0].puddle == nil {
+		t.Fatal("the frame has no puddle mirror")
 	}
 }
 
