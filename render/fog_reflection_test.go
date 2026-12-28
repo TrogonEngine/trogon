@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReflectedFog(t *testing.T) {
@@ -29,7 +29,7 @@ func TestReflectedFog(t *testing.T) {
 	}
 	defer ocean.Close()
 	pool.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, -3.5, -6})
-	pool.p.Instances = []gfx.Instance{{Mesh: pool.mesh(testscene.CubeMesh()), Material: pool.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, 3.5, -6}, mgl32.Vec3{3, 1, .05}), ReflectInWater: true}}
+	pool.p.Instances = []gfx.Instance{{Mesh: pool.mesh(shapes.CubeMesh()), Material: pool.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, 3.5, -6}, mgl32.Vec3{3, 1, .05}), ReflectInWater: true}}
 	if err := ocean.Append(pool.p, OceanFrame{}); err != nil {
 		t.Fatal(err)
 	}

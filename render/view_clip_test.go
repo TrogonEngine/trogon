@@ -6,13 +6,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // whiteWall puts a bright wall behind what dims it.
 func (s *stage) whiteWall(z float32) {
 	s.p.Environment.Intensity = .00001
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
 		Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.Scale3D(30, 30, .1))}}
 }
 

@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/headless"
 	"github.com/trogonengine/trogon/mixer"
 	"github.com/trogonengine/trogon/playtest"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Scenario is one run of the example without a window or a sound card.
@@ -170,7 +170,7 @@ func host(args []string) error {
 	return headless.Command{AddFlags: func(fs *flag.FlagSet) func(*headless.Options) (bool, error) {
 		dir := fs.String("scenarios", "examples/platforms/testdata/scenarios", "directory of scenario files")
 		return func(o *headless.Options) (bool, error) {
-			o.ScenarioDir, o.ListenScenario, o.WorldAssets = *dir, listen, testscene.Assets()
+			o.ScenarioDir, o.ListenScenario, o.WorldAssets = *dir, listen, shapes.Assets()
 			return false, nil
 		}
 	}}.Run(args)

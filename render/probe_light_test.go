@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Bounced light from probes must have its true ratio to direct light, from
@@ -57,7 +57,7 @@ func TestProbeLightReference(t *testing.T) {
 func TestRayOcclusionSmooth(t *testing.T) {
 	s := newIndirectStage(t, 160, 120, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	p := s.p
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Instances = []gfx.Instance{
 		{Mesh: cube, Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.Scale3D(20, 20, .1))},
@@ -95,7 +95,7 @@ func TestRayOcclusionSmooth(t *testing.T) {
 // the ball or the block.
 func ballRoom(s *stage) {
 	p := s.p
-	cube, ball := s.mesh(testscene.CubeMesh()), s.mesh(testscene.SphereMesh(24, 32))
+	cube, ball := s.mesh(shapes.CubeMesh()), s.mesh(shapes.SphereMesh(24, 32))
 	white := mgl32.Vec4{.8, .8, .8, 1}
 	box := func(center, half mgl32.Vec3) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Color: white,

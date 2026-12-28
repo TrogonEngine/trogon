@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The subject is entirely behind the camera. The reflecting plane at
@@ -19,7 +19,7 @@ func movingReflection(t *testing.T, s *stage) {
 	p.Environment.Intensity = .00001
 	p.Elapsed = 1. / 60
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	makeBox := func(id uint64, metal float32, glow mgl32.Vec3, place mgl32.Mat4) gfx.Instance {
 		mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Metallic: metal, Roughness: .04, Emissive: glow}})
 		if err != nil {

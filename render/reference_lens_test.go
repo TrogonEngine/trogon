@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestLensPrescription(t *testing.T) {
@@ -42,7 +42,7 @@ func TestPhysicalLens(t *testing.T) {
 	const n = 96
 	s := newStage(t, n, n, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	p := s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -.201).Mul4(mgl32.Scale3D(.018, .018, .001)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -.201).Mul4(mgl32.Scale3D(.018, .018, .001)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: mgl32.Vec3{1, 1, 1}}
 	c := ReferenceSettings{Mattes: true, Samples: 64, Bounces: 1, Seed: 19}
 	camera := StandardCamera()

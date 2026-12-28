@@ -17,6 +17,7 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/debugdraw"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -71,7 +72,7 @@ func newDebugFixture(t *testing.T, cfg render.Config) *debugFixture {
 	if err := p.Prewarm(gfx.FormatRGBA8Unorm); err != nil {
 		t.Fatal(err)
 	}
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

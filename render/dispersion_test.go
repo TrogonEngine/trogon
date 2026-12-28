@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A tilted slab in front of an edge between black and white.
@@ -18,7 +18,7 @@ func dispersionStage(t *testing.T, abbe float32) *stage {
 		t.Skip("requires Vulkan")
 	}
 	s := newStage(t, 192, 64, Config{DisableRayTracing: true, NoBackgroundPrewarm: true, AntiAliasing: AAOff})
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	pane := func(x, z, width, angle float32, mat gfx.MaterialID) gfx.Instance {
 		return gfx.Instance{Mesh: quad, Material: mat, Color: white, Transform: mgl32.Translate3D(x, 0, z).Mul4(mgl32.HomogRotate3DY(angle)).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(width, 1, 9))}

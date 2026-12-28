@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
 )
@@ -23,7 +23,7 @@ func TestBoltReflections(t *testing.T) {
 			p.Views[0].View = mgl32.Ident4()
 			p.Views[0].Proj = gfx.PerspectiveReverseZ(1, 1, .1)
 			k := gfx.Strike{From: mgl32.Vec3{0, 4, 2}, To: mgl32.Vec3{0, -4, 2}, Color: mgl32.Vec3{0, 0, 1}, Power: .00001, Width: .075, Seed: 17, Age: -1}
-			block := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, ReflectInWater: true, Transform: placed(mgl32.Vec3{0, 0, .25}, mgl32.Vec3{4, 6, .05})}
+			block := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, ReflectInWater: true, Transform: placed(mgl32.Vec3{0, 0, .25}, mgl32.Vec3{4, 6, .05})}
 			if lake {
 				o, err := s.r.NewOcean(OceanConfig{ReflectionSize: 256, Radius: 80, Grid: 96, Amplitude: .02})
 				if err != nil {
@@ -37,7 +37,7 @@ func TestBoltReflections(t *testing.T) {
 				k.From, k.To = mgl32.Vec3{0, 5, -9}, mgl32.Vec3{0, .05, -9}
 				block.Transform = placed(mgl32.Vec3{0, 3, -6}, mgl32.Vec3{4, 3, .05})
 			} else {
-				s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: block.Color, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+				s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: block.Color, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
 			}
 			p.Strikes = []gfx.Strike{k}
 			measure := func(age float32) (energy float32) {

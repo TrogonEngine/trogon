@@ -21,6 +21,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/headless"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -61,9 +62,9 @@ func tracks() []Track {
 	var out []Track
 	for i, p := range testscene.Placements() {
 		switch {
-		case p.Shape == testscene.ShapeSphere:
+		case p.Shape == shapes.Sphere:
 			out = append(out, Track{Entity: testscene.EntityID(i), From: p.Position, To: p.Position.Add(mgl32.Vec3{0, 3, 0}), Ticks: 30})
-		case p.Shape == testscene.ShapeCube && p.Position[2] > 3:
+		case p.Shape == shapes.Cube && p.Position[2] > 3:
 			out = append(out, Track{Entity: testscene.EntityID(i), From: p.Position, To: p.Position.Add(mgl32.Vec3{0, 0, 2.5}), Ticks: 90})
 		}
 	}
@@ -98,7 +99,7 @@ func run(out string, ticks int, backend gfx.Backend) error {
 	stops, plugins := gameplay()
 	res, err := headless.RenderScene(headless.Options{
 		Backend: backend, Width: 480, Height: 270,
-		WorldAssets: testscene.Assets(),
+		WorldAssets: shapes.Assets(),
 		Plugins:     plugins,
 		Build:       scene(ticks),
 	})

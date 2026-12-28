@@ -6,7 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestAutomaticGIMoonLamp(t *testing.T) {
@@ -59,7 +59,7 @@ func TestAutomaticGIDoubleSided(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Environment.Intensity, p.Environment.Exposure = .00001, 1
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1},
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1},
 		Transform: mgl32.Translate3D(0, 0, -1).Mul4(mgl32.Scale3D(3, 2, 4))}}
 	p.Lights = []gfx.Light{{Position: mgl32.Vec3{.9, 1.2, -3}, Intensity: 3, Range: 12, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}}
 	if bounced := s.bounced(); bounced < .25 {
@@ -74,7 +74,7 @@ func TestAutomaticGIMoonChannels(t *testing.T) {
 	for _, channels := range []uint8{1, 2} {
 		s := newIndirectStage(t, 60, 45, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, RetainGISources: true})
 		p := s.p
-		cube := s.mesh(testscene.CubeMesh())
+		cube := s.mesh(shapes.CubeMesh())
 		p.Environment.Intensity, p.Environment.Exposure = .00001, 1
 		white := mgl32.Vec4{.8, .8, .8, 1}
 		p.Instances = []gfx.Instance{

@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/pathdenoise"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The network for LightTracing.Neural is trained on random rooms, never on
@@ -93,7 +93,7 @@ func room(b *builder, r *rand.Rand) view {
 		if pick(.45) {
 			mesh, size[1], size[2] = balls, size[0], size[0]
 		} else if pick(.15) {
-			mesh = b.mesh("prism", testscene.PrismMesh)
+			mesh = b.mesh("prism", shapes.PrismMesh)
 		} else if pick(.2) {
 			// Thin posts and rails.
 			size[r.IntN(3)], size[r.IntN(3)] = .03, .03

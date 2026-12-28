@@ -9,14 +9,14 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 func room() (gfx.FramePacket, Sources) {
 	p := gfx.FramePacket{Instances: []gfx.Instance{{Mesh: 1, Material: 2, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}}}
 	src := Sources{
-		Meshes:    map[gfx.MeshID]*gfx.MeshData{1: testscene.CubeMesh()},
+		Meshes:    map[gfx.MeshID]*gfx.MeshData{1: shapes.CubeMesh()},
 		Materials: map[gfx.MaterialID]*gfx.MaterialDesc{2: {Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{.5, .25, .1, 1}, Emissive: vec{1, 1, 1}}}},
 	}
 	return p, src

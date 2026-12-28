@@ -16,6 +16,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -100,7 +101,7 @@ func newFixtureWith(t *testing.T, cfg render.Config) *fixture {
 	if err := p.Prewarm(gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB, gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm); err != nil {
 		t.Fatal(err)
 	}
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"slices"
 	"testing"
@@ -25,7 +25,7 @@ func TestVulkanFramePacing(t *testing.T) {
 		t.Skip("requires Vulkan")
 	}
 	s := newStage(t, 128, 96, Config{AntiAliasing: AATemporal, DisableRayTracing: true})
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .2, .1, 1}), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .2, .1, 1}), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	const dt = 10 * time.Millisecond
 	origin := time.Unix(100, 0)
 	clock := origin

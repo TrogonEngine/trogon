@@ -125,7 +125,7 @@ func (e *studio) newPart(name string) world.SceneComponent {
 	c := world.SceneComponent{Name: name}
 	switch name {
 	case "gfx.mesh_instance":
-		c.Fields = []world.SceneField{{ID: 1, Value: core.UUIDValue(shapes[0].mesh)}}
+		c.Fields = []world.SceneField{{ID: 1, Value: core.UUIDValue(basicShapes[0].mesh)}}
 	case "gfx.impostor":
 		n := e.subject()
 		c.Fields = []world.SceneField{{ID: 1, Value: core.Float32Value(impostorAt(n, e.view.meshes.get(n.mesh.Mesh).half))}}
@@ -314,7 +314,7 @@ func (e *studio) referenceText(f *core.FieldSchema, id uuid.UUID) string {
 		}
 		return "Missing object"
 	}
-	for _, s := range shapes {
+	for _, s := range basicShapes {
 		if s.mesh == id {
 			return s.name
 		}
@@ -350,7 +350,7 @@ func (e *studio) referenceMenu(name string, at image.Point, f *core.FieldSchema,
 		}
 	case "asset:mesh":
 		slot = meshSlot
-		for _, s := range shapes {
+		for _, s := range basicShapes {
 			l.items = append(l.items, listItem{icon: noIcon, shape: s.mesh, label: s.name, note: "Built in", on: now == s.mesh, do: set(s.mesh)})
 		}
 	case "asset:material":

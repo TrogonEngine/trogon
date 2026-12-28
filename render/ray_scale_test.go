@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // gridPlate is a square with sides of w object units and n cells a side.
@@ -53,7 +53,7 @@ func rayNormalMapScale(t *testing.T, s *stage) {
 	}
 	mirror := material(gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, Textures: gfx.MaterialTextures{Normal: tilt}})
 	lamp := material(gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{0, 1, 0}, Roughness: 1}})
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	for _, c := range []struct {
 		scale float32
 		cells int

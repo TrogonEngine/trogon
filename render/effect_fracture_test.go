@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanEmitterFracture(t *testing.T) {
@@ -17,7 +17,7 @@ func TestVulkanEmitterFracture(t *testing.T) {
 	}
 	s, d := newParityStage(t, 64, 64, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	mat := s.unlit(white)
 	parent := gfx.Instance{Mesh: mesh, Material: mat, Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.HomogRotate3DZ(.2))}
 	f := gfx.Fracture{Parent: parent, Tick: 10, Lifetime: 90, Velocity: mgl32.Vec3{.25, 0, 0}, AngularVelocity: mgl32.Vec3{0, 0, 2}}
@@ -88,7 +88,7 @@ func TestVulkanEmitterMirrored(t *testing.T) {
 	}
 	s, _ := newParityStage(t, 64, 64, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
 	p, white := s.p, mgl32.Vec4{1, 1, 1, 1}
-	mesh, red, green := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{1, 0, 0, 1}), s.unlit(mgl32.Vec4{0, 1, 0, 1})
+	mesh, red, green := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{1, 0, 0, 1}), s.unlit(mgl32.Vec4{0, 1, 0, 1})
 	// Seen only when the near face of the red box is missing.
 	inner := gfx.Instance{Mesh: mesh, Material: green, Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.Scale3D(.3, .3, .3))}
 	for _, x := range []float32{1, -1} {

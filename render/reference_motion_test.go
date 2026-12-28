@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestReferenceDeformedSurface(t *testing.T) {
@@ -155,7 +155,7 @@ func TestReferenceStill(t *testing.T) {
 			s.p.Views[0].Proj = orthoReverseZ(3, 3, .05, 50)
 		}
 		s.p.Instances = nil
-		s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, 0, -4}, mgl32.Vec3{1, 1, 1})
+		s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, 0, -4}, mgl32.Vec3{1, 1, 1})
 		s.p.Instances[0].MotionID = 5
 		var first *ReferenceFrame
 		jittered := false

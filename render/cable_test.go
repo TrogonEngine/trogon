@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestCableMesh(t *testing.T) {
@@ -203,7 +203,7 @@ func TestCableShadows(t *testing.T) {
 				t.Fatal(err)
 			}
 			p.Instances = []gfx.Instance{
-				{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Scale3D(4, 1, 4), Color: white},
+				{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Scale3D(4, 1, 4), Color: white},
 				{Mesh: s.mesh(wire), Material: mat, Color: white, Transform: mgl32.Translate3D(-1.5, 1.5, 0)},
 			}
 			read := func(x, alpha float32) int {

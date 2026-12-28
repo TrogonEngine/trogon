@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestSmokeCommands(t *testing.T) {
@@ -105,7 +105,7 @@ func TestVulkanSmoke(t *testing.T) {
 	if mass <= 0 || int(lit.R) < int(empty.R)+60 || lit.R <= lit.B {
 		t.Fatal("missing fire", mass, empty, lit)
 	}
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, -1.4).Mul4(mgl32.Scale3D(.7, .7, .05)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, -1.4).Mul4(mgl32.Scale3D(.7, .7, .05)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	if blocked := s.draw().NRGBAAt(40, 40); blocked.R > 10 {
 		t.Fatal("fire through wall", blocked)
 	}

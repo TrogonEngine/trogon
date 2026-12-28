@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestWeatherExposurePixels(t *testing.T) {
@@ -17,7 +17,7 @@ func TestWeatherExposurePixels(t *testing.T) {
 	s := newStage(t, 128, 128, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Ambient: .1}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 3, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	for _, amount := range []float32{0, 1} {
 		g := &gfx.SurfaceGraph{Nodes: []gfx.PixelNode{{Op: "parameter", Value: amount}}, Outputs: map[string]int{"weather_exposure": 1}}
 		id, err := s.r.CreateMaterial(&gfx.MaterialDesc{Surface: g, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{.35, .2, .04, 1}, Roughness: .87}})
@@ -59,7 +59,7 @@ func TestTriplanarScalePixels(t *testing.T) {
 		t.Skip("requires Vulkan")
 	}
 	s := newStage(t, 128, 128, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{
 		Surface: &gfx.SurfaceGraph{Triplanar: true},
 		Params:  gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1, Emissive: mgl32.Vec3{.6, .25, .1}},
@@ -90,7 +90,7 @@ func TestVulkanThinSurfaceLighting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Material: mat, Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Material: mat, Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	// Both sides receive the same direct light when viewed from the sun.
 	for _, side := range []float32{-1, 1} {
 		s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, side * 3, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})

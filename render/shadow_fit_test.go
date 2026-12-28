@@ -7,7 +7,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Parallel rays keep the slices as wide as the view at every distance.
@@ -55,8 +55,8 @@ func TestOrthographicSunShadow(t *testing.T) {
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 20, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	p.Views[0].Proj = orthoReverseZ(5, 5, .1, 100)
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{1, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{20, .1, 20})
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{-2, 2, 0}, mgl32.Vec3{.25, .25, .25})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{20, .1, 20})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{-2, 2, 0}, mgl32.Vec3{.25, .25, .25})
 	px := s.settle(3)
 	shadow, lit := around(px, s.floorPixel(0, 0), 128, 1)[0], around(px, s.floorPixel(0, 3), 128, 1)[0]
 	if lit < .1 || shadow > .05*lit {

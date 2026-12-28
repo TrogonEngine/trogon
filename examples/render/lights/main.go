@@ -24,6 +24,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -68,7 +69,7 @@ func newSet(r *render.Renderer) (*set, error) {
 	if s.m, err = testscene.Upload(r); err != nil {
 		return nil, err
 	}
-	if s.m.Sphere, err = r.CreateMesh(testscene.SphereMesh(64, 96)); err != nil {
+	if s.m.Sphere, err = r.CreateMesh(shapes.SphereMesh(64, 96)); err != nil {
 		return nil, err
 	}
 	person := figureMesh()

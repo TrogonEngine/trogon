@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -31,7 +32,7 @@ func memorySource(meshes [][]byte) (assets.Source, error) {
 func WorldPlugins(o Options) ([]core.Plugin, error) {
 	meshes := o.WorldAssets
 	if meshes == nil {
-		meshes = testscene.Assets()
+		meshes = shapes.Assets()
 	}
 	src, err := memorySource(meshes)
 	if err != nil {

@@ -18,14 +18,14 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // ball is a sphere in the full vertex format with four targets: 0 pulls its
 // top up, 1 pushes its right side in, 2 moves nothing, and 3 slides all of it
 // by one unit to the right.
 func ball() *gfx.MeshData {
-	s := testscene.SphereMesh(12, 18)
+	s := shapes.SphereMesh(12, 18)
 	m := &gfx.MeshData{Label: "ball", Format: gfx.MeshPosNormalUVTangent, Indices: s.Indices}
 	var up, in, slide gfx.MorphTarget
 	for v := range uint32(len(s.Vertices) / gfx.MeshVertexFloats) {
@@ -181,7 +181,7 @@ func TestMorphedMeshLooksMoved(t *testing.T) {
 				s.p.Instances = []gfx.Instance{
 					{Color: white, Transform: mgl32.Translate3D(0, 1, 0).Mul4(mgl32.HomogRotate3DY(.3))},
 					{Mesh: s.mesh(solid()), Color: white, Transform: mgl32.Translate3D(-4, -1, -4).Mul4(mgl32.Scale3D(8, 1, 8))},
-					{Mesh: s.mesh(testscene.SphereMesh(8, 12)), Material: mirror, Color: white, Transform: mgl32.Translate3D(1.6, .6, 1.2).Mul4(mgl32.Scale3D(.6, .6, .6))},
+					{Mesh: s.mesh(shapes.SphereMesh(8, 12)), Material: mirror, Color: white, Transform: mgl32.Translate3D(1.6, .6, 1.2).Mul4(mgl32.Scale3D(.6, .6, .6))},
 				}
 				if skinned {
 					n, joints := s.p.AddPalette(2)

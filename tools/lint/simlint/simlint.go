@@ -84,7 +84,7 @@ const (
 	vecPkg  = corePkg + "/vec"
 	// worldPkgs hold the world store: the contract and the plugin.
 	worldContract = corePkg + "/contracts/world"
-	worldPlugin   = corePkg + "/world"
+	worldPlugin   = corePkg + "/store"
 )
 
 // presentationPkgs hold render or UI state; simulation code never reads

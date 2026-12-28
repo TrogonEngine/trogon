@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestImpostorRayForest(t *testing.T) {
@@ -20,7 +20,7 @@ func TestImpostorRayForest(t *testing.T) {
 	p.Views[0].View = mgl32.Ident4()
 	p.Views[0].Proj = gfx.PerspectiveReverseZ(.85, 1, .1)
 	white := mgl32.Vec4{1, 1, 1, 1}
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
 	leaves, err := PalmCrown(17, 22, 22)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestImpostorRayWind(t *testing.T) {
 		p.Views[0].View = mgl32.Ident4()
 		p.Views[0].Proj = gfx.PerspectiveReverseZ(.85, 1, .1)
 		p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{2, 0}, Seconds: 1}
-		s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+		s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
 		data, err := BakeImpostor([]ImpostorPart{{Mesh: leaves, Material: gfx.MaterialDesc{DoubleSided: true, Wind: gfx.WindBend{Sway: sway},
 			Params: gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{0, 2, 0}}}}}, ImpostorConfig{Size: 64, Views: 5, Layers: 2})
 		if err != nil {

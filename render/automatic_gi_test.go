@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/dynamicgi"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestAutomaticGISettings(t *testing.T) {
@@ -289,8 +289,8 @@ func checkAutomaticGI(t *testing.T) {
 	seed.SH[0][0][2] = 3
 	p.Environment.Irradiance = seed
 	p.Environment.Intensity = .001
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: white}}
-	p.GIProxies = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: white}}
+	p.GIProxies = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: white}}
 	for channel := range 2 {
 		mat := defaultMaterialDesc()
 		mat.Params.Emissive[channel] = 1
@@ -382,7 +382,7 @@ func TestAutomaticGIMovesWithCamera(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c.Enabled, c.Sweeps = true, 4
 			s := newIndirectStage(t, 48, 48, Config{DynamicGI: c, AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
-			s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(80, .5, 80)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
+			s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(80, .5, 80)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
 			white := mgl32.Vec3{1, 1, 1}
 			s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
 			floor := func(x float32) float32 {
@@ -418,7 +418,7 @@ func TestAutomaticGIMovesWithCamera(t *testing.T) {
 func TestAutomaticGIOddScenes(t *testing.T) {
 	s := newIndirectStage(t, 48, 48, Config{DynamicGI: GIConfig{Enabled: true, Quality: "low", Rays: 16, Bounces: 1, Sweeps: 2},
 		AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
-	floor := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}
+	floor := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}
 	d := defaultMaterialDesc()
 	d.Params.Emissive = mgl32.Vec3{-1, 0, 0}
 	dark, err := s.r.CreateMaterial(&d)
@@ -463,7 +463,7 @@ func TestAutomaticGIOddScenes(t *testing.T) {
 func TestAutomaticGIHoldsAirLight(t *testing.T) {
 	s := newIndirectStage(t, 48, 48, Config{DynamicGI: GIConfig{Enabled: true, Quality: "low", Rays: 16, Bounces: 1, Sweeps: 2, ProbeBudget: 256},
 		AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
 	s.p.Environment.Air.Density = 1
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.3, -1, .2}, Color: mgl32.Vec3{2, 2, 2}}
 	s.p.Moon = gfx.DirectionalLight{Direction: mgl32.Vec3{-.3, -1, .2}, Color: mgl32.Vec3{.1, .1, .2}}

@@ -24,7 +24,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/project"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // library serves what the viewport draws: Studio's own shapes, and the files
@@ -61,7 +61,7 @@ type library struct {
 // in it gets a .meta file that holds its ID, as in a bake.
 func openLibrary(project string, tools []link.Tool, log *slog.Logger) (*library, error) {
 	l := &library{MemSource: assets.NewMemSource(), log: log, report: func(string, []browser.Item, error) {}}
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := l.Put(b); err != nil {
 			return nil, err
 		}

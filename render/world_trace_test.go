@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func (s *stage) mirrorPattern(mask bool) gfx.MaterialID {
@@ -108,7 +108,7 @@ func TestVulkanLiquidWorldMaterials(t *testing.T) {
 	}
 	// More than the entire shared tree can hold, with the nearest sign
 	// and its blocker at opposite ends of the submission list.
-	far := board(s.mesh(testscene.SphereMesh(100, 100)), s.unlit(mgl32.Vec4{0, 0, 0, 1}), 0)
+	far := board(s.mesh(shapes.SphereMesh(100, 100)), s.unlit(mgl32.Vec4{0, 0, 0, 1}), 0)
 	far.Transform = mgl32.Translate3D(80, 0, -1)
 	s.p.Instances = append(s.p.Instances, far)
 	a := measure()

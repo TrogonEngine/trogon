@@ -9,7 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestPuddleControls(t *testing.T) {
@@ -91,7 +91,7 @@ func TestPuddleReflectionPixels(t *testing.T) {
 func checkPuddleReflection(t *testing.T, aa AntiAliasing) {
 	const w, h = 192, 128
 	s := newStage(t, w, h, Config{AntiAliasing: aa, DisableRayTracing: true, NoBackgroundPrewarm: true})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, .94, -1}, mgl32.Vec3{0, 1, 0})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Ambient: .04}
@@ -166,7 +166,7 @@ func TestCloseWithPuddleMirrors(t *testing.T) {
 func TestSharpenThroughFog(t *testing.T) {
 	s := newStage(t, 64, 48, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 	s.p.Environment.Fog = gfx.VolumetricFog{Color: mgl32.Vec3{.31, .17, .05}, Density: .7, Distance: 12}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{.01, .02, .35, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.Scale3D(12, 12, .2))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{.01, .02, .35, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.Scale3D(12, 12, .2))}}
 	plain := s.draw()
 	if err := s.r.SetPostProcess(PostProcess{Sharpen: 1, Aberration: 4}); err != nil {
 		t.Fatal(err)
@@ -187,8 +187,8 @@ func TestVulkanPuddleOffscreen(t *testing.T) {
 	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, .55, -1})
 	s.p.Environment.Climate = gfx.Climate{Puddles: 1, PuddleReflections: 1}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Ambient: .02}
-	s.put(testscene.CubeMesh(), matte(.07), mgl32.Vec3{0, -.1, -8}, mgl32.Vec3{14, .1, 14})
-	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{6, 0, 0, 1}), Transform: mgl32.Translate3D(0, 3, -7).Mul4(mgl32.Scale3D(3, 1, .1))})
+	s.put(shapes.CubeMesh(), matte(.07), mgl32.Vec3{0, -.1, -8}, mgl32.Vec3{14, .1, 14})
+	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{6, 0, 0, 1}), Transform: mgl32.Translate3D(0, 3, -7).Mul4(mgl32.Scale3D(3, 1, .1))})
 	v := s.p.Views[0]
 	c := v.Proj.Mul4(v.View).Mul4x1(mgl32.Vec4{0, 2, -7.1, 1})
 	if c[1] <= c[3] {
@@ -224,11 +224,11 @@ func TestPuddleTerraces(t *testing.T) {
 	var planes []gfx.PuddleRegion
 	for j := range 3 {
 		x, y := float32(j-1)*1.32, float32(j-1)*.38
-		s.put(testscene.CubeMesh(), matte(.07), mgl32.Vec3{x, y - .1, -3.25}, mgl32.Vec3{.66, .1, 3})
+		s.put(shapes.CubeMesh(), matte(.07), mgl32.Vec3{x, y - .1, -3.25}, mgl32.Vec3{.66, .1, 3})
 		planes = append(planes, gfx.PuddleRegion{Center: mgl32.Vec3{x, y, -3.25}, HalfSize: mgl32.Vec2{.66, 3}})
 	}
 	// A large sign above the viewport spans all three reflected images.
-	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{7, .04, 0, 1}), Transform: mgl32.Translate3D(0, 4, -7).Mul4(mgl32.Scale3D(10, 1, .1))})
+	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{7, .04, 0, 1}), Transform: mgl32.Translate3D(0, 4, -7).Mul4(mgl32.Scale3D(10, 1, .1))})
 	v := p.Views[0]
 	c := v.Proj.Mul4(v.View).Mul4x1(mgl32.Vec4{0, 3, -7.1, 1})
 	if c[1] <= c[3] {

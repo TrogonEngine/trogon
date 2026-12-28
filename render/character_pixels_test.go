@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestCharacterMaterialValidation(t *testing.T) {
@@ -45,7 +45,7 @@ func TestSkinDiffusion(t *testing.T) {
 	white := mgl32.Vec4{1, 1, 1, 1}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: white.Vec3().Mul(.6)}
 	p := gfx.MaterialParams{BaseColor: white, Optics: gfx.MaterialOptics{UseDielectricF0: true}, Thickness: .2, Subsurface: mgl32.Vec3{.004, 0, 0}, Roughness: .5}
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	panel := func(x, z float32, color mgl32.Vec4, mat gfx.MaterialID) gfx.Instance {
 		return gfx.Instance{Mesh: quad, Material: mat, Color: color, Transform: mgl32.Translate3D(x, 0, z).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.2, 1, .2))}
 	}
@@ -150,7 +150,7 @@ func TestSkinOffscreen(t *testing.T) {
 	white := mgl32.Vec4{1, 1, 1, 1}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: white.Vec3().Mul(.6)}
 	mat := s.surface(gfx.MaterialParams{BaseColor: white, Optics: gfx.MaterialOptics{UseDielectricF0: true}, Thickness: .2, Subsurface: mgl32.Vec3{.004, 0, 0}, Roughness: .5})
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	for i, x := range []float32{-.2, .2} {
 		in := gfx.Instance{Mesh: quad, Material: mat, Color: white, Transform: mgl32.Translate3D(x, 0, -.2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.2, 1, .2))}
 		in.Entity[0] = byte(i + 1)

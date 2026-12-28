@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanGazeRays(t *testing.T) {
@@ -15,7 +15,7 @@ func TestVulkanGazeRays(t *testing.T) {
 		t.Skip("select Vulkan")
 	}
 	s := newIndirectStage(t, 160, 120, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, GazeRays: true})
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	p := s.p
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Instances = []gfx.Instance{

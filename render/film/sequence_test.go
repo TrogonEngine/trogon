@@ -6,7 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"math"
 	"os"
@@ -89,7 +89,7 @@ func checkBatch(t *testing.T, backend gfx.Backend) {
 	if err = r.PrewarmBuiltins(); err != nil {
 		t.Fatal(err)
 	}
-	p.Instances[0].Mesh, err = r.CreateMesh(testscene.CubeMesh())
+	p.Instances[0].Mesh, err = r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func checkBatch(t *testing.T, backend gfx.Backend) {
 
 	// A glass ball focuses sunlight onto the moving cube. Compare the
 	// same subframes, then reproduce the map after a damaged output.
-	ball, err := r.CreateMesh(testscene.SphereMesh(24, 48))
+	ball, err := r.CreateMesh(shapes.SphereMesh(24, 48))
 	if err != nil {
 		t.Fatal(err)
 	}

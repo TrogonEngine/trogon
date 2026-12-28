@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func layeredStage(t *testing.T) *stage {
@@ -408,7 +408,7 @@ func TestTemporalTransparentFocus(t *testing.T) {
 			t.Fatal(err)
 		}
 		white := mgl32.Vec4{1, 1, 1, 1}
-		cube, bars := s.mesh(testscene.CubeMesh()), s.unlit(white)
+		cube, bars := s.mesh(shapes.CubeMesh()), s.unlit(white)
 		p := s.p
 		// A small sharp pane in the corner, and slanted bars far behind it.
 		if particle {

@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The weights the probes get put every vertex where the raster pass does.
@@ -70,7 +70,7 @@ func TestAutomaticGIFollowsPlay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := testscene.CubeMesh()
+	m := shapes.CubeMesh()
 	n, away := m.Format.Floats(), float32(200)
 	if m.Baked, err = gfx.BakeVertices(m, []gfx.VertexClip{{Name: "leave", Rate: 1, Steps: 2, Step: func(k int, out *gfx.VertexStep) error {
 		for i := range out.Positions {
@@ -85,7 +85,7 @@ func TestAutomaticGIFollowsPlay(t *testing.T) {
 	s.p.Environment.Intensity = .00001
 	s.p.Views[0].View = mgl32.HomogRotate3DX(.6)
 	s.p.Instances = []gfx.Instance{
-		{Mesh: s.mesh(testscene.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40))},
+		{Mesh: s.mesh(shapes.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40))},
 		{Mesh: s.mesh(m), Material: glow, Color: white, Transform: mgl32.Translate3D(0, 2, -3), Play: s.p.AddPlay(gfx.ClipPlay{Speed: 1})},
 	}
 	floor := func(seconds float64) float32 {

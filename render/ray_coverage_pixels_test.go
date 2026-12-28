@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestRayCoveragePixels(t *testing.T) {
@@ -21,7 +21,7 @@ func rayCoveragePixels(t *testing.T, s *stage, hardware bool) {
 	p.Environment.RayTracing = true
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Sun = gfx.DirectionalLight{Color: white.Vec3(), Direction: mgl32.Vec3{1, 0, -1}, Angle: -1, Shadows: true}
-	wall := s.mesh(testscene.CubeMesh())
+	wall := s.mesh(shapes.CubeMesh())
 	// A single sheet casts exactly one shadow per ray. The two triangles
 	// share a continuous UV map with the left half cut out.
 	sheet := s.mesh(&gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Vertices: []float32{

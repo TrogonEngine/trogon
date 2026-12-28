@@ -12,12 +12,13 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
 func TestOnDemand(t *testing.T) {
 	src := assets.NewMemSource()
-	for _, mesh := range testscene.Assets() {
+	for _, mesh := range shapes.Assets() {
 		if err := src.Put(mesh); err != nil {
 			t.Fatal(err)
 		}

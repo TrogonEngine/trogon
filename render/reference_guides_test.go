@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Both receivers have identical primary guides. Alternate their order in
@@ -73,13 +73,13 @@ func TestReferenceCausticTwoReceivers(t *testing.T) {
 	s.p.Instances = nil
 	white := mgl32.Vec4{1, 1, 1, 1}
 	for i, color := range []mgl32.Vec4{{.8, 0, 0, 1}, {0, .8, 0, 1}} {
-		s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: color, Roughness: 1}, mgl32.Vec3{0, 0, float32(i*6 - 3)}, mgl32.Vec3{6, 1, 3})
+		s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: color, Roughness: 1}, mgl32.Vec3{0, 0, float32(i*6 - 3)}, mgl32.Vec3{6, 1, 3})
 	}
 	plate := gfx.MaterialParams{BaseColor: white, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.6, .06, .65})
+	s.put(shapes.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.6, .06, .65})
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{0, 0, -1})
-	s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .16}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{.74, 1, .74})
-	s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, GlassIOR: 1}, mgl32.Vec3{-.4, 3.46, 0}, mgl32.Vec3{.4, 1, .8})
+	s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .16}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{.74, 1, .74})
+	s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, GlassIOR: 1}, mgl32.Vec3{-.4, 3.46, 0}, mgl32.Vec3{.4, 1, .8})
 	g := &countedGuides{width: s.w}
 	c := ReferenceSettings{Samples: 32, Bounces: 4, Seed: 71, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 4096, Radius: .11}, DenoisePasses: 1, Strips: g}
 	img := captureCaustics(t, s, c)

@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func skinTestParams() gfx.MaterialParams {
@@ -35,7 +35,7 @@ func TestSkinRandomWalk(t *testing.T) {
 	s := causticStage(t, n, n, Config{HardwareRayQueries: true})
 	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.04, 1, .01)
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, 1}, Color: mgl32.Vec3{1, 1, 1}, Angle: -1, Shadows: true}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	read := func(mm, blood float32, layer, spectral bool) mgl32.Vec3 {
 		p := skinTestParams()
 		p.Optics.Blood = blood
@@ -72,7 +72,7 @@ func TestSkinRandomWalk(t *testing.T) {
 // contribution. The highlight should be unchanged when only pigments vary.
 func TestSkinPigments(t *testing.T) {
 	s := characterStage(t)
-	mesh := s.mesh(testscene.SphereMesh(48, 64))
+	mesh := s.mesh(shapes.SphereMesh(48, 64))
 	s.p.Instances = []gfx.Instance{{Mesh: mesh, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -.36).Mul4(mgl32.Scale3D(.09, .12, .10))}}
 	for _, light := range []mgl32.Vec3{{1, 1, 1}, {1, .72, .42}} {
 		s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: light}

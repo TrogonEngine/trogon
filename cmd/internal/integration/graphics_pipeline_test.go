@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/effects"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scene2d"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -171,7 +171,7 @@ func TestVulkanKTX2ParticleAtlas(t *testing.T) {
 func TestVulkanAreaLightRoom(t *testing.T) {
 	r := graphicsDevice(t, render.Config{VirtualShadows: true, DynamicGI: render.GIConfig{Enabled: true, Rays: 128, Bounces: 1, ProbeBudget: 18}})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestVulkanParticleDepth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}

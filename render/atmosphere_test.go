@@ -13,6 +13,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -321,7 +322,7 @@ func TestDecals(t *testing.T) {
 
 // solid is a cube from 0 to 1.
 func solid() *gfx.MeshData {
-	m := testscene.CubeMesh()
+	m := shapes.CubeMesh()
 	for i := 0; i < len(m.Vertices); i += gfx.MeshVertexFloats {
 		for k := range 3 {
 			m.Vertices[i+k] = (m.Vertices[i+k] + 1) / 2

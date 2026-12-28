@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/bc"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -227,7 +228,7 @@ func uploadMeshes(r *render.Renderer) (meshes, error) {
 	if m.quad, err = r.CreateMesh(Quad()); err != nil {
 		return m, err
 	}
-	m.box, err = r.CreateMesh(testscene.CubeMesh()) // widened by the renderer
+	m.box, err = r.CreateMesh(shapes.CubeMesh()) // widened by the renderer
 	return m, err
 }
 

@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // One station of the horizontal tube is behind the strip. Turn the tube
@@ -46,7 +46,7 @@ func TestReferenceTubeShadow(t *testing.T) {
 	s := causticStage(t, 41, 41, Config{HardwareRayQueries: true})
 	s.looksDown(6)
 	s.p.Sun = gfx.DirectionalLight{}
-	s.put(testscene.QuadMesh(), matte(1), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), matte(1), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	s.p.Lights = []gfx.Light{{Type: gfx.LightTube, Position: mgl32.Vec3{2, 3, 0}, Up: mgl32.Vec3{0, 0, 1}, Width: 3, Height: .12, Color: mgl32.Vec3{1, 1, 1}, Intensity: 7, Range: 25, Shadows: true}}
 	read := func() float32 {
 		s.p.Frame++
@@ -78,7 +78,7 @@ func TestPanelFog(t *testing.T) {
 	p := s.p
 	p.Environment = gfx.Environment{NoBloom: true, Fog: gfx.VolumetricFog{Density: .14, Steps: 48, Distance: 8}}
 	p.Sun = gfx.DirectionalLight{}
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, -8).Mul4(mgl32.Scale3D(6, 6, .1))}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, -8).Mul4(mgl32.Scale3D(6, 6, .1))}}
 	for _, kind := range []gfx.LightType{gfx.LightRect, gfx.LightDisc} {
 		p.Lights = []gfx.Light{{Type: kind, Position: mgl32.Vec3{2, 0, -4}, Direction: mgl32.Vec3{-1, 0, 0}, Color: mgl32.Vec3{1, 0, 0}, Intensity: 8, Range: 6, Width: 1.3, Height: .7, Volumetric: .6, Shadows: true}}
 		read := func() int { p.Frame++; return int(s.draw().NRGBAAt(32, 32).R) }
@@ -103,9 +103,9 @@ func TestTracedBlockerChannels(t *testing.T) {
 	for _, native := range []bool{false, true} {
 		s := causticStage(t, 33, 33, Config{HardwareRayQueries: native})
 		s.looksDown(4)
-		s.put(testscene.QuadMesh(), matte(.9), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
-		s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{1, 1, 0}, mgl32.Vec3{.4, .05, .5})
-		s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{2, 2, 0}, mgl32.Vec3{.4, .05, .5})
+		s.put(shapes.QuadMesh(), matte(.9), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
+		s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{1, 1, 0}, mgl32.Vec3{.4, .05, .5})
+		s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{2, 2, 0}, mgl32.Vec3{.4, .05, .5})
 		p := s.p
 		p.Instances[0].Channels = 1
 		read := func(a, b uint8) float32 {
@@ -146,8 +146,8 @@ func TestTracedMoon(t *testing.T) {
 	}
 	s := causticStage(t, 96, 96, Config{HardwareRayQueries: true, ShadowSize: 128})
 	s.looksDown(4)
-	s.put(testscene.QuadMesh(), matte(.9), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{1, 1, 0}, mgl32.Vec3{.28, .05, 1})
+	s.put(shapes.QuadMesh(), matte(.9), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{1, 1, 0}, mgl32.Vec3{.28, .05, 1})
 	p := s.p
 	p.Sun = gfx.DirectionalLight{Color: mgl32.Vec3{1, 0, 0}, Direction: mgl32.Vec3{1, -1, 0}, Shadows: true, Angle: -1}
 	p.Moon = gfx.DirectionalLight{Color: mgl32.Vec3{0, 0, 1}, Direction: mgl32.Vec3{-1, -1, 0}, Shadows: true, Angle: -1, ShadowDistance: 8, Channels: 1}
@@ -200,8 +200,8 @@ func TestTracedProjectors(t *testing.T) {
 	p.Environment.NoBloom = true
 	mirror := matte(1)
 	mirror.Roughness, mirror.Metallic = .045, 1
-	s.put(testscene.CubeMesh(), mirror, mgl32.Vec3{0, 0, -3}, mgl32.Vec3{3, 3, .1})
-	s.put(testscene.CubeMesh(), matte(1), mgl32.Vec3{0, 0, 7}, mgl32.Vec3{4, 4, .1})
+	s.put(shapes.CubeMesh(), mirror, mgl32.Vec3{0, 0, -3}, mgl32.Vec3{3, 3, .1})
+	s.put(shapes.CubeMesh(), matte(1), mgl32.Vec3{0, 0, 7}, mgl32.Vec3{4, 4, .1})
 	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 0, 4}, Direction: mgl32.Vec3{0, 0, 1}, Intensity: 12, Range: 12, Inner: .8, Outer: .9, Color: mgl32.Vec3{1, 1, 1}, Projector: 1, Channels: 0x80}}
 	read := func() (mgl32.Vec3, mgl32.Vec3) {
 		s.settle(1)
@@ -263,10 +263,10 @@ func TestTracedThinFilm(t *testing.T) {
 	p := s.p
 	metal := matte(.3)
 	metal.Metallic, metal.Roughness = 1, .045
-	s.put(testscene.CubeMesh(), metal, mgl32.Vec3{0, 0, -3}, mgl32.Vec3{3, 3, .02})
+	s.put(shapes.CubeMesh(), metal, mgl32.Vec3{0, 0, -3}, mgl32.Vec3{3, 3, .02})
 	white := matte(0)
 	white.Emissive = mgl32.Vec3{1, 1, 1}
-	s.put(testscene.CubeMesh(), white, mgl32.Vec3{0, 0, 4}, mgl32.Vec3{8, 8, .1})
+	s.put(shapes.CubeMesh(), white, mgl32.Vec3{0, 0, 4}, mgl32.Vec3{8, 8, .1})
 	read := func(nm float32, angle float32, scene, spectral bool) mgl32.Vec3 {
 		metal.Optics = gfx.MaterialOptics{Film: 1, FilmIOR: 1.5, FilmThickness: nm}
 		p.Instances[0].Transform = mgl32.Translate3D(0, 0, -3).Mul4(mgl32.HomogRotate3DY(angle)).Mul4(mgl32.Scale3D(3, 3, .02))
@@ -295,7 +295,7 @@ func TestTracedThinFilm(t *testing.T) {
 	p.Instances[0].Transform = mgl32.Translate3D(0, 0, -3).Mul4(mgl32.Scale3D(3, 3, .02))
 	p.Instances[0].Material = s.surface(mirror)
 	p.Instances[1].Transform = mgl32.Translate3D(0, 0, 3).Mul4(mgl32.HomogRotate3DY(.785398)).Mul4(mgl32.Scale3D(3, 3, .03))
-	s.put(testscene.CubeMesh(), white, mgl32.Vec3{-4, 0, 3}, mgl32.Vec3{.1, 3, 3})
+	s.put(shapes.CubeMesh(), white, mgl32.Vec3{-4, 0, 3}, mgl32.Vec3{.1, 3, 3})
 	reflected := func(nm float32) mgl32.Vec3 {
 		metal.Optics.FilmThickness = nm
 		p.Instances[1].Material = s.surface(metal)

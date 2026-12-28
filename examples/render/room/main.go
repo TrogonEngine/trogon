@@ -18,6 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/dynamicgi"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -93,7 +94,7 @@ func (o roomOptions) capture(dev *wgpu.Device, width uint32, emit func(string, *
 	}
 	defer func() { err = errors.Join(err, r.Close()) }()
 	var mesh testscene.Meshes
-	cube, sphere := testscene.CubeMesh(), testscene.SphereMesh(24, 32)
+	cube, sphere := shapes.CubeMesh(), shapes.SphereMesh(24, 32)
 	if mesh.Cube, err = r.CreateMesh(cube); err != nil {
 		return err
 	}

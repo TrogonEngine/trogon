@@ -23,6 +23,7 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -42,7 +43,7 @@ type walkGame struct {
 func startWalk(t *testing.T, device core.Plugin, width, height uint32, more ...core.Plugin) *walkGame {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}

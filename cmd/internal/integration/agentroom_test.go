@@ -24,7 +24,7 @@ import (
 	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -48,19 +48,19 @@ func TestAgentBuildsRoomAndCaptures(t *testing.T) {
 	at := func(pos, scale [3]float32) fields {
 		return fields{"position": raw(pos), "scale": raw(scale)}
 	}
-	mesh := func(s testscene.Shape, color [4]float32) fields {
-		return fields{"mesh": raw(testscene.MeshGUID(s).String()), "color": raw(color)}
+	mesh := func(s shapes.Shape, color [4]float32) fields {
+		return fields{"mesh": raw(shapes.MeshGUID(s).String()), "color": raw(color)}
 	}
 	red, green, blue, grey := [4]float32{0.9, 0.08, 0.08, 1}, [4]float32{0.08, 0.8, 0.1, 1}, [4]float32{0.08, 0.15, 0.9, 1}, [4]float32{0.6, 0.6, 0.6, 1}
 	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: w, Commands: []agent.BatchCommand{
 		{Op: agent.OpSpawn, Entity: id(1), Name: "floor", Components: map[string]fields{
-			"world.transform": at([3]float32{0, 0, 0}, [3]float32{4, 1, 3}), "gfx.mesh_instance": mesh(testscene.ShapeFloor, grey)}},
+			"world.transform": at([3]float32{0, 0, 0}, [3]float32{4, 1, 3}), "gfx.mesh_instance": mesh(shapes.Floor, grey)}},
 		{Op: agent.OpSpawn, Entity: id(2), Name: "back wall", Components: map[string]fields{
-			"world.transform": at([3]float32{0, 1.5, -3}, [3]float32{4, 1.5, 0.1}), "gfx.mesh_instance": mesh(testscene.ShapeCube, green)}},
+			"world.transform": at([3]float32{0, 1.5, -3}, [3]float32{4, 1.5, 0.1}), "gfx.mesh_instance": mesh(shapes.Cube, green)}},
 		{Op: agent.OpSpawn, Entity: id(3), Name: "left wall", Components: map[string]fields{
-			"world.transform": at([3]float32{-4, 1.5, 0}, [3]float32{0.1, 1.5, 3}), "gfx.mesh_instance": mesh(testscene.ShapeCube, blue)}},
+			"world.transform": at([3]float32{-4, 1.5, 0}, [3]float32{0.1, 1.5, 3}), "gfx.mesh_instance": mesh(shapes.Cube, blue)}},
 		{Op: agent.OpSpawn, Entity: id(4), Name: "ball", Components: map[string]fields{
-			"world.transform": at([3]float32{0, 0.8, 0}, [3]float32{0.8, 0.8, 0.8}), "gfx.mesh_instance": mesh(testscene.ShapeSphere, red)}},
+			"world.transform": at([3]float32{0, 0.8, 0}, [3]float32{0.8, 0.8, 0.8}), "gfx.mesh_instance": mesh(shapes.Sphere, red)}},
 		{Op: agent.OpSpawn, Entity: id(5), Name: "lamp", Components: map[string]fields{
 			"world.transform": {"position": raw([3]float32{1.5, 2.5, 1.5})},
 			"gfx.light":       {"intensity": raw(5), "range": raw(10)}}},
@@ -171,7 +171,7 @@ func TestAgentBuildsRoomAndCaptures(t *testing.T) {
 func startRenderApp(t *testing.T) *agentapi.Plugin {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}

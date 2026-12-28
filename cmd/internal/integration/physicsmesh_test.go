@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // startMeshPhysics is startPhysics with an asset registry serving src.
@@ -68,16 +68,16 @@ func (pw *physicsWorld) waitLoaded() {
 // quad and sphere as mesh colliders, the meshes the renderer draws.
 func TestPhysicsMeshColliders(t *testing.T) {
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
 	}
 	pw := startMeshPhysics(t, src)
 	floor := pw.entity(1, mgl32.Vec3{}, mgl32.QuatIdent(), mgl32.Vec3{9, 1, 7})
-	pw.meshCollider(floor, testscene.MeshGUID(testscene.ShapeFloor))
+	pw.meshCollider(floor, shapes.MeshGUID(shapes.Floor))
 	ball := pw.entity(2, mgl32.Vec3{3, 1, 0}, mgl32.QuatIdent(), mgl32.Vec3{1, 1, 1}) // radius 1, top at y = 2
-	pw.meshCollider(ball, testscene.MeshGUID(testscene.ShapeSphere))
+	pw.meshCollider(ball, shapes.MeshGUID(shapes.Sphere))
 	c := pw.character(3, mgl32.Vec3{0, 1, 0})
 	d := pw.character(4, mgl32.Vec3{3, 4, 0})
 
@@ -198,14 +198,14 @@ func TestPhysicsBlenderLevel(t *testing.T) {
 
 func TestKinematicMesh(t *testing.T) {
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
 	}
 	pw := startMeshPhysics(t, src)
 	floor := pw.entity(1, mgl32.Vec3{}, mgl32.QuatIdent(), mgl32.Vec3{4, 1, 4})
-	pw.meshCollider(floor, testscene.MeshGUID(testscene.ShapeFloor))
+	pw.meshCollider(floor, shapes.MeshGUID(shapes.Floor))
 	pw.s.Get(floor, physics.ColliderComponentID).(*physics.Collider).Motion = physics.MotionKinematic
 	sensor := pw.box(2, mgl32.Vec3{0, .5, 0}, mgl32.Vec3{1, .2, 1}, mgl32.QuatIdent())
 	pw.s.Get(sensor, physics.ColliderComponentID).(*physics.Collider).Trigger = true
@@ -228,14 +228,14 @@ func TestKinematicMesh(t *testing.T) {
 // the registry unloads the mesh.
 func TestPhysicsReleasesMeshes(t *testing.T) {
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
 	}
 	pw := startMeshPhysics(t, src)
 	reg, _ := pw.app.Resource[assets.Registry]()
-	g := testscene.MeshGUID(testscene.ShapeFloor)
+	g := shapes.MeshGUID(shapes.Floor)
 	pw.meshCollider(pw.entity(1, mgl32.Vec3{}, mgl32.QuatIdent(), mgl32.Vec3{1, 1, 1}), g)
 	pw.waitLoaded()
 	if _, ok := reg.Lookup(g); !ok {

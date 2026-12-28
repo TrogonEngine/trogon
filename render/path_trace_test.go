@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // traced settles a view until its lighting is traced and accumulated.
@@ -72,7 +72,7 @@ func pathRoom(s *stage) {
 	cube := p.Instances[0].Mesh
 	p.Instances = append(p.Instances,
 		gfx.Instance{Mesh: cube, Material: glow, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(-1.2, .8, -5.5).Mul4(mgl32.Scale3D(.5, .5, .5))},
-		gfx.Instance{Mesh: s.mesh(testscene.SphereMesh(48, 24)), Material: metal, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(1, -1.2, -4.6).Mul4(mgl32.Scale3D(.75, .75, .75))})
+		gfx.Instance{Mesh: s.mesh(shapes.SphereMesh(48, 24)), Material: metal, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(1, -1.2, -4.6).Mul4(mgl32.Scale3D(.75, .75, .75))})
 }
 
 func checkPathReference(t *testing.T, s *stage, native bool) {
@@ -109,7 +109,7 @@ func TestPathReference(t *testing.T) {
 // blocks that hide most of them from any one place.
 func manyLamps(s *stage, n int) {
 	p := s.p
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	rough := s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .85})
 	box := func(center, half mgl32.Vec3, shade float32) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Material: rough, Color: mgl32.Vec4{shade, shade, shade, 1},
@@ -217,14 +217,14 @@ func checkPathGlass(t *testing.T, s *stage) {
 	p.Environment.RayTracing, p.Environment.Exposure = true, 1
 	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .8, .9}, Ground: mgl32.Vec3{.2, .2, .2}}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.5, -1, -.4}.Normalize(), Color: mgl32.Vec3{2, 1.8, 1.5}, Shadows: true}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	add := func(mesh gfx.MeshID, m gfx.MaterialParams, at, size mgl32.Vec3) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Material: s.surface(m), Color: mgl32.Vec4{1, 1, 1, 1},
 			Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.Scale3D(size[0], size[1], size[2]))})
 	}
 	add(cube, gfx.MaterialParams{BaseColor: mgl32.Vec4{.7, .6, .5, 1}, Roughness: .8}, mgl32.Vec3{0, -1.6, -6}, mgl32.Vec3{6, .1, 6})
 	add(cube, gfx.MaterialParams{BaseColor: mgl32.Vec4{.8, .2, .1, 1}, Roughness: .7}, mgl32.Vec3{1.6, -.7, -7}, mgl32.Vec3{.6, .8, .6})
-	add(s.mesh(testscene.SphereMesh(48, 96)), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5,
+	add(s.mesh(shapes.SphereMesh(48, 96)), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5,
 		Absorption: mgl32.Vec3{.1, .02, .05}, Optics: gfx.MaterialOptics{SolidGlass: true}}, mgl32.Vec3{-.3, -.4, -4.5}, mgl32.Vec3{1, 1, 1})
 	p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 7, History: 1024, NoFilter: true, SplitGlass: p.Environment.LightTracing.SplitGlass}
 	got := s.traced(gfx.TracedFull, 500)
@@ -363,11 +363,11 @@ func checkPathDispersion(t *testing.T, s *stage) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Material: s.surface(m), Color: mgl32.Vec4{1, 1, 1, 1},
 			Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.HomogRotate3DY(turn)).Mul4(mgl32.Scale3D(size[0], size[1], size[2]))})
 	}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	for i := range 9 {
 		add(cube, gfx.MaterialParams{Emissive: mgl32.Vec3{2, 2, 2}, Roughness: 1}, mgl32.Vec3{float32(i-4) * 1.6, 0, -9}, mgl32.Vec3{.25, 4, .05}, 0)
 	}
-	add(s.mesh(testscene.PrismMesh()), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.55,
+	add(s.mesh(shapes.PrismMesh()), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.55,
 		Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 8}}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{1.1, 1.6, 1.1}, .3)
 	p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 2, History: 2048, NoFilter: true}
 	plain := s.traced(gfx.TracedFull, 400)
@@ -399,9 +399,9 @@ func TestPathJitter(t *testing.T) {
 		s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 0, 4}, mgl32.Vec3{}, mgl32.Vec3{0, 1, 0})
 		s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.8, 4./3, .05)
 		// Bright bars behind the camera, seen in a mirror.
-		s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Metallic: 1, Roughness: .01}, mgl32.Vec3{}, mgl32.Vec3{2.4, 1.8, .02})
+		s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Metallic: 1, Roughness: .01}, mgl32.Vec3{}, mgl32.Vec3{2.4, 1.8, .02})
 		for i := range 15 {
-			s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Roughness: 1, Emissive: mgl32.Vec3{1, 1, 1}},
+			s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Roughness: 1, Emissive: mgl32.Vec3{1, 1, 1}},
 				mgl32.Vec3{float32(i-7) * .5, 0, 6}, mgl32.Vec3{.12, 3, .02})
 		}
 		s.traced(gfx.TracedFull, 40)
@@ -432,7 +432,7 @@ func TestPathJitter(t *testing.T) {
 func TestPathShadowless(t *testing.T) {
 	s := causticStage(t, 64, 64, Config{})
 	s.looksDown(6)
-	s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 	s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{1, 1, 0}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 3, Range: 20, Radius: .01, Shadows: true}}
 	s.p.Environment.LightTracing.NoFilter = true
 	at := s.floorPixel(-.6, 0)
@@ -448,7 +448,7 @@ func TestPathShadowless(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.put(testscene.SphereMesh(16, 24), matte(.5), mgl32.Vec3{1, 1, 0}, mgl32.Vec3{.1, .1, .1})
+			s.put(shapes.SphereMesh(16, 24), matte(.5), mgl32.Vec3{1, 1, 0}, mgl32.Vec3{.1, .1, .1})
 			s.p.Instances[1].Material = m
 			return around(s.traced(mode, 48), at, s.w, 2)[1]
 		}
@@ -474,9 +474,9 @@ func TestPathShadowless(t *testing.T) {
 func TestPathMoonAndChannels(t *testing.T) {
 	s := causticStage(t, 64, 64, Config{})
 	s.looksDown(6)
-	s.put(testscene.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{1.6, 1, 0}, mgl32.Vec3{.1, 1, 2})
-	s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{-1.2, .2, 0}, mgl32.Vec3{.4, .2, 1.5})
+	s.put(shapes.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{1.6, 1, 0}, mgl32.Vec3{.1, 1, 2})
+	s.put(shapes.CubeMesh(), matte(.5), mgl32.Vec3{-1.2, .2, 0}, mgl32.Vec3{.4, .2, 1.5})
 	light := gfx.DirectionalLight{Direction: mgl32.Vec3{.8, -1, .2}.Normalize(), Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 	lamp := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{-.3, 2, 0}, Range: 20, Intensity: 3, Shadows: true}
 	two, one := light, lamp

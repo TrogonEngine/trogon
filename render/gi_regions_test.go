@@ -10,13 +10,13 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/dynamicgi"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestGIRegionPlan(t *testing.T) {
 	r, d := newRenderer(t, null.Config{}, Config{})
 	defer closeAll(t, r, d)
-	id, err := r.CreateMesh(testscene.CubeMesh())
+	id, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestVulkanGIRegions(t *testing.T) {
 	s, d := newParityStage(t, 64, 64, Config{DynamicGI: c, AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	p, r := s.p, s.r
 	white := mgl32.Vec4{1, 1, 1, 1}
-	quad, room := s.mesh(testscene.QuadMesh()), s.mesh(testscene.CubeMesh())
+	quad, room := s.mesh(shapes.QuadMesh()), s.mesh(shapes.CubeMesh())
 	p.Environment.Intensity = .001
 	p.Views = append(p.Views, p.Views[0])
 	for i := range 2 {

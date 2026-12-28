@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // band is the mean light of a wide view to a side at a height.
@@ -71,7 +71,7 @@ func TestAuroraInTheSky(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: floor, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{100, 1, 100})}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: floor, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{100, 1, 100})}}
 	a.Color, a.Distance = mgl32.Vec3{0, 1, 0}, 20
 	s.settle(3)
 	if lit := s.band(0, -60); lit[1] < .004 || lit[1] < 2*lit[0] {

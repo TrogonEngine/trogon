@@ -11,8 +11,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	env "github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/surfaces"
-	"github.com/trogonengine/trogon/render/testscene"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -67,7 +67,7 @@ func (e *studio) openCamera() {
 	d.draw = func(r *render.Renderer, p *gfx.FramePacket, panel image.Rectangle) error {
 		g := &e.cameraLayer
 		if g.owner == nil {
-			id, err := r.CreateMesh(testscene.SphereMesh(32, 48))
+			id, err := r.CreateMesh(shapes.SphereMesh(32, 48))
 			if err != nil {
 				return err
 			}

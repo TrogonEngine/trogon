@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/render/loading"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/photo"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -60,7 +60,7 @@ func (g *photoGame) Build(app *core.App) error {
 
 func (g *photoGame) Init(app *core.App) error {
 	r := app.MustResource[gfx.Renderer]()
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		return err
 	}

@@ -36,7 +36,7 @@ import (
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
 )
@@ -257,7 +257,7 @@ type files struct {
 
 func openFiles(root string) (*files, error) {
 	f := &files{MemSource: assets.NewMemSource()}
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := f.Put(b); err != nil {
 			return nil, err
 		}

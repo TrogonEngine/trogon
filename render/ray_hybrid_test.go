@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestHybridReflectionPixels(t *testing.T) {
@@ -36,7 +36,7 @@ func hybridReflectionPixels(t *testing.T, s *stage, native bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	plate := func(x, z, angle, r float32) mgl32.Mat4 {
 		return mgl32.Translate3D(x, 0, z).Mul4(mgl32.HomogRotate3DY(angle)).Mul4(mgl32.Scale3D(r, r, .015))
 	}
@@ -135,8 +135,8 @@ func movingRayHistory(t *testing.T, native bool) {
 	}
 	mirror := material(gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Roughness: .04, Metallic: 1}})
 	lamp := material(gfx.MaterialDesc{Features: []string{"UNLIT"}, DoubleSided: true, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 1, 0, 1}, Emissive: mgl32.Vec3{0, .35, 0}, Roughness: 1}})
-	cube := s.mesh(testscene.CubeMesh())
-	m := testscene.CubeMesh()
+	cube := s.mesh(shapes.CubeMesh())
+	m := shapes.CubeMesh()
 	m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
 	for i := range m.Skin {
 		m.Skin[i].Weights[0] = 1

@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestWorkingPrimaries(t *testing.T) {
@@ -77,7 +77,7 @@ func TestWideGamut(t *testing.T) {
 	p.Views[0].Target = gfx.TargetSurface
 	p.Views = append(p.Views, p.Views[0])
 	p.Views[1].Target = gfx.TargetOffscreen
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -3)}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -3)}}
 	data, sdr := make([]byte, n*n*4), make([]byte, n*n*4)
 	read := func() (mgl32.Vec3, []byte) {
 		p.Frame++
@@ -165,7 +165,7 @@ func TestGamutShoulder(t *testing.T) {
 	fire := guideFlame(t, s, mgl32.Vec3{-.6, 0, -2})
 	fire.Emission = red.Mul(4)
 	p.Volumes = []gfx.Volume{fire}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	for i, c := range []mgl32.Vec3{{1, 1, 1}, blue} {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Material: s.unlit(c.Vec4(1)), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(float32(i)*.6, 0, -2).Mul4(mgl32.Scale3D(.21, .3, .1))})
 	}

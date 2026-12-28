@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"os"
 	"testing"
 )
@@ -54,7 +54,7 @@ func TestTracedFogSun(t *testing.T) {
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, ShadowDistance: 20}
 	p.Environment.FogVolumes.Indoors = 1
 	black := s.unlit(mgl32.Vec4{0, 0, 0, 1})
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	for _, pose := range []mgl32.Mat4{placed(mgl32.Vec3{0, 0, -10.5}, mgl32.Vec3{20, 20, 1}), placed(mgl32.Vec3{.35, 3, -5}, mgl32.Vec3{.32, 1.6, 2})} {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Material: black, Transform: pose, Color: mgl32.Vec4{1, 1, 1, 1}})
 	}

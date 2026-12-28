@@ -13,7 +13,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestGenerationLoss(t *testing.T) {
@@ -22,7 +22,7 @@ func TestGenerationLoss(t *testing.T) {
 	}
 	s := newStage(t, 128, 96, Config{AntiAliasing: AATemporal, ResolutionScale: .5, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	r, p := s.r, s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), MotionID: 1, Material: s.unlit(mgl32.Vec4{1, .02, .02, 1}), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), MotionID: 1, Material: s.unlit(mgl32.Vec4{1, .02, .02, 1}), Transform: mgl32.Translate3D(0, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	up, err := r.cache.Get(temporalKey())
 	if err != nil {
 		t.Fatal(err)

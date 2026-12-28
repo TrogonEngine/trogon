@@ -102,7 +102,7 @@ func ModOptions(dir string) manager.Options {
 		Schema: schema,
 		Base: []records.Record{
 			{ID: "@game:player", Kind: "player", Fields: map[string]any{"speed": speed, "reach": reach}},
-			// Mesh IDs from the embedded testscene assets.
+			// Mesh IDs from the embedded basic shapes.
 			{ID: "@game:cube", Kind: "model", Fields: map[string]any{"mesh": "0193a000-0000-7000-8000-000000000001"}},
 			{ID: "@game:sphere", Kind: "model", Fields: map[string]any{"mesh": "0193a000-0000-7000-8000-000000000002"}},
 		},

@@ -52,7 +52,7 @@ func InProject(path, dir string) bool {
 	if mod == "text" && rel == "fonts" {
 		return false
 	}
-	if mod == "render" && (Under(rel, "testscene") || Under(rel, "film")) || mod == "mixer" && Under(rel, "audio3d") {
+	if mod == "render" && (Under(rel, "testscene") || Under(rel, "shapes") || Under(rel, "film")) || mod == "mixer" && Under(rel, "audio3d") {
 		return false
 	}
 	switch mod {

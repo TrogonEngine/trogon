@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A cylindrical lens makes one bright stripe. A pane covers its far
@@ -14,15 +14,15 @@ import (
 func TestCausticIndirect(t *testing.T) {
 	s := causticStage(t, 160, 160, Config{HardwareRayQueries: true})
 	s.looksDown(6)
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.8, -.6, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, Angle: -1}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	lens := gfx.MaterialParams{BaseColor: white, GlassIOR: 1.35, Optics: gfx.MaterialOptics{SolidGlass: true}}
 	s.put(cylinderLens(), lens, mgl32.Vec3{.7, .52, 0}, mgl32.Vec3{.46, .46, .86})
-	s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, GlassIOR: 1}, mgl32.Vec3{0, .9, .38}, mgl32.Vec3{.38, 1, .38})
+	s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, GlassIOR: 1}, mgl32.Vec3{0, .9, .38}, mgl32.Vec3{.38, 1, .38})
 	m := mgl32.Vec3{-1.2, 1.5, 0}
 	n := mgl32.Vec3{0, 6, 0}.Sub(m).Normalize().Sub(m.Normalize()).Normalize()
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .045}, m, mgl32.Vec3{1, 1, 1})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .045}, m, mgl32.Vec3{1, 1, 1})
 	mirror := &s.p.Instances[3]
 	mirror.Transform = mirror.Transform.Mul4(mgl32.HomogRotate3DZ(float32(math.Atan2(float64(n[1]), float64(n[0]))))).Mul4(mgl32.Scale3D(.012, .68, .8))
 	s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 2, History: 96, NoFilter: true}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanNightStreet(t *testing.T) {
@@ -26,7 +26,7 @@ func TestVulkanNightStreet(t *testing.T) {
 	p := s.p
 	white := mgl32.Vec3{1, 1, 1}
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 6, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Scale3D(12, 1, 36), Color: white.Vec4(1)}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Scale3D(12, 1, 36), Color: white.Vec4(1)}}
 	lamp := gfx.Light{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 4, 0}, Direction: mgl32.Vec3{0, -1, 0}, Intensity: 18, Range: 12, Color: white, Inner: .65, Outer: .78}
 	p.Lights = []gfx.Light{lamp}
 	base := s.draw()

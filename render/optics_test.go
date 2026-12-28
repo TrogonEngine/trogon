@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // aim is a direction by its angle around the vertical, from -z towards +x,
@@ -50,7 +50,7 @@ func TestRainbow(t *testing.T) {
 		t.Errorf("the second bow is %v and the band %v", second, band)
 	}
 	// It is in the air in front of things too, less so close by.
-	mesh, dark := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	mesh, dark := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
 	wall := func(away float32) mgl32.Vec3 {
 		s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: dark, Transform: placed(mgl32.Vec3{0, 0, -away - .5}, mgl32.Vec3{4 * away, 4 * away, 1})}}
 		return at(42.3)
@@ -105,7 +105,7 @@ func TestHalo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: mirror, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, -1, 0}, mgl32.Vec3{100, 1, 100})}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mirror, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, -1, 0}, mgl32.Vec3{100, 1, 100})}}
 	if in, on := s.toward(aim(180, -30-15)), s.toward(aim(180, -30-23)); luminance(on) < 2*luminance(in) || luminance(on) < .05 {
 		t.Errorf("a mirror shows %v on the halo and %v inside", on, in)
 	}

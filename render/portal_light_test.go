@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func ceilingDoor() gfx.Portal {
@@ -24,7 +24,7 @@ func TestPortalDirect(t *testing.T) {
 			s := causticStage(t, n, n, Config{})
 			s.looksDown(1.5)
 			p := s.p
-			s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+			s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
 			p.Lights = []gfx.Light{{Position: mgl32.Vec3{0, 4, 0}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 32, Range: 12, Shadows: true}}
 			at, edge, corner := s.floorPixel(0, 0), s.floorPixel(.52, 0), s.floorPixel(.32, .32)
 			read := func() []mgl32.Vec3 {
@@ -52,7 +52,7 @@ func TestPortalDirect(t *testing.T) {
 			square := around(px, corner, n, 1)
 			p.Portals[0].Round = true
 			round := around(read(), corner, n, 1)
-			s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{0, 1.8, 0}, mgl32.Vec3{1, .04, 1})
+			s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{0, 1.8, 0}, mgl32.Vec3{1, .04, 1})
 			near := sample()
 			p.Instances[1].Transform = mgl32.Translate3D(50, 3, 0).Mul4(mgl32.Scale3D(1, .04, 1))
 			far := sample()

@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/gpu/fsr3"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Run production raster and conversion passes up to the native dispatch.
@@ -114,7 +114,7 @@ func TestStackedGuides(t *testing.T) {
 	const w, h = 96, 64
 	s := guideStage(t, w, h)
 	p := s.p
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	plane := func(id uint64, color mgl32.Vec4, z, rough float32) gfx.Instance {
 		desc := gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: color, Roughness: rough}}

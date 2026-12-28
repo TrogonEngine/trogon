@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A flat mirror shows a soap film behind the eye. Its transmitted light
@@ -17,7 +17,7 @@ func TestRayFilmMap(t *testing.T) {
 	s := causticStage(t, n, n, Config{HardwareRayQueries: true})
 	mirror := matte(1)
 	mirror.Roughness, mirror.Metallic = .045, 1
-	s.put(testscene.CubeMesh(), mirror, mgl32.Vec3{0, 0, -2.01}, mgl32.Vec3{3, 3, .01})
+	s.put(shapes.CubeMesh(), mirror, mgl32.Vec3{0, 0, -2.01}, mgl32.Vec3{3, 3, .01})
 	quad := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 2, 1, 0, 3, 2}}
 	const fov = .65
 	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(fov, 1, .1)
@@ -29,7 +29,7 @@ func TestRayFilmMap(t *testing.T) {
 	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(quad), Color: white, Transform: mgl32.Ident4()})
 	emitter := matte(0)
 	emitter.Emissive = white.Vec3()
-	s.put(testscene.CubeMesh(), emitter, mgl32.Vec3{0, 0, 3}, mgl32.Vec3{6, 6, .1})
+	s.put(shapes.CubeMesh(), emitter, mgl32.Vec3{0, 0, 3}, mgl32.Vec3{6, 6, .1})
 	data := make([]byte, 128*4)
 	for x := range 128 {
 		copy(data[x*4:], []byte{255, 255, byte(2*x + 1), 255})

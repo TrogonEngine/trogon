@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 type readableGIBands struct{ gfx.Device }
@@ -33,14 +33,14 @@ func TestPixelGILayers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pane := gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: material}
+	pane := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: material}
 	var panes []gfx.Instance
 	for k := range 3 {
 		y := float32(2 - k)
 		panel := matte(0)
 		panel.Emissive[k] = 3
 		for _, x := range []float32{-1.11, 1.11} {
-			s.put(testscene.CubeMesh(), panel, mgl32.Vec3{x, y + .83, 0}, mgl32.Vec3{.9, .02, 2})
+			s.put(shapes.CubeMesh(), panel, mgl32.Vec3{x, y + .83, 0}, mgl32.Vec3{.9, .02, 2})
 		}
 		pane.Transform = mgl32.Translate3D(0, y, 0).Mul4(mgl32.Scale3D(.18, 1, .34))
 		panes = append(panes, pane)

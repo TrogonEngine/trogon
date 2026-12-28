@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestApertureGuides(t *testing.T) {
@@ -33,14 +33,14 @@ func TestApertureGuides(t *testing.T) {
 	s.p.Views[0].Lens.FocusDistance = .22
 	// Inverse depth changes across the aperture long before a pinhole ID
 	// changes. A blue reflector behind the fence forms an isolated disc.
-	s.put(testscene.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
+	s.put(shapes.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
 	red := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 0, 0, 1}, Metallic: 1}
 	for _, x := range []float32{-.078, -.039, 0} {
-		s.put(testscene.QuadMesh(), red, mgl32.Vec3{x, .88, 0}, mgl32.Vec3{.003, 1, .15})
+		s.put(shapes.QuadMesh(), red, mgl32.Vec3{x, .88, 0}, mgl32.Vec3{.003, 1, .15})
 	}
 	blue := red
 	blue.BaseColor = mgl32.Vec4{0, 0, 1, 1}
-	s.put(testscene.QuadMesh(), blue, mgl32.Vec3{.4, .05, 0}, mgl32.Vec3{.025, 1, .025})
+	s.put(shapes.QuadMesh(), blue, mgl32.Vec3{.4, .05, 0}, mgl32.Vec3{.025, 1, .025})
 	c := ReferenceSettings{Samples: 512, ThinLens: true, Bounces: 2, Seed: 19, Sobol: true, ResetHistory: true}
 	dense := captureCaustics(t, s, c)
 	c.Samples = 32

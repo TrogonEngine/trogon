@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // cloudStage has a white floor and thick clouds over everything east of
@@ -40,7 +40,7 @@ func cloudStageConfig(t *testing.T, cfg Config) *stage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1},
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1},
 		Transform: placed(mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{50000, 1, 50000})}}
 	return s
 }

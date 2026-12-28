@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanSheetSmoke(t *testing.T) {
@@ -22,7 +22,7 @@ func TestVulkanSheetSmoke(t *testing.T) {
 		p := s.p
 		p.Looks = []gfx.ParticleLook{{Shader: gfx.ParticleShaderOf("plain")}}
 		p.Billboards = []gfx.Billboard{{Position: mgl32.Vec3{0, 0, -2}, HalfSize: mgl32.Vec2{.32, .32}, Color: mgl32.Vec4{0, 0, 1, .5}, Look: 1}}
-		q := s.mesh(testscene.QuadMesh())
+		q := s.mesh(shapes.QuadMesh())
 		white := mgl32.Vec4{1, 1, 1, 1}
 		slab := func(z float32, id gfx.MaterialID) gfx.Instance {
 			return gfx.Instance{Mesh: q, Material: id, Color: white, Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(2, 1, 2))}
@@ -85,7 +85,7 @@ func sheetStage(t *testing.T, aa AntiAliasing) (*stage, func(mgl32.Vec4, float32
 	}
 	s := newStage(t, 128, 128, Config{AntiAliasing: aa, OrderIndependentTransparency: true, NoBackgroundPrewarm: true, DisableRayTracing: true})
 	s.p.Environment.Intensity = .00001
-	q := s.mesh(testscene.QuadMesh())
+	q := s.mesh(shapes.QuadMesh())
 	id, err := s.r.CreateMaterial(&gfx.MaterialDesc{Features: []string{"UNLIT"}, Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .75}}})
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestGlassWindow(t *testing.T) {
 	white := mgl32.Vec4{1, 1, 1, 1}
 	for _, mixed := range []bool{false, true} {
 		s := newStage(t, n, n, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true, OrderIndependentTransparency: mixed})
-		q := s.mesh(testscene.QuadMesh())
+		q := s.mesh(shapes.QuadMesh())
 		sheet := func(x, y, z, w, h float32, id gfx.MaterialID) gfx.Instance {
 			return gfx.Instance{Mesh: q, Material: id, Color: white, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(w, 1, h))}
 		}

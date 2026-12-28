@@ -6,7 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The caster sits outside the visible centre. Only its joint moves, so a
@@ -30,8 +30,8 @@ func animatedShadow(t *testing.T, s *stage, hardware bool) {
 	p := s.p
 	p.Environment.RayTracing = true
 	p.Sun = gfx.DirectionalLight{Color: mgl32.Vec3{1, 1, 1}, Direction: mgl32.Vec3{1, 0, -1}, Angle: -1, Shadows: true}
-	wall := s.mesh(testscene.CubeMesh())
-	caster := testscene.CubeMesh()
+	wall := s.mesh(shapes.CubeMesh())
+	caster := shapes.CubeMesh()
 	caster.Skin = make([]gfx.Influence, len(caster.Vertices)/caster.Format.Floats())
 	for i := range caster.Skin {
 		caster.Skin[i].Weights[0] = 1

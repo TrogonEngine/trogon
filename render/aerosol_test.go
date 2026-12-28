@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestAerosolValley(t *testing.T) {
@@ -17,7 +17,7 @@ func TestAerosolValley(t *testing.T) {
 	s.p.Sun = gfx.DirectionalLight{}
 	center := mgl32.Vec3{0, 400, 0}
 	a := gfx.Aerosol{Center: center, Radius: mgl32.Vec3{1200, 400, 1000}, Density: 200}
-	wall := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}}
+	wall := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}}
 	see := func(z float32) float32 {
 		eye := center.Add(mgl32.Vec3{0, 0, z})
 		s.look(eye, center)

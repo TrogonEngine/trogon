@@ -21,7 +21,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/editor/preview"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -138,11 +138,11 @@ func (g *player) prepare() error {
 	if err := r.PrewarmBuiltins(); err != nil {
 		return err
 	}
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		return err
 	}
-	sphere, err := r.CreateMesh(testscene.SphereMesh(40, 64))
+	sphere, err := r.CreateMesh(shapes.SphereMesh(40, 64))
 	if err != nil {
 		return err
 	}

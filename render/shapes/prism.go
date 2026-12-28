@@ -1,4 +1,4 @@
-package testscene
+package shapes
 
 import (
 	"github.com/go-gl/mathgl/mgl32"

@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A partition hides a point lamp from the left half of the back wall.
@@ -17,11 +17,11 @@ func TestPathIndirectReuse(t *testing.T) {
 	s := causticStage(t, w, h, Config{})
 	indirectRoom(s)
 	s.p.Instances = s.p.Instances[:6]
-	s.put(testscene.CubeMesh(), matte(.75), mgl32.Vec3{0, 0, -5.8}, mgl32.Vec3{.08, 2, 1.35})
+	s.put(shapes.CubeMesh(), matte(.75), mgl32.Vec3{0, 0, -5.8}, mgl32.Vec3{.08, 2, 1.35})
 	source := mgl32.Vec3{1.25, .6, -5.3}
 	s.p.Lights[0].Position = source
 	s.p.Lights[0].Intensity = 5
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{5, 5, -5}, mgl32.Vec3{.25, .25, .25})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{5, 5, -5}, mgl32.Vec3{.25, .25, .25})
 	c := &s.p.Environment.LightTracing
 	*c = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 2, NoReuse: true, NoFilter: true, History: 1}
 	s.traced(gfx.TracedFull, 1)

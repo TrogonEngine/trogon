@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // fogStage looks at a white wall ten metres away.
@@ -19,7 +19,7 @@ func fogStage(t *testing.T) *stage {
 	}
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	s.p.Views[0].Lens.Cut = true // no light of the frame before
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}),
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}),
 		Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, 0, -10.5}, mgl32.Vec3{20, 20, 1})}}
 	return s
 }

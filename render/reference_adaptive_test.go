@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A mirror above the camera reflects a sliver of neon on the floor.
@@ -21,8 +21,8 @@ func TestReferenceAdaptiveHighlight(t *testing.T) {
 	s.p.Sun = gfx.DirectionalLight{}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{0, 0, -1})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{4, 1, 4})
-	s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{40, 0, 0}}, mgl32.Vec3{.07, 0, 0}, mgl32.Vec3{.003, 1, 4})
+	s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1}, mgl32.Vec3{0, 3.5, 0}, mgl32.Vec3{4, 1, 4})
+	s.put(shapes.QuadMesh(), gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{40, 0, 0}}, mgl32.Vec3{.07, 0, 0}, mgl32.Vec3{.003, 1, 4})
 	var caught, bright int
 	var missed, fixedMissed [2]int
 	var energy, fixedEnergy [2]float64
@@ -90,7 +90,7 @@ func TestReferenceAdaptiveHighlight(t *testing.T) {
 
 func TestReferenceAdaptive(t *testing.T) {
 	s := referenceCausticStage(t)
-	s.put(testscene.SphereMesh(16, 32), matte(.2), mgl32.Vec3{0, .9, 0}, mgl32.Vec3{.9, .9, .9})
+	s.put(shapes.SphereMesh(16, 32), matte(.2), mgl32.Vec3{0, .9, 0}, mgl32.Vec3{.9, .9, .9})
 	for _, spectral := range []bool{false, true} {
 		batch := 1
 		if spectral {

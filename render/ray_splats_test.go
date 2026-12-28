@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestGaussianMirror(t *testing.T) {
@@ -17,9 +17,9 @@ func TestGaussianMirror(t *testing.T) {
 	p.Views[0].View = mgl32.Ident4()
 	p.Views[0].Proj = gfx.PerspectiveReverseZ(1, 1, .1)
 	white := mgl32.Vec4{1, 1, 1, 1}
-	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{-1.2, 0, -4}, mgl32.Vec3{1.2, 3, .1})
+	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{-1.2, 0, -4}, mgl32.Vec3{1.2, 3, .1})
 	// Keep the direct control over a non-reflecting backdrop.
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{1.2, 0, -4}, mgl32.Vec3{1.2, 3, .1})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{1.2, 0, -4}, mgl32.Vec3{1.2, 3, .1})
 	splat := func(z, d, sign float32, c mgl32.Vec3) Gaussian {
 		x := d / p.Views[0].Proj[0]
 		return Gaussian{Position: mgl32.Vec3{.5 * sign * x, 0, z}, Scale: mgl32.Vec3{.22 * x, .22 * x, .02 * d}, Color: c.Vec4(.5)}
@@ -96,7 +96,7 @@ func TestGaussianShadow(t *testing.T) {
 	s := causticStage(t, side, side, Config{HardwareRayQueries: true})
 	p := s.p
 	s.looksDown(4)
-	s.put(testscene.QuadMesh(), matte(.9), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
+	s.put(shapes.QuadMesh(), matte(.9), mgl32.Vec3{}, mgl32.Vec3{4, 1, 4})
 	p.Sun = gfx.DirectionalLight{Color: mgl32.Vec3{1, 1, 1}, Direction: mgl32.Vec3{1, -1, 0}, Shadows: true, Angle: -1}
 	clear := s.settle(3)
 	const sigma = .28

@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The camera faces a wall lit through a 56 cm opening behind it.
@@ -17,7 +17,7 @@ func TestPathGuiding(t *testing.T) {
 	const w, h = 128, 80
 	s := causticStage(t, w, h, Config{})
 	box := func(material gfx.MaterialParams, x, y, z, sx, sy float32) {
-		s.put(testscene.CubeMesh(), material, mgl32.Vec3{x, y, z}, mgl32.Vec3{sx, sy, .01})
+		s.put(shapes.CubeMesh(), material, mgl32.Vec3{x, y, z}, mgl32.Vec3{sx, sy, .01})
 	}
 	box(matte(.75), 0, 0, -4, 6, 5)
 	outside := matte(0)

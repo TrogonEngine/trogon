@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // mirrorWall is a mirror ahead that shows a wall behind the camera. The board
@@ -19,7 +19,7 @@ func mirrorWall(t *testing.T, cfg Config) (s *stage, read func(board bool) uint8
 	p.Environment = gfx.Environment{RayTracing: true, Intensity: .001, Exposure: 1, NoBloom: true}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	mirror := s.surface(gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04})
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	p.Instances = []gfx.Instance{
 		{Mesh: cube, Material: mirror, Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.Scale3D(1.2, 1.2, .1)), Color: white},
 		{Mesh: cube, Transform: mgl32.Translate3D(0, 0, 7).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},

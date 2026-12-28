@@ -11,7 +11,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/airlight"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // airStage is a stage under a sun at an elevation in front of the camera.
@@ -106,7 +106,7 @@ func TestSkyAirVeilsDistance(t *testing.T) {
 	s := airStage(t, 50)
 	s.look(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 2.6, -10})
 	sky := s.draw().NRGBAAt(48, 32)
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	red := mgl32.Vec4{.5, .02, .02, 1}
 	opaque := s.unlit(red)
 	blended, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "pane", Features: []string{"UNLIT"}, Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: red, Roughness: 1}})
@@ -163,7 +163,7 @@ func TestSkyAirReflections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: mirror, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, -1, 0)}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mirror, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, -1, 0)}}
 	s.look(mgl32.Vec3{0, 3, 3}, mgl32.Vec3{0, 0, 0})
 	want := airlight.New(s.p.Environment.Air).Look(mgl32.Vec3{0, 3, 3}, mgl32.Vec3{0, 1, -1}, s.p.Sun)
 	nearPixel(t, "mirror", s.draw(), 48, 32, want, 12)
@@ -251,7 +251,7 @@ func TestSkyAirWithIBL(t *testing.T) {
 	s.look(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 2.6, -10})
 	mapLight := bakedSky(s.r.cfg.ProbeSize, .25)
 	s.p.Environment.IBL = mapLight
-	mesh, mat := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{.5, .02, .02, 1})
+	mesh, mat := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{.5, .02, .02, 1})
 	s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}}}
 	read := func(d float32) int {
 		s.p.Instances[0].Transform = mgl32.Translate3D(0, 2+.06*d, -d).Mul4(mgl32.Scale3D(d/4, d/4, d/100))
@@ -276,7 +276,7 @@ func TestSkyAirRidge(t *testing.T) {
 	s.p.Environment.Air.Scale = 175
 	s.p.Environment.Air.Density = 1
 	s.p.Environment.Intensity = 1
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	mat := s.unlit(mgl32.Vec4{0, 0, 0, 1})
 	block := func(x, y, z, w, h, d float32) gfx.Instance {
 		return gfx.Instance{Mesh: cube, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, d))}
@@ -308,7 +308,7 @@ func TestSkyAirRoof(t *testing.T) {
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{2.5, 2.5, 2.5}, Shadows: true, ShadowDistance: 40}
 	s.p.Environment.Air = gfx.Air{Density: 1, Scale: 175}
 	s.p.Environment.Intensity = 1
-	cube, mat := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	cube, mat := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
 	block := func(x, y, z, w, h, d float32) gfx.Instance {
 		return gfx.Instance{Mesh: cube, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, d))}
 	}

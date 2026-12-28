@@ -3,7 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"os"
 	"testing"
@@ -20,12 +20,12 @@ func TestVulkanVolumeTransport(t *testing.T) {
 		panel := matte(0)
 		panel.Emissive = mgl32.Vec3{4, 0, 0}
 		if ref {
-			s.put(testscene.QuadMesh(), panel, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+			s.put(shapes.QuadMesh(), panel, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
 		} else {
 			floor := matte(.8)
 			floor.Metallic, floor.Roughness = 1, .06
-			s.put(testscene.QuadMesh(), floor, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
-			s.put(testscene.CubeMesh(), panel, mgl32.Vec3{0, 4, 0}, mgl32.Vec3{5, .1, 5})
+			s.put(shapes.QuadMesh(), floor, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+			s.put(shapes.CubeMesh(), panel, mgl32.Vec3{0, 4, 0}, mgl32.Vec3{5, .1, 5})
 		}
 		id := s.volume(block(t, 2, gfx.VolumePoint{Density: 1, Emission: 1}))
 		look := func(volumes ...gfx.Volume) mgl32.Vec3 {

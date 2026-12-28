@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
 )
@@ -27,7 +27,7 @@ const windowTitle = "Trogon platforms"
 // locked to the main OS thread.
 func runWindow(limit time.Duration) error {
 	src := assets.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := src.Put(b); err != nil {
 			return err
 		}

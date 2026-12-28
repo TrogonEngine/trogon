@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // lamps puts one unlit square for each into the picture, in pixels.
@@ -18,7 +18,7 @@ type lamp struct {
 
 func (s *stage) lamps(list ...lamp) {
 	if len(s.p.Instances) == 0 {
-		s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1})})
+		s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1})})
 	}
 	unit := s.p.Instances[0]
 	s.p.Instances = s.p.Instances[:0]

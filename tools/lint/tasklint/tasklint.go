@@ -56,7 +56,7 @@ func InScope(path string) bool {
 	if !check.Under(path, check.Core) {
 		return true
 	}
-	return check.Under(path, check.Core+"/contracts") || check.Under(path, check.Core+"/world") ||
+	return check.Under(path, check.Core+"/contracts") || check.Under(path, check.Core+"/store") ||
 		check.Under(path, check.Core+"/tools") || check.Under(path, check.Core+"/cmd")
 }
 

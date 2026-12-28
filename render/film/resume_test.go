@@ -13,7 +13,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -58,7 +58,7 @@ func TestVulkanResumeProcess(t *testing.T) {
 		if err := r.PrewarmBuiltins(); err != nil {
 			t.Fatal(err)
 		}
-		mesh, err := r.CreateMesh(testscene.CubeMesh())
+		mesh, err := r.CreateMesh(shapes.CubeMesh())
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestFogSelection(t *testing.T) {
@@ -56,7 +56,7 @@ func testShadowedBeams(t *testing.T, paged bool) {
 	p := s.p
 	p.Environment.Fog = gfx.VolumetricFog{Density: .14, Steps: 48, Distance: 8}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	p.Instances = []gfx.Instance{{Mesh: cube, Color: white, Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, -8).Mul4(mgl32.Scale3D(6, 6, .1))}}
 	spot := gfx.Light{Type: gfx.LightSpot, Position: mgl32.Vec3{2, 0, -4}, Direction: mgl32.Vec3{-1, 0, 0}, Color: mgl32.Vec3{0, 1, 0}, Intensity: 8, Range: 5, Inner: .35, Outer: .52, Volumetric: .5, Shadows: true}
 	for range 8 {
@@ -92,7 +92,7 @@ func TestGlossyReflection(t *testing.T) {
 	p.Environment.RayTracing = true
 	p.Environment.Intensity = .001
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	p.Instances = []gfx.Instance{
 		{Mesh: cube, Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},
 		{Mesh: cube, Transform: mgl32.Translate3D(0, 0, 2).Mul4(mgl32.Scale3D(1, 1, .1)), Color: white, Material: s.surface(gfx.MaterialParams{BaseColor: white, Emissive: mgl32.Vec3{4, 0, 0}})},
@@ -128,7 +128,7 @@ func TestFrostedPanes(t *testing.T) {
 	}
 	s := newStage(t, 96, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	pane := func(x, z float32, material gfx.MaterialID) gfx.Instance {
 		return gfx.Instance{Mesh: quad, Color: white, Material: material, Transform: mgl32.Translate3D(x, 0, z).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4))}
 	}

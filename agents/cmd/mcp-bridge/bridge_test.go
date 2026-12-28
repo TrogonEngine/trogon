@@ -39,7 +39,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -92,7 +92,7 @@ func (p *roomPlugin) Build(app *core.App) error {
 }
 
 func (p *roomPlugin) Init(app *core.App) error {
-	id, err := app.MustResource[gfx.Renderer]().CreateMesh(testscene.CubeMesh())
+	id, err := app.MustResource[gfx.Renderer]().CreateMesh(shapes.CubeMesh())
 	p.cube = id
 	return err
 }

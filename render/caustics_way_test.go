@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestCausticAxes(t *testing.T) {
@@ -46,7 +46,7 @@ func TestCausticHistory(t *testing.T) {
 	plate := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1, Optics: gfx.MaterialOptics{SolidGlass: true}}
 	dark := plate
 	dark.BaseColor = mgl32.Vec4{.02, .02, .02, 1}
-	skinned := testscene.CubeMesh()
+	skinned := shapes.CubeMesh()
 	skinned.Skin = make([]gfx.Influence, len(skinned.Vertices)/6)
 	for i := range skinned.Skin {
 		skinned.Skin[i].Weights[0] = 1
@@ -54,12 +54,12 @@ func TestCausticHistory(t *testing.T) {
 	for _, what := range []string{"colour", "pose", "material", "blocker"} {
 		s := causticStage(t, 128, 128, Config{})
 		s.looksDown(6)
-		s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+		s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
 		s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 16}
 		s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedDirect}
 		s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-.8, -.6, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, Angle: -1}
 		at := s.floorPixel(0, 0)
-		mesh := testscene.CubeMesh()
+		mesh := shapes.CubeMesh()
 		if what == "pose" {
 			mesh = skinned
 		}
@@ -75,12 +75,12 @@ func TestCausticHistory(t *testing.T) {
 			change = func() { s.p.Joints[0] = mgl32.Translate3D(0, 0, 3) }
 		case "material":
 			// Two casters: no single beam to follow.
-			s.put(testscene.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 2}, mgl32.Vec3{.2, .06, .2})
+			s.put(shapes.CubeMesh(), plate, mgl32.Vec3{1.6, 1.2, 2}, mgl32.Vec3{.2, .06, .2})
 			id := s.surface(dark)
 			change = func() { s.p.Instances[1].Material = id }
 		case "blocker":
 			// A board outside the picture.
-			s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{8, 6, 6}, mgl32.Vec3{1, .05, 1.2})
+			s.put(shapes.CubeMesh(), matte(.5), mgl32.Vec3{8, 6, 6}, mgl32.Vec3{1, .05, 1.2})
 			change = func() { s.p.Instances[2].Transform[14] = 0 }
 		}
 		before := around(s.focused(150), at, s.w, 2)

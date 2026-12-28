@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestDenoiseDirect(t *testing.T) {
@@ -18,9 +18,9 @@ func TestDenoiseDirect(t *testing.T) {
 	s := causticStage(t, w, h, Config{HardwareRayQueries: true})
 	s.looksDown(2)
 	s.p.Sun = gfx.DirectionalLight{}
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	for _, x := range []float32{-.52, 0, .52} {
-		s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{x, 2.4, 0}, mgl32.Vec3{.12, .01, 2})
+		s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{x, 2.4, 0}, mgl32.Vec3{.12, .01, 2})
 	}
 	s.p.Lights = []gfx.Light{
 		{Type: gfx.LightRect, Position: mgl32.Vec3{0, 5, 0}, Direction: mgl32.Vec3{0, -1, 0}, Intensity: 70, Range: 15, Color: mgl32.Vec3{1, 0, 0}, Width: .44, Height: .4, Shadows: true},
@@ -95,7 +95,7 @@ func TestReferenceSceneMoon(t *testing.T) {
 		}
 	}
 	check("moon", sun)
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
 	check("shadow", mgl32.Vec3{})
 	s.p.Moon.Shadows = false
 	check("no shadows", sun)

@@ -15,8 +15,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/editor/material"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/surfaces"
-	"github.com/trogonengine/trogon/render/testscene"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -71,7 +71,7 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 	if g.mesh == 0 {
 		g.owner = r
 		g.showingModel = u.useModel
-		sphere := testscene.SphereMesh(48, 72)
+		sphere := shapes.SphereMesh(48, 72)
 		sphere.Format = gfx.MeshPosNormalUVTangent
 		vertices := sphere.Vertices
 		sphere.Vertices = nil

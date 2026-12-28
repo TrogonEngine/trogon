@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The wall blocks the flash while moonlight continues to light the floor.
@@ -18,7 +18,7 @@ func TestStrikeLight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{200, 1, 200})},
 		{Mesh: mesh, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, 5, -12}, mgl32.Vec3{20, 10, 1})}}
 	s.look(mgl32.Vec3{0, 8, -8}, mgl32.Vec3{0, 0, -8.5})

@@ -14,6 +14,7 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -58,7 +59,7 @@ func (*roomAssets) Status(assets.Handle) assets.Status {
 }
 
 func TestCollectRoomUploads(t *testing.T) {
-	reg := &roomAssets{t: t, held: make(map[assets.Handle]bool), mesh: testscene.MeshAsset(testscene.CubeMesh()), mat: assets.DefaultMaterial(),
+	reg := &roomAssets{t: t, held: make(map[assets.Handle]bool), mesh: shapes.MeshAsset(shapes.CubeMesh()), mat: assets.DefaultMaterial(),
 		tex: assets.Texture{Format: assets.TexRGBA8SRGB, Width: 1, Height: 1, Mips: [][]byte{{128, 128, 128, 255}}}}
 	reg.mat.Textures[assets.SlotBaseColor].Texture = assets.GUID{15: 7}
 	reg.mat.Features = reg.mat.DerivedFeatures()

@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/gpu/temporalsr"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestGenerationProjection(t *testing.T) {
@@ -118,7 +118,7 @@ func TestXeSSGlassInputs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: m, Color: mgl32.Vec4{1, 1, 1, 1}}}
+		s.p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(shapes.CubeMesh()), Material: m, Color: mgl32.Vec4{1, 1, 1, 1}}}
 		for k := range 4 {
 			s.p.Instances[0].Transform = mgl32.Translate3D(-.4+.2*float32(k), 0, -4)
 			s.p.Frame++
@@ -173,7 +173,7 @@ func TestXeSSFrameInputs(t *testing.T) {
 	if err := r.SetSurfaceHUD(hud, 1); err != nil {
 		t.Fatal(err)
 	}
-	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 0, 0, 1}), Transform: mgl32.Translate3D(-.15, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 0, 0, 1}), Transform: mgl32.Translate3D(-.15, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	s.finish()
 	p.Frame++
 	p.Instances[0].Transform[12] = .05

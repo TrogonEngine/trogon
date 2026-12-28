@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A traced mirror shows a screen behind the camera. It follows the pixels
@@ -22,7 +22,7 @@ func rayLiveTextures(t *testing.T, open func() *stage) {
 		s.p.Sun = gfx.DirectionalLight{}
 		s.p.Views[0].View = mgl32.Ident4()
 		s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.85, 1, .1)
-		s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+		s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
 		return s
 	}
 	glow := func(s *stage, c mgl32.Vec3, picture gfx.TextureID) gfx.MaterialID {
@@ -72,7 +72,7 @@ func rayLiveTextures(t *testing.T, open func() *stage) {
 	}
 	screen(s, camera)
 	wall := len(s.p.Instances)
-	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Color: white, Transform: mgl32.Translate3D(100, 0, -4).Mul4(mgl32.Scale3D(5, 5, .1))})
+	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Color: white, Transform: mgl32.Translate3D(100, 0, -4).Mul4(mgl32.Scale3D(5, 5, .1))})
 	s.p.Views = append(s.p.Views, gfx.View{Target: gfx.TargetTexture, Texture: camera, View: mgl32.Translate3D(-100, 0, 0), Proj: gfx.PerspectiveReverseZ(.85, 1, .1)})
 	paints := map[mgl32.Vec3]gfx.MaterialID{red: glow(s, red, 0), green: glow(s, green, 0)}
 	for _, c := range []mgl32.Vec3{red, green, red} {

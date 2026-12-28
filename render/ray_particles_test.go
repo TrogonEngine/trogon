@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestParticleMirror(t *testing.T) {
@@ -29,8 +29,8 @@ func TestParticleMirror(t *testing.T) {
 	mirror := mat(gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}})
 	sheet := mat(gfx.MaterialDesc{Alpha: gfx.AlphaBlend, DoubleSided: true, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, .5}, Emissive: mgl32.Vec3{0, 0, 1}, Roughness: 1}})
 	p.Instances = []gfx.Instance{
-		{Mesh: s.mesh(testscene.CubeMesh()), Material: mirror, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},
-		{Mesh: s.mesh(testscene.QuadMesh()), Material: sheet, Transform: mgl32.Translate3D(0, 0, 2).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)).Mul4(mgl32.Scale3D(2, 2, 2)), Color: white},
+		{Mesh: s.mesh(shapes.CubeMesh()), Material: mirror, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},
+		{Mesh: s.mesh(shapes.QuadMesh()), Material: sheet, Transform: mgl32.Translate3D(0, 0, 2).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)).Mul4(mgl32.Scale3D(2, 2, 2)), Color: white},
 	}
 	card := gfx.Billboard{Position: mgl32.Vec3{0, 0, 1}, Right: mgl32.Vec3{1, 0, 0}, Up: mgl32.Vec3{0, 1, 0}, HalfSize: mgl32.Vec2{2, 2}, Color: mgl32.Vec4{1, 0, 0, .5}}
 	p.Billboards = []gfx.Billboard{card}

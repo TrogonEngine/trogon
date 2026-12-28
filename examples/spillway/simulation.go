@@ -18,8 +18,8 @@ import (
 	physicsplugin "github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/physics/rigid"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/surfaces"
-	"github.com/trogonengine/trogon/render/testscene"
 )
 
 type vec = mgl32.Vec3
@@ -97,7 +97,7 @@ func (s *simulation) init(saved []byte) error {
 	if s.gate, err = s.solid(1, gatePos, gateHalf); err != nil {
 		return err
 	}
-	s.gateMesh = testscene.CubeMesh()
+	s.gateMesh = shapes.CubeMesh()
 	for i := 0; i < len(s.gateMesh.Vertices); i += s.gateMesh.Format.Floats() {
 		for k, v := range gateHalf {
 			s.gateMesh.Vertices[i+k] *= v

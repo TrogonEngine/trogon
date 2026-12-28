@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func scenePacket(t testing.TB, r *Renderer, n int) *gfx.FramePacket {
@@ -205,7 +205,7 @@ func TestVulkanSceneSparse(t *testing.T) {
 		stage := newStage(t, 160, 128, Config{GPUInstances: resident, GPUShadowCulling: resident, GPUShadowInvalidation: resident, NoShadowCache: !resident, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 		p := stage.p
 		p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.1, -1, -.1}, Color: mgl32.Vec3{1, 1, 1}, Ambient: .2, Shadows: true}
-		id := stage.mesh(testscene.CubeMesh())
+		id := stage.mesh(shapes.CubeMesh())
 		for i := range 513 {
 			p.Instances = append(p.Instances, gfx.Instance{Mesh: id, Color: mgl32.Vec4{1, .05, .08, 1}, Transform: mgl32.Translate3D(60+float32(i), 0, -5)})
 		}

@@ -40,7 +40,7 @@ import (
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // agentFlags are the agent API host's flags.
@@ -197,7 +197,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	if src == nil {
 		meshes := o.WorldAssets
 		if meshes == nil {
-			meshes = testscene.Assets()
+			meshes = shapes.Assets()
 		}
 		src, err = memorySource(meshes)
 		if err != nil {

@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanReferenceVolumePaths(t *testing.T) {
@@ -20,7 +20,7 @@ func TestVulkanReferenceVolumePaths(t *testing.T) {
 	s.looksDown(2)
 	panel := matte(0)
 	panel.Emissive = mgl32.Vec3{1, 0, 0}
-	s.put(testscene.QuadMesh(), panel, mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), panel, mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	trace := func(samples, bounces int, seed uint32) float64 {
 		f := captureCaustics(t, s, ReferenceSettings{Samples: samples, Bounces: bounces, Seed: seed, VolumePaths: true, SeparatePasses: true, Centred: true, ResetHistory: true})
 		sum := 0.0

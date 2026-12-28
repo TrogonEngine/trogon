@@ -7,8 +7,8 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/surfaces"
-	"github.com/trogonengine/trogon/render/testscene"
 )
 
 type scene struct {
@@ -155,7 +155,7 @@ func (s *scene) build() error {
 		return id
 	}
 	s.block = upload(block)
-	s.sphere = upload(testscene.SphereMesh(10, 16))
+	s.sphere = upload(shapes.SphereMesh(10, 16))
 	rim := surfaces.Tube{Radius: .036, Sides: 8, Closed: true}
 	for i := range 32 {
 		a := float64(i) * math.Pi / 16
@@ -166,7 +166,7 @@ func (s *scene) build() error {
 		return e
 	}
 	ring := upload(wheel)
-	leaves, trees, rock, river := upload(reedMesh()), upload(pineMesh()), upload(testscene.SphereMesh(5, 7)), upload(bed)
+	leaves, trees, rock, river := upload(reedMesh()), upload(pineMesh()), upload(shapes.SphereMesh(5, 7)), upload(bed)
 	material := func(desc gfx.MaterialDesc) gfx.MaterialID {
 		if err != nil {
 			return 0

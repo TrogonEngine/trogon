@@ -25,6 +25,7 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/worlds/terrain"
@@ -45,7 +46,7 @@ var victim = uuid.UUID{0xaa}
 func newStage(t testing.TB, people *person.People, device core.Plugin, width, height uint32, more ...core.Plugin) *stage {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
-	for _, b := range append(testscene.Assets(), people.Assets...) {
+	for _, b := range append(shapes.Assets(), people.Assets...) {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
@@ -165,7 +166,7 @@ func TestSomebodyFalls(t *testing.T) {
 	if out { // something to fall on
 		e := st.spawn(uuid.UUID{4}, mgl32.Vec3{0, -.05, 0})
 		st.s.Get(e, world.TransformComponentID).(*world.Transform).Scale = mgl32.Vec3{8, .1, 8}
-		*add[gfx.MeshInstance](st, e, gfx.MeshInstanceComponentID) = gfx.MeshInstance{Mesh: uuid.UUID(testscene.MeshGUID(testscene.ShapeCube)), Color: mgl32.Vec4{.35, .5, .3, 1}}
+		*add[gfx.MeshInstance](st, e, gfx.MeshInstanceComponentID) = gfx.MeshInstance{Mesh: uuid.UUID(shapes.MeshGUID(shapes.Cube)), Color: mgl32.Vec4{.35, .5, .3, 1}}
 		for range 60 {
 			st.tick()
 			time.Sleep(10 * time.Millisecond)

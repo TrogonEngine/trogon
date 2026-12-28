@@ -23,7 +23,7 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/trogontest"
 )
 
@@ -36,7 +36,7 @@ func testBody(t *testing.T) manager.Options {
 	}
 	meshID := contract.MustParseGUID("0193f000-0000-7000-8000-000000000001")
 	modelID := contract.MustParseGUID("0193f000-0000-7000-8000-000000000002")
-	mesh := testscene.MeshAsset(testscene.CubeMesh())
+	mesh := shapes.MeshAsset(shapes.CubeMesh())
 	node := contract.ModelNode{Parent: -1, Rotation: [4]float32{0, 0, 0, 1}, Scale: [3]float32{1, 1, 1}}
 	b := contract.Binding{Node: 0, Joints: []uint32{1}, InverseBind: [][16]float32{mgl32.Ident4()}}
 	for range mesh.VertexCount {
@@ -75,7 +75,7 @@ func testBody(t *testing.T) manager.Options {
 func TestSkinAfterExtraction(t *testing.T) {
 	o := testBody(t)
 	source := assets.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := source.Put(b); err != nil {
 			t.Fatal(err)
 		}

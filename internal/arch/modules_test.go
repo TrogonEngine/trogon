@@ -42,6 +42,7 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/trogon/render/cmd/qualify", "cmd/qualify"},
 		{"github.com/trogonengine/trogon/render/scenerender", "plugins/scenerender"},
 		{"github.com/trogonengine/trogon/render/testscene", "testscene"},
+		{"github.com/trogonengine/trogon/render/shapes", "shapes"},
 		// These are libraries beside a plugin and may import it.
 		{"github.com/trogonengine/trogon/mixer/audio3d", "audio3d"},
 		{"github.com/trogonengine/trogon/render/film", "film"},

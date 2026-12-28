@@ -6,13 +6,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestProgressiveGather(t *testing.T) {
 	s := referenceCausticStage(t)
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true}}
-	s.put(testscene.SphereMesh(36, 72), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
+	s.put(shapes.SphereMesh(36, 72), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
 	c := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Seed: 187, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 18, Radius: .04}}
 	ref := captureCaustics(t, s, c)
 	c.Caustics.Photons = 4096
