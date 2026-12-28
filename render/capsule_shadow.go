@@ -121,15 +121,15 @@ func (r *Renderer) prepareCapsules(p *gfx.FramePacket) error {
 		if a.clip != nil && len(bindings) != 0 && bindings[0].Index == i {
 			b := bindings[0]
 			bindings = bindings[1:]
-			if b.Palette == 0 || uint64(b.Palette) > uint64(len(a.tracks)) || int(b.Rest.Joint) >= a.clip.joints {
+			if b.Palette == 0 || uint64(b.Palette) > uint64(len(p.Palettes)) || uint32(b.Rest.Joint) >= p.Palettes[b.Palette-1].Count {
 				return fmt.Errorf("render: invalid capsule binding %d", i)
 			}
 			j := b.Palette - 1
 			var joint mgl32.Mat4
 			if a.gpu {
 				if palette != b.Palette {
-					s.joints = slices.Grow(s.joints[:0], a.clip.joints)[:a.clip.joints]
-					a.clip.sampleActor(p, a.tracks[j], s.joints)
+					s.joints = slices.Grow(s.joints[:0], gfx.MaxPaletteJoints)[:p.Palettes[j].Count]
+					a.samplePalette(p, int(j), s.joints)
 					palette = b.Palette
 				}
 				joint = s.joints[b.Rest.Joint]

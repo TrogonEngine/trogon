@@ -526,7 +526,7 @@ func (a *sceneState) patchMeshes(r *Renderer, p *gfx.FramePacket) (bool, error) 
 				if err != nil || joints == nil {
 					return false, err
 				}
-				radius, _ = r.animation.bounds(m, joints, radius, radius, 1)
+				radius, _ = r.animation.bounds(m, in.Palette, joints, radius, radius, 1)
 			}
 			sphere := mgl32.Vec4{x, y, z, radius*scale + mat.margin}
 			r.spheres[i] = sphere

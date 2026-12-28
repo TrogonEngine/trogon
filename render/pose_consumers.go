@@ -32,8 +32,8 @@ func (a *posePlayback) bindHistory(r *Renderer, dst gfx.BufferID) error {
 // mesh sources use, once per distinct set of playback controls. Other
 // joints retain their last values so they cannot spuriously dirty probes.
 func (a *posePlayback) giJoints(p *gfx.FramePacket, g *automaticGI) []mgl32.Mat4 {
-	if len(a.giPose) != len(a.tracks) {
-		a.giPose = make([]rayClipPose, len(a.tracks))
+	if len(a.giPose) != len(p.Palettes) {
+		a.giPose = make([]rayClipPose, len(p.Palettes))
 		a.giScratch = slices.Grow(a.giScratch[:0], len(p.Joints))[:len(p.Joints)]
 	}
 	for i := range p.Instances {
@@ -44,9 +44,9 @@ func (a *posePlayback) giJoints(p *gfx.FramePacket, g *automaticGI) []mgl32.Mat4
 		pose := a.rayPose(in.Palette)
 		index := in.Palette - 1
 		if pose != a.giPose[index] {
-			a.clip.sampleActor(p, a.tracks[index], a.giScratch[p.Palettes[index].First:])
+			a.samplePalette(p, int(index), a.giScratch[p.Palettes[index].First:])
 			a.giPose[index] = pose
-			a.stats.GIJoints += uint32(a.clip.joints)
+			a.stats.GIJoints += p.Palettes[index].Count
 		}
 	}
 	return a.giScratch
@@ -68,8 +68,8 @@ func (a *posePlayback) giSkin(r *Renderer, p *gfx.FramePacket, g *automaticGI) (
 			continue
 		}
 		found = true
-		if len(a.giGPUPose) != len(a.tracks) {
-			a.giGPUPose = make([]rayClipPose, len(a.tracks))
+		if len(a.giGPUPose) != len(p.Palettes) {
+			a.giGPUPose = make([]rayClipPose, len(p.Palettes))
 		}
 		pose := a.rayPose(in.Palette)
 		if pose != a.giGPUPose[in.Palette-1] {

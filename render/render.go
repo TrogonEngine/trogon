@@ -1979,7 +1979,7 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 				// A convex blend stays inside a sphere enclosing every
 				// transformed bind sphere. Include moving extremities when
 				// deciding which cascades can skip this caster.
-				radius, stretch = r.animation.bounds(m, joints, bind, radius, stretch)
+				radius, stretch = r.animation.bounds(m, in.Palette, joints, bind, radius, stretch)
 				shape.grow = radius - m.radius
 			}
 			t := &in.Transform

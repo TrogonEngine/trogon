@@ -142,7 +142,7 @@ func (r *Renderer) hashObject(p *gfx.FramePacket, i int32) uint64 {
 
 func (r *Renderer) hashPose(h *maphash.Hash, p *gfx.FramePacket, in *gfx.Instance) {
 	if k := uint64(in.Palette); k != 0 {
-		if a := &r.animation; a.gpu && k <= uint64(len(a.tracks)) {
+		if a := &r.animation; a.gpu && k <= uint64(len(p.Palettes)) {
 			pose := a.rayPose(in.Palette)
 			maphash.WriteComparable(h, pose)
 		} else if k <= uint64(len(p.Palettes)) {

@@ -1022,8 +1022,8 @@ func (r *Renderer) previousSurfaces(prev *gfx.FramePacket, current []gfx.Instanc
 			if !known || old.Palette == 0 || uint64(old.Palette) > uint64(len(prev.Palettes)) {
 				continue
 			}
-			if clip != nil {
-				if uint64(old.Palette) > uint64(len(tracks)) || clip.joints < int(m.joints) {
+			if clip != nil && uint64(old.Palette) <= uint64(len(tracks)) && !tracks[old.Palette-1].Packet {
+				if clip.joints < int(m.joints) {
 					continue
 				}
 				pose.joints = make([]mgl32.Mat4, clip.joints)

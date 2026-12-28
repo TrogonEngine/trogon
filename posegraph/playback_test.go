@@ -53,35 +53,37 @@ func TestSharedTableAndTransition(t *testing.T) {
 	states := []anim.GraphState{b.Graph.Start(), b.Graph.Start()}
 	var p gfx.FramePacket
 	r := new(target)
-	step := func(shared bool) {
+	// step checks which actors play from the table, and that the others have
+	// the graph's own pose in the packet.
+	step := func(shared ...bool) {
 		t.Helper()
 		p.Reset()
 		old := slices.Clone(states)
-		got, err := b.Apply(r, &p, states)
-		if err != nil || got != shared || !slices.Equal(old, states) || len(p.Joints) != 4 || len(p.Palettes) != 2 || p.Palettes[1].First != 2 {
-			t.Fatal(got, err, p.Palettes)
+		first, err := b.Apply(r, &p, states)
+		if err != nil || first != 1 || !slices.Equal(old, states) || len(p.Joints) != 4 || len(p.Palettes) != 2 || p.Palettes[1].First != 2 {
+			t.Fatal(first, err, p.Palettes)
 		}
-		if shared {
-			return
-		}
-		if r.clip != nil || len(r.tracks) != 0 {
-			t.Fatal("stale clip")
-		}
+		n := 0
 		for i := range states {
-			for j, bone := range b.Graph.Rig().Joints {
-				want := b.Graph.Socket(&states[i], j).Mul4(bone.InverseBind)
-				if p.Joints[i*2+j] != want {
-					t.Fatal(i, j, p.Joints[i*2+j], want)
-				}
+			if r.tracks[i].Packet == shared[i] {
+				t.Fatal("actor", i, r.tracks[i])
 			}
+			if shared[i] {
+				n++
+				continue
+			}
+			same(t, b, &states[i], p.Joints[i*2:])
+		}
+		if b.Shared() != n {
+			t.Fatal(b.Shared(), "shared actors, want", n)
 		}
 	}
-	step(false)
+	step(false, false)
 	advance := func(i int, rate uint32) { b.Graph.Advance(&states[i], rate, nil) }
 	advance(0, uint32(anim.One))
 	advance(1, uint32(anim.One))
 	advance(1, uint32(anim.One))
-	step(true)
+	step(true, true)
 	var expected []mgl32.Mat4
 	for i := range 5 {
 		root := mgl32.Translate3D(float32(i), 0, 0)
@@ -96,17 +98,58 @@ func TestSharedTableAndTransition(t *testing.T) {
 	}
 	first := r.clip
 	advance(1, uint32(anim.One))
-	step(false)
+	step(true, false) // a fade costs only its own actor
 	advance(1, uint32(anim.One))
-	step(true)
+	step(true, true)
 	if first != r.clip || r.tracks[1].Frame != 7 {
 		t.Fatal("lost endpoint", r.tracks)
 	}
 	advance(0, uint32(anim.One)/2)
-	step(false)
+	step(true, true)
+	if r.tracks[0].Frame != 1.5 {
+		t.Fatal("half a tick", r.tracks)
+	}
+	joints := make([]mgl32.Mat4, 2)
+	r.clip.Sample(r.tracks[0], joints)
+	same(t, b, &states[0], joints)
+
+	b.Adjust = []func(anim.Pose){func(p anim.Pose) { p[1].Position[1] = 5 }}
+	p.Reset()
+	if _, err := b.Apply(r, &p, states); err != nil || b.Shared() != 1 || p.Joints[1][13] != 4 || p.Joints[2] != (mgl32.Mat4{}) {
+		t.Fatal("adjusted pose", err, p.Joints)
+	}
 	p.Reset()
 	if _, err = b.Apply(r, &p, nil); err != nil || r.clip != nil || len(p.Palettes) != 0 {
 		t.Fatal(err)
+	}
+}
+
+func same(t *testing.T, b *posegraph.Playback, s *anim.GraphState, joints []mgl32.Mat4) {
+	t.Helper()
+	for j, bone := range b.Graph.Rig().Joints {
+		want := b.Graph.Socket(s, j).Mul4(bone.InverseBind)
+		if !joints[j].ApproxEqualThreshold(want, 1e-6) {
+			t.Fatal("joint", j, joints[j], want)
+		}
+	}
+}
+
+// A packet that already has a character keeps it, and the actors get their
+// matrices from the same table on the CPU.
+func TestPacketWithPalettes(t *testing.T) {
+	b := machine(t, 1024)
+	actors := []anim.GraphState{b.Graph.Start(), b.Graph.Start()}
+	b.Graph.Advance(&actors[1], uint32(anim.One), nil)
+	var p gfx.FramePacket
+	_, hero := p.AddPalette(3)
+	hero[2] = mgl32.Translate3D(7, 0, 0)
+	r := &target{clip: new(render.PoseClip)}
+	first, err := b.Apply(r, &p, actors)
+	if err != nil || first != 2 || r.clip != nil || b.Shared() != 0 || p.Joints[2] != mgl32.Translate3D(7, 0, 0) {
+		t.Fatal(first, err, b.Shared(), p.Joints)
+	}
+	for i := range actors {
+		same(t, b, &actors[i], p.Joints[p.Palettes[int(first)-1+i].First:])
 	}
 }
 
@@ -120,13 +163,13 @@ func TestPlaybackGuardAndFallback(t *testing.T) {
 		t.Fatal("partial failed update")
 	}
 	r.fail = false
-	if shared, err := b.Apply(r, &p, actors); shared || err != nil || p.Joints[0][12] != 1 {
+	if _, err := b.Apply(r, &p, actors); b.Shared() != 0 || err != nil || p.Joints[0][12] != 1 {
 		t.Fatal("host fallback", err)
 	}
-	if _, err := b.Apply(r, &p, actors); err == nil {
-		t.Fatal("overwrote another palette")
-	}
 	p.Reset()
+	if _, err := b.Apply(r, &p, make([]anim.GraphState, gfx.MaxFrameJoints/2+1)); err == nil || len(p.Joints) != 0 {
+		t.Fatal("too many actors accepted")
+	}
 	actors[0].Playing = 10
 	if _, err := b.Apply(r, &p, actors); err == nil || len(p.Joints) != 0 {
 		t.Fatal("invalid checkpoint accepted")
