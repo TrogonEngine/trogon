@@ -1495,3 +1495,85 @@ func BenchmarkServer(b *testing.B) {
 		b.StartTimer()
 	}
 }
+
+// BenchmarkStatic is one Send of a large world that stands still, to 32 players
+// who see almost none of it.
+func BenchmarkStatic(b *testing.B) {
+	for _, n := range []int{1000, 20000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			w := newBench(b, netcode.Link{}, 32, nil)
+			rng := rand.New(rand.NewPCG(5, 5))
+			for range n {
+				w.spawn(mgl32.Vec3{rng.Float32() * 6000, 0, rng.Float32() * 6000}, replicate.Options{})
+			}
+			for _, p := range w.players {
+				p.client.SetView(mgl32.Vec3{rng.Float32() * 6000, 0, rng.Float32() * 6000})
+			}
+			w.run(60)
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				w.step(nil)
+				w.step(nil)
+				w.now += tickTime
+				w.tick++
+				b.StartTimer()
+				w.server.Receive()
+				if err := w.server.Send(w.tick); err != nil {
+					b.Fatal(err)
+				}
+				b.StopTimer()
+				w.end.Flush(w.now)
+				b.StartTimer()
+			}
+		})
+	}
+}
+
+// One stall of the connection does not leave every later command waiting.
+func TestCommandsAfterStall(t *testing.T) {
+	for _, stall := range []int{0, 1, 3, 6} {
+		b := newBench(t, netcode.Link{Delay: 20 * time.Millisecond}, 1, nil)
+		p := b.players[0]
+		sent, applied, behind, taken := uint64(0), uint64(0), uint64(0), 0
+		p.each = func() {
+			sent++
+			if err := p.peer.SendCommand(sent, []byte{1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := func(ticks int) {
+			for range ticks {
+				b.step(func() {
+					if tick, _, ok := p.client.NextCommand(); ok {
+						applied, taken = tick, taken+1
+					}
+					behind = sent - applied
+				})
+			}
+		}
+		run(120)
+		before := behind
+		link := netcode.Link{Delay: 20 * time.Millisecond}
+		if err := b.net.SetLink(netcode.Link{Delay: link.Delay, Loss: 1}); err != nil {
+			t.Fatal(err)
+		}
+		run(stall)
+		if err := b.net.SetLink(link); err != nil {
+			t.Fatal(err)
+		}
+		run(600)
+		if behind > before+1 {
+			t.Errorf("a stall of %d ticks: commands are applied %d ticks after they were sent, and %d before it", stall, behind, before)
+		}
+		if n := p.client.Skipped(); n > uint64(stall) {
+			t.Errorf("a stall of %d ticks: %d commands were skipped", stall, n)
+		}
+		skipped := p.client.Skipped()
+		taken = 0
+		run(600)
+		if taken != 600 || p.client.Skipped() != skipped {
+			t.Errorf("a stall of %d ticks: later the server took %d of 600 commands and skipped %d", stall, taken, p.client.Skipped()-skipped)
+		}
+	}
+}

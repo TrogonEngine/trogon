@@ -26,6 +26,7 @@ const (
 	maxFlight  = 256  // states not answered yet
 	maxWaiting = 8    // commands, before the oldest are skipped
 	keepQueued = 2
+	watchQueue = 60 // calls of NextCommand, before one that always waits is skipped
 	overhead   = netcode.MTU - netcode.MaxState
 	unknown    = math.MaxUint32 // a version nothing has
 )
@@ -129,6 +130,8 @@ type Client struct {
 	waiting []command
 	free    [][]byte
 	applied uint64 // one more than the tick of the last command
+	calls   int    // of NextCommand, since the queue was last judged
+	least   int    // the fewest commands that waited in one of them
 }
 
 type command struct {
@@ -349,14 +352,29 @@ func (c *Client) fail(err error) {
 // NextCommand returns the player's next command, for the server to call once
 // a tick. Without one it returns false: the player's connection is late, and
 // the server may let the player go on as before. When commands pile up the
-// oldest are skipped, so a program that sends them too fast gains nothing. The
-// bytes are valid until the next call.
+// oldest are skipped, so a program that sends them too fast gains nothing. If
+// some always wait, as after a short gap in the connection, one in about 60 is
+// skipped until the player's actions are on time again. So a command should say
+// what the player holds, not only what was pressed in that tick. The bytes are
+// valid until the next call.
 func (c *Client) NextCommand() (tick uint64, b []byte, ok bool) {
 	n := 1
-	if len(c.waiting) > maxWaiting {
-		n = len(c.waiting) - keepQueued
-		c.dropped += uint64(n - 1)
+	if c.calls == 0 || len(c.waiting) < c.least {
+		c.least = len(c.waiting)
 	}
+	c.calls++
+	switch {
+	case len(c.waiting) > maxWaiting:
+		n = len(c.waiting) - keepQueued
+		c.calls = 0
+	case c.calls == watchQueue:
+		// What waited all the time makes up for no late command.
+		if c.least > keepQueued {
+			n = 2
+		}
+		c.calls = 0
+	}
+	c.dropped += uint64(n - 1)
 	if len(c.waiting) == 0 {
 		return 0, nil, false
 	}
