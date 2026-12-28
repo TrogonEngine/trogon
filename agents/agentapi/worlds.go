@@ -518,5 +518,24 @@ func (p *Plugin) worldDiff(ctx context.Context, c *conn, params json.RawMessage)
 		}
 		return nil
 	})
-	return res, err
+	if err != nil {
+		return nil, err
+	}
+	// Leave room for the envelope under the response cap.
+	budget, start := p.limits.MaxResponseBytes-4096, 0
+	for i, ch := range res.Changes {
+		if ch.Revision != res.Changes[start].Revision {
+			start = i
+		}
+		raw, err := json.Marshal(ch)
+		if err != nil {
+			return nil, errorf(core.CodeInternal, "encoding a change failed: %v", err)
+		}
+		if budget -= len(raw) + 1; budget < 0 {
+			// A first revision that never fits is as good as compacted.
+			res.Changes, res.Truncated, res.ResyncRequired = res.Changes[:start], start > 0, start == 0
+			break
+		}
+	}
+	return res, nil
 }
