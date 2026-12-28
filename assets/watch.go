@@ -298,6 +298,16 @@ func (w *Watcher) collect(fw *fsnotify.Watcher, known map[string]fileStamp, d *d
 		return nil
 	}
 	now := time.Now()
+	if ev.Has(fsnotify.Rename) {
+		// The folders inside a renamed one keep their watches, and inotify
+		// would hand them back under the old names when they are added again.
+		inside := filepath.Clean(ev.Name) + string(filepath.Separator)
+		for _, p := range fw.WatchList() {
+			if strings.HasPrefix(p+string(filepath.Separator), inside) {
+				_ = fw.Remove(p) // it may be gone already
+			}
+		}
+	}
 	if ev.Has(fsnotify.Create) {
 		if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
 			// A new directory: watch it, and report what it
