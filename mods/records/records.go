@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"math"
 	"regexp"
@@ -79,6 +80,7 @@ type Catalog struct {
 	written  []assetRef
 	schema   Schema
 	entries  map[string]Entry
+	order    map[string][]string // sorted IDs by kind, and all under ""
 	bytes    int
 }
 
@@ -147,14 +149,44 @@ func (c *Catalog) Get(id string) (Entry, bool) {
 
 // List returns independent entries sorted by stable ID. An empty kind selects all.
 func (c *Catalog) List(kind string) []Entry {
-	out := make([]Entry, 0)
-	for _, id := range slices.Sorted(maps.Keys(c.entries)) {
-		if kind == "" || c.entries[id].Kind == kind {
-			e, _ := c.Get(id)
-			out = append(out, e)
-		}
+	out := make([]Entry, 0, len(c.order[kind]))
+	for _, id := range c.order[kind] {
+		e, _ := c.Get(id)
+		out = append(out, e)
 	}
 	return out
+}
+
+// Walk yields the entries of List without copying them, for checks that run
+// often. They belong to the catalog: do not change their maps and lists, and
+// clone a list to keep it.
+func (c *Catalog) Walk(kind string) iter.Seq[Entry] {
+	return func(yield func(Entry) bool) {
+		for _, id := range c.order[kind] {
+			if !yield(c.entries[id]) {
+				return
+			}
+		}
+	}
+}
+
+// arrange puts new records into the order of the catalog before.
+func (c *Catalog) arrange(before map[string][]string, added map[string][]string) {
+	c.order = maps.Clone(before)
+	if c.order == nil {
+		c.order = map[string][]string{}
+	}
+	for kind, ids := range added {
+		slices.Sort(ids)
+		old := before[kind]
+		merged := make([]string, 0, len(old)+len(ids))
+		for _, id := range ids {
+			n, _ := slices.BinarySearch(old, id)
+			merged = append(append(merged, old[:n]...), id)
+			old = old[n:]
+		}
+		c.order[kind] = append(merged, old...)
+	}
 }
 
 func (c *Catalog) Schema() Schema {
@@ -196,6 +228,7 @@ func (c *Catalog) Apply(owner string, requires []string, data []byte, installing
 func (c *Catalog) apply(owner string, requires []string, changes []Record, installing bool, size int) (*Catalog, error) {
 	next := &Catalog{schema: c.schema, entries: maps.Clone(c.entries), bytes: c.bytes + size, builtins: c.builtins}
 	seen := make(map[string]bool)
+	added := map[string][]string{}
 	allowed := func(id string) (string, error) {
 		ns, name, ok := strings.Cut(id, ":")
 		if !ok || (ns != Game && !token.MatchString(ns)) || !token.MatchString(name) {
@@ -228,8 +261,11 @@ func (c *Catalog) apply(owner string, requires []string, changes []Record, insta
 		}
 		if !exists {
 			next.entries[r.ID] = Entry{Record: Record{ID: r.ID, Kind: r.Kind, Fields: map[string]any{}}, Sources: map[string][]string{}}
+			added[r.Kind] = append(added[r.Kind], r.ID)
+			added[""] = append(added[""], r.ID)
 		}
 	}
+	next.arrange(c.order, added)
 	if len(next.entries) > maxRecords {
 		return nil, errors.New("record limit reached")
 	}

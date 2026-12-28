@@ -114,7 +114,7 @@ func compileMarket(c *records.Catalog) (*Market, error) {
 		}
 	}
 	m := &Market{byID: map[string]*shop{}, byOffer: map[string]*product{}}
-	merchants, offers := c.List("merchant"), c.List("offer")
+	merchants, offers := slices.Collect(c.Walk("merchant")), slices.Collect(c.Walk("offer"))
 	if len(merchants) > MaxMerchants || len(offers) > MaxOffers {
 		return nil, fmt.Errorf("market exceeds %d merchants or %d offers", MaxMerchants, MaxOffers)
 	}

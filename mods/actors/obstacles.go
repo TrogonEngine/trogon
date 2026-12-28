@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/trogonengine/trogon/mods/records"
 	nav "github.com/trogonengine/trogon/navigation"
@@ -59,7 +60,7 @@ func BakeWorld(c *records.Catalog, width, height int, origin nav.Point, elevatio
 		}
 		floors[y] = i
 	}
-	barriers := c.List("barrier")
+	barriers := slices.Collect(c.Walk("barrier"))
 	if len(barriers) > MaxBarriers {
 		return World{}, fmt.Errorf("actors: more than %d barriers", MaxBarriers)
 	}

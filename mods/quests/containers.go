@@ -94,7 +94,7 @@ func compileContainers(c *records.Catalog) (*Containers, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries := c.List("container")
+	entries := slices.Collect(c.Walk("container"))
 	if len(entries) > MaxContainers {
 		return nil, fmt.Errorf("more than %d containers", MaxContainers)
 	}
