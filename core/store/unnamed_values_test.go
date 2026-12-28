@@ -1,12 +1,15 @@
 package store_test
 
 import (
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // unnamedValues starts a world with a body whose flags and enum hold values
@@ -64,5 +67,37 @@ func TestCheckpointUnnamedValues(t *testing.T) {
 	}
 	if hashOf(s) != hash {
 		t.Error("the restored world differs")
+	}
+}
+
+// TestCheckWorld: the check finds what LoadWorld refuses.
+func TestCheckWorld(t *testing.T) {
+	_, s := unnamedValues(t)
+	e, _ := s.Lookup(worldtest.ID(1))
+	body := s.Get(e, physics.RigidBodyComponentID).(*physics.RigidBody)
+	shape := s.Get(e, physics.ColliderComponentID).(*physics.Collider)
+	for _, tc := range []struct {
+		name   string
+		lock   uint8
+		motion uint8
+		mass   float32
+		ok     bool
+	}{
+		{"named", 7, 1, 1, true},
+		{"out of bounds", 7, 1, -5, true},
+		{"flags", 0xff, 1, 1, false},
+		{"enum", 7, 7, 1, false},
+		{"NaN", 7, 1, float32(math.NaN()), false},
+	} {
+		body.LockRotation, shape.Motion, body.Mass = tc.lock, tc.motion, tc.mass
+		data := cw.AppendWorld(nil, s, core.SavePersist)
+		check := cw.CheckWorld(s.Types(), data, core.SavePersist)
+		load := cw.LoadWorld(store.NewStore(s.Types()), data, core.SavePersist)
+		if (check == nil) != tc.ok || (load == nil) != tc.ok {
+			t.Errorf("%s: check %v, load %v", tc.name, check, load)
+		}
+	}
+	if err := cw.CheckWorld(s.Types(), []byte("other"), core.SavePersist); !errors.Is(err, cw.ErrSnapshot) {
+		t.Errorf("other data: %v", err)
 	}
 }
