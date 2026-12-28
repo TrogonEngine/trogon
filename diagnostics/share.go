@@ -24,10 +24,12 @@ import (
 // HTTPS endpoint. Do not put credentials in the game.
 type ReportTarget string
 
-var repoName = regexp.MustCompile("^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$")
+func (t ReportTarget) isRepository() bool {
+	return regexp.MustCompile("^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$").MatchString(string(t))
+}
 
 func (t ReportTarget) Validate() error {
-	if t == "" || repoName.MatchString(string(t)) {
+	if t == "" || t.isRepository() {
 		return nil
 	}
 	u, err := url.Parse(string(t))
@@ -37,11 +39,10 @@ func (t ReportTarget) Validate() error {
 	return nil
 }
 
-var frameLine = regexp.MustCompile(`(?m)^\s+[^\r\n]*[/\\]([a-zA-Z0-9_.-]{1,64}\.go:[0-9]{1,8})(?:\s|$)`)
-
 // PublicSummary deliberately excludes the original panic, log, paths, process
 // arguments, environment, saves and replay. The bytes previewed are sent as-is.
 func PublicSummary(report []byte) []byte {
+	frameLine := regexp.MustCompile(`(?m)^\s+[^\r\n]*[/\\]([a-zA-Z0-9_.-]{1,64}\.go:[0-9]{1,8})(?:\s|$)`)
 	frames := []string{}
 	for _, m := range frameLine.FindAllSubmatch(report, 10) {
 		frames = append(frames, string(m[1]))
@@ -102,7 +103,7 @@ func (p *Plugin) offer(ctx context.Context, t ReportTarget, review Review, send 
 }
 
 func shareReport(ctx context.Context, t ReportTarget, b []byte) error {
-	if repoName.MatchString(string(t)) {
+	if t.isRepository() {
 		link := "https://github.com/" + string(t) + "/issues/new?title=Game+crash&body=" + url.QueryEscape(string(b))
 		switch runtime.GOOS {
 		case "windows":
@@ -133,7 +134,7 @@ func shareReport(ctx context.Context, t ReportTarget, b []byte) error {
 // DesktopReview defaults to no, including if no dialog helper is available.
 func DesktopReview(destination, summary string) bool {
 	action := "Send this summary to " + destination + "?"
-	if repoName.MatchString(destination) {
+	if ReportTarget(destination).isRepository() {
 		action = "Open a GitHub issue draft for " + destination + " with this summary? GitHub will receive the text."
 	}
 	msg := "The game closed unexpectedly.\n" + action + "\n\n" + summary
