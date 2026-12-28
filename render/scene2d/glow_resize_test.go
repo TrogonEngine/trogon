@@ -4,12 +4,16 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 func TestGlowReusesRoundedSizes(t *testing.T) {
-	dev := null.New(null.Config{})
+	dev, err := wgpu.Open(wgpu.Config{Backend: gfx.BackendSoftware, NoFallback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer dev.Close()
 	r, err := render.New(dev, render.Config{NoBackgroundPrewarm: true})
 	if err != nil {
