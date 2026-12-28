@@ -118,7 +118,7 @@ if err := r.StepSmoke(step); err != nil { return err }
 
 Advance once per simulation tick, at most 0.1 seconds per call. Set heat to zero for cool smoke. Remove the sources and keep stepping to let a plume dissipate. A width change or `Reset` clears history before injection. A zero `SmokeStep` hides the volume and retires its history.
 
-Both smoke solvers accept `SmokeSource.Fuel` from 0 through 100 units per second. For a burner try `Fuel: 8` and a short `Heat: 9` ignition pulse. The gas moves with the flow and burns when normalized heat exceeds 0.12. The reaction reaches full speed at 0.45, releasing heat and suspended soot. Cooling can extinguish the flame. Set only that burner's fuel to zero to let the remaining gas burn away. A continuous heat source stays hot independently of fuel. This is a visual combustion model with unlimited oxygen. The smoke scene of `render/cmd/water` uses it.
+Both smoke solvers accept `SmokeSource.Fuel` from 0 through 100 units per second. For a burner try `Fuel: 8` and a short `Heat: 9` ignition pulse. The gas moves with the flow and burns when normalized heat exceeds 0.12. The reaction reaches full speed at 0.45, releasing heat and suspended soot. Cooling can extinguish the flame. Set only that burner's fuel to zero to let the remaining gas burn away. A continuous heat source stays hot independently of fuel. This is a visual combustion model with unlimited oxygen. The smoke scene of `examples/render/water` uses it.
 
 The compute passes advect velocity, smoke and heat, add buoyancy and wind, then estimate pressure with seven Jacobi iterations and subtract its gradient. Tone mapping integrates extinction, scattering and emission up to the opaque depth. Opaque surfaces hide the volume but do not obstruct its flow. Fire emission does not create a scene light. Add a packet light to illuminate nearby objects.
 
@@ -161,7 +161,7 @@ err := fire.StepWithSolids(step, []render.SmokeSolid{blade})
 
 Supply the current pose each tick and add `Velocity` for translation. The CPU transforms the fields into the smoke lattice, uploading the nearest interior surface velocity and signed distance. The first call with obstacles reserves eight extra GPU bytes per voxel. The solver clips the advection path, blocks injection inside solids and matches normal velocity at blocked faces during pressure projection. Keep walls at least a voxel thick and use short steps for fast motion. Subvoxel and rapidly moving barriers can leak. Calling `Step` again removes the obstacles.
 
-A grid of 64 takes 15 MB. A frame draws up to 16 volumes and counts the rest in `RenderStats.Volumes.Overflow`. Three grids of 64 over most of a 1920x1080 picture took 1.1 ms to simulate, .5 ms to light, .5 ms for their shadows and 3.6 ms to draw on an RTX 3070 Ti; the one grid of 64 of `StepSmoke` took 4 ms. Draw time follows the pixels that smoke covers. `go run ./cmd/water -scene 03-smoke` draws the example.
+A grid of 64 takes 15 MB. A frame draws up to 16 volumes and counts the rest in `RenderStats.Volumes.Overflow`. Three grids of 64 over most of a 1920x1080 picture took 1.1 ms to simulate, .5 ms to light, .5 ms for their shadows and 3.6 ms to draw on an RTX 3070 Ti; the one grid of 64 of `StepSmoke` took 4 ms. Draw time follows the pixels that smoke covers. `go run ./examples/render/water -scene 03-smoke` draws the example.
 
 ## Verify
 

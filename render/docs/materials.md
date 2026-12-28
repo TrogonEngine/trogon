@@ -218,7 +218,7 @@ cobbles.Surface = &gfx.SurfaceGraph{Displacement: .06, Midlevel: .1}
 
 WebGPU has no tessellation stage, so a compute pass cuts the mesh into triangles of about six pixels on the screen, at most two texels wide at the finest. Every camera of the frame counts. Edges outside the picture get a quarter of the detail, for shadows. When the relief is under half a pixel, the mesh is drawn as it is. The cuts leave no gaps at hard edges or texture seams.
 
-`Config.DisplacementTriangles` limits the triangles of all displaced surfaces in a frame, one million by default. Each takes about 40 bytes. `Stats().Displacement` counts them. A floor of 9 by 9 metres that fills the picture uses 0.9 million triangles. While the camera moves, it costs about 1.4 ms on the CPU and 0.6 ms on the GPU. A still camera reuses the cut, and then the scene of `go run ./cmd/materials -out captures -scene displacement` takes 0.9 ms more than flat at 1920 by 1080.
+`Config.DisplacementTriangles` limits the triangles of all displaced surfaces in a frame, one million by default. Each takes about 40 bytes. `Stats().Displacement` counts them. A floor of 9 by 9 metres that fills the picture uses 0.9 million triangles. While the camera moves, it costs about 1.4 ms on the CPU and 0.6 ms on the GPU. A still camera reuses the cut, and then the scene of `go run ./examples/render/materials -out captures -scene displacement` takes 0.9 ms more than flat at 1920 by 1080.
 
 The limits:
 
@@ -247,4 +247,4 @@ As the sky darkens, lamps go on one by one, from the share `LitByDay` to the sha
 
 The rooms are not in the geometry: lamps inside do not light the street, and a decal lies on the glass. Curved walls need flat facets. The cost is about 0.2 ms at 1920 by 1080.
 
-`go run ./cmd/materials -out captures -scene interior-dusk` draws an example. So do the scenes `glints` and `film`.
+`go run ./examples/render/materials -out captures -scene interior-dusk` draws an example. So do the scenes `glints` and `film`.

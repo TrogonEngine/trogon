@@ -14,7 +14,7 @@ number: a prism in the sun then throws a rainbow. `Renderer.CausticsActive(view)
 reports whether the last frame traced any.
 
 ```sh
-go run -tags trogon_rayquery ./cmd/rays -scene table -caustics 262144 -dispersion -abbe 12
+go run -tags trogon_rayquery ./examples/render/rays -scene table -caustics 262144 -dispersion -abbe 12
 ```
 
 ## How it works
@@ -205,7 +205,7 @@ launched photon and 512 KiB per volume. A view without volumes skips both.
 ### Comparing low photon counts
 
 ```sh
-GOD3_GFX_BACKEND=vulkan go run -tags trogon_rayquery ./render/cmd/prism -demo -single -width 960 -samples 256 -photons 8192 -abbe 11 -out preview.png -raw raw.png
+GOD3_GFX_BACKEND=vulkan go run -tags trogon_rayquery ./examples/render/prism -demo -single -width 960 -samples 256 -photons 8192 -abbe 11 -out preview.png -raw raw.png
 ```
 
 The demo includes a two-joint luminous ring, a compressed neural backdrop and clear and frosted glass. Omit `-single` to show raw and filtered views side by side. The filter uses a narrower diffusion radius for single-pass maps with up to 8,192 photons. The symmetric exchange preserves total flux. The reference output remains unfiltered. The demo widens its initial gather at low budgets to account for the 16 wavelengths that share each launch. The separate high-sample capture uses `-samples 192 -passes 4 -photons 131072`.

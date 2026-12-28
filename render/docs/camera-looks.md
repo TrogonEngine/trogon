@@ -10,7 +10,7 @@ These effects are fields of `gfx.PostProcess`, next to the exposure and grading 
 
 A packet can bring volumes too: `FramePacket.PostVolumes` blend by priority after the renderer's own. In a scene, add a `gfx.post_volume` component.
 
-`go run ./cmd/camera -out pictures` draws them all. Add `-time` for what they cost, and `-aa` to compare anti-aliasing modes. The costs below are for 1920x1080 on an RTX 3070 Ti.
+`go run ./examples/render/camera -out pictures` draws them all. Add `-time` for what they cost, and `-aa` to compare anti-aliasing modes. The costs below are for 1920x1080 on an RTX 3070 Ti.
 
 ## Lens flare
 

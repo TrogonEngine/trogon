@@ -5,7 +5,7 @@ package headless
 // Built with -tags nullbackend, headless has the null render backend only:
 // it links no GPU library and no FFI layer, so the binary loads no system
 // library at run time (blueprint sections 1 and 15.16; checked by
-// TestHeadlessNullBuildIsStatic in arch_headless_test.go).
+// TestHeadlessNullBuildIsStatic in internal/arch/headless_test.go).
 
 import (
 	"fmt"

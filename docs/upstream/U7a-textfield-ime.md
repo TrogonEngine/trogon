@@ -1,6 +1,6 @@
 # IME composition in textfield (U7a, local carry)
 
-TrogonEngine/ui carries this change (7583fa3). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies).
+TrogonEngine/ui carries this change (7583fa3). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../guides/modules.md#fork-dependencies).
 
 ## Problem
 

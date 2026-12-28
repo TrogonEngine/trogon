@@ -98,7 +98,7 @@ On a screen, the light's colour comes from one blurred look at the picture, as i
 
 Surfaces, lit particles and volumetric spot and point lights show the picture. Ray hits also sample it, including playback and live frame changes. A traced panel uses the nearest point and an angular blur. The ray buffer holds a second copy of the projector maps and filtered pictures after material tiles. If the combined data exceeds the device storage limit, rays use mean picture colours and skip the scalar map. Dynamic probes, water and decals use mean colours. The glowing screen itself is an ordinary emissive mesh with the same picture.
 
-`go run ./cmd/lights -out captures` draws every kind of light on this page next to the same scene without it.
+`go run ./examples/render/lights -out captures` draws every kind of light on this page next to the same scene without it.
 
 ## Sampling lights in mirrors
 

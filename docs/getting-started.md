@@ -1,6 +1,6 @@
 # Make a game
 
-From an empty machine to a program you can give away. Every command below was run on Linux amd64. Windows and macOS are [built but untested](platforms.md).
+From an empty machine to a program you can give away. Every command below was run on Linux amd64. Windows and macOS are [built but untested](guides/platforms.md).
 
 ## Set up
 
@@ -59,7 +59,7 @@ go run .
 
 ### Recover
 
-Studio writes each edit to a journal next to the scene. After a crash, start it with `-recover` to replay the edits that were not saved. If Git reports a conflict in a `.scene`, use the [scene merge driver](scene-merge.md) rather than editing the markers.
+Studio writes each edit to a journal next to the scene. After a crash, start it with `-recover` to replay the edits that were not saved. If Git reports a conflict in a `.scene`, use the [scene merge driver](guides/scene-merge.md) rather than editing the markers.
 
 ## Run a scenario
 
@@ -67,7 +67,7 @@ Studio writes each edit to a journal next to the scene. After a crash, start it 
 go test ./...
 ```
 
-`game/game_test.go` plays a route with no window, and compares the world's state hash at every tick of two runs. Add a route for each bug you fix. When `TestRouteRepeats` fails, the first tick it names is where the runs part. Common causes are map iteration order, the wall clock and `math/rand`; take random numbers from `core.NewRand`. For fault injection, seeds and shareable failures, see the [playtest lab](playtest-lab.md).
+`game/game_test.go` plays a route with no window, and compares the world's state hash at every tick of two runs. Add a route for each bug you fix. When `TestRouteRepeats` fails, the first tick it names is where the runs part. Common causes are map iteration order, the wall clock and `math/rand`; take random numbers from `core.NewRand`. For fault injection, seeds and shareable failures, see the [playtest lab](plans/playtest-lab.md).
 
 ## Package
 
@@ -100,7 +100,7 @@ Nothing is stable before 1.0. A release may change an API or a file format in pl
 3. Pull the engine checkout, or change the version in `go.mod` and run `go mod tidy`.
 4. Run `go vet ./...` and `go test ./...`. If a state hash changed, the simulation changed: play the route before you accept it.
 
-[sdkverify](versions.md#verify-an-update-on-the-consumers) does the same for Waterworks and the Playtest example before an engine release.
+[sdkverify](guides/versions.md#verify-an-update-on-the-consumers) does the same for Waterworks and the Playtest example before an engine release.
 
 ## When something is wrong
 
@@ -111,3 +111,10 @@ Nothing is stable before 1.0. A release may change an API or a file format in pl
 | "the adapter is a software driver" | No graphics driver was found. Install the one for your card. |
 | A system "conflicts" at start | Two systems write the same component. Order them with `After` or `Before`. |
 | The window opens and closes | Run it from a terminal and read the last lines. |
+
+## Go further
+
+- Start from an empty program with [NewSimulation](../trogon.go) and its [test](../trogon_test.go), or pick single packages from the [folder map](../README.md#find-your-way).
+- Write a plugin with `core.Plugin` and compile it into the game. The [platforms example](../examples/platforms) moves entities on the fixed tick and renders the result.
+- Call a separate Go, Rust, C++ or other program with [process plugins](../plugin/README.md).
+- Run the [demos](../examples/README.md) for terrain, crowds and two players.

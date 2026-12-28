@@ -242,7 +242,7 @@ mesh.
 
 A sea takes 32 MB of GPU memory. On an RTX 3070 Ti it costs 0.23 ms for the
 waves and 0.2 to 0.5 ms more for the water's pixels at 1920x1080.
-`go run ./cmd/water -out captures -scene sea-storm` draws one.
+`go run ./examples/render/water -out captures -scene sea-storm` draws one.
 
 ## Coastal terrain
 

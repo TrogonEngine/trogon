@@ -36,19 +36,19 @@ The example is a flow-field service for crowds. Many agents walking to one goal 
 | 3, steps | Goal cell, then one cell per agent. A cell is `z * width + x`. | One byte per agent: 0 arrived, 1 +x, 2 -x, 3 +z, 4 -z, 255 no route. |
 | 4, stats | Empty | Fields built, then fields reused. |
 
-The same contract is implemented in [Go](examples/go/main.go), [Rust](examples/rust/main.rs) and [C++](examples/cpp/main.cpp). The [host](examples/host/main.go) loads a level with four agents, sends one batch per tick and moves an agent only after Trogon navigation confirms the step. From the SDK root, with Rust 2021 or C++17 for the foreign builds:
+The same contract is implemented in [Go](../examples/plugin/go/main.go), [Rust](../examples/plugin/rust/main.rs) and [C++](../examples/plugin/cpp/main.cpp). The [host](../examples/plugin/host/main.go) loads a level with four agents, sends one batch per tick and moves an agent only after Trogon navigation confirms the step. From the SDK root, with Rust 2021 or C++17 for the foreign builds:
 
 ```sh
 export GOWORK=off CGO_ENABLED=0
 
-go build -o /tmp/flow-go ./plugin/examples/go
-go run ./plugin/examples/host /tmp/flow-go
+go build -o /tmp/flow-go ./examples/plugin/go
+go run ./examples/plugin/host /tmp/flow-go
 
-rustc --edition=2021 plugin/examples/rust/main.rs -o /tmp/flow-rust
-go run ./plugin/examples/host /tmp/flow-rust
+rustc --edition=2021 examples/plugin/rust/main.rs -o /tmp/flow-rust
+go run ./examples/plugin/host /tmp/flow-rust
 
-c++ -std=c++17 plugin/examples/cpp/main.cpp -o /tmp/flow-cpp
-go run ./plugin/examples/host /tmp/flow-cpp
+c++ -std=c++17 examples/plugin/cpp/main.cpp -o /tmp/flow-cpp
+go run ./examples/plugin/host /tmp/flow-cpp
 
 go test -v ./plugin/...
 ```
@@ -59,11 +59,11 @@ The tests hold all three plugins to the same replies and skip a language whose c
 
 ## Wrap a native library
 
-The [saves example](examples/saves/main.cpp) keeps save slots in SQLite, which a game built without cgo cannot link. Its [host](examples/saves/host/main.go) hides the byte protocol behind a typed `Saves` API, writes two slots, restarts the plugin and reads them back. It needs the SQLite development files.
+The [saves example](../examples/plugin/saves/main.cpp) keeps save slots in SQLite, which a game built without cgo cannot link. Its [host](../examples/plugin/saves/host/main.go) hides the byte protocol behind a typed `Saves` API, writes two slots, restarts the plugin and reads them back. It needs the SQLite development files.
 
 ```sh
-c++ -std=c++17 plugin/examples/saves/main.cpp -lsqlite3 -o /tmp/saves
-go run ./plugin/examples/saves/host /tmp/saves /tmp/saves.db
+c++ -std=c++17 examples/plugin/saves/main.cpp -lsqlite3 -o /tmp/saves
+go run ./examples/plugin/saves/host /tmp/saves /tmp/saves.db
 ```
 
 It prints `slots=[autosave slot-1] autosave: room=sluice tick=1200 position=[4 0 -2.5]`. Operation 2 writes a slot (name length, name, save), 3 reads one by name and 4 lists them. The database path is passed in `Config.Args`.
