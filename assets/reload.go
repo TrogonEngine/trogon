@@ -191,10 +191,22 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 		if !ready {
 			continue
 		}
+		// A good member that never had a version to keep does not wait for
+		// the repair of the others.
+		alone := func(i uint32) bool {
+			if r.slots[i].asset != nil {
+				return false
+			}
+			_, err := r.resultLocked(r.staged[i])
+			return err == nil
+		}
 		var retry *retrySet
 		if failure != nil {
 			retry = &retrySet{}
 			for _, i := range group {
+				if alone(i) {
+					continue
+				}
 				retry.guids = append(append(retry.guids, r.slots[i].guid), blockers[i]...)
 			}
 		}
@@ -202,8 +214,13 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 			for s := range r.slots[i].holders {
 				touched[s] = true
 			}
-			r.slots[i].retry = retry
-			starts = append(starts, r.applyLocked(r.staged[i], failure)...)
+			if failure != nil && alone(i) {
+				r.slots[i].retry = nil
+				starts = append(starts, r.applyLocked(r.staged[i], nil)...)
+			} else {
+				r.slots[i].retry = retry
+				starts = append(starts, r.applyLocked(r.staged[i], failure)...)
+			}
 			delete(r.staged, i)
 			n++
 		}

@@ -296,3 +296,37 @@ func TestReloadRetriesAfterBlocker(t *testing.T) {
 		})
 	}
 }
+
+// A texture in its first load takes no part in the failure of a material that
+// was edited to use it and a broken one.
+func TestReloadFailureSparesFirstLoad(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		edited, old, good, bad := assets.NewGUID(), assets.NewGUID(), assets.NewGUID(), assets.NewGUID()
+		src := &slowTexture{MemSource: NewMemSource(), texture: good, delay: make(chan struct{})}
+		putTexture(t, src.MemSource, old)
+		putTexture(t, src.MemSource, good)
+		putMaterial(t, src.MemSource, edited, "old", old)
+		r := newReg(t, src, nil)
+		s, _ := r.NewScope("level")
+		h, _ := r.Request(s, edited, assets.KindMaterial)
+		pump(t, r, func() bool { return r.Pending() == 0 })
+		th, _ := r.Request(s, good, assets.KindTexture)
+		putMaterial(t, src.MemSource, edited, "new", good, bad)
+		r.Invalidate([]assets.GUID{edited})
+		settle(r)
+		close(src.delay)
+		settle(r)
+		if st := r.Status(th); st.State != assets.StateReady || st.Err != nil {
+			t.Errorf("good texture: %v, %v", st.State, st.Err)
+		}
+		if m, _ := r.Material(h); m.Name != "old" || !errors.Is(r.Status(h).Err, assets.ErrNotFound) {
+			t.Errorf("material %q, %v", m.Name, r.Status(h).Err)
+		}
+		putTexture(t, src.MemSource, bad)
+		r.Invalidate([]assets.GUID{bad})
+		settle(r)
+		if m, _ := r.Material(h); m.Name != "new" || r.Status(h).Err != nil {
+			t.Errorf("after the repair: material %q, %v", m.Name, r.Status(h).Err)
+		}
+	})
+}
