@@ -2,6 +2,7 @@ package voice
 
 import (
 	"bytes"
+	"encoding/binary"
 	"math"
 	"math/rand/v2"
 	"net/netip"
@@ -285,6 +286,44 @@ func TestTalkerGap(t *testing.T) {
 			if v.Talking() {
 				t.Errorf("delay %d, %d lost: it does not end", delay, lost)
 			}
+		}
+	}
+}
+
+// While the mixer is paused nobody reads the voice. After that the player hears
+// what is said then, not what was said before the pause.
+func TestTalkerPaused(t *testing.T) {
+	for _, pause := range []int{window + 1, 100, 1000} {
+		v := NewTalker(DefaultDelay)
+		v.next.Store(math.MaxUint32 - 80) // the numbers start again on the way
+		v.newest.Store(math.MaxUint32 - 81)
+		said := 0
+		push := func() {
+			said++
+			b := make([]byte, pieceSize)
+			binary.BigEndian.PutUint32(b[2:], uint32(said))
+			binary.BigEndian.PutUint16(b[6:], uint16(said*8)) // its level says when
+			if err := v.Push(b); err != nil {
+				t.Fatal(err)
+			}
+		}
+		heard := func() int { return int(math.Round(float64(play(v, Frame, Rate)[Frame-1]) * 32768 / 8)) }
+		for range 50 {
+			push()
+			heard()
+		}
+		for range pause {
+			push()
+		}
+		for i := range 60 {
+			push()
+			old := said - heard()
+			if old != said && old > DefaultDelay+2 || i > DefaultDelay+2 && old == said {
+				t.Fatalf("pause of %d pieces: %d after it, the player hears number %d of %d", pause, i, said-old, said)
+			}
+		}
+		if v.Lost() != 0 {
+			t.Errorf("pause of %d pieces: %d were made up", pause, v.Lost())
 		}
 	}
 }

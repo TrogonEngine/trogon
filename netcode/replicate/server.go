@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"slices"
 	"uuid"
 
@@ -40,8 +41,10 @@ type ServerConfig struct {
 	// DefaultBytesPerSend when 0. It is at least one full packet.
 	BytesPerSend int
 	// Visible, if not nil, can hide an entity in reach from a player, such as
-	// one behind a wall or of another team. It is not asked about the
-	// player's own. It runs for each player and entity in reach.
+	// one behind a wall or of another team. What is on or in a hidden entity
+	// is hidden too. It is not asked about the player's own, nor about what
+	// that is on. It runs once a Send for each player and entity in reach,
+	// and for the parents of those.
 	Visible func(c *Client, e world.Entity) bool
 }
 
@@ -83,8 +86,13 @@ type entity struct {
 	gone    bool
 	placed  bool
 	at      mgl32.Vec3
-	encoded uint64 // the Send that filled values
+	parent  *entity // the tracked one it is relative to, or nil
+	encoded uint64  // the Send that filled values
 	values  []value
+
+	asked   uint64 // the Send in which Visible was asked for asker
+	asker   *Client
+	visible bool // its answer
 }
 
 // value is a component as it was at the last Send that needed it.
@@ -137,11 +145,32 @@ type ghost struct {
 	told    bool   // that is under way
 	sent    bool   // anything ever was
 	leaving bool
-	done    bool // the player knows that it is gone
+	done    bool    // the player knows that it is gone
+	hiding  bool    // the player may know that it is leaving
+	there   bool    // the player has it, and where it is
+	shown   uint64  // the last Send in which the player should see it
+	near    float32 // then, for it or what is on it
+	written uint64  // the last Send that told all of it
+	waiting bool    // for its parent, or for what is on it
 	urgency float32
 	late    bool     // an earlier Send had no room for its news
 	acked   []uint32 // the version of each component the player has
 	latest  []uint32 // the version last sent
+	next    int      // the component that the next Send starts with
+
+	// The player must have the parent of whatever the player sees, because the
+	// place is relative to it. So a parent comes first and leaves last.
+	placedIn uint64 // the last state that said where it is
+	on       []ride // its parents, as far as the player may know
+	riders   int    // how many rides of others this is
+	freed    int    // how many of them end in the state freedIn
+	freedIn  uint64
+}
+
+// ride is a parent that a player was told of.
+type ride struct {
+	parent  *entity
+	version uint32 // of the component that said so
 }
 
 // sent is a state that was not answered yet.
@@ -155,6 +184,7 @@ type item struct {
 	g       *ghost
 	kind    uint8
 	value   bool // a component; otherwise that the entity is there, or left
+	placed  bool // it says where the entity is
 	index   uint8
 	version uint32
 	turn    uint32 // of the ghost
@@ -179,6 +209,9 @@ func NewServer(config ServerConfig) (*Server, error) {
 
 // Track starts to show an entity to the players, or changes its options, such
 // as the owner of a vehicle. It ends by itself when the entity is destroyed.
+// Players who see it also get its parent if that is tracked. One that is not
+// has to be in the scene of the players, or they see the entity at a wrong
+// place.
 func (s *Server) Track(e world.Entity, options Options) error {
 	id := s.cfg.Store.ID(e)
 	if id == (uuid.UUID{}) {
@@ -353,6 +386,7 @@ func (c *Client) answer(newest, have uint64) {
 func (c *Client) resolve(items []item, arrived, sure bool) {
 	for _, it := range items {
 		g := it.g
+		g.there = g.there || arrived && it.placed
 		switch {
 		case it.kind <= recordShow && it.turn != g.turn:
 			// All of it was sent again when the owner changed.
@@ -428,6 +462,41 @@ func (s *Server) look() {
 			t.at, t.placed = g.Position, true
 		}
 	}
+	s.link()
+}
+
+// link finds the parents. In a circle one is left out, so that every way up
+// ends.
+func (s *Server) link() {
+	l := s.cfg.Layout
+	if l.parent < 0 {
+		return
+	}
+	for _, t := range s.entities {
+		if !t.gone {
+			t.parent = nil
+		}
+	}
+	id := l.types[l.parent].ID()
+	for _, t := range s.entities {
+		if t.gone {
+			continue
+		}
+		p, ok := s.cfg.Store.Get(t.handle, id).(*world.Parent)
+		if !ok || p == nil {
+			continue
+		}
+		up := s.byID[p.Entity]
+		if up == nil || up.gone {
+			continue
+		}
+		for q := up; q != nil; q = q.parent {
+			if q == t {
+				up = nil
+			}
+		}
+		t.parent = up
+	}
 }
 
 var globalTransform = world.GlobalTransform{}.Schema().ID
@@ -479,8 +548,47 @@ func (c *Client) reach(t *entity) float32 {
 }
 
 func (c *Client) visible(t *entity) bool {
-	f := c.server.cfg.Visible
-	return f == nil || t.opt.Owner == c || f(c, t.handle)
+	s := c.server
+	if s.cfg.Visible == nil || t.opt.Owner == c {
+		return true
+	}
+	if t.asked != s.sends || t.asker != c {
+		t.asked, t.asker, t.visible = s.sends, c, s.cfg.Visible(c, t.handle)
+	}
+	return t.visible
+}
+
+// allowed reports whether the player may see an entity in reach. One on
+// something hidden has no place to be shown at. The player's own is shown all
+// the same, with what it is on.
+func (c *Client) allowed(t *entity) bool {
+	if t.opt.Owner == c {
+		return true
+	}
+	for ; t != nil; t = t.parent {
+		if !c.visible(t) {
+			return false
+		}
+	}
+	return true
+}
+
+// show notes that the player should see an entity in this Send.
+func (c *Client) show(t *entity, near float32) {
+	g := c.ghosts[t.net]
+	if g == nil {
+		g = c.meet(t)
+	}
+	if g.leaving {
+		if g.hiding {
+			return // it comes back once the player knows that it left
+		}
+		g.leaving, g.told = false, g.known
+	}
+	if g.shown != c.server.sends {
+		g.shown, g.near = c.server.sends, near
+	}
+	g.near = max(g.near, near)
 }
 
 // want is the version of a component the player should have.
@@ -524,22 +632,30 @@ func (c *Client) send(tick, interval uint64) {
 			}
 			continue
 		}
-		if c.reach(t) >= 0 && c.ghosts[t.net] == nil && c.visible(t) {
-			c.meet(t)
+		near := c.reach(t)
+		if near < 1-hideAt {
+			continue
+		}
+		if near < 0 {
+			if g := c.ghosts[t.net]; g == nil || g.leaving {
+				continue
+			}
+		}
+		if c.allowed(t) {
+			for up := t; up != nil; up = up.parent {
+				c.show(up, near)
+			}
 		}
 	}
 
+	leaving := false
 	c.due = c.due[:0]
 	keep := c.order[:0]
 	for _, g := range c.order {
 		t := g.e
-		near := float32(0)
-		if t.gone {
+		g.waiting = false
+		if t.gone || g.shown != s.sends {
 			g.leave()
-		} else if !g.leaving {
-			if near = c.reach(t); near < 1-hideAt || !c.visible(t) {
-				g.leave()
-			}
 		}
 		if g.leaving {
 			scene := t.gone && t.opt.Scene
@@ -550,6 +666,7 @@ func (c *Client) send(tick, interval uint64) {
 			keep = append(keep, g)
 			if !g.done && !g.told {
 				c.due = append(c.due, g)
+				leaving = true
 			}
 			continue
 		}
@@ -567,13 +684,19 @@ func (c *Client) send(tick, interval uint64) {
 			continue
 		}
 		g.late = g.urgency > 0
-		g.urgency = min(g.urgency+float32(t.opt.Priority*(.1+max(near, 0))), math.MaxFloat32/2)
+		g.urgency = min(g.urgency+float32(t.opt.Priority*(.1+max(g.near, 0))), math.MaxFloat32/2)
 		c.due = append(c.due, g)
 	}
 	clear(c.order[len(keep):])
 	c.order = keep
+	if leaving && l.parent >= 0 {
+		c.countRiders()
+	}
 
 	slices.SortFunc(c.due, func(a, b *ghost) int {
+		if a.leaving && b.leaving && a.riders != b.riders {
+			return a.riders - b.riders
+		}
 		return cmp.Or(cmp.Compare(a.class(), b.class()), cmp.Compare(b.urgency, a.urgency), cmp.Compare(a.e.net, b.e.net))
 	})
 	c.left = s.cfg.BytesPerSend
@@ -581,6 +704,48 @@ func (c *Client) send(tick, interval uint64) {
 	c.writeDue(tick, interval)
 	if len(c.items) > 0 || c.left == s.cfg.BytesPerSend {
 		c.end() // the first goes even if it is empty: it tells the time
+	}
+}
+
+// countRiders finds what keeps the player's entities from leaving: others that
+// the player may still see on them.
+func (c *Client) countRiders() {
+	at := c.server.cfg.Layout.parent
+	for _, g := range c.order {
+		g.riders = 0
+	}
+	for _, g := range c.order {
+		if !g.sent || g.done {
+			continue
+		}
+		version := g.e.values[at].version
+		if g.acked[at] == version && g.e.parent != nil { // it may be tracked only since then
+			g.board(g.e.parent, version)
+		}
+		g.settle(at)
+		if !g.leaving {
+			// A parent that ended leaves it as a root here too.
+			g.on = slices.DeleteFunc(g.on, func(r ride) bool { return r.version == version && r.parent != g.e.parent })
+		}
+		for _, r := range g.on {
+			if p := c.ghosts[r.parent.net]; p != nil {
+				p.riders++
+			}
+		}
+	}
+}
+
+// settle forgets the parents before the one that the player is known to have.
+func (g *ghost) settle(at int) {
+	if known := g.acked[at]; known != unknown {
+		g.on = slices.DeleteFunc(g.on, func(r ride) bool { return r.version < known })
+	}
+}
+
+// board notes a parent that the player is told of.
+func (g *ghost) board(parent *entity, version uint32) {
+	if r := (ride{parent, version}); !slices.Contains(g.on, r) {
+		g.on = append(g.on, r)
 	}
 }
 
@@ -638,7 +803,9 @@ func (c *Client) writeSome(due []*ghost, limit int, tick, interval uint64) (int,
 		if !c.write(g, tick, interval) {
 			return i, false
 		}
-		g.urgency = 0
+		if !g.waiting {
+			g.urgency = 0
+		}
 	}
 	return len(due), true
 }
@@ -693,13 +860,28 @@ func (c *Client) room(n int, tick, interval uint64) bool {
 	return true
 }
 
-// write tells the player all that is due of one entity. It reports false when
-// the rest has to wait for the next Send.
+// write tells the player all that is due of one entity, unless it is waiting
+// for another. It reports false when the rest has to wait for the next Send.
 func (c *Client) write(g *ghost, tick, interval uint64) bool {
 	l := c.server.cfg.Layout
+	if g.written == c.server.sends {
+		return true // something on it needed it earlier
+	}
 	if g.leaving {
 		if !c.room(recordHead, tick, interval) {
 			return false
+		}
+		if g.riders > 0 && (g.freedIn != c.seq || g.freed != g.riders) {
+			g.waiting = true
+			return true
+		}
+		for _, r := range g.on {
+			if p := c.ghosts[r.parent.net]; p != nil {
+				if p.freedIn != c.seq {
+					p.freedIn, p.freed = c.seq, 0
+				}
+				p.freed++
+			}
 		}
 		kind := uint8(recordHide)
 		if g.e.gone {
@@ -707,85 +889,153 @@ func (c *Client) write(g *ghost, tick, interval uint64) bool {
 		}
 		c.head(g, kind)
 		c.items = append(c.items, item{g: g, kind: kind})
-		g.sent, g.told = true, true
+		g.sent, g.told, g.hiding = true, true, true
 		return true
 	}
-	mask, at := uint64(0), -1 // where the mask goes; -1: no record is open
-	kind := uint8(recordUpdate)
-	if !g.known {
-		kind = recordShow
-	}
-	open := func() {
-		c.head(g, kind)
-		if kind == recordShow {
-			c.items = append(c.items, item{g: g, kind: kind, turn: g.turn})
-			g.told = true
+	var parent *ghost
+	if g.e.parent != nil {
+		if parent = c.ghosts[g.e.parent.net]; parent == nil {
+			g.waiting = true // it left just now, and comes back with the next Send
+			return true
 		}
-		g.sent = true
-		mask, at = 0, len(c.buf)
 	}
-	// The mask is known only at the end, and is moved in then.
-	shut := func() {
-		if at < 0 {
-			return
-		}
-		var m [binary.MaxVarintLen64]byte
-		n := binary.PutUvarint(m[:], mask)
-		c.buf = slices.Insert(c.buf, at, m[:n]...)
-		at = -1
+	if parent != nil && !parent.told && !parent.leaving && !c.write(parent, tick, interval) {
+		return false
 	}
+	due := g.pending(l)
 	// An entity whose news fit into one state come together, so that nobody
 	// sees it half made.
-	whole := recordHead + maskSize
-	for i := range l.types {
-		if g.lacks(l, i) {
-			whole += valueHead + len(g.e.values[i].bytes)
+	whole := recordHead + maskSize + g.size(l, due)
+	if parent != nil && (parent.leaving || !parent.there) {
+		// Only in one state can the two not arrive apart.
+		if parent.leaving || parent.placedIn != c.seq || len(c.buf)+whole > min(netcode.MaxState, c.left-overhead) {
+			g.waiting = true
+			return true
 		}
 	}
 	if whole <= netcode.MaxState-stateHead && !c.room(whole, tick, interval) {
 		return false
 	}
-	if !g.told {
-		if !c.room(recordHead+maskSize, tick, interval) {
+	// Otherwise a Send goes on where the last one had no more room, or what
+	// changes all the time would keep out something large for good.
+	from := g.next
+	if !g.known {
+		from = 0
+	}
+	for due != 0 || !g.told {
+		now, next := g.fit(l, due, from, min(netcode.MaxState, c.left-overhead)-len(c.buf)-recordHead-maskSize)
+		if now == 0 && !c.room(recordHead+maskSize+g.size(l, g.unit(l, due, next)), tick, interval) {
+			g.next = next
 			return false
 		}
-		open()
+		if now != 0 || due == 0 {
+			c.record(g, now)
+			due &^= now
+		}
+		from = next
 	}
+	g.next, g.written = 0, c.server.sends
+	return true
+}
+
+// pending has a bit for each component that has to be sent.
+func (g *ghost) pending(l *Layout) (mask uint64) {
 	for i := range l.types {
-		if !g.lacks(l, i) {
-			continue
+		if g.lacks(l, i) {
+			mask |= 1 << i
 		}
-		version := g.want(l, i)
-		v := &g.e.values[i]
-		size := 0
-		if v.present && version != 0 {
-			size = len(v.bytes)
-		}
-		need := valueHead + size + maskSize
-		if at < 0 {
-			need += recordHead
-		}
-		if len(c.buf)+need > min(netcode.MaxState, c.left-overhead) {
-			shut()
-			if !c.room(recordHead+maskSize+valueHead+size, tick, interval) {
-				return false
+	}
+	// Any earlier state may be lost. So nothing appears without its place, and
+	// the place and the parent it is relative to travel together until the
+	// player has both.
+	if place := l.placement(); mask&place != 0 || !g.there {
+		for ; place != 0; place &= place - 1 {
+			if i := bits.TrailingZeros64(place); g.acked[i] != g.want(l, i) {
+				mask |= 1 << i
 			}
 		}
-		if at < 0 {
-			open()
+	}
+	return mask
+}
+
+// size is the most that these components take in a record.
+func (g *ghost) size(l *Layout, mask uint64) (n int) {
+	for ; mask != 0; mask &= mask - 1 {
+		i := bits.TrailingZeros64(mask)
+		n += valueHead
+		if v := &g.e.values[i]; v.present && g.want(l, i) != 0 {
+			n += len(v.bytes)
 		}
-		if v.present && version != 0 {
-			c.buf = binary.AppendUvarint(c.buf, uint64(size)+1)
+	}
+	return n
+}
+
+// unit returns the components of due that go into the same record as number i:
+// a place means nothing without the parent that it is relative to.
+func (g *ghost) unit(l *Layout, due uint64, i int) uint64 {
+	if i == l.transform || i == l.parent {
+		return due & l.placement()
+	}
+	return due & (1 << i)
+}
+
+// fit picks what goes into the next record of at most room bytes, from number
+// from on and around. The second result is the first one without room.
+func (g *ghost) fit(l *Layout, due uint64, from, room int) (now uint64, next int) {
+	for k := range l.types {
+		i := (from + k) % len(l.types)
+		unit := g.unit(l, due&^now, i)
+		if unit == 0 {
+			continue
+		}
+		n := g.size(l, unit)
+		if n > room {
+			return now, i
+		}
+		now |= unit
+		room -= n
+	}
+	return now, 0
+}
+
+// record writes one record with these components. There is room for it.
+func (c *Client) record(g *ghost, mask uint64) {
+	l := c.server.cfg.Layout
+	kind := uint8(recordUpdate)
+	if !g.known {
+		kind = recordShow
+	}
+	c.head(g, kind)
+	if kind == recordShow {
+		// Without a transform it is nowhere, and that is all there is to say.
+		nowhere := l.transform < 0 || !g.e.values[l.transform].present
+		if nowhere {
+			g.placedIn = c.seq
+		}
+		c.items = append(c.items, item{g: g, kind: kind, turn: g.turn, placed: nowhere})
+		g.told = true
+	}
+	if p := g.e.parent; p != nil && mask>>l.parent&1 != 0 {
+		g.settle(l.parent)
+		g.board(p, g.want(l, l.parent))
+	}
+	g.sent = true
+	c.buf = binary.AppendUvarint(c.buf, mask)
+	for ; mask != 0; mask &= mask - 1 {
+		i := bits.TrailingZeros64(mask)
+		version := g.want(l, i)
+		if v := &g.e.values[i]; v.present && version != 0 {
+			c.buf = binary.AppendUvarint(c.buf, uint64(len(v.bytes))+1)
 			c.buf = append(c.buf, v.bytes...)
 		} else {
 			c.buf = append(c.buf, 0)
 		}
-		mask |= 1 << i
 		g.latest[i] = version
-		c.items = append(c.items, item{g: g, value: true, index: uint8(i), version: version, turn: g.turn})
+		if i == l.transform {
+			g.placedIn = c.seq
+		}
+		c.items = append(c.items, item{g: g, value: true, index: uint8(i), version: version, turn: g.turn, placed: i == l.transform})
 	}
-	shut()
-	return true
 }
 
 func (c *Client) head(g *ghost, kind uint8) {

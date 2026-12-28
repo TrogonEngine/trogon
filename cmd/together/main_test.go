@@ -70,3 +70,51 @@ func TestLinkOptions(t *testing.T) {
 		}
 	}
 }
+
+// Who quits over a worse line than the real one still tells the others.
+func TestLeaveOverSlowLink(t *testing.T) {
+	for _, delay := range []time.Duration{0, 30 * time.Millisecond} {
+		network, err := netcode.NewNetwork(1, netcode.Link{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := func(port uint16) netip.AddrPort { return netip.AddrPortFrom(netip.MustParseAddr("10.0.0.1"), port) }
+		line, err := withLink(network.Port(at(1)), delay, 1e-9)
+		if err != nil {
+			t.Fatal(err)
+		}
+		end, err := netcode.NewEndpoint(line, netcode.Config{Key: netcode.GenerateKey()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := netcode.NewEndpoint(network.Port(at(2)), netcode.Config{Key: netcode.GenerateKey(), Authorize: func(netcode.PublicKey) bool { return true }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		now := func() time.Duration { return time.Since(start) }
+		peer, err := end.Dial(0, at(2), other.PublicKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for !peer.Connected() {
+			if now() > 5*time.Second {
+				t.Fatal("no connection")
+			}
+			for _, e := range []*netcode.Endpoint{end, other} {
+				e.Poll(now())
+				e.Flush(now())
+			}
+			time.Sleep(time.Millisecond)
+		}
+		leave(end, line, delay, now)
+		other.Poll(now())
+		var last netcode.Event
+		for e, ok := other.NextEvent(); ok; e, ok = other.NextEvent() {
+			last = e
+		}
+		if last.Kind != netcode.EventClosed || last.Err != netcode.ErrPeerLeft {
+			t.Errorf("delay %v: the other side sees %v, %v", delay, last.Kind, last.Err)
+		}
+	}
+}

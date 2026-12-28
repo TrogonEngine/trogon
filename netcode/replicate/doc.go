@@ -21,6 +21,11 @@
 // the player's own entities go first, with up to half of it, and then near
 // ones. Those left out gain urgency until it is their turn.
 //
+// With world.parent in the layout, whoever sees an entity also gets its parent,
+// even one out of reach, because the place is relative to it. The parent comes
+// first and leaves last. What is on an entity that [ServerConfig].Visible hides
+// is hidden with it.
+//
 // The player's commands travel the other way as [netcode.Peer.SendCommand]
 // sends them, one a tick, none lost. Count them apart from the ticks: a command
 // that SendCommand refuses, because the link was dead for a while, has to leave

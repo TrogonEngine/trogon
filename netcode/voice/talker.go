@@ -35,6 +35,7 @@ type Talker struct {
 	newest atomic.Uint32
 	active atomic.Bool
 	closed atomic.Bool
+	behind atomic.Bool // live speech is too far ahead of next to be kept
 	lost   atomic.Uint64
 
 	// The side that calls Push.
@@ -82,7 +83,9 @@ func (t *Talker) Push(b []byte) error {
 	}
 	active := t.active.Load()
 	if active && n-next >= window {
-		return nil // far ahead of what is played: the mixer has stopped
+		// The mixer stood still, as in a pause. What is here is old by now.
+		t.behind.Store(true)
+		return nil
 	}
 	s := &t.slots[n%window]
 	if s.number.Load() == n && active {
@@ -93,6 +96,7 @@ func (t *Talker) Push(b []byte) error {
 	s.ends = b[1]&flagLast != 0
 	s.number.Store(n)
 	if !active {
+		t.behind.Store(false)
 		t.newest.Store(n)
 		t.next.Store(n)
 		t.active.Store(true)
@@ -155,6 +159,14 @@ func (t *Talker) sample() float32 {
 // advance makes the next piece the one that is played. It reports false while
 // there is none to play.
 func (t *Talker) advance() bool {
+	if t.behind.Load() {
+		// Go on with what comes next. The slots are kept from Push until the
+		// speech has ended.
+		t.next.Store(t.newest.Load() + 1)
+		t.end()
+		t.behind.Store(false)
+		return false
+	}
 	if !t.playing {
 		if !t.active.Load() {
 			return false

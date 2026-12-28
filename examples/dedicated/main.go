@@ -173,9 +173,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		},
 		Online: func(c *online.Config) {
 			c.Match = Match
-			if *saveFile != "" {
-				game.snapshots(c)
-			}
+			game.snapshots(c) // also without -save, for those who join late
 		},
 		Ready: func(a netip.AddrPort) {
 			fmt.Fprintln(out, "ready", a, key.Public())
