@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"slices"
 	"strings"
@@ -262,7 +263,7 @@ func (d *rayDeformer) dispatch(r *Renderer, p *gfx.FramePacket) (err error) {
 		params.Encode(d.data[offset:])
 		skin := skinBindings{Joints: joints}
 		morph := morphBindings{MorphDeltas: deltas, MorphActive: active}
-		output := rayDeformBindings{Vertices: m.vbuf, Corners: corners, Triangles: s.blasTris, Frame: d.params}
+		output := rayDeformBindings{Vertices: cmp.Or(m.rayVerts, m.vbuf), Corners: corners, Triangles: s.blasTris, Frame: d.params}
 		entries := slices.Concat(skin.entries(), morph.entries(), output.entries())
 		entries[len(entries)-1].Offset = offset
 		group, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "rt.deform", Layout: d.layout, Entries: entries})

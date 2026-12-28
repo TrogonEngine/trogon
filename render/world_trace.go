@@ -337,7 +337,7 @@ func (s *worldTrace) tile(r *Renderer, id gfx.TextureID, root gfx.BufferID) floa
 		return 0
 	}
 	off := s.mapBase + uint64(len(s.maps))*rayTileBytes
-	s.maps = append(s.maps, rayTile{key, off})
+	s.maps = append(s.maps, rayTile{source: key, offset: off})
 	s.tiles[key] = uint32(off / 16)
 	return float32(off / 16)
 }

@@ -337,12 +337,13 @@ func (s *displacements) redraw(r *Renderer) error {
 				return err
 			}
 			r.last = index
+			r.live.finish()
 			break
 		}
 	}
 	for _, d := range s.draws {
-		if t := r.live.list[d.relief.height]; t != nil && d.picture != t.version {
-			d.picture, d.changed = t.version, true
+		if t := r.live.list[d.relief.height]; t != nil && d.picture != t.revision {
+			d.picture, d.changed = t.revision, true
 		}
 	}
 	return nil
