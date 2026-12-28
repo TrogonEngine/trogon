@@ -461,6 +461,7 @@ Created	Criado
 Ctrl turns snapping off	Ctrl desliga o encaixe
 Ctrl turns snapping on	Ctrl liga o encaixe
 Ctrl+S to save	Ctrl+S salva
+Ctrl+V pastes, but only in this window	Ctrl+V cola, mas só nesta janela
 Ctrl+V pastes, also in another scene or window	Ctrl+V cola, também em outra cena ou janela
 Ctrl+Z brings it back	Ctrl+Z traz de volta
 Ctrl+Z brings them back	Ctrl+Z traz de volta
@@ -1269,6 +1270,7 @@ Next: build your game	Próximo passo: gere o seu jogo
 Next: press Play	Próximo passo: aperte Jogar
 No	Não
 No cells changed	Nenhuma célula mudou
+No changes of a file with this name	Nenhuma mudança em um arquivo com este nome
 No changes yet	Nenhuma mudança ainda
 No clip selected	Nenhum clipe selecionado
 No clips yet. Put a glTF or GLB file with its data inside into the animations folder, then open this list again.	Nenhum clipe ainda. Ponha um arquivo glTF ou GLB com os dados dentro na pasta de animações e abra esta lista de novo.

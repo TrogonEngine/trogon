@@ -107,6 +107,31 @@ func TestFileHistory(t *testing.T) {
 	}
 }
 
+// A search finds a file whose last change is older than all in the list.
+func TestFileHistoryOldChange(t *testing.T) {
+	e, a := historyStudio(t)
+	writeProject(t, e, "assets/old.txt", "old")
+	until(t, e, a, "change", func() bool { return strings.Contains(sheetText(e), "old.txt") })
+	// One round of the watcher takes them all.
+	if err := os.Mkdir(filepath.Join(e.root, "assets", "many"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range historyListed + 10 {
+		writeProject(t, e, fmt.Sprintf("assets/many/%d.txt", i), "new")
+	}
+	until(t, e, a, "changes", func() bool { return len(e.versions.rows) > historyListed+10 })
+	list := e.sheet.rows("")
+	if last := list[len(list)-1]; !strings.HasPrefix(last.label, "Older changes") {
+		t.Errorf("the list ends with %q", last.label)
+	}
+	if found := e.sheet.rows("old.txt"); len(found) != 2 || found[1].label != "old.txt" || found[1].do == nil {
+		t.Errorf("%+v", found)
+	}
+	if found := e.sheet.rows("nowhere"); len(found) != 1 || found[0].label != "No changes of a file with this name" {
+		t.Errorf("%+v", found)
+	}
+}
+
 // A second click while the files go back is refused, however often it comes.
 func TestFileHistorySecondClick(t *testing.T) {
 	e, a := historyStudio(t)

@@ -325,9 +325,9 @@ type desktopClip interface {
 // This window can paste it even if that fails.
 func (e *studio) shareClip(c *objectClip) string {
 	if e.win == nil || e.putClip(e.win, c) {
-		return "also in another scene or window"
+		return "Ctrl+V pastes, also in another scene or window"
 	}
-	return "but only in this window"
+	return "Ctrl+V pastes, but only in this window"
 }
 
 func (e *studio) putClip(d desktopClip, c *objectClip) bool {

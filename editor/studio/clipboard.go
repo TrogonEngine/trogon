@@ -150,7 +150,7 @@ func (e *studio) copyObjects() error {
 		return err
 	}
 	e.clip = c
-	e.status = "Copied " + c.label() + "    /    Ctrl+V pastes, " + e.shareClip(c)
+	e.status = "Copied " + c.label() + "    /    " + e.shareClip(c)
 	return nil
 }
 
@@ -166,7 +166,7 @@ func (e *studio) cutObjects() (uuid.UUID, error) {
 		return id, err
 	}
 	e.clip = c
-	e.status = "Cut " + c.label() + "    /    Ctrl+V pastes, " + e.shareClip(c)
+	e.status = "Cut " + c.label() + "    /    " + e.shareClip(c)
 	return id, nil
 }
 
