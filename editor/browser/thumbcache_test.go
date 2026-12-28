@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"image"
@@ -133,4 +134,44 @@ func opaque(img *image.RGBA) int {
 		}
 	}
 	return n
+}
+
+// A new picture inside a form, or inside a form of that form, gives the screen
+// a new preview.
+func TestPreviewOfForms(t *testing.T) {
+	root, _ := setup(t)
+	linkOK(t, root.MkdirAll("ui/icons", 0o755))
+	paint := func(c color.NRGBA) {
+		t.Helper()
+		var b bytes.Buffer
+		linkOK(t, png.Encode(&b, image.NewPaletted(image.Rect(0, 0, 8, 8), color.Palette{c})))
+		linkOK(t, root.WriteFile("ui/icons/key.png", b.Bytes(), 0o644))
+	}
+	for name, text := range map[string]string{
+		"ui/Badge.screen":  "Image { source: \"icons/key.png\"; width: 200; height: 200 }\n",
+		"ui/hud.screen":    "Column { Badges {}; Badge {} }\n",
+		"ui/Badges.screen": "Column { Badge {} }\n",
+		"ui/menu.screen":   "Column { Badges {} }\n",
+	} {
+		linkOK(t, root.WriteFile(name, []byte(text), 0o644))
+	}
+	preview := func(name string) (*image.RGBA, bool) {
+		t.Helper()
+		index, err := Inspect(t.Context(), root)
+		linkOK(t, err)
+		img, hit, err := Preview(t.Context(), root, Item{Path: name}, index)
+		linkOK(t, err)
+		return img, hit
+	}
+	for _, name := range []string{"ui/hud.screen", "ui/menu.screen"} {
+		paint(color.NRGBA{255, 0, 0, 255})
+		red, _ := preview(name)
+		if _, hit := preview(name); !hit {
+			t.Error(name, "is drawn again without a change")
+		}
+		paint(color.NRGBA{0, 0, 255, 255})
+		if blue, hit := preview(name); hit || bytes.Equal(red.Pix, blue.Pix) {
+			t.Error(name, "keeps the old picture")
+		}
+	}
 }

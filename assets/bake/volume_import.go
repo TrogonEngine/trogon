@@ -2,6 +2,7 @@ package bake
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path"
@@ -15,6 +16,8 @@ import (
 // VDBImporter bakes OpenVDB files into a [gfx.VolumeClip] in a blob: smoke,
 // fire and clouds. A sequence is imported through its first file.
 type VDBImporter struct{}
+
+const maxVDBFrames = 4096
 
 func (VDBImporter) Name() string         { return "vdb" }
 func (VDBImporter) Version() int         { return 2 }
@@ -42,8 +45,8 @@ func (VDBImporter) Import(ctx context.Context, in *ImportContext) error {
 	if settings.Frames == 0 {
 		return nil
 	}
-	if settings.Frames < 0 || settings.Frames > 4096 || settings.Up != "y" && settings.Up != "z" {
-		return fmt.Errorf(`%w: %s: frames must be 0 to 4096 and up "y" or "z"`, assets.ErrUnsupported, in.Path)
+	if settings.Frames < 0 || settings.Frames > maxVDBFrames || settings.Up != "y" && settings.Up != "z" {
+		return fmt.Errorf(`%w: %s: frames must be 0 to %d and up "y" or "z"`, assets.ErrUnsupported, in.Path, maxVDBFrames)
 	}
 	at := 0
 	data, err := gfx.EncodeVolumeClip(settings.FPS, settings.Precision, func() (*gfx.VolumeData, error) {
@@ -89,6 +92,28 @@ func (VDBImporter) Import(ctx context.Context, in *ImportContext) error {
 	}
 	in.Emit("", &assets.Blob{Data: data})
 	return nil
+}
+
+// VDBFrames returns the other files that the .vdb file p reads with the
+// settings of its .meta: the later frames of its sequence.
+func VDBFrames(p string, settings []byte) ([]string, error) {
+	var s struct {
+		Frames int `json:"frames"`
+	}
+	if len(settings) > 0 {
+		if err := json.Unmarshal(settings, &s); err != nil {
+			return nil, err
+		}
+	}
+	var out []string
+	for i := 1; i < min(s.Frames, maxVDBFrames); i++ {
+		name, err := numbered(p, i)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, nil
 }
 
 func unsupported(err error) error {

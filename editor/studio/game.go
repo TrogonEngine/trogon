@@ -110,7 +110,16 @@ func (e *studio) pollGame() {
 		e.playAgain()
 		return
 	}
-	status, img := g.host.Poll(e.panel(e.win.FramebufferSize()).Size(), g.frame)
+	e.showGame(g.host.Poll(e.panel(e.win.FramebufferSize()).Size(), g.frame))
+}
+
+func (e *studio) showGame(status gamepreview.Status, img *image.RGBA) {
+	g := &e.game
+	if status.Ended {
+		e.stopGame()
+		e.status = "Stopped    /    The game has ended"
+		return
+	}
 	g.workers.sync(status)
 	e.noteGame(status)
 	if img != nil {

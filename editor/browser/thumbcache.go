@@ -55,7 +55,8 @@ func Previewable(name string) bool {
 // sidecar's settings say, of the importer and its version, and of the files
 // it links to as index lists them (a material's textures, a model's
 // buffers). A screen also hashes the screens and pictures of its folder,
-// where its forms come from. A change to any of them makes a new key.
+// where its forms come from, and what those forms link to. A change to any
+// of them makes a new key.
 func ThumbKey(ctx context.Context, root *os.Root, item Item, index *Dependencies) (string, error) {
 	if !Previewable(item.Path) || !valid(item.Path) {
 		return "", ErrNoPreview
@@ -99,12 +100,21 @@ func ThumbKey(ctx context.Context, root *os.Root, item Item, index *Dependencies
 	}
 	h.Write(sum[:])
 	if index != nil {
-		for _, l := range index.Direct[item.Path] {
-			if err := ctx.Err(); err != nil {
-				return "", err
-			}
-			if l.Target == "" || add(l.Target) != nil {
-				fmt.Fprintf(h, "missing %s %s\x00", l.Target, l.GUID)
+		seen := map[string]bool{item.Path: true} // forms can use the same ones
+		for next := []string{item.Path}; len(next) > 0; next = next[1:] {
+			for _, l := range index.Direct[next[0]] {
+				if err := ctx.Err(); err != nil {
+					return "", err
+				}
+				if l.Target != "" && seen[l.Target] {
+					continue
+				}
+				seen[l.Target] = true
+				if l.Target == "" || add(l.Target) != nil {
+					fmt.Fprintf(h, "missing %s %s\x00", l.Target, l.GUID)
+				} else if l.form {
+					next = append(next, l.Target)
+				}
 			}
 		}
 	}

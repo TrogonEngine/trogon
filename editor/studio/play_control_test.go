@@ -440,6 +440,24 @@ func TestGameProblems(t *testing.T) {
 	}
 }
 
+// A game that quits ends Play, as its Quit button does in Play of a screen.
+func TestGameQuits(t *testing.T) {
+	s := hierarchyStudio(t)
+	host, err := gamepreview.Start(t.Context(), gamepreview.Config{Dir: t.TempDir()}, image.Pt(32, 24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.game.host, s.failed = host, ""
+	s.showGame(gamepreview.Status{Ended: true}, nil)
+	if s.game.host != nil || s.game.stopping != host || s.failed != "" || !strings.HasPrefix(s.status, "Stopped") {
+		t.Fatal(s.game.host, s.failed, s.status)
+	}
+	if err := s.game.close(); err != nil {
+		t.Fatal(err)
+	}
+	s.game.stopping = nil
+}
+
 // Each view at both sizes, with everything of this file open.
 func TestPlayPanelsFit(t *testing.T) {
 	s := hierarchyStudio(t)

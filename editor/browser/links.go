@@ -27,7 +27,9 @@ type Binding struct {
 	GUID                assets.GUID
 	Node                string `json:",omitempty"`
 	span                pathSpan
-	form                bool // Target is used by the name of its file, not by a path
+	form                bool   // Target is used by the name of its file, not by a path
+	optional            bool   // it is no mistake if there is no such file
+	widget              string // that got Target in a property of its own, which only a form can have
 }
 
 // Dependencies indexes one read-only project snapshot. Orphans have no
@@ -48,7 +50,7 @@ func linkOrder(a, b Binding) int {
 
 func sourceDoc(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl", ".screen":
+	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl", ".screen", ".mtlx":
 		return true
 	}
 	return name == projectcfg.SettingsFile
@@ -119,6 +121,19 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 			item.Path = name
 		}
 		g.Items = append(g.Items, item)
+		if tracked && strings.EqualFold(path.Ext(name), ".vdb") {
+			m, err := meta(root, name)
+			if err != nil {
+				return err
+			}
+			frames, err := bake.VDBFrames(name, m.Settings)
+			if err != nil {
+				unreadable(name, err)
+			}
+			for i, f := range frames {
+				links = append(links, Binding{From: name, Field: fmt.Sprintf("frame[%d]", i+1), Target: f, form: true})
+			}
+		}
 		if !sourceDoc(name) {
 			return nil
 		}
@@ -152,11 +167,12 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 		return nil, err
 	}
 	links = forms(links, g.files)
-	// A scene can use a glTF mesh/material GUID with no sidecar of its
-	// own. Dry-import only if a reference still needs an owner.
-	if slices.ContainsFunc(links, func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }) {
+	// A scene can use a mesh, material or texture inside a source, with no
+	// sidecar of its own. Dry-import only while a reference needs an owner.
+	homeless := func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }
+	if slices.ContainsFunc(links, homeless) {
 		for _, m := range list {
-			if !character.IsSource(m.Path) {
+			if !hasParts(m.Path) || !character.IsSource(m.Path) && !slices.ContainsFunc(links, homeless) {
 				continue
 			}
 			if err := ctx.Err(); err != nil {
@@ -170,7 +186,7 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 			if err != nil {
 				return nil, err
 			}
-			sub, err := decode(ctx, root, bake.GLTFImporter{}, m.Path, side, data)
+			sub, err := parts(ctx, root, m.Path, side, data)
 			if err != nil {
 				unreadable(m.Path, err)
 				continue
@@ -218,23 +234,44 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 	return g, ctx.Err()
 }
 
+// hasParts reports whether a source can bake more assets than the one that has
+// the GUID of its sidecar.
+func hasParts(name string) bool {
+	imp := importer(name)
+	return imp != nil && (imp.Name() == (bake.GLTFImporter{}).Name() || imp.Name() == (bake.MaterialXImporter{}).Name())
+}
+
+// parts imports a source as the baker of its asset folder does.
+func parts(ctx context.Context, root *os.Root, name string, side *bake.Meta, data []byte) ([]bake.Output, error) {
+	if rel, ok := strings.CutPrefix(name, "assets/"); ok {
+		dir, err := root.OpenRoot("assets")
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Close()
+		return decode(ctx, dir, importer(name), rel, side, data)
+	}
+	return decode(ctx, root, importer(name), name, side, data)
+}
+
 // forms leaves out the widgets of screens that are not other screens of the
-// project: those of the toolkit, and those that only the game knows.
+// project: those of the toolkit, and those that only the game knows. It also
+// leaves out the optional files that the project does not have.
 func forms(links []Binding, files map[string]bool) []Binding {
 	var lib *screen.Library
-	return slices.DeleteFunc(links, func(l Binding) bool {
-		if !l.form {
-			return false
-		}
-		if !files[l.Target] || l.Target == l.From {
-			return true
-		}
+	// A form comes before a look with its name, but after a widget.
+	stock := func(name string) bool {
 		if lib == nil {
 			lib = screen.NewLibrary()
 		}
-		// A form comes before a look with its name, but after a widget.
-		t := lib.Type(strings.TrimSuffix(path.Base(l.Target), screen.Ext))
+		t := lib.Type(name)
 		return t != nil && !t.IsLook()
+	}
+	return slices.DeleteFunc(links, func(l Binding) bool {
+		if !l.form {
+			return l.optional && !files[l.Target] || l.widget != "" && stock(l.widget)
+		}
+		return !files[l.Target] || l.Target == l.From || stock(strings.TrimSuffix(path.Base(l.Target), screen.Ext))
 	})
 }
 
