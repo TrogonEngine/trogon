@@ -266,6 +266,41 @@ func TestPlayHoldsAgainstSteps(t *testing.T) {
 	a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
 }
 
+// Nor does the input, the reset or the restore of a play world. The player may
+// still do these, and a run with a jump of the clock in it cannot be saved.
+func TestPlayHoldsAgainstSimCalls(t *testing.T) {
+	h := newHarness(t, agentapi.Config{PlaysDir: t.TempDir(), Limits: agent.Limits{MaxPlayWorlds: 2}}, &corridor{})
+	a, b := h.session("a", tokenA), h.session("b", tokenB)
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "pie"}, nil)
+	b.ok(agent.MethodSimStep, agent.StepParams{World: "pie", Ticks: 2}, nil)
+	var snap agent.SimResult
+	b.ok(agent.MethodSimSnapshot, agent.SnapshotParams{World: "pie"}, &snap)
+	was := a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 3}))
+
+	press := agent.InjectParams{World: "pie", Events: []agent.InputEvent{{Kind: "press", Device: "keyboard", Code: 41}}}
+	b.fail(agent.MethodSimInjectInput, press, core.CodeBusy)
+	b.fail(agent.MethodSimReset, agent.ResetParams{World: "pie"}, core.CodeBusy)
+	b.fail(agent.MethodSimRestore, agent.RestoreParams{World: "pie", Snapshot: snap.Snapshot}, core.CodeBusy)
+	now := a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	if now.Tick != was.Tick+1 || now.Seen.Taps != 0 {
+		t.Errorf("the held game went from %+v to %+v", was, now)
+	}
+	expect := agent.PlaySaveParams{Name: "run", Replace: true, Expect: []agent.PlayTest{*until("/Taps", "eq", "0")}}
+	a.ok(agent.MethodPlaySave, expect, nil)
+
+	// A workspace that has its own ticks and input is nobody else's business.
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:b"}, nil)
+	own := press
+	own.World = "ws:b"
+	b.ok(agent.MethodSimInjectInput, own, nil)
+	b.ok(agent.MethodSimReset, agent.ResetParams{World: "ws:b"}, nil)
+
+	a.play(agent.MethodPlayRelease, map[string]any{})
+	b.ok(agent.MethodSimReset, agent.ResetParams{World: "pie"}, nil)
+	a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	a.fail(agent.MethodPlaySave, expect, core.CodeConflict)
+}
+
 // The ticks of a step before sim.reset do not keep an agent from playing.
 func TestPlayAfterReset(t *testing.T) {
 	h := newHarness(t, agentapi.Config{}, &corridor{}, slowTicks{})
