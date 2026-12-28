@@ -529,6 +529,9 @@ func (e *studio) Build(a *core.App) error {
 		}
 		moved := false
 		for i, ev := range events {
+			if ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0 {
+				post(func() { e.releaseOver(ev) }) // also under a dialog
+			}
 			post := e.numberFirst(post, ev)
 			if ev.Kind == core.InputPointer {
 				e.pointerX, e.pointerY = ev.X, ev.Y

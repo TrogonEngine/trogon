@@ -51,8 +51,9 @@ func (d *Desk) CanPart() error {
 }
 
 // MakePart moves the selected widgets into a part. write stores the text of
-// its file. The texts in it become values, which each copy can change.
-func (d *Desk) MakePart(name string, write func(text string) error) error {
+// its file, and remove takes that file away again if the screen cannot use
+// it. The texts in it become values, which each copy can change.
+func (d *Desk) MakePart(name string, write func(text string) error, remove func() error) error {
 	if err := errors.Join(d.CanPart(), d.CheckPart(name)); err != nil {
 		return err
 	}
@@ -66,7 +67,7 @@ func (d *Desk) MakePart(name string, write func(text string) error) error {
 	paths := d.selection()
 	d.ed.Refresh() // so that the editor knows the new file
 	d.Select(paths...)
-	return d.edit("", func(f *screen.File, all []*screen.Node) []*screen.Node {
+	err = d.edit("", func(f *screen.File, all []*screen.Node) []*screen.Node {
 		_, use, err := d.part(name)
 		if err != nil {
 			return all
@@ -78,6 +79,12 @@ func (d *Desk) MakePart(name string, write func(text string) error) error {
 		}
 		return []*screen.Node{use}
 	})
+	if err != nil {
+		err = errors.Join(err, remove())
+		d.ed.Refresh()
+		d.Select(paths...)
+	}
+	return err
 }
 
 // part makes the file of a part and the widget that stands for it.
@@ -130,7 +137,7 @@ func (d *Desk) part(name string) (text string, use *screen.Node, err error) {
 			root.Insert(i, c)
 		}
 	}
-	exposed := exposeTexts(root)
+	exposed := append(d.passNames(root, use), d.exposeTexts(root)...)
 	for i, it := range exposed {
 		root.Items = slices.Insert(root.Items, i, it)
 	}
@@ -147,13 +154,130 @@ const mostTexts = 8
 
 var notName = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
+// isWord reports whether a name stands for itself in a property, such as fill
+// in width, and is not the name of a value.
+func (d *Desk) isWord(n *screen.Node, prop, name string) bool {
+	all := screen.Common()
+	if t := d.typeOf(n); t != nil {
+		all = append(slices.Clone(t.Props), all...)
+	}
+	i := slices.IndexFunc(all, func(p screen.Prop) bool { return p.Name == prop })
+	if i < 0 {
+		return false
+	}
+	look, ok := d.ed.Options().Look, false
+	switch p := all[i]; p.Kind {
+	case screen.KindID:
+		ok = true
+	case screen.KindBool:
+		ok = name == "true" || name == "false"
+	case screen.KindSize:
+		ok = name == "fill" || name == "hug"
+	case screen.KindChoice:
+		ok = slices.Contains(p.Choices, name)
+	case screen.KindColor, screen.KindColors:
+		_, ok = look.Colors[name]
+	case screen.KindTextStyle:
+		_, ok = look.Text[name]
+	case screen.KindBoxStyle:
+		_, ok = look.Box[name]
+	}
+	return ok
+}
+
+// eachName calls fn for all names of values that a widget and what is in it
+// use. row is whether the name is in a List that is part of the widget.
+func (d *Desk) eachName(n *screen.Node, row bool, fn func(v *screen.Value, row bool)) {
+	var values func(items []*screen.Item)
+	values = func(items []*screen.Item) {
+		for _, it := range items {
+			switch {
+			case it.When != nil:
+				values(it.When.Values.Items)
+			case it.Child != nil:
+				d.eachName(it.Child, row || n.Type == "List", fn)
+			case !it.Property:
+				if it.Value.Kind == screen.Name && !d.isWord(n, it.Name, it.Value.Text) {
+					fn(&it.Value, row)
+				}
+				for i := range it.Value.List {
+					if e := &it.Value.List[i]; e.Kind == screen.Name && !d.isWord(n, it.Name, e.Text) {
+						fn(e, row)
+					}
+				}
+			}
+		}
+	}
+	values(n.Items)
+}
+
+func isCommon(name string) bool {
+	return slices.ContainsFunc(screen.Common(), func(p screen.Prop) bool { return p.Name == name })
+}
+
+// takenNames are the names that a new property of a part cannot have: it
+// would win over a value that the part uses.
+func (d *Desk) takenNames(root *screen.Node) map[string]bool {
+	taken := map[string]bool{}
+	d.eachName(root, false, func(v *screen.Value, _ bool) { taken[v.Text] = true })
+	return taken
+}
+
+// freeName also leaves out the properties that every widget has.
+func freeName(taken map[string]bool, base string) string {
+	name := base
+	for i := 2; taken[name] || isCommon(name); i++ {
+		name = fmt.Sprint(base, i)
+	}
+	taken[name] = true
+	return name
+}
+
+// passNames gives the part a property for each name that only means something
+// where the widgets were: a property of this file, or a value of the row of a
+// List. The widget that uses the part passes them on.
+func (d *Desk) passNames(root, use *screen.Node) []*screen.Item {
+	f := d.ed.File()
+	own, inRow := map[string]screen.Value{}, false
+	for _, it := range f.Root.Items {
+		if it.Property {
+			own[it.Name] = it.Value
+		}
+	}
+	for i := range d.main {
+		inRow = inRow || f.At(d.main[:i]).Type == "List"
+	}
+	taken := d.takenNames(root)
+	names := map[string]string{}
+	var out []*screen.Item
+	d.eachName(root, false, func(v *screen.Value, row bool) {
+		was := v.Text
+		def, mine := own[was]
+		field, ofRow := strings.CutPrefix(was, "item.")
+		if !mine && (!ofRow || !inRow || row) {
+			return
+		}
+		if names[was] == "" {
+			switch {
+			case ofRow:
+				names[was] = freeName(taken, notName.ReplaceAllString(field, "_"))
+			case isCommon(was):
+				names[was] = freeName(taken, was)
+			default:
+				names[was] = was
+			}
+			out = append(out, &screen.Item{Name: names[was], Property: true, Value: def})
+			use.Set(names[was], screen.NameValue(was))
+		}
+		*v = screen.NameValue(names[was])
+	})
+	return out
+}
+
 // exposeTexts turns written texts into properties of the part, with the text
 // as the default.
-func exposeTexts(root *screen.Node) []*screen.Item {
-	taken := map[string]bool{}
-	for _, p := range screen.Common() {
-		taken[p.Name] = true
-	}
+func (d *Desk) exposeTexts(root *screen.Node) []*screen.Item {
+	taken := d.takenNames(root)
 	var out []*screen.Item
 	root.Walk(func(n *screen.Node) bool {
 		v := n.Get("text")
@@ -164,11 +288,7 @@ func exposeTexts(root *screen.Node) []*screen.Item {
 		if base == "" || base[0] < 'a' || base[0] > 'z' {
 			base = "text"
 		}
-		name := base
-		for i := 2; taken[name]; i++ {
-			name = fmt.Sprint(base, i)
-		}
-		taken[name] = true
+		name := freeName(taken, base)
 		out = append(out, &screen.Item{Name: name, Property: true, Value: v})
 		n.Set("text", screen.NameValue(name))
 		return true

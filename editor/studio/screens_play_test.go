@@ -338,6 +338,15 @@ func TestPlayOver(t *testing.T) {
 			s.overInput(core.InputEvent{Kind: kind, Device: core.DeviceKeyboard, Code: k}, 0, 0)
 		}
 	}
+	// A key that is held while the window loses the focus is not held after it.
+	s.overInput(key, 0, 0)
+	at := o.ui.Focused()
+	s.releaseOver(core.InputEvent{Kind: core.InputFocus})
+	if o.ui.Step(2 * time.Second); o.ui.Focused() != at {
+		t.Fatal("the focus runs from ", at, " to ", o.ui.Focused())
+	}
+	s.overInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: platform.KeyUp}, 0, 0)
+	s.overInput(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceKeyboard, Code: platform.KeyUp}, 0, 0)
 	press(platform.KeyDown)
 	press(platform.KeyEnter)
 	if o.ui.Top() != "options" {

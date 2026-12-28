@@ -181,8 +181,9 @@ func (r room) equal(o room) bool {
 // rooms of prev, if any, keep their doors, locks and items: their keys
 // are placed there by hand, doors around them follow their sides, spawn,
 // objective and keys generated into them move to the nearest unlocked
-// room, and the solver checks the result. When the objective or a key
-// cannot be reached, the error is a *[worlds.Diagnostic].
+// room, rooms that this cuts off get a new door, and the solver checks the
+// result. When the objective, a key or a room cannot be reached, the error
+// is a *[worlds.Diagnostic].
 func Generate(ctx context.Context, prev *Layout, seed uint64, cfg Config) (*Layout, error) {
 	if err := cfg.Check(); err != nil {
 		return nil, err
@@ -238,10 +239,88 @@ func Generate(ctx context.Context, prev *Layout, seed uint64, cfg Config) (*Layo
 	if err := next.keep(locked); err != nil {
 		return nil, err
 	}
-	if _, err := next.Route(); err != nil {
+	if err := next.check(); err != nil {
 		return nil, err
 	}
 	return next, nil
+}
+
+// check reports the objective, a key or a room that the player cannot reach.
+func (l *Layout) check() error {
+	in := l.Interior()
+	if _, err := in.Solve(); err != nil {
+		return err
+	}
+	held := map[int]bool{}
+	var seen map[Cell]bool
+	for more := true; more; {
+		seen, more = l.reach(func(d Door) bool { return d.Lock == open || held[d.Lock] }), false
+		for k, c := range l.Keys {
+			if seen[c] && !held[k] {
+				held[k], more = true, true
+			}
+		}
+	}
+	// The solver says why, when it looks for the way there.
+	missing := func(what string, c Cell) error {
+		in.Objective = c
+		_, err := in.Solve()
+		if d, ok := errors.AsType[*worlds.Diagnostic](err); ok && d.At == c {
+			d.Target = what
+		}
+		return err
+	}
+	for k, c := range l.Keys {
+		if !seen[c] {
+			return missing(fmt.Sprintf("key %d", k), c)
+		}
+	}
+	for z := range l.Config.Depth {
+		for x := range l.Config.Width {
+			if c := (Cell{X: x, Z: z}); !seen[c] {
+				return missing("a part of the level", c)
+			}
+		}
+	}
+	return nil
+}
+
+// reach is every room that doors which pass lets through connect to spawn.
+func (l *Layout) reach(pass func(Door) bool) map[Cell]bool {
+	seen := map[Cell]bool{l.Spawn: true}
+	for more := true; more; {
+		more = false
+		for _, d := range l.Doors {
+			if seen[d.A] != seen[d.B] && pass(d) {
+				seen[d.A], seen[d.B], more = true, true, true
+			}
+		}
+	}
+	return seen
+}
+
+// join opens a door to each part of the level that no door leads to, between
+// two rooms that are not locked. One door to a part cannot lead around a lock.
+func (l *Layout) join() {
+	for more := true; more; {
+		seen := l.reach(func(Door) bool { return true })
+		more = false
+	rooms:
+		for z := range l.Config.Depth {
+			for x := range l.Config.Width {
+				a := Cell{X: x, Z: z}
+				for _, side := range sides[:2] {
+					b := Cell{X: x + side.X, Z: z + side.Z}
+					if l.inside(b) && seen[a] != seen[b] && !l.IsLocked(a) && !l.IsLocked(b) {
+						l.Doors = append(l.Doors, Door{A: a, B: b, Lock: open})
+						more = true
+						break rooms
+					}
+				}
+			}
+		}
+	}
+	slices.SortFunc(l.Doors, func(a, b Door) int { return cmp.Or(cellCmp(a.A, b.A), cellCmp(a.B, b.B)) })
 }
 
 // keep fits the generated layout around the locked rooms.
@@ -268,7 +347,7 @@ func (l *Layout) keep(locked []room) error {
 			}
 		}
 	}
-	slices.SortFunc(l.Doors, func(a, b Door) int { return cmp.Or(cellCmp(a.A, b.A), cellCmp(a.B, b.B)) })
+	l.join()
 
 	var spawn, objective *Cell
 	held := map[int]bool{}
@@ -284,20 +363,21 @@ func (l *Layout) keep(locked []room) error {
 		}
 	}
 	var err error
-	place := func(at *Cell, kept *Cell) {
+	nowhere := Cell{X: -1, Z: -1}
+	place := func(at *Cell, kept *Cell, except Cell) {
 		switch {
 		case err != nil:
 		case kept != nil:
 			*at = *kept
-		case l.IsLocked(*at):
-			*at, err = l.nearestUnlocked(*at)
+		case l.IsLocked(*at) || *at == except:
+			*at, err = l.nearestUnlocked(*at, except)
 		}
 	}
-	place(&l.Spawn, spawn)
-	place(&l.Objective, objective)
+	place(&l.Spawn, spawn, nowhere)
+	place(&l.Objective, objective, l.Spawn) // or the level ends at once
 	for k := range l.Keys {
 		if !held[k] {
-			place(&l.Keys[k], nil)
+			place(&l.Keys[k], nil, nowhere)
 		}
 	}
 	if err != nil {
@@ -312,14 +392,14 @@ func (l *Layout) keep(locked []room) error {
 }
 
 // nearestUnlocked finds the unlocked room closest to c through open
-// doors, or through any door if open ones reach none.
-func (l *Layout) nearestUnlocked(c Cell) (Cell, error) {
+// doors, or through any door if open ones reach none. It is not except.
+func (l *Layout) nearestUnlocked(c, except Cell) (Cell, error) {
 	for _, all := range []bool{false, true} {
 		seen := map[Cell]bool{c: true}
 		queue := []Cell{c}
 		for i := 0; i < len(queue); i++ {
 			at := queue[i]
-			if !l.IsLocked(at) {
+			if !l.IsLocked(at) && at != except {
 				return at, nil
 			}
 			for _, d := range l.Doors {
