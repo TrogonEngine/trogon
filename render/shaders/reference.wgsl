@@ -201,9 +201,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         rt_out[at+28u]=first.tri-mat.offsets.y;
         rt_out[at+29u]=bitcast<u32>(first.uv.x);
         rt_out[at+30u]=bitcast<u32>(first.uv.y);
-        let primary_maps=ray_maps(first,3u);
-        let base=mat.albedo.rgb*surface_color(first).rgb*primary_maps.base;
-        let rough=take_surface(mat.albedo.w)*primary_maps.mr.g;
+        let paint=ray_paint(first,p,n,-guide.leg.direction,ray_maps(first,3u));
+        let base=paint.base;
+        let rough=paint.rough;
+        n=paint.normal;
         ref_write(at+9u,n);
         ref_write(at+12u,base);
         ref_write(at+15u,p);
@@ -536,14 +537,18 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             let front=dot(n,d)<0.0;
             if !front {n=-n;}
             let m=rt_instances[h.inst];
-            let hit_rough=take_surface(m.albedo.w);
             let maps=ray_maps(h,19u);
             let mr=maps.mr;
-            let metal=clamp(m.emission.w*mr.b,0.0,1.0);
+            // The mesh's side, which offsets and photons keep.
+            var side=n;
+            let paint=ray_paint(h,pos,n,-d,maps);
+            n=paint.normal;
+            let hit_rough=paint.rough;
+            let metal=paint.metal;
             let reflectance=ref_curve(m.offsets.w,0u,nm,1.0);
-            let base_color=m.albedo.rgb*surface_color(h).rgb*maps.base;
+            let base_color=paint.base;
             let albedo=ref_spectrum(base_color,basis)*reflectance;
-            var glow=ref_spectrum(m.emission.rgb*maps.glow,basis)*ref_curve(m.offsets.w,1u,nm,1.0);
+            var glow=ref_spectrum(paint.glow,basis)*ref_curve(m.offsets.w,1u,nm,1.0);
             if through_caster>0u && ref_mapped(pairs,0xfffffffdu,through_caster-1u) {glow=vec3<f32>(0.0);}
             if chosen!=0u {
                 indirect+=beta*glow;
@@ -560,7 +565,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             // Between the gather and a light, the map holds what its last
             // caster sends on. Panes let photons on to that caster, a
             // mirror without photons does not.
-            let carries=g==0u && ref_polished(metal,hit_rough*mr.g);
+            let carries=g==0u && ref_polished(metal,hit_rough);
             if gather_origin {
                 if ref_caster(pairs,h.inst) {through_caster=h.inst+1u;}
                 else if g==0u {through_caster=0u;}
@@ -590,7 +595,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         target_ior=ref_ior(media[max(1u,depth)-1u],nm);
                     }
                     let eta=incident/target_ior;
-                    let facet = ref_facet(n, d, eta, sheet, hit_rough * mr.g, ref_pair(joint,dim+1u,rt_out[6]+cycle*97u+7u*bounce+14393u,0u));
+                    let facet = ref_facet(n, d, eta, sheet, hit_rough, ref_pair(joint,dim+1u,rt_out[6]+cycle*97u+7u*bounce+14393u,0u));
                     var f = facet.fresnel;
                     var reflected_rgb=vec3<f32>(f.x);
                     if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
@@ -655,11 +660,12 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 if !any(scatter.weight>vec3<f32>(0.0)) {break;}
                 pos=scatter.point;
                 n=scatter.normal;
+                side=n;
                 beta*=scatter.weight;
                 offset_m=0.000015;
             }
 #endif
-            o=pos+n*offset_m;
+            o=pos+side*offset_m;
             let film=ray_film(h);
             let filmed=film.x>0.0 && film.z>0.0;
             let tint=base_color*reflectance;
@@ -675,7 +681,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 // the same map. Their shared shot noise is not independent
                 // across camera samples. Stop at the first diffuse gather.
                 let receiver=measure && specular_chain;
-                let gathered=ref_gather(grid,h.inst,pos,n,band,batch,receiver);
+                let gathered=ref_gather(grid,h.inst,pos,side,band,batch,receiver);
                 var diffuse=albedo*(1.0-metal)*select(0.318309886,0.96,scene);
                 // The diffuse lobe gets what the film lets through.
                 if filmed {diffuse*=(vec3<f32>(1.0)-ref_spectrum(coated,basis))/select(1.0,0.96,scene);}
@@ -716,11 +722,11 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 through_caster=0u;
                 gather_origin=false;
             }
-            specular_chain=specular_chain && metal>=1.0 && hit_rough*mr.g<=0.35;
+            specular_chain=specular_chain && metal>=1.0 && hit_rough<=0.35;
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
             var scene_lobes:PathLobes;
-            if scene {scene_lobes=path_lobes(n,-d,tint*(1.0-metal),coated,clamp(hit_rough*mr.g,0.045,1.0));}
+            if scene {scene_lobes=path_lobes(n,-d,tint*(1.0-metal),coated,clamp(hit_rough,0.045,1.0));}
             let sharp=visible_lamps && bounce+1u<limit && scene_lobes.rough<0.25;
 #endif
 #endif
@@ -742,7 +748,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     if kind==0.0 {break;}
                     if kind<3.0 {continue;}
                 }
-                let origin=select(pos+n*0.001,o,scene);
+                let origin=select(pos+side*0.001,o,scene);
                 let route=lamp_route(path,origin);
                 for(var source=select(0u,2u,path!=0u);source<lamp_count+2u;source++){
                     var start=o;
@@ -857,8 +863,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             if(ref_pair(q,dim+5u,sample_id+3u,0u).x<probability){
                 see_lamps=visible_lamps;
                 beta*=specular/max(probability,1e-10);
-                let rough=hit_rough*mr.g;
-                d=cone_dir(reflected_direction(d,n),rough*rough,rnd);
+                d=cone_dir(reflected_direction(d,n),hit_rough*hit_rough,rnd);
                 if(dot(n,d)<=0.0){break;}
             }else{
                 beta*=matte/max(1.0-probability,1e-10);

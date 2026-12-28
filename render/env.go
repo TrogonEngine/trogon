@@ -428,23 +428,34 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 	if !ok {
 		return false, nil
 	}
-	// Every pipeline the capture draws with must be ready first.
+	// Every pipeline the capture draws with must be ready first, and so must
+	// the maps of the surface decals: a capture is kept.
+	if r.decals.surface.unready {
+		return false, nil
+	}
 	shadows := r.sunShadows(p)
+	var draws []probeDraw
 	for _, b := range r.batches {
 		m, msh, okm := r.batchObjects(b)
 		if !okm {
 			continue
 		}
 		if !m.blend {
-			key := r.lightKey(r.materialShape(msh, m.capture, b))
-			if b.mirrored {
-				key = mirrorKey(key)
+			n := len(draws)
+			if draws, err = r.probeDraws(p, b, m, draws); err != nil {
+				return false, err
 			}
-			if _, pending := r.readyLight(key); pending {
-				return false, nil
-			}
-			if _, ok, failed := r.readyFor(r.materialShape(msh, m.capture, b), b.mirrored); !ok && !failed {
-				return false, nil
+			for _, d := range draws[n:] {
+				key := r.lightKey(r.materialShape(msh, d.key, b))
+				if b.mirrored {
+					key = mirrorKey(key)
+				}
+				if _, pending := r.readyLight(key); pending {
+					return false, nil
+				}
+				if _, ok, failed := r.readyFor(r.materialShape(msh, d.key, b), b.mirrored); !ok && !failed {
+					return false, nil
+				}
 			}
 		}
 		if shadows && !m.noCast {
@@ -547,12 +558,13 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 		// draws it (the probe golden caught the two disagreeing).
 		c.SetPipeline(skyPipe)
 		c.Draw(3, 1, 0, 0)
-		for _, b := range r.batches {
-			m, msh, ok := r.batchObjects(b)
-			if !ok || m.blend || m.rigid && !r.batchIntersects(b, &frustum) {
+		for _, d := range draws {
+			b := d.batch
+			m, msh, _ := r.batchObjects(b)
+			if m.rigid && !r.batchIntersects(b, &frustum) {
 				continue
 			}
-			pipe, ok, failed := r.readyFor(r.lightKey(r.materialShape(msh, m.capture, b)), b.mirrored)
+			pipe, ok, failed := r.readyFor(r.lightKey(r.materialShape(msh, d.key, b)), b.mirrored)
 			if failed {
 				pipe, ok = errPipe, true // its winding may be wrong; it marks a failure
 				if msh.extra {
@@ -563,7 +575,7 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 				continue
 			}
 			c.SetPipeline(pipe)
-			c.SetBindGroup(2, m.group)
+			c.SetBindGroup(2, d.group)
 			if m.extra != 0 && !failed {
 				c.SetBindGroup(3, m.extra)
 			}

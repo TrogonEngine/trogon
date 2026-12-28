@@ -182,13 +182,12 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
         var n = hit_normal(hit);
         if (dot(n, d) > 0.0) { n = -n; }
         o = p + n * (0.001 + 0.0001 * hit.t);
-        let inst = rt_instances[hit.inst];
-        let maps=ray_maps(hit,19u);
-        let albedo = clamp(inst.albedo.rgb * maps.base * surface_color(hit).rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-        sum += beta * inst.emission.rgb * maps.glow;
-        let mr = maps.mr;
-        let rough = clamp(take_surface(inst.albedo.w)*mr.g,0.045,1.0);
-        let metal = hash2(id,214u+4u*k+977u*turn).x < inst.emission.w*mr.b;
+        let paint=ray_paint(hit,p,n,-d,ray_maps(hit,19u));
+        n = paint.normal;
+        let albedo = clamp(paint.base, vec3<f32>(0.0), vec3<f32>(1.0));
+        sum += beta * paint.glow;
+        let rough = clamp(paint.rough,0.045,1.0);
+        let metal = hash2(id,214u+4u*k+977u*turn).x < paint.metal;
         let alpha = select(0.0, rough*rough, metal);
         if !metal { beta *= albedo; }
         if (all(beta < vec3<f32>(0.001))) { break; }

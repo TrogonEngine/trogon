@@ -322,7 +322,11 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
         let m = rt_instances[h.inst];
         let maps=ray_maps(h,19u);
         let mr = maps.mr;
-        let albedo = clamp(m.albedo.rgb * surface_color(h).rgb * maps.base, vec3<f32>(0.0), vec3<f32>(1.0));
+        // The mesh's side, which offsets and photons keep.
+        let side = n;
+        let paint = ray_paint(h,pos,n,-d,maps);
+        n = paint.normal;
+        let albedo = clamp(paint.base, vec3<f32>(0.0), vec3<f32>(1.0));
         let g = ref_glass(h);
         if lane!=0u && out.receiver==0u {
             travel+=flight.leg.distance+h.t;
@@ -336,7 +340,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
         if second && g==0u {break;}
         if (medium != 0u) { beta *= ref_absorption(medium, h.t,basis,nm); }
         if !second && !(caster && path_photons(2u)) {
-            out.light += beta * ref_spectrum(m.emission.rgb * maps.glow, basis) * ref_curve(m.offsets.w,1u,nm,1.0);
+            out.light += beta * ref_spectrum(paint.glow, basis) * ref_curve(m.offsets.w,1u,nm,1.0);
         }
         if (gathered) {
             // Panes let photons on to the caster behind them. Metal
@@ -367,7 +371,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
                     target_ior = ref_ior(media[max(1u, depth) - 1u], nm);
                 }
                 let eta = incident / target_ior;
-                let facet = ref_facet(n, d, eta, sheet, take_surface(m.albedo.w) * mr.g, path_random(px, seed + 113u));
+                let facet = ref_facet(n, d, eta, sheet, paint.rough, path_random(px, seed + 113u));
                 var f = facet.fresnel;
                 var reflected_rgb=vec3<f32>(f.x);
                 if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
@@ -404,20 +408,20 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
             }
         }
         if second {break;}
-        let metal = clamp(m.emission.w * mr.b, 0.0, 1.0);
+        let metal = paint.metal;
         let tint = albedo * ref_curve(m.offsets.w,0u,nm,1.0);
         let conductor=conductor_power(m.offsets.w,nm,1.0,1.0);
         let optical=select(tint,vec3<f32>(conductor),conductor>=0.0);
         let film = ray_film(h);
         let f0 = ray_f0(mix(vec3<f32>(0.04),optical,metal),-dot(n,d),film,nm);
-        let s = path_lobes(n, -d, tint * (1.0 - metal), f0, clamp(take_surface(m.albedo.w) * mr.g, 0.045, 1.0));
-        o = pos + n * max(0.0003, 0.00002 * h.t);
+        let s = path_lobes(n, -d, tint * (1.0 - metal), f0, clamp(paint.rough, 0.045, 1.0));
+        o = pos + side * max(0.0003, 0.00002 * h.t);
         let carries = g == 0u && ref_polished(metal, s.rough);
         if (!carries) { gathered = false; caster = false; }
         let sharp=path_flag(PATH_LAMPS) && left>1u && s.rough<0.25;
         out.light += beta * path_direct(s, o, px, seed + 23u, nm, basis,sharp,caster);
         if metal<1.0 && path_word(39u)!=0u {
-            var landed=s.diffuse*path_caustic(pos,n);
+            var landed=s.diffuse*path_caustic(pos,side);
             // The diffuse lobe gets what a film lets through.
             if film.x>0.0 && film.z>0.0 {landed*=(vec3<f32>(1.0)-f0)/0.96;}
             out.light+=beta*ref_spectrum(landed,basis);

@@ -530,20 +530,24 @@ if err := r.SetDecalChannels(func(d gfx.Decal) render.DecalChannels {
 }
 ```
 
-Use the same packet decals as before. Up to eight boxes can be selected.
-A packet exceeding that limit returns a render error. The boxes can use
-different textures, which the renderer then packs. They blend in stable
-`Order` sequence, before conventional decals. Each blend uses the
+Use the same packet decals as before. The first 64 selected boxes in a view
+or in the box of a probe are drawn, in stable `Order` sequence and before
+conventional decals. `Stats().Decals.Overflow` counts the others. A grid
+keeps the number of boxes that each fragment tests low. The boxes can use
+different textures, which the renderer then packs. Each blend uses the
 projector's base texture alpha, material alpha, tint alpha and angle
 fade. A channel selection of zero leaves the surface alone. The receiver
 filter also works for these boxes and splits mixed batches as needed.
 
 Built-in PBR and surface graph receivers include rigid, skinned and
-morphed draws. Unlit and third-party shaders, probe captures and the
-ray-tracing scene keep their original inputs. The extra shader variant and uniform
-are created on demand. Every participating fragment checks the selected
-boxes, so keep the list short. Pass `nil` to `SetSurfaceDecals` to release
-the projector data and return to conventional projection.
+morphed draws. Unlit and third-party shaders keep their original inputs.
+Captures of probes show the boxes that are there when they are made, and use
+the receiver filter of view zero. So do traced rays. They show the first 64
+selected boxes, in view or not, with each map reduced to 128 by 128 texels.
+A box that glows adds light where a path hits it, but no light source.
+The extra shader variant and uniform are created on demand. Pass `nil` to
+`SetSurfaceDecals` to release the projector data and return to conventional
+projection.
 
 Run `go test -count=1 . -run 'Fog|Decal|Exposure|Vignette|DepthOfField'` for
 the checks against computed pixels. Set `TROGON_ATMOSPHERE_OUT` to an existing

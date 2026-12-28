@@ -19,12 +19,16 @@ type decalSets struct {
 	n    int
 }
 
+// add returns the place of a material's maps, or -1 when there is none left.
 func (d *decalSets) add(m materialBindings) int {
 	set := decalMaps{m.BaseColorTex, m.MetalRoughTex, m.NormalTex, m.OcclusionTex, m.EmissiveTex}
 	for i := range d.n {
 		if d.maps[i] == set {
 			return i
 		}
+	}
+	if d.n == len(d.maps) {
+		return -1
 	}
 	d.maps[d.n] = set
 	d.n++
@@ -176,7 +180,7 @@ func (state *surfaceState) encodeSheet(r *Renderer) error {
 			return errBuiltinFailed
 		}
 		if !ok {
-			state.count = 0
+			state.count, state.unready = 0, true
 			return nil
 		}
 		c := &r.cmds
@@ -192,7 +196,7 @@ func (state *surfaceState) encodeSheet(r *Renderer) error {
 			return err
 		}
 		if !ready {
-			state.count = 0
+			state.count, state.unready = 0, true
 			return nil
 		}
 	}

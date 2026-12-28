@@ -250,7 +250,18 @@ fn fs_main(in: LitOut) ->
     // the receiver's geometric normal for projection, even under overlaps.
     // They lie on what the surface graph paints.
     let at = vec4<f32>(in.world, 1.0);
-    for (var i = 0u; i < projections.count; i = i + 1u) {
+    let cell = vec3<u32>(clamp((in.world - projections.grid_min.xyz) * projections.grid_scale.xyz,
+        vec3<f32>(0.0), vec3<f32>(7.0, 3.0, 7.0)));
+    var near = projections.cells[cell.x + 8u * cell.y + 32u * cell.z].xy;
+    // The lowest bit first keeps the order of the boxes.
+    while (any(near != vec2<u32>(0u))) {
+        var i = firstTrailingBit(near.x);
+        if (near.x == 0u) {
+            i = 32u + firstTrailingBit(near.y);
+            near.y &= near.y - 1u;
+        } else {
+            near.x &= near.x - 1u;
+        }
         let box = projections.boxes[i];
 #ifdef EXCLUDE_RESTRICTED
         if (box.params.z > 0.5) { continue; }
