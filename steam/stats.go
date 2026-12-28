@@ -2,6 +2,7 @@ package steam
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -97,55 +98,85 @@ func (c *Client) account() string {
 	return ""
 }
 
-// Report implements [online.AchievementService].
+// Report implements [online.AchievementService]. A name that the app's settings
+// lack holds up only its own achievement.
 func (a *achievements) Report(ctx context.Context, changed []online.Progress) ([]online.Progress, error) {
 	ctx, cancel := context.WithTimeout(ctx, answerTime)
 	defer cancel()
+	refused := map[string]error{} // by ID
 	changed = slices.DeleteFunc(slices.Clone(changed), func(p online.Progress) bool {
 		_, ok := a.names[p.ID]
 		return !ok
 	})
 	if len(changed) > 0 {
-		if err := a.client.storeStats(ctx, func() error { return a.set(changed) }); err != nil {
+		if err := a.client.storeStats(ctx, func() error { return a.set(changed, refused) }); err != nil && len(refused) < len(changed) {
 			return nil, err
 		}
 	}
 	var known []online.Progress
-	var err error
-	if e := a.client.do(func() { known, err = a.known() }); e != nil {
-		return nil, e
+	if err := a.client.do(func() { known = a.known(refused) }); err != nil {
+		return nil, err
 	}
-	return known, err
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(refused)) {
+		errs = append(errs, refused[id])
+	}
+	return known, errors.Join(errs...)
 }
 
-func (a *achievements) set(changed []online.Progress) error {
-	lib := a.client.lib
+// set changes what Steam takes, and notes the rest in refused. It fails if
+// there is nothing to store.
+func (a *achievements) set(changed []online.Progress, refused map[string]error) error {
 	for _, p := range changed {
-		name := a.names[p.ID]
-		if name.Stat != "" {
-			var old int32
-			if !lib.Call("UserStats.GetStatInt32", name.Stat, &old).Bool() {
-				return fmt.Errorf("%w: the app has no statistic %q of the type INT", ErrRefused, name.Stat)
-			}
-			if value := int32(min(p.Value, math.MaxInt32)); value > old && !lib.Call("UserStats.SetStatInt32", name.Stat, value).Bool() {
-				return fmt.Errorf("%w: statistic %q", ErrRefused, name.Stat)
-			}
+		if err := a.setOne(p); err != nil {
+			refused[p.ID] = err
 		}
-		if !p.Unlocked.IsZero() && !lib.Call("UserStats.SetAchievement", name.Achievement).Bool() {
-			return fmt.Errorf("%w: the app has no achievement %q", ErrRefused, name.Achievement)
-		}
+	}
+	if len(refused) == len(changed) {
+		return ErrRefused
 	}
 	return nil
 }
 
-func (a *achievements) known() ([]online.Progress, error) {
+func (a *achievements) setOne(p online.Progress) error {
+	lib, name := a.client.lib, a.names[p.ID]
+	if name.Stat != "" {
+		var old int32
+		if !lib.Call("UserStats.GetStatInt32", name.Stat, &old).Bool() {
+			return noStat(name.Stat)
+		}
+		if value := int32(min(p.Value, math.MaxInt32)); value > old && !lib.Call("UserStats.SetStatInt32", name.Stat, value).Bool() {
+			return fmt.Errorf("%w: statistic %q", ErrRefused, name.Stat)
+		}
+	}
+	if !p.Unlocked.IsZero() && !lib.Call("UserStats.SetAchievement", name.Achievement).Bool() {
+		return noAchievement(name.Achievement)
+	}
+	return nil
+}
+
+func noStat(name string) error {
+	return fmt.Errorf("%w: the app has no statistic %q of the type INT", ErrRefused, name)
+}
+
+func noAchievement(name string) error {
+	return fmt.Errorf("%w: the app has no achievement %q", ErrRefused, name)
+}
+
+// known returns what Steam knows of all that was not refused, and notes there
+// what it does not know.
+func (a *achievements) known(refused map[string]error) []online.Progress {
 	var list []online.Progress
 	for _, id := range slices.Sorted(maps.Keys(a.names)) {
+		if refused[id] != nil {
+			continue
+		}
 		name, p := a.names[id], online.Progress{ID: id}
 		var unlocked bool
 		var at uint32
 		if !a.client.lib.Call("UserStats.GetAchievementAndUnlockTime", name.Achievement, &unlocked, &at).Bool() {
-			return nil, fmt.Errorf("%w: the app has no achievement %q", ErrRefused, name.Achievement)
+			refused[id] = noAchievement(name.Achievement)
+			continue
 		}
 		if unlocked {
 			// Steam has no time for some old ones.
@@ -153,10 +184,13 @@ func (a *achievements) known() ([]online.Progress, error) {
 		}
 		if name.Stat != "" {
 			var value int32
-			a.client.lib.Call("UserStats.GetStatInt32", name.Stat, &value)
+			if !a.client.lib.Call("UserStats.GetStatInt32", name.Stat, &value).Bool() {
+				refused[id] = noStat(name.Stat)
+				continue
+			}
 			p.Value = int64(value)
 		}
 		list = append(list, p)
 	}
-	return list, nil
+	return list
 }

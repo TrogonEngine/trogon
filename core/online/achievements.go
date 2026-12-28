@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -287,7 +288,7 @@ func (a *Achievements) dirty() bool {
 // goal there and not unlocked, such as one whose statistic grew in another way,
 // is unlocked here, and the next Send reports it. The same goes for one that is
 // unlocked here and still locked there. On an error everything stays
-// queued.
+// queued that the service did not take.
 func (a *Achievements) Send(ctx context.Context, service AchievementService) error {
 	account := service.Account()
 	if account == "" {
@@ -300,13 +301,16 @@ func (a *Achievements) Send(ctx context.Context, service AchievementService) err
 	list := a.unsent()
 	a.mu.Unlock()
 
-	known, err := service.Report(ctx, list)
-	if err != nil {
-		return err
+	known, failed := service.Report(ctx, list)
+	if failed != nil && len(known) == 0 {
+		return failed
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, p := range list {
+		if failed != nil && !slices.ContainsFunc(known, func(k Progress) bool { return k.ID == p.ID }) {
+			continue
+		}
 		a.sent[p.ID] = record{p.Value, p.Unlocked}
 	}
 	for _, p := range known {
@@ -334,7 +338,7 @@ func (a *Achievements) Send(ctx context.Context, service AchievementService) err
 		}
 	}
 	a.changed = a.changed || len(list)+len(known) > 0
-	return nil
+	return failed
 }
 
 // Close writes changes and closes the folder.
