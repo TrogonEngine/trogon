@@ -165,9 +165,29 @@ test-editor() {
 
 # render_part i n: every n-th test of render's main package from the i-th.
 render_part() {
-	local names
-	names=$(awk -v i="$1" -v n="$2" 'NR % n == i % n' "$tmp/render.list" | paste -sd'|')
-	[ -n "$names" ] || { echo "no tests in part $1/$2"; return 1; }
+	# DXIL compiles thousands of entry points twice. Keep its assigned
+	# shard, but give it a separate process so the two suites do not
+	# share a Go test timer. The CI job still has its own wall limit.
+	local name status=0
+	local -a names=() rest=()
+	mapfile -t names < <(awk -v i="$1" -v n="$2" 'NR % n == i % n' "$tmp/render.list")
+	[ ${#names[@]} -gt 0 ] || { echo "no tests in part $1/$2"; return 1; }
+	for name in "${names[@]}"; do
+		if [ "$name" = TestDXILTargets ]; then
+			render_run "$1.dxil" "$2" "$name" || status=1
+		else
+			rest+=("$name")
+		fi
+	done
+	if [ ${#rest[@]} -gt 0 ]; then
+		local IFS='|'
+		render_run "$1" "$2" "${rest[*]}" || status=1
+	fi
+	return "$status"
+}
+
+render_run() {
+	local names=$3
 	(cd render && "$tmp/render.test" "${flags[@]/#-/-test.}" -test.run "^($names)\$" > "$tmp/render.$1.log" 2>&1)
 	local status=$?
 	[ $status = 0 ] || cat "$tmp/render.$1.log"
