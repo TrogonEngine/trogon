@@ -189,6 +189,15 @@ func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, e
 		if _, err = pathLinks(dst, after); err != nil {
 			return nil, err
 		}
+		if dst == projectcfg.SettingsFile {
+			// Settings refuse some names that a file may have, such as one
+			// with a comma.
+			if _, err := projectcfg.ParseSettings(data); err == nil {
+				if _, err = projectcfg.ParseSettings(after); err != nil {
+					return nil, fmt.Errorf("the project settings name this file and cannot hold the new name: %w", err)
+				}
+			}
+		}
 		w.edits = append(w.edits, rewrite{dst, data, after})
 		w.Rewrites = append(w.Rewrites, dst)
 		fmt.Fprintf(hash, "%q %x\n", dst, sha256.Sum256(after))
