@@ -202,7 +202,8 @@ type MergeConflict struct {
 	// Reason is "changed" (the entity was written in the edit world since
 	// the fork), "deleted" (it is gone from the edit world), "reference"
 	// (a merged field refers to an entity gone from the edit world, or the
-	// edit world still refers to one the workspace took out), "prefab" (a
+	// edit world still refers to one the workspace took out), "cycle" (the
+	// moves of both sides would make the entity its own ancestor), "prefab" (a
 	// prefab document changed since the fork, or Entity is a prefab's
 	// member and the workspace took it out or changed its components) or
 	// "added" (the workspace created the entity and its ID is taken in the
@@ -473,6 +474,9 @@ func (d *Document) Merge(ws *Workspace, b Batch) (BatchResult, error) {
 	}
 	for _, r := range d.dangling(put, out, cmds) {
 		conflict(r.to, "reference")
+	}
+	for _, id := range parentCycles(st, movedParents(put, cmds)) {
+		conflict(id, "cycle")
 	}
 	now, err := d.prefabDigests()
 	if err != nil {

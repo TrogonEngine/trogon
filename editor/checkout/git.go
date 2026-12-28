@@ -15,9 +15,15 @@ var ErrBusy = errors.New("Git is updating this checkout, retry after it finishes
 // Directory returns the nearest .git directory, following a linked
 // worktree's gitfile relative to the checkout, or "" outside a repository.
 func Directory(root string) (string, error) {
+	_, control, err := find(root)
+	return control, err
+}
+
+// find also returns the root of the worktree.
+func find(root string) (work, control string, err error) {
 	dir, err := filepath.Abs(root)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for {
 		path := filepath.Join(dir, ".git")
@@ -25,39 +31,39 @@ func Directory(root string) (string, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			parent := filepath.Dir(dir)
 			if parent == dir {
-				return "", nil
+				return "", "", nil
 			}
 			dir = parent
 			continue
 		}
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if info.IsDir() {
-			return path, nil
+			return dir, path, nil
 		}
 		if !info.Mode().IsRegular() || info.Size() > 65536 {
-			return "", fmt.Errorf("invalid Git control file %s", path)
+			return "", "", fmt.Errorf("invalid Git control file %s", path)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		target, ok := strings.CutPrefix(strings.TrimRight(string(data), "\r\n"), "gitdir: ")
 		if !ok || target == "" || strings.ContainsAny(target, "\r\n") {
-			return "", fmt.Errorf("invalid gitdir in %s", path)
+			return "", "", fmt.Errorf("invalid gitdir in %s", path)
 		}
 		if !filepath.IsAbs(target) {
 			target = filepath.Join(dir, target)
 		}
 		info, err = os.Stat(target)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if !info.IsDir() {
-			return "", fmt.Errorf("invalid gitdir %s", target)
+			return "", "", fmt.Errorf("invalid gitdir %s", target)
 		}
-		return filepath.Clean(target), nil
+		return dir, filepath.Clean(target), nil
 	}
 }
 

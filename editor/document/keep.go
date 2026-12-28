@@ -38,6 +38,9 @@ func (d *Document) KeepSpawned(play world.Store, selected []uuid.UUID) (map[uuid
 	}
 	sc := world.Capture(play, core.BakedPersist)
 	sc.Entities = slices.DeleteFunc(sc.Entities, func(e world.SceneEntity) bool { return !wanted[e.ID] })
+	if err := checkPlayTargets(edit, play, sc.Entities, nil, wanted); err != nil {
+		return nil, err
+	}
 	ids, err := sc.RemintChecked(uuid.NewV7, nil)
 	if err != nil {
 		return nil, err

@@ -3,7 +3,9 @@ package document
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -126,5 +128,69 @@ func TestGitConflictGuard(t *testing.T) {
 	}
 	if !errors.Is(d.Save(), ErrExternal) {
 		t.Fatal("followed symlink")
+	}
+}
+
+// TestAbandonedGitConflict: a companion that a merge left behind, valid or
+// not, does not refuse saves once Git has one version of the scene again.
+func TestAbandonedGitConflict(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	a, root, orig := fixture(t)
+	git := func(input string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir, cmd.Stdin = root, strings.NewReader(input)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+filepath.Join(root, "none"))
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("", "init", "-q")
+	git("", "add", "room.scene")
+	d := openRoom(t, a, root, false)
+	companion := d.path + merge.GitSidecarSuffix
+	st, _ := world.StoreOf(d.w)
+	change := func(v string) []byte { return bytes.Replace(orig, []byte("red"), []byte(v), 1) }
+	valid, err := merge.MarshalGitSidecar(st.Types(), "room.scene", change("green"), orig, change("blue"))
+	must(t, err)
+	for i, data := range [][]byte{valid, bytes.Replace(valid, []byte("blue"), []byte("gold"), 1)} {
+		must(t, os.WriteFile(companion, data, 0600))
+		must(t, d.InspectGitConflict())
+		must(t, d.Save()) // without edits
+		if _, err := os.Lstat(companion); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("the abandoned file stayed", err)
+		}
+		must(t, os.WriteFile(companion, data, 0600))
+		must(t, d.Edit("move", move(float32(6+i))))
+		must(t, d.Save())
+		if d.Dirty() {
+			t.Fatal("not saved")
+		}
+		kept, err := filepath.Glob(filepath.Join(filepath.Dir(d.journal.path), "resolved-*", "room.scene.conflict.json"))
+		must(t, err)
+		if len(kept) != 2*(i+1) {
+			t.Fatal("kept", kept)
+		}
+	}
+
+	// With the scene unmerged in the index the file counts.
+	now := snapshot(t, d)
+	valid, err = merge.MarshalGitSidecar(st.Types(), "room.scene", bytes.Replace(now, []byte("red"), []byte("green"), 1), now, bytes.Replace(now, []byte("red"), []byte("blue"), 1))
+	must(t, err)
+	must(t, os.WriteFile(companion, valid, 0600))
+	blob := git("", "hash-object", "room.scene", "-w")
+	var stages strings.Builder
+	fmt.Fprintf(&stages, "0 %s\troom.scene\n", strings.Repeat("0", len(blob)))
+	for stage := 1; stage <= 3; stage++ {
+		fmt.Fprintf(&stages, "100644 %s %d\troom.scene\n", blob, stage)
+	}
+	git(stages.String(), "update-index", "--index-info")
+	var c *Conflict
+	if !errors.As(d.InspectGitConflict(), &c) || !errors.As(d.Save(), &c) {
+		t.Fatal("ignored a conflict that Git still has")
 	}
 }

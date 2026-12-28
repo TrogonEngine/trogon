@@ -151,6 +151,34 @@ func TestMergeConflict(t *testing.T) {
 	}
 }
 
+// TestMergeDropsOldConflictFile: a conflict file of an earlier merge of the
+// same path, such as git's own merge of several common ancestors, does not
+// outlive the merge that decides.
+func TestMergeDropsOldConflictFile(t *testing.T) {
+	base := roomScene(t)
+	blue, green := edit(t, base, doorKey, key("blue")), edit(t, base, doorKey, key("green"))
+	dir := t.TempDir()
+	t.Chdir(dir)
+	const side = "room.scene" + merge.GitSidecarSuffix
+	for _, tc := range []struct {
+		theirs string
+		code   int
+	}{{edit(t, base, moveChild, movedTo), 0}, {"not json", 1}} {
+		b, o, th := writeTriple(t, dir, base, blue, green)
+		if code, out := scenefmt(t, "-merge", b, o, th, "-path", "room.scene"); code != 1 {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+		readFile(t, side)
+		b, o, th = writeTriple(t, dir, base, blue, tc.theirs)
+		if code, out := scenefmt(t, "-merge", b, o, th, "-path", "room.scene"); code != tc.code {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+		if _, err := os.Stat(side); err == nil {
+			t.Fatalf("exit %d left the old conflict file", tc.code)
+		}
+	}
+}
+
 // TestMergeConflictValues: a deleted entity shows as absent, and a long
 // value is cut to one short line on a character boundary.
 func TestMergeConflictValues(t *testing.T) {

@@ -25,7 +25,8 @@ import (
 const editorAuthor = "editor"
 
 // UndoConflictError lists the entities whose fields changed after the
-// edits a revert would take back. Its code is [core.CodeConflict].
+// edits a revert would take back, or that the revert would put on a parent
+// cycle. Its code is [core.CodeConflict].
 type UndoConflictError struct{ Entities []uuid.UUID }
 
 func (e *UndoConflictError) Error() string {
@@ -321,8 +322,9 @@ func (d *Document) RevertSession(agent string, session uint32, since uint64, by 
 
 // revert applies one step that takes back targets, newest first. Only
 // field edits and steps over whole entities can be taken back out of
-// order. It refuses where anything the targets wrote changed since, and
-// where an entity that would go is still referred to.
+// order. It refuses where anything the targets wrote changed since, where
+// an entity that would go is still referred to, and where the parents it
+// brings back would form a cycle with later moves.
 func (d *Document) revert(targets []applied, by string, redo bool, label string) error {
 	st, _ := world.StoreOf(d.w)
 	cur := st.(core.CommandTarget)
@@ -452,6 +454,9 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 	}
 	for _, r := range d.dangling(put, out, cmds) {
 		stale[r.from] = true
+	}
+	for _, id := range parentCycles(st, movedParents(put, cmds)) {
+		stale[id] = true
 	}
 	if len(stale) > 0 {
 		return &core.CodedError{Code: core.CodeConflict, Msg: "undo refused", Err: &UndoConflictError{slices.SortedFunc(maps.Keys(stale), uuid.UUID.Compare)}}
@@ -624,6 +629,59 @@ func (d *Document) dangling(put []world.SceneEntity, out []uuid.UUID, cmds []cor
 		}
 	}
 	return refs
+}
+
+// movedParents returns the parents that put and cmds give to entities.
+func movedParents(put []world.SceneEntity, cmds []core.Command) map[uuid.UUID]uuid.UUID {
+	parents := make(map[uuid.UUID]uuid.UUID)
+	for i := range put {
+		parents[put[i].ID], _ = parentOf(put[i].Components)
+	}
+	for _, c := range cmds {
+		if c.Field.Component == world.ParentComponentID && c.Value.Kind() == core.KindUUID {
+			parents[c.Field.Entity] = c.Value.UUID()
+		}
+	}
+	return parents
+}
+
+// parentCycles returns the entities of st that would be their own ancestors
+// once those of parents hang where it says. Two valid trees can form a cycle
+// when combined. A cycle that st already has is not reported.
+func parentCycles(st world.Store, parents map[uuid.UUID]uuid.UUID) []uuid.UUID {
+	// Completed chains are remembered, so long shared paths are linear.
+	done := make(map[uuid.UUID]bool)
+	var path, out []uuid.UUID
+	for start := range parents {
+		path = path[:0]
+		moved := false
+		for id := start; id != (uuid.UUID{}); {
+			if finished, seen := done[id]; seen {
+				if !finished {
+					cycle := path[slices.Index(path, id):]
+					for _, id := range cycle {
+						p, ok := parents[id]
+						moved = moved || ok && p != parentID(st, id)
+					}
+					if moved {
+						out = append(out, cycle...)
+					}
+				}
+				break
+			}
+			done[id] = false
+			path = append(path, id)
+			p, ok := parents[id]
+			if !ok {
+				p = parentID(st, id)
+			}
+			id = p
+		}
+		for _, id := range path {
+			done[id] = true
+		}
+	}
+	return out
 }
 
 func cmpOr(s, fallback string) string {

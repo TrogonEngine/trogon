@@ -77,7 +77,7 @@ func saveDocuments(docs []*Document, checkClean bool, decisions map[*Document]Re
 
 // ErrForeground reports that a save prepared with PrepareSave needs the
 // document thread after all: a scene changed on disk and needs a merge,
-// a Git conflict waits for its decisions, or a prefab write or a move
+// a Git conflict file lies next to it, or a prefab write or a move
 // between rooms is pending. Nothing was published. Save again with
 // SaveResolved, which does that work on the caller's goroutine.
 var ErrForeground = errors.New("save needs the document thread")
@@ -191,6 +191,11 @@ func (p *SavePlan) write() error {
 		sidecar, err := readSidecar(path + merge.GitSidecarSuffix)
 		if err != nil {
 			return err
+		}
+		if !p.background {
+			if sidecar, err = s.d.retireSidecar(sidecar); err != nil {
+				return err
+			}
 		}
 		if sidecar == nil && p.decisions[s.d].git != ([32]byte{}) {
 			return ErrExternal

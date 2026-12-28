@@ -253,3 +253,49 @@ func BenchmarkEntityFind(b *testing.B) {
 		}
 	}
 }
+
+// TestDiffByteCap: world.diff stops before the response cap at a revision
+// boundary, and answers resync_required for a revision that never fits.
+func TestDiffByteCap(t *testing.T) {
+	h := newHarness(t, agentapi.Config{Limits: agent.Limits{MaxResponseBytes: 12 << 10}})
+	c := h.session("a", tokenA)
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:d"}, nil)
+	spawn := func(from, n int) {
+		var cmds []agent.BatchCommand
+		for i := range n {
+			cmds = append(cmds, box(from+i, "crate", [3]float32{float32(i), 0, 0}, [3]float32{1, 1, 1}, uuid.UUID{}))
+		}
+		c.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:d", Commands: cmds}, nil)
+	}
+	for i := range 30 {
+		spawn(i+1, 1)
+	}
+	spawn(100, 60) // revision 31, over the cap alone
+	spawn(200, 1)
+	since, seen := uint64(0), 0
+	for since < 30 {
+		var d agent.DiffResult
+		c.ok(agent.MethodWorldDiff, agent.DiffParams{World: "ws:d", Since: since}, &d)
+		if d.ResyncRequired || !d.Truncated || len(d.Changes) == 0 || d.Changes[0].Revision != since+1 {
+			t.Fatalf("since %d: %d changes, resync %v, truncated %v", since, len(d.Changes), d.ResyncRequired, d.Truncated)
+		}
+		for _, ch := range d.Changes {
+			if ch.Op == agent.OpSpawn {
+				seen++
+			}
+		}
+		since = d.Changes[len(d.Changes)-1].Revision
+	}
+	if since != 30 || seen != 30 {
+		t.Fatal("at revision", since, "after", seen, "spawns")
+	}
+	var d agent.DiffResult
+	c.ok(agent.MethodWorldDiff, agent.DiffParams{World: "ws:d", Since: since, Limit: 1}, &d)
+	if !d.ResyncRequired || d.Truncated || len(d.Changes) != 0 || d.Revision != 32 {
+		t.Fatalf("%+v", d)
+	}
+	c.ok(agent.MethodWorldDiff, agent.DiffParams{World: "ws:d", Since: 31}, &d)
+	if len(d.Changes) == 0 {
+		t.Fatal("nothing after the large revision")
+	}
+}

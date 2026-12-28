@@ -59,6 +59,7 @@ type MergeConflict struct {
 	// Reason is "changed" or "deleted" (the entity, since the fork),
 	// "reference" (a merged field names an entity gone from the edit
 	// world, or the edit world still names one the merge takes out),
+	// "cycle" (the moves of both sides make Entity its own ancestor),
 	// "prefab" (a prefab document changed since the fork, or the workspace
 	// took out or restructured Entity, a prefab's member) or "added" (the
 	// new entity's ID is taken). workspace.diff lists what a merge would

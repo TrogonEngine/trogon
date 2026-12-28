@@ -241,9 +241,12 @@ type Change struct {
 type DiffResult struct {
 	Changes []Change `json:"changes"`
 	// ResyncRequired is set when history before Since has been
-	// compacted: re-read the tree.
+	// compacted, or the revision after Since alone is over the response
+	// cap: re-read the tree.
 	ResyncRequired bool `json:"resync_required,omitempty"`
-	Truncated      bool `json:"truncated,omitempty"`
+	// Truncated is set when more revisions follow: ask again with the last
+	// one returned as Since.
+	Truncated bool `json:"truncated,omitempty"`
 	Meta
 }
 
