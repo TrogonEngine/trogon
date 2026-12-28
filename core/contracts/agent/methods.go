@@ -59,7 +59,8 @@ const (
 	// AccessRead needs [ScopeRead].
 	AccessRead
 	// AccessWrite needs edit:<doc> for an edit world, and [ScopeSim] for a
-	// workspace or "pie". It is refused in read-only mode.
+	// workspace of the session's own or "pie". It is refused in read-only
+	// mode.
 	AccessWrite
 	// AccessSim needs [ScopeSim]; refused on edit worlds.
 	AccessSim

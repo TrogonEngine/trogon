@@ -99,6 +99,10 @@ func (p *Plugin) cmdBatch(ctx context.Context, c *conn, params json.RawMessage) 
 		if err != nil {
 			return err
 		}
+		if kind == agent.WorldWorkspace && ws.owner != s.id {
+			// Its owner may merge it under its own name and edit scope.
+			return errorf(core.CodeDenied, "workspace %s belongs to another session", prm.World)
+		}
 		res.Revision = ws.rev
 		before := ws.rev
 		if err := p.applyBatch(w, ws, s.author(), &prm, res); err != nil {

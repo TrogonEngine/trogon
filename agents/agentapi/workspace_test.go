@@ -242,3 +242,23 @@ func TestSimOnFork(t *testing.T) {
 		t.Fatal("world.destroy left the sim copy", worlds(), base)
 	}
 }
+
+// TestBatchOnForeignWorkspace: a session cannot write to another session's
+// fork, whose merge would land the edit under the owner's name and scope.
+func TestBatchOnForeignWorkspace(t *testing.T) {
+	h := newHarness(t, agentapi.Config{Tokens: []agentapi.Token{
+		{AgentID: "a", Token: tokenA, Scopes: allScopes()},
+		{AgentID: "b", Token: tokenB, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim}}}}, store.New())
+	d := openDoc(t, h)
+	a, b := h.session("a", tokenA), h.session("b", tokenB)
+	a.ok(agent.MethodWorkspaceFork, agent.ForkParams{World: "edit:room.scene", Workspace: "ws:1"}, nil)
+	b.fail(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{setDoor(9)}}, core.CodeDenied)
+	b.fail(agent.MethodSelectionTransform, map[string]any{"world": "ws:1", "entities": []string{wsDoor}, "translate": [3]float32{8, 0, 0}}, core.CodeDenied)
+	var m agent.MergeResult
+	a.ok(agent.MethodWorkspaceMerge, agent.MergeParams{World: "ws:1", IdempotencyKey: "m"}, &m)
+	if m.Applied || doorX(t, h, d) != 1 {
+		t.Fatal(m, doorX(t, h, d))
+	}
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:2"}, nil)
+	b.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:2", Commands: []agent.BatchCommand{{Op: agent.OpSpawn, Entity: id(1)}}}, nil)
+}
