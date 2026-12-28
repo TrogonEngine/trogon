@@ -132,7 +132,9 @@ To write a release `.pak`, prefilter a sky or check loudness from the command li
 ### KTX 2.0 textures
 
 With compression set to `auto`, the importer keeps the original mip data
-when the target can sample it. For example, an Android bake can preserve
+when the target can sample it, the size fits `max_size` and a compressed
+texture is whole blocks. Otherwise it bakes the top level again, with a
+warning. For example, an Android bake can preserve
 ETC2 blocks while a desktop bake can convert the same texture to BC7.
 The importer checks the source size, dimensions and total decoded mip
 bytes before decompressing a level. For Basis Universal, the baker transcodes the top level to

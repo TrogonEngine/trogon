@@ -12,9 +12,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/trogonengine/trogon/editor/character"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/ui/screen"
 )
 
 // Byte ranges refer to the original quoted token. Replacing only that
@@ -79,12 +82,16 @@ func glbJSON(data []byte) ([]byte, error) {
 	return data[20 : 20+n], nil
 }
 
-// screenPictures finds the pictures that a screen names: the source of an Image
-// and the icons of a list or grid, also under a condition. Target is the text as
-// it is written, relative to the folder of the screen.
-func screenPictures(data []byte) ([]Binding, error) {
+// screenLinks finds the files that a screen names. Those are the pictures: the
+// source of an Image and the icons of a list or grid, also under a condition.
+// Target is then the text as it is written, relative to the folder of the
+// screen. And there are the widgets: each can be a form, which is a screen of
+// the same folder.
+func screenLinks(data []byte) ([]Binding, error) {
 	var found []Binding
 	prop, list := "", false // the property whose value is being read
+	var last pathSpan       // the word before, which is a widget if a brace follows
+	when := false           // the words before the brace are a condition
 	for i := 0; i < len(data); {
 		start := i
 		switch c := data[i]; {
@@ -92,7 +99,14 @@ func screenPictures(data []byte) ([]Binding, error) {
 			for i < len(data) && data[i] != '\n' {
 				i++
 			}
+		case c == '/' && i+1 < len(data) && data[i+1] == '*':
+			n := bytes.Index(data[i+2:], []byte("*/"))
+			if n < 0 {
+				return nil, fmt.Errorf("comment without an end in line %d", 1+bytes.Count(data[:start], []byte("\n")))
+			}
+			i += n + 4
 		case c == '"':
+			last = pathSpan{}
 			for i++; i < len(data) && data[i] != '"' && data[i] != '\n'; i++ {
 				if data[i] == '\\' {
 					i++
@@ -112,19 +126,21 @@ func screenPictures(data []byte) ([]Binding, error) {
 			if !list {
 				prop = ""
 			}
-		case c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
-			for i < len(data) && (data[i] == '_' || data[i] == '.' || data[i] >= 'a' && data[i] <= 'z' || data[i] >= 'A' && data[i] <= 'Z' || data[i] >= '0' && data[i] <= '9') {
+		case c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= utf8.RuneSelf:
+			for i < len(data) && (data[i] == '_' || data[i] == '.' || data[i] >= utf8.RuneSelf || data[i] >= 'a' && data[i] <= 'z' || data[i] >= 'A' && data[i] <= 'Z' || data[i] >= '0' && data[i] <= '9') {
 				i++
 			}
 			word := string(data[start:i])
+			last = pathSpan{start: start, end: i, relative: true}
 			for i < len(data) && (data[i] == ' ' || data[i] == '\t') {
 				i++
 			}
 			if i < len(data) && data[i] == ':' {
-				prop, list = word, false
+				prop, list, last = word, false, pathSpan{}
 				i++
 			} else if !list {
 				prop = ""
+				when = when || word == "when"
 			}
 		default:
 			switch c {
@@ -132,6 +148,15 @@ func screenPictures(data []byte) ([]Binding, error) {
 				list = prop != ""
 			case ']', '{', '}', ';':
 				prop, list = "", false
+			}
+			if c == '{' {
+				if last.end > 0 && !when {
+					found = append(found, Binding{Field: "form", Target: string(data[last.start:last.end]) + screen.Ext, span: last, form: true})
+				}
+				when = false
+			}
+			if !unicode.IsSpace(rune(c)) {
+				last = pathSpan{}
 			}
 			i++
 		}
@@ -182,11 +207,11 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 		return links, nil
 	}
 	if ext == ".screen" {
-		pictures, err := screenPictures(data)
+		found, err := screenLinks(data)
 		if err != nil {
 			return nil, err
 		}
-		for i, l := range pictures {
+		for i, l := range found {
 			// Text with a name in braces comes from the game's data. What is no
 			// path inside the project is no file that a screen could open.
 			if l.Target == "" || strings.HasPrefix(l.Target, "/") || strings.Contains(l.Target, "{") {
@@ -196,6 +221,7 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 				if err := add(fmt.Sprintf("%s[%d]", l.Field, i), l.Target, l.span); err != nil {
 					return nil, err
 				}
+				links[len(links)-1].form = l.form
 			}
 		}
 		return links, nil
@@ -238,7 +264,11 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 		model := character.IsSource(name) && len(parts) == 4 && (parts[1] == "images" || parts[1] == "buffers") && parts[3] == "uri"
 		part := ext == ".character" && len(parts) == 3 && parts[1] == "parts"
 		line := ext == ".character" && len(parts) > 1 && parts[1] == "lines" && (len(parts) == 4 && parts[3] == "audio" || len(parts) == 5 && parts[3] == "clip" && parts[4] == "source")
-		startup := name == projectcfg.SettingsFile && (field == "/game_scene" || field == "/startup/character" || field == "/startup/screen" || strings.HasPrefix(field, "/startup/scenes/"))
+		setup := field
+		if len(parts) > 3 && parts[1] == "profiles" {
+			setup = "/" + strings.Join(parts[3:], "/") // a named profile has the same fields
+		}
+		startup := name == projectcfg.SettingsFile && (setup == "/game_scene" || setup == "/startup/character" || setup == "/startup/screen" || strings.HasPrefix(setup, "/startup/scenes/"))
 		if !model && !part && !line && !startup {
 			continue
 		}

@@ -2,6 +2,7 @@ package act
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/core/exact"
 	nav "github.com/trogonengine/trogon/navigation"
 )
 
@@ -21,6 +22,10 @@ type Grid struct {
 	Origin  mgl32.Vec3 // the centre of cell 0, 0, on the ground
 	Size    float64    // of a cell, in metres
 	Profile nav.Profile
+	// Limit bounds the cells a search expands, 0 for nav.MaxExpansions. An
+	// action fails when its search runs out, so raise it for long detours on
+	// large grids.
+	Limit int
 }
 
 // Point converts a place in the world to cells.
@@ -36,7 +41,7 @@ func (g *Grid) World(p nav.Point) mgl32.Vec3 {
 // Route implements [Ground].
 func (g *Grid) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
 	a, b := g.Point(from), g.Point(to)
-	path := g.Grid.Query(nav.Query{Start: a.Cell(), Goal: b.Cell(), Profile: g.Profile, Closest: true})
+	path := g.Grid.Query(nav.Query{Start: a.Cell(), Goal: b.Cell(), Profile: g.Profile, Closest: true, Limit: g.Limit})
 	if len(path.Cells) == 0 {
 		return dst, false, false
 	}
@@ -75,35 +80,70 @@ func (g *Grid) RecheckDoors(before nav.Grid, b *Body) (nav.DoorBlock, bool) {
 // that walk around each other. In each tick, after the trees: Lead every body,
 // step the crowd, advance its agents, and call Follow for every body instead
 // of Body.Advance. Save the agents too.
+//
+// An agent keeps its top speed while b stands still: it needs one to step
+// aside for others and to walk out of a cell that closed on it.
 func (g *Grid) Lead(b *Body, a *nav.Agent, now uint64) {
-	a.MaxSpeed = b.Speed / g.Size
+	if b.Speed > 0 {
+		a.MaxSpeed = b.Speed / g.Size
+	} else if a.MaxSpeed == 0 {
+		a.MaxSpeed = defaultSpeed / g.Size
+	}
 	switch {
 	case len(b.Route) == 0:
 		if a.State != nav.Idle {
 			a.Follow(nav.Trail{})
 		}
 	case b.Planned == now || a.State == nav.Idle:
-		points := make([]nav.Point, len(b.Route))
+		trail := nav.Trail{Points: make([]nav.Point, len(b.Route))}
 		for i, p := range b.Route {
-			points[i] = g.Point(p)
+			trail.Points[i] = g.Point(p)
+			// Only the leg of a link spans blocked ground, and a crowd does
+			// not walk there by itself.
+			if i > 0 && !g.Grid.ClearLine(trail.Points[i-1], trail.Points[i]) {
+				trail.Hops = append(trail.Hops, nav.Hop{Step: i - 1})
+			}
 		}
-		a.Follow(nav.Trail{Points: points})
+		a.Follow(trail)
 	}
 }
 
-// Follow moves b to where the crowd took its agent.
-func (g *Grid) Follow(b *Body, a *nav.Agent) {
+// Follow moves b to where the crowd took its agent. An agent at a link goes
+// straight across it at its top speed, dt seconds in each call.
+func (g *Grid) Follow(b *Body, a *nav.Agent, dt float64) {
+	if a.State == nav.AtLink {
+		cross(a, dt)
+	}
 	b.At = g.World(a.Position)
 	b.Velocity = mgl32.Vec3{float32(a.Velocity.X * g.Size), 0, float32(a.Velocity.Z * g.Size)}
 	if len(b.Route) > 0 {
 		b.Next = uint32(a.Next)
+		if a.State == nav.AtLink {
+			b.Next++ // it is past the near end
+		}
 		if a.State == nav.Arrived {
 			b.Next, b.Short = uint32(len(b.Route)), true // others may be in its place
 		}
 	}
 }
 
-// Mesh finds routes on a navigation mesh.
+// cross takes an agent one step towards the far end of its link.
+func cross(a *nav.Agent, dt float64) {
+	end := a.Route.Points[a.Next+1]
+	x, z := end.X-a.Position.X, end.Z-a.Position.Z
+	far := exact.Hypot(x, z)
+	if far <= float64(a.MaxSpeed*dt) {
+		a.Position, a.Velocity = end, nav.Point{}
+		a.Resume()
+		return
+	}
+	k := a.MaxSpeed / far
+	a.Velocity = nav.Point{X: x * k, Z: z * k}
+	a.Advance(dt)
+}
+
+// Mesh finds routes on a navigation mesh. Route sets Query.Bends, so that a
+// body goes over hills and not through them.
 type Mesh struct {
 	Mesh  nav.Mesh
 	Query nav.MeshQuery
@@ -112,6 +152,7 @@ type Mesh struct {
 // Route implements [Ground].
 func (m *Mesh) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
 	at := func(p mgl32.Vec3) nav.Vec3 { return nav.Vec3{X: float64(p[0]), Y: float64(p[1]), Z: float64(p[2])} }
+	m.Query.Bends = true
 	path := m.Query.Find(m.Mesh, at(from), at(to))
 	if len(path.Points) == 0 {
 		return dst, false, false

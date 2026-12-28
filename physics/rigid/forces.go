@@ -4,15 +4,13 @@ package rigid
 
 import (
 	"errors"
-	"math"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/exact"
 )
-
-type vec = mgl32.Vec3
 
 // Body snapshots a root transform and velocity before a fixed step.
 // Read it again each tick. Attachment points are local metres.
@@ -41,8 +39,8 @@ func Read(store world.Store, e world.Entity) (Body, error) {
 // Point returns a local attachment's world position and velocity, accounting
 // for spin around the collider's centre of mass.
 func (b Body) Point(local vec) (vec, vec) {
-	offset := b.Transform.Rotation.Rotate(local)
-	return b.Transform.Position.Add(offset), b.Motion.LinearVelocity.Add(b.Motion.AngularVelocity.Cross(b.Transform.Rotation.Rotate(local.Sub(b.Center))))
+	rot := b.Transform.Rotation
+	return add(b.Transform.Position, rotate(rot, local)), add(b.Motion.LinearVelocity, cross(b.Motion.AngularVelocity, rotate(rot, sub(local, b.Center))))
 }
 
 // Pontoon shares the buoyancy sample type used by fluid solvers.
@@ -50,7 +48,7 @@ type Pontoon = physics.Pontoon
 
 // Pose returns the body ID, world centre of mass and world orientation.
 func (b Body) Pose() (uuid.UUID, vec, mgl32.Quat) {
-	return b.ID, b.Transform.Position.Add(b.Transform.Rotation.Rotate(b.Center)), b.Transform.Rotation
+	return b.ID, add(b.Transform.Position, rotate(b.Transform.Rotation, b.Center)), b.Transform.Rotation
 }
 
 // Float applies Archimedes lift and relative drag at submerged attachments.
@@ -83,12 +81,12 @@ func (b Body) Displace(space physics.Space, points []Pontoon, surface func(x, z 
 		if fraction == 0 {
 			continue
 		}
-		force := gravity.Mul(-density * p.Volume * fraction).Add(current.Sub(v).Mul(drag * fraction))
+		force := madd(scale(gravity, -density*p.Volume*fraction), sub(current, v), drag*fraction)
 		if err := space.ApplyForceAt(b.ID, force, pos); err != nil {
 			return err
 		}
 		if displaced != nil {
-			displaced(pos[0], pos[2], p.Volume*fraction)
+			displaced(pos[0], pos[2], float32(p.Volume*fraction))
 		}
 	}
 	return nil
@@ -133,9 +131,9 @@ func (b Body) Drive(space physics.Space, wheels []Wheel, input Controls, mask ui
 		if w.Powered {
 			drive = input.Drive
 		}
-		drive -= min(input.Brake, max(-input.Brake, s.velocity.Dot(s.forward)*share))
+		drive -= min(input.Brake, max(-input.Brake, float32(dot(s.velocity, s.forward)*share)))
 		tire := s.friction(w.Grip, drive, share)
-		if err := space.ApplyForceAt(b.ID, s.normal.Mul(s.Load).Add(tire), s.Point); err != nil {
+		if err := space.ApplyForceAt(b.ID, madd(tire, s.normal, s.Load), s.Point); err != nil {
 			return err
 		}
 		out[i] = s.WheelContact
@@ -162,34 +160,34 @@ type suspension struct {
 
 func (b Body) suspension(space physics.Space, w Wheel, steer float32, mask uint32) suspension {
 	rot := b.Transform.Rotation
-	up := rot.Rotate(vec{0, 1, 0})
+	up := rotate(rot, vec{0, 1, 0})
 	mount, _ := b.Point(w.Mount)
-	hit, ok := space.RayCast(mount, up.Mul(-1), w.Radius+w.Travel, mask)
-	if !ok || hit.Entity == b.ID || hit.Normal.Dot(up) < .15 {
+	hit, ok := space.RayCast(mount, scale(up, -1), w.Radius+w.Travel, mask)
+	if !ok || hit.Entity == b.ID || dot(hit.Normal, up) < .15 {
 		return suspension{}
 	}
 	com, _ := b.Point(b.Center)
-	v := b.Motion.LinearVelocity.Add(b.Motion.AngularVelocity.Cross(hit.Point.Sub(com)))
+	v := add(b.Motion.LinearVelocity, cross(b.Motion.AngularVelocity, sub(hit.Point, com)))
 	compression := min(w.Travel, max(0, w.Travel+w.Radius-hit.Distance))
-	load := max(0, w.Spring*compression-w.Damper*v.Dot(hit.Normal))
+	load := max(0, float32(w.Spring*compression)-float32(w.Damper*dot(v, hit.Normal)))
 	if !w.Steer {
 		steer = 0
 	}
-	sn, cs := math.Sincos(float64(steer))
-	forward := rot.Rotate(vec{-float32(sn), 0, -float32(cs)})
-	right := forward.Cross(hit.Normal)
-	if right.LenSqr() < 1e-8 {
+	sn, cs := exact.Sincos(float64(steer))
+	forward := rotate(rot, vec{-float32(sn), 0, -float32(cs)})
+	right := cross(forward, hit.Normal)
+	if dot(right, right) < 1e-8 {
 		return suspension{}
 	}
-	right = right.Normalize()
-	forward = hit.Normal.Cross(right)
+	right = normalize(right)
+	forward = cross(hit.Normal, right)
 	return suspension{WheelContact{true, hit.Point, compression, load}, v, hit.Normal, forward, right}
 }
 
 func (s suspension) friction(grip, drive, share float32) vec {
-	tire := s.forward.Mul(drive).Sub(s.right.Mul(s.velocity.Dot(s.right) * share))
-	if limit := s.Load * grip; tire.LenSqr() > limit*limit {
-		tire = tire.Normalize().Mul(limit)
+	tire := madd(scale(s.forward, drive), s.right, -dot(s.velocity, s.right)*share)
+	if limit := s.Load * grip; dot(tire, tire) > limit*limit {
+		tire = scale(normalize(tire), limit)
 	}
 	return tire
 }

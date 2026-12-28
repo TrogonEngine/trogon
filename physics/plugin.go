@@ -411,7 +411,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		p.writeBodies()
 		p.writeJoints()
 	} else {
-		sp.d.dropForces()
+		sp.d.hold()
 	}
 	sp.triggers()
 }

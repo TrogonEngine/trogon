@@ -69,7 +69,9 @@ contribution includes refraction and the effect of the tone curve.
 Each layer reprojects its own samples, rejects mismatched depths before
 interpolation and limits history colour to its current neighbourhood.
 A single draw composites all layers over the independently filtered
-opaque image. External upscalers receive the combined velocity and
+opaque image. A view with depth of field keeps one history with the
+combined velocity instead, because the lens blurs the scene after the
+captures. External upscalers receive the combined velocity and
 handle their own histories.
 
 Removing the last pane exposes the opaque history. A camera cut, resize

@@ -523,3 +523,37 @@ func TestNotes(t *testing.T) {
 		t.Fatal("a note can be written during Play")
 	}
 }
+
+// A drag that goes back to its start leaves the running copy as it was.
+func TestDragBackInPlay(t *testing.T) {
+	s := partStudio(t)
+	selectObjects(t, s, 1)
+	s.execute(keyPlay, false)
+	obj, _ := s.store().Lookup(worldtest.ID(1))
+	place := func() float64 {
+		return float64(s.store().Get(obj, world.TransformComponentID).(*world.Transform).Position[0])
+	}
+	size := func() float64 { return float64(light(t, s, 1).Range) }
+	for _, c := range []struct {
+		field string
+		value func() float64
+	}{{"part/gfx.light/range", size}, {slotID(positionX), place}} {
+		b, was := partAt(t, s, c.field), c.value()
+		at := center(b.bounds)
+		s.hit(at, testSize, false)
+		for _, dx := range []int{40, 8, 0} {
+			s.dragTo(at.Add(image.Pt(dx, 0)), testSize)
+			if moved := c.value() != was; moved != (dx != 0) {
+				t.Fatalf("%s at %d: %v, was %v", c.field, dx, c.value(), was)
+			}
+		}
+		s.release()
+		if c.value() != was {
+			t.Fatal(c.field, "after the release", c.value(), was)
+		}
+	}
+	s.execute(keyPlay, false)
+	if s.kept != nil {
+		t.Fatalf("kept %+v", s.kept.list)
+	}
+}

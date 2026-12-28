@@ -7,6 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 func TestReferenceDeformedSurface(t *testing.T) {
@@ -80,5 +81,39 @@ func checkReferenceAnimatedMotion(t *testing.T, backend gfx.Backend) {
 	expected := .2 * p.Views[0].Proj[0] * 24 / 2
 	if hit.Object != 1 || mgl32.Abs(hit.Motion[0]-expected) > .01 || mgl32.Abs(hit.Motion[1]) > .01 {
 		t.Fatal("motion", hit.Motion, "want", expected, "at", hit.Position)
+	}
+}
+
+// Guides and rays belong to the stable camera, not to the raster passes'
+// jittered one.
+func TestReferenceStill(t *testing.T) {
+	referenceCausticStage(t) // skips where there is no desktop GPU
+	for _, ortho := range []bool{false, true} {
+		s := newStage(t, 64, 64, Config{AntiAliasing: AATemporal, NoBackgroundPrewarm: true, HardwareRayQueries: true})
+		if ortho {
+			s.p.Views[0].Proj = orthoReverseZ(3, 3, .05, 50)
+		}
+		s.p.Instances = nil
+		s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, 0, -4}, mgl32.Vec3{1, 1, 1})
+		s.p.Instances[0].MotionID = 5
+		var first *ReferenceFrame
+		jittered := false
+		for range 4 {
+			prev := *s.p
+			f := captureCaustics(t, s, ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Previous: &prev})
+			jittered = jittered || s.r.frame.TemporalJitter != mgl32.Vec4{}
+			if first == nil {
+				first = f
+			}
+			for i, p := range f.Pixels {
+				q := first.Pixels[i]
+				if p.Object != q.Object || p.Position.Sub(q.Position).Len() > 1e-4 || p.Motion.Len() > 1e-3 {
+					t.Fatalf("ortho %t pixel %d: object %d at %v moves %v, first %d at %v", ortho, i, p.Object, p.Position, p.Motion, q.Object, q.Position)
+				}
+			}
+		}
+		if !jittered {
+			t.Error("the camera had no jitter to leave out", ortho)
+		}
 	}
 }

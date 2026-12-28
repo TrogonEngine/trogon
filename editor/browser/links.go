@@ -17,6 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/editor/character"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/ui/screen"
 )
 
 // Binding identifies a single consumer field. A zero GUID denotes a path.
@@ -26,6 +27,7 @@ type Binding struct {
 	GUID                assets.GUID
 	Node                string `json:",omitempty"`
 	span                pathSpan
+	form                bool // Target is used by the name of its file, not by a path
 }
 
 // Dependencies indexes one read-only project snapshot. Orphans have no
@@ -149,6 +151,7 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 	if err != nil {
 		return nil, err
 	}
+	links = forms(links, g.files)
 	// A scene can use a glTF mesh/material GUID with no sidecar of its
 	// own. Dry-import only if a reference still needs an owner.
 	if slices.ContainsFunc(links, func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }) {
@@ -224,6 +227,26 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 		}
 	}
 	return g, ctx.Err()
+}
+
+// forms leaves out the widgets of screens that are not other screens of the
+// project: those of the toolkit, and those that only the game knows.
+func forms(links []Binding, files map[string]bool) []Binding {
+	var lib *screen.Library
+	return slices.DeleteFunc(links, func(l Binding) bool {
+		if !l.form {
+			return false
+		}
+		if !files[l.Target] || l.Target == l.From {
+			return true
+		}
+		if lib == nil {
+			lib = screen.NewLibrary()
+		}
+		// A form comes before a look with its name, but after a widget.
+		t := lib.Type(strings.TrimSuffix(path.Base(l.Target), screen.Ext))
+		return t != nil && !t.IsLook()
+	})
 }
 
 // Character presets name mesh nodes, so a present file can still contain

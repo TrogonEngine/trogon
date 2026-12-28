@@ -26,11 +26,15 @@ type aseLayer struct {
 	tiles      bool
 	blend      int
 	opacity    int
+	parent     int // the group it is composited in, or -1 for the picture
+	order      int // among the layers of its parent
+	children   int
 }
 
 type aseCel struct {
 	layer, x, y, opacity, z int
-	w, h                    int
+	group                   bool // the picture of the group in layer
+	w, h, depth             int
 	pix                     []byte // as in the file
 }
 
@@ -38,9 +42,11 @@ type aseFile struct {
 	w, h, depth int
 	clear       int // the transparent palette index
 	opacity     bool
+	groups      bool // groups have an opacity and a blend mode of their own
 	palette     [256][4]uint8
 	layers      []aseLayer
-	parents     []bool // whether the group at each level is visible
+	parents     []int // the layer at each level
+	roots       int   // layers without a parent
 	frames      [][]aseCel
 	budget      int // bytes of pixels the file may still unpack
 }
@@ -52,7 +58,8 @@ func decodeAseprite(data []byte, lim assets.Limits) (*image.NRGBA, error) {
 	r.take(6)
 	frames := r.u16()
 	f := &aseFile{w: r.u16(), h: r.u16(), depth: r.u16()}
-	f.opacity = r.u32()&1 != 0
+	flags := r.u32()
+	f.opacity, f.groups = flags&1 != 0, flags&2 != 0
 	r.take(10)
 	f.clear = r.u8()
 	r.take(99)
@@ -107,17 +114,57 @@ func decodeAseprite(data []byte, lim assets.Limits) (*image.NRGBA, error) {
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, frames*f.w, f.h))
 	for i, cels := range f.frames {
-		// The z-index moves a cel among the layers of its frame.
-		slices.SortStableFunc(cels, func(a, b aseCel) int {
-			return cmp.Or(cmp.Compare(a.layer+a.z, b.layer+b.z), cmp.Compare(a.z, b.z))
-		})
+		items := map[int][]aseCel{}
+		seen := map[int]bool{-1: true}
 		for _, c := range cels {
-			if err := f.draw(img, i*f.w, c); err != nil {
-				return nil, err
+			at := f.layers[c.layer].parent
+			items[at] = append(items[at], c)
+			for !seen[at] {
+				seen[at] = true
+				up := f.layers[at].parent
+				items[up] = append(items[up], aseCel{layer: at, group: true})
+				at = up
 			}
+		}
+		frame := &image.NRGBA{Pix: img.Pix[4*i*f.w:], Stride: img.Stride, Rect: image.Rect(0, 0, f.w, f.h)}
+		if err := f.compose(frame, items, -1); err != nil {
+			return nil, err
 		}
 	}
 	return img, nil
+}
+
+// compose draws the cels and groups of one parent over dst.
+func (f *aseFile) compose(dst *image.NRGBA, items map[int][]aseCel, parent int) error {
+	// The z-index moves a cel among the layers beside it.
+	cels := items[parent]
+	slices.SortStableFunc(cels, func(a, b aseCel) int {
+		return cmp.Or(cmp.Compare(f.layers[a.layer].order+a.z, f.layers[b.layer].order+b.z), cmp.Compare(a.z, b.z), cmp.Compare(a.layer, b.layer))
+	})
+	for _, c := range cels {
+		if !c.group {
+			if err := f.draw(dst, c); err != nil {
+				return err
+			}
+			continue
+		}
+		// A group is a picture of its own, laid over the ones below.
+		size := 4 * dst.Rect.Dx() * dst.Rect.Dy()
+		if size > f.budget {
+			return fmt.Errorf("%w: the Aseprite groups need too much memory", assets.ErrLimit)
+		}
+		f.budget -= size
+		own := image.NewNRGBA(dst.Rect)
+		if err := f.compose(own, items, c.layer); err != nil {
+			return err
+		}
+		c.w, c.h, c.depth, c.opacity, c.pix = f.w, f.h, 32, 255, own.Pix
+		if err := f.draw(dst, c); err != nil {
+			return err
+		}
+		f.budget += size
+	}
+	return nil
 }
 
 func (f *aseFile) newPalette(c *reader) error {
@@ -162,22 +209,31 @@ func (f *aseFile) oldPalette(c *reader) error {
 func (f *aseFile) layer(c *reader) error {
 	flags, kind, level := c.u16(), c.u16(), c.u16()
 	c.take(4)
-	l := aseLayer{blend: c.u16(), opacity: c.u8(), background: flags&8 != 0, tiles: kind == 2}
+	l := aseLayer{parent: -1, order: len(f.layers), blend: c.u16(), opacity: c.u8(), background: flags&8 != 0, tiles: kind == 2}
 	c.take(3)
 	l.name = string(c.take(c.u16()))
 	if c.short || level > len(f.parents) {
 		return corruptf("Aseprite layer %d", len(f.layers))
 	}
-	if !f.opacity {
+	if group := kind == 1; !group && !f.opacity || group && !f.groups {
 		l.opacity = 255
 	}
 	l.visible = flags&1 != 0 && flags&64 == 0 // 64: a reference image
 	f.parents = f.parents[:level]
 	if level > 0 {
-		l.visible = l.visible && f.parents[level-1]
+		l.visible = l.visible && f.layers[f.parents[level-1]].visible
+	}
+	if f.groups {
+		siblings := &f.roots
+		if level > 0 {
+			l.parent = f.parents[level-1]
+			siblings = &f.layers[l.parent].children
+		}
+		l.order = *siblings
+		*siblings++
 	}
 	// Any layer may stand as a parent; only groups have children.
-	f.parents = append(f.parents, l.visible)
+	f.parents = append(f.parents, len(f.layers))
 	f.layers = append(f.layers, l)
 	return nil
 }
@@ -191,7 +247,7 @@ func (f *aseFile) cel(c *reader) error {
 	if !f.layers[layer].visible {
 		return nil
 	}
-	cel := aseCel{layer: layer, x: x, y: y, opacity: opacity, z: z}
+	cel := aseCel{layer: layer, x: x, y: y, opacity: opacity, z: z, depth: f.depth}
 	at := len(f.frames) - 1
 	switch kind {
 	case 1: // linked
@@ -237,8 +293,8 @@ func (f *aseFile) cel(c *reader) error {
 	return nil
 }
 
-// draw lays a cel over the frame whose left edge is at x0.
-func (f *aseFile) draw(img *image.NRGBA, x0 int, c aseCel) error {
+// draw lays a cel over dst.
+func (f *aseFile) draw(dst *image.NRGBA, c aseCel) error {
 	l := &f.layers[c.layer]
 	mix := aseBlend(l.blend)
 	if mix == nil {
@@ -248,7 +304,7 @@ func (f *aseFile) draw(img *image.NRGBA, x0 int, c aseCel) error {
 	for y := max(0, -c.y); y < c.h && c.y+y < f.h; y++ {
 		for x := max(0, -c.x); x < c.w && c.x+x < f.w; x++ {
 			var s [4]uint8
-			switch i := y*c.w + x; f.depth {
+			switch i := y*c.w + x; c.depth {
 			case 32:
 				copy(s[:], c.pix[4*i:])
 			case 16:
@@ -263,13 +319,13 @@ func (f *aseFile) draw(img *image.NRGBA, x0 int, c aseCel) error {
 			if sa == 0 {
 				continue
 			}
-			d := img.Pix[(c.y+y)*img.Stride+4*(x0+c.x+x):]
+			d := dst.Pix[(c.y+y)*dst.Stride+4*(c.x+x):]
 			da := int(d[3])
 			out := 255*sa + da*(255-sa) // alpha times 255
 			for k := range 3 {
-				src, dst := int(s[k]), int(d[k])
-				src = div255(src*(255-da) + mix(dst, src)*da)
-				d[k] = uint8((src*sa*255 + dst*da*(255-sa) + out/2) / out)
+				src, back := int(s[k]), int(d[k])
+				src = div255(src*(255-da) + mix(back, src)*da)
+				d[k] = uint8((src*sa*255 + back*da*(255-sa) + out/2) / out)
 			}
 			d[3] = uint8(div255(out))
 		}

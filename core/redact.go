@@ -126,7 +126,9 @@ func (h *redactHandler) attr(a slog.Attr, secret bool) slog.Attr {
 //   - the credential after "Bearer " or "Basic ";
 //   - the value after a key that names a secret and a ":" or "=", as in
 //     token=..., "api_key": "...", Authorization: ... or
-//     X-Session-Token: ... (see NewRedactHandler for the key names); of an
+//     X-Session-Token: ... (see NewRedactHandler for the key names); a value
+//     in quotes up to the quote that closes it, also where the quotes are
+//     escaped, as in JSON inside a string; of an
 //     Authorization or a Cookie header all of it, whatever its scheme and
 //     however many cookies;
 //   - a run of 32 or more hex digits (a 128-bit key; this also masks
@@ -208,8 +210,8 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 		return 0, 0, false
 	}
 	k := j
-	if k < len(s) && (s[k] == '"' || s[k] == '\'') {
-		k++
+	if at, ok := openQuote(s, k); ok {
+		k = at + 1
 	}
 	k = skipSpace(s, k)
 	if k >= len(s) || (s[k] != ':' && s[k] != '=') {
@@ -220,8 +222,9 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 	if n := normalKey(key); strings.Contains(n, "authorization") || strings.Contains(n, "cookie") {
 		return headerValue(s, k, sep, strings.Contains(n, "cookie"))
 	}
-	if k < len(s) && (s[k] == '"' || s[k] == '\'') {
-		k++
+	if at, ok := openQuote(s, k); ok {
+		e := quoteEnd(s, at, at-k)
+		return at + 1, e, e > at+1
 	}
 	if strings.HasPrefix(s[k:], Redacted) { // a named secret, masked already
 		return k, k + len(Redacted), true
@@ -250,7 +253,7 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 func headerValue(s string, k int, sep byte, cookie bool) (keep, end int, ok bool) {
 	if k < len(s) && s[k] == '[' && !strings.HasPrefix(s[k:], Redacted) {
 		k++
-		if k == len(s) || s[k] != '"' {
+		if _, ok := openQuote(s, k); !ok {
 			e := k
 			for e < len(s) && s[e] != ']' && s[e] != '\n' {
 				if strings.HasPrefix(s[e:], Redacted) {
@@ -262,9 +265,9 @@ func headerValue(s string, k int, sep byte, cookie bool) (keep, end int, ok bool
 			return k, e, e > k
 		}
 	}
-	if k < len(s) && (s[k] == '"' || s[k] == '\'') {
-		e := quoteEnd(s, k)
-		return k + 1, e, e > k+1
+	if at, ok := openQuote(s, k); ok {
+		e := quoteEnd(s, at, at-k)
+		return at + 1, e, e > at+1
 	}
 	e := headerWord(s, k)
 	if e == k {
@@ -303,7 +306,7 @@ func headerWord(s string, i int) int {
 		case c == '\\' && i+1 < len(s) && s[i+1] != '\n':
 			i += 2
 		case c == '"' && i > start && s[i-1] == '=':
-			i = quoteEnd(s, i)
+			i = quoteEnd(s, i, 0)
 			if i < len(s) && s[i] == '"' {
 				i++
 			}
@@ -318,14 +321,32 @@ func headerWord(s string, i int) int {
 	return i
 }
 
+// openQuote finds the quote that starts a string at i. Backslashes stand
+// before it when the string is inside another one, as in JSON printed with %q.
+func openQuote(s string, i int) (at int, ok bool) {
+	for i < len(s) && s[i] == '\\' {
+		i++
+	}
+	return i, i < len(s) && (s[i] == '"' || s[i] == '\'')
+}
+
 // quoteEnd returns where the string that the quote at i opens ends: at the
-// quote that closes it, or at the end of the line.
-func quoteEnd(s string, i int) int {
+// quote that closes it, with the backslashes that belong to that, or at the
+// end of the line. escapes is how many backslashes stand before the quote at i.
+func quoteEnd(s string, i, escapes int) int {
 	quote := s[i]
-	for i++; i < len(s) && s[i] != quote && s[i] != '\n'; i++ {
-		if s[i] == '\\' && i+1 < len(s) && s[i+1] != '\n' {
-			i++
+	run := 0 // backslashes before s[i]
+	for i++; i < len(s) && s[i] != '\n'; i++ {
+		switch {
+		case s[i] == '\\':
+			run++
+			continue
+		case s[i] == quote && run < escapes: // the end of the string around it
+			return i - run
+		case s[i] == quote && run%(2*(escapes+1)) == escapes:
+			return i - escapes
 		}
+		run = 0
 	}
 	return i
 }

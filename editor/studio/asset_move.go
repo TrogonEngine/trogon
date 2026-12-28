@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -96,21 +94,6 @@ func (e *studio) inUse(name string) bool {
 		return e.draft != nil
 	}
 	return e.assetOpen(name)
-}
-
-// goneFirst puts the paths that are no longer there before the others. A moved
-// file is a new path with the GUID of an old one, and the baker takes that for
-// a copy until it hears that the old one is gone.
-func (l *library) goneFirst(paths []string) []string {
-	var gone, there []string
-	for _, p := range paths {
-		if _, err := os.Lstat(filepath.Join(l.baker.WatchRoot(), filepath.FromSlash(p))); errors.Is(err, fs.ErrNotExist) {
-			gone = append(gone, p)
-		} else {
-			there = append(there, p)
-		}
-	}
-	return append(gone, there...)
 }
 
 // moveInto moves files into a folder of the project, all or none.

@@ -22,7 +22,7 @@ import (
 // A cast that starts on a shape asks the contact points the solver would
 // find there whether it goes into the shape or only along it. Against a
 // rounded shape the cast steps up to where the gap is skin, as
-// [space.advance] does. The distance between two convex shapes is a convex
+// [shape.stop] does. The distance between two convex shapes is a convex
 // function of the way one of them moves, so a shape that the box touches
 // and does not go into is never met.
 

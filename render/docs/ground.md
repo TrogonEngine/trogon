@@ -40,7 +40,7 @@ packet.Instances = append(packet.Instances, gfx.Instance{Mesh: flag.Mesh(), Tran
 
 Each pin holds a vertex to one of the frame's attachments: a pole, a hand, or the shoulders of a figure, taken from its joints. Colliders are spheres, capsules and boxes with rounded edges, 32 at most. They and the pins move in a straight line between two frames.
 
-The solver takes fixed ticks of 1/120 s with four steps each, whatever the frame rate is, and looks ahead by the rest of a tick when it draws. The threads, their diagonals and the bending each have a stiffness in physical units, and the way to the nearest pin along the sheet is a hard limit. So a fine sheet does not sag like rubber. Threads give way when they are pushed together, because real ones buckle in waves that are smaller than a cell.
+The solver takes fixed ticks of 1/120 s with four steps each, whatever the frame rate is, and looks ahead by the rest of a tick when it draws. Of a longer pause between two steps it takes a quarter of a second and skips what is left. The threads, their diagonals and the bending each have a stiffness in physical units, and the way to the nearest pin along the sheet is a hard limit. So a fine sheet does not sag like rubber. Threads give way when they are pushed together, because real ones buckle in waves that are smaller than a cell.
 
 Use a grid of even cells. A cell of 2 to 3 cm is enough for clothes. A mesh with a fan around one point is refused. `SelfCollision` keeps the folds apart by three quarters of a cell, so a coarse sheet looks thick where it lies on itself. Each solver sweeps fast particles against moving and rotating rounded boxes, capsules and spheres for up to 24 iterations. This covers vertex contacts. Bodies small enough to pass between vertices can still slip through. Self-collision is discrete.
 
@@ -64,9 +64,9 @@ packet.Trails = gfx.TrailField{Size: 25, Center: eye, Seconds: seconds, Fill: .0
 tracks.Fill(packet)
 ```
 
-The recorder prints a foot where it comes to rest, and draws an unbroken line under everything else, at any frame rate. `At` is a point on the ground as it is without tracks, since the renderer does not know your terrain. A game can fill `packet.TrailStamps` itself too. Stamps are numbered and used once, so a packet that is not drawn loses nothing.
+The recorder prints a foot where it comes to rest, and draws an unbroken line under everything else, at any frame rate. `At` is a point on the ground as it is without tracks, since the renderer does not know your terrain. A game can fill `packet.TrailStamps` itself too. Stamps are numbered and used once, so a packet that is not drawn loses nothing. For a new scene, start with a new recorder and change `packet.Trails.Reset`, which forgets the old tracks.
 
-`Wall` says how steep the sides stand: 0.7 in dry sand, 1.5 in mud and 3 in snow. `Fill` levels a track with falling snow, and `Level` lets the wind take a share of it each second. The nodes `track` and `track_height` let a surface graph do more with a track, for example show the soil at its bottom.
+`Wall` says how steep the sides stand: 0.7 in dry sand, 1.5 in mud and 3 in snow. `Fill` levels a track with falling snow. The rims sink at a quarter of that pace. `Level` lets the wind take a share of it each second. The nodes `track` and `track_height` let a surface graph do more with a track, for example show the soil at its bottom.
 
 `Relief` uses the [displacement](materials.md#displacement) of the renderer, so it follows its limits: Vulkan, DX12 and Metal, a mesh without skin or targets, and at most 262,144 triangles. Give a large ground a grid of cells of a metre or less, as an edge gets 64 segments at most. The displaced mesh only replaces the original while tracks are near. Without `Relief` the tracks change the light and the material only. Rays see the ground `Depth` lower than it is, so that the floor of a track does not lie under it. Other backends show no tracks.
 

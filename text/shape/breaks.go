@@ -1,6 +1,10 @@
 package shape
 
-import "github.com/go-text/typesetting/segmenter"
+import (
+	"slices"
+
+	"github.com/go-text/typesetting/segmenter"
+)
 
 // LineBreaks returns the byte offsets inside s at which a new line may
 // start (UAX #14): after spaces, and between most Han characters and kana
@@ -14,11 +18,16 @@ func LineBreaks(s string) []int {
 	}
 	var seg segmenter.Segmenter
 	seg.Init(runes)
+	// UAX #14 breaks between a space and a combining mark, which are one
+	// grapheme.
+	bounds := Graphemes(s)
 	var out []int
 	at := 0
 	for it := seg.LineIterator(); it.Next(); {
 		if at += len(it.Line().Text); at < len(starts) {
-			out = append(out, starts[at])
+			if _, ok := slices.BinarySearch(bounds, starts[at]); ok {
+				out = append(out, starts[at])
+			}
 		}
 	}
 	return out

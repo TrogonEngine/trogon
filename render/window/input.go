@@ -344,7 +344,13 @@ type pointerTracker struct {
 	have, lost, refocused, blocked bool
 	button                         uint16
 	mode                           uint32
+	focused                        time.Time // when refocused was set
 }
+
+// refocusClick is how soon after the focus a press counts as the click that
+// brought it. The OS sends the two together; a later press, such as after a
+// return by keyboard, is the player's.
+const refocusClick = 100 * time.Millisecond
 
 func (t *pointerTracker) focus(on bool) {
 	t.have = false
@@ -354,6 +360,7 @@ func (t *pointerTracker) focus(on bool) {
 	}
 	if on && t.lost {
 		t.refocused = true
+		t.focused = time.Now()
 		t.lost = false
 	}
 }
@@ -361,9 +368,11 @@ func (t *pointerTracker) focus(on bool) {
 func (t *pointerTracker) swallow(kind core.InputKind, button uint16) bool {
 	if kind == core.InputPress && t.refocused {
 		t.refocused = false
-		t.blocked = true
-		t.button = button
-		return true
+		if time.Since(t.focused) <= refocusClick {
+			t.blocked = true
+			t.button = button
+			return true
+		}
 	}
 	if t.blocked && button == t.button {
 		if kind == core.InputRelease {

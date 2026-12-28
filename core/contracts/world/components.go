@@ -36,7 +36,9 @@ type Parent struct {
 
 // GlobalTransform is an entity's placement in world space, recomputed from
 // the Transform chain by transform propagation. It is derived data: never
-// stored, never hashed, never set by commands.
+// stored, never hashed, never set by commands. Between a tick's propagation
+// and the next it can be behind the Transforms. A resource checkpoint keeps
+// it as it is; loading a world brings it up to date.
 //
 //god3:component name=world.global_transform id=3 version=1
 type GlobalTransform struct {

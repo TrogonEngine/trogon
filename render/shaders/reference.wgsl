@@ -68,12 +68,16 @@ fn ref_scale_groups(base:u32,count:u32,scale:f32){
 
 // The upper bits of the flags say where the area light table starts.
 fn path_ltc(i:u32)->u32{return rt_out[(rt_out[7]>>5u)+i];}
+// Where a pixel is for inv_view_proj, which contains the raster passes'
+// temporal jitter. The rays and guides belong to the camera without it.
+fn ref_ndc(uv:vec2<f32>)->vec2<f32>{
+    return uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0)+frame.temporal_jitter.xy;
+}
 fn ref_origin(uv:vec2<f32>)->vec3<f32>{
     if frame.proj[3].w==0.0 {return frame.camera_pos.xyz;}
     // Unproject each sample onto view z=0. Subpixel sampling moves
     // the origin without changing the direction in an orthographic view.
-    let ndc=uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0);
-    let p=frame.inv_view_proj*vec4<f32>(ndc,frame.proj[3].z,1.0);
+    let p=frame.inv_view_proj*vec4<f32>(ref_ndc(uv),frame.proj[3].z,1.0);
     return p.xyz/p.w;
 }
 fn ref_direction(uv:vec2<f32>)->vec3<f32>{
@@ -87,7 +91,7 @@ fn ref_direction(uv:vec2<f32>)->vec3<f32>{
         let camera=mat3x3<f32>(frame.view[0].xyz,frame.view[1].xyz,frame.view[2].xyz);
         return normalize(transpose(camera)*local);
     }
-    let clip=vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),1.0,1.0);
+    let clip=vec4<f32>(ref_ndc(uv),1.0,1.0);
     let p=frame.inv_view_proj*clip;
     return normalize(p.xyz/p.w-frame.camera_pos.xyz);
 }
@@ -549,7 +553,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
             regular=0.0;
             let g=ref_glass(h);
-            if gather_origin {
+            // Glass and mirrors without photons can come before the caster.
+            if gather_origin && (ref_mapped(pairs,0xfffffffcu,h.inst) || ref_mapped(pairs,0xfffffffdu,h.inst)) {
                 through_caster=h.inst+1u;
                 gather_origin=false;
             }
@@ -681,7 +686,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     }
                 }
             }
-            if metal<1.0 || hit_rough*mr.g>0.35 {through_caster=0u;}
+            if metal<1.0 || hit_rough*mr.g>0.35 {
+                through_caster=0u;
+                gather_origin=false;
+            }
             specular_chain=specular_chain && metal>=1.0 && hit_rough*mr.g<=0.35;
             let film=ray_film(h);
             let tint=base_color*reflectance;
@@ -729,7 +737,6 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     var stochastic=false;
                     if source<2u {
                         let lunar=source==1u;
-                        if scene && lunar {continue;}
                         let channels=select(frame.light_extra.y,frame.light_extra.z,lunar);
                         let axis=select(-frame.sun_dir.xyz,-frame.moon_dir.xyz,lunar);
                         let strength=select(frame.sun_color.rgb,frame.moon_color.rgb,lunar);
@@ -737,13 +744,13 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         let spread=select(frame.soft.x,frame.moon_color.w,lunar);
                         stochastic=spread>0.0;
                         l=cone_dir(select(normalize(axis),axis,lunar),spread*0.5,ref_pair(q,dim+2u,sample_id+1u+3u*source,source));
-                        if !lunar || (channels & 256u)!=0u {reach=RT_FAR;}
+                        if (channels & 256u)!=0u {reach=RT_FAR;}
                         lamp=ref_spectrum(strength,basis)*max(dot(n,l),0.0);
                         if lunar {cloud=moon_cloud_visibility(pos);} else {cloud=cloud_visibility(pos);}
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
                         if scene {
-                            let day=path_reflect(scene_lobes,path_sunward(),strength);
+                            let day=path_reflect(scene_lobes,select(path_sunward(),axis,lunar),strength);
                             lamp=ref_spectrum(scene_lobes.diffuse*day.diffuse+day.specular,basis);
                         }
 #endif
@@ -785,7 +792,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             }
                         }
 #endif
-                        if path!=0u || rt_lights[k].color_shadow.w>=0.0 {
+                        if path!=0u || light_shadows(k) {
                             start=origin;
                             var beam=rt_lights[k].position_range.xyz-route.pos;
                             if scene || is_tube(rt_lights[k].direction_type.w) {
@@ -815,9 +822,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
             if scene {
-                gather_origin=grid!=0u && metal<1.0;
                 let next=path_bounce(scene_lobes,ref_pair(q,dim+5u,sample_id+3u,0u).x,ref_pair(q,dim+4u,sample_id+2u,0u));
                 see_lamps=sharp && next.gloss;
+                // The map holds what the diffuse lobe gathers, not the gloss.
+                gather_origin=gather_origin || (grid!=0u && metal<1.0 && !next.gloss);
                 beta*=ref_spectrum(next.weight,basis);
                 d=next.dir;
                 if(all(abs(beta)<vec3<f32>(0.0001))){break;}
@@ -843,7 +851,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 if medium==0u && bounce+1u<limit && frame.ray_light_count>0u &&
                    frame.openings[0].tint.w==0.0 {
                     let k=min(u32(hash2(pixel,sample_id+8801u).x*f32(frame.ray_light_count)),frame.ray_light_count-1u);
-                    if rt_lights[k].direction_type.w<1.5 && rt_lights[k].color_shadow.w>=0.0 {
+                    if rt_lights[k].direction_type.w<1.5 && light_shadows(k) {
                         paired=k;
                         previous_n=n;
                         var launch=ref_pair(q,dim+7u,sample_id+8821u,0u);

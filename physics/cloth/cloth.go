@@ -1,3 +1,5 @@
+//god3:sim
+
 // Package cloth solves deformable nets in world metres. Keep the
 // positions, previous positions and constraints on the caller's fixed clock.
 package cloth
@@ -29,10 +31,10 @@ func Advect(x, prev, normal, air, gravity V, dt, pressure, drag float32) V {
 	if dt <= 0 {
 		return x
 	}
-	v := x.Sub(prev).Mul(1 / dt)
-	speed := max(-20, min(20, air.Sub(v).Dot(normal)))
-	acceleration := gravity.Add(normal.Mul(pressure * speed * mgl32.Abs(speed)))
-	return x.Add(v.Mul(dt / (1 + max(0, drag)*dt))).Add(acceleration.Mul(dt * dt))
+	v := scale(sub(x, prev), 1/dt)
+	speed := max(-20, min(20, dot(sub(air, v), normal)))
+	acceleration := madd(gravity, normal, pressure*speed*mgl32.Abs(speed))
+	return madd(madd(x, v, dt/(1+float32(max(0, drag)*dt))), acceleration, dt*dt)
 }
 
 var scratch = sync.Pool{New: func() any { return new(Solver) }}
@@ -61,12 +63,12 @@ func (s *Solver) Project(pos []V, pinned []bool, links []Link, ties []Tether, ob
 				k = len(links) - 1 - k
 			}
 			l := links[k]
-			d := pos[l.B].Sub(pos[l.A])
-			length := d.Len()
-			if length < 1e-7 {
+			d := sub(pos[l.B], pos[l.A])
+			now := length(d)
+			if now < 1e-7 {
 				continue
 			}
-			separate(pos, pinned, l.A, l.B, d.Mul((1-l.Length/length)*l.Stiffness))
+			separate(pos, pinned, l.A, l.B, scale(d, (1-l.Length/now)*l.Stiffness))
 		}
 		if pass%2 == 0 {
 			for _, t := range ties {
@@ -74,9 +76,9 @@ func (s *Solver) Project(pos []V, pinned []bool, links []Link, ties []Tether, ob
 					continue
 				}
 				base := pos[t.Anchor]
-				d := pos[t.Point].Sub(base)
-				if d.LenSqr() > t.Limit*t.Limit {
-					pos[t.Point] = base.Add(d.Mul(t.Limit / d.Len()))
+				d := sub(pos[t.Point], base)
+				if dot(d, d) > t.Limit*t.Limit {
+					pos[t.Point] = madd(base, d, t.Limit/length(d))
 				}
 			}
 		}
@@ -91,19 +93,19 @@ func (s *Solver) Project(pos []V, pinned []bool, links []Link, ties []Tether, ob
 
 func separate(pos []V, pinned []bool, a, b int, delta V) {
 	if !pinned[a] && !pinned[b] {
-		delta = delta.Mul(.5)
+		delta = scale(delta, .5)
 	}
 	if !pinned[a] {
-		pos[a] = pos[a].Add(delta)
+		pos[a] = add(pos[a], delta)
 	}
 	if !pinned[b] {
-		pos[b] = pos[b].Sub(delta)
+		pos[b] = sub(pos[b], delta)
 	}
 }
 
 func particle(pos []V, pinned []bool, i, j int, gap float32) {
-	d := pos[j].Sub(pos[i])
-	n := d.LenSqr()
+	d := sub(pos[j], pos[i])
+	n := dot(d, d)
 	if n >= gap*gap {
 		return
 	}
@@ -111,34 +113,34 @@ func particle(pos []V, pinned []bool, i, j int, gap float32) {
 		separate(pos, pinned, i, j, V{0, 0, gap})
 		return
 	}
-	separate(pos, pinned, i, j, d.Mul(1-gap/float32(math.Sqrt(float64(n)))))
+	separate(pos, pinned, i, j, scale(d, 1-gap/float32(math.Sqrt(float64(n)))))
 }
 
 func (c Capsule) project(pos []V, pinned []bool) {
 	if c.Radius <= 0 {
 		return
 	}
-	axis := c.B.Sub(c.A)
-	inv := 1 / max(1e-10, axis.LenSqr())
+	axis := sub(c.B, c.A)
+	inv := 1 / max(1e-10, dot(axis, axis))
 	for i, x := range pos {
 		if pinned[i] {
 			continue
 		}
-		t := min(1, max(0, x.Sub(c.A).Dot(axis)*inv))
-		center := c.A.Add(axis.Mul(t))
-		d := x.Sub(center)
-		if d.LenSqr() >= c.Radius*c.Radius {
+		t := min(1, max(0, dot(sub(x, c.A), axis)*inv))
+		center := madd(c.A, axis, t)
+		d := sub(x, center)
+		if dot(d, d) >= c.Radius*c.Radius {
 			continue
 		}
-		if d.LenSqr() < 1e-12 {
-			d = axis.Cross(V{1, 0, 0})
-			if d.LenSqr() < 1e-12 {
-				d = axis.Cross(V{0, 0, 1})
+		if dot(d, d) < 1e-12 {
+			d = cross(axis, V{1, 0, 0})
+			if dot(d, d) < 1e-12 {
+				d = cross(axis, V{0, 0, 1})
 			}
-			if d.LenSqr() < 1e-12 {
+			if dot(d, d) < 1e-12 {
 				d = V{0, 1, 0}
 			}
 		}
-		pos[i] = center.Add(d.Mul(c.Radius / d.Len()))
+		pos[i] = madd(center, d, c.Radius/length(d))
 	}
 }

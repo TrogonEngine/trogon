@@ -75,3 +75,27 @@ func TestFirstBinding(t *testing.T) {
 	m.SetContext("overlay", false)
 	check("", "interact", core.DeviceKeyboard, 25, true)
 }
+
+// A finger that the system takes away lets go of its action, and the next one
+// presses it again.
+func TestActionTouchCancel(t *testing.T) {
+	app, _ := inputApp(t)
+	m, err := core.ParseActionMap([]byte(`{"contexts":[{"name":"play","enabled":true,"bindings":[{"device":"touch","code":0,"action":"fire"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fire := m.Action("fire")
+	finger := func(kind core.InputKind) core.ActionSnapshot {
+		app.Input().Push(core.InputEvent{Kind: kind, Device: core.DeviceTouch, X: 5, Y: 5})
+		step(t, app)
+		return m.Step(app.Input().Snapshot(), core.InputCapture{})
+	}
+	for range 2 {
+		if s := finger(core.InputPress); s.Pressed != fire || s.Down != fire {
+			t.Fatalf("a finger came down: %+v", s)
+		}
+		if s := finger(core.InputTouchCancel); s.Released != fire || s.Down != 0 {
+			t.Fatalf("the finger was taken away: %+v", s)
+		}
+	}
+}

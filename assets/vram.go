@@ -82,19 +82,23 @@ func (v *VRAMAccount) Stats() assets.VRAMStats {
 
 // fitTexture returns t without as many top mips as it takes to fit in the
 // headroom, keeping at least minEdge texels on the larger edge (or one
-// mip), and counts the dropped levels.
+// mip), and counts the dropped levels. It stops only at sizes in whole
+// blocks, as the GPU takes no others.
 func (v *VRAMAccount) fitTexture(t *assets.Texture, minEdge uint32) *assets.Texture {
 	room := v.Headroom()
 	if room == math.MaxInt64 || t.GPUBytes() <= room {
 		return t
 	}
-	drop := 0
-	for drop < len(t.Mips)-1 {
-		w, h := t.MipSize(drop + 1)
+	drop, block := 0, t.Format.BlockSize()
+	for i := 1; i < len(t.Mips); i++ {
+		w, h := t.MipSize(i)
 		if max(w, h) < minEdge {
 			break
 		}
-		drop++
+		if w%block != 0 || h%block != 0 {
+			continue
+		}
+		drop = i
 		if t.DropMips(drop).GPUBytes() <= room {
 			break
 		}

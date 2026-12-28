@@ -52,7 +52,7 @@ type View struct {
 	owesAnswer   bool
 	tick         uint64 // of the newest state
 	interval     uint64
-	still        uint64 // up to this tick, what did not come did not change
+	still        uint64 // up to this tick, what did not come did not change or was late
 	gap          bool   // a state of the newest tick may be lost
 	applied      uint64
 	clock        float64 // the tick shown now
@@ -179,7 +179,7 @@ func (v *View) follow(seq, tick, interval uint64) {
 
 func (v *View) record(r *reader) error {
 	head := r.number()
-	number, kind := head>>2, head&3
+	number, late, kind := head>>3, head&4 != 0, head&3
 	it := v.remotes[number]
 	if kind != recordUpdate {
 		var id uuid.UUID
@@ -219,7 +219,7 @@ func (v *View) record(r *reader) error {
 		if r.bad {
 			return ErrMalformed
 		}
-		if err := v.value(it, bits.TrailingZeros64(mask), size > 0, b); err != nil {
+		if err := v.value(it, bits.TrailingZeros64(mask), size > 0, late, b); err != nil {
 			return err
 		}
 	}
@@ -304,7 +304,7 @@ func (v *View) drop(number uint64, id uuid.UUID, gone bool) {
 }
 
 // value takes one component of an entity.
-func (v *View) value(it *remote, i int, present bool, b []byte) error {
+func (v *View) value(it *remote, i int, present, late bool, b []byte) error {
 	s, ct := v.cfg.Store, v.cfg.Layout.types[i]
 	if v.byID[it.id] != it || !s.Alive(it.e) {
 		return nil // the game destroyed it
@@ -327,7 +327,7 @@ func (v *View) value(it *remote, i int, present bool, b []byte) error {
 	}
 	fresh := !s.Has(it.e, ct.ID())
 	if t, ok := v.values[i].(*world.Transform); ok && !it.owned && !fresh {
-		v.sample(it, *t)
+		v.sample(it, *t, late)
 		return nil
 	}
 	p := s.Get(it.e, ct.ID())
@@ -355,17 +355,22 @@ func drop(s []sample, all bool) []sample {
 	return s
 }
 
-// sample queues a place to move to.
-func (v *View) sample(it *remote, t world.Transform) {
+// sample queues a place to move to. With late set it may have moved for longer
+// than since the last Send.
+func (v *View) sample(it *remote, t world.Transform, late bool) {
 	if n := len(it.samples); n == 0 {
 		// The scene's own place is as good a start as any.
 		if p, ok := v.cfg.Store.Get(it.e, v.cfg.Layout.types[v.cfg.Layout.transform].ID()).(*world.Transform); ok && p != nil {
 			it.samples = append(it.samples, sample{v.tick - min(v.interval, v.tick), *p})
 		}
 	} else {
-		// Nothing came up to still because it stood still. What came after was
-		// lost, and it moves on from where it is shown.
+		// Nothing came up to still because it stood still, unless the server
+		// had no room for it. What came after was lost. In both cases it moves
+		// on from where it is shown.
 		last, from := it.samples[n-1], v.still
+		if late {
+			from = 0
+		}
 		if from+v.interval < v.tick {
 			from = min(max(from, uint64(max(v.clock, 0))), v.tick-1)
 		}

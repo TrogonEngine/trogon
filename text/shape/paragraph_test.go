@@ -91,6 +91,47 @@ func TestParagraphBreaksLongWords(t *testing.T) {
 	}
 }
 
+// An Arabic letter at a cut takes its final form, which can be much wider
+// than the joined one in the whole text.
+func TestParagraphCutArabicFits(t *testing.T) {
+	sh := new(Shaper)
+	for _, s := range []string{"مستوى الصوت والموسيقى", "ابدأ لعبة جديدة", "الإعدادات المتقدمة", "well-known AV-To. Settings"} {
+		for _, o := range []Options{{}, {MaxLines: 1, Ellipsis: Ellipsis}, {MaxLines: 2, Ellipsis: Ellipsis}} {
+			o.Size = testSize
+			for o.MaxWidth = 28; o.MaxWidth < width(sh, s); o.MaxWidth++ {
+				p := sh.Paragraph(s, o)
+				for _, l := range p.Lines {
+					if l.Width() > o.MaxWidth+0.01 && len(Graphemes(l.Text())) > 1 {
+						t.Errorf("%q at most %d lines: %q is %g wide, more than %g", s, o.MaxLines, l.Text(), l.Width(), o.MaxWidth)
+					}
+				}
+				if got := strings.ReplaceAll(strings.Join(texts(p, s), ""), " ", ""); o.MaxLines == 0 && got != strings.ReplaceAll(s, " ", "") {
+					t.Errorf("%q in %g: lines %q lose text", s, o.MaxWidth, texts(p, s))
+				}
+			}
+		}
+	}
+}
+
+// A space and the mark on it are one grapheme, so no line starts between them.
+func TestParagraphKeepsMarkOnSpace(t *testing.T) {
+	const s = "ab \u0301cd\u00a0ef"
+	if b := LineBreaks(s); len(b) != 0 {
+		t.Errorf("breaks inside a grapheme: %v", b)
+	}
+	sh := new(Shaper)
+	for w := 1.0; w < 80; w++ {
+		for lines := range 4 {
+			p := sh.Paragraph(s, Options{Size: testSize, MaxWidth: w, MaxLines: lines, Ellipsis: Ellipsis})
+			for _, l := range p.Lines {
+				if _, ok := slices.BinarySearch(Graphemes(s), l.Start); !ok {
+					t.Fatalf("width %g: a line starts inside a grapheme, at %d", w, l.Start)
+				}
+			}
+		}
+	}
+}
+
 func TestParagraphBreaksCJKPerCharacter(t *testing.T) {
 	sh := new(Shaper)
 	const s = "日本語のテキストを折り返す"

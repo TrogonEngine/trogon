@@ -152,7 +152,7 @@ fn tube_point(k: u32, p: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
 }
 
 fn local_visibility(k: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
-    if (rt_lights[k].color_shadow.w >= 0.0) {
+    if (light_shadows(k)) {
         let at = rt_lights[k].position_range;
         let origin = p + n * 0.001;
         let tube = is_tube(rt_lights[k].direction_type.w);

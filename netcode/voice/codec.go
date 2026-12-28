@@ -7,7 +7,7 @@
 // hides lost ones, and is a sound that the mixer plays, also at a place in the
 // world.
 //
-// The sound is mono at 16 kHz, coded as IMA ADPCM: 170 bytes for a piece, about
+// The sound is mono at 16 kHz, coded as IMA ADPCM: 171 bytes for a piece, about
 // 11 kB a second with the headers of the packets. The package removes neither
 // echo nor noise, so players without headphones should press a key to talk.
 package voice
@@ -25,8 +25,8 @@ const (
 	// Frame is how many samples a piece holds: 20 ms.
 	Frame = 320
 
-	// A piece is talker[1] flags[1] number[4] first[2] index[1] codes[160].
-	headSize  = 9
+	// A piece is talker[1] flags[1] number[4] first[2] index[1] stream[2] codes[160].
+	headSize  = 11
 	pieceSize = headSize + Frame/2
 
 	flagLast = 1
@@ -54,6 +54,9 @@ func SetTalker(b []byte, player uint8) { b[0] = player }
 func TalkerOf(b []byte) uint8 { return b[0] }
 
 func number(b []byte) uint32 { return binary.BigEndian.Uint32(b[2:]) }
+
+// stream tells the pieces of one Encoder from those of the next.
+func stream(b []byte) uint16 { return binary.BigEndian.Uint16(b[9:]) }
 
 // steps and moves are the tables of IMA ADPCM.
 var steps = [89]int32{

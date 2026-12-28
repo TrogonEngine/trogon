@@ -94,9 +94,10 @@ func (q *particle) append(b []byte, w, h float32, x *lookExtra) []byte {
 // lights of the effects, and the effects' particles. A nil l is darkness for
 // whatever takes light. Call it each frame, after the camera is set.
 func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
-	p.quads, p.particles = s.Quads(p.quads[:0]), p.particles[:0]
+	p.replaceShown()
+	p.quads = s.Quads(p.quads)
 	p.placeTiles(s)
-	p.extras = append(p.extras[:0], lookExtra{grid: [4]float32{1, 1, 1, 0}})
+	p.extras = append(p.extras, lookExtra{grid: [4]float32{1, 1, 1, 0}})
 	if l == nil {
 		l = &Lighting{}
 	}
@@ -112,6 +113,7 @@ func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
 	p.order(p.particles)
 	p.dropTextures()
 	appendFloats(p.light[:lightSize-16], s.Grade.ExposureEV, s.Grade.Contrast, s.Grade.Saturation, max(0, tan(l.Sun.Angle/2)))
+	p.compareShown()
 }
 
 func orOne(v float32) float32 {
@@ -204,7 +206,16 @@ func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
 		}
 		r := q.Rect
 		lo, hi := mgl32.Vec2{float32(r.Min.X), float32(r.Min.Y)}, mgl32.Vec2{float32(r.Max.X), float32(r.Max.Y)}
-		items = append(items, boxItem(lo, hi, q.Height))
+		box := boxItem(lo, hi, q.Height)
+		if a := q.Art.Angle; a != 0 {
+			// The shader turns it. Only its bounds in the tree grow.
+			box.b[3] = a
+			mid, half := lo.Add(hi).Mul(.5), hi.Sub(lo).Mul(.5)
+			c, s := abs(cos(a)), abs(sin(a))
+			reach := mgl32.Vec2{half[0]*c + half[1]*s, half[0]*s + half[1]*c}
+			box.lo, box.hi = mid.Sub(reach), mid.Add(reach)
+		}
+		items = append(items, box)
 	}
 	b = appendLightTree(b, items)
 	boxes := len(b)/32 - lights
@@ -438,9 +449,11 @@ func (p *Pass) register(name, wgsl string) error {
 	}
 	s.ok = true
 	p.shaders[id] = s
+	p.edits++
 	return nil
 }
 
+func abs(v float32) float32 { return max(v, -v) }
 func tan(v float32) float32 { return float32(math.Tan(float64(v))) }
 func cos(v float32) float32 { return float32(math.Cos(float64(v))) }
 func sin(v float32) float32 { return float32(math.Sin(float64(v))) }

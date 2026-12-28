@@ -267,3 +267,91 @@ func TestReleaseLogRotation(t *testing.T) {
 		t.Fatalf("tail %q", tail)
 	}
 }
+
+// A log that cannot open its next file, or that is closed, keeps the files it
+// has, however often it is written to.
+func TestLogKeepsItsFiles(t *testing.T) {
+	dir := t.TempDir()
+	l, err := OpenLogFile(dir, "game", 10, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(s string) error { _, err := l.Write([]byte(s)); return err }
+	files := func() (all string) {
+		for i := range 3 {
+			b, _ := os.ReadFile(l.path(i))
+			all += string(b) + "|"
+		}
+		return all
+	}
+	for _, s := range []string{"first....", "second...", "third...."} {
+		if err := write(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A folder in the place of the next file cannot be opened for writing.
+	if err := l.rotate(); err != nil {
+		t.Fatal(err)
+	}
+	l.f.Close()
+	l.f = nil
+	if err := errors.Join(os.Remove(l.Path()), os.Mkdir(l.Path(), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		if write("lost") == nil {
+			t.Fatal("wrote to a folder")
+		}
+	}
+	if err := os.Remove(l.Path()); err != nil {
+		t.Fatal(err)
+	}
+	if got := files(); got != "|third....|second...|" {
+		t.Errorf("after failed writes the files are %q", got)
+	}
+	if err := write("fourth..."); err != nil {
+		t.Fatal(err)
+	}
+	want := "fourth...|third....|second...|"
+	if got := files(); got != want {
+		t.Errorf("the log goes on with %q, want %q", got, want)
+	}
+	for range 2 {
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := write("late"); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("a write after Close: %v", err)
+		}
+	}
+	if got := files(); got != want {
+		t.Errorf("after Close the files are %q, want %q", got, want)
+	}
+}
+
+// A shift that fails halfway leaves a free place. Trying again fills it and
+// does not drop another file.
+func TestLogShiftGoesOn(t *testing.T) {
+	dir := t.TempDir()
+	l, err := OpenLogFile(dir, "game", 10, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if _, err := l.Write([]byte("newest...")); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{2, 3} {
+		if err := os.WriteFile(l.path(i), []byte{byte('0' + i)}, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := l.Write([]byte("next.....")); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"next.....", "newest...", "2", "3"} {
+		if b, _ := os.ReadFile(l.path(i)); string(b) != want {
+			t.Errorf("file %d is %q, want %q", i, b, want)
+		}
+	}
+}

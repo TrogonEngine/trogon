@@ -359,7 +359,8 @@ func faceNormals(at [][3]float32, indices []uint32, weld []int) [][3]float32 {
 	return out
 }
 
-// uvTangents follow the first texture coordinate, as normal maps expect.
+// uvTangents follow the first texture coordinate, as normal maps expect: V
+// runs down the image and their green points up.
 func uvTangents(at, normals [][3]float32, uv [][2]float32, indices []uint32) [][4]float32 {
 	along, across := make([]vec, len(at)), make([]vec, len(at))
 	for i := 0; i < len(indices); i += 3 {
@@ -393,7 +394,7 @@ func uvTangents(at, normals [][3]float32, uv [][2]float32, indices []uint32) [][
 			t = vec{1, 0, 0}
 		}
 		side := float32(1)
-		if n.Cross(t).Dot(across[i]) < 0 {
+		if n.Cross(t).Dot(across[i]) > 0 {
 			side = -1
 		}
 		out[i] = [4]float32{t[0], t[1], t[2], side}

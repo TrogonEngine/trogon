@@ -257,6 +257,60 @@ func TestGoalAgainstWall(t *testing.T) {
 	}
 }
 
+// The way around this wall is longer than the search goes by default.
+func TestSearchLimit(t *testing.T) {
+	g := floor(t, 300, 300, nav.Rect{Min: nav.Cell{X: 150, Z: 0}, Max: nav.Cell{X: 150, Z: 290}})
+	from, to := g.World(nav.Point{X: 100, Z: 20}), g.World(nav.Point{X: 200, Z: 20})
+	walks := map[string]behave.Node{
+		"go_to":  behave.Do("go_to", behave.With{"to": to}),
+		"patrol": behave.Do("patrol", behave.With{"stop": "$stop"}),
+	}
+	for name, root := range walks {
+		for limit, want := range map[int]behave.Status{0: behave.Failure, 90_000: behave.Running} {
+			g.Limit = limit
+			r := start(t, g, from, root)
+			r.a.body.Patrol = []mgl32.Vec3{to, from}
+			if s := r.step(); s != want {
+				t.Errorf("%s with limit %d: %v, want %v", name, limit, s, want)
+			}
+		}
+	}
+}
+
+// A chase over a ridge keeps to the ground, so it can plan again on top of it
+// when its target moves.
+func TestMeshHill(t *testing.T) {
+	const n = 41
+	heights := make([]float64, n*n)
+	for i := range heights {
+		heights[i] = max(0, 4-.5*math.Abs(float64(i%n)*.5-10))
+	}
+	mesh, err := nav.BakeMesh(nav.MeshConfig{
+		Bounds:   nav.Bounds{Min: nav.Vec3{Y: -1}, Max: nav.Vec3{X: 20, Y: 8, Z: 20}},
+		CellSize: .1, CellHeight: .1, AgentRadius: .3, AgentHeight: 1.8, MaxClimb: .35, MaxSlope: math.Pi / 4,
+	}, []nav.Solid{{Shape: nav.SolidGround, Spacing: .5, Width: n, Depth: n, Heights: heights}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foe := mgl32.Vec3{19, 0, 10}
+	r := start(t, &act.Mesh{Mesh: mesh}, mgl32.Vec3{1, 0, 10}, behave.Do("chase", behave.With{"target": uuid.UUID{7}, "speed": 3}))
+	r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) {
+		at := r.a.body.At
+		if at[0] >= 10 {
+			foe = mgl32.Vec3{19, 0, 18}
+		}
+		p := nav.Vec3{X: float64(at[0]), Y: float64(at[1]), Z: float64(at[2])}
+		if _, ground, ok := mesh.Nearest(p, nav.Vec3{X: .1, Y: 5, Z: .1}); !ok || math.Abs(ground.Y-p.Y) > .25 {
+			t.Fatalf("at %v, off the ground at %v", at, ground)
+		}
+		return foe, true
+	}
+	r.until(behave.Success)
+	if d := dist(r.a.body.At, foe); d > .5 {
+		t.Errorf("stopped %v m away", d)
+	}
+}
+
 // Two bodies in a crowd walk through each other's place without touching.
 func TestCrowd(t *testing.T) {
 	grid := room(t)
@@ -292,7 +346,7 @@ func TestCrowd(t *testing.T) {
 		}
 		for i, b := range bodies {
 			walkers[i].Advance(1. / rate)
-			grid.Follow(&b.body, &walkers[i])
+			grid.Follow(&b.body, &walkers[i], 1./rate)
 		}
 		closest = min(closest, dist(bodies[0].body.At, bodies[1].body.At))
 	}

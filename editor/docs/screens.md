@@ -19,7 +19,7 @@ Choose **UI Design** or press **U** to edit menus, HUDs and other game screens. 
 
 **Colours and texts** holds the named colours and text styles of the project. A screen uses the name, so a change shows in all screens. These changes are saved at once, and **Ctrl+Z** does not take them back.
 
-Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere.
+Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere. A part keeps its places for other screen sizes. Several widgets that each have such places in a Stack cannot become one part: make a part of each.
 
 Point at a row in **Structure** to hide a widget or lock it while you edit. **How it looks** in the inspector shows a button at rest, under the pointer, pressed, with the focus and turned off.
 
@@ -245,7 +245,7 @@ The line below the canvas reports file errors and widgets that do not fit. Studi
 
 ### Use screens in a game
 
-Keep reusable forms as `.screen` files in the same folder. Changes appear in the preview. The [example HUD](../examples/minimal/screens/hud.screen) includes a health meter and inventory. For game forms such as `Meter` and `PauseMenu`, open files through `game.Files` in `ui/screen/game`.
+Keep reusable forms as `.screen` files in the same folder. Changes appear in the preview. The assets panel counts a form as used by the screens around it. It keeps its name, and moves together with them. The [example HUD](../examples/minimal/screens/hud.screen) includes a health meter and inventory. For game forms such as `Meter` and `PauseMenu`, open files through `game.Files` in `ui/screen/game`.
 
 The [uiscreen package](../uiscreen) opens, checks and journals screens without a window. Its `Picture` function renders a file at the requested game window size. Agent hosts use it for `viewport.capture` with a `screen`.
 

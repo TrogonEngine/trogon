@@ -101,6 +101,7 @@ type ReferenceSettings struct {
 	Scene bool
 	// Centred sends every ray through its pixel's centre, as a raster pass
 	// without anti-aliasing does, instead of spreading them over the pixel.
+	// The jitter of temporal anti-aliasing never moves rays or guides.
 	Centred          bool
 	Samples, Bounces int
 	Seed             uint32

@@ -112,14 +112,14 @@ fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>, alpha: f3
         var light = local;
         var dir = vec3<f32>(0.0, 1.0, 0.0);
         var reach = 0.0;
-        var mask = frame.light_extra.y;
+        var mask = frame.light_extra.y & 255u;
         if (k == 0u) {
             let to_sun = -frame.sun_dir.xyz;
             let nl = dot(n, to_sun);
             if (nl <= 0.0 || !hit_shares(frame.light_extra.y)) { continue; }
             light = frame.sun_color.rgb * (nl * cloud_visibility(p));
             dir = normalize(to_sun);
-            reach = RT_FAR;
+            reach = sun_reach();
 #ifdef TROGON_LIGHT_EXTRAS
         } else if (k == 2u) {
             // The second directional light.
@@ -139,7 +139,7 @@ fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>, alpha: f3
             let extent = length(beam);
             if (extent > 0.002) {
                 dir = beam / extent;
-                if rt_lights[chosen].color_shadow.w >= 0.0 { reach = extent - 0.001; }
+                if light_shadows(chosen) { reach = extent - 0.001; }
             }
         }
         if (all(light <= vec3<f32>(0.0))) { continue; }

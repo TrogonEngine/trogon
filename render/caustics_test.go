@@ -203,6 +203,23 @@ func TestCausticToggle(t *testing.T) {
 	if now := s.r.Stats().Device.Memory[gfx.MemRenderTarget]; now != bytes {
 		t.Error("left", now-bytes, "bytes")
 	}
+	// Light without shadows passes a caster by. Focusing it too would add light.
+	s.p.Environment.Caustics = gfx.Caustics{Photons: 5000}
+	for _, shadows := range []bool{false, true} {
+		sun, lamps := s.p.Sun, s.p.Lights
+		s.p.Sun.Shadows = shadows
+		s.settle(3)
+		if s.r.CausticsActive(0) != shadows {
+			t.Errorf("sun with shadows %v: caustics %v", shadows, !shadows)
+		}
+		s.p.Sun = gfx.DirectionalLight{}
+		s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{0, 3, 0}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 3, Range: 60, Shadows: shadows}}
+		s.settle(3)
+		if s.r.CausticsActive(0) != shadows {
+			t.Errorf("lamp with shadows %v: caustics %v", shadows, !shadows)
+		}
+		s.p.Sun, s.p.Lights = sun, lamps
+	}
 	// Nothing to focus, nothing to pay for.
 	s.p.Environment.Caustics = gfx.Caustics{Photons: 5000}
 	s.p.Instances = s.p.Instances[:1]

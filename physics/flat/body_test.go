@@ -773,3 +773,35 @@ func TestBodyErrors(t *testing.T) {
 		t.Error("an empty space has bodies")
 	}
 }
+
+// A body that slides along a floor of several colliders ends its contact
+// with each one that it leaves.
+func TestExitsOverSeams(t *testing.T) {
+	for _, v := range []float32{.6, 1, 1.5, 3, 6} {
+		b := crate(1000, v2{.5, .5}, shaped(Box(v2{.5, .5})), going(v2{v, 0}), rough(0), undamped)
+		s := yard(t, tiles(1, -2, 0, 8), b)
+		on := map[uuid.UUID]bool{}
+		left := 0
+		for range int(16 / v / dt) { // and falls off its end
+			step(t, s)
+			for _, e := range s.Contacts() {
+				switch e.Phase {
+				case physics.TriggerEnter:
+					if on[e.Other] {
+						t.Errorf("at %v m/s it enters %v twice", v, e.Other)
+					}
+					on[e.Other] = true
+				case physics.TriggerExit:
+					if !on[e.Other] {
+						t.Errorf("at %v m/s it leaves %v twice", v, e.Other)
+					}
+					delete(on, e.Other)
+					left++
+				}
+			}
+		}
+		if len(on) > 0 || left < 5 {
+			t.Errorf("at %v m/s it left %d boxes and is still on %d", v, left, len(on))
+		}
+	}
+}

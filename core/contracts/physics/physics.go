@@ -229,6 +229,7 @@ type Space interface {
 	// While any does, the step does not move characters and clears their
 	// Velocity, and holds rigid bodies where they are, so nothing falls
 	// through a level that is still loading.
+	// Such a step has no contact events and no joint breaks.
 	// A deterministic run waits for 0 before its first tick.
 	Loading() int
 }

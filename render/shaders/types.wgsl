@@ -9,7 +9,7 @@ struct Light {
     // 1 spot, 2 rectangle, 4 disc, plus 1 for a two-sided area light, 3.25
     // a tube, plus in 1/1024ths the light channels it is not in
     direction_type: vec4<f32>,
-    color_shadow: vec4<f32>,   // rgb colour (an area light's radiance), w shadow slot (-1: none), plus its picture in 1/128ths
+    color_shadow: vec4<f32>,   // rgb colour (an area light's radiance), w shadow slot (-1: none, between -2 and -1: only rays find its shadows), plus its picture in 1/128ths
     // spot: x cos(outer), y 1/(cos(inner)-cos(outer)); area: xyz the right
     // half side (the disc's radius along it), w the up half side's length;
     // tube: xyz from its centre to its tip, w its radius
@@ -109,7 +109,7 @@ struct Frame {
     previous_clip: mat4x4<f32>, // current clip to previous clip, including world origin changes
     shutter: vec4<f32>, // open fraction, max streak pixels, protected depth, sample pairs
     defocus: vec4<f32>, // focal depth, radius at infinity in output pixels
-    grade: vec4<f32>, // tone curve (0 ACES, 1 AgX), contrast, vibrance, skin diffusion
+    grade: vec4<f32>, // tone curve (0 ACES, 1 AgX), contrast, vibrance, skin diffusion (0 off, 1 plus the border in pixels)
     air_filter: vec4<f32>,
     temporal_clip: mat4x4<f32>, // current stable clip space to prior stable clip space
     temporal_jitter: vec4<f32>, // XY current, ZW previous raster shift in NDC
@@ -152,7 +152,7 @@ struct Frame {
     storms: array<vec4<f32>,4>,
     precipitation: array<vec4<f32>,4>,
     water_light: vec4<f32>, // caustic gain, rain intensity, puddle reflection gain
-    light_extra: vec4<u32>, // x: the table of light pictures in ltc_table, y: the light channels the sun is not in (light_extras.wgsl), z: those the moon is not in, w: the shadow layer of the moon's first cascade
+    light_extra: vec4<u32>, // x: the table of light pictures in ltc_table, y: the light channels the sun is not in (light_extras.wgsl), plus 256 when it casts shadows, z: the same for the moon, w: the shadow layer of the moon's first cascade
     moon_dir: vec4<f32>, // the second directional light: where it shines, and its shadow cascades
     moon_color: vec4<f32>, // w: twice the tangent of its angular radius
     moon_cascades: array<mat4x4<f32>,4>, // by the sun's slices

@@ -229,3 +229,80 @@ func TestSimRestoreOwnTick(t *testing.T) {
 		t.Errorf("ws:two moved: stepped to %d (%s), now %d (%s)", two.Tick, two.StateHash, after.Tick, after.StateHash)
 	}
 }
+
+// bell rings in tick 2, and every play world counts what it hears.
+type bell struct{ core.BasePlugin }
+
+type (
+	ring  struct{}
+	rings struct{ n int }
+)
+
+func (bell) ID() string { return "test.bell" }
+
+func (bell) Build(app *core.App) error {
+	if err := app.AddWorldHooks(core.WorldHooks{Owner: "test.bell", Create: func(w *core.World) error {
+		heard := &rings{}
+		w.SetCheckpointResource[*rings](heard, func() (func() error, error) {
+			saved := *heard
+			return func() error { *heard = saved; return nil }, nil
+		})
+		return w.AddStateHashSource("test.bell", func(h *core.StateHasher) { h.Int64(int64(heard.n)) })
+	}}); err != nil {
+		return err
+	}
+	events := core.Types(core.T[ring]())
+	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.bell", Alone: true, Emits: events, Consumes: events, Run: func(ctx *core.SystemCtx) {
+		for _, w := range app.Worlds() {
+			if w.Ticking() {
+				w.MustResource[*rings]().n += len(ctx.Events[ring]())
+			}
+		}
+		if ctx.Time().Tick == 2 {
+			ctx.Emit(ring{})
+		}
+	}})
+}
+
+// TestSimRestoreEvents: an event on its way to the next tick is part of a
+// checkpoint, and one from after the checkpoint does not reach the past.
+func TestSimRestoreEvents(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}, bell{}).session("a", tokenA)
+	const w = "pie"
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: w}, nil)
+	stepTo := func() string {
+		t.Helper()
+		var r agent.SimResult
+		c.ok(agent.MethodSimStep, agent.StepParams{World: w, Ticks: 1}, &r)
+		return r.StateHash
+	}
+	snapshot := func() string {
+		t.Helper()
+		var r agent.SimResult
+		c.ok(agent.MethodSimSnapshot, agent.SnapshotParams{World: w}, &r)
+		return r.Snapshot
+	}
+	hashes := []string{stepTo()}
+	one := snapshot()
+	hashes = append(hashes, stepTo())
+	two := snapshot()
+	hashes = append(hashes, stepTo(), stepTo())
+	check := func(what string, from, to int) {
+		t.Helper()
+		for i := from; i < to; i++ {
+			if got := stepTo(); got != hashes[i] {
+				t.Errorf("%s: tick %d has hash %s, want %s", what, i+1, got, hashes[i])
+			}
+		}
+	}
+	for range 2 {
+		c.ok(agent.MethodSimRestore, agent.RestoreParams{World: w, Snapshot: two}, nil)
+		check("restored to tick 2", 2, 4)
+	}
+	for range 2 { // the second time with the ring of tick 2 under way
+		c.ok(agent.MethodSimRestore, agent.RestoreParams{World: w, Snapshot: one}, nil)
+		check("restored to tick 1", 1, 2)
+	}
+	c.ok(agent.MethodSimReset, agent.ResetParams{World: w}, nil)
+	check("reset", 0, 4)
+}
