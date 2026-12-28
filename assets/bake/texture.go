@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
 	_ "image/jpeg" // registers the JPEG decoder for image.Decode
 	_ "image/png"  // registers the PNG decoder for image.Decode
@@ -145,8 +146,31 @@ func decodeStandard(data []byte, lim assets.Limits) (*image.NRGBA, error) {
 	}
 	b := img.Bounds()
 	n, ok := img.(*image.NRGBA)
-	if !ok || n.Stride != 4*b.Dx() || b.Min != (image.Point{}) {
-		n = image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	if ok && n.Stride == 4*b.Dx() && b.Min == (image.Point{}) {
+		return n, nil
+	}
+	n = image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	// Package draw multiplies by alpha, which loses the colour under
+	// transparent texels. Mips and filtering need it.
+	switch img := img.(type) {
+	case *image.NRGBA64:
+		for y := range b.Dy() {
+			row := n.Pix[y*n.Stride:][:n.Stride]
+			for i := range row {
+				row[i] = img.Pix[y*img.Stride+2*i] // the high byte
+			}
+		}
+	case *image.Paletted:
+		palette := make([]color.NRGBA, len(img.Palette))
+		for i, c := range img.Palette {
+			palette[i] = color.NRGBAModel.Convert(c).(color.NRGBA)
+		}
+		for y := range b.Dy() {
+			for x := range b.Dx() {
+				n.SetNRGBA(x, y, palette[img.Pix[y*img.Stride+x]])
+			}
+		}
+	default:
 		draw.Draw(n, n.Bounds(), img, b.Min, draw.Src)
 	}
 	return n, nil

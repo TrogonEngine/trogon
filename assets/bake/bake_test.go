@@ -380,6 +380,30 @@ func TestTextureImport(t *testing.T) {
 	}
 }
 
+// TestPNGColourUnderTransparency: every kind of PNG keeps the colour of its
+// transparent texels, as edges take it when they are filtered.
+func TestPNGColourUnderTransparency(t *testing.T) {
+	want := []byte{40, 200, 40, 0, 40, 200, 40, 255, 40, 200, 40, 0, 200, 40, 40, 128}
+	shallow := image.NewNRGBA(image.Rect(0, 0, 2, 2))
+	copy(shallow.Pix, want)
+	deep := image.NewNRGBA64(shallow.Rect)
+	for i, v := range want {
+		deep.Pix[2*i], deep.Pix[2*i+1] = v, v
+	}
+	indexed := image.NewPaletted(shallow.Rect, color.Palette{color.NRGBA{40, 200, 40, 0}, color.NRGBA{40, 200, 40, 255}, color.NRGBA{200, 40, 40, 128}})
+	indexed.Pix = []byte{0, 1, 0, 2}
+	for name, img := range map[string]image.Image{"8 bits": shallow, "16 bits": deep, "indexed": indexed} {
+		var file bytes.Buffer
+		if err := png.Encode(&file, img); err != nil {
+			t.Fatal(err)
+		}
+		got, w, h, err := DecodeImage(file.Bytes(), assets.DefaultLimits())
+		if err != nil || w != 2 || h != 2 || !bytes.Equal(got, want) {
+			t.Errorf("%s: %dx%d %v (%v), want %v", name, w, h, got, err, want)
+		}
+	}
+}
+
 func metaWith(t *testing.T, root, p, settings string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(root, p+MetaExt))
