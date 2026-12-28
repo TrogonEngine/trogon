@@ -465,7 +465,7 @@ func (sh *Shaper) layoutFont(s string, size float64, f Font, base Direction) *Li
 	if l, ok := sh.lines.get(key); ok {
 		return l
 	}
-	l := sh.shape(s, size, f, base.rtl(s), nil)
+	l := sh.shape(s, size, f, base.rtl(s), nil, nil)
 	if size == size { // a NaN key would never be found again
 		sh.lines.put(key, l, 1)
 	}
@@ -474,13 +474,13 @@ func (sh *Shaper) layoutFont(s string, size float64, f Font, base Direction) *Li
 
 // layoutPart lays out a part of a paragraph as one line. It reads the
 // direction of every character off the whole paragraph, so the line is not
-// kept under its own text.
-func (sh *Shaper) layoutPart(p part, size float64, f Font, rtl bool) *Line {
+// kept under its own text. whole is shared by the lines of one paragraph.
+func (sh *Shaper) layoutPart(p part, whole *resolved, size float64, f Font, rtl bool) *Line {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.init()
 	sh.renew()
-	return sh.shape(p.text[p.start:p.end]+p.tail, size, f, rtl, &p)
+	return sh.shape(p.text[p.start:p.end]+p.tail, size, f, rtl, &p, whole)
 }
 
 // discover looks for the system fonts that s needs, once per shaper and
@@ -522,8 +522,9 @@ func (sh *Shaper) discover(s string) {
 	}
 }
 
-// shape lays out s. of names the paragraph that s is a part of, or is nil.
-func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part) *Line {
+// shape lays out s. of names the paragraph that s is a part of and whole has
+// its runs, or both are nil.
+func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part, whole *resolved) *Line {
 	sh.discover(s)
 	fam := sh.chain(f)
 	l := &Line{text: s, rtl: rtl}
@@ -558,7 +559,7 @@ func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part) *Lin
 	f26 := func(v fixed.Int26_6) float64 { return float64(v) / 64 * size / shapeSize }
 	var runs []run
 	if of != nil {
-		runs = sh.splitPart(of, runes, rtl, fam)
+		runs = sh.splitPart(of, whole, runes, rtl, fam)
 	} else {
 		runs = sh.split(runes, rtl, fam)
 	}
