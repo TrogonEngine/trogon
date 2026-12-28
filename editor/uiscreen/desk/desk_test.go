@@ -257,6 +257,31 @@ func TestLandingMark(t *testing.T) {
 	}
 }
 
+// Studio calls Undo itself, also with the button of the mouse down.
+func TestUndoWaitsForDrag(t *testing.T) {
+	for _, text := range []string{harbor, "Column {\n    Button { id: a; text: \"A\" }\n    Button { id: stay; text: \"B\" }\n}\n"} {
+		b := setup(t, text)
+		p, _ := b.ed.File().PathOf(b.node("stay"))
+		b.Select(p)
+		if err := b.Duplicate(); err != nil {
+			t.Fatal(err)
+		}
+		b.frame()
+		added := b.ed.Text()
+		c := b.ed.Rect(b.ed.Selected()).Center()
+		to := b.middle("stay").Add(geometry.Pt(0, -12))
+		b.hold(b.on(c.X, c.Y), to.Add(geometry.Pt(5, 5)), 0)
+		b.Undo()
+		b.Undo()
+		b.mouse(event.MouseMove, to, 0)
+		b.mouse(event.MouseRelease, to, 0)
+		b.undone(added)
+		if b.Undo(); b.ed.Text() != text {
+			t.Error("undo stays off after the drag:\n", b.ed.Text())
+		}
+	}
+}
+
 func TestDragWarnsOfCoveredText(t *testing.T) {
 	b := setup(t, harbor)
 	was := b.ed.Text()
