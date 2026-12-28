@@ -111,6 +111,9 @@ func (r *Renderer) StepSmoke(step SmokeStep) error {
 		return fmt.Errorf("render: configure SmokeGrid first: %w", gfx.ErrUnsupported)
 	}
 	if step.Width == 0 && step.Seconds == 0 && len(step.Sources) == 0 {
+		if s.box[3] != 0 {
+			r.viewCache.valid = false
+		}
 		s.box = mgl32.Vec4{}
 		return nil
 	}
@@ -161,5 +164,7 @@ func (r *Renderer) StepSmoke(step SmokeStep) error {
 	}
 	r.last = idx
 	s.box = step.Min.Vec4(step.Width)
+	// The smoke grid can change between otherwise identical packets.
+	r.viewCache.valid = false
 	return nil
 }

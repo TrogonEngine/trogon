@@ -745,6 +745,34 @@ func TestQueriesAndTriggersSeeBodies(t *testing.T) {
 	}
 }
 
+func TestSettledPileLeavesStoreClean(t *testing.T) {
+	sc := newScene(t)
+	sc.floor()
+	e := sc.body(1, vec3{0, .5, 0}, ident(), cube(.5), func(b *physics.RigidBody) { b.LockRotation = 7 })
+	sc.tick(90)
+	if !sc.rigid(e).Sleeping {
+		t.Fatal("body still active")
+	}
+	start := sc.s.Changes()
+	sc.tick(12)
+	if sc.s.Changes() != start {
+		t.Fatal("sleeping body invalidated unchanged scene")
+	}
+	// Invalid and locked inputs must still be corrected when no body wakes.
+	sc.rigid(e).AngularVelocity[0] = 5
+	sc.rigid(e).LinearVelocity[1] = float32(math.NaN())
+	sc.tick(1)
+	b := sc.rigid(e)
+	if b.AngularVelocity != (vec3{}) || b.LinearVelocity != (vec3{}) || sc.s.Changes() == start {
+		t.Fatal("missed velocity correction", b)
+	}
+	sc.sp.Wake(id(1))
+	sc.tick(1)
+	if sc.rigid(e).Sleeping {
+		t.Fatal("missed wake")
+	}
+}
+
 func TestWaking(t *testing.T) {
 	settle := func() (*scene, world.Entity) {
 		sc := newScene(t)

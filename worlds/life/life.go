@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"slices"
+	"strconv"
 
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/procedural"
@@ -74,7 +75,13 @@ type state struct {
 
 type person struct {
 	Resident
-	At, Previous     procedural.Cell
+	At, Previous procedural.Cell
+	// Keep the fields read on each walking tick together. The route and
+	// deadline are derived, so the serialized field order is unchanged.
+	route            []procedural.Cell
+	until            uint64 // exclusive shift or response boundary
+	action           byte
+	stuck            bool // failed search, invalidated on intent or road changes
 	Stop             string
 	Visit            uint64
 	Wait             int
@@ -82,9 +89,6 @@ type person struct {
 	Response, Refuge string
 	Fallback         string `json:",omitempty"`
 	Booking          Booking
-	// Routes are derived, not saved. Keep the unwalked suffix.
-	route []procedural.Cell
-	stuck bool // failed search, invalidated on intent or road changes
 }
 
 // Town owns the campaign state independently of loaded scenes.
@@ -106,6 +110,10 @@ type Town struct {
 	itemsDirty bool
 	objects    objectIndex
 	walks      *walkCache
+	// Independent residents outside awake are settled through idleUntil.
+	// A zero deadline requests a full scan after an external change.
+	idleUntil uint64
+	awake     []int
 }
 
 // New binds a generated network, or nil when all features are off.
@@ -240,6 +248,7 @@ func (t *Town) Respond(id, activity, place string, seconds uint32) error {
 }
 
 func (t *Town) interrupt(p *person, activity, place string, end uint64) {
+	t.idleUntil = 0
 	p.ResponseUntil = end
 	p.Response = activity
 	p.Refuge = place
@@ -351,15 +360,29 @@ func (t *Town) Lookup(id string) (Actor, bool) {
 		Travelling: p.Previous != p.At || known && dest.Cell != p.At}, true
 }
 
+func roamPrefix(buf []byte, seed, visit uint64) []byte {
+	buf = strconv.AppendUint(buf, seed, 10)
+	buf = append(buf, '/')
+	buf = strconv.AppendUint(buf, visit, 10)
+	return append(buf, '/')
+}
+
+// Preserve the original decimal seed/visit/ID stream byte-for-byte.
+func roamHash(seed, visit uint64, id string) uint64 {
+	var prefix [42]byte // two 20-digit uint64s and two separators
+	h := fnv.New64a()
+	h.Write(roamPrefix(prefix[:0], seed, visit))
+	h.Write([]byte(id))
+	return h.Sum64()
+}
+
 // choose picks a different reachable landmark without a shared random stream.
 func (t *Town) choose(p *person) (string, []procedural.Cell) {
-	h := fnv.New64a()
-	fmt.Fprintf(h, "%d/%d/%s", t.net.Seed, p.Visit, p.ID)
 	n := len(t.net.Landmarks)
 	if len(p.RoamPlaces) > 0 {
 		n = len(p.RoamPlaces)
 	}
-	start := int(h.Sum64() % uint64(n))
+	start := int(roamHash(t.net.Seed, p.Visit, p.ID) % uint64(n))
 	for i := range n {
 		var l worlds.Landmark
 		if len(p.RoamPlaces) > 0 {
@@ -407,34 +430,96 @@ func (t *Town) Advance(seconds uint32) {
 	}
 	t.advanceFlights(0, seconds)
 	t.data.SubTick, t.data.TickRate = 0, 0
-	t.advance(seconds)
+	t.advance(seconds, false)
+}
+
+func (t *Town) resetInterpolation() {
 	for i := range t.data.People {
 		p := &t.data.People[i]
 		p.Previous = p.At
 	}
 }
 
-func (t *Town) advance(seconds uint32) {
+func (t *Town) advance(seconds uint32, tick bool) {
+	if t.projection != nil {
+		t.projection.liveReady = false
+	}
 	if !t.clockRuns() {
+		t.resetInterpolation()
 		return
 	}
 	end := t.data.Second + min(uint64(seconds), ^uint64(0)-t.data.Second)
 	t.cleanup(end)
-	if len(t.stations) != 0 {
-		t.advanceStations(end)
+	if len(t.stations) != 0 || !t.opts.Routines && !t.opts.Roaming {
+		if tick {
+			t.resetInterpolation()
+		}
+		if len(t.stations) != 0 {
+			t.advanceStations(end)
+		} else {
+			t.data.Second = end
+		}
+		if !tick {
+			t.resetInterpolation()
+		}
 		return
 	}
-	if t.opts.Routines || t.opts.Roaming {
-		for i := range t.data.People {
-			p := &t.data.People[i]
-			for now := t.data.Second; now < end; {
-				until := p.nextChange(now, end)
-				t.travel(p, now, until-now)
-				now = until
+	if end > t.idleUntil || len(t.awake) != 0 {
+		t.advanceIndependent(end, tick)
+	}
+	t.data.Second = end
+}
+
+// A resident with a pending interpolation still needs one stationary tick.
+// Once settled, the itinerary proves no further change until the next shift
+// or response boundary. Dense populations use the ordinary ordered scan.
+func (t *Town) advanceIndependent(end uint64, tick bool) {
+	now := t.data.Second
+	one := tick && end > now && end-now == 1
+	wake := t.idleUntil
+	full := end > wake
+	n := len(t.awake)
+	if full {
+		n = len(t.data.People)
+		wake = ^uint64(0)
+	}
+	// Keep indices sorted by compacting in place, never writing ahead of
+	// the current index. Cap bookkeeping at half the population.
+	limit := len(t.data.People) / 2
+	next := t.awake[:0]
+	for j := range n {
+		i := j
+		if !full {
+			i = t.awake[j]
+		}
+		p := &t.data.People[i]
+		if tick {
+			p.Previous = p.At
+		}
+		// The interior of a prepared walk has no decisions, even on the
+		// last second before a new shift. Leave arrivals, pauses, expired
+		// plans and multi-second jumps to the general transition.
+		if one && now < p.until && len(p.route) > 1 && (p.action == follow || p.action == roam) {
+			p.At = p.route[0]
+			p.route = p.route[1:]
+		} else {
+			t.advancePerson(p, now, end)
+		}
+		if !tick {
+			p.Previous = p.At
+		}
+		if wake != 0 {
+			switch {
+			case p.action == stay && p.until > end && p.Previous == p.At:
+				wake = min(wake, p.until)
+			case len(next) < limit:
+				next = append(next, i)
+			default:
+				wake = 0
 			}
 		}
 	}
-	t.data.Second = end
+	t.idleUntil, t.awake = wake, next
 }
 
 func (t *Town) travel(p *person, now, seconds uint64) {
@@ -491,6 +576,7 @@ func (t *Town) travel(p *person, now, seconds uint64) {
 }
 
 func (p *person) resetWalk(stop string) {
+	p.until = 0
 	p.Stop, p.route, p.Wait, p.stuck = stop, nil, 0, false
 }
 
@@ -639,5 +725,6 @@ func (t *Town) Restore(blob []byte) error {
 	}
 	t.data, t.objects = next.data, next.objects
 	t.walks = nil
+	t.idleUntil = 0
 	return nil
 }

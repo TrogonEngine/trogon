@@ -42,6 +42,7 @@ func clusterWords(budget int) int {
 // their clusters: storage buffers of the lit pass's bind group, and the
 // CPU-side arrays that fill them, reused every frame.
 type lightBuffers struct {
+	plan                      lightPlan
 	shadowTable               gfx.BufferID
 	shadowData                []byte // table contents resident in this view
 	words                     int    // u32 masks per cluster
@@ -60,6 +61,8 @@ type lightBuffers struct {
 	filled      int                    // number of lights in the packed clusters
 	dirty       bool                   // packed offsets and indices need rebuilding
 	pending     bool                   // a cluster buffer write is still needed
+	changes     [8]clusterChange       // old CPU intersections for sparse edits
+	changed     int                    // negative when a full rebuild is required
 
 	// The clusters' bounds in view space, for the view set by setView.
 	bounded    bool
@@ -75,6 +78,12 @@ type lightBin struct {
 	hits           [(clusterCount + 63) / 64]uint64
 	occupied       uint64 // one bit per nonempty word
 	valid, bounded bool
+}
+
+type clusterChange struct {
+	slot     int
+	hits     [(clusterCount + 63) / 64]uint64
+	occupied uint64
 }
 
 // Hits use 54 words for the 16 × 9 × 24 grid. Remember the nonempty
@@ -105,6 +114,7 @@ func noClusters() clusterSpan { return clusterSpan{x0: 1} }
 func (s clusterSpan) empty() bool { return s.x1 < s.x0 || s.y1 < s.y0 || s.z1 < s.z0 }
 
 func (lb *lightBuffers) create(dev gfx.Device, label string, budget int) error {
+	lb.plan.valid = false
 	lb.words = clusterWords(budget)
 	// Reserve the first block of records and visibility masks together.
 	// A changing number of visible lamps then only changes the used length.
@@ -136,6 +146,7 @@ func (lb *lightBuffers) create(dev gfx.Device, label string, budget int) error {
 }
 
 func (lb *lightBuffers) free(r *Renderer) {
+	lb.plan = lightPlan{}
 	if lb.gpu != nil {
 		lb.gpu.free(r)
 		lb.gpu = nil
@@ -150,9 +161,15 @@ func (lb *lightBuffers) free(r *Renderer) {
 
 // reset empties the lights.
 func (lb *lightBuffers) reset() {
+	// A frame abandoned between add and fill has changed bins without
+	// updating their packed masks. Its old intersections are no longer valid.
+	if lb.dirty || lb.onGPU {
+		lb.changed = -1
+	}
 	lb.lightData = lb.lightData[:0]
 	lb.rayOnly = 0
 	lb.bounded = false
+	lb.plan.valid = false
 }
 
 // setView makes add test lights against the clusters of a view, not only
@@ -251,11 +268,16 @@ func axisDistance2(b *clusterBounds, pos float32, axis int) float32 {
 }
 
 func (v *volume) coneTouches(b *clusterBounds) bool {
-	// The cone against the cluster's bounding sphere.
-	to := b.center.Sub(v.pos)
-	along := to.Dot(v.dir)
-	side := float32(math.Sqrt(float64(max(to.Dot(to)-along*along, 0))))
-	return v.cos*side-v.sin*along <= b.radius && along >= -b.radius && along <= v.reach+b.radius
+	// Keep the cone/sphere test in scalars so the two dot products can
+	// share the deltas without copying vector temporaries to the stack.
+	x, y, z := b.center[0]-v.pos[0], b.center[1]-v.pos[1], b.center[2]-v.pos[2]
+	along := float32(x*v.dir[0]) + float32(y*v.dir[1]) + z*v.dir[2]
+	if !(along >= -b.radius && along <= v.reach+b.radius) {
+		return false
+	}
+	d2 := float32(x*x) + float32(y*y) + z*z
+	side := float32(math.Sqrt(float64(max(d2-float32(along*along), 0))))
+	return float32(v.cos*side)-float32(v.sin*along) <= b.radius
 }
 
 func (bin *lightBin) intersect(bounds []clusterBounds) {
@@ -308,25 +330,44 @@ func (bin *lightBin) intersect(bounds []clusterBounds) {
 
 // add appends a light and the clusters of span it may touch.
 func (lb *lightBuffers) add(l *gfx.Light, slot float32, s clusterSpan) {
-	var reach volume
-	if lb.bounded {
-		reach = lightVolume(l, lb.view)
-	}
 	i := lb.len()
 	if i == len(lb.bins) {
 		lb.bins = append(lb.bins, lightBin{})
 	}
+	lb.setBin(i, l, s)
+	lb.appendRecord(l, slot)
+}
+
+func (lb *lightBuffers) markBin(i int) {
+	lb.dirty = true
+	if lb.changed < 0 {
+		return
+	}
+	bin := &lb.bins[i]
+	if !bin.valid || lb.onGPU || lb.changed == len(lb.changes) || i >= lb.filled {
+		lb.changed = -1
+		return
+	}
+	old := &lb.changes[lb.changed]
+	old.slot, old.occupied, old.hits = i, bin.occupied, bin.hits
+	lb.changed++
+}
+
+func (lb *lightBuffers) setBin(i int, l *gfx.Light, s clusterSpan) {
+	var reach volume
+	if lb.bounded {
+		reach = lightVolume(l, lb.view)
+	}
 	bin := &lb.bins[i]
 	if !bin.valid || bin.span != s || bin.bounded != lb.bounded || bin.reach != reach {
+		lb.markBin(i)
 		bin.span, bin.reach, bin.bounded, bin.valid = s, reach, lb.bounded, true
 		if !lb.onGPU && !s.empty() {
 			bin.intersect(lb.bounds)
 		} else {
 			bin.occupied = 0
 		}
-		lb.dirty = true
 	}
-	lb.appendRecord(l, slot)
 }
 
 // Color, intensity and shadow slot can change without moving a light.
@@ -349,6 +390,43 @@ func clusterGrid() (grid, z mgl32.Vec4) {
 		mgl32.Vec4{scale, -float32(math.Log(clusterNear)) * scale, 0, 0}
 }
 
+// Patch only memberships that changed. Empty spans leave stale hit bits
+// behind, so occupied determines whether each old or new word is readable.
+func (lb *lightBuffers) patchClusters() {
+	for i := range lb.changed {
+		old := &lb.changes[i]
+		lb.patchBin(old.slot, old.occupied, old.hits[:], &lb.bins[old.slot])
+	}
+}
+
+func (lb *lightBuffers) patchBin(k int, occupied uint64, hits []uint64, bin *lightBin) {
+	light, word := uint32(1<<(k%32)), byte(1<<((k/32)%8))
+	for words := occupied | bin.occupied; words != 0; words &= words - 1 {
+		w := bits.TrailingZeros64(words)
+		var delta uint64
+		if occupied&(1<<w) != 0 {
+			delta = hits[w]
+		}
+		if bin.occupied&(1<<w) != 0 {
+			delta ^= bin.hits[w]
+		}
+		for ; delta != 0; delta &= delta - 1 {
+			c := w*64 + bits.TrailingZeros64(delta)
+			at := (c*lb.words + k/32) * 4
+			// Read and write the same width. A byte store followed by a
+			// wider read stalls the header update for each changed cell.
+			mask := binary.LittleEndian.Uint32(lb.indexData[at:]) ^ light
+			binary.LittleEndian.PutUint32(lb.indexData[at:], mask)
+			header := &lb.clusterData[c*8+4+k/256]
+			if mask == 0 {
+				*header &^= word
+			} else {
+				*header |= word
+			}
+		}
+	}
+}
+
 // fill packs the selected lights into the same bitsets as the compute
 // shader. Scanning occupied words and then set bits, low to high, keeps
 // brightest-first order even when every light reaches every cluster.
@@ -363,6 +441,11 @@ func (lb *lightBuffers) fill() {
 			binary.LittleEndian.PutUint32(lb.clusterData[c*8:], uint32(c*lb.words))
 		}
 	} else if !lb.dirty && lb.filled == n {
+		return
+	} else if lb.changed > 0 && lb.filled == n && !lb.onGPU {
+		lb.indexData = lb.indexData[:cap(lb.indexData)]
+		lb.patchClusters()
+		lb.finishClusters(n)
 		return
 	}
 	// The tail after the previous upload already contains zeros.
@@ -387,6 +470,10 @@ func (lb *lightBuffers) fill() {
 			}
 		}
 	}
+	lb.finishClusters(n)
+}
+
+func (lb *lightBuffers) finishClusters(n int) {
 	// The shader never reads words absent from the header mask. A probe
 	// capture, for instance, uses only cell zero.
 	end := 0
@@ -397,6 +484,7 @@ func (lb *lightBuffers) fill() {
 		}
 	}
 	lb.indexData = lb.indexData[:end]
+	lb.changed = 0
 	lb.filled = n
 	lb.dirty, lb.pending = false, true
 }
@@ -431,12 +519,49 @@ func projNear(pr mgl32.Mat4) float32 {
 	return clusterNear
 }
 
-// sliceOf returns the depth slice of a view distance.
+// For each boundary, find the first normalized float32 assigned to the
+// higher slice by the original log expression. Rounding exp() to nearest
+// instead can put a light on the wrong side of a boundary.
+var sliceStart = func() [clusterSlices + 2]float32 {
+	var start [clusterSlices + 2]float32
+	for i := 1; i < clusterSlices; i++ {
+		lo, hi := math.Float32bits(1), math.Float32bits(8192)
+		for lo < hi {
+			mid := lo + (hi-lo)/2
+			if math.Log(float64(math.Float32frombits(mid)))*clusterScale < float64(i) {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		start[i] = math.Float32frombits(lo)
+	}
+	start[clusterSlices], start[clusterSlices+1] = 8192, 8192
+	return start
+}()
+
+// sliceOf returns the depth slice of a view distance. Each power-of-two
+// interval crosses at most two boundaries at the current cluster scale.
 func sliceOf(d float32) int32 {
 	if d <= clusterNear {
 		return 0
 	}
-	s := int32(math.Log(float64(d/clusterNear)) * clusterScale)
+	x := d / clusterNear
+	octave := (math.Float32bits(x) >> 23) - 127
+	if octave <= 12 {
+		s := max(0, 2*int32(octave)-1)
+		if x >= sliceStart[s+1] {
+			s++
+			if x >= sliceStart[s+1] {
+				s++
+			}
+		}
+		return s
+	}
+	if x <= math.MaxFloat32 {
+		return clusterSlices - 1
+	}
+	s := int32(math.Log(float64(x)) * clusterScale)
 	return min(max(s, 0), clusterSlices-1)
 }
 
@@ -458,6 +583,25 @@ func lightSpan(l *gfx.Light, view, proj mgl32.Mat4, near float32) clusterSpan {
 	if d-r <= near {
 		return s
 	}
+	if proj[11] == -1 && proj[15] == 0 && proj[3] == 0 && proj[7] == 0 &&
+		proj[1] == 0 && proj[4] == 0 && proj[8] == 0 && proj[9] == 0 &&
+		proj[12] == 0 && proj[13] == 0 && proj[0] > 0 && proj[5] > 0 {
+		// A centred perspective separates X and Y. At either depth
+		// the same two endpoints are extremal. Keep the original
+		// multiplication and division order at tile boundaries.
+		x0, x1 := projectedAxis(c[0], r, proj[0], d-r, d+r)
+		y0, y1 := projectedAxis(c[1], r, proj[5], d-r, d+r)
+		return tileSpan(s, mgl32.Vec2{x0, y0}, mgl32.Vec2{x1, y1})
+	}
+	return projectCorners(s, c, r, proj)
+}
+
+func projectedAxis(c, r, scale, front, back float32) (float32, float32) {
+	a, b := scale*(c-r), scale*(c+r)
+	return min(a/front, a/back), max(b/front, b/back)
+}
+
+func projectCorners(s clusterSpan, c mgl32.Vec3, r float32, proj mgl32.Mat4) clusterSpan {
 	lo := mgl32.Vec2{math.MaxFloat32, math.MaxFloat32}
 	hi := mgl32.Vec2{-math.MaxFloat32, -math.MaxFloat32}
 	for k := range 8 {
@@ -470,6 +614,10 @@ func lightSpan(l *gfx.Light, view, proj mgl32.Mat4, near float32) clusterSpan {
 		lo = mgl32.Vec2{min(lo[0], x), min(lo[1], y)}
 		hi = mgl32.Vec2{max(hi[0], x), max(hi[1], y)}
 	}
+	return tileSpan(s, lo, hi)
+}
+
+func tileSpan(s clusterSpan, lo, hi mgl32.Vec2) clusterSpan {
 	if lo[0] > 1 || lo[1] > 1 || hi[0] < -1 || hi[1] < -1 {
 		return noClusters() // off screen
 	}
