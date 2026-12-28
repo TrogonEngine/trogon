@@ -68,7 +68,7 @@ func TestPreviewCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer game.close()
-	img, _, err = game.frame(size, nil, img, framepipe.Command{})
+	img, _, err = game.frame(t.Context(), size, nil, img, framepipe.Command{})
 	if err != nil {
 		t.Fatal(err)
 	}

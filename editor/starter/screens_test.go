@@ -1,6 +1,7 @@
 package starter
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,7 +10,9 @@ import (
 	"github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/physics"
 )
@@ -28,6 +31,7 @@ func TestMenuTemplate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "screens/pause.screen"), []byte(pause), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	leaveOpen(t, root, project.FirstScene, "scenes/level2.scene")
 	src, err := openFiles(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -80,6 +84,41 @@ func TestMenuTemplate(t *testing.T) {
 	key(platform.KeyEnter)
 	if g.covered() || g.scene != "scenes/level2.scene" || len(a.Worlds()) != 1 {
 		t.Fatal(g.scene, len(a.Worlds()))
+	}
+}
+
+// leaveOpen puts unsaved edits into the journals of scenes, as Studio does,
+// and then makes the project a folder that can only be read, as an installed
+// game is. The game must start all the same.
+func leaveOpen(t *testing.T, root string, scenes ...string) {
+	t.Helper()
+	a := core.NewApp(store.NewPlugin(), types{}, cameraType{}, physics.NewPlugin())
+	if err := a.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Shutdown()
+	for _, name := range scenes {
+		s, err := project.Open(a, root, name, document.Recovery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, _ := world.StoreOf(s.Document.World())
+		if err := s.Document.Edit("rename", core.SetField(st.ID(st.At(0)), world.NameComponentID, 1, core.TextValue(core.MustText("unsaved")))); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Document.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := filepath.WalkDir(root, func(name string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		t.Cleanup(func() { _ = os.Chmod(name, 0o755) })
+		return os.Chmod(name, 0o555)
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

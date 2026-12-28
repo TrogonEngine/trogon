@@ -27,7 +27,6 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/preview"
@@ -203,14 +202,11 @@ func (g *game) Build(a *core.App) error {
 }
 
 func (g *game) Init(a *core.App) error {
-	s, err := project.Open(a, g.root, g.scene, document.Recovery{})
+	s, err := project.ReadSaved(a, g.root, g.scene)
 	if err != nil {
 		return err
 	}
-	if g.world, err = s.Play(); err != nil {
-		return errors.Join(err, s.Document.Close())
-	}
-	if err := s.Document.Close(); err != nil {
+	if g.world, err = s.Play(a); err != nil {
 		return err
 	}
 	if err := g.openScreens(a, g.startup); err != nil {

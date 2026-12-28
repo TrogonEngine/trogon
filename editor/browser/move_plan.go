@@ -49,7 +49,7 @@ type moveWork struct {
 
 // ReviewMove never writes to the project. Discarding a plan cancels it.
 func ReviewMove(ctx context.Context, root *os.Root, from, to string) (MovePlan, error) {
-	work, err := planMove(ctx, root, from, to)
+	work, err := planMove(ctx, root, new(inspector), from, to)
 	if err != nil {
 		return MovePlan{}, err
 	}
@@ -90,7 +90,7 @@ func apart(links []Binding, moves []Moved) error {
 	return nil
 }
 
-func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, error) {
+func planMove(ctx context.Context, root *os.Root, c *inspector, from, to string) (*moveWork, error) {
 	if !valid(from) || !valid(to) || from == "." || to == "." || from == to || from == projectcfg.SettingsFile || to == projectcfg.SettingsFile ||
 		!strings.EqualFold(path.Ext(from), path.Ext(to)) || strings.ContainsAny(to, "#\x00\r\n:") {
 		return nil, fmt.Errorf("choose a different project path with the same extension: %w", fs.ErrInvalid)
@@ -111,7 +111,7 @@ func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, e
 	if err := checkDestination(root, from, to); err != nil {
 		return nil, err
 	}
-	g, err := Inspect(ctx, root)
+	g, err := c.inspect(ctx, root)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +271,7 @@ func replaceLinks(name string, data []byte, changes []replacement) ([]byte, erro
 // sidecar, consumers or their membership invalidate an earlier review.
 // Callers serialize publication with other edits and the asset watcher.
 func ConfirmMove(ctx context.Context, root *os.Root, from, to, token string) error {
-	w, err := planMove(ctx, root, from, to)
+	w, err := planMove(ctx, root, new(inspector), from, to)
 	if err != nil {
 		return err
 	}

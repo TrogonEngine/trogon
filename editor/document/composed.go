@@ -101,9 +101,12 @@ func NavigateChecked(docs []*Document, redo bool, check func(*Document, string, 
 	}
 	if r.Peer == "" {
 		if change := r.Opaque; change != nil && check != nil {
-			payload := change.Before
-			if redo {
-				payload = change.After
+			if !redo {
+				change = change.reversed()
+			}
+			payload, err := chosen.opaqueAfter(change)
+			if err != nil {
+				return err
 			}
 			if err := check(chosen, change.Component, payload); err != nil {
 				return err

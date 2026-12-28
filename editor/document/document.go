@@ -273,12 +273,12 @@ func (d *Document) navigate(dir int) error {
 		d.current = target
 		return d.appendRecord(r)
 	}
-	if change := r.Opaque; change != nil {
+	if r.Opaque != nil {
 		r.Direction = dir
 		if dir < 0 {
-			change.Before, change.After = change.After, change.Before
+			r.Opaque = r.Opaque.reversed()
 		}
-		if err := d.applyOpaque(change); err != nil {
+		if err := d.applyOpaque(r.Opaque); err != nil {
 			return err
 		}
 		d.current = target

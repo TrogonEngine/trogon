@@ -1,7 +1,6 @@
 package starter
 
 import (
-	"errors"
 	"image"
 	"image/draw"
 	"io/fs"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/render"
@@ -98,24 +96,23 @@ func (g *game) input(*core.SystemCtx) {
 
 // change goes to another scene, between two frames.
 func (g *game) change(a *core.App, name string) error {
-	s, err := project.Open(a, g.root, name, document.Recovery{})
+	s, err := project.ReadSaved(a, g.root, name)
 	if err != nil {
 		return err
 	}
 	if old := g.world; old != nil {
 		g.world = nil
 		if err := a.DestroyWorld(old); err != nil {
-			return errors.Join(err, s.Document.Close())
+			return err
 		}
 	}
-	guid := s.GUID
-	w, err := s.Play()
-	if err = errors.Join(err, s.Document.Close()); err != nil {
+	w, err := s.Play(a)
+	if err != nil {
 		return err
 	}
 	g.world, g.scene, g.walk.set = w, name, false
 	if g.view != nil {
-		g.view.SetWorld(project.PlayWorld(guid))
+		g.view.SetWorld(project.PlayWorld(s.GUID))
 	}
 	return nil
 }

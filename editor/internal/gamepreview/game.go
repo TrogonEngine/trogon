@@ -69,7 +69,7 @@ type game struct {
 	seq     uint32
 	slow    int // what the game was told last
 	log     logBuffer
-	stop    chan struct{}
+	stop    context.CancelFunc // ends frames; set when they begin
 	recycle chan *image.RGBA
 }
 
@@ -79,7 +79,7 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	if err != nil {
 		return nil, nil, status, err
 	}
-	g := &game{dir: dir, log: newLog(cfg.GameLog), stop: make(chan struct{}), recycle: make(chan *image.RGBA, 1)}
+	g := &game{dir: dir, log: newLog(cfg.GameLog), recycle: make(chan *image.RGBA, 1)}
 	defer func() {
 		if status.PID == 0 {
 			g.close()
@@ -134,9 +134,9 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	// A game loads its level before the first request, and spends that one
 	// compiling shaders and uploading materials. Stopping Play or a newer
 	// save ends the wait at once.
-	cancelFirst := context.AfterFunc(ctx, func() { cmd.Process.Kill() })
-	first, workers, err := g.request(size, nil, nil, framepipe.Command{}, 5*time.Minute)
-	cancelFirst()
+	limited, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	first, workers, err := g.request(limited, 0, size, nil, nil, framepipe.Command{})
+	cancel()
 	status.Workers = workers
 	if err != nil {
 		g.close()
@@ -149,8 +149,10 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 
 func (g *game) diagnostic(stage string, err error) error { return g.log.message(stage, err) }
 
-func (g *game) frame(size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command) (*image.RGBA, []control.Status, error) {
-	img, workers, err := g.request(size, events, buf, command, 3*time.Second)
+// frame asks for the next picture for as long as ctx lasts. A game may load a
+// level between two frames, or stand at a breakpoint.
+func (g *game) frame(ctx context.Context, size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command) (*image.RGBA, []control.Status, error) {
+	img, workers, err := g.request(ctx, time.Second, size, events, buf, command)
 	if err == nil {
 		g.log.forget()
 	}
@@ -164,18 +166,32 @@ func (g *game) ended(err error) bool {
 	return gone && g.cmd.ProcessState != nil && g.cmd.ProcessState.ExitCode() == 0
 }
 
-func (g *game) request(size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command, timeout time.Duration) (*image.RGBA, []control.Status, error) {
+// request ends the game when it does not answer within grace after ctx ended.
+func (g *game) request(ctx context.Context, grace time.Duration, size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command) (*image.RGBA, []control.Status, error) {
 	g.seq++
-	done := make(chan struct{})
-	timer := time.AfterFunc(timeout, func() {
-		defer close(done)
-		g.cmd.Process.Kill()
-		g.in.Close()
-		g.out.Close()
-	})
+	answered, ended := make(chan struct{}), make(chan bool)
+	go func() {
+		select {
+		case <-answered:
+			ended <- false
+			return
+		case <-ctx.Done():
+		}
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case <-answered:
+			ended <- false
+		case <-timer.C:
+			g.cmd.Process.Kill()
+			g.in.Close()
+			g.out.Close()
+			ended <- true
+		}
+	}()
 	img, workers, err := framepipe.Request(g.in, g.out, g.seq, size, events, buf, command)
-	if !timer.Stop() {
-		<-done
+	close(answered)
+	if <-ended {
 		return nil, nil, errors.New("frame timeout")
 	}
 	return img, workers, err

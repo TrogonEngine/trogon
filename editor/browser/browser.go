@@ -81,16 +81,25 @@ func List(root *os.Root) ([]Item, error) {
 
 // ListContext bounds the traversal for both UI workers and agent requests.
 func ListContext(ctx context.Context, root *os.Root) ([]Item, error) {
-	return new(Lister).List(ctx, root)
+	return listItems(ctx, root, tracked)
 }
 
-// Lister lists a folder again and again. It reads only the sidecars that
-// changed since its last listing. It is not safe for concurrent use.
+// Lister reuses unchanged sidecars between listings. It is not safe for concurrent use.
 type Lister struct{ items Memo[Item] }
 
-// List is ListContext.
+// List is like ListContext, but remembers the last listing.
 func (l *Lister) List(ctx context.Context, root *os.Root) ([]Item, error) {
 	l.items.Next()
+	return listItems(ctx, root, func(root *os.Root, name string) (Item, bool, error) {
+		it, err := l.items.Get(root, name+bake.MetaExt, func() (Item, error) {
+			item, _, err := tracked(root, name)
+			return item, err
+		})
+		return it, it.Path != "", err
+	})
+}
+
+func listItems(ctx context.Context, root *os.Root, lookup func(*os.Root, string) (Item, bool, error)) ([]Item, error) {
 	n := 0
 	var out []Item
 	seen := map[assets.GUID]string{}
@@ -111,11 +120,7 @@ func (l *Lister) List(ctx context.Context, root *os.Root) ([]Item, error) {
 		if !d.Type().IsRegular() || !valid(name) {
 			return nil
 		}
-		ok := true
-		it, err := l.items.Get(root, name+bake.MetaExt, func() (it Item, err error) {
-			it, ok, err = tracked(root, name)
-			return it, err
-		})
+		it, ok, err := lookup(root, name)
 		if !ok || err != nil {
 			return err
 		}

@@ -28,6 +28,7 @@ type Status struct {
 	Build, Startup time.Duration
 	Problem        string
 	Ended          bool             // the game quit by itself, and nothing went wrong
+	Busy           bool             // the game works on one frame for long; the last picture stays
 	Workers        []control.Status // immutable frame snapshot
 }
 
@@ -45,6 +46,8 @@ func (s Status) String() string {
 			return fmt.Sprintf("Rebuilding · PID %d running", s.PID)
 		}
 		return "Building Go preview…"
+	case s.Busy:
+		return fmt.Sprintf("PID %d · The game is busy", s.PID)
 	default:
 		return fmt.Sprintf("PID %d · build %s · first frame %s", s.PID, s.Build.Round(time.Millisecond), s.Startup.Round(time.Millisecond))
 	}
@@ -60,6 +63,9 @@ type Config struct {
 	// goroutines. A rebuilt game gets a new one.
 	BuildLog, GameLog func() io.Writer
 }
+
+// busyAfter is how long a frame may take before Studio says so.
+const busyAfter = 3 * time.Second
 
 type Host struct {
 	cfg     Config
@@ -315,13 +321,16 @@ func (h *Host) build(ctx context.Context) {
 		g.close()
 		return
 	}
-	if err := h.tasks.Go("frames", func(ctx context.Context) error { return h.frames(ctx, g) }); err != nil {
+	run, stop := context.WithCancel(h.tasks.Context())
+	g.stop = stop
+	if err := h.tasks.Go("frames", func(context.Context) error { defer stop(); return h.frames(run, g) }); err != nil {
 		h.mu.Unlock()
+		stop()
 		g.close()
 		return
 	}
 	if h.active != nil {
-		close(h.active.stop)
+		h.active.stop()
 	}
 	h.active = g
 	h.command = framepipe.Command{}
@@ -342,8 +351,6 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
-		case <-g.stop:
 			return nil
 		case <-ticker.C:
 		}
@@ -372,13 +379,23 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 			default:
 			}
 		}
-		img, workers, err := g.frame(size, events, buf, command)
+		waiting := true // guarded by h.mu
+		busy := time.AfterFunc(busyAfter, func() {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if waiting && h.active == g {
+				h.status.Busy = true
+			}
+		})
+		img, workers, err := g.frame(ctx, size, events, buf, command)
+		busy.Stop()
 		if err != nil {
 			g.close()
 			h.mu.Lock()
-			if h.active == g {
+			waiting = false
+			if h.active == g && ctx.Err() == nil {
 				h.active = nil
-				h.status.PID = 0
+				h.status.PID, h.status.Busy = 0, false
 				h.status.Workers = nil
 				h.command = framepipe.Command{}
 				h.sending = false
@@ -390,7 +407,9 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 			return nil
 		}
 		h.mu.Lock()
+		waiting = false
 		if h.active == g {
+			h.status.Busy = false
 			buf, h.latest = h.latest, img
 			h.status.Workers = workers
 			if command.Slot != 0 {

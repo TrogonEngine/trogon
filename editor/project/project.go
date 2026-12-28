@@ -31,33 +31,7 @@ type Scene struct {
 // stay in the same project. The caller starts app with the world plugin.
 // name must identify a standalone .scene with an existing .meta sidecar.
 func Open(app *core.App, root, name string, recovery document.Recovery) (*Scene, error) {
-	if root == "" || path.Ext(name) != ".scene" || strings.Contains(name, "\\") || !filepath.IsLocal(name) {
-		return nil, errors.New("expected a project root and a relative .scene path")
-	}
-	if app == nil || !app.HasResource[*world.Types]() {
-		return nil, errors.New("project requires a started app with the world plugin")
-	}
-	root, err := filepath.Abs(root)
-	if err != nil {
-		return nil, err
-	}
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, err
-	}
-	defer dir.Close()
-	tree := vfs.New(dir.FS())
-	if err := tree.Check(name); err != nil {
-		return nil, err
-	}
-	info, err := dir.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("expected a regular scene file at %q", name)
-	}
-	meta, err := sceneMeta(dir, name)
+	root, meta, err := findScene(app, root, name)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +40,39 @@ func Open(app *core.App, root, name string, recovery document.Recovery) (*Scene,
 		return nil, err
 	}
 	return &Scene{Root: root, Path: name, GUID: meta.GUID, Document: doc}, nil
+}
+
+// findScene checks the name of a scene, and returns the absolute folder of
+// the project and what the .meta file of the scene says.
+func findScene(app *core.App, root, name string) (string, *bake.Meta, error) {
+	if root == "" || path.Ext(name) != ".scene" || strings.Contains(name, "\\") || !filepath.IsLocal(name) {
+		return "", nil, errors.New("expected a project root and a relative .scene path")
+	}
+	if app == nil || !app.HasResource[*world.Types]() {
+		return "", nil, errors.New("project requires a started app with the world plugin")
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return "", nil, err
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return "", nil, err
+	}
+	defer dir.Close()
+	tree := vfs.New(dir.FS())
+	if err := tree.Check(name); err != nil {
+		return "", nil, err
+	}
+	info, err := dir.Lstat(name)
+	if err != nil {
+		return "", nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("expected a regular scene file at %q", name)
+	}
+	meta, err := sceneMeta(dir, name)
+	return root, meta, err
 }
 
 func sceneMeta(dir *os.Root, name string) (*bake.Meta, error) {
