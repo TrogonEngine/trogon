@@ -783,3 +783,76 @@ func TestTilesetsFollowTheProject(t *testing.T) {
 		}
 	}
 }
+
+// The eye and the lock of the hierarchy hold for tile maps in the 2D view.
+func TestTilesHiddenAndLocked(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	s := k.s
+	k.key(platform.KeyM, true, 1)
+	id := s.current().id
+	k.key(platform.KeyF, false, 1)
+	k.stroke(false, tilemap.Point{X: 5, Y: 5})
+	at := k.cell(tilemap.Point{X: 5, Y: 5})
+	tile := func() color.RGBA {
+		s.paint(k.size)
+		return s.layer.RGBAAt(at.X+3, at.Y+3)
+	}
+	shown := tile()
+	pick := func() int { return s.pickFlat(s.viewRect(k.size), at) }
+
+	s.lockObjects(id, true)
+	k.stroke(false, tilemap.Point{X: 7, Y: 5})
+	if n := k.tileMap().Count(0); n != 1 || !strings.Contains(s.status, "is locked") {
+		t.Fatalf("a locked map took a stroke: %d tiles, %s", n, s.status)
+	}
+	if tile() != shown || pick() != -1 {
+		t.Fatal("a locked map is not only out of reach of clicks")
+	}
+	s.lockObjects(id, false)
+	if pick() == -1 {
+		t.Fatal("an unlocked map cannot be picked")
+	}
+
+	s.hideObjects(id, true)
+	k.stroke(false, tilemap.Point{X: 9, Y: 5})
+	if n := k.tileMap().Count(0); n != 1 || !strings.Contains(s.status, "is hidden") {
+		t.Fatalf("a hidden map took a stroke: %d tiles, %s", n, s.status)
+	}
+	if tile() == shown || pick() != -1 {
+		t.Fatal("a hidden map is still there")
+	}
+
+	// A press on another object over the map reaches it.
+	s.view.focus = vec{0, 0, 0}
+	k.key(platform.KeyN, true, 1)
+	piece := s.current().id
+	s.refresh(id)
+	n, _ := s.find(piece)
+	s.paint(k.size)
+	s.hit(k.at(origin(n)[0], origin(n)[1]), k.size, false)
+	s.release()
+	if s.current().id != piece {
+		t.Fatal("the hidden map caught a press on an object", s.status)
+	}
+}
+
+// Home shows a tile map whole, as F does.
+func TestTilesFrameAll(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	s := k.s
+	k.key(platform.KeyM, true, 1)
+	k.key(platform.KeyF, false, 1)
+	focus, distance := s.view.focus, s.view.distance
+	s.view.focus, s.view.distance = vec{50, 50, 0}, 5
+	k.key(platform.KeyHome, false, 1)
+	if s.view.focus != focus || s.view.distance != distance {
+		t.Fatalf("Home shows %v at %v, F %v at %v", s.view.distance, s.view.focus, distance, focus)
+	}
+	n := s.current().id
+	k.key(platform.KeyN, true, 1)
+	s.hideObjects(n, true)
+	k.key(platform.KeyHome, false, 1)
+	if s.view.distance != 4 {
+		t.Fatal("Home makes room for a hidden map", s.view.distance)
+	}
+}
