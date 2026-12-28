@@ -88,6 +88,9 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 	// A changed parent may introduce previously unrequested dependencies.
 	// Reserve them in the same scopes and wait for their validation too.
 	failures := map[uint32]error{}
+	// Dependencies outside the group that refuse a candidate. Repairing one
+	// has to retry it.
+	blockers := map[uint32][]assets.GUID{}
 	for _, i := range slots {
 		c := r.staged[i]
 		if c.t == nil {
@@ -104,6 +107,7 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 			j, found := r.byGUID[g]
 			if !found {
 				failures[i] = fmt.Errorf("%w: dependency %s", assets.ErrNotFound, g)
+				blockers[i] = append(blockers[i], g)
 				continue
 			}
 			if other, pending := r.staged[j]; pending {
@@ -121,8 +125,10 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 				slots = append(slots, j)
 			case child.state == assets.StateFailed:
 				failures[i] = child.err
+				blockers[i] = append(blockers[i], g)
 			case kind != assets.KindInvalid && r.kindOf(child) != kind:
 				failures[i] = fmt.Errorf("%w: dependency %s must be a %s", assets.ErrKind, g, kind)
+				blockers[i] = append(blockers[i], g)
 			}
 		}
 	}
@@ -185,19 +191,36 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 		if !ready {
 			continue
 		}
+		// A good member that never had a version to keep does not wait for
+		// the repair of the others.
+		alone := func(i uint32) bool {
+			if r.slots[i].asset != nil {
+				return false
+			}
+			_, err := r.resultLocked(r.staged[i])
+			return err == nil
+		}
 		var retry *retrySet
 		if failure != nil {
 			retry = &retrySet{}
 			for _, i := range group {
-				retry.guids = append(retry.guids, r.slots[i].guid)
+				if alone(i) {
+					continue
+				}
+				retry.guids = append(append(retry.guids, r.slots[i].guid), blockers[i]...)
 			}
 		}
 		for _, i := range group {
 			for s := range r.slots[i].holders {
 				touched[s] = true
 			}
-			r.slots[i].retry = retry
-			starts = append(starts, r.applyLocked(r.staged[i], failure)...)
+			if failure != nil && alone(i) {
+				r.slots[i].retry = nil
+				starts = append(starts, r.applyLocked(r.staged[i], nil)...)
+			} else {
+				r.slots[i].retry = retry
+				starts = append(starts, r.applyLocked(r.staged[i], failure)...)
+			}
 			delete(r.staged, i)
 			n++
 		}

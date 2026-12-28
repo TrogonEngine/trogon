@@ -5,7 +5,6 @@
 // rt_irradiance the environment's filtered specular map: a path that
 // leaves the scene needs radiance.
 #include "rt.wgsl"
-#include "trace_motion.wgsl"
 #include "pixel_gi_data.wgsl"
 
 // Longer paths matter where a hit is out of view: the rest end at a
@@ -22,19 +21,39 @@ fn pg_cosine(n: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
     return normalize(sqrt(u.y) * (cos(angle) * t + sin(angle) * cross(n, t)) + sqrt(1.0 - u.y) * n);
 }
 
+// Opaque velocities are stable NDC displacement, old reverse depth and
+// signed owner. Recover the old view depth even after a projection change.
+fn pg_previous(px: vec2<i32>, motion: vec4<f32>) -> vec3<f32> {
+    if motion.w < 1.0 || motion.w >= 2048.0 || motion.z <= 0.0 { return vec3<f32>(0.0); }
+    let proj = pg_row(12u);
+    let divisor = proj.x - motion.z * proj.y;
+    if abs(divisor) < 1e-10 { return vec3<f32>(0.0); }
+    let z = (proj.z - motion.z * proj.w) / divisor;
+    let delta = motion.xy + frame.temporal_jitter.zw - frame.temporal_jitter.xy;
+    let uv = (vec2<f32>(px)+0.5)*frame.viewport.zw + delta*vec2<f32>(0.5,-0.5);
+    if any(uv<vec2<f32>(0.0)) || any(uv>=vec2<f32>(1.0)) { return vec3<f32>(0.0); }
+    return vec3<f32>(uv*vec2<f32>(pg_float(8u),pg_float(9u)),z);
+}
+
 // Light a visible surface accumulated last frame. Reading it at a hit adds
 // the remaining bounces without tracing them.
 fn pg_cached(p: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     if (!pg_history_at(p)) { return vec4<f32>(0.0); }
     var old = pg_reproject(p);
-    if frame.motion_active!=0u && textureDimensions(rt_velocity).x>1u {
+    var owner = 0.0;
+    if pg_word(11u)!=0u {
+        // An occluded or offscreen hit has no reliable velocity. Continue
+        // tracing that path instead of taking the occluder's history.
         let clip = frame.view_proj*vec4<f32>(p,1.0);
-        if clip.w>0.0 {
-            let ndc=clip.xyz/clip.w;
-            let px=vec2<i32>((ndc.xy*vec2<f32>(0.5,-0.5)+0.5)*frame.viewport.xy);
-            if all(abs(ndc.xy)<vec2<f32>(1.0)) && abs(textureLoad(rt_depth,px,0)-ndc.z)<0.015*ndc.z {
-                old=traced_previous(old,px,textureLoad(rt_velocity,px,0),vec2<f32>(pg_float(8u),pg_float(9u)),frame.temporal_jitter.zw-frame.temporal_jitter.xy);
-            }
+        if clip.w<=0.0 || any(abs(clip.xy)>=vec2<f32>(clip.w)) { return vec4<f32>(0.0); }
+        let uv = clip.xy/clip.w*vec2<f32>(0.5,-0.5)+0.5;
+        let px = min(vec2<i32>(uv*frame.viewport.xy),vec2<i32>(frame.viewport.xy)-1);
+        let depth = textureLoad(rt_depth,px,0);
+        if abs(depth-clip.z/clip.w)>0.01*depth {return vec4<f32>(0.0);}
+        let motion = textureLoad(rt_velocity,px,0);
+        if motion.w!=0.0 {
+            owner=motion.w;
+            old=pg_previous(px,motion);
         }
     }
     if (old.z <= 0.0) { return vec4<f32>(0.0); }
@@ -43,7 +62,7 @@ fn pg_cached(p: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     let s = pg_surface(pg_at(pg_surfaces(true), 2u, cell, cells.x));
     if (s.z <= 0.0 || abs(s.z - old.z) > 0.01 + 0.01 * old.z || dot(s.n, n) < 0.8) { return vec4<f32>(0.0); }
     let l = pg_light(pg_at(pg_history(true), 4u, cell, cells.x));
-    if (l.extra < 4.0) { return vec4<f32>(0.0); }
+    if (pg_owner(l.extra)!=owner || pg_age(l.extra)<4.0) { return vec4<f32>(0.0); }
     return vec4<f32>(pg_color(l), 1.0);
 }
 
@@ -93,14 +112,14 @@ fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>, alpha: f3
         var light = local;
         var dir = vec3<f32>(0.0, 1.0, 0.0);
         var reach = 0.0;
-        var mask = frame.light_extra.y;
+        var mask = frame.light_extra.y & 255u;
         if (k == 0u) {
             let to_sun = -frame.sun_dir.xyz;
             let nl = dot(n, to_sun);
             if (nl <= 0.0 || !hit_shares(frame.light_extra.y)) { continue; }
             light = frame.sun_color.rgb * (nl * cloud_visibility(p));
             dir = normalize(to_sun);
-            reach = RT_FAR;
+            reach = sun_reach();
 #ifdef TROGON_LIGHT_EXTRAS
         } else if (k == 2u) {
             // The second directional light.
@@ -120,7 +139,7 @@ fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>, alpha: f3
             let extent = length(beam);
             if (extent > 0.002) {
                 dir = beam / extent;
-                if rt_lights[chosen].color_shadow.w >= 0.0 { reach = extent - 0.001; }
+                if light_shadows(chosen) { reach = extent - 0.001; }
             }
         }
         if (all(light <= vec3<f32>(0.0))) { continue; }
@@ -148,10 +167,11 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
     var d = first;
     var sky_mip = 0.5 * frame.env.z;
     for (var k = 0u; k < PG_SEGMENTS; k++) {
-        let bounce=transport_primary(o,d);
+        let bounce=transport_primary(o,d,hash2(id,turn*131u+k));
         let hit=bounce.surface;
         o=bounce.leg.start;
         d=bounce.leg.direction;
+        sum+=beta*bounce.leg.backing;
         beta*=bounce.leg.gain;
         if (!hit.hit) {
             // Half the roughness range: sharp enough, with little noise.
@@ -162,9 +182,8 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
         var n = hit_normal(hit);
         if (dot(n, d) > 0.0) { n = -n; }
         o = p + n * (0.001 + 0.0001 * hit.t);
-        let inst = rt_instances[hit.inst];
-        let paint=ray_paint(hit,p,n);
-        n=paint.normal;
+        let paint=ray_paint(hit,p,n,n,-d,ray_maps(hit,19u));
+        n = paint.normal;
         let albedo = clamp(paint.base, vec3<f32>(0.0), vec3<f32>(1.0));
         sum += beta * paint.glow;
         let rough = clamp(paint.rough,0.045,1.0);
@@ -173,7 +192,7 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
         if !metal { beta *= albedo; }
         if (all(beta < vec3<f32>(0.001))) { break; }
         var f0 = albedo;
-        if metal {f0=ray_f0(albedo,-dot(d,n),ray_film(inst.offsets.w),0.0);}
+        if metal {f0=ray_f0(albedo,-dot(d,n),ray_film(hit),0.0);}
         sum += beta * pg_direct(o, n, -d, hash2(id, 211u + 4u * k + 977u * turn), alpha, f0);
         let sample_uv = hash2(id,212u+4u*k+977u*turn);
         if metal {
@@ -196,7 +215,8 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
         if (k + 1u == PG_SEGMENTS) {
             // The irradiance volume stands in for the rest where there is one.
             if (frame.gi_min.w > 0.5 && all(p >= frame.gi_min.xyz) && all(p <= frame.gi_max.xyz)) {
-                sum += beta * gi_irradiance(p, n);
+                let gi = gi_irradiance(p, n);
+                sum += beta * gi.rgb * gi.w;
             }
             break;
         }
@@ -235,7 +255,7 @@ fn pg_step(px: vec2<i32>, p: vec3<f32>, axis: vec2<i32>) -> vec3<f32> {
 
 fn pg_normal(px: vec2<i32>, p: vec3<f32>) -> vec3<f32> {
     let n = normalize(cross(pg_step(px, p, vec2<i32>(0, 1)), pg_step(px, p, vec2<i32>(1, 0))));
-    return select(n, -n, dot(n, p) > 0.0);
+    return select(n, -n, select(dot(n, p), -n.z, frame.proj[3].w != 0.0) > 0.0);
 }
 
 fn pg_store(i: u32, l: PgLight) {
@@ -247,10 +267,10 @@ fn pg_store(i: u32, l: PgLight) {
 }
 
 // Transparent receivers have no depth prepass. Walk through cutouts
-// to the requested covered blend in front of the opaque scene.
-fn pg_front(wanted:u32,eye: vec3<f32>, dir: vec3<f32>, reach: f32) -> Hit {
-    var found=0u;
+// to the requested layer, in depth order regardless of submission order.
+fn pg_layer(eye: vec3<f32>, dir: vec3<f32>, reach: f32, index: u32) -> Hit {
     var distance = 0.0;
+    var covered = 0u;
     for (var layer=0u; layer<24u && distance<reach; layer++) {
         var h = raw_trace(eye+dir*distance,dir,reach-distance,false);
         if !h.hit { break; }
@@ -258,15 +278,15 @@ fn pg_front(wanted:u32,eye: vec3<f32>, dir: vec3<f32>, reach: f32) -> Hit {
         let mask = hit_coverage(h);
         if mask.x>0.0 {
             if mask.y>=0.0 {break;}
-            if found==wanted {return h;}
-            found++;
+            if covered==index {return h;}
+            covered++;
         }
         distance = past_hit(h.t);
     }
     return Hit(RT_FAR,0u,0u,false,vec2<f32>(0.0));
 }
 
-fn pg_keep_front(layer:u32,at: u32, world: vec3<f32>, n: vec3<f32>, z: f32, light: vec3<f32>) {
+fn pg_keep_layer(at: u32, layer: u32, world: vec3<f32>, n: vec3<f32>, z: f32, light: vec3<f32>) {
     var color = light;
     var frames = 1.0;
     if pg_history_at(world) {
@@ -298,8 +318,8 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     let surface_at = pg_at(pg_surfaces(false), 2u, cell, cells.x);
     let px = pg_pixel(cell);
     let depth = textureLoad(rt_depth, px, 0);
-    let transparent = id.z>0u;
-    let layer=max(id.z,1u)-1u;
+    let transparent = id.z > 0u;
+    let layer = max(id.z,1u)-1u;
     let blend_at = pg_at(pg_blended(false,layer),4u,cell,cells.x);
     if (!transparent && depth <= 0.0) {
         rt_out[surface_at] = 0u;
@@ -311,10 +331,10 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     var world = at.xyz / at.w;
     var n: vec3<f32>;
     var p: vec3<f32>;
+    let eye = view_origin(world);
     if transparent {
-        let eye = trace_eye(world);
         let dir = normalize(world-eye);
-        let h = pg_front(layer,eye,dir,select(RT_FAR,length(world-eye),depth>0.0));
+        let h = pg_layer(eye,dir,select(RT_FAR,length(world-eye),depth>0.0),layer);
         if !h.hit {
             rt_out[blend_at] = 0u;
             rt_out[blend_at+1u] = 0u;
@@ -328,25 +348,39 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
         p = view_pos(px);
         n = normalize((vec4<f32>(pg_normal(px, p), 0.0) * frame.view).xyz);
     }
-    let turn = pg_word(4u);
+    let turn = pg_word(4u)+layer*349u;
     // Each cell steps through its own shift of a sequence that fills the
     // square evenly, so few frames already cover the hemisphere.
     let u = fract(hash2(id.xy, 71u) + f32(turn & 1023u) * vec2<f32>(0.754877666, 0.569840291));
     let d = pg_cosine(n, u);
     // Leave the surface towards the eye as well: at the foot of a wall the
     // normal alone can keep the start on the other face.
-    let clear = 0.001 * length(p) + 0.003;
-    var light = pg_path(world + n * clear + normalize(trace_eye(world) - world) * clear, d, id.xy, turn);
+    let clear = 0.001 * select(length(p), -p.z, frame.proj[3].w != 0.0) + 0.003;
+    var light = pg_path(world + n * clear + normalize(eye - world) * clear, d, id.xy, turn);
     // Bound rare bright samples relative to what the picture can show.
     let limit = 32.0 / max(frame.env.y, 0.0001);
     let peak = max(light.r, max(light.g, light.b));
     if (peak > limit) { light *= limit / peak; }
     if transparent {
-        pg_keep_front(layer,blend_at,world,n,-p.z,light);
+        pg_keep_layer(blend_at,layer,world,n,-p.z,light);
         return;
     }
     let c = pg_split(light);
     rt_out[surface_at] = bitcast<u32>(-p.z);
     rt_out[surface_at + 1u] = pg_encode_normal(n);
-    pg_store(light_at, PgLight(vec4<f32>(d * c.x, c.x), c.yz, 0.0));
+    var owner=0.0;
+    if pg_word(11u)!=0u {
+        let motion=textureLoad(rt_velocity,px,0);
+        owner=abs(motion.w);
+        if owner>0.0 {
+            // The accumulator consumes this cell before reusing the
+            // same scratch area for its first filter result.
+            let tmp=pg_at(PG_B,4u,cell,cells.x);
+            let old=pg_previous(px,motion);
+            rt_out[tmp]=bitcast<u32>(old.x);
+            rt_out[tmp+1u]=bitcast<u32>(old.y);
+            rt_out[tmp+2u]=bitcast<u32>(old.z);
+        }
+    }
+    pg_store(light_at, PgLight(vec4<f32>(d * c.x, c.x), c.yz, owner));
 }

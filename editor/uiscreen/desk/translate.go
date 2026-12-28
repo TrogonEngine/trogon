@@ -57,12 +57,17 @@ func (d *Desk) quietly(fn func()) {
 }
 
 // Undo takes the last edit back, be it of the screen or of a language file.
+// Undo and Redo do nothing while the pointer drags, as the widgets that the
+// drag knows by their place could go. Esc ends a drag.
 func (d *Desk) Undo() { d.travel(d.ed.Undo, d.ed.Redo, true) }
 
 // Redo makes an edit again that was undone.
 func (d *Desk) Redo() { d.travel(d.ed.Redo, d.ed.Undo, false) }
 
 func (d *Desk) travel(on, back func(), undo bool) {
+	if d.stage.g != nil {
+		return
+	}
 	if d.inLook() { // the history is that of the look
 		on()
 		return

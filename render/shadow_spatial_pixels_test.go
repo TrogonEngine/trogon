@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The camera is below a moving box, so only its shadow can change the
@@ -20,7 +20,7 @@ func TestVulkanShadowCacheSpatial(t *testing.T) {
 	s := newStage(t, 128, 128, Config{VirtualShadows: true, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Instances = []gfx.Instance{
 		{Mesh: mesh, Color: white, Transform: mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(3, .1, 3))},

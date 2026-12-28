@@ -19,8 +19,10 @@ var probeShader string
 // ComputeFiltered averages one ray set per sweep. Each set fills the gaps
 // left by those before it.
 const (
-	DefaultSweeps = 32
-	MaxSweeps     = 32
+	// FilteredProbeBytes includes RGB SH, axial visibility, history and eight planes.
+	FilteredProbeBytes = 112
+	DefaultSweeps      = 32
+	MaxSweeps          = 32
 )
 
 // Byte strides of Node and Triangle in probes.wgsl.
@@ -31,18 +33,23 @@ const (
 )
 
 type compute struct {
+	affected             dependencies
+	selective            bool
 	queue                probeQueue
 	builder              *treeBuilder
 	skin                 skinPass
 	dev                  gfx.Device
 	layout               gfx.BindGroupLayoutID
 	pipe                 gfx.PipelineID
+	carryLayout          gfx.BindGroupLayoutID // made when a grid first moves
+	carryPipe            gfx.PipelineID
 	group                gfx.BindGroupID
 	input                [6]gfx.BufferID
 	sizes                [6]uint64
 	out                  gfx.BufferID
 	outSize              uint64
 	filtered             bool
+	adaptive, quadratic  bool
 	sweeps               int
 	submitted            gfx.SubmissionIndex
 	dirty                bool  // Entire tree, including all triangles.
@@ -56,7 +63,7 @@ func newCompute(dev gfx.Device) (*compute, error) {
 	lim := dev.Caps().Limits
 	// One 64-lane workgroup per probe. Round the six distances and
 	// 50 planes to 16-byte alignment before the partial SH sums.
-	const shared = 32 + 50*16 + 64*48
+	const shared = 64 + 50*16 + 64*(48+64)
 	if lim.MaxStorageBuffersPerShaderStage < 7 || lim.MaxComputeWorkgroupStorageSize < shared ||
 		lim.MaxComputeInvocationsPerWorkgroup < 64 || lim.MaxComputeWorkgroupSizeX < 64 ||
 		min(lim.MaxComputeWorkgroupSizeY, lim.MaxComputeWorkgroupSizeZ, lim.MaxComputeWorkgroupsPerDimension) == 0 {
@@ -111,7 +118,7 @@ func (c *compute) close() error {
 	if c.builder != nil {
 		err = errors.Join(c.skin.close(c.dev), c.builder.close(c.dev))
 	}
-	for _, r := range []gfx.Resource{c.group.Resource(), c.pipe.Resource(), c.layout.Resource()} {
+	for _, r := range []gfx.Resource{c.group.Resource(), c.pipe.Resource(), c.layout.Resource(), c.carryPipe.Resource(), c.carryLayout.Resource()} {
 		if r.ID != 0 {
 			err = errors.Join(err, c.dev.Release(r))
 		}
@@ -124,24 +131,43 @@ func (c *compute) close() error {
 	return err
 }
 
+// FilteredSize includes the region table, optional quadratic terms and
+// two alternating banks of variance estimates (in that order).
+func (s *Scene) FilteredSize(src Sources) int {
+	stride := FilteredProbeBytes
+	if src.Quadratic {
+		stride += 64
+	}
+	if src.AdaptiveRays {
+		stride += 32
+	}
+	if src.SelectiveUpdates {
+		stride += 16
+	}
+	return stride*len(s.grid.base) + regionBytes*len(s.grid.regions)
+}
+
 func (c *compute) configure(s *Scene, out gfx.BufferID) error {
 	size := uint64(s.world.sky.size())
+	if size > 0 {
+		size += 2
+	}
 	sizes := [6]uint64{
-		144 + lampStride*uint64(max(1, len(s.world.lamps))),
+		176 + lampStride*uint64(max(1, len(s.world.lamps))),
 		nodeStride * uint64(max(1, c.nodeCount(&s.world))),
 		triangleStride * uint64(max(1, len(s.world.tris))),
 		16 * uint64(len(s.grid.dirs)),
 		48 * uint64(len(s.grid.base)),
-		4*uint64(max(1, len(s.world.textures))) + 6*8*size*size,
+		4*uint64(max(1, len(s.world.textures))) + 6*8*size*size + uint64(mediumSize(s.world.media)),
 	}
 	// An empty scene and a single triangle share minimum buffer sizes,
 	// but only the latter needs build passes and sort storage.
 	replan := c.builder != nil && (c.builder.count != len(s.world.tris) || sizes[1] != c.sizes[1] || sizes[2] != c.sizes[2])
 	outSize := sizes[4]
 	if c.filtered {
-		outSize *= 2
+		outSize = uint64(s.FilteredSize(Sources{AdaptiveRays: c.adaptive, Quadratic: c.quadratic, SelectiveUpdates: c.selective}))
 		// Pack four exact float indices in each vector after the ray directions.
-		c.queue.init(len(s.grid.base))
+		c.queue.initGrid(s.grid)
 		sizes[3] += 16 * uint64((len(s.grid.base)+3)/4)
 	}
 	if sizes == c.sizes && outSize == c.outSize && out == c.out && c.group != 0 && !replan {
@@ -283,19 +309,41 @@ func (c *compute) upload(s *Scene, budget int) error {
 	w, g := &s.world, s.grid
 	c.row(g.current.Min, uint32(g.next))
 	c.row(g.current.Max, uint32(budget))
-	for _, n := range g.current.Res {
+	res := g.current.Res
+	if len(g.regions) > 0 {
+		res = [3]int{len(g.base), len(g.regions), 0}
+	}
+	for _, n := range res {
 		c.word(uint32(n))
 	}
 	c.word(uint32(len(g.dirs)))
 	c.row(w.sun.Direction.Mul(-1), uint32(s.bounces))
 	c.row(w.sun.Color, uint32(c.nodeCount(w)))
 	c.row(w.sky.Zenith, uint32(w.sun.Channels))
-	c.row(w.sky.Horizon, 0)
-	c.row(w.sky.Ground, 0)
+	var adaptive, quadratic uint32
+	if c.adaptive {
+		adaptive = 1
+	}
+	if c.quadratic {
+		quadratic = 1
+	}
+	c.row(w.sky.Horizon, adaptive)
+	c.row(w.sky.Ground, quadratic)
 	c.word(math.Float32bits(w.sky.gain))
 	c.word(w.sky.size())
 	c.word(uint32(c.sweeps*len(g.base) - g.pending))
 	c.word(uint32(c.sweeps))
+	c.word(uint32(max(1, len(w.textures))))
+	c.word(uint32(len(w.media)))
+	c.word(0)
+	if c.selective {
+		c.word(1)
+	} else {
+		c.word(0)
+	}
+	for _, bits := range c.affected {
+		c.word(bits)
+	}
 	for _, l := range w.lamps {
 		c.row(l.Position, math.Float32bits(l.range2))
 		c.row(l.Color, math.Float32bits(l.Intensity))
@@ -370,10 +418,9 @@ func (c *compute) upload(s *Scene, budget int) error {
 		for _, x := range w.textures {
 			c.word(x)
 		}
+		c.appendMedia(w.media)
 		if w.sky.cube != nil {
-			for _, face := range w.sky.cube.Specular[0] {
-				c.scratch = append(c.scratch, face...)
-			}
+			c.scratch = appendProbeSky(c.scratch, w.sky.cube)
 		}
 		return c.write(5, 0)
 	}
@@ -390,9 +437,11 @@ func (s *Scene) Compute(dev gfx.Device, out gfx.BufferID, p *gfx.FramePacket, sr
 
 // ComputeFiltered spreads samples over Sources.Sweeps visits (default 32),
 // averages the samples belonging to the current scene only
-// and records six axis distances and up to four angled blocker planes.
+// and records six axis distances and up to eight angled blocker planes.
 // The buffer contains 48 bytes of SH per probe followed by 48 bytes of
-// history per probe. Zero the history when initializing or resetting out.
+// history per probe, then 16 bytes of additional planes per probe.
+// Allocate FilteredSize(src), zero the history and optional data, and use
+// AppendRegions immediately after the plane data for multiple regions.
 // The remaining work counts all sweeps.
 func (s *Scene) ComputeFiltered(dev gfx.Device, out gfx.BufferID, p *gfx.FramePacket, src Sources, budget int, reset bool) (int, gfx.SubmissionIndex, error) {
 	return s.computeProbes(dev, out, p, src, budget, reset, true)
@@ -400,6 +449,9 @@ func (s *Scene) ComputeFiltered(dev gfx.Device, out gfx.BufferID, p *gfx.FramePa
 
 func (s *Scene) computeProbes(dev gfx.Device, out gfx.BufferID, p *gfx.FramePacket, src Sources, budget int, reset, filtered bool) (int, gfx.SubmissionIndex, error) {
 	g := s.grid
+	if !filtered && len(g.regions) > 0 {
+		return g.pending, 0, fmt.Errorf("dynamicgi: multiple regions require ComputeFiltered")
+	}
 	if dev == nil || out == 0 || p == nil || budget < 1 {
 		return g.pending, 0, fmt.Errorf("dynamicgi: expected device, output buffer, packet and positive probe budget")
 	}
@@ -426,7 +478,11 @@ func (s *Scene) computeProbes(dev gfx.Device, out gfx.BufferID, p *gfx.FramePack
 		return g.pending, 0, fmt.Errorf("dynamicgi: close scene before changing device")
 	}
 	c := s.gpu
-	if reset || c.out != out || c.filtered != filtered || c.sweeps != sweeps {
+	adaptive, quadratic := filtered && src.AdaptiveRays, filtered && src.Quadratic
+	selective := filtered && src.SelectiveUpdates
+	if reset || c.selective != selective || c.out != out || c.filtered != filtered || c.sweeps != sweeps || c.adaptive != adaptive || c.quadratic != quadratic {
+		c.selective = selective
+		c.adaptive, c.quadratic = adaptive, quadratic
 		c.filtered, c.sweeps = filtered, sweeps
 		s.restartProbes()
 	}

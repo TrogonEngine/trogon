@@ -1,17 +1,19 @@
 package render
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/airlight"
 	"github.com/trogonengine/trogon/render/bc"
 )
 
-// Painted clouds (gfx.CloudCover). Each view marches them at half its size,
+// Painted clouds (weather.CloudCover). Each view marches them at half its size,
 // blends them with the last frame and lays them over the opaque scene. Once
 // a frame their shadow is drawn on a plane at their base, where everything
 // lit by the sun or the moon looks it up, and the capture of the sky takes
@@ -33,21 +35,29 @@ const (
 	planetRadius   = 6.36e6
 )
 
+type cloudPaint struct {
+	paint         gfx.TextureID
+	width, height int
+	from          *weather.CloudMap
+	version       uint64
+	rain, ice     bool // anywhere on it
+}
+
 type cloudState struct {
-	on     bool // in this frame
-	wanted bool // the views' groups have the shadow from now on
-	waits  bool // for the pipeline of the shadow
-	cover  gfx.CloudCover
+	rainRays    fogRayField
+	rainVersion uint64
+	on          bool // in this frame
+	wanted      bool // the views' groups have the shadow from now on
+	waits       bool // for the pipeline of the shadow
+	cover       weather.CloudCover
 
 	making chan [cloudNoiseLayers][cloudNoiseMips][]byte
 	noise  gfx.TextureID
 	ready  bool // the noise is there
 
-	paint         gfx.TextureID
-	width, height int
-	from          *gfx.CloudMap
-	version       uint64
-	rain, ice     bool // anywhere on it
+	cloudPaint
+	upper      cloudPaint
+	upperCover weather.CloudCover
 
 	shade gfx.TextureID
 	u     gfx.BufferID // for the shadow and the capture
@@ -59,8 +69,11 @@ type cloudState struct {
 
 // cloudStamp is what the clouds look like from the ground.
 type cloudStamp struct {
+	rainVersion                    uint64
+	upper                          weather.CloudCover
+	upperVersion                   uint64
 	drawn                          bool
-	cover                          gfx.CloudCover
+	cover                          weather.CloudCover
 	version                        uint64
 	flash                          int // how bright lightning is
 	eye                            mgl32.Vec3
@@ -73,29 +86,44 @@ func (a *cloudStamp) near(b *cloudStamp) bool {
 	if a.drawn != b.drawn || !a.drawn {
 		return a.drawn == b.drawn
 	}
-	x, y := a.cover, b.cover
-	moved := x.Center.Add(x.Offset).Sub(y.Center.Add(y.Offset))
-	x.Offset, x.Center, x.Churn, y.Offset, y.Center, y.Churn = mgl32.Vec2{}, mgl32.Vec2{}, 0, mgl32.Vec2{}, mgl32.Vec2{}, 0
+	nearMap := func(x, y weather.CloudCover) bool {
+		if x.Map == nil || y.Map == nil {
+			return x.Map == y.Map
+		}
+		x.Resolution, y.Resolution = 0, 0
+		moved := x.Center.Add(x.Offset).Sub(y.Center.Add(y.Offset))
+		x.Offset, x.Center, x.Churn, y.Offset, y.Center, y.Churn = mgl32.Vec2{}, mgl32.Vec2{}, 0, mgl32.Vec2{}, mgl32.Vec2{}, 0
+		return x == y && moved.Len() < .04*x.Scale
+	}
+	if a.rainVersion != b.rainVersion || !nearMap(a.upper, b.upper) || a.upperVersion != b.upperVersion {
+		return false
+	}
+	x := a.cover
 	same := func(c, d mgl32.Vec3) bool { return c.Sub(d).Len() <= .02*max(c.Len(), d.Len()) }
-	return x == y && a.version == b.version && a.flash == b.flash && moved.Len() < .04*x.Scale && a.eye.Sub(b.eye).Len() < .05*x.Base+.02*x.Thickness &&
+	return nearMap(x, b.cover) && a.version == b.version && a.flash == b.flash && a.eye.Sub(b.eye).Len() < .05*x.Base+.02*x.Thickness &&
 		a.sunDir.Sub(b.sunDir).Len() < .004 && a.moonDir.Sub(b.moonDir).Len() < .004 &&
 		same(a.sunLow, b.sunLow) && same(a.sunHigh, b.sunHigh) && same(a.moon, b.moon) && same(a.up, b.up) && same(a.low, b.low)
 }
 
 type cloudTargets struct {
-	on         bool
-	raw        gfx.TextureID
-	last       [2]gfx.TextureID
-	uniform    gfx.BufferID
-	march      gfx.BindGroupID
-	air        gfx.TextureID // march was made with it
-	blend      [2]gfx.BindGroupID
-	draw       [2]gfx.BindGroupID
-	depth      gfx.BindGroupID
-	paint      gfx.TextureID // so were all of them
-	write      int
-	prior, now fogCamera
-	place, old [2]float64 // of the map, in the whole world
+	rainBuffer           gfx.BufferID
+	upperPaint           gfx.TextureID
+	upperPlace, upperOld [2]float64
+	dense                bool
+	forward, lastForward mgl32.Vec3
+	on                   bool
+	raw                  gfx.TextureID
+	last                 [2]gfx.TextureID
+	uniform              gfx.BufferID
+	march                gfx.BindGroupID
+	air                  gfx.TextureID // march was made with it
+	blend                [2]gfx.BindGroupID
+	draw                 [2]gfx.BindGroupID
+	depth                gfx.BindGroupID
+	paint                gfx.TextureID // so were all of them
+	write                int
+	prior, now           fogCamera
+	place, old           [2]float64 // of the map, in the whole world
 }
 
 func (g *cloudTargets) free(r *Renderer) {
@@ -110,9 +138,10 @@ func (g *cloudTargets) free(r *Renderer) {
 }
 
 func (s *cloudState) free(r *Renderer) {
+	r.Defer(s.rainRays.buffer.Resource())
 	r.Defer(s.g.Resource())
 	r.Defer(s.u.Resource())
-	for _, id := range []gfx.TextureID{s.noise, s.paint, s.shade} {
+	for _, id := range []gfx.TextureID{s.noise, s.paint, s.upper.paint, s.shade} {
 		r.Defer(id.Resource())
 	}
 	*s = cloudState{}
@@ -158,6 +187,10 @@ func (r *Renderer) beginClouds(p *gfx.FramePacket) (restore func(), err error) {
 	s.on, s.waits, s.stamp = false, false, cloudStamp{}
 	restore = func() {}
 	c := &p.Environment.CloudCover
+	upper := p.Environment.UpperCloudCover
+	if upper.Map != nil && c.Map == nil {
+		return nil, fmt.Errorf("render: upper clouds require a lower cloud map")
+	}
 	if c.Map == nil || !r.builtins {
 		return restore, nil
 	}
@@ -165,6 +198,16 @@ func (r *Renderer) beginClouds(p *gfx.FramePacket) (restore func(), err error) {
 		return nil, fmt.Errorf("render: %w", err)
 	}
 	s.cover = c.Resolved()
+	s.upperCover = weather.CloudCover{}
+	if upper.Map != nil {
+		if err := upper.Validate(); err != nil {
+			return nil, fmt.Errorf("render: upper clouds: %w", err)
+		}
+		s.upperCover = upper.Resolved()
+		if s.upperCover.Base < s.cover.Base+s.cover.Thickness {
+			return nil, fmt.Errorf("render: overlapping painted cloud altitudes")
+		}
+	}
 	if err := s.upload(r, c.Map); err != nil {
 		return nil, fmt.Errorf("render: clouds: %w", err)
 	}
@@ -192,11 +235,11 @@ func (r *Renderer) beginClouds(p *gfx.FramePacket) (restore func(), err error) {
 	s.on = true
 	s.stamp = s.look(r, p)
 	layer := p.Environment.Clouds
-	p.Environment.Clouds = gfx.CloudLayer{}
+	p.Environment.Clouds = weather.CloudLayer{}
 	return func() { p.Environment.Clouds = layer }, nil
 }
 
-func (s *cloudState) upload(r *Renderer, m *gfx.CloudMap) (err error) {
+func (s *cloudState) upload(r *Renderer, m *weather.CloudMap) (err error) {
 	if !s.ready {
 		if s.making == nil {
 			c := make(chan [cloudNoiseLayers][cloudNoiseMips][]byte, 1)
@@ -229,10 +272,33 @@ func (s *cloudState) upload(r *Renderer, m *gfx.CloudMap) (err error) {
 			}
 		}
 	}
+	if err := s.cloudPaint.update(r, s, m); err != nil {
+		return err
+	}
+	if top := s.upperCover.Map; top != nil {
+		if err := s.upper.update(r, s, top); err != nil {
+			return err
+		}
+	} else if s.upper.paint != 0 {
+		r.Defer(s.g.Resource())
+		r.Defer(s.upper.paint.Resource())
+		s.g = 0
+		s.upper = cloudPaint{}
+	}
+	if s.g == 0 {
+		if s.u, s.g, err = s.group(r, "clouds", s.u, r.shared.brdf, r.shared.white); err != nil {
+			return err
+		}
+	}
+	s.ready = true
+	return nil
+}
+
+func (s *cloudPaint) update(r *Renderer, owner *cloudState, m *weather.CloudMap) (err error) {
 	if s.paint == 0 || s.width != m.Width || s.height != m.Height {
 		r.Defer(s.paint.Resource())
-		r.Defer(s.g.Resource())
-		s.paint, s.g, s.from = 0, 0, nil
+		r.Defer(owner.g.Resource())
+		s.paint, owner.g, s.from = 0, 0, nil
 		if s.paint, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "clouds.map", Width: uint32(m.Width), Height: uint32(m.Height), Format: gfx.FormatRGBA8Unorm,
 			Usage: gfx.TextureSampled | gfx.TextureCopyDst, Tag: gfx.MemTexture}); err != nil {
 			return err
@@ -249,12 +315,6 @@ func (s *cloudState) upload(r *Renderer, m *gfx.CloudMap) (err error) {
 			s.rain, s.ice = s.rain || t[0] > 0 && t[3] > 0, s.ice || t[0] > 0 && t[1] > 183
 		}
 	}
-	if s.g == 0 {
-		if s.u, s.g, err = s.group(r, "clouds", s.u, r.shared.brdf, r.shared.white); err != nil {
-			return err
-		}
-	}
-	s.ready = true
 	return nil
 }
 
@@ -265,7 +325,7 @@ func (s *cloudState) group(r *Renderer, label string, u gfx.BufferID, last, othe
 			return 0, 0, err
 		}
 	}
-	b := cloudPassBindings{Clouds: u, CloudMap: s.paint, CloudNoise: s.noise, CloudTile: r.shared.matSampler, CloudClamp: r.shared.clampSampler, CloudLast: last, CloudOther: other}
+	b := cloudPassBindings{CloudVisibility: s.rainRays.buffer, Clouds: u, CloudMap: s.paint, CloudUpperMap: cmp.Or(s.upper.paint, s.paint), CloudNoise: s.noise, CloudTile: r.shared.matSampler, CloudClamp: r.shared.clampSampler, CloudLast: last, CloudOther: other}
 	g, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label, Layout: r.lay.cloudPass, Entries: b.entries()})
 	return u, g, err
 }
@@ -273,7 +333,7 @@ func (s *cloudState) group(r *Renderer, label string, u gfx.BufferID, last, othe
 // look works out the light on the clouds.
 func (s *cloudState) look(r *Renderer, p *gfx.FramePacket) cloudStamp {
 	c := &s.cover
-	out := cloudStamp{drawn: true, cover: *c, version: s.version}
+	out := cloudStamp{rainVersion: s.rainVersion, drawn: true, cover: *c, version: s.version, upper: s.upperCover, upperVersion: s.upper.version}
 	if len(p.Views) > 0 {
 		out.eye = p.Views[0].View.Inv().Col(3).Vec3()
 	}
@@ -289,8 +349,8 @@ func (s *cloudState) look(r *Renderer, p *gfx.FramePacket) cloudStamp {
 		// The sun still shines up there when it has set on the ground.
 		sun, moon = &a.sun, &a.moon
 		at := func(h float32) mgl32.Vec3 { return mgl32.Vec3{out.eye[0], h, out.eye[2]} }
-		out.sunLow, out.sunHigh = a.tables.Sunlight(at(c.Base), a.sun), a.tables.Sunlight(at(c.Base+c.Thickness), a.sun)
-		out.moon = a.tables.Sunlight(at(c.Base+.5*c.Thickness), a.moon)
+		out.sunLow, out.sunHigh = a.sunlight(at(c.Base), a.sun), a.sunlight(at(c.Base+c.Thickness), a.sun)
+		out.moon = a.sunlight(at(c.Base+.5*c.Thickness), a.moon)
 	}
 	out.sunDir, out.moonDir = toward(sun), toward(moon)
 	sky := skyOf(p)
@@ -314,7 +374,7 @@ func (s *cloudState) uniform(r *Renderer, eye mgl32.Vec3, intensity float32, ste
 		radius, km = a.Radius*1000*1000/a.Scale, a.Scale/1000
 	}
 	info, flashes := r.strikes.flashes()
-	return gpuCloudSky{
+	u := gpuCloudSky{
 		FlashInfo: info, Flashes: flashes,
 		Place:     mgl32.Vec4{corner[0], corner[1], 1 / c.Size[0], 1 / c.Size[1]},
 		Layer:     mgl32.Vec4{c.Base, c.Thickness, c.Density, 1 / (4 * c.Scale)},
@@ -330,6 +390,15 @@ func (s *cloudState) uniform(r *Renderer, eye mgl32.Vec3, intensity float32, ste
 		Eye:       eye.Vec4(1),
 		Shade:     mgl32.Vec4{k.eye[0], k.eye[2]},
 	}
+	if a := s.upperCover; a.Map != nil {
+		d := a.Center.Add(a.Offset)
+		corner := d.Sub(a.Size.Mul(.5))
+		u.UpperPlace = mgl32.Vec4{corner[0], corner[1], 1 / a.Size[0], 1 / a.Size[1]}
+		u.UpperDrift = mgl32.Vec4{d[0], d[1], a.Churn, flag(a.Repeat)}
+		u.UpperLayer = mgl32.Vec4{a.Base, a.Thickness, a.Density, 1 / (4 * a.Scale)}
+		u.UpperLook = mgl32.Vec4{a.Distance, u.Look[1], flag(s.upper.rain), flag(s.upper.ice)}
+	}
+	return u
 }
 
 func (s *cloudState) write(r *Renderer, u gfx.BufferID, g *gpuCloudSky) error {
@@ -407,15 +476,15 @@ func (r *Renderer) captureClouds(face uint32) {
 	c.Draw(3, 1, 0, face)
 }
 
-func (s *cloudState) fillFrame(f *gpuFrame, lightning bool) {
+func (s *cloudState) fillFrame(f *gpuFrame) {
 	if !s.on || !s.shaded.drawn {
 		return
 	}
 	c := &s.cover
 	f.CloudShade = mgl32.Vec4{s.shaded.eye[0], s.shaded.eye[2], c.Base, 1 / c.Thickness}
 	f.CloudShadeLook = mgl32.Vec4{cloudShadeWide, c.Shadow, c.Shadow, 1}
-	if lightning {
-		f.CloudShadeLook[2] = 0 // it comes from below them
+	if top := s.upperCover; top.Map != nil {
+		f.CloudUpperShade = mgl32.Vec4{top.Base, 1 / top.Thickness, top.Shadow, top.Shadow}
 	}
 }
 
@@ -431,13 +500,12 @@ func (g *cloudTargets) create(r *Renderer, t *viewTargets, label string) (err er
 		if g.uniform, g.blend[i], err = s.group(r, label+".clouds", g.uniform, g.last[1-i], g.raw); err != nil {
 			return err
 		}
-		if _, g.draw[i], err = s.group(r, label+".clouds", g.uniform, g.last[i], r.shared.white); err != nil {
-			return err
-		}
+
 	}
 	b := cloudDepthBindings{CloudDepth: t.depth}
 	g.depth, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".clouds", Layout: r.lay.cloudDepth, Entries: b.entries()})
-	g.paint = s.paint
+	g.rainBuffer = s.rainRays.buffer
+	g.paint, g.upperPaint = s.paint, s.upper.paint
 	return err
 }
 
@@ -457,7 +525,7 @@ func (r *Renderer) prepareClouds(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 			return nil
 		}
 	}
-	if g.paint != s.paint {
+	if g.rainBuffer != s.rainRays.buffer || g.paint != s.paint || g.upperPaint != s.upper.paint {
 		g.free(r)
 		if err := g.create(r, t, fmt.Sprintf("view%d", i)); err != nil {
 			g.free(r)
@@ -474,6 +542,14 @@ func (r *Renderer) prepareClouds(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 		if _, g.march, err = s.group(r, "clouds", g.uniform, r.shared.white, air); err != nil {
 			return fmt.Errorf("render: clouds: %w", err)
 		}
+		for j := range g.draw {
+			_, group, e := s.group(r, "clouds.draw", g.uniform, g.last[j], air)
+			if e != nil {
+				return e
+			}
+			r.Defer(g.draw[j].Resource())
+			g.draw[j] = group
+		}
 		g.air = air
 	}
 	eye := v.View.Inv().Col(3).Vec3()
@@ -487,12 +563,40 @@ func (r *Renderer) prepareClouds(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	}
 	frame := r.stats.Frames + 1
 	o := v.Lens.Origin
+	g.upperPlace = [2]float64{float64(u.UpperDrift[0]) + o[0], float64(u.UpperDrift[1]) + o[2]}
 	g.place = [2]float64{float64(u.Drift[0]) + o[0], float64(u.Drift[1]) + o[2]}
 	g.now = fogCamera{frame: frame, clip: v.Proj.Mul4(v.View), eye: eye, origin: o}
 	u.MoonDir[3] = float32(math.Mod(float64(frame)*.6180339887, 1))
-	if clip, _, ok := g.prior.before(v, frame); ok {
+	g.forward = v.View.Row(2).Vec3()
+	g.dense = s.cover.Resolution != weather.CloudHalf
+	if s.cover.Resolution == weather.CloudAdaptive {
+		u.Sampling[0] = 1
+	}
+	if clip, oldEye, ok := g.prior.before(v, frame); ok {
 		u.Prior, u.SunLow[3] = clip, .93
 		u.Shade[2], u.Shade[3] = float32(g.place[0]-g.old[0]), float32(g.place[1]-g.old[1])
+		if s.cover.Resolution == weather.CloudAdaptive {
+			// Estimate image motion at the nearest occupied cloud altitude.
+			// Remove both the render-origin shift and motion of the paint.
+			rel := eye.Sub(oldEye).Sub(mgl32.Vec3{u.Shade[2], 0, u.Shade[3]})
+			height := eye[1] - s.cover.Base
+			rangeM := max(-height, height-s.cover.Thickness, .15*s.cover.Thickness)
+			travel := rel.Len()/rangeM + g.forward.Sub(g.lastForward).Len()
+			pixels := travel * float32(t.h) * mgl32.Abs(v.Proj[5]) * .5
+			g.dense = pixels >= 3
+			u.SunLow[3] *= max(0, 1-pixels/3)
+		}
+	}
+	if s.upperCover.Map != nil {
+		u.Sampling[2], u.Sampling[3] = float32(g.upperPlace[0]-g.upperOld[0]), float32(g.upperPlace[1]-g.upperOld[1])
+	}
+	if r.reduced(budgetCloud) {
+		g.dense = false
+		u.Sampling[0] = 0
+	}
+	if g.dense {
+		u.Sampling[1] = 1
+		u.SunLow[3] = 0
 	}
 	g.on = true
 	return s.write(r, g.uniform, &u)
@@ -500,6 +604,8 @@ func (r *Renderer) prepareClouds(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 
 func (g *cloudTargets) finish(frame uint64, complete bool) {
 	if complete && g.on && g.now.frame == frame {
+		g.upperOld = g.upperPlace
+		g.lastForward = g.forward
 		g.prior, g.old, g.write = g.now, g.place, 1-g.write
 	} else {
 		g.prior = fogCamera{}

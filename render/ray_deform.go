@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"slices"
 	"strings"
@@ -26,9 +27,13 @@ type rayClipPose struct {
 	track   uint64
 	elapsed uint32
 	inputs  PoseControls
+	packet  uint64 // version of the packet's joints
 }
 
 func (a *posePlayback) rayPose(palette uint32) rayClipPose {
+	if a.packetPalette(palette) {
+		return rayClipPose{clip: a.clip, packet: a.packets.version[palette-1]}
+	}
 	pose := rayClipPose{clip: a.clip, inputs: a.tracks[palette-1].Controls, track: binary.LittleEndian.Uint64(a.controls[16*palette:])}
 	if a.playing && a.tracks[palette-1].FramesPerTick != 0 {
 		pose.elapsed = binary.LittleEndian.Uint32(a.controls[8:])
@@ -39,11 +44,14 @@ func (a *posePlayback) rayPose(palette uint32) rayClipPose {
 // changedPalette reports whether a tracked palette needs a new deformation
 // this frame. Untracked packet palettes must compare their matrices.
 func (a *posePlayback) changedPalette(p *gfx.FramePacket, palette uint32) bool {
-	if a.clip == nil || palette == 0 || uint64(palette) > uint64(len(a.tracks)) || p == nil || uint64(palette) > uint64(len(p.Palettes)) || a.allChanged {
+	if a.clip == nil || palette == 0 || p == nil || uint64(palette) > uint64(len(p.Palettes)) || a.allChanged {
 		return true
 	}
 	if !a.changed {
 		return false
+	}
+	if a.packetPalette(palette) {
+		return a.packets.changed() && a.packets.version[palette-1] == a.packets.serial
 	}
 	if a.timeChanged && a.playing && a.tracks[palette-1].FramesPerTick != 0 {
 		return true
@@ -256,12 +264,13 @@ func (d *rayDeformer) dispatch(r *Renderer, p *gfx.FramePacket) (err error) {
 			params.Bend = mgl32.Vec4{w.bend.Sway, w.bend.Bend, w.bend.Flutter, 1}
 			params.Wind, params.WindPhase = w.field[0], w.field[1]
 			copy(params.WindPaths[:], w.field[2:6])
-			copy(params.WindFlows[:], w.field[6:])
+			copy(params.WindFlows[:], w.field[6:10])
+			copy(params.WindBoxes[:], w.field[10:])
 		}
 		params.Encode(d.data[offset:])
 		skin := skinBindings{Joints: joints}
 		morph := morphBindings{MorphDeltas: deltas, MorphActive: active}
-		output := rayDeformBindings{Vertices: m.vbuf, Corners: corners, Triangles: s.blasTris, Frame: d.params}
+		output := rayDeformBindings{Vertices: cmp.Or(m.rayVerts, m.vbuf), Corners: corners, Triangles: s.blasTris, Frame: d.params}
 		entries := slices.Concat(skin.entries(), morph.entries(), output.entries())
 		entries[len(entries)-1].Offset = offset
 		group, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "rt.deform", Layout: d.layout, Entries: entries})

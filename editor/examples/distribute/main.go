@@ -15,7 +15,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/extension"
 	"github.com/trogonengine/trogon/editor/project"
@@ -145,7 +145,7 @@ func run(source string) (result string, err error) {
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(root)) }()
 
-	app := core.NewApp(store.New(), &Distribute{})
+	app := core.NewApp(store.NewPlugin(), &Distribute{})
 	if err := app.Start(); err != nil {
 		return "", err
 	}

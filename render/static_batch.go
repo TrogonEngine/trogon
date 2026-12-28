@@ -17,6 +17,7 @@ type StaticBatch struct {
 	nodes     []bvhNode
 	spans     []staticSpan
 	casts     bool
+	reflects  bool // water mirrors some of them, also behind the camera
 }
 
 // NewStaticBatch builds a hierarchy once at load time. Instances must use
@@ -45,6 +46,7 @@ func (r *Renderer) NewStaticBatch(src []gfx.Instance) (*StaticBatch, error) {
 			return nil, fmt.Errorf("render: static instance %d needs a rigid mesh and a bounds-preserving material", i)
 		}
 		b.casts = b.casts || !mat.noCast
+		b.reflects = b.reflects || in.ReflectInWater
 		t := in.Transform
 		center := t.Mul4x1(m.center.Vec4(1)).Vec3()
 		radius := maxScale(t)*m.radius + mat.margin
@@ -102,8 +104,8 @@ func (b *StaticBatch) indexSpans() {
 }
 
 // AppendStatic appends whole potentially visible leaves to the packet.
-// Set the views, lights, probes and environment before calling this on the
-// render thread. Keep the renderer preset fixed until Render. Passes that
+// Set the views, lights, probes, portals, GI proxies and environment before
+// calling this on the render thread. Keep the renderer preset fixed until Render. Passes that
 // may need off-camera geometry conservatively receive the full batch.
 func (r *Renderer) AppendStatic(p *gfx.FramePacket, b *StaticBatch) error {
 	return r.AppendStaticAt(p, b, mgl32.Vec3{})
@@ -143,9 +145,12 @@ func (r *Renderer) appendStatic(p *gfx.FramePacket, b *StaticBatch, q *staticQue
 	if len(b.nodes) == 0 {
 		return nil
 	}
-	cam := r.instanceCamera(p, len(b.instances))
+	var cam instanceCamera
+	if len(b.instances) >= 64 {
+		cam = r.staticCamera(p, r.hasShadowLights(p))
+	}
 	var filter *instanceCamera
-	if cam.enabled && (!cam.shadows || !b.casts) && (r.cfg.DisableRayTracing || !p.Environment.RayTracing && !r.presetRays()) {
+	if b.culls(&cam) {
 		// Move the planes into batch space once. Avoid copying the entire
 		// packet and allocating translated views at every placement.
 		cam.translate(q.offset)
@@ -153,6 +158,11 @@ func (r *Renderer) appendStatic(p *gfx.FramePacket, b *StaticBatch, q *staticQue
 	}
 	p.Instances = b.visit(p.Instances, filter, q, clip, 0)
 	return nil
+}
+
+// culls reports whether a camera can reject members that it does not see.
+func (b *StaticBatch) culls(cam *instanceCamera) bool {
+	return cam.enabled && !b.reflects && (!cam.shadows || !b.casts)
 }
 
 func (b *StaticBatch) appendNode(dst []gfx.Instance, cam *instanceCamera, i uint32) []gfx.Instance {

@@ -2,15 +2,15 @@
 // and others, "Small Steps in Physics Simulation", 2019). cloth_solver.go
 // does the same on the processor: keep the two in step.
 struct ClothCollider {
-    at: vec4<f32>,       // centre at the last frame, radius
+    at: vec4<f32>,       // centre at the last tick solved, radius
     turn: vec4<f32>,     // quaternion
     at_now: vec4<f32>,   // the same at this frame
     turn_now: vec4<f32>,
     half: vec4<f32>,     // half size of the box that the radius rounds, friction
 }
 struct ClothHold {
-    rows: array<vec4<f32>,3>,     // from the mesh to the cloth's space, last frame
-    rows_now: array<vec4<f32>,3>, // and this one
+    rows: array<vec4<f32>,3>,     // from the mesh to the cloth's space at the last tick solved
+    rows_now: array<vec4<f32>,3>, // and at this frame
 }
 struct ClothParams {
     counts: vec4<u32>,   // particles, render vertices, colliders, hash cells
@@ -28,7 +28,7 @@ struct ClothParams {
 struct ClothStep {
     first: u32,          // constraints
     count: u32,
-    from_time: f32,      // of the time between two frames
+    from_time: f32,      // of the time from the last tick solved to this frame
     to_time: f32,
 }
 @group(0) @binding(0) var<uniform> cloth: ClothParams;

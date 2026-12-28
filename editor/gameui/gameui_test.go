@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -58,6 +59,47 @@ func TestSceneActions(t *testing.T) {
 	}
 	if _, ok := OpenAction("screens/my menu.screen"); ok {
 		t.Error("a space in an action")
+	}
+}
+
+// The releases of keys that are held go to the other window after Alt+Tab.
+func TestFocusLossReleases(t *testing.T) {
+	files := fstest.MapFS{"screens/menu.screen": file(`Column {
+    Button { id: a; text: "A" }
+    Button { id: b; text: "B" }
+    Button { id: c; text: "C" }
+    Button { id: d; text: "D" }
+}`)}
+	for _, lost := range []core.InputEvent{{Kind: core.InputFocus}, {Kind: core.InputReset}} {
+		u, err := New(Config{Files: files, Folder: "screens"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.Resize(1280, 720)
+		if err := u.Open("menu"); err != nil {
+			t.Fatal(err)
+		}
+		u.Image()
+		key := func(k core.InputKind, code platform.Key) {
+			u.Input(core.InputEvent{Kind: k, Device: core.DeviceKeyboard, Code: code})
+		}
+		key(core.InputPress, platform.KeyLeftShift)
+		key(core.InputPress, platform.KeyDown)
+		at := u.Focused()
+		if u.Input(lost) {
+			t.Error("the game does not hear of", lost.Kind)
+		}
+		u.Input(core.InputEvent{Kind: core.InputFocus, X: 1})
+		if u.Step(2 * time.Second); u.Focused() != at {
+			t.Errorf("%v: the focus runs from %s to %s", lost.Kind, at, u.Focused())
+		}
+		u.Focus("a")
+		if key(core.InputPress, platform.KeyDown); u.Focused() != "b" {
+			t.Errorf("%v: the key counts as held", lost.Kind)
+		}
+		if key(core.InputPress, platform.KeyTab); u.Focused() != "c" {
+			t.Errorf("%v: Shift counts as held, Tab goes to %s", lost.Kind, u.Focused())
+		}
 	}
 }
 

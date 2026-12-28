@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestMSDepthPrepass(t *testing.T) {
@@ -93,7 +93,7 @@ func TestMSDepthPixels(t *testing.T) {
 		t.Skip("requires Vulkan MSAA")
 	}
 	s := newStage(t, 1280, 720, Config{AntiAliasing: AAMSAA4x, SampleCoverage: true, DisableRayTracing: true})
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	white := mgl32.Vec4{1, 1, 1, 1}
 	cubeAt := func(x, z float32, mat gfx.MaterialID) gfx.Instance {
 		return gfx.Instance{Mesh: mesh, Material: mat, Color: white,

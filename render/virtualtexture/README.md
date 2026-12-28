@@ -1,11 +1,11 @@
 # Virtual textures
 
-Run the headless example from the render module.
+Run the headless example from the repository root.
 
 ```sh
-go run ./virtualtexture/cmd/tiles -out /tmp/tiles
-go run ./virtualtexture/cmd/tiles -lit -out /tmp/tiles-lit
-go test ./virtualtexture/...
+go run ./examples/render/tiles -out /tmp/tiles
+go run ./examples/render/tiles -lit -out /tmp/tiles-lit
+go test ./render/virtualtexture/...
 ```
 
 The first four frames show nine pages of a 16,384 × 16,384 image streaming into
@@ -16,7 +16,8 @@ and switch on a green point light. Both use the fully resident pages.
 
 ## Using the cache
 
-1. Call `virtualtexture.Register(r)` once per renderer. Create a cache with
+1. Call `virtualtexture.Register(r)` once per renderer. Only unlit
+   materials from `Bind` need it. Create a cache with
    `New(Config{Tile:64, Pages:256, Side:4, Read:source})`. The virtual
    image spans `Pages * Tile` texels on each axis. Level zero has
    `Pages × Pages` tiles, halved at each mip down to a single pinned tile.
@@ -35,15 +36,18 @@ and switch on a green point light. Both use the fully resident pages.
    visible tiles before evicting the least recently requested pages.
    `Pending` counts missing pages at the selected mip. The table directs
    missing lookups to the closest resident ancestor.
+   A tile whose read fails keeps that ancestor and is read again after the
+   others. Failed reads count against the budget and `err` joins their errors.
 4. Call `binding.Sync()` before rendering. Handle errors before drawing.
    Close the binding before closing the renderer.
 
 ## Lit surfaces
 
-Use `BindPBR` in place of `Bind` for a lit opaque or alpha-masked material. The fragment
-shader resolves the virtual base colour before running the built-in PBR
-lighting, including sky and probe reflections, sun and local lights,
-diffuse irradiance, ambient occlusion and shadows.
+Use `BindPBR` in place of `Bind` for a lit material, opaque or cut out. The
+built-in PBR shader then reads its base colour from the pages, so every kind
+of light, path tracing and surface decals work as they do with whole maps. The
+depth, shadow, picking and motion passes read the alpha of the same pages.
+`Params.AlphaCutoff` is the threshold of the cutout, as in other materials.
 
 ```go
 binding, err := cache.BindPBR(r, gfx.MaterialDesc{
@@ -64,19 +68,56 @@ texture handles unset. The binding reserves those two slots for the sRGB
 atlas and linear page table. Metallic and roughness come from the material
 parameters multiplied by the source maps. Use
 `FromMaterial(base, normal, metallicRoughness, tile, side, repeat)` for
-linear detail maps. Each source uses its own dimensions and UV selector.
-The page pyramid covers a normalised square, with the longer base edge
-rounded up to a power of two. Use ordinary UVs for surface graphs.
-Triplanar, stochastic, parallax and rescaled coordinates require a
-different feedback projection. Ray hits use the permanently resident
-root for colour, mask and packed detail. Either map can
-be nil. With detail enabled, leave the normal handle unset. A second
+linear detail maps. Either map can be nil. The pages cover a square whose
+side is the longer edge of the base, rounded up to a power of two
+(`virtualtexture.Extent`). A map of another shape or size is stretched over it
+with bilinear filtering, and the texture coordinates stay the same. Each map
+keeps its own size and UV set (`Textures.UV1`). A detail map with more texels
+than the pages loses its finest levels. With detail enabled, leave the normal handle unset. A second
 linear atlas stores normal XY, roughness G and metallic B together,
 adding `4 × (Side × (Tile + 2))²` bytes per copy. Both atlases share
 the page table. Keep independently bound maps such as occlusion and
 emission alive until the binding closes.
-For static batches, add `virtualtexture.Shader` to `render.Config.RigidShaders`
-before creating the renderer.
+
+A surface graph can be paged when it samples its maps at the plain texture
+coordinates of the mesh. `virtualtexture.Pageable` reports this. Triplanar,
+stochastic, parallax and scaled coordinates, displacement, a height input, and
+opacity or film outputs need whole maps. So does an iris with depth. The
+repeated detail of `SurfaceGraph.Detail` works with a paged base colour, but
+its normal map must stay whole.
+
+Rays read the first page of each atlas. It is always resident and shows the
+whole image, so the colour, cutout, roughness and metal of a ray hit do not
+depend on what the camera has requested. The detail of a ray hit is one tile
+across the image.
+
+For static batches of unlit materials, add `virtualtexture.Shader` to
+`render.Config.RigidShaders` before creating the renderer.
+
+## Fragment feedback
+
+Call `cache.SetFiltering(true, 4)` before binding for four-tap anisotropic
+filtering and four updates of blending from a resident ancestor. Each tap
+uses the coarsest mip and slowest fade across the footprint. The table
+alpha carries progress and the shader looks up the fallback on every draw,
+so an evicted atlas slot cannot appear in a fade. Continue updating while
+`Stats.Fading` is positive, even with zero transfer budget.
+
+The scene plugin exposes `VirtualAnisotropy`, `VirtualFadeFrames` and
+`VirtualFeedback`. With feedback on supported desktop devices, each
+subscribed material replays its deformed geometry against opaque depth,
+sharing a half-float render target per view. A compute pass combines all
+views in a bitset with one bit per tile including mip levels. The readback
+is asynchronous. It selects the mip from derivatives at the fragment
+centre. When a detail map uses the other UV set, neighbouring pixels
+take turns to report the two sets. The limit is 2,048 base pages per axis. The scene plugin falls
+back to block projection when unavailable and still projects upcoming cut
+cameras on the CPU.
+
+For manual rendering call `r.NewTileFeedback(binding.Material(), pages)`
+using the base grid width. Poll between frames, keep the last complete
+result until fresh data arrives and call `cache.UpdateFeedback` with the
+result and any planned rectangles. Close feedback before the binding.
 
 ## Costs and limits
 
@@ -86,7 +127,7 @@ The CPU also holds one staging tile and the residency map. Pages must be
 a power of two up to 4096, Tile between 1 and 2048, Side between 2 and
 256 and the physical atlas at most 8192 texels on each axis.
 
-The requested mip limits the finest available detail. The raster shaders
+The requested mip limits the finest available detail. The shaders
 measure the unwrapped UV footprint per fragment and blend the two adjoining
 levels for colour and packed detail. Coarse page tables share a half-height
 band below the base table. Call `cache.UpdatePyramid(rects, mip, budget)`

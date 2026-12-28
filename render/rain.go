@@ -30,6 +30,10 @@ func (r RainField) Append(p *gfx.FramePacket, surface func(x, z float32) float32
 // Count is the budget per precipitation type. The packet rain rate is
 // the background, and the packet snow value is accumulated ground cover.
 func (r RainField) AppendStorms(p *gfx.FramePacket, surface func(x, z float32) float32, storms []Storm) error {
+	return r.appendWeather(p, surface, storms, nil)
+}
+
+func (r RainField) appendWeather(p *gfx.FramePacket, surface func(x, z float32) float32, storms []Storm, track *rainTrace) error {
 	if err := checkStorms(storms); err != nil {
 		return err
 	}
@@ -88,7 +92,8 @@ func (r RainField) AppendStorms(p *gfx.FramePacket, surface func(x, z float32) f
 		x, z := rng.Float32(), rng.Float32()
 		speed := 5.8 + 3.1*rng.Float32()
 		period := float64(size[1])/float64(speed) + spray
-		phase := float64(c.Seconds)/period + float64(rng.Float32())
+		offset := float64(rng.Float32())
+		phase := float64(c.Seconds)/period + offset
 		lap := math.Floor(phase)
 		y := r.Max[1] - float32((phase-lap)*period)*speed
 		seed := rng.Float32()
@@ -99,11 +104,32 @@ func (r RainField) AppendStorms(p *gfx.FramePacket, surface func(x, z float32) f
 		travel := float64((r.Max[1] - y) * .48 / speed)
 		px := r.Min[0] + wrap(float64(x)+.618034*lap+travel*float64(wind[0])/float64(size[0]), size[0])
 		pz := r.Min[2] + wrap(float64(z)+.414214*lap+travel*float64(wind[1])/float64(size[2]), size[2])
+		var hit RainImpact
+		if track != nil {
+			origin := mgl32.Vec3{r.Min[0] + wrap(float64(x)+.618034*lap, size[0]), r.Max[1], r.Min[2] + wrap(float64(z)+.414214*lap, size[2])}
+			delta := mgl32.Vec3{.48 * wind[0], -speed, .48 * wind[1]}.Mul(size[1] / speed)
+			var err error
+			hit, err = r.trace(origin, delta, track.sweep)
+			if err != nil {
+				p.Billboards = p.Billboards[:start]
+				return err
+			}
+			if hit.Normal == (mgl32.Vec3{}) {
+				continue
+			}
+			hit.Seconds = float32((lap-offset)*period + float64(r.Max[1]-hit.Position[1])/float64(speed))
+			hit.Seed = seed
+			if c.Seconds >= hit.Seconds {
+				px, pz = hit.Position[0], hit.Position[2]
+			}
+		}
 		if len(storms) > 0 && (Forecast{Rain: c.Rain}).At(px, pz, storms).Rain*float32(r.Count) <= float32(i) {
 			continue
 		}
 		floor := r.Min[1]
-		if surface != nil {
+		if track != nil {
+			floor = hit.Position[1]
+		} else if surface != nil {
 			h := surface(px, pz)
 			if !finite(h) {
 				p.Billboards = p.Billboards[:start]
@@ -115,7 +141,7 @@ func (r RainField) AppendStorms(p *gfx.FramePacket, surface func(x, z float32) f
 			continue
 		}
 		b := gfx.Billboard{Seed: seed, Color: mgl32.Vec4{.61, .753, .91, .16 + .19*seed}}
-		if y > floor {
+		if track == nil && y > floor || track != nil && c.Seconds < hit.Seconds {
 			b.Up = mgl32.Vec3{-.48 * wind[0], speed, -.48 * wind[1]}.Normalize()
 			half := min(.012*speed, (y-floor)/b.Up[1], (r.Max[1]-y)/b.Up[1])
 			if half < .001 {
@@ -125,12 +151,21 @@ func (r RainField) AppendStorms(p *gfx.FramePacket, surface func(x, z float32) f
 			b.HalfSize = mgl32.Vec2{.003 + .003*seed, half}
 		} else {
 			t := (floor - y) / (speed * spray)
+			normal := mgl32.Vec3{0, 1, 0}
+			if track != nil {
+				t = (c.Seconds - hit.Seconds) / spray
+				normal = hit.Normal
+				if hit.Seconds > track.previous {
+					track.hits = append(track.hits, hit)
+				}
+			}
 			if t >= 1 {
 				continue
 			}
 			b.Color[3] *= 1 - t
-			b.Up = mgl32.Vec3{seed*2 - 1, 1, x*2 - 1}.Normalize()
-			b.Position = mgl32.Vec3{px, floor + .012 + .104*t*(1-t), pz}
+			tangent := mgl32.Vec3{seed*2 - 1, 0, x*2 - 1}
+			b.Up = normal.Add(tangent.Sub(normal.Mul(normal.Dot(tangent)))).Normalize()
+			b.Position = mgl32.Vec3{px, floor, pz}.Add(normal.Mul(.012 + .104*t*(1-t)))
 			b.HalfSize = mgl32.Vec2{.006, .012}
 		}
 		b.Center = b.Position

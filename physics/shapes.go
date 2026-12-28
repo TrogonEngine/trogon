@@ -63,6 +63,13 @@ func (s *shape) bounds() {
 		s.lo, s.hi = sub(vmin(s.a, s.b), r), add(vmax(s.a, s.b), r)
 		return
 	}
+	if s.rot == (quat{W: 1}) && finite3(s.half) {
+		// The three identity columns contribute exactly one extent per
+		// axis. Include the zero accumulator for negative zero extents.
+		e := add(vec3{}, s.half)
+		s.lo, s.hi = sub(s.center, e), add(s.center, e)
+		return
+	}
 	var e vec3
 	for j := range 3 {
 		var axis vec3
@@ -162,17 +169,7 @@ func closestSegments(p1, q1, p2, q2 vec3) (vec3, vec3) {
 func segmentBox(p, q vec3, r float32, center vec3, rot quat, half vec3) contact {
 	lp, lq := unrotate(rot, sub(p, center)), unrotate(rot, sub(q, center))
 	if segmentHitsBox(lp, lq, half) {
-		// Overlapping: push out along the box axis that needs least.
-		best, bestAxis, bestSign := float32(0), 0, float32(1)
-		for i := range 3 {
-			lo, hi := min(lp[i], lq[i]), max(lp[i], lq[i])
-			if push := half[i] + r - lo; i == 0 || push < best {
-				best, bestAxis, bestSign = push, i, 1
-			}
-			if push := hi + half[i] + r; push < best {
-				best, bestAxis, bestSign = push, i, -1
-			}
-		}
+		best, bestAxis, bestSign := boxPush(lp, lq, half, r)
 		var n vec3
 		n[bestAxis] = bestSign
 		// The contact point: the deepest segment point, on the box face.
@@ -183,14 +180,31 @@ func segmentBox(p, q vec3, r float32, center vec3, rot quat, half vec3) contact 
 		deep[bestAxis] = bestSign * half[bestAxis]
 		return contact{dist: -best, normal: rotate(rot, n), point: add(center, rotate(rot, clampBox(deep, half)))}
 	}
+	return boxContact(closestBoxPoint(lp, sub(lq, lp), half), r, center, rot, half)
+}
+
+func boxPush(lp, lq, half vec3, r float32) (float32, int, float32) {
+	best, bestAxis, bestSign := float32(0), 0, float32(1)
+	for i := range 3 {
+		lo, hi := min(lp[i], lq[i]), max(lp[i], lq[i])
+		if push := half[i] + r - lo; i == 0 || push < best {
+			best, bestAxis, bestSign = push, i, 1
+		}
+		if push := hi + half[i] + r; push < best {
+			best, bestAxis, bestSign = push, i, -1
+		}
+	}
+	return best, bestAxis, bestSign
+}
+
+func closestBoxPoint(lp, d, half vec3) vec3 {
 	// Apart: the squared distance from the segment to the box is convex in
 	// the segment parameter; a fixed number of golden-section steps finds
 	// its minimum the same way every time.
-	d := sub(lq, lp)
 	if d == (vec3{}) {
 		// A sphere: the segment is one point, which madd(lp, d, t) gives
 		// bit for bit for every t the search could end on.
-		return boxContact(madd(lp, d, 0), r, center, rot, half)
+		return madd(lp, d, 0)
 	}
 	f := func(t float32) float32 { x := madd(lp, d, t); return dist2Box(x, half) }
 	lo, hi := float32(0), float32(1)
@@ -215,7 +229,46 @@ func segmentBox(p, q vec3, r float32, center vec3, rot quat, half vec3) contact 
 	if f(1) < f(t) {
 		t = 1
 	}
-	return boxContact(madd(lp, d, t), r, center, rot, half)
+	return madd(lp, d, t)
+}
+
+// Boolean queries need neither a world-space normal nor a contact point.
+// Keep the same float32 square root and tiny-length rule as normalize.
+func withinRadius(d2, r float32) bool {
+	d := sqrt(d2)
+	if d < 1e-12 {
+		d = 0
+	}
+	return d < r
+}
+
+func roundedBoxOverlap(box, rounded *shape) bool {
+	p := unrotate(box.rot, sub(rounded.a, box.center))
+	q := unrotate(box.rot, sub(rounded.b, box.center))
+	half, r := box.half, rounded.radius
+	if segmentHitsBox(p, q, half) {
+		push, _, _ := boxPush(p, q, half, r)
+		return push > 0
+	}
+	d := sub(q, p)
+	if d == (vec3{}) {
+		return withinRadius(dist2Box(p, half), r)
+	}
+	// The contact search always considers both endpoints. Reconstruct
+	// its rounded endpoint rather than using q: p+(q-p) can differ.
+	last := madd(p, d, 1)
+	if finite3(last) && finite3(d) {
+		if withinRadius(dist2Box(p, half), r) || withinRadius(dist2Box(last, half), r) {
+			return true
+		}
+		// For 0 <= t <= 1 every rounded coordinate lies between the
+		// endpoints. The distance between the two AABBs is a lower bound.
+		gap := vmax(sub(vmax(vmin(p, last), neg(vmax(p, last))), half), vec3{})
+		if !withinRadius(dot(gap, gap), r) {
+			return false
+		}
+	}
+	return withinRadius(dist2Box(closestBoxPoint(p, d, half), half), r)
 }
 
 // boxContact is the contact between a box and a sphere of radius r at x,
@@ -325,34 +378,39 @@ func rayCapsule(o, d vec3, maxDist float32, a, b vec3, r float32) (float32, vec3
 		return 0, neg(d), true
 	}
 	best, bestN, hit := maxDist, vec3{}, false
+	// Far away the square of the distance leaves no room for that of the
+	// radius: solve from where the ray passes the middle.
+	mid := dot(sub(scale(add(a, b), 0.5), o), d)
+	near := madd(o, d, mid)
 	sphere := func(c vec3) {
-		m := sub(o, c)
-		bb, cc := dot(m, d), dot(m, m)-r2
-		if cc > 0 && bb > 0 {
-			return
+		if dot(sub(o, c), d) > 0 {
+			return // going away from it
 		}
-		disc := float32(bb*bb) - cc
+		m := sub(near, c)
+		bb := dot(m, d)
+		disc := float32(bb*bb) - (dot(m, m) - r2)
 		if disc < 0 {
 			return
 		}
-		if t := -bb - sqrt(disc); t >= 0 && t <= best {
-			best, bestN, hit = t, scale(sub(madd(o, d, t), c), 1/r), true
+		at := -bb - sqrt(disc)
+		if t := mid + at; t >= 0 && t <= best {
+			best, bestN, hit = t, scale(madd(m, d, at), 1/r), true
 		}
 	}
 	sphere(a)
 	sphere(b)
 	u, l := normalize(sub(b, a))
 	if l > 0 {
-		m := sub(o, a)
+		m := sub(near, a)
 		dp := madd(d, u, -dot(d, u))
 		mp := madd(m, u, -dot(m, u))
 		A, B, C := dot(dp, dp), dot(mp, dp), dot(mp, mp)-r2
 		if A > 1e-12 {
 			if disc := float32(B*B) - float32(A*C); disc >= 0 {
-				t := (-B - sqrt(disc)) / A
-				if s := dot(madd(m, d, t), u); t >= 0 && t <= best && s >= 0 && s <= l {
-					axisPt := madd(a, u, s)
-					best, bestN, hit = t, scale(sub(madd(o, d, t), axisPt), 1/r), true
+				at := (-B - sqrt(disc)) / A
+				x := madd(m, d, at)
+				if t, s := mid+at, dot(x, u); t >= 0 && t <= best && s >= 0 && s <= l {
+					best, bestN, hit = t, scale(madd(x, u, -s), 1/r), true
 				}
 			}
 		}
@@ -370,10 +428,36 @@ const (
 // plugin has not built: its mesh is loading, missing or flat.
 func (s *shape) unbuilt() bool { return s.fromMesh != 0 && s.cvx == nil && s.parts == nil }
 
+// equal reports whether the shapes are the same.
+func (s *shape) equal(o *shape) bool {
+	if *s == *o {
+		return true
+	}
+	if !s.sameSolid(o) {
+		return false
+	}
+	c := *o
+	c.cvx, c.parts = s.cvx, s.parts
+	return *s == c
+}
+
+// sameSolid reports whether both have the same hull or compound, or none.
+// One of a mesh may have been built twice: a restored world has the one
+// from then, and the mesh's cache does not keep every scale.
+func (s *shape) sameSolid(o *shape) bool {
+	if s.cvx == o.cvx && s.parts == o.parts {
+		return true
+	}
+	return s.fromMesh != 0 && s.fromMesh == o.fromMesh && s.mesh == o.mesh && s.rev == o.rev && s.half == o.half &&
+		s.unbuilt() == o.unbuilt()
+}
+
 // fromCollider builds a shape from a collider at a global transform. A
 // mesh collider becomes a record (isMesh) with no bounds; rev is left 0.
 func fromCollider(s *shape, c *physics.Collider, pos vec3, rot quat, scl vec3) {
-	rot = normQuat(rot)
+	if rot != (quat{W: 1}) {
+		rot = normQuat(rot)
+	}
 	*s = shape{trigger: c.Trigger, layer: c.Layer, mask: c.Mask}
 	center := add(pos, rotate(rot, mul(c.Center, scl)))
 	switch c.Shape {
@@ -447,10 +531,13 @@ func overlapOne(a, b *shape) bool {
 		return triangleInBox(a, b)
 	}
 	if !b.box {
+		if a.box {
+			return roundedBoxOverlap(a, b)
+		}
 		return a.distance(b.a, b.b, b.radius).dist < 0
 	}
 	if !a.box {
-		return b.distance(a.a, a.b, a.radius).dist < 0
+		return roundedBoxOverlap(b, a)
 	}
 	var ax, bx [3]vec3
 	for i := range 3 {

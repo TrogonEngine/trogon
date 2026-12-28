@@ -5,7 +5,7 @@ fn gi_visibility_scale(cell: vec3<f32>) -> vec3<f32> {
     return max(max(cell,vec3<f32>(0.001)),min(cell*4.0,vec3<f32>(1.0)));
 }
 
-// The four blocker planes use the encoding in dynamicgi.packPlane.
+// The eight blocker planes use the encoding in dynamicgi.packPlane.
 fn gi_wall_weight(wall: f32, delta: vec3<f32>, receiver: vec3<f32>, cell: vec3<f32>, radius: f32) -> f32 {
     let bits = bitcast<u32>(wall)-0x00800000u;
     let distance = f32(bits>>20u)*(radius/1023.0);
@@ -38,21 +38,69 @@ const GI_SOLID: f32 = 0.3;
 // The weight of visible probes below which buried ones start to stand in.
 const GI_FADE: f32 = 0.15;
 
-// E(n)/pi from the irradiance volume at p: its probes' coefficients
-// interpolated trilinearly (clamped to the box), evaluated at n.
-fn gi_irradiance(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-    let light = gi_lookup(p,n,1.0);
-    if (light.w>=1.0) { return light.rgb; }
-    // The step off the surface went into something close by, as under a
-    // ball. Look again from the surface itself.
-    return mix(gi_lookup(p,n,0.0).rgb,light.rgb,light.w);
+// A region indexes a contiguous range in each coefficient and visibility
+// array. Only the region table is extra for split views and cascades.
+struct GIRegion {
+    lo: vec3<f32>, first: u32,
+    hi: vec3<f32>, res: vec3<i32>,
+};
+
+// The light at a point, how far to trust it, and the share of the probes
+// around it that have no light yet (dynamicgi.Unlit).
+struct GILookup {
+    light: vec3<f32>, trust: f32, unlit: f32,
+};
+
+// Return RGB and coverage. Never sample the empty space inside the
+// combined bounds between cameras. The finest grid has priority, with a
+// one-cell transition into other coverage and a 50 cm exterior fade.
+fn gi_irradiance(p: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+    let count = frame.gi_res.x*frame.gi_res.y*frame.gi_res.z;
+    let regions = max(frame.gi_res.w,1u);
+    var sum = vec3<f32>(0.0);
+    var used = 0.0;
+    var coverage = 0.0;
+    for (var j=0u; j<regions; j++) {
+        var box = GIRegion(frame.gi_min.xyz,0u,frame.gi_max.xyz,vec3<i32>(frame.gi_res.xyz));
+        if (regions>1u) {
+            let at = count*7u+j*3u;
+            let start = gi_probes[at];
+            box = GIRegion(start.xyz,u32(start.w),gi_probes[at+1u].xyz,vec3<i32>(gi_probes[at+2u].xyz));
+        }
+        let border = min(p-box.lo,box.hi-p);
+        let strength = 1.0-2.0*length(min(border,vec3<f32>(0.0)));
+        if (strength<=0.0) { continue; }
+        var share = 1.0;
+        if (regions>1u) {
+            let cell = (box.hi-box.lo)/max(vec3<f32>(box.res)-1.0,vec3<f32>(1.0));
+            let margin = max(0.001,max(cell.x,max(cell.y,cell.z)));
+            share = max(0.001,smoothstep(-0.5,margin,min(border.x,min(border.y,border.z))))*strength;
+        }
+        var light = vec3<f32>(0.0);
+        var remaining = 1.0;
+        var lit = 1.0;
+        // Repeat without the surface offset only if it entered a solid.
+        for (var attempt=0u; attempt<2u; attempt++) {
+            let lookup = gi_lookup(p,n,1.0-f32(attempt),box,count);
+            if (attempt==0u) { lit = 1.0-lookup.unlit; }
+            let trust = select(lookup.trust,1.0,attempt==1u);
+            light += lookup.light*(remaining*trust);
+            remaining *= 1.0-trust;
+            if (remaining<=0.0) { break; }
+        }
+        // Wider grids or the environment stand in for unvisited probes.
+        coverage = max(coverage,strength*lit);
+        let weight = (1.0-used)*share*lit;
+        sum += light*weight;
+        used += weight;
+        if (used>=1.0) { break; }
+    }
+    return vec4<f32>(sum/max(used,1e-10),coverage);
 }
 
-// The light at p, sampled lift times the usual step off the surface, and how
-// far to trust it: less than one where only buried probes had any to give.
-fn gi_lookup(p: vec3<f32>, n: vec3<f32>, lift: f32) -> vec4<f32> {
-    let res = vec3<i32>(frame.gi_res.xyz);
-    let ext = frame.gi_max.xyz - frame.gi_min.xyz;
+fn gi_lookup(p: vec3<f32>, n: vec3<f32>, lift: f32, box: GIRegion, count: u32) -> GILookup {
+    let res = box.res;
+    let ext = box.hi - box.lo;
     let top = vec3<f32>(max(res - vec3<i32>(1), vec3<i32>(0)));
     let cell = ext/max(top,vec3<f32>(1.0));
     let radius = length(cell);
@@ -63,7 +111,7 @@ fn gi_lookup(p: vec3<f32>, n: vec3<f32>, lift: f32) -> vec4<f32> {
     // on coarse grids and never advancing more than 70% of a cell.
     let bias = clamp(0.25/max(length(cell*n),0.001),0.45,0.70);
     let samplePos = select(p,p+n*cell*(bias*lift),frame.gi_res.w!=0u);
-    let g = clamp((samplePos - frame.gi_min.xyz) / max(ext, vec3<f32>(1e-6)) * top, vec3<f32>(0.0), top);
+    let g = clamp((samplePos - box.lo) / max(ext, vec3<f32>(1e-6)) * top, vec3<f32>(0.0), top);
     let i0 = min(vec3<i32>(floor(g)), max(res - vec3<i32>(2), vec3<i32>(0)));
     let f = g - vec3<f32>(i0);
     let i1 = min(i0 + vec3<i32>(1), res - vec3<i32>(1));
@@ -76,21 +124,34 @@ fn gi_lookup(p: vec3<f32>, n: vec3<f32>, lift: f32) -> vec4<f32> {
     var solid = vec3<f32>(0.0);
     var solidWeight = 0.0;
     var covered = 0.0;
+    var unlit = 0.0;
     for (var corner = 0; corner < 8; corner = corner + 1) {
         let bit = vec3<i32>(corner & 1, (corner >> 1u) & 1, (corner >> 2u) & 1);
         let at = select(i0, i1, bit == vec3<i32>(1));
         let wv = select(vec3<f32>(1.0) - f, f, bit == vec3<i32>(1));
-        let k = u32(at.x + res.x * (at.y + res.y * at.z)) * 3u;
-        let c = vec3<f32>(dot(gi_probes[k], basis), dot(gi_probes[k + 1u], basis), dot(gi_probes[k + 2u], basis));
+        let index = box.first + u32(at.x + res.x * (at.y + res.y * at.z));
+        let k = index*3u;
+        var c = vec3<f32>(dot(gi_probes[k], basis), dot(gi_probes[k + 1u], basis), dot(gi_probes[k + 2u], basis));
+        if (frame.gi_max.w>0.5) {
+            let base = count*7u+select(0u,frame.gi_res.w*3u,frame.gi_res.w>1u)+4u*index;
+            let l2 = vec4<f32>(1.09254843*n.x*n.y,1.09254843*n.y*n.z,
+                               0.31539157*(3.0*n.z*n.z-1.0),1.09254843*n.x*n.z);
+            c += vec3<f32>(dot(gi_probes[base],l2),dot(gi_probes[base+1u],l2),dot(gi_probes[base+2u],l2))
+                   +gi_probes[base+3u].xyz*(0.54627422*(n.x*n.x-n.y*n.y));
+        }
         let tri = wv.x * wv.y * wv.z;
         var visibility = 1.0;
         if (frame.gi_res.w != 0u) {
-            let hist = u32(res.x*res.y*res.z)*3u+k;
+            let hist = count*3u+k;
             let pos = gi_probes[hist];
             let neg = gi_probes[hist+1u];
+            if (neg.w<0.0) {
+                unlit += tri;
+                continue;
+            }
             if (pos.w>0.0) {
                 let location = select(vec3<f32>(at),vec3<f32>(0.5),res==vec3<i32>(1));
-                let origin = frame.gi_min.xyz+location*cell;
+                let origin = box.lo+location*cell;
                 let delta = samplePos - origin;
                 let receiver = p - origin;
                 var own = 0.0;
@@ -120,13 +181,12 @@ fn gi_lookup(p: vec3<f32>, n: vec3<f32>, lift: f32) -> vec4<f32> {
                 visibility *= 1.0-max(crossed,max(leak.x,max(leak.y,leak.z)));
                 // A diagonal wall can cut a cell before any single
                 // coordinate of the receiver exceeds the axial reach.
-                let walls = gi_probes[hist+2u];
-                // Keep component reads static for the native shader reader.
-                if (walls.x!=0.0) {
-                    visibility *= gi_wall_weight(walls.x,delta,receiver,cell,radius);
-                    if (walls.y!=0.0) { visibility *= gi_wall_weight(walls.y,delta,receiver,cell,radius); }
-                    if (walls.z!=0.0) { visibility *= gi_wall_weight(walls.z,delta,receiver,cell,radius); }
-                    if (walls.w!=0.0) { visibility *= gi_wall_weight(walls.w,delta,receiver,cell,radius); }
+                var walls = gi_probes[hist+2u];
+                for (var j=0u; j<8u; j++) {
+                    if (j==4u) { walls = gi_probes[count*6u+index]; }
+                    let wall = walls[j%4u];
+                    if (wall==0.0) { break; }
+                    visibility *= gi_wall_weight(wall,delta,receiver,cell,radius);
                 }
                 visibility = max(visibility,own);
             }
@@ -158,5 +218,5 @@ fn gi_lookup(p: vec3<f32>, n: vec3<f32>, lift: f32) -> vec4<f32> {
         sum = mix(sum*(seen/support),mix(around,sum/max(total,1e-4),shown),share);
         trust = mix(1.0,shown,share);
     }
-    return vec4<f32>(max(vec3<f32>(0.0), sum),trust);
+    return GILookup(max(vec3<f32>(0.0), sum),trust,min(1.0,unlit));
 }

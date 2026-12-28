@@ -221,7 +221,7 @@ func (e *studio) toObject(id uuid.UUID) func() {
 				return // the view says why it stays
 			}
 		}
-		i := slices.IndexFunc(e.nodes, func(n node) bool { return n.id == id })
+		i := e.at(id)
 		if i < 0 {
 			e.fail(errors.New("that object is not in this view"))
 			return
@@ -343,7 +343,7 @@ func (e *studio) noteGame(s gamepreview.Status) {
 			if p, ok := e.codeProblem(e.game.dir, l.text); ok {
 				list = append(list, p)
 			}
-		} else if l.from == "Game" && crash < 0 {
+		} else if l.from == "Game" && (crash < 0 || startsCrash(l.text) && !startsCrash(lines[crash].text)) {
 			crash = i
 		}
 	}
@@ -614,11 +614,19 @@ func (e *studio) assetError(g uuid.UUID) error {
 // hold the file it is asked about.
 func (e *studio) checkAssets() {
 	l, o := e.library, &e.out
-	if l == nil || l.baker == nil || l.group == nil || o.checking || e.view.w == nil {
+	if l == nil || l.baker == nil || l.group == nil || e.view.w == nil {
+		return
+	}
+	if o.checking {
+		o.stale.Store(true) // the answer on its way may be too old
 		return
 	}
 	post := e.view.w.App().Post
 	if err := l.group.Go("problems", func(ctx context.Context) error {
+		// Opening a library only scans source names. Bake unused files once
+		// here, off the app thread. Later changes go through the watcher.
+		// Diagnostics below reports each failure on its own row.
+		l.initialBake.Do(func() { _ = l.baker.BakeAll(ctx) })
 		diags, found := l.baker.Diagnostics(), l.baker.Problems()
 		if ctx.Err() != nil {
 			return nil

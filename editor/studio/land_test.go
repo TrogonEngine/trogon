@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/worlds/terrain"
@@ -44,7 +44,7 @@ func TestTerrain(t *testing.T) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	plugin, _ := landPlugin(nil, log)
-	a := core.NewApp(store.New(), previewTypes{}, plugin)
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, plugin)
 	must(a.Start())
 	defer func() { must(a.Shutdown()) }()
 	s := &studio{root: t.TempDir(), path: "marker.scene", log: log}
@@ -179,7 +179,7 @@ func TestTerrain(t *testing.T) {
 
 // A game that brings its own terrain plugin gets its look in the viewport.
 func TestTerrainOfTheGame(t *testing.T) {
-	own := terrain.New(terrain.DefaultConfig())
+	own := terrain.NewPlugin(terrain.DefaultConfig())
 	if p, ours := landPlugin([]core.Plugin{own}, nil); p != own || ours {
 		t.Error("a second terrain plugin")
 	}

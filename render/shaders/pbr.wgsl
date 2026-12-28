@@ -7,25 +7,15 @@ fn lighting_row(i:u32)->vec4<u32> {return ltc_table[i];}
 #include "projector.wgsl"
 // Metallic-roughness BRDF, shadows and lights for the opaque pass.
 #include "sun_shadow.wgsl"
+#include "glass_depth.wgsl"
 
 const PI: f32 = 3.14159265;
 
-fn d_ggx(nh: f32, a: f32) -> f32 {
-    let a2 = a * a;
-    let d = nh * nh * (a2 - 1.0) + 1.0;
-    return a2 / (PI * d * d);
-}
+#include "ggx.wgsl"
 
-// Height-correlated Smith visibility.
-fn v_smith(nv: f32, nl: f32, a: f32) -> f32 {
-    let a2 = a * a;
-    let gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
-    let gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
-    return 0.5 / max(gv + gl, 1e-5);
-}
-
+// Rounding can bring vh just above 1, and pow has no value below 0.
 fn f_schlick(f0: vec3<f32>, vh: f32) -> vec3<f32> {
-    return f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vh, 5.0);
+    return f0 + (vec3<f32>(1.0) - f0) * pow(max(1.0 - vh, 0.0), 5.0);
 }
 
 // Light colours are what a white diffuse surface facing the light
@@ -71,6 +61,7 @@ struct Layers {
     axis: vec3<f32>,
     finish: vec4<f32>, // wet film, tangent stretch, sheen and clearcoat
     transmission: vec3<f32>,
+    leaf: bool,
     fibre: vec4<f32>,
     coat_alpha: f32,
     strand: bool,
@@ -109,7 +100,13 @@ fn shade_scatter(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: vec3<f32>, 
     var surface = base.rgb;
     var energy = base.w;
     if (nl < 0.0) {
-        let back = diffuse * layers.transmission * radiance * (-nl);
+        var through=layers.transmission;
+        if layers.leaf {
+            // Longer oblique paths absorb more light in the veins.
+            let path=1.0/max(0.22,-nl);
+            through*=exp(log(max(through,vec3<f32>(1e-6)))*(path-1.0));
+        }
+        let back = diffuse * through * radiance * (-nl);
         surface += back;
         energy += skin_luma(back);
     }
@@ -263,33 +260,7 @@ fn slot_shadow(i: u32, world: vec3<f32>, n: vec3<f32>, dist: f32, spin: vec2<f32
 // Neubelt 2016). A rectangle is four corners; a disc an octagon of the
 // same area.
 
-// ltc_cell unpacks a cell's inverse matrix terms m00, m02, m20, m22.
-fn ltc_cell(c: vec4<u32>) -> vec4<f32> {
-    return vec4<f32>(unpack2x16float(c.x), unpack2x16float(c.y));
-}
-
-// LtcFit is the table's lobe for a roughness and a view angle: what turns
-// it into a cosine, and its scale and Fresnel terms.
-struct LtcFit {
-    minv: mat3x3<f32>,
-    lobe: vec2<f32>,
-};
-
-fn ltc_fit(rough: f32, nv: f32) -> LtcFit {
-    // The table's cells, bilinearly: 64 roughnesses by 64 view angles.
-    let cell = clamp(vec2<f32>(rough, sqrt(1.0 - clamp(nv, 0.0, 1.0))), vec2<f32>(0.0), vec2<f32>(1.0)) * 63.0;
-    let c0 = vec2<u32>(floor(cell));
-    let c1 = min(c0 + vec2<u32>(1u), vec2<u32>(63u));
-    let part = cell - floor(cell);
-    let a = ltc_table[c0.x + c0.y * 64u];
-    let b = ltc_table[c1.x + c0.y * 64u];
-    let c = ltc_table[c0.x + c1.y * 64u];
-    let d = ltc_table[c1.x + c1.y * 64u];
-    let m = mix(mix(ltc_cell(a), ltc_cell(b), part.x), mix(ltc_cell(c), ltc_cell(d), part.x), part.y);
-    let lobe = mix(mix(unpack2x16float(a.z), unpack2x16float(b.z), part.x), mix(unpack2x16float(c.z), unpack2x16float(d.z), part.x), part.y);
-    let minv = mat3x3<f32>(vec3<f32>(m.x, 0.0, m.y), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(m.z, 0.0, m.w));
-    return LtcFit(minv, lobe);
-}
+#include "ltc_fit.wgsl"
 
 #include "area_geometry.wgsl"
 #ifdef TROGON_LIGHT_EXTRAS
@@ -377,13 +348,17 @@ fn strand_panel(k:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,pigment:vec3<f32>,
     let slot=light.color_shadow.w;
     var open=1.0;
     if slot>=0.0 {
+        var out=vec3<f32>(0.0);
+#ifdef DEEP_HAIR
+        out=normalize(delta)*min(hair_exit(normalize(delta)),0.95*length(delta));
+#endif
 #ifdef TROGON_LIGHT_EXTRAS
         if tube {
-            open=tube_shadow(slot,-delta,right,world,n,spin);
+            open=tube_shadow(slot,out-delta,right,world+out,n,spin);
         } else
 #endif
         {
-            open=slot_shadow(u32(slot)+select(1u,0u,front),world,n,length(delta),spin);
+            open=slot_shadow(u32(slot)+select(1u,0u,front),world+out,n,length(delta-out),spin);
         }
     }
     if open<=0.0 {return vec4<f32>(0.0);}
@@ -449,8 +424,10 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
     let dir = d * inverseSqrt(dist2);
     let window = 1.0 - f * f;
     var atten = window * window / dist2 * projector_gain(lights[k],dir);
+    atten *= particle_transmission(world,dir,sqrt(dist2));
     var slot = lights[k].color_shadow.w;
     if slot<=-2.0 && frame.hair_info.w!=0u {
+        if !any(lights[k].color_shadow.rgb>vec3<f32>(0.0)) {return vec4<f32>(0.0);}
         let distance_to_fire=sqrt(dist2);
         if world_trace(frame.hair_info.w,world,dir,distance_to_fire,true).w<distance_to_fire {return vec4<f32>(0.0);}
         atten*=fire_through(frame.hair_info.w,u32(-slot-2.0),-dir,distance_to_fire/at.w);
@@ -461,7 +438,9 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
         let s = clamp((dot(-dir, spot.xyz) - cone.x) * cone.y, 0.0, 1.0);
         atten = atten * s * s;
     }
+    var lamp = lights[k].color_shadow.rgb;
     if (atten > 0.0 && slot >= 0.0) {
+        lamp *= glass_lamp(world, u32(slot));
         slot = slot + f32(local_shadow_face(-d, spot, lights[k].cone.x));
 #ifdef DEEP_HAIR
         let out = min(hair_exit(dir), 0.95*sqrt(dist2));
@@ -476,10 +455,6 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
 #ifdef DEEP_HAIR
     hair_tau = hair_march(dir, sqrt(dist2), spin);
 #endif
-    var lamp=lights[k].color_shadow.rgb;
-    if slot>=0.0 && frame.glass_table!=0u {
-        lamp*=pane_light(frame.glass_table,world,dir,sqrt(dist2),u32(fract(spot.w*4.0)*256.0));
-    }
 #ifdef TROGON_LIGHT_EXTRAS
     let picture = light_picture(k);
     if (picture > 0u) {

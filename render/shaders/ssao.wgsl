@@ -1,7 +1,7 @@
 // Screen-space ambient occlusion (god3.ssao, §6 indoor lighting): a
 // normal-oriented hemisphere of 8 or 12 samples around each pixel's view-space
 // position, rotated per pixel by a 4x4 pattern the opaque pass blurs away.
-// The green channel is the sun's contact shadow: a short ray march
+// The green channel holds directional contact shadows: a short ray march
 // through the depth buffer towards the sun, which catches the small
 // contacts a shadow map is too coarse for (feet on the floor, a cup on a
 // table).
@@ -71,7 +71,15 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     }
     var contact = 1.0;
     if (frame.soft.y > 0.0) {
-        contact = contact_shadow(px, p);
+        if frame.sun_dir.w>0.0 {
+            contact = contact_shadow(px,p,frame.sun_dir.xyz,frame.soft.x);
+        }
+        if frame.moon_dir.w>0.0 {
+            let moon = contact_shadow(px,p,frame.moon_dir.xyz,frame.moon_color.w);
+            // Keep both bent-normal components. Only a simultaneous
+            // pair of shadow casters shares the 8-bit contact channel.
+            contact = select(moon,(round(contact*15.0)+16.0*round(moon*15.0))/255.0,frame.sun_dir.w>0.0);
+        }
     }
     return vec4<f32>(ao.x, contact, ao.yz);
 }
@@ -126,9 +134,9 @@ fn contact_ray(px: vec2<i32>, p: vec3<f32>, l:vec3<f32>) -> f32 {
 // A finite solar disk sweeps a cone. Beyond a subpixel footprint
 // integrate a symmetric set of directions on the disk. Nearby contacts
 // stay sharp because these rays only separate with blocker distance.
-fn contact_shadow(px: vec2<i32>, p: vec3<f32>) -> f32 {
-    let light = normalize((frame.view * vec4<f32>(-frame.sun_dir.xyz, 0.0)).xyz);
-    let radius = min(0.5,0.5*frame.soft.x);
+fn contact_shadow(px: vec2<i32>, p: vec3<f32>, direction:vec3<f32>, diameter:f32) -> f32 {
+    let light = normalize((frame.view * vec4<f32>(-direction, 0.0)).xyz);
+    let radius = min(0.5,0.5*diameter);
     let pixels = radius*frame.soft.y*0.5*frame.viewport.y*frame.proj[1].y/max(-p.z,0.001);
     let center = contact_ray(px,p,light);
     if pixels < 0.35 {return center;}

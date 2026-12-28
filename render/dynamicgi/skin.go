@@ -44,7 +44,7 @@ func checkSkinSize(limits gfx.Limits, count, models uint64) error {
 	// automatic GI can retry with host vertices on a smaller device.
 	if min(limits.MaxBindGroups, limits.MaxBindGroupsPlusVertexBuffers, limits.MaxUniformBuffersPerShaderStage) == 0 ||
 		limits.MaxBindingsPerBindGroup < 8 || limits.MaxStorageBuffersPerShaderStage < 7 ||
-		limits.MaxUniformBufferBindingSize < 160 || limits.MaxNonSamplerBindings != 0 && limits.MaxNonSamplerBindings < 8 {
+		limits.MaxUniformBufferBindingSize < windfield.Bytes || limits.MaxNonSamplerBindings != 0 && limits.MaxNonSamplerBindings < 8 {
 		return fmt.Errorf("%w: dynamicgi skin bindings", gfx.ErrUnsupported)
 	}
 	if min(limits.MaxComputeWorkgroupSizeX, limits.MaxComputeInvocationsPerWorkgroup) < 64 ||
@@ -163,7 +163,7 @@ func (k *skinPass) init(d gfx.Device) error {
 			{Binding: 4, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 			{Binding: 5, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 			{Binding: 6, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
-			{Binding: 7, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 160},
+			{Binding: 7, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: windfield.Bytes},
 		}})
 		if err != nil {
 			return err
@@ -248,7 +248,7 @@ func (k *skinPass) encode(cmd *gfx.CommandList, c *compute, src *Skinning, scene
 			*b.id = id
 		}
 		var err error
-		k.wind, err = d.CreateBuffer(&gfx.BufferDesc{Label: "dynamicgi.wind", Size: 160, Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemInstance})
+		k.wind, err = d.CreateBuffer(&gfx.BufferDesc{Label: "dynamicgi.wind", Size: windfield.Bytes, Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemInstance})
 		if err != nil {
 			return err
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/exact"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Prop is what an entity standing for a prop is made of, besides its
@@ -37,30 +38,34 @@ func (l *Land) PropsKey(props map[string]Prop, window *Grounds) uint64 {
 	return max(l.key, 1)
 }
 
+// byPatch groups the props by the patch they stand in.
+func (l *Land) byPatch() map[procedural.Cell][]procedural.Instance {
+	out := map[procedural.Cell][]procedural.Instance{}
+	for _, in := range l.props {
+		if c, ok := l.Cell(float32(in.X), float32(in.Z)); ok {
+			out[c] = append(out[c], in)
+		}
+	}
+	return out
+}
+
 // PlaceProps queues commands that leave the road props of l and no others of
-// a terrain in s; a nil l has none. A prop whose entity exists is left as it
-// is. A component the world has no type for is left out.
+// a terrain in s; a nil l has none. With a window it places those in its
+// patches, and leaves the ones that are there up to one patch beyond, or
+// every step to and fro over a border would replace them. A prop whose
+// entity exists is left as it is. A component the world has no type for is
+// left out.
 func PlaceProps(s world.Store, b *world.CommandBuffer, terrain uuid.UUID, l *Land, props map[string]Prop, window *Grounds) {
 	var wanted map[uuid.UUID]bool
-	if l.PropsKey(props, window) != 0 {
-		wanted = make(map[uuid.UUID]bool, len(l.props))
-		for _, in := range l.props {
+	place := func(instances []procedural.Instance, spawn bool) {
+		for _, in := range instances {
 			p, ok := props[in.Asset]
 			if !ok {
 				continue
 			}
-			if window != nil {
-				cell, inside := l.Cell(float32(in.X), float32(in.Z))
-				if !inside {
-					continue
-				}
-				if _, ok := slices.BinarySearchFunc(window.cells, cell, compareCells); !ok {
-					continue
-				}
-			}
 			id := propTag.id(terrain, l, 0, in.X, in.Z)
 			wanted[id] = true
-			if _, ok := s.Lookup(id); ok {
+			if _, ok := s.Lookup(id); ok || !spawn {
 				continue
 			}
 			r := b.SpawnID(id)
@@ -81,6 +86,19 @@ func PlaceProps(s world.Store, b *world.CommandBuffer, terrain uuid.UUID, l *Lan
 					b.Set(r, w.Component, w.Field, w.Value)
 				}
 			}
+		}
+	}
+	switch {
+	case l.PropsKey(props, window) == 0:
+	case window == nil:
+		wanted = make(map[uuid.UUID]bool, len(l.props))
+		place(l.props, true)
+	default:
+		wanted = make(map[uuid.UUID]bool)
+		window.margin = cellsAround(window.margin[:0], window.around.Foci, window.around.Radius+1)
+		for _, c := range window.margin {
+			_, inside := slices.BinarySearchFunc(window.cells, c, compareCells)
+			place(l.patches[c], inside)
 		}
 	}
 	// Entities come in the order of their IDs, so those with the tag stand

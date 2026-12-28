@@ -329,6 +329,33 @@ func TestOffline(t *testing.T) {
 	}
 }
 
+// TestFullDisk deletes a save while the disk takes nothing, and again when it
+// does. The cloud's save must not come back, also after a restart.
+func TestFullDisk(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	a.save("auto", "a")
+	a.sync("up:auto ")
+
+	// A folder in the place of the file refuses the write, for root too.
+	name := filepath.Join(a.Dir(), "cloud.json")
+	before, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	do(t, os.Remove(name), os.MkdirAll(filepath.Join(name, "full"), 0o700))
+	if err := a.Syncer.Delete("auto"); err == nil {
+		t.Fatal("deleted without writing it down")
+	}
+	a.has("auto", "a")
+	do(t, os.RemoveAll(name), os.WriteFile(name, before, 0o600))
+
+	do(t, a.Syncer.Delete("auto"))
+	a.Syncer = syncer(t, a.Store, cloud)
+	a.sync("del:auto ")
+	a.has("auto", "")
+}
+
 // stops cancels or loses the connection at the n-th call.
 type stops struct {
 	online.SaveCloud
@@ -356,6 +383,68 @@ func (s *stops) Download(ctx context.Context, slot string) ([]byte, error) {
 	}
 	b, err := s.SaveCloud.Download(ctx, slot)
 	return b, errors.Join(err, s.step())
+}
+
+// TestLostAnswer: the cloud has the upload but the answer is lost, and the
+// player plays on before the next sync. Nobody else has touched the slot, so
+// there is nothing to ask.
+func TestLostAnswer(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	// lose does the next upload with do and loses its answer. The computer
+	// starts again after it.
+	lose := func(do func() error) {
+		t.Helper()
+		a.Syncer = syncer(t, a.Store, &stops{SaveCloud: cloud, n: 2, stop: func() error { return online.ErrOffline }})
+		if err := do(); !errors.Is(err, online.ErrOffline) {
+			t.Fatal(err)
+		}
+		a.Syncer = syncer(t, a.Store, cloud)
+	}
+	sync := func() error { _, err := a.Sync(t.Context()); return err }
+
+	a.save("auto", "1") // the first upload of the slot
+	lose(sync)
+	a.save("auto", "2")
+	a.sync("up:auto ")
+	a.save("auto", "3")
+	lose(sync)
+	a.save("auto", "4")
+	lose(sync) // again
+	a.save("auto", "5")
+	a.sync("up:auto ")
+	a.sync("")
+
+	// Deleting works too, and the save does not come back.
+	a.save("manual-1", "m")
+	lose(sync)
+	do(t, a.Syncer.Delete("manual-1"))
+	a.sync("del:manual-1 ")
+	a.has("manual-1", "")
+
+	// An upload that another computer has replaced since is a real conflict.
+	b := newComputer(t, cloud, 1)
+	b.sync("down:auto ")
+	a.save("auto", "6")
+	lose(sync)
+	b.sync("down:auto ")
+	b.save("auto", "b")
+	b.sync("up:auto ")
+	a.save("auto", "7")
+	c := a.sync("ask:auto ").Conflicts[0]
+
+	// The answer to a conflict uploads as well.
+	b.has("auto", "b")
+	stopped := &stops{SaveCloud: cloud, n: 2, stop: func() error { return online.ErrOffline }}
+	a.Syncer = syncer(t, a.Store, stopped)
+	if err := a.KeepLocal(t.Context(), c); !errors.Is(err, online.ErrOffline) {
+		t.Fatal(err)
+	}
+	a.Syncer = syncer(t, a.Store, cloud)
+	a.save("auto", "8")
+	a.sync("up:auto ")
+	b.sync("down:auto ")
+	b.has("auto", "8")
 }
 
 // TestInterrupted stops a sync before and after each transfer, also when the
@@ -421,6 +510,39 @@ func TestSaveDuringSync(t *testing.T) {
 	a.has("auto", "during")
 	a.Syncer = syncer(t, a.Store, cloud)
 	a.sync("ask:auto ")
+}
+
+// deleting makes the player delete a save while an upload is running.
+type deleting struct {
+	online.SaveCloud
+	delete func()
+}
+
+func (d deleting) Upload(ctx context.Context, slot, rev string, data []byte, replaces string) error {
+	d.delete()
+	return d.SaveCloud.Upload(ctx, slot, rev, data, replaces)
+}
+
+// TestDeleteDuringSync: a running sync has listed the save already, and must
+// not take it for one made after the deletion.
+func TestDeleteDuringSync(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	a.save("a", "1")
+	a.save("z", "1")
+	a.sync("up:a up:z ")
+	a.save("a", "2")
+	a.Syncer = syncer(t, a.Store, deleting{cloud, func() { do(t, a.Syncer.Delete("z")) }})
+	a.sync("up:a del:z ")
+	a.has("z", "")
+	a.sync("")
+	a.has("z", "")
+	// The slot being uploaded is deleted by the sync after it.
+	a.save("a", "3")
+	a.Syncer = syncer(t, a.Store, deleting{cloud, func() { do(t, a.Syncer.Delete("a")) }})
+	a.sync("up:a ")
+	a.sync("del:a ")
+	a.has("a", "")
 }
 
 // TestAccounts: what one account has synced says nothing about another.
@@ -576,6 +698,101 @@ func TestAchievementsOffline(t *testing.T) {
 	known, err := service.Report(t.Context(), nil)
 	if err != nil || len(known) != 2 || known[0].Value != 7 {
 		t.Error(known, err)
+	}
+}
+
+// A Steam statistic can be at the goal without the achievement unlocked.
+func TestServiceAtTheGoal(t *testing.T) {
+	service, defs := local(t), definitions(t)
+	if _, err := service.Report(t.Context(), []online.Progress{{ID: "crabs", Value: 12, Goal: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	a := achievements(t, t.TempDir(), defs)
+	do(t, a.Reach("crabs", 4), a.Send(t.Context(), service))
+	if crabs := a.All()[1]; crabs.Value != 10 || crabs.Unlocked.IsZero() || !a.Pending() {
+		t.Errorf("%+v, pending %t", crabs, a.Pending())
+	}
+	if got := shown(a); !slices.Equal(got, []string{"Crab friend"}) {
+		t.Error("shown:", got)
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 1 || known[0].Unlocked.IsZero() || a.Pending() || shown(a) != nil {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
+	}
+}
+
+// strict is a service that names what it cannot take and keeps the rest.
+type strict struct {
+	*online.Local
+	bad string
+}
+
+func (s strict) Report(ctx context.Context, changed []online.Progress) ([]online.Progress, error) {
+	is := func(p online.Progress) bool { return p.ID == s.bad }
+	known, err := s.Local.Report(ctx, slices.DeleteFunc(slices.Clone(changed), is))
+	return slices.DeleteFunc(known, is), errors.Join(err, fmt.Errorf("no achievement %q", s.bad))
+}
+
+// What a service refuses stays queued and holds up nothing else.
+func TestServiceRefusesSome(t *testing.T) {
+	service, defs := local(t), definitions(t)
+	if _, err := service.Report(t.Context(), []online.Progress{{ID: "crabs", Value: 6, Goal: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	a := achievements(t, t.TempDir(), defs)
+	do(t, a.Unlock("first"))
+	if err := a.Send(t.Context(), strict{service, "first"}); err == nil || !a.Pending() || a.All()[1].Value != 6 {
+		t.Errorf("%v, pending %t, %+v", err, a.Pending(), a.All())
+	}
+	do(t, a.Reach("crabs", 8))
+	if err := a.Send(t.Context(), strict{service, "crabs"}); err == nil || !a.Pending() {
+		t.Errorf("%v, pending %t", err, a.Pending())
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 2 || known[0].Value != 8 || known[1].Unlocked.IsZero() || a.Pending() {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
+	}
+}
+
+// picky knows only some achievements, as a store does before the others are
+// set up there. It lists those it knows, locked or not.
+type picky struct {
+	*online.Local
+	known []string
+}
+
+func (p *picky) Report(ctx context.Context, changed []online.Progress) ([]online.Progress, error) {
+	kept, err := p.Local.Report(ctx, slices.DeleteFunc(slices.Clone(changed), func(c online.Progress) bool { return !slices.Contains(p.known, c.ID) }))
+	var list []online.Progress
+	for _, id := range p.known {
+		i := slices.IndexFunc(kept, func(c online.Progress) bool { return c.ID == id })
+		if i < 0 {
+			list = append(list, online.Progress{ID: id})
+		} else {
+			list = append(list, kept[i])
+		}
+	}
+	return list, err
+}
+
+func TestAchievementTheServiceLearnsLater(t *testing.T) {
+	service := &picky{local(t), []string{"first"}}
+	a := achievements(t, t.TempDir(), definitions(t))
+	do(t, a.Unlock("first"), a.Unlock("crabs"), a.Send(t.Context(), service))
+	if a.Pending() {
+		t.Error("waits for a service that does not know the achievement")
+	}
+	service.known = append(service.known, "crabs")
+	do(t, a.Send(t.Context(), service))
+	if !a.Pending() {
+		t.Error("missed that the service lacks the achievement")
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 2 || known[1].Unlocked.IsZero() || a.Pending() {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
 	}
 }
 

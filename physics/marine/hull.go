@@ -1,3 +1,5 @@
+//god3:sim
+
 package marine
 
 import (
@@ -7,9 +9,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/exact"
 )
-
-type vec = mgl32.Vec3
 
 // Load is a world-space force in newtons and a moment in N m about the
 // hull's centre of mass. Use Add for multiple sails on one hull.
@@ -18,7 +19,7 @@ type Load struct {
 }
 
 func (l Load) Add(r Load) Load {
-	return Load{l.Force.Add(r.Force), l.Torque.Add(r.Torque)}
+	return Load{add(l.Force, r.Force), add(l.Torque, r.Torque)}
 }
 
 // SailLoad integrates two-sided aerodynamic pressure over deformed panels.
@@ -31,23 +32,23 @@ func SailLoad(pos, prev []vec, faces [][3]int, wind, center vec, dt, coefficient
 	}
 	for _, f := range faces {
 		a, b, c := pos[f[0]], pos[f[1]], pos[f[2]]
-		n := b.Sub(a).Cross(c.Sub(a))
-		twiceArea := n.Len()
+		n := cross(sub(b, a), sub(c, a))
+		twiceArea := length(n)
 		if twiceArea < 1e-8 {
 			continue
 		}
-		n = n.Mul(1 / twiceArea)
+		n = scale(n, 1/twiceArea)
 		flow := wind
 		if prev != nil {
-			velocity := a.Sub(prev[f[0]]).Add(b.Sub(prev[f[1]])).Add(c.Sub(prev[f[2]])).Mul(1 / (3 * dt))
-			flow = flow.Sub(velocity)
+			moved := add(add(sub(a, prev[f[0]]), sub(b, prev[f[1]])), sub(c, prev[f[2]]))
+			flow = madd(flow, moved, -1/(3*dt))
 		}
-		speed := flow.Dot(n)
+		speed := dot(flow, n)
 		// Dynamic pressure times projected area with air at 1.225 kg/m³.
-		force := n.Mul(.25 * 1.225 * coefficient * twiceArea * speed * mgl32.Abs(speed))
-		arm := a.Add(b).Add(c).Mul(1.0 / 3).Sub(center)
-		l.Force = l.Force.Add(force)
-		l.Torque = l.Torque.Add(arm.Cross(force))
+		force := scale(n, .25*1.225*coefficient*twiceArea*speed*mgl32.Abs(speed))
+		arm := sub(scale(add(add(a, b), c), 1.0/3), center)
+		l.Force = add(l.Force, force)
+		l.Torque = add(l.Torque, cross(arm, force))
 	}
 	return
 }
@@ -79,10 +80,10 @@ func (h Hull) Apply(space physics.Space, b BuoyantBody, sail Load, steering floa
 		return errors.New("marine: invalid hull or steering")
 	}
 	id, com, rotation := b.Pose()
-	forward := rotation.Rotate(vec{0, 0, -1})
+	forward := rotate(rotation, vec{0, 0, -1})
 	forward[1] = 0
-	if forward.LenSqr() > 1e-8 {
-		forward = forward.Normalize()
+	if dot(forward, forward) > 1e-8 {
+		forward = normalize(forward)
 		right := vec{-forward[2], 0, forward[0]}
 		foil := func(local, axis vec, drag float32) {
 			if drag == 0 || surface == nil {
@@ -93,14 +94,14 @@ func (h Hull) Apply(space physics.Space, b BuoyantBody, sail Load, steering floa
 			if !ok || height <= point[1] {
 				return
 			}
-			u := current.Sub(v).Dot(axis)
-			force := axis.Mul(drag * u * mgl32.Abs(u))
-			sail = sail.Add(Load{force, point.Sub(com).Cross(force)})
+			u := dot(sub(current, v), axis)
+			force := scale(axis, drag*u*mgl32.Abs(u))
+			sail = sail.Add(Load{force, cross(sub(point, com), force)})
 		}
 		foil(h.Keel, forward, h.ForwardDrag)
 		foil(h.Keel, right, h.KeelDrag)
-		sn, cs := math.Sincos(float64(steering))
-		foil(h.Rudder, right.Mul(float32(cs)).Add(forward.Mul(float32(sn))), h.RudderDrag)
+		sn, cs := exact.Sincos(float64(steering))
+		foil(h.Rudder, madd(scale(right, float32(cs)), forward, float32(sn)), h.RudderDrag)
 	}
 	if err := b.Displace(space, h.Floats, surface, current, h.Density, h.FloatDrag, displaced); err != nil {
 		return err

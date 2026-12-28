@@ -5,7 +5,7 @@
 //	0, 4:   two scratch arrays of light records (4 words)
 //	8, 12:  this frame's and the last frame's accumulated light (4 words)
 //	16, 18: this frame's and the last frame's surfaces (2 words)
-//	20, 24 and 28, 32: optional transparent light and surface (4 words)
+//	20, 24: first transparent light and surface (4 words), then 8 per extra layer
 const PG_HEADER: u32 = 64u;
 const PG_A: u32 = 0u;
 const PG_B: u32 = 4u;
@@ -28,9 +28,13 @@ struct PgSurface {
 fn pg_cells() -> vec2<i32> { return vec2<i32>(i32(pg_word(0u)), i32(pg_word(1u))); }
 fn pg_old_cells() -> vec2<i32> { return vec2<i32>(i32(pg_word(2u)), i32(pg_word(3u))); }
 fn pg_has_history() -> bool { return pg_word(5u) != 0u; }
+// The frame count is at most 32. Use multiples of 64 above it for an
+// exact owner ID without another pair of history arrays.
+fn pg_owner(extra: f32) -> f32 { return floor(extra / 64.0); }
+fn pg_age(extra: f32) -> f32 { return extra - 64.0 * pg_owner(extra); }
 fn pg_history(old: bool) -> u32 { return 8u + 4u * select(pg_word(6u), 1u - pg_word(6u), old); }
 fn pg_surfaces(old: bool) -> u32 { return 16u + 2u * select(pg_word(6u), 1u - pg_word(6u), old); }
-fn pg_blended(old: bool, layer:u32) -> u32 { return 20u + 8u*layer + 4u * select(pg_word(6u), 1u - pg_word(6u), old); }
+fn pg_blended(old: bool, layer: u32) -> u32 { return 20u + 8u*layer + 4u * select(pg_word(6u), 1u - pg_word(6u), old); }
 fn pg_blend_light(at: u32) -> vec4<f32> {
     return vec4<f32>(unpack2x16float(pg_word(at+2u)),unpack2x16float(pg_word(at+3u)));
 }

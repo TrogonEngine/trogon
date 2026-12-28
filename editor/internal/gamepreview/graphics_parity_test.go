@@ -37,7 +37,7 @@ func TestLightRoomPreview(t *testing.T) {
 	}
 	for i := range 4 {
 		if i > 0 {
-			img, _, err = game.frame(size, nil, img, framepipe.Command{})
+			img, _, err = game.frame(t.Context(), size, nil, img, framepipe.Command{})
 			if err != nil {
 				t.Fatal(err)
 			}

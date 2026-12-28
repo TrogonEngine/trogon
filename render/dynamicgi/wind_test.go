@@ -7,6 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
 )
 
 func windSheet() (gfx.FramePacket, Sources) {
@@ -14,8 +16,8 @@ func windSheet() (gfx.FramePacket, Sources) {
 	src.Deform = true
 	src.Materials[1].Wind = gfx.WindBend{Sway: .1, Bend: .35, Flutter: .2}
 	p.Instances[0].Transform = mgl32.Translate3D(-.5, -.75, -1)
-	p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{4, 1}, Offset: mgl32.Vec2{58, 100}, Gust: .75, Seconds: .5}
-	p.Environment.Wind.Tunnels[0] = gfx.WindTunnel{Start: mgl32.Vec2{-.75, -1}, End: mgl32.Vec2{-.75, 1}, Radius: 1, Speed: 7}
+	p.Environment.Wind = weather.Wind{Velocity: mgl32.Vec2{4, 1}, Offset: mgl32.Vec2{58, 100}, Gust: .75, Seconds: .5}
+	p.Environment.Wind.Tunnels[0] = weather.WindTunnel{Start: mgl32.Vec2{-.75, -1}, End: mgl32.Vec2{-.75, 1}, Radius: 1, Speed: 7}
 	return p, src
 }
 
@@ -42,10 +44,10 @@ func TestWindDeformationResidency(t *testing.T) {
 	d.failSubmit = true
 	run()
 	d.failSubmit = false
-	if run() == 0 || len(d.writes) != 2 || d.writes[1] != (probeWrite{c.skin.wind, 0, 160}) {
+	if run() == 0 || len(d.writes) != 2 || d.writes[1] != (probeWrite{c.skin.wind, 0, windfield.Bytes}) {
 		t.Fatal("wind tick should change only the uniform and probe settings", d.writes)
 	}
-	p.Environment.Wind = gfx.Wind{}
+	p.Environment.Wind = weather.Wind{}
 	if run() == 0 || run() != 0 {
 		t.Fatal("calm transition failed")
 	}
@@ -66,16 +68,18 @@ func checkWindDeformation(t *testing.T, backend gfx.Backend) {
 	p, src := windSheet()
 	data := make([]byte, triangleStride)
 	var prev triangle
-	for frame := range 6 {
+	for frame := range 7 {
 		switch frame {
 		case 1:
 			p.Environment.Wind.Seconds = 3
 		case 2:
 			p.Environment.Wind.Velocity = mgl32.Vec2{}
 		case 3:
-			p.Environment.Wind = gfx.Wind{}
+			p.Environment.Wind = weather.Wind{}
 		case 4:
 			p.Environment.Wind.Velocity = mgl32.Vec2{8, 0}
+		case 6:
+			p.Environment.Wind.Shelters[0] = weather.WindShelter{Center: mgl32.Vec3{-2, 0, 0}, Half: mgl32.Vec3{.25, 2, 3}}
 		case 5:
 			// The raster pass takes height after morphing (0.5), before
 			// the joint raises the first vertex to 1.5.

@@ -9,7 +9,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/merge"
 )
 
@@ -72,6 +72,8 @@ func SaveResolved(docs []*Document, decisions map[*Document]Resolution) error {
 
 type replacement struct {
 	source, flat *world.Scene
+	files        *prefabFiles
+	prefabs      world.PrefabSource
 	leaves       map[uuid.UUID]leaf
 	touched      map[core.FieldRef]bool
 }
@@ -108,20 +110,35 @@ func (d *Document) prepareExternal(input []byte) ([]byte, *replacement, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	r := &replacement{source: sc}
+	switch {
+	case d.root == "":
+		r.prefabs = d.prefabs
+	case len(sc.Instances) > 0:
+		// The prefabs can have changed together with the scene.
+		if r.files, err = d.readPrefabs(); err != nil {
+			return nil, nil, err
+		}
+		r.prefabs = r.files.source
+	}
 	tmp := Document{original: sc}
-	flat, err := tmp.expand(d.prefabs, st.Types())
+	r.flat, err = tmp.expand(r.prefabs, st.Types())
+	if r.files != nil && r.files.err != nil {
+		return nil, nil, r.files.err
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 	scratch := store.NewStore(st.Types())
-	if _, err := world.Instantiate(scratch, flat, core.ScenePersist); err != nil {
+	if _, err := world.Instantiate(scratch, r.flat, core.ScenePersist); err != nil {
 		return nil, nil, err
 	}
 	if hasTransform(st) && !hasTransform(scratch) {
 		return nil, nil, fmt.Errorf("%w: merge removes the last inspectable transform", ErrExternal)
 	}
+	r.leaves, r.touched = tmp.leaves, tmp.touched
 	data, err := canonicalScene(input)
-	return data, &replacement{sc, flat, tmp.leaves, tmp.touched}, err
+	return data, r, err
 }
 
 // The exact same expanded scene was instantiated in an empty scratch
@@ -150,6 +167,7 @@ func (d *Document) install(r *replacement, revision uint64) {
 		d.rowChanged(e.ID)
 	}
 	d.original, d.leaves, d.touched = r.source, r.leaves, r.touched
+	d.files, d.prefabs = r.files, r.prefabs
 	for id, scene := range r.source.Links {
 		if d.links == nil {
 			d.links = map[uuid.UUID]uuid.UUID{}

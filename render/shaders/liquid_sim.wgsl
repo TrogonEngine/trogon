@@ -114,6 +114,7 @@ fn liquid_index(c: vec3<i32>) -> u32 {
 @compute @workgroup_size(64)
 fn cs_liquid_clear(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x < 2u * liquid.grid.w + 2u) { atomicStore(&cells[1u + id.x], 0u); }
+    if (id.x < 2u && liquid.froth.w > 0.0) { atomicStore(&cells[liquid.field_size.w + id.x], 0u); }
 }
 
 @compute @workgroup_size(64)
@@ -133,6 +134,7 @@ fn liquid_ahead(i: u32) -> vec3<f32> {
 @compute @workgroup_size(64)
 fn cs_liquid_count(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= min(atomicLoad(&cells[0]), liquid.count.x)) { return; }
+    if (liquid.froth.w > 0.0) { atomicStore(&cells[liquid.field_size.w + 2u + u32(liquid.froth.w) + id.x], 0u); }
     var v = speed[id.x].xyz + liquid.gravity.xyz * liquid.step.x;
     v *= min(1.0, liquid.gravity.w / max(length(v), 1e-6));
     speed[id.x] = vec4<f32>(v, 0.0);
@@ -231,7 +233,9 @@ fn liquid_walls(p: vec3<f32>) -> LiquidFill {
         if (liquid.hi.w > 0.5 && a != 1u) { continue; }
         var w: LiquidWall;
         let k = a % 3u;
-        if (a < 3u) { w.dist = p[k] - liquid.lo[k]; w.normal[k] = 1.0; } else { w.dist = liquid.hi[k] - p[k]; w.normal[k] = -1.0; }
+        let axis = select(vec3<f32>(0.0), vec3<f32>(1.0), vec3<u32>(k) == vec3<u32>(0u,1u,2u));
+        w.normal = select(-axis, axis, a < 3u);
+        w.dist = dot(axis, select(liquid.hi.xyz-p, p-liquid.lo.xyz, a < 3u));
         let one = liquid_behind(w);
         sum.density += one.density;
         sum.slope += one.slope;
@@ -309,6 +313,8 @@ fn cs_liquid_keep(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x < liquid_live()) { guess[id.x] = vec4<f32>(place[id.x].xyz, 0.0); }
 }
 
+#include "liquid_air.wgsl"
+
 @compute @workgroup_size(64)
 fn cs_liquid_finish(@builtin(global_invocation_id) id: vec3<u32>) {
     let i = id.x;
@@ -342,6 +348,28 @@ fn cs_liquid_finish(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     v += drift * liquid.step.y;
+    if (liquid.froth.y > 0.0) {
+        // Apply the unbalanced Young force at the contact line. The
+        // wall contribution to the density gradient points into the
+        // solid. The missing fluid on that side biases the surface
+        // normal, so compensate it before measuring the contact angle.
+        let wall = liquid_walls(p);
+        let slope = length(wall.slope);
+        if (slope > 1e-6) {
+            let normal = -wall.slope / slope;
+            let up = -normalize(liquid.gravity.xyz);
+            let tangent = up - normal * dot(up, normal);
+            let reach = liquid.kernel.x;
+            let surface = toward + normal * (wall.density * 0.5 * reach);
+            let exposed = smoothstep(0.012, 0.075, dot(surface,tangent) / reach);
+            let cosine = dot(surface,normal) / max(length(surface), 1e-6);
+            let drive = liquid.froth.y * (liquid.froth.z - cosine);
+            let strength = exposed * min(1.0, slope*reach);
+            let damping = dot(v,tangent) * sqrt(liquid.froth.y / reach);
+            let dv = (drive - damping) * strength * liquid.step.x;
+            v += tangent * clamp(dv, -0.1*liquid.gravity.w, 0.1*liquid.gravity.w);
+        }
+    }
     // Walls slow what slides along them.
     for (var k = 0u; k < liquid.count.w; k++) {
         if (liquid.shapes[k].b.w > 3.5) { continue; }
@@ -357,16 +385,33 @@ fn cs_liquid_finish(@builtin(global_invocation_id) id: vec3<u32>) {
     let open = clamp((0.92 - density) * 4.0, 0.0, 1.0) + 0.4 * clamp(length(toward) / (0.1 * liquid.kernel.x), 0.0, 1.0);
     let fast = clamp((dot(v, v) - 1.0) / 8.0, 0.0, 1.0);
     let gain = liquid.froth.x * clamp((air - 0.35) * 1.5, 0.0, 1.0) * fast * min(open, 1.0) * 14.0;
-    let foam = clamp((liquid_share(old_place[i].w).x + gain * liquid.step.x) * exp(-liquid.step.x * mix(1.1, 0.35, fast)), 0.0, 1.0);
+    var foam = clamp((liquid_share(old_place[i].w).x + gain * liquid.step.x) * exp(-liquid.step.x * mix(1.1, 0.35, fast)), 0.0, 1.0);
+    if (liquid.froth.w > 0.0) {
+        let base = liquid.field_size.w;
+        let bursts = atomicLoad(&cells[base + 2u + u32(liquid.froth.w) + i]);
+        foam = min(1.0, foam + 0.55 * f32(bursts) * liquid.froth.x);
+        let up = -normalize(liquid.gravity.xyz);
+        let incoming = old_speed[i].xyz;
+        // A falling jet losing speed on impact entrains air. Give the
+        // bubble some of the jet's momentum before buoyancy takes over.
+        if (dot(incoming,up) < -1.0 && dot(v-incoming,up) > 0.16 && density > 0.32 && air > 0.12) {
+            let slot = atomicAdd(&cells[base + 1u], 1u);
+            if (slot < atomicLoad(&cells[base])) {
+                let j = liquid.count.y + atomicLoad(&cells[base + 2u + slot]);
+                place[j] = vec4<f32>(p, 16.0);
+                speed[j] = vec4<f32>(mix(v,incoming,0.8), 0.0);
+            }
+        }
+    }
     // The particle itself is a tenth of the density at rest.
     let company = floor(clamp((density - 0.05) * 2.2, 0.0, 1.0) * 15.0 + 0.5);
     place[i] = vec4<f32>(p, company + 0.98 * foam);
     speed[i] = vec4<f32>(v, 0.0);
 }
 
-// One group per requested XZ. The highest overlapping particle supplies
-// the surface velocity. Subtract horizontal distance before reducing so
-// the result changes continuously between neighbours in still water.
+// The surface above one point, a group for each. Particles are domes of one
+// kernel radius, so that the height passes smoothly from one to the next.
+// The highest dome gives the velocity too.
 var<workgroup> liquid_top: array<vec4<f32>,64>;
 @compute @workgroup_size(64)
 fn cs_liquid_surface(@builtin(workgroup_id) g:vec3<u32>,@builtin(local_invocation_index) lane:u32) {

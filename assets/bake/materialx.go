@@ -36,13 +36,19 @@ type MaterialXImporter struct{}
 func (MaterialXImporter) Name() string { return "materialx" }
 
 // Version implements [Importer].
-func (MaterialXImporter) Version() int { return 1 }
+func (MaterialXImporter) Version() int { return 2 }
 
 // Extensions implements [Importer].
 func (MaterialXImporter) Extensions() []string { return []string{".mtlx"} }
 
 // Import implements [Importer].
 func (MaterialXImporter) Import(ctx context.Context, in *ImportContext) error {
+	return importMaterialX(ctx, in, nil)
+}
+
+// importMaterialX emits the materials of a document. With a listing it only
+// names what it would emit, and looks into no image.
+func importMaterialX(ctx context.Context, in *ImportContext, listing *Listing) error {
 	s := MaterialXSettings{DisplacementScale: 1, EmissionScale: 1}
 	if err := in.DecodeSettings(&s); err != nil {
 		return err
@@ -56,9 +62,14 @@ func (MaterialXImporter) Import(ctx context.Context, in *ImportContext) error {
 	if err != nil {
 		return fail(err)
 	}
+	var c codecs
+	defer c.close()
 	d := &mxDoc{in: in, root: root, memo: map[mxMemo]*mxValue{}, scopes: map[mxMemo]*mxScope{}, busy: map[mxMemo]bool{},
 		bitmaps: map[string]*mxBitmap{}, files: map[string]*mxBitmap{}, warned: map[string]bool{},
-		load: func(data []byte) ([]byte, int, int, error) { return decodeImage(ctx, data, in.Limits) }}
+		load: func(data []byte) ([]byte, int, int, error) { return decodeImage(ctx, &c, data, in.Limits) }}
+	if listing != nil {
+		d.load = func([]byte) ([]byte, int, int, error) { return []byte{255, 255, 255, 255}, 1, 1, nil }
+	}
 	if err := d.include(root, in.Path, map[string]bool{in.Path: true}, &count); err != nil {
 		return fail(err)
 	}
@@ -87,7 +98,13 @@ func (MaterialXImporter) Import(ctx context.Context, in *ImportContext) error {
 			return err
 		}
 		b := &mxBake{mxDoc: d, ctx: ctx, s: s, name: e.name()}
-		m, err := b.material(e)
+		var m *assets.Material
+		var err error
+		if listing == nil {
+			m, err = b.material(e)
+		} else {
+			_, err = b.surface(e) // decides whether the engine has the material
+		}
 		if d.err != nil {
 			err = d.err
 		}
@@ -102,7 +119,14 @@ func (MaterialXImporter) Import(ctx context.Context, in *ImportContext) error {
 		if i > 0 {
 			name = e.name()
 		}
-		in.Emit(name, m)
+		if listing == nil {
+			in.Emit(name, m)
+			continue
+		}
+		listing.Sure = append(listing.Sure, in.GUIDOf(assets.KindMaterial, name))
+		for slot := range assets.NumTextureSlots {
+			listing.Maybe = append(listing.Maybe, in.GUIDOf(assets.KindTexture, b.textureName(slot)))
+		}
 	}
 	return nil
 }
@@ -1230,6 +1254,8 @@ func (b *mxBake) emit(e *mxExpr, color bool) (int, error) {
 	return n, nil
 }
 
+func (b *mxBake) textureName(slot assets.TextureSlot) string { return b.name + "/" + slot.String() }
+
 // finish bakes the textures.
 func (b *mxBake) finish(owner *mxElem) (*assets.Material, error) {
 	m := &b.out
@@ -1268,7 +1294,7 @@ func (b *mxBake) finish(owner *mxElem) (*assets.Material, error) {
 		if err != nil {
 			return nil, err
 		}
-		key := b.name + "/" + slot.String()
+		key := b.textureName(slot)
 		t, warnings, err := BakeTexture(key, rgba, w, h, s, b.in.Limits)
 		if err != nil {
 			return nil, err

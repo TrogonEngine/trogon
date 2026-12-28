@@ -8,7 +8,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// Programs of auto exposure and depth of field (lens.wgsl).
+// Programs of auto exposure (exposure.wgsl) and depth of field (lens.wgsl).
 const (
 	exposureTiles  = "god3.exposure_tiles"
 	exposureShader = "god3.exposure"
@@ -21,7 +21,7 @@ const (
 const tonemapLens uint32 = 16
 
 const (
-	exposureGrid = 16    // TILES in lens.wgsl
+	exposureGrid = 16    // TILES in lens.wgsl and exposure.wgsl
 	sensorHeight = 0.024 // metres
 	// maxBlur is the largest blur radius as a share of the view's height.
 	maxBlur = 0.02
@@ -38,28 +38,36 @@ func focusKey() gfx.PipelineKey {
 // lensTargets are a view's objects for its [gfx.Lens], made when first
 // needed. The exposure outlives a change of the view's size.
 type lensTargets struct {
+	borrowedBlur   bool
 	exposure, next gfx.TextureID // one texel each: in use, and being measured
 	parts          gfx.TextureID // the image's luminance in a coarse grid
 	measure, keep  gfx.BindGroupID
 	measured       bool // exposure holds a measurement
 
-	tiles   gfx.BindGroupID
-	blur    gfx.TextureID // half size
-	gather  gfx.BindGroupID
-	focus   gfx.BindGroupID
-	post    gfx.BindGroupID // the tone mapper's group with the exposure
-	postAir gfx.TextureID
-	postHUD bool // post binds the HUD's picture
+	blur        gfx.TextureID // half size
+	portalDepth gfx.TextureID // positive optical distance through a visible opening
+	focusInput  gfx.TextureID
+	portalOn    bool
+	gather      gfx.BindGroupID
+	focus       gfx.BindGroupID
+	post        gfx.BindGroupID // the tone mapper's group with the exposure
+	postAir     gfx.TextureID
+	postHUD     bool // post binds the HUD's picture
 }
 
 // resize frees what depends on the view's size: the groups, which all bind
 // its depth, and the blurred image.
 func (l *lensTargets) resize(r *Renderer) {
-	for _, g := range []*gfx.BindGroupID{&l.tiles, &l.measure, &l.keep, &l.gather, &l.focus, &l.post} {
+	for _, g := range []*gfx.BindGroupID{&l.measure, &l.keep, &l.gather, &l.focus, &l.post} {
 		r.Defer(g.Resource())
 		*g = 0
 	}
-	r.Defer(l.blur.Resource())
+	if !l.borrowedBlur {
+		r.Defer(l.blur.Resource())
+	}
+	l.borrowedBlur = false
+	r.Defer(l.portalDepth.Resource())
+	l.portalDepth, l.focusInput, l.portalOn = 0, 0, false
 	l.blur = 0
 }
 
@@ -74,6 +82,7 @@ func (l *lensTargets) free(r *Renderer) {
 // fillLens writes the view's lens into r.frame. Values that are not finite
 // or out of range are left out.
 func (r *Renderer) fillLens(p *gfx.FramePacket, v *gfx.View, t *viewTargets) {
+	t.lens.portalOn = false
 	l := &v.Lens
 	f := &r.frame
 	unit := func(x float32) float32 {
@@ -97,13 +106,6 @@ func (r *Renderer) fillLens(p *gfx.FramePacket, v *gfx.View, t *viewTargets) {
 		f.Optics[3] = 1
 		for i, rgb := range v.Optics.Curve {
 			f.ToneCurve[i] = rgb.Vec4(1)
-		}
-	}
-	if t.outFormat == hdrFormat || t.outFormat == gfx.FormatRGB10A2Unorm {
-		d := r.cfg.Display
-		f.Display = mgl32.Vec4{d.PaperWhite / d.Peak, d.Peak / 80, d.UI / 80}
-		if t.outFormat == gfx.FormatRGB10A2Unorm {
-			f.Display[3] = 1
 		}
 	}
 	f.Lens = mgl32.Vec4{unit(l.Vignette), unit(l.Grain), float32(p.Frame & 0xffff)}
@@ -229,12 +231,7 @@ func (p lensPass) measure(ctx *gfx.PassContext) error {
 			return err
 		}
 	}
-	if l.tiles == 0 {
-		if l.tiles, err = r.lensGroup("exposure.tiles", t.hdr, r.shared.white); err != nil {
-			return err
-		}
-	}
-	tiles, ok0, f0 := r.optional(exposureKey(exposureTiles))
+	tiles, ok0, f0 := r.optional(r.fogLightKey(exposureKey(exposureTiles)))
 	measure, ok1, f1 := r.optional(exposureKey(exposureShader))
 	keep, ok2, f2 := r.optional(exposureKey(exposureKeep))
 	if f0 || f1 || f2 {
@@ -243,7 +240,7 @@ func (p lensPass) measure(ctx *gfx.PassContext) error {
 	if !ok0 || !ok1 || !ok2 {
 		return nil
 	}
-	p.draw(ctx, "exposure.tiles", tiles, l.tiles, l.parts, gfx.LoadClear, exposureGrid, exposureGrid)
+	p.draw(ctx, "exposure.tiles", tiles, t.postGroup, l.parts, gfx.LoadClear, exposureGrid, exposureGrid)
 	p.draw(ctx, "exposure", measure, l.measure, l.next, gfx.LoadClear, 1, 1)
 	p.draw(ctx, "exposure.keep", keep, l.keep, l.exposure, gfx.LoadClear, 1, 1)
 	l.measured = true
@@ -253,19 +250,35 @@ func (p lensPass) measure(ctx *gfx.PassContext) error {
 func (p lensPass) defocus(ctx *gfx.PassContext) error {
 	r, t := p.r, p.r.cur
 	l := &t.lens
+	if err := r.portalFocus(ctx, t); err != nil {
+		return err
+	}
+	input := l.portalInput(r)
+	if l.focusInput != input {
+		r.Defer(l.gather.Resource())
+		r.Defer(l.focus.Resource())
+		l.gather, l.focus, l.focusInput = 0, 0, input
+	}
 	var err error
 	if l.blur == 0 {
-		if l.blur, err = r.lensTexture("dof", (t.bw+1)/2, (t.bh+1)/2); err != nil {
+		size := [2]uint32{(t.bw + 1) / 2, (t.bh + 1) / 2}
+		// The gather ends with the focus composite. The next built-in
+		// pass clears bloom level zero before its first read. Keep its
+		// ownership and deferred retirement with the per-view bloom chain.
+		if r.cfg.ReuseTransientTargets && len(t.bloom) > 0 && t.bloomTex[0] == size && t.role == roleOutput {
+			l.blur = t.bloom[0]
+			l.borrowedBlur = true
+		} else if l.blur, err = r.lensTexture("dof", size[0], size[1]); err != nil {
 			return err
 		}
 	}
 	if l.gather == 0 {
-		if l.gather, err = r.lensGroup("dof.gather", t.hdr, r.shared.white); err != nil {
+		if l.gather, err = r.lensGroup("dof.gather", t.hdr, input); err != nil {
 			return err
 		}
 	}
 	if l.focus == 0 {
-		if l.focus, err = r.lensGroup("dof", l.blur, r.shared.white); err != nil {
+		if l.focus, err = r.lensGroup("dof", l.blur, input); err != nil {
 			return err
 		}
 	}

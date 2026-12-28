@@ -6,7 +6,7 @@ import "github.com/trogonengine/trogon/netcode"
 // server. S is the state that a command changes, such as place and speed, and C
 // the command.
 //
-//	state := p.Push(tick, command) // in each tick, with the command that is sent
+//	state := p.Push(tick, command) // as given to SendCommand, once it took them
 //
 //	if tick, ok := view.Applied(); ok { // after View.Receive
 //		state = p.Correct(tick, fromServer)

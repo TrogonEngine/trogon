@@ -6,6 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // errBuiltinFailed is returned when a built-in pipeline does not build:
@@ -109,13 +110,13 @@ func batchRange(b batch, m *mesh) gfx.IndexRange {
 // and range: an instance whose sphere does not meet that sphere is left
 // out too, which the planes of a wide cone miss for large far instances.
 // reach is zero for the sun. skip is the channels the light is not in.
-func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu bool) {
+func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu, glass bool) {
 	planes := casterPlanes(vp)
 	c := &r.cmds
 	var bound gfx.PipelineID
 	for _, b := range r.depthBatches {
 		m, msh, ok := r.batchObjects(b)
-		if !ok || m.noCast {
+		if !ok || m.noCast || glass && glassCaster(b, m, msh) {
 			continue
 		}
 		clip := b.fading || r.cfg.VirtualShadows && reach[3] > 0 || r.cfg.VirtualSunShadows && reach[3] == 0
@@ -270,7 +271,15 @@ func (planes *casterFrustum) inside(s mgl32.Vec4) bool {
 func (r *Renderer) drawDepth(mode drawMode) {
 	c := &r.cmds
 	var bound gfx.PipelineID
-	for _, b := range r.depthBatches {
+	batches := r.depthBatches
+	if r.stereo.active {
+		// Merged depth ranges can cross the boundary between paired and local draws.
+		batches = r.batches
+	}
+	for i, b := range batches {
+		if r.stereo.active && r.stereo.shared[i] {
+			continue
+		}
 		if mode == drawLate && (b.job < 0 || !r.cull.active) {
 			continue
 		}
@@ -301,9 +310,9 @@ func (shadowPass) OwnTargets() bool { return true }
 
 func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 	r, t := p.r, p.r.cur
-	// Clear the previous view's shadow layers even for a sky-only
-	// camera when the fog still samples them.
-	if len(r.batches) == 0 && r.frame.FogColor[3] <= 0 && !r.plumes.shadowed {
+	// Without meshes the maps are still cleared: fog, plumes, particles and
+	// splats sample them.
+	if t.cascades+t.slots+t.moon.cascades == 0 {
 		return nil
 	}
 	base := r.cfg.Cascades
@@ -387,8 +396,16 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 			c.Draw(6, 1, 0, 0)
 		}
 		skipped := r.stats.SkippedDraws
-		r.drawCasters(t.shadowVP[layer], t.shadowReach[layer], skip, gpu)
-		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, uniform: uniform, valid: cache.enabled && skipped == r.stats.SkippedDraws}
+		glass := r.frame.GlassInfo[0] > 0 && (layer < t.cascades || layer >= sunPageStart && layer < moonStart) ||
+			r.frame.GlassInfo[1] > 0 && layer >= moonStart || t.shadowGlass[layer]
+		r.drawCasters(t.shadowVP[layer], t.shadowReach[layer], skip, gpu, glass)
+		// The GPU tests only what moved. A page it keeps may still wait for
+		// its turn to follow the wind.
+		var due uint64
+		if conditional >= 0 {
+			due = entry.windDue
+		}
+		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, glass: t.shadowGlass[layer], uniform: uniform, windDue: due, valid: cache.enabled && skipped == r.stats.SkippedDraws}
 		c.EndPass()
 		return nil
 	}
@@ -407,7 +424,7 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 			return err
 		}
 	}
-	return nil
+	return r.drawGlassDepths(ctx, t)
 }
 
 // depthPrepass fills the view's depth before ambient occlusion and the
@@ -427,8 +444,18 @@ func (p depthPrepass) Encode(ctx *gfx.PassContext) error {
 		}
 	}
 	c := ctx.Cmds
+	if r.stereo.on && ctx.ViewIndex == 0 {
+		if err := r.drawStereoPair(ctx); err != nil {
+			return err
+		}
+	}
 	c.BeginPass(gfx.RenderPassDesc{HasDepth: true, Width: ctx.Width, Height: ctx.Height,
 		Depth: gfx.DepthAttachment{Target: ctx.DepthTarget, Load: ctx.DepthLoad, Clear: gfx.DepthClearReverseZ}})
+	if r.stereo.active {
+		if err := r.resolveStereo(ctx, true); err != nil {
+			return err
+		}
+	}
 	c.SetBindGroup(0, ctx.FrameGroup)
 	c.SetBindGroup(1, t.litGroup)
 	r.drawDepth(drawCulled)
@@ -567,11 +594,19 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 		return nil
 	}
 	c := ctx.Cmds
+	if r.stereo.active && !only {
+		if err := r.resolveStereo(ctx, false); err != nil {
+			return err
+		}
+	}
 	c.SetBindGroup(0, ctx.FrameGroup)
 	c.SetBindGroup(1, t.litGroup)
 	dry := variant == 0 && r.dryOpaque()
 	var bound gfx.PipelineID
 	for i := 0; i < len(r.batches); i++ {
+		if r.stereo.active && r.stereo.shared[i] {
+			continue
+		}
 		b := r.batches[i]
 		m, msh, ok := r.batchObjects(b)
 		if !ok || m.blend || !r.batchInView(b, t) {
@@ -585,7 +620,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 				continue
 			}
 		}
-		if r.decals.surface.count > 0 && (m.lit.Shader == LitShader || r.decals.surface.graphs[m.lit.Shader] != "") && m.lit.Features&LitUnlit == 0 {
+		if r.decals.surface.count > 0 && r.decals.surface.receives(m) {
 			if err := r.drawSurface(ctx, b, m, msh, lit); err != nil {
 				return err
 			}
@@ -641,11 +676,12 @@ func (p skyPass) Encode(ctx *gfx.PassContext) error {
 	if t.air.on {
 		return r.drawSkyAir(ctx, t)
 	}
-	if !r.shared.envReady || ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Sky == (gfx.Sky{}) {
+	if !r.shared.envReady || ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Sky == (weather.Sky{}) {
 		return nil
 	}
 	key := skyKey()
-	plain := r.skyAdds() && ctx.Packet.Environment.Daylight.SunRadius <= 0
+	// A picture of the sky has none of the clouds and lights in it.
+	plain := r.skyAdds() && ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Daylight.SunRadius <= 0
 	if plain {
 		// The capture has the clouds and lights in it that later passes draw.
 		key.Shader = plainSkyShader
@@ -800,6 +836,11 @@ func (p tonemapPass) Encode(ctx *gfx.PassContext) error {
 				return err
 			}
 			scene, width, height = view.images[0], t.w, t.h
+		} else if r.adapter.SceneLinear {
+			if err := r.layerSurface(&t.taa.linear.input, "taa.radiance", t.bw, t.bh); err != nil {
+				return err
+			}
+			scene, width, height = t.taa.linear.input, t.w, t.h
 		} else {
 			final, err = r.edgeGroup(t)
 			if err != nil {
@@ -841,7 +882,7 @@ func (p tonemapPass) Encode(ctx *gfx.PassContext) error {
 			input, group = easu, t.edges.upscale
 		}
 		target := scene
-		if !r.fsr() {
+		if !r.fsr() && !r.adapter.SceneLinear {
 			target = t.gradeInto(scene)
 		}
 		c.BeginPass(gfx.RenderPassDesc{Label: "aa.scene", Color: gfx.ColorAttachment{Target: target, Load: gfx.LoadClear}, Width: width, Height: height})
@@ -853,14 +894,14 @@ func (p tonemapPass) Encode(ctx *gfx.PassContext) error {
 		}
 		c.Draw(3, 1, 0, 0)
 		c.EndPass()
-		if !r.fsr() {
+		if !r.fsr() && !r.adapter.SceneLinear {
 			if err := r.drawStyle(ctx, t, scene); err != nil {
 				return err
 			}
 		}
 		group = final
 		if r.temporal() {
-			ready, err := r.resolveTemporal(ctx, t, &group)
+			ready, err := r.resolveTemporal(ctx, t, &group, lens)
 			if err != nil || !ready {
 				return err
 			}
@@ -895,7 +936,7 @@ func (p tonemapPass) Encode(ctx *gfx.PassContext) error {
 			return err
 		}
 	}
-	if t.surface && r.frameGeneration != nil {
+	if t.surface && r.frameGeneration != nil && !r.generationLost {
 		if err := r.frameGeneration.encode(r, ctx, t, group, pipe, style); err != nil {
 			return err
 		}

@@ -282,13 +282,16 @@ func TestSurfaceResizeBuckets(t *testing.T) {
 }
 
 func TestResolutionScaleResize(t *testing.T) {
-	for _, scale := range []float32{.5, .75, 1, 2} {
+	for _, scale := range []float32{.5, .5625, .625, .6875, .75, .8125, .875, .9375, 1, 2} {
 		z := newResizer(t, Config{ResolutionScale: scale, TargetBucket: 16})
 		for _, size := range [][2]uint32{{321, 181}, {322, 182}, {319, 177}, {1, 1}, {1280, 720}} {
 			w, h := size[0], size[1]
 			z.draw(w, h)
 			stats := z.r.Stats()
 			iw, ih := uint32(math.Ceil(float64(w)*float64(scale))), uint32(math.Ceil(float64(h)*float64(scale)))
+			if int(scale*16)%4 != 0 && (z.bucket()[0]%8 != 0 || z.bucket()[1]%8 != 0) {
+				t.Fatal("unaligned intermediate scale", scale, z.bucket())
+			}
 			if stats.InternalWidth != iw || stats.InternalHeight != ih || stats.OutputWidth != w || stats.OutputHeight != h || z.bucket()[0] < iw || z.bucket()[1] < ih {
 				t.Fatalf("scale %v: %dx%d -> %dx%d in %v", scale, stats.InternalWidth, stats.InternalHeight, stats.OutputWidth, stats.OutputHeight, z.bucket())
 			}
@@ -394,6 +397,45 @@ func TestPanelResourceRetry(t *testing.T) {
 	if err := r.Render(p); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A view that the packet no longer has gives its memory back after a while.
+func TestClosedViewsFreeTargets(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{DisableRayTracing: true, AntiAliasing: AAOff})
+	defer closeAll(t, r, dev)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	view := p.Views[0]
+	draw := func(views, frames int) uint64 {
+		t.Helper()
+		p.Views = p.Views[:0]
+		for range views {
+			p.Views = append(p.Views, view)
+		}
+		for range frames {
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dev.Stats().Memory[gfx.MemRenderTarget]
+	}
+	one, four := draw(1, 5), draw(4, 5)
+	if got := draw(1, idleViewFrames-1); got != four {
+		t.Errorf("%d bytes just after the views closed, want %d", got, four)
+	}
+	if got := draw(1, 10); got != one {
+		t.Errorf("%d bytes long after the views closed, want %d", got, one)
+	}
+	if got := draw(4, 5); got != four {
+		t.Errorf("%d bytes with the views back, want %d", got, four)
+	}
+	// The same holds when no view is left.
+	if got := draw(0, idleViewFrames+10); got >= one {
+		t.Errorf("%d bytes without views, want less than %d", got, one)
+	}
+	draw(1, 1)
 }
 
 func TestOppositeBucketCrossings(t *testing.T) {

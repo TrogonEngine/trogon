@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -147,7 +147,7 @@ func TestStationCheckpoint(t *testing.T) {
 	gate := cfg.Stations[0].Slots[0]
 	plugin := life.NewPlugin(cfg)
 	cfg.Stations[0].Slots[0] = procedural.Cell{X: cfg.Network.Region.MaxX}
-	app := engine(t, world.NewSimulation(), plugin)
+	app := engine(t, store.NewSimulation(), plugin)
 	w := create(t, app, "station", core.WorldPlay)
 	a, _ := life.Of(w)
 	step(t, app, w, 1)

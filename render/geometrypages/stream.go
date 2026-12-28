@@ -3,6 +3,7 @@
 package geometrypages
 
 import (
+	"cmp"
 	"container/heap"
 	"errors"
 	"fmt"
@@ -27,6 +28,14 @@ type Page struct {
 }
 
 type Config struct {
+	// TransitionFrames enables baked rigid edge collapses on refinement.
+	// A zero duration swaps complete sibling groups immediately.
+	TransitionFrames uint32
+	smooth           func(int) (*gfx.MeshData, error)
+	// WorkingSetBytes caps reserved page payloads, pending retirements,
+	// staging and portable ray storage. Zero uses only slots and device limits.
+	// AuxiliaryBytes adds a per-page allowance for driver build scratch.
+	WorkingSetBytes, AuxiliaryBytes uint64
 	// UploadTime is a soft deadline checked between staged writes. Zero
 	// disables the deadline. One driver call may overrun it.
 	UploadTime time.Duration
@@ -40,8 +49,14 @@ type Config struct {
 	// call off the render thread. At most this many reads and decoded pages
 	// are outstanding together. Zero loads details synchronously.
 	DecodeAhead int
-	Pages       []Page
-	// Load obtains a single immutable mesh on demand. Roots load synchronously.
+	// ParallelReads above one opts into simultaneous Load calls. Limited by DecodeAhead.
+	ParallelReads int
+	// RootProxy is a borrowed whole-object mesh displayed until every root
+	// is ready. Requires DecodeAhead. The caller owns the proxy material.
+	RootProxy     gfx.MeshID
+	ProxyMaterial gfx.MaterialID
+	Pages         []Page
+	// Load obtains a single immutable mesh on demand. A proxy enables background root loads.
 	// Mesh storage may still be referenced by the renderer after publication.
 	Load func(index int) (*gfx.MeshData, error)
 	// Slots bounds the number of live and uploading meshes including all roots.
@@ -53,18 +68,27 @@ type Config struct {
 // Stats reports this frame. Pending counts requested pages not yet resident.
 // Limited counts refinements that could not fit as complete groups.
 type Stats struct {
+	// PeakError is the largest projected deviation of an incomplete group.
+	PeakError                                                 float32
+	Transitioning                                             bool
+	ReservedBytes, RetiredBytes, StagingBytes, AuxiliaryBytes uint64
 	// Denied counts missing detail pages whose sibling group would exceed
 	// available GPU memory. No upload is scheduled until space returns.
 	Denied                                                    int
+	Proxy                                                     bool
+	ReadLanes, DiscardedReads                                 int
 	FeedbackPending                                           bool
 	UploadedBytes, Resident, Pending, Drawn, Evicted, Limited int
 }
 
 type node struct {
-	page        Page
-	children    []int
-	mesh        gfx.MeshID
-	used, split uint64
+	visible, start uint64
+	linked         bool
+	page           Page
+	children       []int
+	mesh           gfx.MeshID
+	used, split    uint64
+	failed         uint64 // the last frame its mesh could not be made, 0 once it could
 }
 
 type candidate struct {
@@ -95,6 +119,9 @@ func (q *queue) Pop() any {
 }
 
 type Stream struct {
+	upcoming      []gfx.View
+	moving        bool
+	memory        residency
 	wind          float32
 	models        []render.PageModel
 	instances     []gfx.Instance
@@ -113,15 +140,23 @@ type Stream struct {
 	frontier            queue
 	upload              *render.MeshUpload
 	loading, remaining  int
+	faulty              bool // a wanted page may have failed
 }
 
 func finite(x float32) bool { return x >= -math.MaxFloat32 && x <= math.MaxFloat32 }
 
-// New validates the hierarchy and synchronously pins its roots. Fine pages
+// New validates the hierarchy and pins roots unless a proxy is supplied. Fine pages
 // are fetched only when the projected error warrants a complete refinement.
 func New(r *render.Renderer, c Config) (*Stream, error) {
-	if c.UploadTime < 0 || c.MotionRadius < 0 || !finite(c.MotionRadius) || c.DecodeAhead < 0 || c.DecodeAhead > c.Slots || r == nil || len(c.Pages) == 0 || c.Load == nil || c.Slots < 1 || c.PageBytes < 4 || !finite(c.PixelError) || c.PixelError <= 0 {
+	if c.ParallelReads < 0 || c.ParallelReads > c.DecodeAhead || (c.RootProxy != 0 && c.DecodeAhead == 0) || c.UploadTime < 0 || c.MotionRadius < 0 || !finite(c.MotionRadius) || c.DecodeAhead < 0 || c.DecodeAhead > c.Slots || r == nil || len(c.Pages) == 0 || c.Load == nil || c.Slots < 1 || c.PageBytes < 4 || !finite(c.PixelError) || c.PixelError <= 0 {
 		return nil, errors.New("geometrypages: invalid config")
+	}
+	if c.TransitionFrames != 0 {
+		if c.smooth == nil || c.PageBytes > maxPageBytes {
+			return nil, errors.New("geometrypages: transitions require a baked rigid hierarchy")
+		}
+		c.Load = c.smooth
+		c.PageBytes += 4 * 7 * (c.PageBytes / (4 * gfx.MeshFullVertexFloats))
 	}
 	s := &Stream{r: r, cfg: c, nodes: make([]node, len(c.Pages))}
 	s.cfg.Pages = nil
@@ -143,7 +178,14 @@ func New(r *render.Renderer, c Config) (*Stream, error) {
 	if c.Slots < len(s.roots) {
 		return nil, fmt.Errorf("geometrypages: need at least %d slots to pin all roots", len(s.roots))
 	}
-	for _, i := range s.roots {
+	if err := s.initBudget(); err != nil {
+		return nil, err
+	}
+	initial := s.roots
+	if c.RootProxy != 0 {
+		initial = nil
+	}
+	for _, i := range initial {
 		mesh, _, err := s.load(i)
 		if err != nil {
 			return nil, errors.Join(err, s.Close())
@@ -168,8 +210,8 @@ func New(r *render.Renderer, c Config) (*Stream, error) {
 		}
 		s.pixels = make([]float32, len(bounds))
 	}
-	if c.DecodeAhead > 0 && len(s.roots) < len(s.nodes) {
-		s.decode = newDecodeQueue(min(c.DecodeAhead, len(s.nodes)-len(s.roots)), c.Load)
+	if c.DecodeAhead > 0 && len(initial) < len(s.nodes) {
+		s.decode = newDecodeQueue(min(c.DecodeAhead, len(s.nodes)-len(initial)), c.ParallelReads, c.Load)
 	}
 	return s, nil
 }
@@ -219,17 +261,25 @@ func (s *Stream) request(i int, views []gfx.View) {
 	var pixels float32
 	if len(views) == 0 {
 		pixels = math.MaxFloat32
-	} else if s.feedback != nil {
-		pixels = s.pixels[i]
 	} else {
-		for _, m := range s.models {
-			page := n.page
-			page.Center = m.Transform.Mul4x1(page.Center.Vec4(1)).Vec3()
-			scale := max(m.Transform.Col(0).Vec3().Len(), m.Transform.Col(1).Vec3().Len(), m.Transform.Col(2).Vec3().Len())
-			page.Radius = page.Radius*scale + m.MotionRadius
-			page.Error = page.Error*scale + 2*m.MotionRadius
-			for j := range views {
-				pixels = max(pixels, projected(page, &views[j]))
+		if s.feedback != nil {
+			pixels = s.pixels[i]
+		}
+		if s.feedback == nil || len(s.upcoming) > 0 {
+			for _, m := range s.models {
+				page := n.page
+				page.Center = m.Transform.Mul4x1(page.Center.Vec4(1)).Vec3()
+				scale := max(m.Transform.Col(0).Vec3().Len(), m.Transform.Col(1).Vec3().Len(), m.Transform.Col(2).Vec3().Len())
+				page.Radius = page.Radius*scale + m.MotionRadius
+				page.Error = page.Error*scale + 2*m.MotionRadius
+				if s.feedback == nil {
+					for j := range views {
+						pixels = max(pixels, projected(page, &views[j]))
+					}
+				}
+				for j := range s.upcoming {
+					pixels = max(pixels, projected(page, &s.upcoming[j]))
+				}
 			}
 		}
 	}
@@ -270,9 +320,10 @@ func (s *Stream) plan(views []gfx.View, st *Stats) {
 	for _, i := range s.roots {
 		s.request(i, views)
 	}
-	free := s.r.StreamingHeadroom() / uint64(s.cfg.PageBytes)
+	free := s.r.StreamingHeadroom() / max(uint64(s.cfg.PageBytes), s.memory.page)
 	for len(s.frontier) > 0 {
-		i := heap.Pop(&s.frontier).(candidate).index
+		next := heap.Pop(&s.frontier).(candidate)
+		i := next.index
 		n := &s.nodes[i]
 		if len(n.children) > s.cfg.Slots-len(s.want) {
 			st.Limited++
@@ -289,6 +340,9 @@ func (s *Stream) plan(views []gfx.View, st *Stats) {
 			st.Limited++
 			continue
 		}
+		if missing > 0 || s.upload != nil && s.nodes[s.loading].page.Parent == i {
+			st.PeakError = max(st.PeakError, next.pixels)
+		}
 		free -= uint64(missing)
 		n.split = s.frame
 		for _, j := range n.children {
@@ -298,6 +352,11 @@ func (s *Stream) plan(views []gfx.View, st *Stats) {
 	if s.upload != nil && s.nodes[s.loading].used != s.frame {
 		s.upload.Cancel()
 		s.upload = nil
+	}
+	if s.faulty {
+		// Failed pages wait behind the others, the latest failure last.
+		slices.SortStableFunc(s.want, func(i, j int) int { return cmp.Compare(s.nodes[i].failed, s.nodes[j].failed) })
+		s.faulty = s.nodes[s.want[len(s.want)-1]].failed != 0
 	}
 }
 
@@ -324,7 +383,7 @@ func (s *Stream) reserve(st *Stats) error {
 	}
 	last := len(s.victims) - 1
 	i := s.victims[last]
-	if err := s.r.DestroyMesh(s.nodes[i].mesh); err != nil {
+	if err := s.releasePage(i); err != nil {
 		return err
 	}
 	s.nodes[i].mesh = 0
@@ -342,6 +401,7 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 	if s.cfg.UploadTime > 0 {
 		deadline = time.Now().Add(s.cfg.UploadTime)
 	}
+	var failed []error
 	// Finish a still-wanted partial transfer first. Its priority may have
 	// changed since last frame, so start the new queue at the beginning.
 	for k := 0; (s.upload != nil || k < len(s.want)) && budget >= 4; {
@@ -359,16 +419,25 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 					continue
 				}
 			}
+			if err := s.reserve(st); err != nil {
+				return errors.Join(append(failed, err)...)
+			}
+			if s.memory.page != 0 && (len(s.live)+len(s.memory.retired) >= s.memory.capacity || s.r.StreamingHeadroom() < s.memory.page) {
+				st.Denied++
+				break
+			}
 			m, _, err := s.load(i)
 			if err != nil {
-				return err
+				// Only this page's group stays coarse. The others go on.
+				s.nodes[i].failed, s.faulty = s.frame, true
+				failed = append(failed, err)
+				continue
 			}
-			if err = s.reserve(st); err != nil {
-				return err
-			}
+			s.nodes[i].linked = s.cfg.TransitionFrames > 0 && len(m.Morphs) != 0
 			s.upload, err = s.r.BeginMeshUpload(m)
 			if err != nil {
-				return err
+				s.nodes[i].failed, s.faulty = s.frame, true
+				return errors.Join(append(failed, err)...)
 			}
 			s.loading, s.remaining = i, s.upload.Size()
 		}
@@ -380,7 +449,7 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 		if err != nil {
 			s.upload.Cancel()
 			s.upload = nil
-			return err
+			return errors.Join(append(failed, err)...)
 		}
 		st.UploadedBytes += n
 		s.remaining -= n
@@ -389,15 +458,15 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 			continue
 		}
 		s.upload = nil
-		s.nodes[s.loading].mesh = id
+		s.nodes[s.loading].mesh, s.nodes[s.loading].failed = id, 0
 		s.live = append(s.live, s.loading)
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
-func (s *Stream) draw(p *gfx.FramePacket, i int) {
+func (s *Stream) draw(p *gfx.FramePacket, i int, weight float32) {
 	n := &s.nodes[i]
-	if n.split == s.frame {
+	if weight == 0 && n.split == s.frame {
 		ready := true
 		for _, j := range n.children {
 			if s.nodes[j].mesh == 0 {
@@ -405,14 +474,52 @@ func (s *Stream) draw(p *gfx.FramePacket, i int) {
 				break
 			}
 		}
-		if ready {
+		smooth := false
+		if ready && s.cfg.TransitionFrames != 0 && (n.visible == 0 || n.visible+1 != s.frame || s.frame-n.start < uint64(s.cfg.TransitionFrames)) {
+			supported := true
 			for _, j := range n.children {
-				s.draw(p, j)
+				child := &s.nodes[j]
+				if !child.linked {
+					continue
+				}
+				smooth = true
+				for _, in := range s.instances {
+					in.Mesh = child.mesh
+					if in.Material == 0 {
+						in.Material = child.page.Material
+					}
+					available, ok := s.r.PageTransitionReady(in)
+					ready = ready && available
+					supported = supported && ok
+				}
+			}
+			smooth = smooth && supported
+			if !ready {
+				s.moving = true
+			}
+		}
+		if ready {
+			var w float32
+			if smooth {
+				w = s.transition(n)
+			} else {
+				n.visible = s.frame
+				n.start = 0
+			}
+			for _, j := range n.children {
+				s.draw(p, j, w)
 			}
 			return
 		}
 	}
+	var shape gfx.MorphRange
+	if weight > 0 && n.linked {
+		shape = p.AddMorphs([]float32{weight})
+	}
 	for _, in := range s.instances {
+		if shape.Count > 0 {
+			in.Morphs = shape
+		}
 		in.Mesh = n.mesh
 		in.Submesh = 0
 		if in.Material == 0 {
@@ -429,10 +536,32 @@ func (s *Stream) draw(p *gfx.FramePacket, i int) {
 	}
 }
 
+// SetUpcomingViews adds planned cameras to residency selection, including
+// streams that use previous-frame GPU feedback. No extra view is drawn.
+// Pass no views to clear the forecast after the cut.
+func (s *Stream) SetUpcomingViews(views ...gfx.View) error {
+	if s.r == nil {
+		return gfx.ErrClosed
+	}
+	for _, v := range views {
+		if v.Width == 0 || v.Height == 0 || v.Proj[11] != -1 || v.Proj[10] != 0 || v.Proj[0] <= 0 || v.Proj[5] <= 0 || v.Proj[14] <= 0 || !finite(v.Proj[0]+v.Proj[5]+v.Proj[14]) {
+			return errors.New("geometrypages: invalid upcoming perspective view")
+		}
+		for _, x := range v.View {
+			if !finite(x) {
+				return errors.New("geometrypages: invalid upcoming transform")
+			}
+		}
+	}
+	s.upcoming = append(s.upcoming[:0], views...)
+	return nil
+}
+
 // Append selects the highest-error patches across all views and streams
 // at most budget bytes (rounded down to four). Call once before Render on
-// each fresh packet. A transfer error still appends a complete fallback.
-// Retry on the next frame. A zero budget freezes transfers.
+// each fresh packet. A transfer error still appends a complete fallback, and
+// pages that fail to load do not hold others back. Retry on the next frame.
+// A zero budget freezes transfers.
 func (s *Stream) Append(p *gfx.FramePacket, budget int) (Stats, error) {
 	return s.AppendInstances(p, nil, budget)
 }
@@ -529,9 +658,10 @@ func (s *Stream) appendPages(p *gfx.FramePacket, views []gfx.View, instances []g
 			st.FeedbackPending = !s.feedbackReady || s.feedback.Pending()
 		}
 	}
+	s.collect()
 	s.plan(views, &st)
 	if s.decode != nil {
-		s.decode.plan(s)
+		s.decode.plan(s, &st)
 	}
 	err := s.transfer(budget&^3, &st)
 	for _, i := range s.want {
@@ -539,11 +669,25 @@ func (s *Stream) appendPages(p *gfx.FramePacket, views []gfx.View, instances []g
 			st.Pending++
 		}
 	}
+	s.report(&st)
 	st.Resident = len(s.live)
 	start := len(p.Instances)
-	for _, i := range s.roots {
-		s.draw(p, i)
+	s.moving = false
+	st.Proxy = s.cfg.RootProxy != 0 && slices.ContainsFunc(s.roots, func(i int) bool { return s.nodes[i].mesh == 0 })
+	if st.Proxy {
+		for _, in := range s.instances {
+			in.Mesh, in.Submesh = s.cfg.RootProxy, 0
+			if in.Material == 0 {
+				in.Material = s.cfg.ProxyMaterial
+			}
+			p.Instances = append(p.Instances, in)
+		}
+	} else {
+		for _, i := range s.roots {
+			s.draw(p, i, 0)
+		}
 	}
+	st.Transitioning = s.moving
 	st.Drawn = len(p.Instances) - start
 	return st, errors.Join(feedbackErr, err)
 }
@@ -564,7 +708,7 @@ func (s *Stream) TrimUnused(idle uint64) (int, error) {
 	for _, i := range s.live {
 		n := &s.nodes[i]
 		if n.page.Parent >= 0 && s.frame-n.used >= idle {
-			if e := s.r.DestroyMesh(n.mesh); e == nil {
+			if e := s.releasePage(i); e == nil {
 				n.mesh = 0
 				continue
 			} else {

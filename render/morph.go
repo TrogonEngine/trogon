@@ -179,7 +179,7 @@ func (r *Renderer) morphKeys(keys ...gfx.PipelineKey) []gfx.PipelineKey {
 // morphSceneKeys are the keys that draw morphed meshes in any material.
 func (r *Renderer) morphSceneKeys() []gfx.PipelineKey {
 	keys := []gfx.PipelineKey{depthKey(false), depthKey(true), shadowKey(false), shadowKey(true), r.defMat.lit, r.defMat.capture}
-	if r.temporal() || r.allSettings {
+	if r.objectMotion() || r.allSettings {
 		keys = append(keys, motionKey())
 	}
 	// A prewarmed morph must be ready on the first draw. A later

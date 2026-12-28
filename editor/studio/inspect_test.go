@@ -12,12 +12,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func hasPart(s *studio, field string) bool {
@@ -253,6 +254,49 @@ func TestInspectorLock(t *testing.T) {
 	}
 }
 
+// cubes has a cube of one metre for every mesh.
+type cubes struct{ assets.Registry }
+
+func (cubes) Request(assets.ScopeID, assets.GUID, assets.Kind) (h assets.Handle, err error) {
+	return h, nil
+}
+func (cubes) Release(assets.ScopeID, assets.Handle) error { return nil }
+func (cubes) Status(assets.Handle) assets.Status {
+	return assets.Status{State: assets.StateReady, Revision: 1}
+}
+func (cubes) Mesh(assets.Handle) (*assets.Mesh, bool) {
+	m := &assets.Mesh{}
+	m.Bounds.Min, m.Bounds.Max = [3]float32{-.5, -.5, -.5}, [3]float32{.5, .5, .5}
+	return m, true
+}
+
+// The size in metres is that of the object the inspector is locked to.
+func TestInspectorLockSize(t *testing.T) {
+	s := partStudio(t)
+	selectObjects(t, s, 1, 3)
+	ct, _ := s.store().Types().ByName("gfx.mesh_instance")
+	s.changeParts("Add", func(w entityEdit) error { w.put(s.newPart(ct.Name())); return nil })
+	s.view.meshes.loaded, s.view.meshes.reg = map[uuid.UUID]*meshState{}, cubes{}
+	scale := func(id int) [3]float32 { return partGet[world.Transform](t, s, id, world.TransformComponentID).Scale }
+	selectObjects(t, s, 1)
+	s.setPart(partKey{comp: world.TransformComponentID, field: 3}, "", func(core.Value) (core.Value, error) { return core.Vec3Value([3]float32{5, 5, 5}), nil })
+	pressPart(t, s, "inspector/lock")
+	selectObjects(t, s, 3)
+	if b := partAt(t, s, "lane/size/Width/value"); b.value != "5" {
+		t.Error("width", b.value)
+	}
+	pressPart(t, s, "lane/size/Width/value")
+	s.numberInput(core.InputEvent{Kind: core.InputText, X: '4'}, 0, 0, false)
+	s.numberInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: platform.KeyEnter}, 0, 0, false)
+	if scale(1) != [3]float32{4, 5, 5} || scale(3) != [3]float32{1, 1, 1} {
+		t.Error("scales", scale(1), scale(3), s.status)
+	}
+	s.selected, s.group = -1, nil
+	if b := partAt(t, s, "lane/size/Width/value"); b.value != "4" {
+		t.Error("width with nothing selected", b.value)
+	}
+}
+
 func TestPointAtReference(t *testing.T) {
 	s := partStudio(t)
 	selectObjects(t, s, 4)
@@ -294,7 +338,7 @@ func TestPointAtReference(t *testing.T) {
 	}
 	// A mesh comes from the object that draws it.
 	selectObjects(t, s, 1)
-	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(shapes[1].mesh), nil })
+	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(basicShapes[1].mesh), nil })
 	s.addPart(func() *world.ComponentType {
 		selectObjects(t, s, 3)
 		ct, _ := s.store().Types().ByID(gfx.MeshInstanceComponentID)
@@ -302,14 +346,14 @@ func TestPointAtReference(t *testing.T) {
 	}())
 	pressPart(t, s, "part/gfx.mesh_instance/mesh/point")
 	s.hit(rowOf(t, s, 1), testSize, false)
-	if m := partGet[gfx.MeshInstance](t, s, 3, gfx.MeshInstanceComponentID); m.Mesh != shapes[1].mesh {
+	if m := partGet[gfx.MeshInstance](t, s, 3, gfx.MeshInstanceComponentID); m.Mesh != basicShapes[1].mesh {
 		t.Fatal(m.Mesh, s.status)
 	}
 }
 
 func TestShapePictures(t *testing.T) {
 	s := partStudio(t)
-	for _, shape := range shapes {
+	for _, shape := range basicShapes {
 		img := s.shapePicture(shape.mesh)
 		if img == nil || !slices.ContainsFunc(img.Pix, func(v uint8) bool { return v != 0 }) {
 			t.Error("no picture of", shape.name)
@@ -411,7 +455,7 @@ func pressPart1(t *testing.T, s *studio, field string) {
 }
 
 func TestPrefabOverrides(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +500,7 @@ func TestPrefabOverrides(t *testing.T) {
 	if b := partAt(t, s, "part/gfx.mesh_instance/mesh"); !b.disabled || !strings.Contains(b.tip, "comes from the prefab") || hasPart(s, b.field+"/point") {
 		t.Fatalf("a link of a prefab looks open: %+v", b)
 	}
-	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(shapes[1].mesh), nil })
+	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(basicShapes[1].mesh), nil })
 	if s.current().mesh.Mesh != (uuid.UUID{}) || s.status != s.failed {
 		t.Fatal("a link changed", s.status)
 	}
@@ -489,7 +533,7 @@ func TestNotes(t *testing.T) {
 		t.Fatal("not saved", err, s.status)
 	}
 	// A game does not know the component and leaves it out.
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -521,5 +565,39 @@ func TestNotes(t *testing.T) {
 	s.beginNote()
 	if s.drag != nil {
 		t.Fatal("a note can be written during Play")
+	}
+}
+
+// A drag that goes back to its start leaves the running copy as it was.
+func TestDragBackInPlay(t *testing.T) {
+	s := partStudio(t)
+	selectObjects(t, s, 1)
+	s.execute(keyPlay, false)
+	obj, _ := s.store().Lookup(worldtest.ID(1))
+	place := func() float64 {
+		return float64(s.store().Get(obj, world.TransformComponentID).(*world.Transform).Position[0])
+	}
+	size := func() float64 { return float64(light(t, s, 1).Range) }
+	for _, c := range []struct {
+		field string
+		value func() float64
+	}{{"part/gfx.light/range", size}, {slotID(positionX), place}} {
+		b, was := partAt(t, s, c.field), c.value()
+		at := center(b.bounds)
+		s.hit(at, testSize, false)
+		for _, dx := range []int{40, 8, 0} {
+			s.dragTo(at.Add(image.Pt(dx, 0)), testSize)
+			if moved := c.value() != was; moved != (dx != 0) {
+				t.Fatalf("%s at %d: %v, was %v", c.field, dx, c.value(), was)
+			}
+		}
+		s.release()
+		if c.value() != was {
+			t.Fatal(c.field, "after the release", c.value(), was)
+		}
+	}
+	s.execute(keyPlay, false)
+	if s.kept != nil {
+		t.Fatalf("kept %+v", s.kept.list)
 	}
 }

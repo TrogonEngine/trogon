@@ -7,7 +7,7 @@
       "package": "github.com/trogonengine/trogon/characters/presence",
       "go_type": "Character",
       "version": 1,
-      "fingerprint": "3c6f0bf4512edd52",
+      "fingerprint": "18b0d3d1eea81217",
       "fields": [
         {
           "id": 1,
@@ -91,6 +91,30 @@
           "id": 14,
           "name": "moving",
           "kind": "text",
+          "class": "runtime"
+        },
+        {
+          "id": 15,
+          "name": "left",
+          "kind": "text",
+          "class": "runtime"
+        },
+        {
+          "id": 16,
+          "name": "left_at",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 17,
+          "name": "fading",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 18,
+          "name": "again",
+          "kind": "bool",
           "class": "runtime"
         }
       ]

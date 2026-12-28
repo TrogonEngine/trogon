@@ -42,7 +42,8 @@ type Entities interface {
 	// Spawn creates an entity with no components under parent (the nil
 	// UUID for a root) at revision rev. The parent must exist.
 	Spawn(id, parent uuid.UUID, name string, rev uint64) error
-	// Despawn removes one entity, which must have no children.
+	// Despawn removes one entity. The caller has despawned its children,
+	// so it need not look for any.
 	Despawn(id uuid.UUID) error
 	// AddComponent adds a component with every field at its default.
 	AddComponent(id uuid.UUID, c core.ComponentID) error
@@ -152,11 +153,6 @@ func (m *memEntities) Spawn(id, parent uuid.UUID, name string, rev uint64) error
 func (m *memEntities) Despawn(id uuid.UUID) error {
 	if _, err := m.entity(id); err != nil {
 		return err
-	}
-	for _, other := range m.ids {
-		if m.byID[other].parent == id {
-			return core.Codef(core.CodeInvalid, "entity %s still has children", id)
-		}
 	}
 	i, _ := slices.BinarySearchFunc(m.ids, id, uuid.UUID.Compare)
 	m.ids = slices.Delete(m.ids, i, i+1)

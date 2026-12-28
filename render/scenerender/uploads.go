@@ -79,6 +79,7 @@ type textureEntry struct {
 
 type materialEntry struct {
 	fallback uint32 // texture revision that failed to page
+	whole    bool   // a decal shows it, which has no pages
 	pages    *streamedColor
 	use      uploadUse
 	wanted   [assets.NumTextureSlots]assets.GUID
@@ -384,12 +385,16 @@ func (p *Plugin) updateMaterial(g uuid.UUID, e *materialEntry) bool {
 	}
 	// p.desc, not a local: a local whose address reaches CreateMaterial
 	// would be allocated on every call, and this runs every frame.
-	data, colorRev := p.virtualBase(m)
+	var data gfx.TextureData
+	var colorRev uint32
+	if !e.whole {
+		data, colorRev = p.virtualBase(m)
+	}
 	base := m.Textures[assets.SlotBaseColor].Texture
 	var detail detailMaps
 	if colorRev != 0 {
 		var ok bool
-		detail, ok = p.virtualDetail(m, data.Width)
+		detail, ok = p.virtualDetail(m, virtualtexture.Extent(data.Width, data.Height, 128))
 		if !ok {
 			colorRev = 0
 		}
@@ -411,21 +416,19 @@ func (p *Plugin) updateMaterial(g uuid.UUID, e *materialEntry) bool {
 		}
 		p.desc = plain.MaterialDesc(p.textureID)
 		// The virtual binding supplies the atlas after material extraction.
-		// Keep its authored UV selector while suppressing the full-size upload.
-		if colorRev != 0 {
-			if m.Textures[assets.SlotNormal].TexCoord == 1 {
-				p.desc.Textures.UV1 |= gfx.TexNormal
-			}
-			if m.Textures[assets.SlotMetallicRoughness].TexCoord == 1 {
-				p.desc.Textures.UV1 |= gfx.TexMetallicRoughness
-			}
-		}
+		// Keep the authored UV selectors while suppressing the full-size uploads.
 		if m.Textures[assets.SlotBaseColor].TexCoord == 1 {
 			p.desc.Textures.UV1 |= gfx.TexBaseColor
+		}
+		for i, slot := range [...]assets.TextureSlot{assets.SlotNormal, assets.SlotMetallicRoughness} {
+			if detail.data[i] != nil && m.Textures[slot].TexCoord == 1 {
+				p.desc.Textures.UV1 |= gfx.TexBaseColor << slot
+			}
 		}
 	} else {
 		p.desc = m.MaterialDesc(p.textureID)
 	}
+	p.desc.AssetID = g
 	sameColor := colorRev == 0 && e.pages == nil || e.pages != nil && e.pages.guid == base && e.pages.rev == colorRev && e.pages.detail == detail.key
 	for i, ref := range m.Textures {
 		e.wanted[i] = ref.Texture
@@ -454,6 +457,7 @@ func (p *Plugin) updateMaterial(g uuid.UUID, e *materialEntry) bool {
 			p.log.Warn("scenerender: falling back to a regular base color texture", "guid", g, "err", err)
 			e.fallback = colorRev
 			p.desc = m.MaterialDesc(p.textureID)
+			p.desc.AssetID = g
 		}
 	}
 	if pages == nil {

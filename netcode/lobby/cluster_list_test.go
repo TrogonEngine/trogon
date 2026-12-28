@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -151,15 +152,10 @@ type zeros struct{}
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 func TestSQLClusterList(t *testing.T) {
-	store := &memoryPools{rows: map[string]poolRow{}}
+	file := filepath.Join(t.TempDir(), "lobby.db")
 	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 	host := func() *Cluster {
-		db := sql.OpenDB(store)
-		t.Cleanup(func() { db.Close() })
-		c, err := NewSQLCluster(t.Context(), db, "test", 32)
-		if err != nil {
-			t.Fatal(err)
-		}
+		c := sqlHost(t, file)
 		c.shared.now = func() time.Time { return now }
 		return c
 	}
@@ -167,11 +163,11 @@ func TestSQLClusterList(t *testing.T) {
 	q := Queue{Region: "south", MinPlayers: 2, MaxPlayers: 3}
 	checkList(t, a, q, nil)
 	want := fillRooms(t, a, q)
-	revision := store.rows["test"].revision
+	revision := revisionOf(t, a)
 	if ra, rb := checkList(t, a, q, want), checkList(t, b, q, want); !reflect.DeepEqual(ra, rb) {
 		t.Fatalf("servers disagree: %+v and %+v", ra, rb)
 	}
-	if got := store.rows["test"].revision; got != revision {
+	if got := revisionOf(t, a); got != revision {
 		t.Fatalf("listing wrote the pool: revision %d, want %d", got, revision)
 	}
 	if _, err := b.List(t.Context(), Queue{}); !errors.Is(err, ErrQueue) {
@@ -194,7 +190,7 @@ func TestSQLClusterList(t *testing.T) {
 	if _, err := a.List(cancelled, q); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	store.down = true
+	b.shared.db.Close()
 	if rooms, err := b.List(t.Context(), q); err == nil || rooms != nil {
 		t.Fatal("a database outage must not look like an empty queue", rooms, err)
 	}
@@ -203,7 +199,7 @@ func TestSQLClusterList(t *testing.T) {
 // PostgreSQL refuses to create a table that another server creates at the
 // same time. The next try finds it.
 func TestSQLClusterCreateRace(t *testing.T) {
-	store := &memoryPools{rows: map[string]poolRow{}, busy: 2}
+	store := &emptyPool{busy: 2}
 	db := sql.OpenDB(store)
 	defer db.Close()
 	if _, err := NewSQLCluster(t.Context(), db, "test", 32); err != nil {
@@ -218,87 +214,49 @@ func TestSQLClusterCreateRace(t *testing.T) {
 	}
 }
 
-// memoryPools is a database/sql driver for the few statements the shared
-// directory uses outside of Start, so these tests need no database module.
-type memoryPools struct {
+// emptyPool is a database/sql driver with one pool and no rooms. It may refuse
+// to create tables.
+type emptyPool struct {
 	mu   sync.Mutex
-	rows map[string]poolRow
-	down bool
 	busy int // table creations to refuse
 }
 
-type poolRow struct {
-	revision, capacity int64
-	snapshot           string
-}
+func (m *emptyPool) Connect(context.Context) (driver.Conn, error) { return emptyConn{m}, nil }
+func (m *emptyPool) Driver() driver.Driver                        { return nil }
 
-func (m *memoryPools) Connect(context.Context) (driver.Conn, error) { return memoryConn{m}, nil }
-func (m *memoryPools) Driver() driver.Driver                        { return nil }
+type emptyConn struct{ *emptyPool }
 
-type memoryConn struct{ *memoryPools }
+func (emptyConn) Prepare(string) (driver.Stmt, error) { return nil, errors.ErrUnsupported }
+func (emptyConn) Begin() (driver.Tx, error)           { return nil, errors.ErrUnsupported }
+func (emptyConn) Close() error                        { return nil }
 
-func (memoryConn) Prepare(string) (driver.Stmt, error) { return nil, errors.ErrUnsupported }
-func (memoryConn) Begin() (driver.Tx, error)           { return nil, errors.ErrUnsupported }
-func (memoryConn) Close() error                        { return nil }
-
-func (m memoryConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+func (m emptyConn) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	switch {
-	case m.down:
-		return nil, errors.New("database is down")
-	case strings.HasPrefix(query, "CREATE TABLE") && m.busy > 0:
+	if strings.HasPrefix(query, "CREATE TABLE") && m.busy > 0 {
 		m.busy--
 		return nil, errors.New("duplicate key value violates unique constraint")
-	case strings.HasPrefix(query, "CREATE TABLE"):
-		return driver.RowsAffected(0), nil
-	case strings.HasPrefix(query, "INSERT INTO trogon_lobby("):
-		pool := args[0].Value.(string)
-		if _, found := m.rows[pool]; found {
-			return driver.RowsAffected(0), nil
-		}
-		m.rows[pool] = poolRow{capacity: args[1].Value.(int64), snapshot: "{}"}
-		return driver.RowsAffected(1), nil
-	case query == updatePool:
-		pool := args[1].Value.(string)
-		row, found := m.rows[pool]
-		if !found || row.revision != args[2].Value.(int64) {
-			return driver.RowsAffected(0), nil
-		}
-		row.snapshot = args[0].Value.(string)
-		row.revision++
-		m.rows[pool] = row
-		return driver.RowsAffected(1), nil
 	}
-	return nil, fmt.Errorf("unexpected statement %q", query)
+	return driver.RowsAffected(0), nil
 }
 
-func (m memoryConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.down {
-		return nil, errors.New("database is down")
-	}
-	if !strings.HasPrefix(query, "SELECT revision,capacity,snapshot FROM trogon_lobby ") {
+func (m emptyConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+	if query != readPool {
 		return nil, fmt.Errorf("unexpected query %q", query)
 	}
-	row, found := m.rows[args[0].Value.(string)]
-	return &memoryRows{row: row, left: found}, nil
+	return &emptyRows{}, nil
 }
 
-type memoryRows struct {
-	row  poolRow
-	left bool
-}
+type emptyRows struct{ done bool }
 
-func (*memoryRows) Columns() []string { return []string{"revision", "capacity", "snapshot"} }
-func (*memoryRows) Close() error      { return nil }
+func (*emptyRows) Columns() []string { return []string{"revision", "capacity", "snapshot"} }
+func (*emptyRows) Close() error      { return nil }
 
-func (r *memoryRows) Next(dest []driver.Value) error {
-	if !r.left {
+func (r *emptyRows) Next(dest []driver.Value) error {
+	if r.done {
 		return io.EOF
 	}
-	r.left = false
-	dest[0], dest[1], dest[2] = r.row.revision, r.row.capacity, r.row.snapshot
+	r.done = true
+	dest[0], dest[1], dest[2] = int64(0), int64(32), "{}"
 	return nil
 }

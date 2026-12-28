@@ -16,7 +16,9 @@ type overLink struct {
 // OverLink puts what a transport sends through a [Link] first, drawn from a
 // seed. With it on both sides a game over a good line plays as over a bad one.
 // It sends when it is asked to receive, so a delay is a few milliseconds longer
-// than it says. It is for tests: it keeps memory for every address.
+// than it says, and what is still under way after the last Poll never leaves:
+// go on receiving for the delay after [Endpoint.Close], or the others wait for
+// their timeout. It is for tests: it keeps memory for every address.
 func OverLink(t Transport, seed uint64, link Link) (Transport, error) {
 	n, err := NewNetwork(seed, link)
 	if err != nil {

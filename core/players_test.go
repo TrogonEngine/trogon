@@ -115,6 +115,11 @@ func TestLookStickIsCaptured(t *testing.T) {
 	turn(1, core.InputCapture{}, padStick(1, 3, 1))
 	m.SetContext("menu", true)
 	turn(0, core.InputCapture{})
+	m.SetContext("menu", false)
+	turn(0, core.InputCapture{})
+	// Let go and pushed again within one tick, as while the clock stood still.
+	turn(.5, core.InputCapture{}, padStick(1, 3, 0), padStick(1, 3, .5))
+	turn(.5, core.InputCapture{})
 }
 
 func TestLastUsed(t *testing.T) {
@@ -207,6 +212,44 @@ func TestPlayers(t *testing.T) {
 	if err := p.Assign(0, 0); err != nil || p.Devices(0) != 0 {
 		t.Fatal(err)
 	}
+}
+
+// What another player does says nothing about the device of this one.
+func TestPlayersLastUsed(t *testing.T) {
+	r := newPadRig(t)
+	p, err := core.NewPlayers([]byte(padConfig), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(d0 core.InputDevice, f0 core.PadFamily, d1 core.InputDevice, f1 core.PadFamily, evs ...core.InputEvent) {
+		t.Helper()
+		if len(evs) != 0 {
+			p.Step(r.step(evs...), core.InputCapture{})
+		}
+		if d, f := p.LastUsed(0); d != d0 || f != f0 {
+			t.Fatalf("player 0 used %v %v, want %v %v", d, f, d0, f0)
+		}
+		if d, f := p.LastUsed(1); d != d1 || f != f1 {
+			t.Fatalf("player 1 used %v %v, want %v %v", d, f, d1, f1)
+		}
+	}
+	kb, pad := core.DeviceKeyboard, core.DeviceGamepad
+	ps, xbox, nintendo := core.PadPlayStation, core.PadXbox, core.PadSwitch
+	want(kb, 0, kb, 0, connect(1, ps), connect(2, xbox), connect(3, nintendo), padPress(3, 1))
+	for i, d := range []core.DeviceSet{core.KeyboardMouse | core.PadDevice(1), core.PadDevice(2) | core.PadDevice(3)} {
+		if err := p.Assign(i, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(kb, 0, pad, nintendo) // it joined with that press
+	want(pad, ps, pad, nintendo, padPress(1, 0))
+	want(pad, ps, pad, xbox, padPress(2, 0))
+	want(pad, ps, pad, nintendo, padStick(3, 0, 1))
+	want(kb, 0, pad, nintendo, press(core.DeviceKeyboard, 44))
+	want(core.DeviceTouch, 0, pad, nintendo, press(core.DeviceTouch, 0))
+	want(pad, ps, pad, nintendo, padPress(1, 1))
+	want(kb, 0, pad, nintendo, unplug(1))
+	want(kb, 0, pad, xbox, unplug(3))
 }
 
 // Recorded events and the same calls give the same players, which is what a

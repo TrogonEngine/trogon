@@ -1,6 +1,10 @@
 // Reads the volumes. Includers bind plumes and plume_pool.
 #include "plume_data.wgsl"
 
+fn plume_unpack(v: u32) -> vec3<f32> {
+    return vec3<f32>(vec3<u32>(v & 511u, (v >> 9u) & 511u, (v >> 18u) & 511u)) * exp2(f32(v >> 27u) - 24.0);
+}
+
 fn plume_cells(i: u32, p: vec3<f32>) -> vec3<f32> {
     let q = vec4<f32>(p, 1.0);
     return vec3<f32>(dot(plumes.items[i].from_packet[0], q), dot(plumes.items[i].from_packet[1], q), dot(plumes.items[i].from_packet[2], q));
@@ -40,7 +44,8 @@ fn plume_at(i: u32, c: vec3<f32>) -> PlumePoint {
     let b = min(vec3<u32>(max(c, vec3<f32>(0.0))) / 8u, grid.xyz - vec3<u32>(1u));
     var out: PlumePoint;
     out.brick = vec3<f32>(b * 8u);
-    let slot = plume_pool[place.x + b.x + grid.x * (b.y + grid.y * b.z)];
+    // Upper byte of a sparse brick index bounds local variation.
+    let slot = plume_pool[place.x + b.x + grid.x * (b.y + grid.y * b.z)] & 0xffffffu;
     out.empty = slot == 0u;
     if (out.empty) { return out; }
     var n = 9u;
@@ -91,7 +96,8 @@ fn plume_depth(origin: vec3<f32>, dir: vec3<f32>, most: f32, steps: f32, jitter:
         span = vec2<f32>(max(span.x, 0.0), min(span.y, most));
         let len = span.y - span.x;
         if (len <= 0.0) { continue; }
-        let stride = max(len / steps, plumes.items[i].lattice.w);
+        // A clipped segment can be shorter than a single voxel.
+        let stride = min(len, max(len / steps, plumes.items[i].lattice.w));
         var sum = 0.0;
         for (var t = span.x + jitter * stride; t < span.y; t += stride) {
             sum += plume_extinction(i, plume_at(i, plume_cells(i, origin + dir * t)).value);

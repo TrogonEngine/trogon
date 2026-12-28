@@ -125,9 +125,15 @@ func (s *WorldStream) SetBudget(budget CellBytes) error {
 
 // Invalidate retires the old record and requests fresh data on the next update.
 func (s *WorldStream) Invalidate(key WorldKey) {
+	delete(s.attempted, key)
+	s.retire(key)
+}
+
+// retire keeps the time of the last attempt, so a cell that failed queues
+// behind the others.
+func (s *WorldStream) retire(key WorldKey) {
 	if chunk, ok := s.active[key]; ok {
 		delete(s.active, key)
-		delete(s.attempted, key)
 		if chunk != nil && s.cfg.Collisions != nil && len(chunk.cell.levels[0].batch.instances) != 0 {
 			s.cfg.Collisions.UnloadCell(key)
 		}
@@ -244,7 +250,9 @@ func (s *WorldStream) plan(foci []WorldFocus, layers uint64) ([]WorldKey, error)
 }
 
 // Update admits the nearest current cells before predictive loads. A layer
-// can be toggled independently by changing its bit in layers.
+// can be toggled independently by changing its bit in layers. Cells that fail
+// do not hold others back: they stay pending and take their turn again, and
+// their errors return together with complete stats.
 func (s *WorldStream) Update(foci []WorldFocus, layers uint64) (WorldStreamStats, error) {
 	var stats WorldStreamStats
 	if s.r.closed {
@@ -301,29 +309,33 @@ func (s *WorldStream) Update(foci []WorldFocus, layers uint64) (WorldStreamStats
 		slices.SortStableFunc(s.polling, func(a, b WorldKey) int { return cmp.Compare(s.attempted[a], s.attempted[b]) })
 	}
 	s.tick++
+	var failed []error
+	fail := func(k WorldKey, err error) {
+		s.retire(k)
+		failed = append(failed, err)
+	}
 	for _, k := range s.polling[:min(len(s.polling), s.cfg.Polls)] {
 		s.attempted[k] = s.tick
 		s.active[k] = nil
 		stats.Polled++
 		items, ready, err := s.source.Acquire(k)
 		if err != nil {
-			s.Invalidate(k)
-			return stats, err
+			fail(k, fmt.Errorf("cell %v: %w", k, err))
+			continue
 		}
 		if !ready {
 			continue
 		}
 		cell, err := s.build(items)
 		if err != nil {
-			s.Invalidate(k)
-			return stats, fmt.Errorf("cell %v: %w", k, err)
+			fail(k, fmt.Errorf("cell %v: %w", k, err))
+			continue
 		}
 		s.active[k] = &worldChunk{cell}
 		if s.cfg.Collisions != nil && len(items) > 0 {
 			origin := [3]float64{float64(k.X) * s.cfg.Size, 0, float64(k.Z) * s.cfg.Size}
 			if err := s.cfg.Collisions.LoadCell(k, origin, cell.levels[0].batch.instances); err != nil {
-				s.Invalidate(k)
-				return stats, fmt.Errorf("cell %v collisions: %w", k, err)
+				fail(k, fmt.Errorf("cell %v collisions: %w", k, err))
 			}
 		}
 	}
@@ -333,7 +345,7 @@ func (s *WorldStream) Update(foci []WorldFocus, layers uint64) (WorldStreamStats
 		}
 	}
 	stats.Pending = len(keys) - stats.Resident
-	return stats, nil
+	return stats, errors.Join(failed...)
 }
 
 // Append uses an absolute double-precision origin. All packet cameras and
@@ -369,8 +381,9 @@ func (s *WorldStream) Append(p *gfx.FramePacket, origin [3]float64, collision fu
 	return s.r.AppendCells(p, s.placements)
 }
 
-// Merge nearby rigid parts by material and tint. Keep singletons and
-// translucent objects intact. Proxy coverage and shadows share the same fade.
+// Merge nearby rigid parts by material, tint, light channels and water
+// reflection. Keep singletons and translucent objects intact. Proxy coverage
+// and shadows share the same fade.
 func (s *WorldStream) build(items []gfx.Instance) (*StaticCell, error) {
 	cfg := s.cfg
 	if cfg.Proxy == 0 || len(items) < 2 {
@@ -380,6 +393,8 @@ func (s *WorldStream) build(items []gfx.Instance) (*StaticCell, error) {
 		x, y, z  float64
 		material gfx.MaterialID
 		color    mgl32.Vec4
+		channels uint8
+		water    bool
 	}
 	type bounds struct {
 		lo, hi mgl32.Vec3
@@ -396,7 +411,7 @@ func (s *WorldStream) build(items []gfx.Instance) (*StaticCell, error) {
 		}
 		box := casterBox(&in.Transform, m)
 		grid := func(i int) float64 { return math.Floor(float64(box.center[i]) / float64(cfg.GroupSize)) }
-		k := groupKey{grid(0), grid(1), grid(2), in.Material, in.Color}
+		k := groupKey{grid(0), grid(1), grid(2), in.Material, in.Color, in.Channels, in.ReflectInWater}
 		id, found := groups[k]
 		if !found {
 			id = len(proxies)
@@ -422,7 +437,8 @@ func (s *WorldStream) build(items []gfx.Instance) (*StaticCell, error) {
 			continue
 		}
 		c, h := b.lo.Add(b.hi).Mul(.5), b.hi.Sub(b.lo).Mul(.5)
-		proxies[i] = gfx.Instance{Material: proxies[i].Material, Color: proxies[i].Color, Mesh: cfg.Proxy, Transform: mgl32.Translate3D(c[0], c[1], c[2]).Mul4(mgl32.Scale3D(h[0], h[1], h[2]))}
+		part := &proxies[i]
+		*part = gfx.Instance{Material: part.Material, Color: part.Color, Channels: part.Channels, ReflectInWater: part.ReflectInWater, Mesh: cfg.Proxy, Transform: mgl32.Translate3D(c[0], c[1], c[2]).Mul4(mgl32.Scale3D(h[0], h[1], h[2]))}
 	}
 	cell, err := s.r.NewStaticCell(items, CellLOD{Near: cfg.Near, Far: cfg.Far, CrossFade: true, Instances: proxies})
 	if err == nil {

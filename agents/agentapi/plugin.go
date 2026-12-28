@@ -35,7 +35,7 @@
 // Every file of the package is behind the agentapi build tag (blueprint
 // §10, compile-time exclusion), and so is every file that imports it: a
 // release build, without the tag, holds none of its symbols
-// (arch_agentapi_test.go). cmd/headless built with -tags agentapi hosts
+// (internal/arch/agentapi_test.go). cmd/headless built with -tags agentapi hosts
 // it.
 package agentapi
 
@@ -60,6 +60,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/document"
 )
 
@@ -128,7 +129,8 @@ type Config struct {
 	// LocalBounds returns the box of an entity of the world store in its
 	// own space, before its world transform: what it draws, such as its
 	// mesh's bounds. It is used when Bounds is nil. Nil, or ok false,
-	// uses the unit cube. [MeshBounds] builds one from baked meshes.
+	// uses the unit cube. [MeshBounds] and [SourceBounds] build one
+	// from baked meshes.
 	LocalBounds func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool)
 
 	// AssetRoot, if set, is the project's asset root (source files with
@@ -155,7 +157,8 @@ type Config struct {
 	Audio *Audio
 
 	// ReloadScene, if set, reloads the clean document d, whose file now has
-	// the SHA-256 digest, for scene.reload. A host with a view of the
+	// the SHA-256 digest, for scene.reload. The digest is the old one if only
+	// a prefab in the scene changed. A host with a view of the
 	// document sets it, to refuse with [checkout.ErrBusy] while the human
 	// is in the middle of an edit and to refresh the view afterwards. Nil
 	// uses [document.Document.InspectExternal], which the hook must end in
@@ -283,6 +286,9 @@ func withDefaults(l agent.Limits) agent.Limits {
 // present.
 type Plugin struct {
 	assetFiles sync.Mutex
+	assetItems browser.Lister          // for catalog, under assetFiles
+	assetPages assetPages              // for assets.list, under assetFiles
+	assetGUIDs browser.Memo[uuid.UUID] // for indexAssets, under assetFiles
 	core.BasePlugin
 	roots       prefabRoots // viewport_grounded.go
 	cfg         Config
@@ -327,11 +333,15 @@ type Plugin struct {
 	inflight   int           // requests being served, under mu
 	drained    chan struct{} // closed when inflight falls to 0 while Drain waits
 	auditMu    sync.Mutex
+	auditFail  bool           // the last write to Config.Audit failed, under auditMu
 	planTokens document.Plans // plan.go; used on the App goroutine
 	nextJob    atomic.Uint64  // jobs.go
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
 	files      *fileLog       // files.go; nil if the host watches none
 	play       playControl    // play.go; App goroutine only
+	masked     inputMask      // sim.go; App goroutine only
+	steps      []*stepWait    // sim.go: the calls that wait for ticks, in the order they asked; App goroutine only
+	stepsEnd   uint64         // sim.go: the App tick that the ticks asked for by sim.* end at; App goroutine only
 }
 
 // NewPlugin returns the agent API plugin.
@@ -405,6 +415,7 @@ func (p *Plugin) Build(app *core.App) error {
 	return app.AddWorldHooks(core.WorldHooks{Owner: p.ID(), Create: p.attachWorld,
 		Destroy: func(w *core.World) error {
 			p.forgetPresence(w.Name())
+			p.unmaskHardware(func(h inputHold) bool { return h.world == w.Name() })
 			return dropForkSim(w)
 		}})
 }

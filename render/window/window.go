@@ -31,7 +31,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"log/slog"
 	"runtime"
 	"sync"
@@ -211,9 +210,11 @@ type Plugin struct {
 	// the first.
 	updateThread atomic.Int64
 
-	dc           *gogpu.Context // the draw callback's context; render thread, during FrameDraw only
-	panel        *gogpu.Texture
-	panelImage   *image.RGBA
+	dc *gogpu.Context // the draw callback's context; render thread, during FrameDraw only
+	// layers are the textures of the panels and overlays, the drawn ones of
+	// the current frame first and in their order. Draw thread only.
+	layers       []layer
+	drawn        int
 	panelScratch []byte // draw thread only, retained across partial uploads
 
 	mu    sync.Mutex // guards stats
@@ -271,8 +272,8 @@ func powerPreference(lowPower bool, env gputypes.PowerPreference) gputypes.Power
 	return gputypes.PowerPreferenceHighPerformance
 }
 
-// New returns a window plugin. The window opens when Drive runs.
-func New(cfg Config) *Plugin {
+// NewPlugin returns a window plugin. The window opens when Drive runs.
+func NewPlugin(cfg Config) *Plugin {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		cfg.Width, cfg.Height = 960, 540
 	}
@@ -341,12 +342,8 @@ func (p *Plugin) Init(app *core.App) error {
 // Shutdown removes the resources. The window itself closes when Drive
 // returns.
 func (p *Plugin) Shutdown(app *core.App) error {
-	if p.panel != nil {
-		p.panel.Destroy()
-		p.panel = nil
-		p.panelImage = nil
-		p.panelScratch = nil
-	}
+	p.freeLayers(0)
+	p.panelScratch = nil
 	app.RemoveResource[gfx.Surface]()
 	app.RemoveResource[platform.Window]()
 	return nil
@@ -479,6 +476,14 @@ func (p *Plugin) syncPointerWith(host cursorHost, on bool) {
 	} else if old != cursorFallback {
 		host.SetCursor(gpucontext.CursorNone)
 		p.pointerMode.Store(cursorFallback)
+	}
+}
+
+// noticeLock sees a lock that was granted after the request, as a browser
+// does, so that the game need not ask again.
+func (p *Plugin) noticeLock(host cursorHost) {
+	if p.pointerMode.Load() == cursorFallback {
+		p.syncPointerWith(host, true)
 	}
 }
 
@@ -645,6 +650,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		started  atomic.Bool
 		begun    atomic.Bool // the App started at some point in this run
 		last     time.Time
+		shown    time.Time // when the window first showed something
 	)
 	fail := func(err error) {
 		errMu.Lock()
@@ -677,7 +683,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 	}()
 	input := p.bindInput(app.Input())
-	p.bindDrops()
+	p.bindDrops(p.gp)
 	p.bindGamepads(app.Input())
 	p.gp.OnSuspended(func() { p.suspended.Store(true) })
 	p.gp.OnResumed(func() { p.suspended.Store(false) })
@@ -693,6 +699,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		p.pads.setFocus(p.gp.HasFocus())
 		p.pads.show(p.cfg.TouchPad)
 		p.pads.flush()
+		p.noticeLock(p.gp)
 		if onClose != nil && p.gp.PrimaryWindow() != nil {
 			p.gp.PrimaryWindow().SetOnClose(onClose)
 			onClose = nil
@@ -718,6 +725,9 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		// gogpu presents after OnDraw returns. The blocking render loop
 		// has completed by this callback, before our own frame limiter.
 		if p.drew.Load() {
+			if shown.IsZero() {
+				shown = now
+			}
 			acquired := time.Unix(0, p.acquired.Load())
 			drawnAt := time.Unix(0, p.lastDraw.Load())
 			p.count(func(s *Stats) {
@@ -736,6 +746,9 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			if fps > 0 && !useRAF {
 				limit = core.NewFrameLimiter(time.Second / time.Duration(fps))
 			}
+		}
+		if !shown.IsZero() {
+			input.opened(p.gp.HasFocus(), now.Sub(shown))
 		}
 		limitBeforePresent = limit != nil && p.limitAtDraw(first)
 		if limit != nil && !limitBeforePresent {
@@ -854,7 +867,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 				return
 			}
 		}
-		p.dc, p.asked, p.gotImage = dc, false, false
+		p.beginDraw(dc)
 		err := app.FrameDraw()
 		if timed {
 			if err != nil || !p.gotImage {

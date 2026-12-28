@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -33,6 +34,9 @@ type StaticCell struct {
 	// as visible geometry. Enable only when proxies also cast shadows.
 	// Off-camera casters still participate in the selected level.
 	ShadowLOD bool
+	// RayLOD allows ray-capable replacements such as baked impostors. In
+	// traced views the whole cell switches together at the fade midpoint.
+	RayLOD bool
 	// PivotLOD blends the first CrossFade level by distance to each
 	// instance origin. Use matching origins for parts and replacements.
 	// Subsequent transitions (e.g. grouped trees) remain cell-wide.
@@ -146,8 +150,8 @@ func (c *StaticCell) selectLevel(eyes []lodView, offset mgl32.Vec3) (int, float3
 }
 
 // AppendCells selects detail per placement across all packet
-// views. Set the final views, environment and lights first. On invalid input
-// the packet and all level histories are unchanged.
+// views. Set the final views, environment, lights, portals and GI proxies
+// first. On invalid input the packet and all level histories are unchanged.
 func (r *Renderer) AppendCells(p *gfx.FramePacket, cells []CellPlacement) (CellStats, error) {
 	var stats CellStats
 	if r.closed {
@@ -179,9 +183,11 @@ func (r *Renderer) AppendCells(p *gfx.FramePacket, cells []CellPlacement) (CellS
 	// Derive camera positions and planes once for the entire loaded window.
 	r.lod.reset(p, r.views)
 	eyes := r.lod.views
-	all := len(p.Probes) > 0 || !r.cfg.DisableRayTracing && (p.Environment.RayTracing || r.presetRays())
+	all := len(p.Probes) > 0 || r.staticRays(p)
 	shadows := r.hasShadowLights(p)
-	cam := r.packetCamera(p, shadows)
+	cam := r.staticCamera(p, shadows)
+	// A portal can stand right in front of a cell that is far from every eye.
+	leads := slices.ContainsFunc(p.Portals, func(q gfx.Portal) bool { return !q.Mirror() })
 	start := len(p.Instances)
 	for _, place := range cells {
 		c := place.Cell
@@ -194,25 +200,31 @@ func (r *Renderer) AppendCells(p *gfx.FramePacket, cells []CellPlacement) (CellS
 		}
 		k := 0
 		var fade float32
-		canReduce := !all && (c.ShadowLOD || !shadows || !base.casts)
+		canReduce := !leads && (!all || c.RayLOD && len(p.Probes) == 0) && (c.ShadowLOD || !shadows || !base.casts)
 		if canReduce {
 			k, fade = c.selectLevel(eyes, place.Offset)
+			if all {
+				if fade >= .5 {
+					k++
+				}
+				fade = 0
+			}
 		}
 		c.current = k
 		first := len(p.Instances)
-		if canReduce && c.PivotLOD && k == 0 && len(eyes) > 0 && len(c.levels) > 1 && c.levels[1].fade {
+		if canReduce && !all && c.PivotLOD && k == 0 && len(eyes) > 0 && len(c.levels) > 1 && c.levels[1].fade {
 			next := &c.levels[1]
 			a, b := float64(next.near), float64(next.far)
 			// Keep the cell blend as a floor for off-centre meshes whose
 			// origin can lie outside the full-detail geometry bounds.
 			q := pivotQuery{eyes: eyes, offset: place.Offset, near: a, far: b, near2: a * a, far2: b * b, minFade: fade}
-			q.append(p, base, cam, shadows)
+			q.append(p, base, cam)
 			q.incoming = true
-			q.append(p, next.batch, cam, shadows)
+			q.append(p, next.batch, cam)
 		} else {
-			appendCellBatch(p, c.levels[k].batch, cam, all, shadows, place.Offset, fade)
+			appendCellBatch(p, c.levels[k].batch, cam, place.Offset, fade)
 			if fade > 0 {
-				appendCellBatch(p, c.levels[k+1].batch, cam, all, shadows, place.Offset, -fade)
+				appendCellBatch(p, c.levels[k+1].batch, cam, place.Offset, -fade)
 			}
 		}
 		switch {
@@ -240,12 +252,12 @@ func translateStatic(instances []gfx.Instance, offset mgl32.Vec3) {
 	}
 }
 
-func appendCellBatch(p *gfx.FramePacket, b *StaticBatch, cam instanceCamera, all, shadows bool, offset mgl32.Vec3, fade float32) {
+func appendCellBatch(p *gfx.FramePacket, b *StaticBatch, cam instanceCamera, offset mgl32.Vec3, fade float32) {
 	if len(b.nodes) == 0 {
 		return
 	}
 	first := len(p.Instances)
-	if !cam.enabled || all || shadows && b.casts {
+	if !b.culls(&cam) {
 		p.Instances = append(p.Instances, b.instances...)
 	} else {
 		local := cam

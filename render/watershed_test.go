@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 	"math"
 	"os"
 	"testing"
@@ -52,8 +53,8 @@ func TestVulkanCoast(t *testing.T) {
 	defer o.Close()
 	p := s.p
 	white := mgl32.Vec4{1, 1, 1, 1}
-	floor := gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Color: white, Transform: mgl32.Translate3D(0, -3, 0).Mul4(mgl32.Scale3D(25, 1, 25))}
-	rock := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, -1, -5).Mul4(mgl32.Scale3D(2, 2, 2)), Color: white}
+	floor := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Color: white, Transform: mgl32.Translate3D(0, -3, 0).Mul4(mgl32.Scale3D(25, 1, 25))}
+	rock := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, -1, -5).Mul4(mgl32.Scale3D(2, 2, 2)), Color: white}
 	p.Environment.Irradiance = &gfx.IrradianceVolume{Res: [3]int{1, 1, 1}, SH: make([][4][3]float32, 1)}
 	var cycle WeatherCycle
 	var prev []byte
@@ -105,6 +106,40 @@ func TestVulkanCoast(t *testing.T) {
 		t.Fatal(underwater, wet)
 	}
 	t.Log("25 frames, 05:00 to 19:00, peak storm, immersion and exit", cycle)
+}
+
+// The clouds and the mist go on from where they are when the wind changes,
+// however long the weather has run.
+func TestWindChange(t *testing.T) {
+	const tick = 1. / 60
+	var w WeatherCycle
+	x := Forecast{Hour: 12, Wind: mgl32.Vec2{5, -2}, Seconds: 7200 - tick}
+	at := func() (weather.CloudLayer, weather.VolumetricFog) {
+		p := &gfx.FramePacket{}
+		w.Apply(p, x, [2]float64{}, 0)
+		return p.Environment.Clouds, p.Environment.Fog
+	}
+	bank, fog := at()
+	for i, wind := range []mgl32.Vec2{{5, -2}, {5.5, -2}, {-30, 9}, {-30, 9}, {0, 0}} {
+		x.Wind = wind
+		x.Seconds += tick
+		if err := w.Advance(tick, x); err != nil {
+			t.Fatal(err)
+		}
+		b, f := at()
+		step, mist := b.Offset.Sub(bank.Offset), f.Offset.Sub(fog.Offset)
+		want := wind.Mul(-tick)
+		if step.Sub(want).Len() > .01 || mist.Sub(mgl32.Vec3{want[0], 0, want[1]}.Mul(.32)).Len() > .01 {
+			t.Errorf("tick %d with wind %v moves the clouds by %v and the mist by %v", i, wind, step, mist)
+		}
+		// A frame between two ticks goes on with the same wind.
+		x.Seconds += tick / 2
+		if c, _ := at(); c.Offset.Sub(b.Offset).Sub(want.Mul(.5)).Len() > .01 {
+			t.Errorf("half a tick with wind %v moves the clouds by %v", wind, c.Offset.Sub(b.Offset))
+		}
+		x.Seconds -= tick / 2
+		bank, fog = b, f
+	}
 }
 
 func TestRainAndRetainedWater(t *testing.T) {

@@ -49,23 +49,39 @@ type actionContext struct {
 // ActionMap belongs to one simulation. Its context order is highest
 // priority first. Physical buttons retain their owner until release.
 type ActionMap struct {
+	heldActions
 	contexts        []actionContext
 	actions         map[string]Action
-	held            [inputDeviceCount]inputBits
-	owners          [inputDeviceCount][InputCodes]Action
-	counts          [64]uint16
-	down            Action
 	blurred         bool
-	pads            padStates // what the controllers hold
 	deaf            DeviceSet // devices of other players
 	moved           bool      // the devices changed: let go of everything
 	moveAxes        [2]int
-	moveBlocked     bool
 	lookAxes        [2]int
-	lookBlocked     bool
 	response        StickResponse
 	defaultResponse StickResponse
 }
+
+// heldActions is what a map remembers of the buttons and sticks from one tick
+// to the next.
+type heldActions struct {
+	held                     [inputDeviceCount]inputBits
+	owners                   [inputDeviceCount][InputCodes]Action
+	counts                   [64]uint16
+	down                     Action
+	pads                     padStates // what the controllers hold
+	moveBlocked, lookBlocked bool
+}
+
+// HeldActions is a copy of what an [ActionMap] holds; see [ActionMap.Held].
+type HeldActions struct{ heldActions }
+
+// Held returns what m holds after the last Step, for a game that goes back to
+// this tick later. Bindings and contexts are not in it.
+func (m *ActionMap) Held() HeldActions { return HeldActions{m.heldActions} }
+
+// SetHeld makes m hold what [ActionMap.Held] returned. Put the input back to
+// the same tick with [Input.Rewind], or the two disagree.
+func (m *ActionMap) SetHeld(h HeldActions) { m.heldActions = h.heldActions }
 
 // ParseActionMap compiles a JSON configuration. Each binding can set
 // "locked" to keep its physical button reserved within its context.
@@ -340,7 +356,7 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			m.counts[bits.TrailingZeros64(uint64(a))]++
 			s.Pressed |= a &^ m.down
 			m.down |= a
-		case InputRelease:
+		case InputRelease, InputTouchCancel:
 			if d == DeviceGamepad {
 				m.pads[ev.pad()].down.clear(code)
 			}
@@ -357,10 +373,16 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			m.pads[ev.pad()].axes[code] = min(max(ev.X, -1), 1)
 			if m.blurred {
 				m.moveBlocked, m.lookBlocked = true, true
-			} else if m.moveBlocked && m.moveAxes[0] >= 0 {
-				// A return to centre followed by a fresh push may occur
-				// within one tick. Respect that edge before the final sample.
+				continue
+			}
+			// A return to centre followed by a fresh push may occur
+			// within one tick. Respect that edge before the final sample.
+			if m.moveBlocked && m.moveAxes[0] >= 0 {
 				m.moveBlocked = !m.response.neutral(m.pads.stick(m.moveAxes[0], m.moveAxes[1]))
+			}
+			if m.lookBlocked && m.lookAxes[0] >= 0 {
+				x, y := m.pads.stick(m.lookAxes[0], m.lookAxes[1])
+				m.lookBlocked = x != 0 || y != 0
 			}
 		case InputMotion:
 			if !m.blurred && !capture.Mouse && !modal {

@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/camera"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 var (
@@ -87,7 +87,7 @@ func (v *view) Init(app *core.App) error {
 		}
 	}
 	store, _ := world.StoreOf(v.game.World)
-	if err := draw(store, v.game.Player, testscene.ShapeSphere, mgl32.Vec4{.3, .7, 1, 1}); err != nil {
+	if err := draw(store, v.game.Player, shapes.Sphere, mgl32.Vec4{.3, .7, 1, 1}); err != nil {
 		return err
 	}
 	wear(store, v.game.Player, playerLook)
@@ -100,7 +100,7 @@ func (v *view) Init(app *core.App) error {
 		}
 	}
 	for _, e := range v.game.Beacons {
-		if err := draw(store, e, testscene.ShapeCube, dark); err != nil {
+		if err := draw(store, e, shapes.Cube, dark); err != nil {
 			return err
 		}
 		wear(store, e, stoneLook)
@@ -123,7 +123,7 @@ func (v *view) Init(app *core.App) error {
 		if len(place.Actors) > 0 {
 			color = mgl32.Vec4{0.15, 0.9, 0.5, 1}
 		}
-		if err := draw(store, place.Entity, testscene.ShapeCube, color); err != nil {
+		if err := draw(store, place.Entity, shapes.Cube, color); err != nil {
 			return err
 		}
 	}
@@ -142,12 +142,12 @@ func (v *view) Init(app *core.App) error {
 	return v.scenery(store)
 }
 
-func draw(store world.Store, e world.Entity, shape testscene.Shape, color mgl32.Vec4) error {
+func draw(store world.Store, e world.Entity, shape shapes.Shape, color mgl32.Vec4) error {
 	m, err := store.Add(e, gfx.MeshInstanceComponentID)
 	if err != nil {
 		return err
 	}
-	*m.(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: testscene.MeshGUID(shape).UUID(), Color: color}
+	*m.(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: shapes.MeshGUID(shape).UUID(), Color: color}
 	store.Get(e, world.TransformComponentID).(*world.Transform).Scale = mgl32.Vec3{.5, .5, .5}
 	return nil
 }

@@ -71,9 +71,29 @@ func (r *Renderer) writeReduction(step *reduceStep, g gpuReduceStep) error {
 }
 
 func (m *gpuMips) create(r *Renderer, label string, w, h uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (err error) {
-	return m.createLevels(r, label, w, h, gfx.MipCount(w, h), format, tag)
+	levels := gfx.MipCount(w, h)
+	if _, _, need := mipTextures(label, w, h, levels, format, tag); need > r.StreamingHeadroom() {
+		return fmt.Errorf("render: texture %q of %dx%d does not fit the VRAM budget", label, w, h)
+	}
+	return m.createLevels(r, label, w, h, levels, format, tag)
 }
 
+// mipTextures describes the textures of a gpuMips and counts their bytes.
+// With one level there is no side.
+func mipTextures(label string, w, h, levels uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (full, side gfx.TextureDesc, bytes uint64) {
+	usage := gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopyDst | gfx.TextureCopySrc
+	full = gfx.TextureDesc{Label: label, Width: w, Height: h, Format: format, Usage: usage, MipLevels: levels, Tag: tag}
+	hw, hh := gfx.MipSize(w, h, 1)
+	side = gfx.TextureDesc{Label: label + ".levels", Width: hw, Height: hh, Format: format,
+		Usage: gfx.TextureRenderTarget | gfx.TextureSampled, MipLevels: max(levels, 2) - 1, Tag: tag}
+	bytes = full.Bytes()
+	if levels > 1 {
+		bytes += side.Bytes()
+	}
+	return full, side, bytes
+}
+
+// createLevels does not look at the budget.
 func (m *gpuMips) createLevels(r *Renderer, label string, w, h, levels uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (err error) {
 	*m = gpuMips{format: format, w: w, h: h}
 	defer func() {
@@ -81,18 +101,7 @@ func (m *gpuMips) createLevels(r *Renderer, label string, w, h, levels uint32, f
 			m.free(r)
 		}
 	}()
-	usage := gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopyDst | gfx.TextureCopySrc
-	full := gfx.TextureDesc{Label: label, Width: w, Height: h, Format: format, Usage: usage, MipLevels: levels, Tag: tag}
-	hw, hh := gfx.MipSize(w, h, 1)
-	side := gfx.TextureDesc{Label: label + ".levels", Width: hw, Height: hh, Format: format,
-		Usage: gfx.TextureRenderTarget | gfx.TextureSampled, MipLevels: max(levels, 2) - 1, Tag: tag}
-	need := full.Bytes()
-	if levels > 1 {
-		need += side.Bytes()
-	}
-	if need > r.StreamingHeadroom() {
-		return fmt.Errorf("render: texture %q of %dx%d does not fit the VRAM budget", label, w, h)
-	}
+	full, side, _ := mipTextures(label, w, h, levels, format, tag)
 	if m.color, err = r.dev.CreateTexture(&full); err != nil {
 		return err
 	}
@@ -190,7 +199,9 @@ type liveTexture struct {
 	age   float32 // seconds since its picture was due
 	drawn bool
 
-	stale bool // the levels are older than level 0
+	stale    bool   // the levels are older than level 0
+	revision uint64 // of the picture and its levels
+	made     bool   // this frame makes them, once it is submitted
 }
 
 type liveTextures struct {
@@ -208,7 +219,7 @@ func (r *Renderer) CreateViewTexture(label string, width, height uint32) (gfx.Te
 	if !r.builtins {
 		return 0, fmt.Errorf("render: view textures need the built-in passes: %w", gfx.ErrUnsupported)
 	}
-	id, err := r.createLive(label, width, height, true)
+	id, err := r.createLive(label, width, height, true, gfx.FormatRGBA8UnormSRGB)
 	if err == nil {
 		r.cache.Request(r.tonemapKey(gfx.FormatRGBA8UnormSRGB))
 	}
@@ -217,10 +228,10 @@ func (r *Renderer) CreateViewTexture(label string, width, height uint32) (gfx.Te
 
 // CreateDynamicTexture implements [gfx.DynamicTextures].
 func (r *Renderer) CreateDynamicTexture(label string, width, height uint32) (gfx.TextureID, error) {
-	return r.createLive(label, width, height, false)
+	return r.createLive(label, width, height, false, gfx.FormatRGBA8UnormSRGB)
 }
 
-func (r *Renderer) createLive(label string, w, h uint32, view bool) (gfx.TextureID, error) {
+func (r *Renderer) createLive(label string, w, h uint32, view bool, format gfx.TextureFormat) (gfx.TextureID, error) {
 	if r.closed {
 		return 0, gfx.ErrClosed
 	}
@@ -235,7 +246,7 @@ func (r *Renderer) createLive(label string, w, h uint32, view bool) (gfx.Texture
 		return 0, fmt.Errorf("render: texture %q is %dx%d, want 1 to %d", label, w, h, limit)
 	}
 	t := &liveTexture{view: view, label: label}
-	if err := t.chain.create(r, label, w, h, gfx.FormatRGBA8UnormSRGB, gfx.MemTexture); err != nil {
+	if err := t.chain.create(r, label, w, h, format, gfx.MemTexture); err != nil {
 		return 0, err
 	}
 	id := t.chain.color
@@ -252,7 +263,7 @@ func (r *Renderer) createLive(label string, w, h uint32, view bool) (gfx.Texture
 		return 0, err
 	}
 	r.live.list[id] = t
-	r.textures[id] = gfx.FormatRGBA8UnormSRGB
+	r.textures[id] = format
 	r.live.touch(id, t)
 	return id, nil
 }
@@ -286,24 +297,43 @@ func (r *Renderer) WriteDynamicTexture(id gfx.TextureID, rgba []byte) error {
 
 // prepare makes the levels of the textures written since the last frame.
 func (l *liveTextures) prepare(r *Renderer) error {
-	n := 0
 	for _, id := range l.stale {
 		t := l.list[id]
 		if t == nil {
 			continue
 		}
-		done, err := t.chain.draw(r, 0, 0, 0, 0, 0)
-		if err != nil {
+		var err error
+		if t.made, err = t.chain.draw(r, 0, 0, 0, 0, 0); err != nil {
 			return err
 		}
-		t.stale = !done
-		if t.stale {
+		if t.made {
+			t.revision++
+		}
+	}
+	return nil
+}
+
+// finish runs once the frame is submitted. Until then its passes can be lost.
+func (l *liveTextures) finish() {
+	n := 0
+	for _, id := range l.stale {
+		if t := l.list[id]; t != nil && t.made {
+			t.stale, t.made = false, false
+		} else if t != nil {
 			l.stale[n] = id
 			n++
 		}
 	}
 	l.stale = l.stale[:n]
-	return nil
+}
+
+// retry makes a failed frame's views due again, whatever their interval.
+func (l *liveTextures) retry(p *gfx.FramePacket) {
+	for i := range p.Views {
+		if t := l.list[p.Views[i].Texture]; t != nil {
+			t.drawn = false
+		}
+	}
 }
 
 // forget drops what belongs to a destroyed texture. The texture itself is
@@ -342,6 +372,15 @@ func (r *Renderer) showView(v *gfx.View, t *viewTargets) error {
 		return nil
 	}
 	done, err := l.chain.draw(r, t.out, t.nativeW, t.nativeH, t.nativeBW, t.nativeBH)
-	l.drawn = l.drawn || done
-	return err
+	if err != nil || !done {
+		return err
+	}
+	l.drawn = true
+	l.revision++
+	if !r.rt.on {
+		return nil
+	}
+	// The views that follow trace the picture they also draw.
+	c := &r.rt.coverage
+	return c.tiles.encodeJobs(r, c.buffer, c.tiles.refresh(r))
 }

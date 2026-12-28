@@ -8,7 +8,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The assets of the tree.
@@ -22,8 +22,8 @@ func treeAsset(n int) assets.GUID {
 	return assets.MustParseGUID(fmt.Sprintf("0193a000-0000-7000-8000-%012x", 0x3800+n))
 }
 
-// Assets are the baked assets that the game draws with: those of package
-// testscene and a tree.
+// Assets are the baked assets that the game draws with: the basic
+// shapes and a tree.
 func Assets() [][]byte {
 	paint := func(n int, name string, color [4]float32) []byte {
 		m := assets.DefaultMaterial()
@@ -31,7 +31,7 @@ func Assets() [][]byte {
 		m.Features = m.DerivedFeatures()
 		return assets.EncodeMaterial(treeAsset(n), &m)
 	}
-	return append(testscene.Assets(), assets.EncodeMesh(treeAsset(treeMesh), tree()),
+	return append(shapes.Assets(), assets.EncodeMesh(treeAsset(treeMesh), tree()),
 		paint(treeBark, "bark", [4]float32{.13, .075, .04, 1}),
 		paint(treeLeaves, "leaves", [4]float32{.045, .15, .03, 1}))
 }
@@ -52,7 +52,7 @@ func tree() *assets.Mesh {
 		}
 	}
 	bark := uint32(len(out.Indices))
-	ball := testscene.SphereMesh(8, 12)
+	ball := shapes.SphereMesh(8, 12)
 	for _, b := range []struct{ at, size mgl32.Vec3 }{
 		{mgl32.Vec3{0, 3.0, 0}, mgl32.Vec3{1.15, .95, 1.1}},
 		{mgl32.Vec3{.55, 2.65, .35}, mgl32.Vec3{.75, .6, .7}},
@@ -68,7 +68,7 @@ func tree() *assets.Mesh {
 			out.Indices = append(out.Indices, first+i)
 		}
 	}
-	m := testscene.MeshAsset(out)
+	m := shapes.MeshAsset(out)
 	all := m.Submeshes[0]
 	m.Submeshes = []assets.Submesh{
 		{IndexCount: bark, Bounds: all.Bounds},

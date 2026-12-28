@@ -13,6 +13,7 @@ import (
 
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // The asset panel shows the files of the project under the view. It is no
@@ -40,8 +41,12 @@ type assetPanel struct {
 	done   chan assetResult
 	cancel context.CancelFunc
 	step   atomic.Pointer[assetStep]
-	commit bool   // it cannot be stopped half-way
-	soon   func() // starts when the job is done
+	silent bool     // a scan that nobody asked for
+	commit bool     // it cannot be stopped half-way
+	soon   []func() // start when the job is done, one after the other
+	// The scene and its revision when the user asked for something last.
+	askedIn *project.Scene
+	askedAt uint64
 
 	keep  *assetKeep // what this person likes
 	facts map[string]assetFact
@@ -297,11 +302,18 @@ func (e *studio) closeAssets() {
 	e.redraw()
 }
 
-// assetsBusy reports whether files are being changed right now.
-func (e *studio) assetsBusy() bool { return e.assetPanel != nil && e.assetPanel.done != nil }
+// assetsBusy reports whether files are being changed right now, or will be.
+func (e *studio) assetsBusy() bool {
+	return e.assetPanel != nil && (e.assetPanel.done != nil || len(e.assetPanel.soon) > 0)
+}
 
-// assetsChanged has the open panel read the project again.
+// busy reports whether a job that the user asked for runs. A silent scan does
+// not count: see assetJob.
+func (ui *assetPanel) busy() bool { return ui.done != nil && (!ui.silent || len(ui.soon) > 0) }
+
+// assetsChanged has the open panel and the tile maps read the project again.
 func (e *studio) assetsChanged() {
+	e.tiles.forget()
 	if e.assetPanel != nil {
 		e.assetPanel.outdated = true
 	}
@@ -310,13 +322,14 @@ func (e *studio) assetsChanged() {
 // assetOp runs a file operation off the app thread, serialized with the
 // converter and the file watcher, and then scans the project again, also
 // after a partial failure. Without a note it is a silent scan. work may be
-// nil, and may report its progress with step.
+// nil, and may report its progress with step. While another operation runs it
+// does nothing: assetJob waits for that one.
 func (e *studio) assetOp(note string, work func(ctx context.Context, root *os.Root, res *assetResult, step func(assetStep)) error) {
 	ui := e.assetPanel
 	if ui == nil || ui.done != nil || e.library == nil || e.library.group == nil {
 		return
 	}
-	if note != "" {
+	if ui.silent = note == ""; !ui.silent {
 		ui.say(note, false)
 	}
 	ui.outdated = false
@@ -389,9 +402,7 @@ func (e *studio) pollAssetPanel() {
 	}
 	e.pollThumbs(ui)
 	if ui.done == nil {
-		if do := ui.soon; do != nil {
-			ui.soon = nil
-			do()
+		if e.nextAsset() {
 			return
 		}
 		if ui.outdated && e.assetsShown() {
@@ -415,6 +426,7 @@ func (e *studio) pollAssetPanel() {
 func (e *studio) assetsDone(res assetResult) {
 	ui := e.assetPanel
 	if res.index != nil {
+		e.tiles.forget()
 		// Previews of changed files are drawn again when shown.
 		ui.gen++
 		for _, t := range ui.thumbs {
@@ -444,6 +456,9 @@ func (e *studio) assetsDone(res assetResult) {
 		ui.say(res.note, false)
 	case res.index != nil && !ui.problem && strings.HasSuffix(ui.note, "…"):
 		ui.say("", false) // of the job that ended
+	}
+	if res.err != nil {
+		e.keepAssetProblem()
 	}
 	if res.then != nil && res.err == nil {
 		res.then()

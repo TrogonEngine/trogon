@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/trogon/audio3d"
-	"github.com/trogonengine/trogon/audio3d/binaural"
-	"github.com/trogonengine/trogon/audio3d/surround"
 	a "github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/mixer/audio3d"
+	"github.com/trogonengine/trogon/mixer/audio3d/binaural"
+	"github.com/trogonengine/trogon/mixer/audio3d/surround"
 )
 
 // SpatialChannels validates an output mode before the window or device opens.
-// The host must preserve the channel order documented by audio3d/surround.
+// The host must preserve the channel order documented by mixer/audio3d/surround.
 func SpatialChannels(mode string) (int, error) {
 	switch mode {
 	case "", "stereo", "headphones":
@@ -117,7 +117,7 @@ type mixScratch struct {
 	mono  [blockFrames]float32
 	left  [blockFrames]float32 // the run of one voice
 	right [blockFrames]float32
-	duck  [blockFrames]bool
+	duck  [blockFrames]float32               // loudest voice gain in each frame
 	buses [a.Buses][blockFrames * 32]float32 // only those split from the mix
 	peaks [a.Buses][blockFrames]float32      // only those keying a compressor
 }
@@ -135,9 +135,6 @@ func (m *Mixer) renderBlock(dst []float32) {
 		if m.strips[i].split {
 			clear(scratch.buses[i][:len(dst)])
 		}
-	}
-	if m.tap != nil {
-		m.tap.gain = m.duck
 	}
 	for i := range m.voices {
 		v := &m.voices[i]
@@ -169,15 +166,15 @@ func (m *Mixer) renderBlock(dst []float32) {
 		last := 0
 		for j := 0; j < n && v.Clip != nil; j++ {
 			if v.steady() {
-				speaks := bus == a.Voice && v.level > 0 // before the voice can end
+				level := v.level * float32(v.swell) // before the voice can end
 				var mono []float32
 				if p != nil {
 					mono = scratch.mono[:n]
 				}
 				if run := m.renderRun(v, j, out, mono); run > 0 {
 					last = j + run
-					for k := j; speaks && k < last; k++ {
-						duck[k] = true
+					for k := j; bus == a.Voice && k < last; k++ {
+						duck[k] = max(duck[k], level)
 					}
 				}
 				break
@@ -190,6 +187,9 @@ func (m *Mixer) renderBlock(dst []float32) {
 				v.pitch.next()
 				v.retune(m.format.Rate)
 				gliding = v.pitch.left > 0
+			}
+			if v.place.left > 0 {
+				v.place.tick()
 			}
 			if v.active {
 				v.envelope = min(1, v.envelope+m.fade)
@@ -219,17 +219,13 @@ func (m *Mixer) renderBlock(dst []float32) {
 			if v.sendLevel > 0 || v.send > 0 {
 				m.feed(v, j, l, r)
 			}
-			if v.filtered {
-				v.filter[0] += m.alpha * (l - v.filter[0])
-				v.filter[1] += m.alpha * (r - v.filter[1])
-				l, r = v.filter[0], v.filter[1]
-			}
+			l, r = v.muffle(l, r, m.alpha)
 			if p != nil {
 				scratch.mono[j] = (.5*l + .5*r) * v.envelope * float32(v.swell)
 				last = j + 1
 			} else {
-				l *= v.left * v.envelope * float32(v.swell)
-				r *= v.right * v.envelope * float32(v.swell)
+				l *= float32(v.place.value[0]) * v.envelope * float32(v.swell)
+				r *= float32(v.place.value[1]) * v.envelope * float32(v.swell)
 				if ch == 1 {
 					out[j] += (l + r) * .5
 				} else {
@@ -237,8 +233,8 @@ func (m *Mixer) renderBlock(dst []float32) {
 					out[j*ch+1] += r
 				}
 			}
-			if bus == a.Voice && v.level > 0 {
-				duck[j] = true
+			if bus == a.Voice {
+				duck[j] = max(duck[j], v.level*float32(v.swell)*v.envelope)
 			}
 			if v.Clip.Stream == nil {
 				v.advance(m.format.Rate)
@@ -267,6 +263,15 @@ func (m *Mixer) renderBlock(dst []float32) {
 			m.tap.take(i, out, bus)
 		}
 	}
+	// Turn the loudest voice into a music gain. Below -40 dB there is
+	// no ducking, above -12 dB the full 6 dB. Attack in 5 ms, release
+	// in 200 ms, regardless of the device's block size.
+	for j, level := range duck {
+		depth := min(1, max(0, (level-.01)/.24))
+		target := 1 - .498813*depth
+		m.duck = min(m.duck+.498813/(.2*float32(m.format.Rate)), max(target, m.duck-.498813*m.fade))
+		duck[j] = m.duck
+	}
 	if m.tap != nil {
 		m.tap.end(m, duck)
 	}
@@ -289,15 +294,16 @@ func (m *Mixer) renderBlock(dst []float32) {
 			r.process(dst, ch, m.speakers, m.alpha)
 		}
 	}
-	for j, speaking := range duck {
-		if speaking {
-			m.duck = .501187
-		} else {
-			m.duck = min(1, m.duck+.498813/(.2*float32(m.format.Rate)))
-		}
+	for j, gain := range duck {
+		master := float32(m.master.next())
+		m.hush++
 		for k := range ch {
 			i := j*ch + k
-			dst[i] = (dst[i] + music[i]*m.duck) * m.gains[a.Master]
+			x := dst[i] + music[i]*gain
+			if x != 0 {
+				m.hush = 0
+			}
+			dst[i] = x * master
 		}
 	}
 	if master := &m.strips[a.Master]; master.busy {
@@ -306,8 +312,12 @@ func (m *Mixer) renderBlock(dst []float32) {
 		}
 		master.run(dst, ch, &scratch.peaks)
 	}
-	for i, x := range dst {
-		dst[i] = limit(x)
+	for j := range n {
+		gain := float32(m.pauseGain.next())
+		for k := range ch {
+			i := j*ch + k
+			dst[i] = limit(dst[i]) * gain
+		}
 	}
 	m.frames += uint64(n)
 }

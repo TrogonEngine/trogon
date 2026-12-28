@@ -24,8 +24,9 @@ const (
 // Map answers questions about the terrain of one world: the resource [Of]
 // returns. It reads the worlds.terrain component as it is now, so it can be
 // asked as soon as the component is there, before the first tick; the first
-// question after a change generates the roads, some 25 ms. Use it on the
-// goroutine that drives the App.
+// question after a change generates the roads and waits for them, some 20 ms
+// for the default region and one to two seconds for the largest. Use it on
+// the goroutine that drives the App.
 //
 //god3:world
 type Map struct {
@@ -90,7 +91,8 @@ func (m *Map) Biome(x, z float32) (worlds.Biome, bool) {
 
 // Network returns the roads with their landmarks; the one named
 // [worlds.HubName] is where they meet. It reports false without a terrain
-// or with one without roads. Do not change the network.
+// or with one without roads. Its ground and props are those that the
+// crossings and the landscape strokes leave. Do not change the network.
 func (m *Map) Network() (*worlds.Network, bool) {
 	if l := m.resolve(nil); l != nil && l.Network != nil {
 		return l.Network, true

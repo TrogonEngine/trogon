@@ -1,33 +1,101 @@
+// A virtual texture keeps its atlas in the base colour slot and its page
+// table in the metallic-roughness slot. uv_sets.y holds the tile size and
+// uv_sets.w the modes: 1024 repeat, 2048 packed detail, 4096 anisotropic.
+fn virtual_mode(bit:u32)->bool {return (material.uv_sets.w & bit)!=0u;}
+fn virtual_tile()->f32 {return f32(material.uv_sets.y);}
+fn virtual_wrap(coords:vec2<f32>)->vec2<f32>{
+    if virtual_mode(1024u) {return fract(coords);}
+    return clamp(coords,vec2<f32>(0.0),vec2<f32>(1.0));
+}
+
 // RG encodes the physical slot. B encodes the resident mip. Filtering the
 // table would interpolate unrelated slots. Only the atlas is filtered.
-fn virtual_coords(coords:vec2<f32>,level:u32)->vec2<f32>{
+fn virtual_coords(coords:vec2<f32>,level:u32)->vec4<f32>{
     let pages=textureDimensions(metal_rough_tex).x;
     let side=pages>>level;
     let count=vec2<f32>(f32(pages));
-    let grid=select(clamp(coords,vec2<f32>(0.0),vec2<f32>(1.0)),fract(coords),(material.uv_sets.w&1024u)!=0u)*count;
+    let grid=virtual_wrap(coords)*count;
     let cell=min(grid,count-vec2<f32>(1.0));
     let origin=select(vec2<u32>(0u),vec2<u32>(pages-2u*side,pages),level>0u);
     let index=origin+vec2<u32>(cell)/vec2<u32>(1u<<level);
     let page=round(textureLoad(metal_rough_tex,vec2<i32>(index),0)*255.0);
     let local=grid/exp2(page.z)-floor(cell/exp2(page.z));
-    let tile=f32(material.uv_sets.y);
+    let tile=virtual_tile();
     let pixel=page.xy*(tile+2.0)+vec2<f32>(1.0)+local*tile;
-    return pixel/vec2<f32>(textureDimensions(base_color_tex));
+    return vec4<f32>(pixel/vec2<f32>(textureDimensions(base_color_tex)),page.z,page.w);
+}
+
+// Resolve the ancestor through the table at sample time. A recycled
+// physical slot can never leak the previous occupant into a fade.
+fn virtual_tap(tex:texture_2d<f32>,coords:vec2<f32>,level:u32,fade:f32)->vec4<f32>{
+    let page=virtual_coords(coords,level);
+    let fine=textureSampleLevel(tex,material_sampler,page.xy,0.0);
+    let age=min(page.w,fade);
+    if age>=255.0 {return fine;}
+    var parent=virtual_coords(coords,u32(page.z)+1u);
+    // Skip ancestors that arrived with this tile. The pinned root is
+    // always settled, even while every intermediate level is in flight.
+    for(var i=0u;i<12u;i++){
+        if parent.w>=255.0 {break;}
+        parent=virtual_coords(coords,u32(parent.z)+1u);
+    }
+    let coarse=textureSampleLevel(tex,material_sampler,parent.xy,0.0);
+    return mix(coarse,fine,(age-1.0)/254.0);
+}
+
+fn virtual_line(tex:texture_2d<f32>,uv:vec2<f32>,axis:vec2<f32>,level:u32,taps:u32)->vec4<f32>{
+    let stepUV=axis/f32(taps);
+    let start=uv-0.5*f32(taps-1u)*stepUV;
+    var sharedMip=level;
+    var age=255.0;
+    // Resolve all taps to a common resident mip. A newly selected mip
+    // can itself be missing at another tap, so repeat up to root.
+    for(var passIndex=0u;passIndex<12u;passIndex++){
+        let test=sharedMip;
+        age=255.0;
+        for(var j=0u;j<taps;j++){
+            let entry=virtual_coords(start+f32(j)*stepUV,test);
+            age=min(age,entry.w);
+            sharedMip=max(sharedMip,u32(entry.z));
+        }
+        if sharedMip==test {break;}
+        age=255.0;
+    }
+    var sum=vec4<f32>(0.0);
+    for(var j=0u;j<taps;j++){
+        sum+=virtual_tap(tex,start+f32(j)*stepUV,sharedMip,age);
+    }
+    return sum/f32(taps);
+}
+
+fn virtual_footprint(dx:vec2<f32>,dy:vec2<f32>,last:f32)->f32{
+    var major=max(dot(dx,dx),dot(dy,dy));
+    if virtual_mode(4096u) {
+        major=max(min(dot(dx,dx),dot(dy,dy)),major/16.0);
+    }
+    return min(last,0.5*log2(max(1.0,major)));
 }
 
 // Take derivatives before wrapping UVs and before mapping to unrelated
 // physical slots. Trilinear filtering is explicit across page boundaries.
 fn virtual_sample(tex:texture_2d<f32>,coords:vec2<f32>)->vec4<f32>{
     let pages=f32(textureDimensions(metal_rough_tex).x);
-    let uv=coords*(pages*f32(material.uv_sets.y));
+    let uv=coords*(pages*virtual_tile());
     let dx=dpdx(uv);
     let dy=dpdy(uv);
     let last=log2(pages);
-    let lod=min(last,0.5*log2(max(1.0,max(dot(dx,dx),dot(dy,dy)))));
+    let lod=virtual_footprint(dx,dy,last);
     let low=floor(lod);
-    let a=virtual_coords(coords,u32(low));
-    let b=virtual_coords(coords,u32(min(last,low+1.0)));
-    return mix(textureSampleLevel(tex,material_sampler,a,0.0),textureSampleLevel(tex,material_sampler,b,0.0),lod-low);
+    let high=min(last,low+1.0);
+    if virtual_mode(4096u) {
+        let axis=select(dy,dx,dot(dx,dx)>=dot(dy,dy));
+        let taps=u32(clamp(ceil(length(axis)/exp2(lod)),1.0,4.0));
+        if taps>1u {
+            let stepUV=axis/(pages*virtual_tile());
+            return mix(virtual_line(tex,coords,stepUV,u32(low),taps),virtual_line(tex,coords,stepUV,u32(high),taps),lod-low);
+        }
+    }
+    return mix(virtual_tap(tex,coords,u32(low),255.0),virtual_tap(tex,coords,u32(high),255.0),lod-low);
 }
 
 fn virtual_base_color(coords: vec2<f32>) -> vec4<f32> {

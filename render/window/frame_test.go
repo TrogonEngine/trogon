@@ -4,6 +4,8 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
 	gogpu "github.com/trogonengine/platform"
+	gpuapi "github.com/trogonengine/platform/gpu/types"
 )
 
 // The window's draw callback gets a gogpu.Context; here gogpu's headless
@@ -24,9 +27,14 @@ var (
 	black = color.RGBA{0, 0, 0, 255}
 )
 
+// headless runs in software. Set GOD3_GFX_BACKEND=vulkan to use the GPU.
 func headless(t *testing.T) *gogpu.Renderer {
 	t.Helper()
-	r, err := gogpu.NewHeadlessRenderer()
+	api := gpuapi.GraphicsAPISoftware
+	if os.Getenv("GOD3_GFX_BACKEND") == "vulkan" {
+		api = gpuapi.GraphicsAPIVulkan
+	}
+	r, err := gogpu.NewHeadlessRenderer(api)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,13 +50,10 @@ func device(r *gogpu.Renderer) *gw.Device {
 // drawHalf runs draw as the window's draw half and returns the frame.
 func drawHalf(t *testing.T, r *gogpu.Renderer, p *Plugin, draw func()) *image.RGBA {
 	t.Helper()
+	t.Cleanup(func() { p.freeLayers(0) })
 	img, err := r.RenderToImage(frameSize, frameSize, func(dc *gogpu.Context) {
-		p.dc, p.asked, p.gotImage = dc, false, false
+		p.beginDraw(dc)
 		draw()
-		if p.panel != nil {
-			p.panel.Destroy()
-			p.panel, p.panelImage = nil, nil
-		}
 		p.dc = nil
 	})
 	if err != nil {
@@ -145,17 +150,17 @@ func wantHalves(t *testing.T, img *image.RGBA, left, right color.RGBA) {
 
 func fill(c color.RGBA, r image.Rectangle) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, frameSize, frameSize))
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		for x := r.Min.X; x < r.Max.X; x++ {
-			img.SetRGBA(x, y, c)
-		}
-	}
+	paint(img, c, r)
 	return img
+}
+
+func paint(img *image.RGBA, c color.RGBA, r image.Rectangle) {
+	draw.Draw(img, r, image.NewUniform(c), image.Point{}, draw.Src)
 }
 
 // DrawFrame draws over a scene submitted before it and keeps the rest of it.
 func TestDrawFrameOverScene(t *testing.T) {
-	r, p := headless(t), New(Config{})
+	r, p := headless(t), NewPlugin(Config{})
 	ui := leftHalf(t, device(r))
 	img := drawHalf(t, r, p, func() {
 		scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
@@ -173,7 +178,7 @@ func TestDrawFrameOverScene(t *testing.T) {
 // Calls land in the order they are made: DrawFrame over an earlier overlay,
 // a later overlay over both, and neither clears what is under it.
 func TestDrawFrameOrder(t *testing.T) {
-	r, p := headless(t), New(Config{})
+	r, p := headless(t), NewPlugin(Config{})
 	ui := leftHalf(t, device(r))
 	img := drawHalf(t, r, p, func() {
 		scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
@@ -201,9 +206,72 @@ func TestDrawFrameOrder(t *testing.T) {
 	}
 }
 
+// Every overlay of a frame keeps its own picture, also when the sizes are
+// equal, and an image that stays is found again in the next frame.
+func TestOverlaysOfOneSize(t *testing.T) {
+	r, p := headless(t), NewPlugin(Config{})
+	draw := func(imgs ...*image.RGBA) *image.RGBA {
+		t.Helper()
+		return drawHalf(t, r, p, func() {
+			scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
+			for _, img := range imgs {
+				if err := p.DrawOverlay(img); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	left, right := image.Rect(0, 0, 8, frameSize), image.Rect(8, 0, frameSize, frameSize)
+	hud, pad := fill(red, left), fill(green, right)
+	wantHalves(t, draw(hud, pad), red, green)
+	first, second := p.layers[0].tex, p.layers[1].tex
+	wantHalves(t, draw(hud, fill(black, right)), red, black) // the second changed
+	if len(p.layers) != 2 || p.layers[0].tex != first || p.layers[1].tex != second {
+		t.Error("a changed image did not take its texture again")
+	}
+	wantHalves(t, draw(pad, hud), red, green) // the order did
+	wantHalves(t, draw(hud), red, blue)       // one went away
+	wantHalves(t, draw(hud, hud), red, blue)
+	if len(p.layers) != 1 {
+		t.Errorf("one image holds %d textures", len(p.layers))
+	}
+}
+
+// A changed part of an overlay that the frame already holds must not change
+// what was drawn, and the next frame must start from the newest picture.
+func TestOverlayRegionTwiceInOneFrame(t *testing.T) {
+	r, p := headless(t), NewPlugin(Config{})
+	left, right := image.Rect(0, 0, 8, frameSize), image.Rect(8, 0, frameSize, frameSize)
+	img := fill(red, left)
+	overlay := func(part image.Rectangle) {
+		t.Helper()
+		if err := p.DrawOverlayRegion(img, part); err != nil {
+			t.Error(err)
+		}
+	}
+	got := drawHalf(t, r, p, func() {
+		scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
+		overlay(left)
+		paint(img, color.RGBA{}, left)
+		paint(img, green, right)
+		overlay(img.Rect)
+	})
+	wantHalves(t, got, red, green)
+	got = drawHalf(t, r, p, func() {
+		scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
+		corner := image.Rect(0, 0, 2, 2)
+		paint(img, red, corner)
+		overlay(corner)
+	})
+	wantHalves(t, got, blue, green)
+	if c := got.RGBAAt(0, 0); c != red {
+		t.Errorf("the changed corner is %v, want %v", c, red)
+	}
+}
+
 // A frame with no scene starts black, and counts as an acquired image.
 func TestDrawFrameWithoutScene(t *testing.T) {
-	r, p := headless(t), New(Config{})
+	r, p := headless(t), NewPlugin(Config{})
 	ui := leftHalf(t, device(r))
 	img := drawHalf(t, r, p, func() {
 		if err := p.DrawFrame(ui); err != nil {
@@ -219,7 +287,7 @@ func TestDrawFrameWithoutScene(t *testing.T) {
 // A failed callback reports its error and leaves the scene under the
 // overlays that follow.
 func TestDrawFrameCallbackError(t *testing.T) {
-	r, p := headless(t), New(Config{})
+	r, p := headless(t), NewPlugin(Config{})
 	boom := errors.New("boom")
 	img := drawHalf(t, r, p, func() {
 		scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
@@ -234,7 +302,7 @@ func TestDrawFrameCallbackError(t *testing.T) {
 }
 
 func TestDrawFrameSkips(t *testing.T) {
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	never := func(FrameTarget) error { t.Error("drew without a frame"); return nil }
 	if err := p.DrawFrame(never); err == nil || !strings.Contains(err.Error(), "outside FrameDraw") {
 		t.Errorf("outside the draw half: %v", err)
@@ -259,7 +327,7 @@ func TestDrawFrameSkips(t *testing.T) {
 // When the scene asked for the image and got none, a second try could still
 // succeed and present the UI over black, so DrawFrame does not make one.
 func TestDrawFrameAfterMissedScene(t *testing.T) {
-	r, p := headless(t), New(Config{})
+	r, p := headless(t), NewPlugin(Config{})
 	drawHalf(t, r, p, func() {
 		p.asked = true
 		if err := p.DrawFrame(func(FrameTarget) error { t.Error("drew without the scene"); return nil }); err != nil {
@@ -269,6 +337,58 @@ func TestDrawFrameAfterMissedScene(t *testing.T) {
 			t.Error("DrawFrame acquired an image")
 		}
 	})
+}
+
+// The same holds for the panels and overlays. A missing image is no error: it
+// happens while a window changes its size.
+func TestOverlayAfterMissedScene(t *testing.T) {
+	r, p := headless(t), NewPlugin(Config{})
+	img := fill(red, image.Rect(0, 0, frameSize, frameSize))
+	drawHalf(t, r, p, func() {
+		p.asked = true
+		for _, draw := range []func(*image.RGBA) error{p.DrawOverlay, p.DrawPanel, p.DrawPrompt} {
+			if err := draw(img); err != nil {
+				t.Error(err)
+			}
+		}
+		if p.gotImage {
+			t.Error("the frame shows the overlay without the scene")
+		}
+	})
+
+	// A surface that has a size but no image, as after its loss.
+	var dc *gogpu.Context
+	if _, err := r.RenderToImage(1, 1, func(c *gogpu.Context) { dc = c }); err != nil {
+		t.Fatal(err)
+	}
+	surface := reflect.ValueOf(dc).Elem().FieldByName("surface")
+	if surface.IsNil() {
+		surface = reflect.ValueOf(r).Elem().FieldByName("primary")
+	}
+	for _, name := range []string{"width", "height"} {
+		*(*uint32)(surface.Elem().FieldByName(name).Addr().UnsafePointer()) = frameSize
+	}
+	p.beginDraw(dc)
+	if err := p.DrawOverlay(img); err != nil {
+		t.Errorf("no image: %v", err)
+	}
+	if !p.asked || p.gotImage {
+		t.Errorf("no image: asked %v, gotImage %v", p.asked, p.gotImage)
+	}
+}
+
+// An overlay in a frame without a scene is over black.
+func TestOverlayWithoutScene(t *testing.T) {
+	r, p := headless(t), NewPlugin(Config{})
+	img := drawHalf(t, r, p, func() {
+		if err := p.DrawOverlay(fill(red, image.Rect(0, 0, 8, frameSize))); err != nil {
+			t.Error(err)
+		}
+		if !p.asked || !p.gotImage || p.acquired.Load() == 0 {
+			t.Errorf("asked %v, gotImage %v, acquired %d", p.asked, p.gotImage, p.acquired.Load())
+		}
+	})
+	wantHalves(t, img, red, black)
 }
 
 func TestCheckFrameFormat(t *testing.T) {

@@ -15,32 +15,43 @@ import (
 // that sliding along a surface does not start inside it.
 const skin = 0.005
 
+// graze is how much nearer than skin a cast may come to a shape without
+// meeting it: more than rounding, so that a shape that a cast set down on a
+// floor slides over the joints of the floor.
+const graze = 0.02 * skin
+
 // space is one world's collision state. It implements [physics.Space].
 //
 //god3:world
 type space struct {
-	kin, prior []shape
-	pushes     []translation
-	crushed    []physics.Crushed
-	statics    []shape // static colliders and mesh triangles, sorted by stable ID
-	keys       []shape // the static colliders statics was built from (a mesh is one record)
-	scan       []shape // this tick's static colliders, compared with keys
-	order      []int   // scan indices in stable ID order, validated each tick
-	loading    int     // mesh colliders whose mesh is not loaded yet
-	tree       bvh
-	grid       dynamicGrid
-	trigGrid   dynamicGrid
-	dyn        []shape // kinematic colliders, characters and rigid bodies, sorted by stable ID
-	trig       []shape // trigger colliders, sorted by stable ID
-	rebuilt    uint64  // how many times the BVH was built (for tests)
+	kin, prior  []shape
+	pushes      []translation
+	crushed     []physics.Crushed
+	statics     []shape     // static colliders and mesh triangles, sorted by stable ID
+	keys        []shape     // the static colliders statics was built from (a mesh is one record)
+	scan        []shape     // this tick's static colliders, compared with keys
+	order       []int       // scan indices in stable ID order, validated each tick
+	keyAt       []int       // inverse of order, discarded on restore
+	changedKeys []int       // bounded scratch for sparse changes, in scan order
+	changedIDs  []uuid.UUID // of the keys that the last full comparison found changed, added or gone
+	stirs       []shape     // the bounds of the statics that changed in this step, before and after
+	stirTree    bvh         // over stirs
+	loading     int         // mesh colliders whose mesh is not loaded yet
+	tree        bvh
+	grid        dynamicGrid
+	trigGrid    dynamicGrid
+	dyn         []shape // kinematic colliders, characters and rigid bodies, sorted by stable ID
+	trig        []shape // trigger colliders, sorted by stable ID
+	rebuilt     uint64  // how many times the BVH was built (for tests)
 
-	// The last steps' colliders in storage order (seen.go): pass counts
-	// the steps, visited the colliders of this one. scanSame counts the
+	// Each pass visits a contiguous prefix of colliders in storage order.
+	// visitedWas excludes stale entries after a shorter pass. scanSame counts the
 	// statics in scan at the place they had in the last step's scan, of
 	// scanWas.
-	colliders                        []seenCollider
-	visited                          int
-	pass                             uint64
+	inputs                           []colliderInput
+	colliders                        []seenCollider // geometry and mass at the same index as inputs
+	visited, visitedWas              int
+	pass                             uint64 // monotonically counts steps for mesh cache eviction
 	scanSame, scanWas                int
 	bodyOrder, charOrder, jointOrder refOrder
 	others                           []jointOther // by joint, in stable-ID order
@@ -114,9 +125,8 @@ type sweepHit struct {
 
 // sweep moves the rounded segment p-q of radius r along the unit
 // direction dir, up to maxDist, and stops it skin short of the first
-// shape it would enter (conservative advancement: it advances by the gap
-// to the nearest surface, which nothing can close faster). Shapes it
-// already touches but moves away from or along do not stop it.
+// shape it would enter. Shapes it already touches but moves away from or
+// along do not stop it.
 func (sp *space) sweep(p, q vec3, r float32, dir vec3, maxDist float32, mask uint32, ignore uuid.UUID) sweepHit {
 	return sp.sweepExcept(p, q, r, dir, maxDist, mask, ignore, uuid.UUID{})
 }
@@ -163,44 +173,107 @@ func (sp *space) advance(p, q vec3, r float32, dir vec3, maxDist float32, pusher
 			maxDist = exact.dist
 		}
 	}
-	t := float32(0)
+	h := sweepHit{dist: maxDist}
+	for _, i := range sp.cand {
+		s := sp.at(i)
+		if pusher != (uuid.UUID{}) && s.id == pusher {
+			continue
+		}
+		if s.parts == nil {
+			s.stop(p, q, r, dir, &h)
+			continue
+		}
+		for j := range s.parts.parts {
+			part := s.partOf(j)
+			part.stop(p, q, r, dir, &h)
+		}
+	}
+	if !h.hit {
+		if exact.hit {
+			return exact
+		}
+		return h
+	}
+	if h.dist == 0 {
+		return h
+	}
+	// Of all that is met on the way, such as the triangles of a floor, the
+	// nearest there has the say, as it has where the sweep starts.
+	cp, cq := madd(p, dir, h.dist), madd(q, dir, h.dist)
+	for _, i := range sp.cand {
+		s := sp.at(i)
+		if pusher != (uuid.UUID{}) && s.id == pusher {
+			continue
+		}
+		c := s.distance(cp, cq, r)
+		if c.dist <= float32(skin*1.5) && dot(dir, c.normal) < -1e-4 &&
+			(c.dist < h.gap || (c.dist == h.gap && uuidLess(s.id, h.id))) && s.entered(cp, cq, r, dir, c) {
+			h.gap, h.normal, h.point, h.id = c.dist, c.normal, c.point, s.id
+		}
+	}
+	return h
+}
+
+// stop ends the sweep h of the rounded segment p-q at s, which is not a
+// compound, if it gets there first. The distance between two convex shapes
+// is convex in the way one of them goes, so it is never less than along its
+// tangent, which gives the next step: beside a wall that the sweep hardly
+// nears, the gap alone would take it nowhere. What it touches and moves
+// away from or along it never meets.
+func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) {
+	t, near := float32(0), float32(skin*1.5)
+	var c contact
 	for range 32 {
-		gap := maxDist - t
-		var best contact
-		var bestID uuid.UUID
-		blocked := false
-		cp, cq := madd(p, dir, t), madd(q, dir, t)
-		for _, i := range sp.cand {
-			s := sp.at(i)
-			if pusher != (uuid.UUID{}) && s.id == pusher {
-				continue
-			}
-			c := s.distance(cp, cq, r)
-			if c.dist <= float32(skin*1.5) {
-				if dot(dir, c.normal) < -1e-4 { // moving into it
-					if !blocked || c.dist < best.dist || (c.dist == best.dist && uuidLess(s.id, bestID)) {
-						best, bestID, blocked = c, s.id, true
-					}
-				}
-				continue
-			}
-			gap = min(gap, c.dist-skin)
+		c = s.distanceOne(madd(p, dir, t), madd(q, dir, t), r)
+		closing := -dot(dir, c.normal)
+		if !(closing > 0) || (c.dist <= float32(skin*1.5) && closing <= 1e-4) {
+			return
 		}
-		if blocked {
-			return sweepHit{dist: t, gap: best.dist, normal: best.normal, point: best.point, id: bestID, hit: true}
-		}
-		if gap <= 1e-6 {
+		if c.dist <= near {
 			break
 		}
-		t = min(maxDist, t+gap)
-		if t >= maxDist {
+		near = skin * 1.02 // one that starts apart comes all the way
+		step := (c.dist - skin) / closing
+		if c.dist > 1 {
+			// From afar the nearest point of the segment is not exact.
+			step *= 0.999
+		}
+		next := t + step
+		if !(next < h.dist) {
+			return
+		}
+		if next == t {
 			break
 		}
+		t = next
 	}
-	if exact.hit && t >= exact.dist-1e-6 {
-		return exact
+	if h.hit && t == h.dist && (c.dist > h.gap || (c.dist == h.gap && !uuidLess(s.id, h.id))) {
+		return
 	}
-	return sweepHit{dist: t}
+	if !s.entered(madd(p, dir, t), madd(q, dir, t), r, dir, c) {
+		return
+	}
+	*h = sweepHit{dist: t, gap: c.dist, normal: c.normal, point: c.point, id: s.id, hit: true}
+}
+
+// entered reports whether the rounded segment p-q, whose contact with s is
+// c, comes nearer than skin by more than graze if it goes on along dir. It
+// takes the steps of stop.
+func (s *shape) entered(p, q vec3, r float32, dir vec3, c contact) bool {
+	const deep = skin - graze
+	t := float32(0)
+	for range 16 {
+		if c.dist <= deep+graze/8 {
+			return true
+		}
+		closing := -dot(dir, c.normal)
+		if !(closing > 0) {
+			return false // it was nearest on the way here
+		}
+		t += (c.dist - deep) / closing
+		c = s.distance(madd(p, dir, t), madd(q, dir, t), r)
+	}
+	return true
 }
 
 func uuidLess(a, b uuid.UUID) bool {
@@ -269,7 +342,9 @@ func (sp *space) capture() (func() error, error) {
 		d: sp.d.clone(),
 	}
 	return func() error {
+		pass := sp.pass
 		*sp = saved
+		sp.pass = pass // the meshes go by it
 		sp.kin = slices.Clone(saved.kin)
 		sp.crushed = slices.Clone(saved.crushed)
 		sp.statics = slices.Clone(saved.statics)

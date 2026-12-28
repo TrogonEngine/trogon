@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func (s *stage) surface(p gfx.MaterialParams) gfx.MaterialID {
@@ -30,7 +30,7 @@ func TestVulkanSceneRefraction(t *testing.T) {
 	}
 	for _, aa := range []AntiAliasing{AAOff, AAMSAA4x} {
 		s := newStage(t, 128, 128, Config{DisableRayTracing: true, NoBackgroundPrewarm: true, AntiAliasing: aa})
-		quad := s.mesh(testscene.QuadMesh())
+		quad := s.mesh(shapes.QuadMesh())
 		white := mgl32.Vec4{1, 1, 1, 1}
 		pane := func(x, z, width, angle float32, mat gfx.MaterialID) gfx.Instance {
 			return gfx.Instance{Mesh: quad, Material: mat, Color: white, Transform: mgl32.Translate3D(x, 0, z).Mul4(mgl32.HomogRotate3DY(angle)).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(width, 1, 5))}
@@ -78,7 +78,7 @@ func TestVulkanSurfaceLayers(t *testing.T) {
 	}
 	s := newStage(t, 96, 96, Config{DisableRayTracing: true, NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	white := mgl32.Vec3{1, 1, 1}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: white.Vec4(1)}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Translate3D(0, 0, -2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Color: white.Vec4(1)}}
 	s.p.Sun.Color = white.Mul(.3)
 	s.p.Sun.Direction = mgl32.Vec3{-.5, 0, -.866}
 	read := func(p gfx.MaterialParams) int {
@@ -142,7 +142,7 @@ func checkLayeredTransmission(t *testing.T, aa AntiAliasing) {
 		}
 	}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	quad := s.mesh(testscene.QuadMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	pane := func(z float32, mat gfx.MaterialID) gfx.Instance {
 		return gfx.Instance{Mesh: quad, Material: mat, Color: white, Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4))}
 	}
@@ -175,7 +175,7 @@ func TestRasterTransparentShadow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := s.mesh(testscene.QuadMesh())
+	q := s.mesh(shapes.QuadMesh())
 	p.Instances = []gfx.Instance{{Mesh: q, Transform: mgl32.Scale3D(4, 1, 4), Color: white}, {Mesh: q, Material: pane, Transform: mgl32.Translate3D(-1.5, 1.5, 0).Mul4(mgl32.Scale3D(.8, 1, .8)), Color: white}}
 	read := func(alpha float32) int {
 		p.Instances[1].Color[3] = alpha

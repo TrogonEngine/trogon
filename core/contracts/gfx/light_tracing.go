@@ -34,6 +34,25 @@ type LightTracing struct {
 	NoReuse bool
 	// NoFilter shows the accumulated samples without spatial smoothing.
 	NoFilter bool
+	// Reveal transfers a path from a settled opaque pixel to a newly
+	// visible one for up to five frames. The full-view path budget stays
+	// fixed. It only applies to TracedFull.
+	Reveal bool
+	// SplitGlass traces reflection and transmission separately at the
+	// first glass face. Each signal follows its own hit across frames.
+	// TracedFull only. A glass pixel costs up to two camera paths.
+	SplitGlass bool
+	// VisibleLights shows analytic rectangles, discs and tubes to
+	// camera and glossy rays. Applies to TracedFull.
+	VisibleLights bool
+	// IndirectReuse resamples first diffuse bounces across nearby
+	// receivers in the previous frame. A replay traces visibility
+	// and lighting again. TracedFull only, up to one extra path.
+	IndirectReuse bool
+	// Guiding learns bright directions around opaque surfaces for
+	// the first diffuse bounce. TracedFull only. Rays still sample
+	// the full hemisphere and check the current scene.
+	Guiding bool
 	// Neural smooths with the small trained network instead of the
 	// built-in filter.
 	Neural bool
@@ -50,6 +69,9 @@ type Caustics struct {
 	Photons uint32
 	// Strength scales the focused light. Zero means 1.
 	Strength float32
+	// IndirectRadius is the world-space gather radius at secondary hits
+	// with TracedFull. Zero uses 7.5 cm. A negative value disables it.
+	IndirectRadius float32
 	// Dispersion splits white light by the glass's Abbe number.
 	Dispersion bool
 }

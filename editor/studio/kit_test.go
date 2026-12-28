@@ -9,7 +9,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/ui/geometry"
 )
 
@@ -192,7 +192,7 @@ func screenStudio(t testing.TB, root, name, src string, recover bool) (*studio, 
 	if src != "" {
 		copyFile(t, src, filepath.Join(root, name))
 	}
-	app := core.NewApp(store.New(), previewTypes{})
+	app := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

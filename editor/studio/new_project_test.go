@@ -8,7 +8,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/examples"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/project"
@@ -28,7 +28,7 @@ func startStudio(t *testing.T) (e *studio, home string) {
 
 func testApp(t *testing.T) *core.App {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{}, partTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{}, partTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

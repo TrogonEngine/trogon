@@ -11,6 +11,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"sync"
 )
 
 // API maps event names to the numeric fields exposed by a game. A nil API
@@ -84,6 +85,16 @@ type frame struct {
 	requests []Request
 	invalid  bool
 }
+
+// A handler borrows its own frame, even when a program runs concurrently.
+// Requests escape to the caller, so only recycle the frame, never their array.
+var frames = sync.Pool{New: func() any { return new(frame) }}
+
+func releaseFrame(f *frame) {
+	*f = frame{}
+	frames.Put(f)
+}
+
 type statement func(*frame)
 type expression func(*frame) float64
 
@@ -128,7 +139,9 @@ func (p *Program) RunAt(event, subject string, v, state Values) ([]Request, erro
 	if !ok {
 		return nil, nil
 	}
-	f := frame{subject: subject}
+	f := frames.Get().(*frame)
+	defer releaseFrame(f)
+	f.subject = subject
 	for i, name := range h.names {
 		src := v
 		if i >= h.inputs {
@@ -140,7 +153,7 @@ func (p *Program) RunAt(event, subject string, v, state Values) ([]Request, erro
 		}
 		f.slots[i] = x
 	}
-	h.run(&f)
+	h.run(f)
 	if f.invalid {
 		return nil, fmt.Errorf("%s: invalid arithmetic or action argument", event)
 	}

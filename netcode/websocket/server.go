@@ -27,22 +27,31 @@ type Config struct {
 	// "*" allows all. Programs that are no browser name no page and may
 	// connect too: who may play is for the endpoint's Authorize to say.
 	Origins []string
-	// MaxConns limits the connections, also of those who have no session.
+	// MaxConns limits the connections, also of those who have no session. When
+	// all places are taken a new connection gets that of one without a
+	// session, if there is one: the oldest of the address that has the most.
 	MaxConns int
 }
 
 // Server takes WebSocket connections and is the transport of an endpoint.
 type Server struct {
-	under   netcode.Transport
-	config  Config
-	inbox   inbox
-	turn    bool
-	tasks   *core.TaskGroup
-	mu      sync.Mutex
-	next    uint64
-	closed  bool
-	taken   int // connections, those being opened included
-	streams map[netip.AddrPort]*link
+	under  netcode.Transport
+	config Config
+	inbox  inbox
+	turn   bool
+	tasks  *core.TaskGroup
+	mu     sync.Mutex
+	next   uint64
+	closed bool
+	conns  map[netip.AddrPort]*place // those being opened included
+	limit  time.Duration             // joinLimit, less in tests
+}
+
+// place is one of the MaxConns.
+type place struct {
+	number uint64
+	from   netip.Prefix // of the network the player comes from
+	link   *link        // nil until the connection is open
 }
 
 // NewServer returns a Server. Datagrams for other addresses than those of its
@@ -52,7 +61,7 @@ func NewServer(under netcode.Transport, config Config) *Server {
 		config.MaxConns = DefaultMaxConns
 	}
 	return &Server{
-		under: under, config: config, streams: map[netip.AddrPort]*link{},
+		under: under, config: config, conns: map[netip.AddrPort]*place{}, limit: joinLimit,
 		tasks: core.NewTaskGroup(context.Background(), "netcode.websocket", nil),
 	}
 }
@@ -73,7 +82,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this page may not connect", http.StatusForbidden)
 		return
 	}
-	at, ok := s.reserve()
+	at, out, ok := s.reserve(r.RemoteAddr)
+	if out != nil {
+		_ = out.conn.Close()
+	}
 	if !ok {
 		http.Error(w, "the server is full", http.StatusServiceUnavailable)
 		return
@@ -86,6 +98,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = conn.SetDeadline(time.Time{})
 	l := newLink(conn, buffered.Reader, false)
+	l.ends = time.Now().Add(s.limit)
 	l.out = append(l.out, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+acceptKey(key)+"\r\n\r\n"...)
 	l.signal()
 	if !s.open(at, l) {
@@ -116,31 +129,80 @@ func (s *Server) allowed(r *http.Request) bool {
 	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 
-func (s *Server) reserve() (netip.AddrPort, bool) {
+// reserve takes a place. The caller closes the link that had to leave for it,
+// if any.
+func (s *Server) reserve(remote string) (at netip.AddrPort, out *link, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.taken == s.config.MaxConns {
-		return netip.AddrPort{}, false
+	if s.closed {
+		return netip.AddrPort{}, nil, false
 	}
-	s.taken++
+	if len(s.conns) >= s.config.MaxConns {
+		if out = s.dismiss(); out == nil {
+			return netip.AddrPort{}, nil, false
+		}
+	}
 	s.next++ // never used twice, so nothing reaches the next player
-	return address(s.next), true
+	at = address(s.next)
+	s.conns[at] = &place{number: s.next, from: network(remote)}
+	return at, out, true
+}
+
+// dismiss frees the place of a connection without a session. A program that
+// holds many gives up its own that way, and not that of a player who is just
+// joining from elsewhere.
+func (s *Server) dismiss() *link {
+	now := time.Now()
+	idlers := map[netip.Prefix]int{}
+	for _, p := range s.conns {
+		if p.link != nil && p.link.idles(now) {
+			idlers[p.from]++
+		}
+	}
+	var out *place
+	for _, p := range s.conns {
+		if p.link == nil || !p.link.idles(now) {
+			continue
+		}
+		if out == nil || idlers[p.from] > idlers[out.from] || idlers[p.from] == idlers[out.from] && p.number < out.number {
+			out = p
+		}
+	}
+	if out == nil {
+		return nil
+	}
+	delete(s.conns, address(out.number))
+	return out.link
+}
+
+// network returns the part of an address that one owner has.
+func network(remote string) netip.Prefix {
+	a, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return netip.Prefix{}
+	}
+	ip, bits := a.Addr().Unmap(), 32
+	if ip.Is6() {
+		bits = 64
+	}
+	p, _ := ip.Prefix(bits)
+	return p
 }
 
 func (s *Server) release(at netip.AddrPort) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.taken--
-	delete(s.streams, at)
+	delete(s.conns, at)
 }
 
 func (s *Server) open(at netip.AddrPort, l *link) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.tasks.Go("write", func(context.Context) error { l.write(); return nil }) != nil {
+	p := s.conns[at]
+	if s.closed || p == nil || s.tasks.Go("write", func(context.Context) error { l.write(); return nil }) != nil {
 		return false
 	}
-	s.streams[at] = l
+	p.link = l
 	return true
 }
 
@@ -153,10 +215,16 @@ func (s *Server) Send(now time.Duration, to netip.AddrPort, b []byte) error {
 		return s.under.Send(now, to, b)
 	}
 	s.mu.Lock()
-	l := s.streams[to]
+	var l *link
+	if p := s.conns[to]; p != nil {
+		l = p.link
+	}
 	s.mu.Unlock()
 	if l == nil {
 		return ErrClosed
+	}
+	if !netcode.IsGreeting(b) {
+		l.keep(time.Now())
 	}
 	return l.send(opBinary, b)
 }
@@ -182,7 +250,13 @@ func (s *Server) Receive(now time.Duration, b []byte) (int, netip.AddrPort, bool
 func (s *Server) Conns() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.streams)
+	n := 0
+	for _, p := range s.conns {
+		if p.link != nil {
+			n++
+		}
+	}
+	return n
 }
 
 // Dropped returns how many datagrams were dropped because too many waited.
@@ -193,8 +267,10 @@ func (s *Server) Dropped() uint64 { return s.inbox.lost() }
 func (s *Server) Close() error {
 	s.mu.Lock()
 	s.closed = true
-	for _, l := range s.streams {
-		l.finish()
+	for _, p := range s.conns {
+		if p.link != nil {
+			p.link.finish()
+		}
 	}
 	s.mu.Unlock()
 	return s.tasks.Shutdown(2 * writeLimit)

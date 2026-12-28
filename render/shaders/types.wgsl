@@ -9,7 +9,7 @@ struct Light {
     // 1 spot, 2 rectangle, 4 disc, plus 1 for a two-sided area light, 3.25
     // a tube, plus in 1/1024ths the light channels it is not in
     direction_type: vec4<f32>,
-    color_shadow: vec4<f32>,   // rgb colour (an area light's radiance), w shadow slot (-1: none), plus its picture in 1/128ths
+    color_shadow: vec4<f32>,   // rgb colour (an area light's radiance), w shadow slot (-1: none, between -2 and -1: only rays find its shadows), plus its picture in 1/128ths
     // spot: x cos(outer), y 1/(cos(inner)-cos(outer)); area: xyz the right
     // half side (the disc's radius along it), w the up half side's length;
     // tube: xyz from its centre to its tip, w its radius
@@ -30,7 +30,18 @@ struct RayOpening {
     across:vec4<f32>,
     upright:vec4<f32>,
     transfer:mat4x4<f32>,
-    tint:vec4<f32>, // w: inactive, rectangle or ellipse
+    tint:vec4<f32>, // w: 0 inactive, 1/2 rectangular/round mirror, 3/4 linked aperture
+    optics:vec4<f32>, // facing reflectance, blur cone, distortion in metres, repeats per metre
+    backing:vec4<f32>, // fallback colour, normal map header
+};
+
+// A patch of fog (fog_volume.go).
+struct FogVolume {
+    inverse: mat4x4<f32>,  // world to the unit cube
+    fog: vec4<f32>,        // scattering, w extinction per metre
+    size: vec4<f32>,       // of the cube in metres, w its shape
+    look: vec4<f32>,       // edge, falloff, noise and 1 over the size of its clouds
+    offset: vec4<f32>,
 };
 
 struct Frame {
@@ -55,8 +66,8 @@ struct Frame {
     output_size: vec4<f32>,     // native width, height and reciprocals
     hud: vec4<f32>,             // origin in pixels, inverse size (zero when hidden)
     hud_opacity: f32,           // scales both colour and coverage after tone mapping
-    glass_table: u32, // zero uses ordinary dithered depth shadows
-    ray_decals: u32, // optional word offset in the ray coverage buffer
+    working_space: u32,         // 0 linear Rec.709, 1 linear Rec.2020
+    gamut_compression: f32,     // fraction of available chroma in the soft shoulder
     fog: vec4<f32>,             // density at the camera (0: no fog), falloff per metre, clear distance, sun glow
     fog_color: vec4<f32>,       // rgb, w most opacity
     lens: vec4<f32>,            // vignette, grain, grain seed, auto exposure on
@@ -85,6 +96,7 @@ struct Frame {
     wind_phase: vec4<f32>, // XZ origin, seconds, active
     wind_paths: array<vec4<f32>, 4>, // segment endpoints
     wind_flows: array<vec4<f32>, 4>, // velocity, inverse length squared, inverse radius squared
+    wind_boxes: array<vec4<f32>,8>,
     cloud_layer: vec4<f32>, // base, thickness, extinction, coverage
     cloud_flow: vec4<f32>, // XZ offset, inverse scale, maximum distance
     cloud_steps: vec4<f32>, // x cloud steps, yz reduced atmosphere size (0 for inline), w shadow strength
@@ -97,7 +109,7 @@ struct Frame {
     previous_clip: mat4x4<f32>, // current clip to previous clip, including world origin changes
     shutter: vec4<f32>, // open fraction, max streak pixels, protected depth, sample pairs
     defocus: vec4<f32>, // focal depth, radius at infinity in output pixels
-    grade: vec4<f32>, // tone curve (0 ACES, 1 AgX), contrast, vibrance, skin diffusion
+    grade: vec4<f32>, // tone curve (0 ACES, 1 AgX), contrast, vibrance, skin diffusion (0 off, 1 plus the border in pixels)
     air_filter: vec4<f32>,
     temporal_clip: mat4x4<f32>, // current stable clip space to prior stable clip space
     temporal_jitter: vec4<f32>, // XY current, ZW previous raster shift in NDC
@@ -107,6 +119,7 @@ struct Frame {
     prior_wind_phase: vec4<f32>,
     prior_wind_paths: array<vec4<f32>, 4>,
     prior_wind_flows: array<vec4<f32>, 4>,
+    prior_wind_boxes: array<vec4<f32>,8>,
     temporal_upscale: u32, // reconstruct internal samples at the output grid
     motion_active: u32,
     temporal_weight: f32, // zero for a new sequence or camera cut
@@ -114,6 +127,7 @@ struct Frame {
     pixel_lights: u32,
     optical_blend: u32,
     fog_lamp_count: u32,
+    ray_decals: u32, // word offset of the surface decals in the ray coverage buffer, 0 for none
     fog_lamps: array<Light,16>,
     ray_light_count: u32, // includes the off-camera tail of the light buffer
     reservoir_bank: u32, // 0 disabled, 1 or 2 current write bank
@@ -126,21 +140,25 @@ struct Frame {
     optics: vec4<f32>, // distortion, glare, metering, curves enabled
     tone_curve: array<vec4<f32>,17>,
     plume_slots: array<vec4<u32>,2>, // point and spot shadow faces in the volume light grid
-    fire_slots: array<vec4<u32>,4>, // one-based cluster light for each radiant volume
+    fire_slots: array<vec4<u32>,4>, // two one-based cluster slots per radiant volume, 16 bits each
     openings: array<RayOpening,16>,
     fog_slots: array<vec4<u32>,4>, // four one-based shadow addresses per uniform row
     iris: vec4<f32>, // blade count, rotation, roundness, horizontal squeeze
     smoke_box: vec4<f32>,
     smoke_side: u32,
     ground_offset: u32, // end of the projector table in vec4s
+    ray_splats: u32, // threaded Gaussian tree in the shared ray coverage buffer
+    ray_guide: u32, // first six-word reflection record, following the placement table
     ground_patch: vec4<f32>,
     storms: array<vec4<f32>,4>,
     precipitation: array<vec4<f32>,4>,
     water_light: vec4<f32>, // caustic gain, rain intensity, puddle reflection gain
-    light_extra: vec4<u32>, // x: the table of light pictures in ltc_table, y: the light channels the sun is not in (light_extras.wgsl), z: those the moon is not in, w: the shadow layer of the moon's first cascade
+    light_extra: vec4<u32>, // x: the table of light pictures in ltc_table, y: the light channels the sun is not in (light_extras.wgsl), plus 256 when it casts shadows, z: the same for the moon, w: the shadow layer of the moon's first cascade
     moon_dir: vec4<f32>, // the second directional light: where it shines, and its shadow cascades
     moon_color: vec4<f32>, // w: twice the tangent of its angular radius
     moon_cascades: array<mat4x4<f32>,4>, // by the sun's slices
+    aerosol_field: array<vec4<f32>,8>,
+    aerosol_loss: vec4<f32>, // extinction per packet metre and field count
     air_veil: vec4<f32>, // what the physical sky's air at the camera takes from light a metre, w its falloff with height (air_media.wgsl)
     fog_grid: vec4<f32>, // fog volumes: far edge of the first slice, slices per e-fold of distance, 1 when there are any, weight of the last frame's grid
     fog_ambient: vec4<f32>, // the sky's light on them, w asymmetry
@@ -159,6 +177,22 @@ struct Frame {
     grass_info: vec4<u32>, // the first cell's place in bend_field, cells a side (0: none)
     grass_prior: vec4<f32>, // XZ of the same cell in the coordinates of the last frame
     hair_info: vec4<u32>, // hair volumes (hair_volume.wgsl): where in ltc_table, how many, cells a side. w: scene trace table
+    ray_gaze: vec4<f32>, // centre in scene pixels, inner radius and transition width
+    stereo_proj: mat4x4<f32>, // second eye during the paired opaque pass
+    particle_shadow_count: vec4<u32>,
+    particle_shadows: array<vec4<f32>,128>, // two records per depth layer
+    glass_info: vec4<u32>, // sun and moon sheet counts, shadow atlas layer and tile grid width
+    glass_proj: array<mat4x4<f32>,8>,
+    glass_tint: array<vec4<f32>,8>,
+    glass_lamps: array<vec4<u32>,2>, // base shadow slot + 1 of the lamp each tile is for, 0 for the sun, moon and none
+    cloud_upper_shade: vec4<f32>, // base, inverse height, sun and moon gains
+    puddle_levels: vec4<f32>, // visible planes ordered by coverage, count
+    fog_changes: array<vec4<f32>,64>, // changed light bounds in pairs, fog_shift.w counts pairs
+    reflected_fog: array<FogVolume,16>,
+    reflected_air: vec4<f32>, // incident sky RGB, reflected volume count
+    fog_plane: vec4<f32>, // planar reflection start, unit normal and height
+    water_profile: vec4<f32>, // local XZ slopes and quadratic height coefficients
+    view_clip: vec4<f32>, // View.Clip: only where dot(xyz, p) + w >= 0 is drawn. Zero draws all.
 };
 
 // A material's parameters: bind group 2.
@@ -167,7 +201,7 @@ struct Material {
     base_color: vec4<f32>,
     emissive: vec4<f32>,       // rgb, w clearcoat
     params: vec4<f32>,         // metallic, roughness, normal scale, occlusion strength
-    alpha: vec4<f32>,          // x alpha cutoff, y XY normal (1 in game presets, 2 in all views), z mask 1 / blend -1, w glass IOR
+    alpha: vec4<f32>,          // x alpha cutoff, y 1 for a normal map without Z, z mask 1 / blend -1, w glass IOR
     scatter: vec4<f32>,        // wrapped diffuse strengths RGB, w maximum
     transmission: vec4<f32>, // RGB absorption per metre, w slab thickness
     surface: vec4<f32>,      // wetness, anisotropy, sheen, coating
@@ -178,6 +212,7 @@ struct Material {
     coating: vec4<f32>,        // tangent rotation cos/sin, coat roughness, custom dielectric flag
     film: vec4<f32>,           // thin film strength, IOR and thickness in nanometres
     push: vec4<f32>,           // x: radians a metre of a plant leans when pressed flat
+    neural: vec4<u32>,         // MR, normal, occlusion and emissive word offsets. Base uses uv_sets.y.
 };
 
 // A BVH node of the ray-traced scene: a box, and either two children
@@ -287,11 +322,10 @@ struct SurfaceBox {
 
 struct SurfaceDecals {
     boxes: array<SurfaceBox, 64>,
-    // One 64-bit candidate mask per world cell. Wide alignment matches
-    // the uniform layout on all backends.
+    // XY: which boxes touch each cell of a grid of 8 by 4 by 8, one bit a box.
     cells: array<vec4<u32>, 256>,
-    grid_min: vec4<f32>,
-    grid_scale: vec4<f32>,
+    grid_min: vec4<f32>,   // its corner in the world
+    grid_scale: vec4<f32>, // cells per metre
     count: u32,
 };
 #endif
@@ -309,6 +343,11 @@ struct ShadowTable {
 
 // Painted clouds (cloud_cover.go).
 struct CloudSky {
+    upper_place: vec4<f32>,
+    upper_layer: vec4<f32>,
+    upper_drift: vec4<f32>,
+    upper_look: vec4<f32>,
+    sampling: vec4<f32>, // adaptive depth edges, full grid, reserved
     place: vec4<f32>,     // x and z of the map's corner, 1 over its size
     layer: vec4<f32>,     // base, thickness, extinction per metre, 1 over the size of the noise
     drift: vec4<f32>,     // x and z of the noise, churn, 1 when the map repeats
@@ -350,15 +389,6 @@ struct OpticsSky {
     shade: vec4<f32>,      // the middle of the clouds' shadow, half the width of its finest part
 };
 
-// A patch of fog (fog_volume.go).
-struct FogVolume {
-    inverse: mat4x4<f32>,  // world to the unit cube
-    fog: vec4<f32>,        // scattering, w extinction per metre
-    size: vec4<f32>,       // of the cube in metres, w its shape
-    look: vec4<f32>,       // edge, falloff, noise and 1 over the size of its clouds
-    offset: vec4<f32>,
-};
-
 // The hot air in a view. A volume is the same as one of fog, with its strength
 // in fog.w.
 struct HeatVolumes {
@@ -373,6 +403,8 @@ struct FogVolumes {
 // Bind group 1 of the physically based sky (sky_air.wgsl). Lengths are in
 // kilometres.
 struct SkyAir {
+    aerosol_field: array<vec4<f32>,8>, // eye-relative km and inverse radii
+
     eye: vec4<f32>,       // which way is up at the camera, and its height
     shape: vec4<f32>,     // planet radius, thickness of the air, 1/height of the air and of the haze
     rayleigh: vec4<f32>,  // scattering at sea level, w asymmetry of the haze

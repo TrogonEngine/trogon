@@ -80,6 +80,7 @@ func (r *Recorder) Event(e audioscan.Event) { r.rec.Events = append(r.rec.Events
 func (r *Recorder) Submit(c a.Command) bool {
 	m := r.mix
 	dropped := m.Dropped()
+	old := r.slot(c.ID) // the voice of the ID until now
 	if !m.Submit(c) {
 		return false
 	}
@@ -87,26 +88,26 @@ func (r *Recorder) Submit(c a.Command) bool {
 	refused := m.Dropped() != dropped
 	switch c.Kind {
 	case a.Play:
-		r.play(&c, refused)
+		r.play(&c, old, refused)
 	case a.Stop:
-		if i := r.slot(c.ID); i >= 0 && !refused && r.open[i] != 0 {
-			r.live[r.open[i]-1].stopped = true
+		if old >= 0 && !refused && r.open[old] != 0 {
+			r.live[r.open[old]-1].stopped = true
 		}
 	}
 	return true
 }
 
-// slot finds the voice of a command that was just applied.
+// slot finds the voice that commands with this ID reach.
 func (r *Recorder) slot(id uint32) int {
 	for i := range r.mix.voices {
-		if v := &r.mix.voices[i]; v.Clip != nil && v.id == id {
+		if v := &r.mix.voices[i]; v.Clip != nil && v.id == id && !v.stopping {
 			return i
 		}
 	}
 	return -1
 }
 
-func (r *Recorder) play(c *a.Command, refused bool) {
+func (r *Recorder) play(c *a.Command, old int, refused bool) {
 	s := &c.Sound
 	v := audioscan.Voice{Voice: len(r.rec.Voices) + 1, ID: c.ID, Entity: s.Entity, Bus: s.Bus.String(),
 		Start: r.tick, Stop: r.tick, End: audioscan.Refused, Verdict: audioscan.Refused, Level: audioscan.FloorDB}
@@ -120,8 +121,11 @@ func (r *Recorder) play(c *a.Command, refused bool) {
 		v.Distance = math.Round(100*math.Sqrt(x*x+y*y+z*z)) / 100
 	}
 	if !refused {
+		if old >= 0 {
+			r.close(old, "replaced")
+		}
 		i := r.slot(c.ID)
-		r.close(i, "replaced")
+		r.close(i, "stopped") // a voice whose last milliseconds had to make room
 		v.End, v.Verdict = "playing", ""
 		r.open[i] = v.Voice
 		r.stream = r.stream || s.Clip.Stream != nil
@@ -301,7 +305,6 @@ func (r *Recorder) Recording() *audioscan.Recording {
 type tap struct {
 	before [blockFrames * 2]float32
 	ch, at int
-	gain   float32 // ducking of the music at the start of the block
 	voices [MaxVoices]tapped
 }
 
@@ -331,17 +334,13 @@ func (t *tap) take(slot int, out []float32, bus a.Bus) {
 }
 
 // end applies the levels that come after the buses are summed.
-func (t *tap) end(m *Mixer, duck []bool) {
+func (t *tap) end(m *Mixer, duck []float32) {
 	n := len(duck) * t.ch
-	var music [blockFrames]float32
-	g := t.gain
-	for j, speaking := range duck {
-		if speaking {
-			g = .501187
-		} else {
-			g = min(1, g+.498813/(.2*float32(m.format.Rate)))
-		}
-		music[j] = g * m.gains[a.Master]
+	var music, master [blockFrames]float32
+	level, pause := m.master, m.pauseGain
+	for j, gain := range duck {
+		master[j] = float32(level.next()) * float32(pause.next())
+		music[j] = gain * master[j]
 	}
 	for i := range t.voices {
 		v := &t.voices[i]
@@ -353,7 +352,7 @@ func (t *tap) end(m *Mixer, duck []bool) {
 			continue
 		}
 		for j := range v.pcm[t.at:] {
-			g := m.gains[a.Master]
+			g := master[j/t.ch]
 			if v.bus == a.Music {
 				g = music[j/t.ch]
 			}

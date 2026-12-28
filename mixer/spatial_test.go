@@ -162,8 +162,12 @@ func TestSpatialMotionAndIsolation(t *testing.T) {
 	c.Kind = a.Play
 	c.Sound.Pose.Position[0] = 1
 	m.Submit(c)
+	hush := &a.Clip{Format: stereo, PCM: []float32{0, 0}, LoopEnd: 1}
+	for i := range uint32(MaxVoices - 1) { // leave no other slot for the last sound
+		m.Submit(play(100+i, a.UI, hush))
+	}
 	m.Render(buf)
-	m.Submit(play(11, a.UI, &a.Clip{Format: stereo, PCM: []float32{0, 0}, LoopEnd: 1}))
+	m.Submit(play(11, a.UI, hush))
 	m.Render(buf)
 	if slices.Max(buf) != 0 || slices.Min(buf) != 0 {
 		t.Fatal("old delay line leaked to reused slot")

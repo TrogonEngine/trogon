@@ -12,7 +12,7 @@ const (
 	DefaultDelay = 3
 
 	window = 64 // pieces
-	given  = 10 // missing pieces in a row that end a speech: 200 ms
+	given  = 10 // pieces made up while none newer is here, to end a speech: 200 ms
 	extra  = 6  // pieces above the delay, before one is left out
 )
 
@@ -22,7 +22,9 @@ const (
 //	t := voice.NewTalker(voice.DefaultDelay)
 //	clip := &audio.Clip{Stream: t}
 //
-// Play the clip once and leave it on: it is silent while the player is.
+// Play the clip once and leave it on: it is silent while the player is. It can
+// stay when the player comes back with a new session, or another player gets the
+// number.
 type Talker struct {
 	delay int
 
@@ -33,12 +35,17 @@ type Talker struct {
 	newest atomic.Uint32
 	active atomic.Bool
 	closed atomic.Bool
+	behind atomic.Bool // live speech is too far ahead of next to be kept
 	lost   atomic.Uint64
+
+	// The side that calls Push.
+	stream uint16 // the Encoder that is heard
+	shift  uint32 // from its numbers to those here, which go on over all streams
 
 	// The mixer's side.
 	playing bool
-	wait    int // pieces of silence before the speech
-	missing int
+	wait    int            // pieces of silence before the speech
+	missing int            // pieces made up since the newest one was played
 	last    [Frame]float32 // the piece being played
 	gain    float32        // of a repeated piece
 	at      int
@@ -64,14 +71,21 @@ func (t *Talker) Push(b []byte) error {
 	if err := Check(b); err != nil {
 		return err
 	}
-	n := number(b)
+	if s := stream(b); s != t.stream {
+		// A new Encoder counts from 1 again. Its first piece comes after all
+		// that is here.
+		t.stream, t.shift = s, t.newest.Load()+1-number(b)
+	}
+	n := number(b) + t.shift
 	next := t.next.Load()
-	if n < next {
+	if ahead(n, next) < 0 {
 		return nil // too late
 	}
 	active := t.active.Load()
 	if active && n-next >= window {
-		return nil // far ahead of what is played: the mixer has stopped
+		// The mixer stood still, as in a pause. What is here is old by now.
+		t.behind.Store(true)
+		return nil
 	}
 	s := &t.slots[n%window]
 	if s.number.Load() == n && active {
@@ -82,14 +96,24 @@ func (t *Talker) Push(b []byte) error {
 	s.ends = b[1]&flagLast != 0
 	s.number.Store(n)
 	if !active {
+		t.behind.Store(false)
 		t.newest.Store(n)
 		t.next.Store(n)
 		t.active.Store(true)
-	} else if n > t.newest.Load() {
+		return nil
+	}
+	if ahead(n, t.newest.Load()) > 0 {
 		t.newest.Store(n)
+	}
+	if ahead(n, t.next.Load()) >= 0 {
+		t.active.Store(true) // the speech before may have ended meanwhile
 	}
 	return nil
 }
+
+// ahead returns how many pieces a comes after b. The numbers may pass the
+// largest one, since a player's program can start anywhere.
+func ahead(a, b uint32) int { return int(int32(a - b)) }
 
 // Talking reports whether the player speaks now, for a sign on the screen.
 func (t *Talker) Talking() bool { return t.active.Load() }
@@ -135,6 +159,14 @@ func (t *Talker) sample() float32 {
 // advance makes the next piece the one that is played. It reports false while
 // there is none to play.
 func (t *Talker) advance() bool {
+	if t.behind.Load() {
+		// Go on with what comes next. The slots are kept from Push until the
+		// speech has ended.
+		t.next.Store(t.newest.Load() + 1)
+		t.end()
+		t.behind.Store(false)
+		return false
+	}
 	if !t.playing {
 		if !t.active.Load() {
 			return false
@@ -147,7 +179,11 @@ func (t *Talker) advance() bool {
 		return true
 	}
 	n, newest := t.next.Load(), t.newest.Load()
-	if int(int32(newest-n)) > t.delay+extra {
+	// Lost ones that were made up before a newer one came are not made up again.
+	for ; t.missing > 0 && ahead(newest, n) > 0 && t.slots[n%window].number.Load() != n; t.missing-- {
+		n++
+	}
+	if ahead(newest, n) > t.delay+extra {
 		// The other clock runs faster, or a burst came: catch up.
 		n++
 	}
@@ -158,20 +194,19 @@ func (t *Talker) advance() bool {
 		t.next.Store(n + 1)
 		if ends {
 			t.end()
+			t.resume(n)
 		}
 		return true
 	}
-	t.missing++
-	if t.missing > given {
+	if ahead(newest, n) >= 0 {
+		n++ // lost: later ones are here
+	} else if t.missing++; t.missing > given {
 		t.next.Store(n)
 		t.end()
 		return false
 	}
 	t.lost.Add(1)
 	t.gain *= .5 // the piece before, fainter each time
-	if n <= newest {
-		n++ // lost: later ones are here
-	}
 	t.next.Store(n)
 	return true
 }
@@ -179,4 +214,16 @@ func (t *Talker) advance() bool {
 func (t *Talker) end() {
 	t.playing = false
 	t.active.Store(false)
+}
+
+// resume goes on with the speech after the one that ended in piece n, if some
+// of it is here. A player who pauses for a moment sends it before the end has
+// been played. What is here counts as held back.
+func (t *Talker) resume(n uint32) {
+	held := ahead(t.newest.Load(), n)
+	if held <= 0 {
+		return
+	}
+	t.playing, t.wait, t.missing = true, max(0, t.delay-held), 0
+	t.active.Store(true)
 }

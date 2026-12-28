@@ -12,6 +12,7 @@ import (
 const (
 	lightSwitch           = "TROGON_LIGHT_EXTRAS"
 	lightModule moduleKey = 1 << 34
+	volumesCall           = "fn in_volumes(" // of air_media.wgsl
 	drySwitch             = "TROGON_DRY_SURFACE"
 	dryModule   moduleKey = 1 << 35
 	dryLighting uint8     = 2
@@ -164,4 +165,11 @@ func (c *pipelineCache) hasLightExtras(shader string) bool {
 	defer c.mu.Unlock()
 	p := c.programs[shader]
 	return p != nil && p.lightExtras
+}
+
+func (c *pipelineCache) showsVolumes(shader string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p := c.programs[shader]
+	return p != nil && p.volumes
 }

@@ -48,6 +48,32 @@ func isArea(t gfx.LightType) bool {
 	return t == gfx.LightRect || t == gfx.LightDisc || t == gfx.LightTube
 }
 
+// areaHalf returns an area light's half sides as the renderer draws them
+// (render's areaFrame): at least half a millimetre, a disc's both its radius.
+func areaHalf(l *gfx.Light) (w, h float32) {
+	w, h = max(l.Width, 1e-3)/2, max(l.Height, 1e-3)/2
+	if l.Type == gfx.LightDisc {
+		h = w
+	}
+	return w, h
+}
+
+// reach2 is the square of how far from its centre a light shines. Range 0
+// stands for one from the brightness, and an area light's range is measured
+// from its edge.
+func reach2(l *gfx.Light) float32 {
+	r2 := l.Range * l.Range
+	if l.Range == 0 {
+		r2 = max(l.Color[0], l.Color[1], l.Color[2]) * l.Intensity * 100
+	}
+	if isArea(l.Type) {
+		w, h := areaHalf(l)
+		reach := float32(math.Sqrt(float64(r2))) + float32(math.Hypot(float64(w), float64(h)))
+		r2 = reach * reach
+	}
+	return r2
+}
+
 // tubeAxis is the direction a tube lies in: a rectangle's right (render's
 // areaFrame).
 func tubeAxis(l *gfx.Light) mgl32.Vec3 {
@@ -99,10 +125,7 @@ func prepare(surfaces []Surface, lights []gfx.Light) ([]face, []emitter, error) 
 			(l.Type != gfx.LightPoint && l.Type != gfx.LightSpot && !isArea(l.Type)) {
 			return nil, nil, fmt.Errorf("dynamicgi: invalid light %d", i)
 		}
-		m := emitter{Light: l, range2: l.Range * l.Range}
-		if l.Range == 0 {
-			m.range2 = max(l.Color[0], l.Color[1], l.Color[2]) * l.Intensity * 100
-		}
+		m := emitter{Light: l, range2: reach2(&l)}
 		if isArea(l.Type) {
 			if !finite(l.Direction.Len()) || !finite(l.Width) || !finite(l.Height) || l.Width < 0 || l.Height < 0 {
 				return nil, nil, fmt.Errorf("dynamicgi: invalid area light %d", i)
@@ -111,16 +134,11 @@ func prepare(surfaces []Surface, lights []gfx.Light) ([]face, []emitter, error) 
 			if l.Direction.Len() > 0 {
 				m.dir = l.Direction.Normalize()
 			}
-			// The renderer's sizes (render's areaFrame): half sides of at
-			// least half a millimetre, a disc's both its radius.
-			w, h := max(l.Width, 1e-3)/2, max(l.Height, 1e-3)/2
+			w, h := areaHalf(&l)
 			m.spread = 4 * w * h / math.Pi
 			if l.Type == gfx.LightDisc {
-				h, m.spread = w, w*w
+				m.spread = w * w
 			}
-			// The range is measured from the light's edge.
-			reach := float32(math.Sqrt(float64(m.range2))) + float32(math.Hypot(float64(w), float64(h)))
-			m.range2 = reach * reach
 			m.sides = 1
 			if l.TwoSided {
 				m.sides = 2

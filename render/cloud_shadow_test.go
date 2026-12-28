@@ -6,14 +6,15 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 func TestCloudShadowUniform(t *testing.T) {
-	layer := gfx.CloudLayer{Density: .01, Thickness: 1, Coverage: .2}
+	layer := weather.CloudLayer{Density: .01, Thickness: 1, Coverage: .2}
 	check := func(want float32) {
 		t.Helper()
 		var f gpuFrame
-		fillWeather(&f, gfx.Wind{}, layer)
+		fillWeather(&f, weather.Wind{}, layer)
 		if f.CloudSteps[3] != want {
 			t.Fatalf("shadow strength %g, want %g for %+v", f.CloudSteps[3], want, layer)
 		}
@@ -68,7 +69,7 @@ func cloudGround(t testing.TB, w, h uint32) (*gfx.FramePacket, func() []byte) {
 func TestCloudShadowImage(t *testing.T) {
 	p, draw := cloudGround(t, 64, 32)
 	clear := bytes.Clone(draw())
-	a := Atmosphere{Clouds: gfx.CloudLayer{BaseHeight: 24, Thickness: 8, Density: .5, Coverage: .42, Scale: 4}}
+	a := Atmosphere{Clouds: weather.CloudLayer{BaseHeight: 24, Thickness: 8, Density: .5, Coverage: .42, Scale: 4}}
 	f := AtmosphereFrame{}
 	p.Environment.Wind.Velocity = mgl32.Vec2{2, -1}
 	apply := func() []byte {
@@ -134,8 +135,8 @@ func TestCloudShadowImage(t *testing.T) {
 func TestCloudShadowFog(t *testing.T) {
 	p, draw := cloudGround(t, 32, 16)
 	p.Instances = nil
-	p.Environment.Clouds = gfx.CloudLayer{BaseHeight: 24, Thickness: 8, Density: 1, Coverage: 1}
-	p.Environment.Fog = gfx.VolumetricFog{Density: .1, Sun: .3, Distance: 12, Color: mgl32.Vec3{.08, .1, .12}}
+	p.Environment.Clouds = weather.CloudLayer{BaseHeight: 24, Thickness: 8, Density: 1, Coverage: 1}
+	p.Environment.Fog = weather.VolumetricFog{Density: .1, Sun: .3, Distance: 12, Color: mgl32.Vec3{.08, .1, .12}}
 	for _, half := range []bool{false, true} {
 		p.Environment.HalfResolutionAtmosphere = half
 		if half {
@@ -161,7 +162,7 @@ func TestCloudShadowFog(t *testing.T) {
 // The mist case exercises the additional light samples along each view ray.
 func BenchmarkCloudShadows(b *testing.B) {
 	p, draw := cloudGround(b, 800, 400)
-	p.Environment.Clouds = gfx.CloudLayer{BaseHeight: 24, Thickness: 8, Density: .1, Coverage: .42, Scale: 4}
+	p.Environment.Clouds = weather.CloudLayer{BaseHeight: 24, Thickness: 8, Density: .1, Coverage: .42, Scale: 4}
 	for _, c := range []struct {
 		name     string
 		strength float32
@@ -172,9 +173,9 @@ func BenchmarkCloudShadows(b *testing.B) {
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			p.Environment.Clouds.ShadowStrength = c.strength
-			p.Environment.Fog = gfx.VolumetricFog{}
+			p.Environment.Fog = weather.VolumetricFog{}
 			if c.fog {
-				p.Environment.Fog = gfx.VolumetricFog{Density: .05, Sun: .2, NoiseScale: .2, Variation: .6, Distance: 16, Steps: 24}
+				p.Environment.Fog = weather.VolumetricFog{Density: .05, Sun: .2, NoiseScale: .2, Variation: .6, Distance: 16, Steps: 24}
 			}
 			for range 4 {
 				draw()

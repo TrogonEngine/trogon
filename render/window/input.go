@@ -1,6 +1,7 @@
 package window
 
 import (
+	"runtime"
 	"sync"
 	"time"
 
@@ -27,7 +28,10 @@ import (
 // gogpu keeps one callback per event, so the plugin owns these slots; a
 // UI library that needs the same events gets them from core.Input.
 func (p *Plugin) bindInput(in *core.Input) *windowInput {
-	es := p.gp.EventSource()
+	return p.bindEvents(p.gp.EventSource(), in)
+}
+
+func (p *Plugin) bindEvents(es gpucontext.EventSource, in *core.Input) *windowInput {
 	w := &windowInput{in: in}
 	push := w.push
 	p.touch = touches{pad: p.cfg.TouchPad, noMouse: p.cfg.NoTouchMouse, push: push}
@@ -91,21 +95,34 @@ func (p *Plugin) bindInput(in *core.Input) *windowInput {
 	}
 	es.OnMousePress(button(core.InputPress))
 	es.OnMouseRelease(button(core.InputRelease))
-	es.OnScroll(func(dx, dy float64) {
+	scroll := func(ev gpucontext.ScrollEvent) {
 		p.eventThread()
-		push(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, X: float32(dx), Y: float32(dy)})
-	})
-	es.OnFocus(func(focused bool) {
-		p.eventThread()
+		k := scrollLines(ev.DeltaMode)
+		push(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, X: float32(ev.DeltaX * k), Y: float32(ev.DeltaY * k)})
+	}
+	if ses, ok := es.(gpucontext.ScrollEventSource); ok {
+		ses.OnScrollEvent(scroll)
+	} else {
+		es.OnScroll(func(dx, dy float64) {
+			scroll(gpucontext.ScrollEvent{DeltaX: dx, DeltaY: dy, DeltaMode: gpucontext.ScrollDeltaLine})
+		})
+	}
+	w.focus = func(focused bool) {
+		w.heard = true
 		tracker.focus(focused)
 		var x float32
 		if focused {
 			x = 1
 		}
 		push(core.InputEvent{Kind: core.InputFocus, X: x})
-		p.touch.release()
+		if !focused {
+			// The game releases everything itself when the focus goes, but not
+			// when it comes: the touch that brought it is still down then.
+			p.touch.release()
+		}
 		p.pads.setFocus(focused)
-	})
+	}
+	es.OnFocus(func(focused bool) { p.eventThread(); w.focus(focused) })
 	return w
 }
 
@@ -116,6 +133,22 @@ type windowInput struct {
 	in      *core.Input
 	mu      sync.Mutex // window callbacks and the update thread
 	pending []core.InputEvent
+
+	// Main thread only.
+	focus func(on bool)
+	heard bool // the window has spoken about the focus
+}
+
+// focusWait is how long after its first image a window may still get the
+// focus: a compositor gives it only to a window that shows something.
+const focusWait = 500 * time.Millisecond
+
+// opened tells the game when a window that has been open for a while never had
+// the focus. No event says so, and a new [core.Input] counts as focused.
+func (w *windowInput) opened(focused bool, open time.Duration) {
+	if !w.heard && !focused && open >= focusWait {
+		w.focus(false)
+	}
 }
 
 func (w *windowInput) push(ev core.InputEvent) {
@@ -321,6 +354,21 @@ func (p *Plugin) eventThread() {
 	})
 }
 
+// scrollLines returns how many lines one unit of a scroll event is. Pixels
+// count by what one notch of a wheel, a line, moves on the same platform: a
+// browser reports the wheel in pixels too, about 100 for a notch.
+func scrollLines(mode gpucontext.ScrollDeltaMode) float64 {
+	switch {
+	case mode == gpucontext.ScrollDeltaLine:
+		return 1
+	case mode == gpucontext.ScrollDeltaPage:
+		return 20
+	case runtime.GOOS == "js":
+		return 1. / 100
+	}
+	return 1. / 15
+}
+
 // lockedMotion is the relative motion of a pointer event while the pointer
 // is locked. gogpu reports it as the platform gives it: Wayland's
 // relative-pointer deltas, or the distance from the centre the cursor is
@@ -337,7 +385,13 @@ type pointerTracker struct {
 	have, lost, refocused, blocked bool
 	button                         uint16
 	mode                           uint32
+	focused                        time.Time // when refocused was set
 }
+
+// refocusClick is how soon after the focus a press counts as the click that
+// brought it. The OS sends the two together; a later press, such as after a
+// return by keyboard, is the player's.
+const refocusClick = 100 * time.Millisecond
 
 func (t *pointerTracker) focus(on bool) {
 	t.have = false
@@ -347,6 +401,7 @@ func (t *pointerTracker) focus(on bool) {
 	}
 	if on && t.lost {
 		t.refocused = true
+		t.focused = time.Now()
 		t.lost = false
 	}
 }
@@ -354,9 +409,11 @@ func (t *pointerTracker) focus(on bool) {
 func (t *pointerTracker) swallow(kind core.InputKind, button uint16) bool {
 	if kind == core.InputPress && t.refocused {
 		t.refocused = false
-		t.blocked = true
-		t.button = button
-		return true
+		if time.Since(t.focused) <= refocusClick {
+			t.blocked = true
+			t.button = button
+			return true
+		}
 	}
 	if t.blocked && button == t.button {
 		if kind == core.InputRelease {

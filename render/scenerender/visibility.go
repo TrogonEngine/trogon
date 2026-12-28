@@ -232,14 +232,17 @@ func (p *Plugin) queueColor(e *meshEntry, in gfx.Instance, pages *streamedColor,
 	}
 	r := p.r.(*render.Renderer)
 	model := r.PageModel(in, motion.radius)
-	// Two materials on the same submesh may use different UV sets.
-	// Missing UV1 follows the vertex shader and reads UV0.
 	p.queueUV(e, in, pages, m, r, model, pages.uv1)
-	if _, ok := m.Layout.Offset(assets.AttrUV1); pages.bothUV && ok {
-		p.queueUV(e, in, pages, m, r, model, !pages.uv1)
+	if pages.bothUV {
+		if _, ok := m.Layout.Offset(assets.AttrUV1); ok {
+			p.queueUV(e, in, pages, m, r, model, !pages.uv1)
+		}
 	}
 }
+
 func (p *Plugin) queueUV(e *meshEntry, in gfx.Instance, pages *streamedColor, m *assets.Mesh, r *render.Renderer, model render.PageModel, uv1 bool) {
+	// Two materials on the same submesh may use different UV sets.
+	// Missing UV1 follows the vertex shader and reads UV0.
 	set, offset := 0, 24
 	if uv1 {
 		if at, ok := m.Layout.Offset(assets.AttrUV1); ok {
@@ -252,6 +255,17 @@ func (p *Plugin) queueUV(e *meshEntry, in gfx.Instance, pages *streamedColor, m 
 	blocks := &e.blocks[in.Submesh][set]
 	if *blocks == nil {
 		*blocks = blocksForUV(m, int(in.Submesh), offset)
+	}
+	// Future views have no depth pyramid. Clip them independently even
+	// when live visibility will be supplied by GPU feedback.
+	if p.capture == nil {
+		for _, v := range p.upcoming {
+			pages.visible(m, *blocks, visibilityPlanes(v.Proj.Mul4(v.View), model), nil)
+		}
+	}
+	if pages.fragments != nil && p.capture == nil {
+		pages.tileQuery = true
+		return
 	}
 	if r.Caps().Backend.DesktopCompute() && len(*blocks) > 0 && p.capture == nil {
 		if pages.queries == nil {
@@ -305,6 +319,23 @@ func (q *uvQuery) close() {
 	}
 }
 func (p *Plugin) resolveUV(s *streamedColor) {
+	if s.tileQuery {
+		s.tileQuery = false
+		tiles, fresh, err := s.fragments.Poll(s.visibleTiles[:0])
+		if err != nil {
+			_ = s.fragments.Close()
+			s.fragments = nil
+			s.visibleTiles = nil
+		}
+		if fresh {
+			s.visibleTiles = tiles
+		} else {
+			p.pending++
+			p.streaming = true
+		}
+	} else {
+		s.visibleTiles = s.visibleTiles[:0]
+	}
 	for key, q := range s.queries {
 		if !q.used {
 			q.close()

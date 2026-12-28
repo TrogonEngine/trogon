@@ -4,7 +4,11 @@
 
 @compute @workgroup_size(64)
 fn cs_liquid_show(@builtin(global_invocation_id) id: vec3<u32>) {
-    if (id.x < arrayLength(&shown)) {
+    let first = arrayLength(&shown_from);
+    if (id.x < first) {
         shown[id.x] = shown_from[id.x];
+        if (first + id.x < arrayLength(&shown)) {
+            shown[first + id.x] = shown_speed[id.x];
+        }
     }
 }

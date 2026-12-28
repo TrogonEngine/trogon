@@ -10,6 +10,7 @@ package agentapi
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,8 @@ const (
 	playWidth    = 640
 	// playMargin is the time kept at the end of a call to answer in.
 	playMargin = 2 * time.Second
+	// pictureWait is the longest wait for the pixels of a picture.
+	pictureWait = 10 * time.Second
 )
 
 // playControl is the state of the game being played. It is used on the App
@@ -53,6 +56,8 @@ type playControl struct {
 	call     *playCall // the one that runs, or that broke off
 	marks    []playMark
 	nextMark uint64
+	trying   bool // play.try has yet to bring the game back
+	leaving  bool // the player went meanwhile: release the game after that
 
 	// What was played since the game started, for play.save.
 	run     []agent.PlayStep
@@ -67,6 +72,21 @@ type playMark struct {
 	restore func() error
 	run     []agent.PlayStep
 	knobs   map[string]float64
+	hands   plays.Hands
+	input   core.InputSnapshot
+	held    core.HeldActions
+}
+
+// markGame saves the game with all that its next tick depends on.
+func (p *Plugin) markGame(g *agent.Playable) (playMark, error) {
+	restore, err := g.Mark()
+	if err != nil {
+		return playMark{}, errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
+	}
+	c := &p.play
+	c.catchUp(p.app.Clock().Tick())
+	return playMark{restore: restore, run: slices.Clip(c.run), knobs: plays.Knobs(g),
+		hands: c.hands, input: p.app.Input().SaveSnapshot(), held: g.Controls.Held()}, nil
 }
 
 // wrote adds a step to the run.
@@ -96,19 +116,31 @@ func (c *playControl) catchUp(tick uint64) {
 }
 
 // watchPlayer notes when a person plays, since a run then has more in it than
-// the agent did.
+// the agent did. Only the mouse and the focus can be written down: the mouse
+// may have turned the view that the agent plays on from, and a game may pause
+// while its window is behind another one.
 func (p *Plugin) watchPlayer(ctx *core.SystemCtx) {
 	c := &p.play
 	if c.owner != 0 || c.spoiled != "" {
 		return
 	}
-	for _, ev := range ctx.MustResource[*core.InputSnapshot]().Events() {
+	in := ctx.MustResource[*core.InputSnapshot]()
+	if away := !in.Focused(); away != c.last.Away {
+		c.catchUp(in.Tick() - 1)
+		c.last.Away = away
+	}
+	for _, ev := range in.Events() {
 		switch ev.Kind {
 		case core.InputPress, core.InputAxis, core.InputScroll, core.InputText, core.InputTouch:
 			c.spoiled = "a person played too"
 			c.run = nil
 			return
 		}
+	}
+	if x, y := in.Motion(); in.Focused() && (x != 0 || y != 0) {
+		c.catchUp(in.Tick() - 1)
+		c.wrote(agent.PlayStep{Turn: &[2]float32{x, y}, Ticks: 1})
+		c.runTick = in.Tick()
 	}
 }
 
@@ -154,6 +186,8 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 		return g, nil
 	case c.owner != 0:
 		return nil, &apiError{code: core.CodeBusy, retry: time.Second, msg: fmt.Sprintf("session %d is playing", c.owner)}
+	case p.stepping():
+		return nil, &apiError{code: core.CodeBusy, retry: 100 * time.Millisecond, msg: "a sim.* call is stepping the clock"}
 	}
 	clk, in := p.app.Clock(), p.app.Input()
 	c.owner, c.paused, c.accepted = s.id, clk.Paused(), in.Accepted()
@@ -162,13 +196,19 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 	// The window may be behind another one. The game shall not mind.
 	in.Push(core.InputEvent{Kind: core.InputFocus, Source: core.SourceAgent, X: 1})
 	c.catchUp(clk.Tick())
+	c.last = agent.PlayStep{}
 	return g, nil
 }
 
-// releaseGame gives the controls back if session id has them.
+// releaseGame gives the controls back if session id has them. During a try it
+// waits until the game is back where it was.
 func (p *Plugin) releaseGame(id uint32) {
 	c := &p.play
 	if id == 0 || c.owner != id {
+		return
+	}
+	if c.trying {
+		c.leaving = true
 		return
 	}
 	c.catchUp(p.app.Clock().Tick())
@@ -178,10 +218,14 @@ func (p *Plugin) releaseGame(id uint32) {
 	p.app.Clock().SetPaused(c.paused)
 }
 
-// retirePlayer is releaseGame at the next safe point, for a session that ended.
+// retirePlayer gives the game and its input back at the next safe point, for a
+// session that ended.
 func (p *Plugin) retirePlayer(id uint32) {
 	if p.app != nil {
-		p.post("release the game", func() { p.releaseGame(id) })
+		p.post("release the game", func() {
+			p.releaseGame(id)
+			p.unmaskHardware(func(h inputHold) bool { return h.session == id })
+		})
 	}
 }
 
@@ -257,7 +301,14 @@ func (p *Plugin) playDo(ctx context.Context, c *conn, params json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	if err := p.do(ctx, call.check); err != nil {
+	if err := p.do(ctx, func() error {
+		if prm.Picture || prm.Film > 0 {
+			if err := p.draws(); err != nil {
+				return err
+			}
+		}
+		return call.check()
+	}); err != nil {
 		return nil, err
 	}
 	if err := p.budget(c.sess, call); err != nil {
@@ -272,11 +323,11 @@ func (p *Plugin) playDo(ctx context.Context, c *conn, params json.RawMessage) (a
 	}
 	switch {
 	case f != nil:
-		err = f.develop(call.res)
+		p.develop(f, call.res)
 	case prm.Picture:
-		err = p.playPicture(ctx, c.sess, prm.Width, call.res)
+		p.playPicture(ctx, c.sess, prm.Width, call.res)
 	}
-	return call.res, err
+	return call.res, nil
 }
 
 // play runs the call to its end. With pace it goes no faster than the game.
@@ -300,15 +351,14 @@ func (c *playCall) play(ctx context.Context, pace bool, f *film) error {
 			return err
 		}
 		if f != nil {
-			if err := f.shoot(ctx, c); err != nil {
-				return err
-			}
+			f.shoot(ctx, c)
 		}
 	}
 	return nil
 }
 
-// check takes the game over and compares the steps with its controls.
+// check takes the game over and compares the steps with its controls. It also
+// finds a state too big to answer with, while nothing is played yet.
 func (c *playCall) check() error {
 	g, err := c.p.takeGame(c.s)
 	if err != nil {
@@ -330,7 +380,8 @@ func (c *playCall) check() error {
 		}
 	}
 	if problems == nil {
-		return nil
+		_, err := seen(g, c.see)
+		return err
 	}
 	msg := "steps rejected"
 	if unknown {
@@ -467,7 +518,7 @@ func (p *Plugin) press(g *agent.Playable, st *agent.PlayStep, first bool) error 
 	if err := c.hands.Press(p.app.Input(), g.Controls, core.SourceAgent, c.view, st, first); err != nil {
 		return errorf(core.CodeInvalid, "%v: play.look shows which actions are off", err)
 	}
-	c.last = agent.PlayStep{Hold: st.Hold, Move: st.Move, Look: st.Look, Turn: st.Turn}
+	c.last = agent.PlayStep{Hold: st.Hold, Move: st.Move, Look: st.Look, Turn: st.Turn, Away: st.Away}
 	return nil
 }
 
@@ -581,6 +632,11 @@ func (p *Plugin) playLook(ctx context.Context, c *conn, params json.RawMessage) 
 		if err != nil {
 			return err
 		}
+		if prm.Picture {
+			if err := p.draws(); err != nil {
+				return err
+			}
+		}
 		c.sess.meet(g)
 		res.About, res.Actions, res.TickRate = g.About, plays.Actions(g.Controls), p.app.Clock().TickRate()
 		for _, k := range g.Knobs {
@@ -589,7 +645,7 @@ func (p *Plugin) playLook(ctx context.Context, c *conn, params json.RawMessage) 
 		return p.playState(c.sess, g, prm.See, res)
 	})
 	if err == nil && prm.Picture {
-		err = p.playPicture(ctx, c.sess, prm.Width, res)
+		p.playPicture(ctx, c.sess, prm.Width, res)
 	}
 	return res, err
 }
@@ -607,15 +663,15 @@ func (p *Plugin) playMark(ctx context.Context, c *conn, params json.RawMessage) 
 		if g.Mark == nil {
 			return errorf(core.CodeNotFound, "this game keeps no marks")
 		}
-		restore, err := g.Mark()
+		m, err := p.markGame(g)
 		if err != nil {
-			return errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
+			return err
 		}
 		pc := &p.play
-		pc.catchUp(p.app.Clock().Tick())
 		pc.nextMark++
-		res.Mark = "m" + strconv.FormatUint(pc.nextMark, 10)
-		pc.marks = append(pc.marks, playMark{res.Mark, restore, slices.Clip(pc.run), plays.Knobs(g)})
+		m.id = "m" + strconv.FormatUint(pc.nextMark, 10)
+		res.Mark = m.id
+		pc.marks = append(pc.marks, m)
 		if len(pc.marks) > maxPlayMarks {
 			res.Dropped = pc.marks[0].id
 			pc.marks = slices.Delete(pc.marks, 0, 1)
@@ -658,7 +714,8 @@ func (p *Plugin) playBack(ctx context.Context, c *conn, params json.RawMessage) 
 
 // rewind returns the game to m and plays one tick with nothing held, which
 // brings the picture back too: what is drawn follows from the state only as
-// the game runs.
+// the game runs. The controls go back first, so that the game sees in that
+// tick how what was held at the mark is let go, as it will in the saved run.
 func (p *Plugin) rewind(ctx context.Context, m playMark) error {
 	var due uint64
 	if err := p.do(ctx, func() error {
@@ -676,9 +733,16 @@ func (p *Plugin) rewind(ctx context.Context, m playMark) error {
 			pc.run, pc.spoiled = nil, "the game went back without a player"
 			return nil
 		}
+		in := p.app.Input()
+		in.Rewind(m.input)
+		g.Controls.SetHeld(m.held)
+		pc.hands = m.hands
 		if err := p.press(g, &agent.PlayStep{}, false); err != nil {
 			return err
 		}
+		// A person may have held something when the mark was made.
+		in.Push(core.InputEvent{Kind: core.InputReset, Source: core.SourceAgent})
+		in.Push(core.InputEvent{Kind: core.InputFocus, Source: core.SourceAgent, X: 1})
 		due = p.app.Clock().Tick() + 1
 		pc.run, pc.runTick = m.run, due
 		pc.wrote(agent.PlayStep{Ticks: 1})
@@ -724,6 +788,17 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		return nil, err
 	}
 	here := playMark{}
+	defer p.post("end the try", func() {
+		pc := &p.play
+		if pc.owner != c.sess.id {
+			return // this try never began, and another session may be in one
+		}
+		leaving := pc.leaving
+		pc.trying, pc.leaving = false, false
+		if leaving {
+			p.releaseGame(c.sess.id)
+		}
+	})
 	if err := p.do(ctx, func() error {
 		g, err := p.takeGame(c.sess)
 		if err != nil {
@@ -732,11 +807,10 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		if g.Mark == nil {
 			return errorf(core.CodeNotFound, "this game keeps no marks, so it cannot come back from a try")
 		}
-		if here.restore, err = g.Mark(); err != nil {
-			return errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
+		if here, err = p.markGame(g); err != nil {
+			return err
 		}
-		p.play.catchUp(p.app.Clock().Tick())
-		here.run, here.knobs = slices.Clip(p.play.run), plays.Knobs(g)
+		p.play.trying = true
 		return nil
 	}); err != nil {
 		return nil, err
@@ -759,8 +833,9 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		}
 		res.Tried = append(res.Tried, agent.PlayTried{Ended: r.Ended, Steps: r.Steps, Ran: r.Ran, Note: r.Note, Events: r.Events, State: r.State})
 	}
-	// Come back even if the caller is gone.
-	home, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*playMargin)
+	// Come back even if the caller is gone: nothing of ctx may stop this, not
+	// its deadline, its session or what the session may change.
+	home, cancel := context.WithTimeout(context.Background(), 2*playMargin)
 	defer cancel()
 	err = errors.Join(err, p.rewind(home, here), p.do(home, func() error {
 		res.Tick = p.app.Clock().Tick()
@@ -888,6 +963,15 @@ func (p *Plugin) pictureAccess(s *session, on bool, width int) error {
 	return nil
 }
 
+// draws returns an error if the host cannot draw the game.
+func (p *Plugin) draws() error {
+	r, _ := p.app.Resource[gfx.Renderer]()
+	if packets, _ := p.app.Resource[*gfx.Packets](); r == nil || packets == nil {
+		return errorf(core.CodeInvalid, "this host draws no pictures; the state says what is there")
+	}
+	return nil
+}
+
 // playImage draws the last frame of the game again, at its own size since
 // games lay out their picture for it, and makes that smaller.
 func (p *Plugin) playImage(ctx context.Context, s *session, width int) (*image.RGBA, error) {
@@ -897,11 +981,11 @@ func (p *Plugin) playImage(ctx context.Context, s *session, width int) (*image.R
 		if err != nil {
 			return err
 		}
+		if err := p.draws(); err != nil {
+			return err
+		}
 		r, _ := p.app.Resource[gfx.Renderer]()
 		packets, _ := p.app.Resource[*gfx.Packets]()
-		if r == nil || packets == nil {
-			return errorf(core.CodeInvalid, "this host draws no pictures; the state says what is there")
-		}
 		front, ok := packets.Front()
 		if !ok || len(front.Views) == 0 {
 			return &apiError{code: core.CodeBusy, retry: 50 * time.Millisecond, msg: "the game has drawn nothing yet"}
@@ -946,21 +1030,55 @@ func (p *Plugin) playImage(ctx context.Context, s *session, width int) (*image.R
 	return img, nil
 }
 
-func (p *Plugin) playPicture(ctx context.Context, s *session, width int, res *agent.PlayResult) error {
+// playShot is playImage that waits for the quota, which refills fast. It gives
+// up while there is time to answer.
+func (p *Plugin) playShot(ctx context.Context, s *session, width int) (*image.RGBA, error) {
+	last := time.Now().Add(pictureWait)
+	if end, ok := ctx.Deadline(); ok && end.Add(-playMargin/2).Before(last) {
+		last = end.Add(-playMargin / 2)
+	}
+	for {
+		img, err := p.playImage(ctx, s, width)
+		e, ok := errors.AsType[*apiError](err)
+		if !ok || e.retry <= 0 || time.Until(last) < e.retry {
+			return img, err
+		}
+		select {
+		case <-time.After(e.retry):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// playPicture adds the picture to res, or the reason why it is missing. An
+// error in its place would lose what res tells, and an agent that then calls
+// again would play its steps twice.
+func (p *Plugin) playPicture(ctx context.Context, s *session, width int, res *agent.PlayResult) {
 	if width == 0 {
 		width = playWidth
 	}
-	img, err := p.playImage(ctx, s, width)
-	if err != nil {
-		return err
+	img, err := p.playShot(ctx, s, width)
+	if err == nil {
+		err = p.encodePicture(img, res)
 	}
-	return encodePicture(img, res)
+	if err != nil {
+		res.NoPicture = err.Error()
+	}
 }
 
-func encodePicture(img *image.RGBA, res *agent.PlayResult) error {
+func (p *Plugin) encodePicture(img *image.RGBA, res *agent.PlayResult) error {
 	var buf bytes.Buffer
 	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, img); err != nil {
 		return errorf(core.CodeInternal, "PNG encoding failed: %v", err)
+	}
+	rest, err := json.Marshal(res)
+	if err != nil {
+		return errorf(core.CodeInternal, "%v", err)
+	}
+	const more = 1 << 10 // the epochs and the fields of the picture
+	if size := base64.StdEncoding.EncodedLen(buf.Len()) + len(rest) + more; size > p.limits.MaxResponseBytes {
+		return errorf(core.CodeQuota, "the answer would be %d bytes with it; the cap is %d: ask for less width", size, p.limits.MaxResponseBytes)
 	}
 	res.PNG, res.Width, res.Height = buf.Bytes(), img.Rect.Dx(), img.Rect.Dy()
 	return nil
@@ -978,13 +1096,14 @@ type film struct {
 	shot         int // ticks of the call at the last picture
 	pictures     []*image.RGBA
 	ticks        []uint64
+	err          error // why it broke off
 }
 
 // shoot takes a picture if one is due, and one at the end.
-func (f *film) shoot(ctx context.Context, c *playCall) error {
+func (f *film) shoot(ctx context.Context, c *playCall) {
 	ran := c.res.Ran
-	if ran == f.shot || ran%f.every != 0 && c.res.Ended == "" {
-		return nil
+	if f.err != nil || ran == f.shot || ran%f.every != 0 && c.res.Ended == "" {
+		return
 	}
 	f.shot = ran
 	if len(f.pictures) == filmPictures {
@@ -995,7 +1114,7 @@ func (f *film) shoot(ctx context.Context, c *playCall) error {
 		}
 		f.pictures, f.ticks = f.pictures[:n], f.ticks[:n]
 		if f.every *= 2; ran%f.every != 0 && c.res.Ended == "" {
-			return nil
+			return
 		}
 	}
 	width := f.width
@@ -1003,31 +1122,21 @@ func (f *film) shoot(ctx context.Context, c *playCall) error {
 		width = 960
 	}
 	width = max(1, (width-(filmColumns-1)*filmGap)/filmColumns)
-	img, err := c.p.playImage(ctx, c.s, width)
-	for {
-		// The quota refills fast: rather wait than leave a hole.
-		e, ok := errors.AsType[*apiError](err)
-		if !ok || e.retry <= 0 {
-			break
-		}
-		select {
-		case <-time.After(e.retry):
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-		img, err = c.p.playImage(ctx, c.s, width)
-	}
+	img, err := c.p.playShot(ctx, c.s, width)
 	if err != nil {
-		return err
+		f.err = err
+		return
 	}
 	f.pictures, f.ticks = append(f.pictures, img), append(f.ticks, c.now)
-	return nil
 }
 
 // develop puts the pictures into one.
-func (f *film) develop(res *agent.PlayResult) error {
+func (p *Plugin) develop(f *film, res *agent.PlayResult) {
+	if f.err != nil {
+		res.NoPicture = f.err.Error()
+	}
 	if len(f.pictures) == 0 {
-		return nil
+		return
 	}
 	cell := f.pictures[0].Rect.Size().Add(image.Pt(filmGap, filmGap))
 	n := len(f.pictures)
@@ -1038,5 +1147,7 @@ func (f *film) develop(res *agent.PlayResult) error {
 		draw.Draw(sheet, img.Rect.Sub(img.Rect.Min).Add(at), img, img.Rect.Min, draw.Src)
 	}
 	res.Film = f.ticks
-	return encodePicture(sheet, res)
+	if err := p.encodePicture(sheet, res); err != nil {
+		res.Film, res.NoPicture = nil, err.Error()
+	}
 }

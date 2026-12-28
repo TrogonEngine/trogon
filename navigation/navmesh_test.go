@@ -211,6 +211,71 @@ func TestMeshStep(t *testing.T) {
 	}
 }
 
+// A step as high as the climb is no wall, however the division by the cell
+// height rounds.
+func TestMeshStepOfClimb(t *testing.T) {
+	for _, c := range []struct{ climb, layer float64 }{{.3, .1}, {.3, .15}, {.4, .1}, {.6, .2}, {.35, .05}, {.7, .1}, {.35, .07}} {
+		for _, bottom := range []float64{-1, 0, -2.1} {
+			cfg := meshConfig(12)
+			cfg.MaxClimb, cfg.CellHeight, cfg.Bounds.Min.Y = c.climb, c.layer, math.Round(bottom/c.layer)*c.layer
+			m := bake(t, cfg, floor(12), box(vec{X: 9, Y: c.climb / 2, Z: 6}, vec{X: 3, Y: c.climb / 2, Z: 6}))
+			var q nav.MeshQuery
+			if p := q.Find(m, vec{X: 2, Z: 6}, vec{X: 10, Y: c.climb, Z: 6}); p.Partial {
+				t.Errorf("climb %v in layers of %v from %v: %v", c.climb, c.layer, cfg.Bounds.Min.Y, p.Reason)
+			}
+			if bottom == 0 {
+				continue // the floor fills the lowest layer, so steps on it count one less
+			}
+			m = bake(t, cfg, floor(12), box(vec{X: 9, Y: c.climb/2 + c.layer/2, Z: 6}, vec{X: 3, Y: c.climb/2 + c.layer/2, Z: 6}))
+			if p := q.Find(m, vec{X: 2, Z: 6}, vec{X: 10, Y: c.climb + c.layer, Z: 6}); !p.Partial {
+				t.Errorf("climb %v in layers of %v from %v: a layer more is no wall", c.climb, c.layer, cfg.Bounds.Min.Y)
+			}
+		}
+	}
+}
+
+// Walls block the way however far they reach beyond the bounds, and nobody
+// stands on a top above them.
+func TestMeshBeyondBounds(t *testing.T) {
+	cfg := meshConfig(12)
+	top := cfg.Bounds.Max.Y
+	ground := func(h float64) nav.Solid {
+		s := nav.Solid{Shape: nav.SolidGround, Spacing: 3, Width: 5, Depth: 5, Heights: make([]float64, 25)}
+		for j := range 5 {
+			s.Heights[5*j+2] = h
+		}
+		return s
+	}
+	for _, h := range []float64{top - .3, top, top + .05, top + .5, top + 20} {
+		for name, solids := range map[string][]nav.Solid{
+			"box":    {floor(12), box(vec{X: 6, Y: h / 2, Z: 6}, vec{X: 1, Y: h / 2, Z: 7})},
+			"deep":   {floor(12), box(vec{X: 6, Y: h - 30, Z: 6}, vec{X: 1, Y: 30, Z: 7})},
+			"ground": {ground(h)},
+		} {
+			m := bake(t, cfg, solids...)
+			var q nav.MeshQuery
+			if p := q.Find(m, vec{X: 1, Z: 6}, vec{X: 11, Z: 6}); p.Reason != nav.Unreachable {
+				t.Errorf("%s of %v m: %v over %v", name, h, p.Reason, p.Points)
+			}
+			if hit := q.Raycast(m, vec{X: 1, Z: 6}, vec{X: 11, Z: 6}); !hit.Hit {
+				t.Errorf("%s of %v m: a ray goes through", name, h)
+			}
+			if _, at, ok := m.Nearest(vec{X: 6, Y: top, Z: 6}, vec{X: .1, Y: 2 * top, Z: .1}); ok && h > top {
+				t.Errorf("%s of %v m: ground at %v", name, h, at)
+			}
+		}
+	}
+	// A wall on a floor right under the bounds is no step.
+	m := bake(t, cfg, box(vec{X: 6, Y: top - .6, Z: 6}, vec{X: 6, Y: .5, Z: 6}), box(vec{X: 6, Y: top + 1, Z: 6}, vec{X: 1, Y: 1.1, Z: 7}))
+	var q nav.MeshQuery
+	if p := q.Find(m, vec{X: 1, Y: top - .1, Z: 6}, vec{X: 11, Y: top - .1, Z: 6}); p.Reason != nav.Unreachable {
+		t.Errorf("wall on a high floor: %v over %v", p.Reason, p.Points)
+	}
+	// Solids that lie beyond the bounds as a whole do nothing.
+	m = bake(t, cfg, floor(12), box(vec{X: 6, Y: top + 2, Z: 6}, vec{X: 1, Y: 1, Z: 7}), box(vec{X: 6, Y: cfg.Bounds.Min.Y - 2, Z: 6}, vec{X: 1, Y: 1, Z: 7}))
+	sameMesh(t, m, bake(t, cfg, floor(12)))
+}
+
 // A gap narrower than the agent closes; a wide one stays open.
 func TestMeshNarrowGap(t *testing.T) {
 	for _, c := range []struct {
@@ -317,6 +382,35 @@ func TestMeshShapes(t *testing.T) {
 	checkWalk(t, m, &q, path)
 }
 
+// A mesh mirrored by its scale keeps its floor on top, as in glTF.
+func TestMeshMirrored(t *testing.T) {
+	// A slab: top at 1, underside at -1.
+	s := nav.Solid{Shape: nav.SolidMesh, Indices: []int32{0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6}}
+	for _, y := range []float64{1, -1} {
+		for _, c := range [4]vec{{X: -5, Z: -5}, {X: -5, Z: 5}, {X: 5, Z: 5}, {X: 5, Z: -5}} {
+			s.Vertices = append(s.Vertices, vec{X: c.X, Y: y, Z: c.Z})
+		}
+	}
+	x, y, z := vec{X: 1}, vec{Y: 1}, vec{Z: 1}
+	for name, axes := range map[string][3]vec{
+		"as it is":         {},
+		"mirrored in X":    {{X: -1}, y, z},
+		"mirrored in Z":    {x, y, {Z: -2}},
+		"turned by scales": {{X: -1}, y, {Z: -1}},
+	} {
+		s.Transform = nav.Transform{Axes: axes, Origin: vec{X: 6, Z: 6}}
+		cfg := meshConfig(12)
+		cfg.Bounds.Min.Y = -3
+		m := bake(t, cfg, s)
+		if _, at, ok := m.Nearest(vec{X: 6, Y: 1, Z: 6}, vec{X: 1, Y: .3, Z: 1}); !ok || math.Abs(at.Y-1) > .2 {
+			t.Errorf("%s: no ground on top", name)
+		}
+		if _, at, ok := m.Nearest(vec{X: 6, Y: -1, Z: 6}, vec{X: 1, Y: .3, Z: 1}); ok {
+			t.Errorf("%s: ground under the slab at %v", name, at)
+		}
+	}
+}
+
 // A random field of crates, steps and walls on a few tiles.
 func crates(seed uint64, size float64) []nav.Solid {
 	r := rand.New(rand.NewPCG(seed, 7))
@@ -382,7 +476,7 @@ func TestMeshDeterministic(t *testing.T) {
 // recorded. Re-record them when a change to the bake or the search is
 // meant.
 func TestMeshGolden(t *testing.T) {
-	const want = "7a61f812c081c1956c1c4b06838177beb1aa7660ba51bc718e2c88210e9a9da9"
+	const want = "97994d9ff5d6525e967ad18ac2c233f17d40f490e67655d156965fe399810d21"
 	h := sha256.New()
 	h.Write(encode(t, bake(t, meshConfig(10), floor(10))))
 	m := bake(t, meshConfig(24), crates(2, 24)...)

@@ -17,12 +17,12 @@ import (
 	"math"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 	"weak"
 
 	"github.com/go-text/typesetting/bidi"
-	"github.com/go-text/typesetting/di"
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
 	"github.com/go-text/typesetting/segmenter"
@@ -168,7 +168,7 @@ type Shaper struct {
 
 	mu           sync.Mutex
 	families     [2]*family
-	added        int // faces added with AddFamily, after the embedded ones
+	added        atomic.Int64 // faces added with AddFamily, after the embedded ones
 	cjkChecked   bool
 	emojiChecked bool
 	seg          shaping.Segmenter
@@ -200,7 +200,8 @@ func (sh *Shaper) Layout(s string, size float64, bold bool) ui.TextLine {
 	return sh.layout(s, size, bold)
 }
 
-// LayoutFont shapes s as one line in font f at the given pixel size.
+// LayoutFont shapes s as one line in font f at the given pixel size. Tabs
+// and line breaks in s are as wide as a space.
 func (sh *Shaper) LayoutFont(s string, size float64, f Font) *Line {
 	return sh.layoutFont(s, size, f, DirAuto)
 }
@@ -430,12 +431,12 @@ func (sh *Shaper) AddFamily(regular, bold []byte) error {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.init()
-	at := 1 + len(embedded().scripts) + sh.added
+	at := 1 + len(embedded().scripts) + int(sh.added.Load())
 	for i, p := range []*parsed{reg, b} {
 		fam := sh.families[i]
 		fam.faces = slices.Insert(fam.faces, at, p.face(fam.weight))
 	}
-	sh.added++
+	sh.added.Add(1) // drops the paragraphs
 	sh.lines.clear()
 	return nil
 }
@@ -459,23 +460,33 @@ func (sh *Shaper) layoutFont(s string, size float64, f Font, base Direction) *Li
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.init()
-	if fs := sh.fonts(); sh.ext.src != fs || sh.ext.gen != fs.gen.Load() {
-		sh.lines.clear() // chain notices the change and rebuilds
-	}
+	sh.renew()
 	key := lineKey{s, size, Font{f.Family, f.weight(), f.Italic}, base}
 	if l, ok := sh.lines.get(key); ok {
 		return l
 	}
-	l := sh.shape(s, size, f, base)
+	l := sh.shape(s, size, f, base.rtl(s), nil, nil)
 	if size == size { // a NaN key would never be found again
 		sh.lines.put(key, l, 1)
 	}
 	return l
 }
 
-func (sh *Shaper) shape(s string, size float64, f Font, base Direction) *Line {
-	// Discover fallback fonts once per shaper when the corresponding script
-	// appears. New faces can change the shaping of cached lines.
+// layoutPart lays out a part of a paragraph as one line. It reads the
+// direction of every character off the whole paragraph, so the line is not
+// kept under its own text. whole is shared by the lines of one paragraph.
+func (sh *Shaper) layoutPart(p part, whole *resolved, size float64, f Font, rtl bool) *Line {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	sh.init()
+	sh.renew()
+	return sh.shape(p.text[p.start:p.end]+p.tail, size, f, rtl, &p, whole)
+}
+
+// discover looks for the system fonts that s needs, once per shaper and
+// script. New faces can change the shaping of cached lines. Call it with sh.mu
+// held.
+func (sh *Shaper) discover(s string) {
 	if !sh.cjkChecked {
 		for _, r := range s {
 			if !isCJK(r) {
@@ -487,6 +498,7 @@ func (sh *Shaper) shape(s string, size float64, f Font, base Direction) *Line {
 				}
 			}
 			sh.cjkChecked = true
+			sh.ext.found.Add(1) // drops the paragraphs
 			sh.lines.clear()
 			break
 		}
@@ -508,8 +520,14 @@ func (sh *Shaper) shape(s string, size float64, f Font, base Direction) *Line {
 			break
 		}
 	}
+}
+
+// shape lays out s. of names the paragraph that s is a part of and whole has
+// its runs, or both are nil.
+func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part, whole *resolved) *Line {
+	sh.discover(s)
 	fam := sh.chain(f)
-	l := &Line{text: s, rtl: base.rtl(s)}
+	l := &Line{text: s, rtl: rtl}
 	m := fam.faces[0].at(size).Metrics()
 	l.ascent, l.descent = m.Ascent, m.Descent
 	l.inkAscent, l.inkDescent = m.Ascent, m.Descent
@@ -538,29 +556,22 @@ func (sh *Shaper) shape(s string, size float64, f Font, base Direction) *Line {
 		l.units[i] = unit{start: bounds[i], end: bounds[i+1], x0: math.Inf(1), x1: math.Inf(-1)}
 	}
 
-	dir, def := di.DirectionLTR, bidi.LeftToRight
-	if l.rtl {
-		dir, def = di.DirectionRTL, bidi.RightToLeft
-	}
-	levels := make([]bidi.Level, len(runes))
-	runs := sh.para.Segment(runes, def)
-	for i := range runs.NumRuns() {
-		r := runs.Run(i)
-		for k := r.Start; k < r.End; k++ {
-			levels[k] = r.Level
-		}
-	}
 	f26 := func(v fixed.Int26_6) float64 { return float64(v) / 64 * size / shapeSize }
-	fam.last = nil
-	inputs := sh.seg.Split(shaping.Input{Text: runes, RunEnd: len(runes), Direction: dir, Size: fixed.I(shapeSize)}, fam)
+	var runs []run
+	if of != nil {
+		runs = sh.splitPart(of, whole, runes, rtl, fam)
+	} else {
+		runs = sh.split(runes, rtl, fam)
+	}
+	blankControls(runes)
 	type shaped struct {
 		out        shaping.Output
 		start, end int
 		level      bidi.Level
 	}
-	out := make([]shaped, len(inputs))
-	for i, in := range inputs {
-		out[i] = shaped{fam.shaper.Shape(in), in.RunStart, in.RunEnd, levels[in.RunStart]}
+	out := make([]shaped, len(runs))
+	for i, r := range runs {
+		out[i] = shaped{fam.shaper.Shape(r.Input), r.RunStart, r.RunEnd, r.level}
 		lb, ink := out[i].out.LineBounds, out[i].out.GlyphBounds
 		l.inkAscent = max(l.inkAscent, f26(lb.Ascent), f26(ink.Ascent))
 		l.inkDescent = max(l.inkDescent, math.Abs(f26(lb.Descent)), -f26(ink.Descent))

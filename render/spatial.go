@@ -26,12 +26,12 @@ func (r *Renderer) edgeInputKey() gfx.PipelineKey {
 
 func (r *Renderer) edgeInputFor(aa AntiAliasing) gfx.PipelineKey {
 	f := uint32(4) // EDGE_INPUT
-	if r.fsr() || r.fidelity != nil {
-		f |= 32
-	} // FSR_INPUT
+	if r.fsr() || r.fidelity != nil || r.adapter.SceneLinear {
+		f |= 32 // FSR_INPUT
+	}
 	if aa == AAFXAA {
-		f |= 2
-	} // before a style (camera_style.go)
+		f |= 2 // before a style (camera_style.go)
+	}
 	return r.scenePostKey(f, hdrFormat)
 }
 

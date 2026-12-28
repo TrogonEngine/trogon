@@ -47,9 +47,9 @@ type body struct {
 }
 
 // refusal returns why the body b with collider m is not simulated, or "".
-func (p *Plugin) refusal(e world.Entity, m *seenCollider, b *physics.RigidBody) string {
+func (p *Plugin) refusal(in *colliderInput, m *seenCollider, b *physics.RigidBody) string {
 	least := func(x, lo float32) bool { return finite(x) && x >= lo }
-	c, sh := &m.c, &m.sh
+	e, c, sh := in.e, &in.c, &m.sh
 	switch {
 	case p.store.Has(e, physics.CharacterBodyComponentID):
 		return "a character cannot be a rigid body"
@@ -61,7 +61,7 @@ func (p *Plugin) refusal(e world.Entity, m *seenCollider, b *physics.RigidBody) 
 		return "the collider's mesh makes no solid: it is missing, did not load or is flat"
 	case p.locals.Get(e) == nil:
 		return "no world.transform"
-	case !finite3(sh.lo) || !finite3(sh.hi) || !finite3(m.g.Position):
+	case !finite3(sh.lo) || !finite3(sh.hi) || !finite3(in.g.Position):
 		return "the collider or the transform is not finite"
 	case sh.box && !(sh.half[0] > 0 && sh.half[1] > 0 && sh.half[2] > 0), sh.round() && !(sh.radius > 0):
 		return "the shape has no volume"
@@ -155,10 +155,12 @@ func spin(q quat, w vec3, h float32) quat {
 }
 
 // syncBodies turns p.refs into space.d.bodies, adds their shapes to
-// space.dyn, and wakes what gameplay disturbed since the last step.
+// space.dyn, and wakes what gameplay disturbed since the last step. p.woken
+// becomes the entities whose component must say so before writeBodies.
 func (p *Plugin) syncBodies() {
 	sp := p.sp
 	d := &sp.d
+	p.woken = p.woken[:0]
 	slices.SortFunc(d.refused, byRefused)
 	for _, r := range d.refused {
 		if i, ok := slices.BinarySearchFunc(d.refusedWas, r, byRefused); !ok || d.refusedWas[i].Reason != r.Reason {
@@ -166,6 +168,7 @@ func (p *Plugin) syncBodies() {
 		}
 	}
 	d.bodies, d.was = d.was[:0], d.bodies
+	d.correctVelocity = false
 	d.stir = d.stir[:0]
 	for i := range sp.ploughed {
 		d.stir = append(d.stir, sp.ploughed[i].span)
@@ -174,37 +177,66 @@ func (p *Plugin) syncBodies() {
 	if len(p.refs) == 0 && len(d.was) == 0 {
 		return
 	}
+	if len(sp.stirs) > 0 {
+		sp.stirTree.rebuild(sp.stirs)
+	}
+	gone := func(w *body) {
+		d.stir = append(d.stir, boundsOf(&w.sh))
+		d.changed = true
+		// Nothing sees what happens to it until it is a body again.
+		if e, ok := p.store.Lookup(w.id); ok {
+			if rb := p.rigid.Get(e); rb != nil && rb.Sleeping {
+				p.woken = append(p.woken, e)
+			}
+		}
+	}
 	sp.bodyOrder.sort(p.refs)
 	k := 0
 	for _, r := range p.refs {
 		for k < len(d.was) && compareUUID(d.was[k].id, r.id) < 0 {
-			d.stir = append(d.stir, boundsOf(&d.was[k].sh))
+			gone(&d.was[k])
 			k++
 		}
 		d.bodies = append(d.bodies, body{id: r.id})
 		b := &d.bodies[len(d.bodies)-1]
 		p.load(r, b)
 		if k == len(d.was) || d.was[k].id != r.id {
+			d.changed = true
 			continue
 		}
 		w := &d.was[k]
 		k++
 		b.known, b.slept, b.still, b.first, b.count = true, w.asleep, w.still, w.first, w.count
-		if w.asleep && b.sh != w.sh { // what rested on it or against it
+		displaced := w.asleep && !b.sh.equal(&w.sh)
+		if displaced { // what rested on it or against it
 			d.stir = append(d.stir, boundsOf(&w.sh))
 		}
 		// One that was put to sleep stays where it is, wherever it was before.
-		if (w.asleep && b.sh != w.sh) || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
+		if displaced || b.def != w.def || d.gravity != d.gravityWas {
 			b.asleep = false
+		}
+		if b.asleep && len(sp.stirs) > 0 {
+			pad := vec3{ahead, ahead, ahead}
+			sp.cand = sp.stirTree.overlap(sp.stirs, sub(b.sh.lo, pad), add(b.sh.hi, pad), sp.cand[:0])
+			b.asleep = len(sp.cand) == 0
 		}
 	}
 	for ; k < len(d.was); k++ {
-		d.stir = append(d.stir, boundsOf(&d.was[k].sh))
+		gone(&d.was[k])
 	}
-	d.gravityWas, d.rebuilt = d.gravity, sp.rebuilt
+	d.gravityWas = d.gravity
 	if sp.loading > 0 {
+		// The step holds the bodies, and the next one no longer sees what
+		// changed before it: the components keep who is to wake. In the
+		// list they sleep on, so that their piles wake with them.
 		for i := range d.bodies {
-			d.bodies[i].asleep = false // the level may appear anywhere
+			b := &d.bodies[i]
+			d.stirred(b)
+			if e := p.refs[i].e; !b.asleep && p.rigid.Get(e).Sleeping {
+				p.woken = append(p.woken, e)
+				b.asleep = true
+			}
+			b.asleep = b.asleep || b.slept
 		}
 	}
 	sp.mergeBodies()
@@ -214,11 +246,17 @@ func (p *Plugin) syncBodies() {
 // the collider pass saw.
 func (p *Plugin) load(r charRef, b *body) {
 	e, m := r.e, &p.sp.colliders[r.at]
-	c, g, rb := &m.c, &m.g, p.rigid.Get(e)
+	in := &p.sp.inputs[r.at]
+	c, g, rb := &in.c, &in.g, p.rigid.Get(e)
 	b.sh = m.sh
 	b.def = *rb
 	b.def.LinearVelocity, b.def.AngularVelocity, b.def.Sleeping = vec3{}, vec3{}, false
-	b.pos, b.rot, b.off = g.Position, normQuat(g.Rotation), mul(c.Center, g.Scale)
+	b.pos, b.off = g.Position, mul(c.Center, g.Scale)
+	if b.sh.box {
+		b.rot = b.sh.rot // already normalized by fromCollider
+	} else {
+		b.rot = normQuat(g.Rotation)
+	}
 	if group := p.sp.compoundFor(&b.sh); group != nil {
 		b.axes = quat{W: 1}
 		b.centroid = group.mass.Center
@@ -238,7 +276,11 @@ func (p *Plugin) load(r charRef, b *body) {
 			}
 		}
 	}
-	b.com = add(b.pos, rotate(b.rot, b.off))
+	if b.sh.box && b.centroid == (vec3{}) {
+		b.com = b.sh.center
+	} else {
+		b.com = add(b.pos, rotate(b.rot, b.off))
+	}
 	switch {
 	case b.sh.cvx != nil:
 		b.off = add(b.off, b.sh.cvx.mass.shift)
@@ -259,6 +301,9 @@ func (p *Plugin) load(r charRef, b *body) {
 	}
 	b.setVelocity(rb.LinearVelocity, rb.AngularVelocity)
 	b.asleep = rb.Sleeping && rb.CanSleep && b.v == (vec3{}) && b.w == (vec3{})
+	if b.asleep && (!same3(b.v, rb.LinearVelocity) || !same3(b.w, rb.AngularVelocity)) {
+		p.sp.d.correctVelocity = true
+	}
 	_, _, ok := p.parentOf(e)
 	b.fixed = !ok
 }
@@ -266,16 +311,16 @@ func (p *Plugin) load(r charRef, b *body) {
 // setVelocity sets the velocities, within range and off the locked axes.
 func (b *body) setVelocity(v, w vec3) {
 	b.v, b.w = vec3{}, vec3{}
-	if d, l := normalize(v); finite(l) {
+	if l := length(v); finite(l) {
 		b.v = v
 		if l > maxSpeed {
-			b.v = scale(d, maxSpeed)
+			b.v = scale(scale(v, 1/l), maxSpeed)
 		}
 	}
-	if d, l := normalize(w); finite(l) {
+	if l := length(w); finite(l) {
 		b.w = w
 		if l > maxSpin {
-			b.w = scale(d, maxSpin)
+			b.w = scale(scale(w, 1/l), maxSpin)
 		}
 	}
 	if b.def.LockRotation != 0 {

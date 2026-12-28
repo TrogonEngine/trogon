@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
@@ -51,7 +52,7 @@ func makeSnapshotScene(t testing.TB, n int) *snapshotScene {
 	for i := range n {
 		s.at(mgl32.Vec3{float32(i), 0, -2}, gfx.MeshInstanceComponentID, &mi)
 	}
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.viewRect = image.Rect(0, 0, 128, 64)
 	p.reg, p.log, p.alpha = reg, slog.New(slog.DiscardHandler), 1
 	return &snapshotScene{p: p, r: &snapshotRenderer{enabled: true}, w: &core.World{}, s: s, reg: reg}
@@ -73,7 +74,7 @@ func TestViewportVolumetricFog(t *testing.T) {
 		Distance: 95, Steps: 36, Anisotropy: .18,
 	}
 	x.s.at(mgl32.Vec3{7, 1.5, 0}, gfx.SceneFogComponentID, &fog)
-	want := gfx.VolumetricFog{
+	want := weather.VolumetricFog{
 		Color: fog.Color, Density: fog.Density, Falloff: fog.Falloff, BaseHeight: 1.5,
 		Start: fog.Start, Sun: fog.Sun, SunShafts: fog.SunShafts, SunShaftDistance: 24,
 		Distance: 95, Steps: 36, Anisotropy: .18,
@@ -92,7 +93,7 @@ func TestViewportVolumetricFog(t *testing.T) {
 			t.Fatal("scene fog overwrote the frame's exposure")
 		}
 		if fog.Volumetric {
-			if dst.Fog != (gfx.Fog{}) || dst.Environment.Fog != want {
+			if dst.Fog != (weather.Fog{}) || dst.Environment.Fog != want {
 				t.Fatalf("frame %d: height fog %+v, volume %+v", i, dst.Fog, dst.Environment.Fog)
 			}
 		} else if dst.Fog.Density != fog.Density || dst.Environment.Fog.Density != float32(i+2) {

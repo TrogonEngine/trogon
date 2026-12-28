@@ -4,16 +4,19 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -79,10 +82,13 @@ type fixture struct {
 	frame uint64
 	cube  gfx.MeshID
 	inst  []gfx.Instance
+	lens  gfx.Lens
 }
 
-func newFixture(t *testing.T) *fixture {
-	r := newRenderer(t)
+func newFixture(t *testing.T) *fixture { return newFixtureWith(t, render.Config{}) }
+
+func newFixtureWith(t *testing.T, cfg render.Config) *fixture {
+	r := newRenderer(t, cfg)
 	p, err := Register(r)
 	if err != nil {
 		t.Fatal(err)
@@ -92,10 +98,10 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	// The sRGB variant is what a window's swapchain format uses.
-	if err := p.Prewarm(gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB); err != nil {
+	if err := p.Prewarm(gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB, gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm); err != nil {
 		t.Fatal(err)
 	}
-	cube, err := r.CreateMesh(testscene.CubeMesh())
+	cube, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +112,7 @@ func (f *fixture) draw() *image.NRGBA {
 	f.t.Helper()
 	f.frame++
 	v := view()
+	v.Lens = f.lens
 	p := gfx.FramePacket{Frame: f.frame, Views: []gfx.View{v}, Instances: f.inst, Sun: testscene.Sun()}
 	if err := f.r.Render(&p); err != nil {
 		f.t.Fatal(err)
@@ -349,9 +356,93 @@ func TestActivateOnceAndOcclusion(t *testing.T) {
 	}
 }
 
+// White of a panel has the UI luminance of an HDR display, and grey the part of
+// it that its sRGB value says.
+func TestPanelLuminance(t *testing.T) {
+	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm} {
+		t.Run(format.String(), func(t *testing.T) {
+			f := newFixtureWith(t, render.Config{ColorFormat: format, Display: render.Display{PaperWhite: 200, Peak: 1000, UI: 120}})
+			pl := f.pass.NewPanel()
+			pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, -1}, mgl32.Vec3{2, 0, 0}, mgl32.Vec3{0, 2, 0}
+			for value, nits := range map[uint8]float32{255: 120, 188: 60.4} {
+				img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+				img.SetRGBA(0, 0, color.RGBA{value, value, value, 255})
+				if err := pl.Show(img, nil); err != nil {
+					t.Fatal(err)
+				}
+				f.draw()
+				view, err := f.r.ReadLinearView(0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := view[viewH/2*viewW+viewW/2].Mul(80)
+				for c := range 3 {
+					if mgl32.Abs(got[c]-nits) > .03*nits {
+						t.Fatalf("a panel of %d has %v nits, want %v", value, got, nits)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Temporal anti-aliasing moves the camera by a part of a pixel in each frame.
+// A panel is drawn after it, so it must stand still, alone and close to a wall
+// that is seen at a flat angle. The pixels that show it are those that the
+// pointer hits.
+func TestPanelStandsStill(t *testing.T) {
+	f := newFixtureWith(t, render.Config{AntiAliasing: render.AATemporal})
+	pl := f.pass.NewPanel()
+	show(t, pl, 1)
+	// The wall's face goes away from the camera at 8 degrees.
+	turn := mgl32.HomogRotate3DY(mgl32.DegToRad(82))
+	face := mgl32.Vec3{-.6, 0, -3}
+	normal := turn.Mul4x1(mgl32.Vec4{0, 0, 1, 0}).Vec3()
+	wall := mgl32.Translate3D(face[0], face[1], face[2]).Mul4(turn).Mul4(mgl32.Translate3D(0, 0, -.1)).Mul4(mgl32.Scale3D(1.5, 1.5, .1))
+	for _, tt := range []struct {
+		name              string
+		center, right, up mgl32.Vec3
+		scene             []gfx.Instance
+	}{
+		{"alone", mgl32.Vec3{.02, .01, -3}, mgl32.Vec3{1.1, .1, 0}, mgl32.Vec3{-.1, .73, 0}, nil},
+		{"on a wall", face.Add(normal.Mul(.01)), turn.Mul4x1(mgl32.Vec4{1.2, 0, 0, 0}).Vec3(), mgl32.Vec3{0, .7, 0},
+			[]gfx.Instance{{Mesh: f.cube, Transform: wall, Color: mgl32.Vec4{1, 1, 1, 1}}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pl.Center, pl.Right, pl.Up, f.inst = tt.center, tt.right, tt.up, tt.scene
+			f.draw()
+			v := view()
+			for frame := range 9 {
+				img := f.draw()
+				if frame == 0 {
+					save(t, tt.name, img)
+				}
+				n := 0
+				for y := range viewH {
+					for x := range viewW {
+						h := f.pass.Pick(&v, float32(x)+.5, float32(y)+.5, 0)
+						if h.Panel == nil || ambiguous(pl, x, y) {
+							continue
+						}
+						n++
+						if got, want := img.NRGBAAt(x, y), colorFor(h); got != want {
+							t.Fatalf("frame %d: pixel %d,%d is %v, want %v", frame, x, y, got, want)
+						}
+					}
+				}
+				if n < 60 {
+					t.Fatalf("the panel has only %d pixels", n)
+				}
+			}
+		})
+	}
+}
+
 func TestShowAndKeys(t *testing.T) {
-	if PanelKey(gfx.FormatRGBA8Unorm).Features != 0 || PanelKey(gfx.FormatBGRA8UnormSRGB).Features != 1 {
-		t.Error("LINEAR_OUT must be set exactly for sRGB outputs")
+	for format, want := range map[gfx.TextureFormat]uint32{gfx.FormatRGBA8Unorm: 0, gfx.FormatBGRA8UnormSRGB: 1, gfx.FormatRGBA16Float: 1, gfx.FormatRGB10A2Unorm: 1} {
+		if got := PanelKey(format).Features; got != want {
+			t.Errorf("features of %v are %d, want LINEAR_OUT for sRGB and HDR outputs only", format, got)
+		}
 	}
 	f := newFixture(t)
 	pl := f.pass.NewPanel()
@@ -371,7 +462,9 @@ func TestShowAndKeys(t *testing.T) {
 		t.Errorf("shown panel not hit: %+v", h)
 	}
 	// A picture without controls still takes the pointer.
-	if err := pl.Show(image.NewRGBA(image.Rect(0, 0, 24, 16)), nil); err != nil {
+	picture := image.NewRGBA(image.Rect(0, 0, 24, 16))
+	draw.Draw(picture, picture.Rect, image.NewUniform(background), image.Point{}, draw.Src)
+	if err := pl.Show(picture, nil); err != nil {
 		t.Fatal(err)
 	}
 	if h := f.pass.Pick(&v, viewW/2, viewH/2, 0); h.Panel != pl || h.Control != "" {
@@ -434,7 +527,115 @@ func TestShowAndKeys(t *testing.T) {
 	f.draw() // the closed panel is not drawn
 }
 
-func newRenderer(t *testing.T) *render.Renderer {
+// The panel that the pointer hits is the one that shows, also where the centre
+// of the panel behind is nearer. It is the nearer one, unless they cut through
+// each other or lie in one plane.
+func TestFrontPanelShows(t *testing.T) {
+	f := newFixture(t)
+	type at struct{ center, right, up mgl32.Vec3 }
+	red, green := color.RGBA{200, 0, 0, 255}, color.RGBA{0, 200, 0, 255}
+	wall := at{mgl32.Vec3{-1, 0, -6}, mgl32.Vec3{0, 0, -5}, mgl32.Vec3{0, 1, 0}}
+	through := at{mgl32.Vec3{-1, 0, -4}, mgl32.Vec3{0, 0, -5}, mgl32.Vec3{0, 1, 0}} // past the camera
+	sign := at{mgl32.Vec3{-.8, 0, -8}, mgl32.Vec3{0, 0, -1}, mgl32.Vec3{0, .5, 0}}
+	flat := at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, 0}, mgl32.Vec3{0, 1, 0}}
+	for _, tt := range []struct {
+		name        string
+		first, then at
+		nearer      bool
+	}{
+		{"a sign before a long wall", sign, wall, true},
+		{"a sign before a wall beside the camera", sign, through, true},
+		{"a small one in a corner of a tilted one", at{mgl32.Vec3{.5, .5, -3.3}, mgl32.Vec3{.1, 0, 0}, mgl32.Vec3{0, .1, 0}},
+			at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, -1}, mgl32.Vec3{0, 1, 0}}, true},
+		{"both in one place", flat, flat, false},
+		{"side by side on one tilted plane", at{mgl32.Vec3{-.3, 0, -3.15}, mgl32.Vec3{.6, 0, -.3}, mgl32.Vec3{0, .7, 0}},
+			at{mgl32.Vec3{.3, .1, -3.45}, mgl32.Vec3{.6, 0, -.3}, mgl32.Vec3{0, .7, 0}}, false},
+		{"cut through each other", at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, -.5}, mgl32.Vec3{0, .8, 0}},
+			at{mgl32.Vec3{.1, 0, -3}, mgl32.Vec3{1, 0, .5}, mgl32.Vec3{0, .8, 0}}, false},
+	} {
+		for _, swap := range []bool{false, true} {
+			var pl [2]*Panel
+			for i, p := range [2]at{tt.first, tt.then} {
+				if swap {
+					p = [2]at{tt.then, tt.first}[i]
+				}
+				pl[i] = f.pass.NewPanel()
+				pl[i].Center, pl[i].Right, pl[i].Up = p.center, p.right, p.up
+				img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+				img.SetRGBA(0, 0, [2]color.RGBA{red, green}[i])
+				if err := pl[i].Show(img, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			img, v, both := f.draw(), view(), 0
+			save(t, tt.name, img)
+			for y := range viewH {
+				for x := range viewW {
+					px, py := float32(x)+.5, float32(y)+.5
+					h := f.pass.Pick(&v, px, py, 0)
+					if h.Panel == nil || ambiguous(pl[0], x, y) || ambiguous(pl[1], x, y) {
+						continue
+					}
+					a, onA := pl[0].coords(&v, px, py)
+					b, onB := pl[1].coords(&v, px, py)
+					if onA && onB {
+						both++
+						if tt.nearer && h.Depth < max(a.depth, b.depth) {
+							t.Fatalf("%s, swapped %v: the farther panel is hit at %d,%d", tt.name, swap, x, y)
+						}
+					}
+					want := color.NRGBA(red)
+					if h.Panel == pl[1] {
+						want = color.NRGBA(green)
+					}
+					if got := img.NRGBAAt(x, y); got != want {
+						t.Fatalf("%s, swapped %v: pixel %d,%d is %v, but the pointer hits the one of %v", tt.name, swap, x, y, got, want)
+					}
+				}
+			}
+			if both < 4 {
+				t.Errorf("%s: the panels share only %d pixels", tt.name, both)
+			}
+			pl[0].Close()
+			pl[1].Close()
+		}
+	}
+}
+
+// Panels that cover each other in a ring have no right order, but all of them
+// are drawn. Sorting takes no memory once it has some.
+func TestOrderOfMany(t *testing.T) {
+	var ring []*Panel
+	for k := range 3 {
+		a := float64(k) * 2 * math.Pi / 3
+		c, s := float32(math.Cos(a)), float32(math.Sin(a))
+		// Each bar rises along its length, over the start of the next.
+		ring = append(ring, &Panel{Center: mgl32.Vec3{.5 * c, .5 * s, -4}, Right: mgl32.Vec3{-1.2 * s, 1.2 * c, .5}, Up: mgl32.Vec3{.15 * c, .15 * s, 0}})
+	}
+	var s sorter
+	v := view()
+	got := append([]*Panel(nil), ring...)
+	s.backToFront(got, &v)
+	n := 0
+	for i := range 3 {
+		for _, c := range s.covers[i*3 : i*3+3] {
+			if c {
+				n++
+			}
+		}
+		if !slices.Contains(got, ring[i]) {
+			t.Errorf("bar %d is lost", i)
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d bars cover another, want a ring of 3", n)
+	}
+	if n := testing.AllocsPerRun(20, func() { s.backToFront(got, &v) }); n != 0 {
+		t.Errorf("sorting allocates %v times", n)
+	}
+}
+
+func newRenderer(t *testing.T, cfg render.Config) *render.Renderer {
 	t.Helper()
 	backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
 	if backend == "" {
@@ -444,8 +645,9 @@ func newRenderer(t *testing.T) *render.Renderer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := render.New(dev, render.Config{ShadowSize: 64, ProbeSize: 16, TargetBucket: 32,
-		Logger: slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))})
+	cfg.ShadowSize, cfg.ProbeSize, cfg.TargetBucket = 64, 16, 32
+	cfg.Logger = slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))
+	r, err := render.New(dev, cfg)
 	if err != nil {
 		dev.Close()
 		t.Fatal(err)
@@ -474,5 +676,112 @@ func save(t *testing.T, name string, img *image.NRGBA) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, name+".png"), b.Bytes(), 0o644); err != nil {
 		t.Log(err)
+	}
+}
+
+// Skin diffusion draws the scene with a border that the output does not
+// have. The panel, what covers it and the probe stay where they are.
+func TestPanelSkinDiffusion(t *testing.T) {
+	f := newFixtureWith(t, render.Config{DisableRayTracing: true, AntiAliasing: render.AAOff})
+	pl := f.pass.NewPanel()
+	show(t, pl, 1)
+	pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1.2, 0, 0}, mgl32.Vec3{0, .8, 0}
+	f.inst = []gfx.Instance{{Mesh: f.cube, Color: mgl32.Vec4{1, 1, 1, 1},
+		Transform: mgl32.Translate3D(.5, .3, -2).Mul4(mgl32.Scale3D(.2, .2, .2))}}
+	plain := f.draw()
+	f.lens.SkinDiffusion = true
+	skin := f.draw()
+	save(t, "skin", skin)
+	moved := 0
+	for i := range plain.Pix {
+		if d := int(plain.Pix[i]) - int(skin.Pix[i]); d < -2 || d > 2 {
+			moved++
+		}
+	}
+	if moved != 0 {
+		t.Errorf("%d values of the image differ", moved)
+	}
+	hidden := 0
+	for y := 18; y < viewH; y += 16 {
+		for x := 6; x < viewW; x += 12 {
+			f.lens.SkinDiffusion = false
+			want := f.pick(float32(x), float32(y))
+			f.lens.SkinDiffusion = true
+			if got := f.pick(float32(x), float32(y)); got.Occluded != want.Occluded || got.Control != want.Control {
+				t.Errorf("at %d, %d: %+v, want %+v", x, y, got, want)
+			}
+			if want.Occluded {
+				hidden++
+			}
+		}
+	}
+	if hidden == 0 {
+		t.Error("the cube hides no probed point")
+	}
+}
+
+// The first view that a frame encodes is often not view 0: a camera picture
+// comes before the view that shows it, and a collapsed view is left out.
+func TestViewZeroNotFirst(t *testing.T) {
+	f := newFixture(t)
+	feed, err := f.r.CreateViewTexture("feed", 32, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := f.pass.NewPanel()
+	pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, -2}, mgl32.Vec3{.5, 0, 0}, mgl32.Vec3{0, .3, 0}
+	show(t, pl, 1)
+	camera, collapsed := view(), view()
+	camera.Width, camera.Height, camera.Target, camera.Texture = 32, 32, gfx.TargetTexture, feed
+	collapsed.Width, collapsed.Height = 0, 0
+	for name, views := range map[string][]gfx.View{"texture view": {view(), camera}, "collapsed view": {collapsed, view()}} {
+		t.Run(name, func(t *testing.T) {
+			f.pass.SetProbe(len(views)-1, 5, 5)
+			for range 2 {
+				if err := f.r.Render(&gfx.FramePacket{Views: views}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := f.pass.ProbeDepth(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// The clear part of a panel, such as a rounded corner, lets the pointer
+// through to the button that shows behind it.
+func TestClearTexelsLetThrough(t *testing.T) {
+	f := newFixture(t)
+	red, green := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}
+	add := func(z float32, c color.RGBA, columns int, id string) *Panel {
+		pl := f.pass.NewPanel()
+		pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, z}, mgl32.Vec3{.4, 0, 0}, mgl32.Vec3{0, .3, 0}
+		img := image.NewRGBA(image.Rect(0, 0, 10, 10))
+		for y := range 10 {
+			for x := range columns {
+				img.SetRGBA(x, y, c)
+			}
+		}
+		if err := pl.Show(img, func(_, _ float64) string { return id }); err != nil {
+			t.Fatal(err)
+		}
+		return pl
+	}
+	back, front := add(-2, red, 10, "back"), add(-1.9, green, 5, "front")
+	img := f.draw()
+	for _, tt := range []struct {
+		x       int
+		panel   *Panel
+		control string
+		color   color.RGBA
+	}{{viewW/2 - 4, front, "front", green}, {viewW/2 + 4, back, "back", red}} {
+		if h := f.pick(float32(tt.x), viewH/2); h.Panel != tt.panel || h.Control != tt.control || img.At(tt.x, viewH/2) != color.Color(color.NRGBA(tt.color)) {
+			t.Errorf("pixel %d is %v, and the pointer hits %q", tt.x, img.At(tt.x, viewH/2), h.Control)
+		}
+	}
+	back.Hidden = true
+	if h := f.pick(viewW/2+4, viewH/2); h.Panel != nil {
+		t.Errorf("the pointer hits %q where nothing shows", h.Control)
 	}
 }

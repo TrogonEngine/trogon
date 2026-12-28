@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	anim "github.com/trogonengine/trogon/animation"
@@ -158,6 +159,57 @@ func TestCharactersPlayTheirIdle(t *testing.T) {
 	}
 }
 
+// A character that appears, is teleported or gets another parent has its pose
+// in the first frame: a joint does not blend there from its rest.
+func TestJumpKeepsThePose(t *testing.T) {
+	for name, jump := range map[string]func(*testRig, world.Entity){
+		"appears": nil,
+		"teleport": func(g *testRig, e world.Entity) {
+			g.s.Get(e, world.TransformComponentID).(*world.Transform).Position[2] = 50
+			if err := g.s.Teleport(e); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"mount": func(g *testRig, e world.Entity) {
+			if _, err := g.s.Add(e, world.ParentComponentID); err != nil {
+				t.Fatal(err)
+			}
+			g.s.Get(e, world.ParentComponentID).(*world.Parent).Entity = charID(5)
+			g.s.HierarchyChanged()
+		},
+	} {
+		g := newTestRig(t, motionConfig(t), scene)
+		g.add(5, "", "")
+		g.add(1, "guide", "")
+		g.char(1).Motion, g.char(1).Speed = text("wave"), 3.5
+		g.char(1).Stride = 1 << 30 // the hips are turned the most here
+		pieces := []uuid.UUID{JointID(charID(1), "human", "hips"), JointID(charID(1), "human", "head"), PartID(charID(1), "human", "hat")}
+		// blends counts the pieces that blend from elsewhere.
+		blends := func() (n int) {
+			for _, id := range pieces {
+				e, _ := g.s.Lookup(id)
+				was, ok := g.s.Previous(e)
+				if now := *getAs[*world.GlobalTransform](g, id, world.GlobalTransformComponentID); !ok || was != now {
+					n++
+				}
+			}
+			return n
+		}
+		if g.tick(2); jump != nil {
+			g.tick(14)
+			e, _ := g.s.Lookup(charID(1))
+			jump(g, e)
+			g.tick(1)
+		}
+		if n := blends(); n != 0 {
+			t.Errorf("%s: %d of %d pieces blend", name, n, len(pieces))
+		}
+		if g.tick(1); blends() == 0 {
+			t.Errorf("%s: a tick later nothing blends", name)
+		}
+	}
+}
+
 // The gait follows the speed: the idle nods the head and the walk and the
 // run swing the hips, further.
 func TestGaitBySpeed(t *testing.T) {
@@ -240,6 +292,118 @@ func TestMotionPlaysOnce(t *testing.T) {
 	}
 	if !g.cast().MotionDone(charID(1)) || lean() != 0 {
 		t.Error("an unknown motion plays")
+	}
+	g.tick(5)
+	if got := strings.Count(g.log.String(), "unknown motion"); got != 1 {
+		t.Errorf("an unknown motion was logged %d times: %s", got, g.log)
+	}
+}
+
+// stepRig is a motion with a joint that each clip holds at an x of its own,
+// so that x says how much of a clip shows. The idle has it at 0.
+func stepRig(t *testing.T, clips ...anim.Clip) *motion {
+	t.Helper()
+	r := &anim.Rig{Joints: []anim.Joint{{Parent: -1, Bind: anim.Local{Rotation: mgl32.QuatIdent(), Scale: mgl32.Vec3{1, 1, 1}}, InverseBind: mgl32.Ident4()}}}
+	for i, c := range append([]anim.Clip{{Name: "idle", Duration: 60, Loop: true}}, clips...) {
+		x := mgl32.Vec3{float32(min(i, 1))}
+		r.Clips = append(r.Clips, c)
+		r.Tracks = append(r.Tracks, []anim.Track{{Position: []anim.Key[mgl32.Vec3]{{Tick: 0, Value: x}, {Tick: float32(c.Duration), Value: x}}}})
+	}
+	m, err := newMotion(&Rig{Joints: []Joint{{Name: "hips", Parent: -1}}, Motion: r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// A motion that loops fades in once and stays, for a clip longer and one
+// shorter than its fade, and any motion fades out when it is taken away.
+func TestLoopingMotionFadesOnce(t *testing.T) {
+	m := stepRig(t, anim.Clip{Name: "dance", Duration: 60, Loop: true}, anim.Clip{Name: "shiver", Duration: 5, Loop: true}, anim.Clip{Name: "bow", Duration: 60})
+	pose, other := make(anim.Pose, 1), make(anim.Pose, 1)
+	for _, c := range []struct {
+		clip  string
+		ticks int
+		end   func(*Character)
+		most  float32 // the largest step of x
+	}{
+		{"dance", 200, func(ch *Character) { ch.Motion = 0 }, 1. / 12},
+		{"dance", 6, func(ch *Character) { ch.Motion = 0 }, 1. / 12}, // still fading in
+		{"shiver", 200, func(ch *Character) { ch.Motion = 0 }, 1. / 12},
+		{"bow", 30, func(ch *Character) { ch.Motion = 0 }, 1. / 12},
+		{"bow", 53, func(ch *Character) { ch.Motion = 0 }, 1. / 12}, // still fading out
+		{"dance", 200, func(ch *Character) { ch.PlayMotion(0) }, 1. / 12},
+		// Another motion, or the same one again, fades in as this one goes.
+		{"dance", 200, func(ch *Character) { ch.Motion = text("shiver") }, 1. / 12},
+		{"dance", 200, func(ch *Character) { ch.PlayMotion(text("dance")) }, 1. / 12},
+		// A motion that is hardly there does not cut off the one that goes.
+		{"dance", 200, func(ch *Character) {
+			ch.Motion = text("shiver")
+			m.advance(ch, 60)
+			m.advance(ch, 60)
+			ch.Motion = 0
+		}, 3. / 12},
+	} {
+		ch := &Character{Motion: text(c.clip)}
+		last := float32(0)
+		show := func(when string, tick int) {
+			t.Helper()
+			m.pose(pose, other, ch)
+			x := pose[0].Position[0]
+			if d := x - last; d > c.most+1e-5 || d < -c.most-1e-5 {
+				t.Errorf("%s for %d ticks: %s, tick %d: from %v to %v", c.clip, c.ticks, when, tick, last, x)
+			}
+			last = x
+		}
+		for tick := range c.ticks {
+			m.advance(ch, 60)
+			show("playing", tick)
+			if m.rig.Clips[m.clips[ch.Motion]].Loop && tick >= 12 && last < .9999 {
+				t.Errorf("%s: only %v of it shows at tick %d", c.clip, last, tick)
+			}
+		}
+		c.end(ch)
+		show("ended before the tick", 0)
+		for tick := range 40 {
+			m.advance(ch, 60)
+			show("ended", tick)
+		}
+		want := float32(0)
+		if ch.Motion != 0 {
+			want = 1
+		}
+		if last < want-1e-5 || last > want+1e-5 || ch.Left != 0 || ch.LeftAt != 0 || ch.Fading != 0 {
+			t.Errorf("%s for %d ticks: at the end x is %v, want %v, and %q still goes", c.clip, c.ticks, last, want, ch.Left)
+		}
+	}
+}
+
+// A motion that shows less than the one that still fades out, such as one
+// that is over, does not cut it off when it goes too.
+func TestShortMotionKeepsLongFade(t *testing.T) {
+	m := stepRig(t, anim.Clip{Name: "sway", Duration: 60, Fade: 60, Loop: true}, anim.Clip{Name: "nod", Duration: 30})
+	pose, other := make(anim.Pose, 1), make(anim.Pose, 1)
+	for name, end := range map[string]func(*Character){
+		"cleared":      func(ch *Character) { ch.Motion = 0 },
+		"played again": func(ch *Character) { ch.PlayMotion(text("nod")) },
+		"stopped":      func(ch *Character) { ch.PlayMotion(0) },
+	} {
+		ch := &Character{Motion: text("sway")}
+		for range 100 {
+			m.advance(ch, 60)
+		}
+		ch.Motion = text("nod")
+		for !m.done(ch) {
+			m.advance(ch, 60)
+		}
+		m.pose(pose, other, ch)
+		before := pose[0].Position[0]
+		end(ch)
+		m.advance(ch, 60)
+		m.pose(pose, other, ch)
+		if x := pose[0].Position[0]; before < .4 || x < before-.02 || x > before {
+			t.Errorf("%s: from %v to %v in a tick", name, before, x)
+		}
 	}
 }
 

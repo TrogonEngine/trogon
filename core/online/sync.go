@@ -23,7 +23,9 @@ const stateFile = "cloud.json"
 // synced is what the last sync of a slot left on both sides.
 type synced struct {
 	Revision string `json:"revision,omitzero"`
-	Deleted  bool   `json:"deleted,omitzero"` // here, by the player
+	// Sent is an upload without an answer. The cloud may have it.
+	Sent    string `json:"sent,omitzero"`
+	Deleted bool   `json:"deleted,omitzero"` // here, by the player
 }
 
 // Syncer keeps the saves of a store and their copies in a cloud alike. It
@@ -89,10 +91,15 @@ func (s *Syncer) get(account, slot string) synced {
 	return s.state[account][slot]
 }
 
-// change updates the record of a slot and writes it to the disk.
+// change updates the record of a slot and writes it to the disk. If that
+// fails, nothing has changed, so that trying again writes it.
 func (s *Syncer) change(account, slot string, f func(*synced)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.changeLocked(account, slot, f)
+}
+
+func (s *Syncer) changeLocked(account, slot string, f func(*synced)) error {
 	old := s.state[account][slot]
 	v := old
 	if f(&v); v == old {
@@ -101,22 +108,26 @@ func (s *Syncer) change(account, slot string, f func(*synced)) error {
 	if s.state[account] == nil {
 		s.state[account] = map[string]synced{}
 	}
-	s.state[account][slot] = v
-	if v == (synced{}) {
-		delete(s.state[account], slot)
+	set := func(v synced) {
+		s.state[account][slot] = v
+		if v == (synced{}) {
+			delete(s.state[account], slot)
+		}
 	}
+	set(v)
 	data, err := json.Marshal(s.state)
 	if err == nil {
 		err = core.WriteFileAtomic(s.file(), data)
 	}
 	if err != nil {
+		set(old)
 		return fmt.Errorf("online: %w", err)
 	}
 	return nil
 }
 
 func (s *Syncer) setRevision(account, slot, revision string) error {
-	return s.change(account, slot, func(v *synced) { v.Revision = revision })
+	return s.change(account, slot, func(v *synced) { v.Revision, v.Sent = revision, "" })
 }
 
 // Sync brings both sides up to date. It returns early, with what it did so
@@ -174,10 +185,26 @@ func (s *Syncer) Sync(ctx context.Context) (Report, error) {
 // slot syncs one slot. remote is the cloud's revision or "".
 func (s *Syncer) slot(ctx context.Context, r *Report, account, slot string, info saves.Info, here bool, remote string) error {
 	last := s.get(account, slot)
-	if here && last.Deleted {
-		// The player has made a new save since.
-		if err := s.change(account, slot, func(v *synced) { v.Deleted = false }); err != nil {
+	if last.Sent != "" && last.Sent == remote {
+		// The upload arrived and only its answer was lost.
+		if err := s.setRevision(account, slot, remote); err != nil {
 			return err
+		}
+		last.Revision = remote
+	}
+	if here && last.Deleted {
+		// The player has made a new save since, or has deleted this one after
+		// the sync listed it.
+		err := s.change(account, slot, func(v *synced) {
+			_, _, err := s.store.Export(slot)
+			here = !errors.Is(err, saves.ErrMissing)
+			v.Deleted = !here
+		})
+		if err != nil {
+			return err
+		}
+		if !here {
+			info = saves.Info{}
 		}
 	}
 	switch {
@@ -203,7 +230,7 @@ func (s *Syncer) slot(ctx context.Context, r *Report, account, slot string, info
 		r.Deleted = append(r.Deleted, slot)
 		return s.change(account, slot, func(v *synced) { *v = synced{} })
 	case here && (remote == "" || remote == last.Revision):
-		revision, err := s.upload(ctx, slot, remote)
+		revision, err := s.upload(ctx, account, slot, remote)
 		if damage := s.damage(slot, err); damage != nil && remote != "" {
 			info.Err = damage
 			return s.conflict(ctx, r, account, info, remote)
@@ -247,9 +274,14 @@ func (s *Syncer) damage(slot string, err error) error {
 	return nil
 }
 
-func (s *Syncer) upload(ctx context.Context, slot, replaces string) (revision string, err error) {
+// upload sends the save of a slot. The caller records the revision after it.
+func (s *Syncer) upload(ctx context.Context, account, slot, replaces string) (revision string, err error) {
 	data, info, err := s.store.Export(slot)
 	if err != nil {
+		return "", err
+	}
+	// Written down first, as the answer may be lost.
+	if err := s.change(account, slot, func(v *synced) { v.Sent = info.Revision }); err != nil {
 		return "", err
 	}
 	return info.Revision, s.cloud.Upload(ctx, slot, info.Revision, data, replaces)
@@ -274,8 +306,12 @@ func (s *Syncer) conflictWith(r *Report, account string, info saves.Info, remote
 // the cloud's save has changed by then: that one comes back. It needs no
 // connection. After a plain [saves.Store.Delete] the cloud's save comes back.
 func (s *Syncer) Delete(slot string) error {
-	if account := s.cloud.Account(); account != "" && s.get(account, slot).Revision != "" {
-		if err := s.change(account, slot, func(v *synced) { v.Deleted = true }); err != nil {
+	account := s.cloud.Account()
+	// A sync that sees the mark must not find the save still there.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if account != "" && s.state[account][slot] != (synced{}) {
+		if err := s.changeLocked(account, slot, func(v *synced) { v.Deleted = true }); err != nil {
 			return err
 		}
 	}
@@ -345,7 +381,7 @@ func (s *Syncer) keepLocal(ctx context.Context, c Conflict, keep func() error) e
 	if err := keep(); err != nil {
 		return err
 	}
-	revision, err := s.upload(ctx, c.Slot, c.revision)
+	revision, err := s.upload(ctx, c.account, c.Slot, c.revision)
 	if err != nil {
 		return err
 	}

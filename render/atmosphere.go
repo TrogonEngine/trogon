@@ -169,8 +169,7 @@ func (d *decalState) channelBits(g gfx.Decal) DecalChannels {
 func (r *Renderer) prepareDecals(p *gfx.FramePacket) error {
 	r.stats.Decals = gfx.DecalStats{}
 	d := &r.decals
-	d.surface.count = 0
-	d.surface.rays = d.surface.rays[:0]
+	d.surface.count, d.surface.unready, d.surface.rays = 0, false, d.surface.rays[:0]
 	d.order, d.bound, d.data = d.order[:0], d.bound[:0], d.data[:0]
 	for i := range p.Decals {
 		g := &p.Decals[i]

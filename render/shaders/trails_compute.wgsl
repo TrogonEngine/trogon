@@ -88,7 +88,8 @@ fn trail_sole(p: vec2<f32>, half: vec2<f32>) -> f32 {
     let bend = 0.12*wide*(1.0-s.y*s.y); // the inside is hollow
     let q = vec2<f32>(s.x+bend,s.y);
     let t = clamp((q.y+0.72)/1.3,0.0,1.0);
-    let body = length(q-vec2<f32>(0.0,-0.72+1.3*t))-wide*(mix(0.74,1.0,smoothstep(0.35,0.95,t))-0.22*exp(-pow((t-0.38)/0.2,2.0)));
+    let waist = (t-0.38)/0.2;
+    let body = length(q-vec2<f32>(0.0,-0.72+1.3*t))-wide*(mix(0.74,1.0,smoothstep(0.35,0.95,t))-0.22*exp(-waist*waist));
     return body*half.y;
 }
 

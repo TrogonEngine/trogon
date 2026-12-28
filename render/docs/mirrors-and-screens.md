@@ -26,14 +26,60 @@ The renderer skips an opening that faces away, lies out of the view or is behind
 Limits:
 
 - An opening casts and receives no shadow. Put a wall behind it if light must not pass.
-- Traced reflections, pixel GI and path rays can pass through the first 16 valid openings up to four times per segment. They preserve the aperture shape, transform and tint. Normal-map distortion, roughness and Fresnel belong to the raster image. Direct visibility rays and caustic photons can cross an aperture along
-  their segment. The offline direct-light calculation also applies the tint.
-  For local lights the reference renderer evaluates each directly visible
-  connection through one opening. It transforms the light cone and rejects
-  paths that miss the aperture or cross another opening. Raster views inside the opening use shadow maps and screen-space occlusion.
-- Puddle reflections, the smoke of `StepSmoke`, bloom and depth of field apply to the opening as a flat surface, not to the image in it.
-- Temporal filters use reflected depth for camera motion and tracked solid meshes for object motion in a first-level mirror. Nested views, moving openings and distortion are approximate. Rough mirrors blur distant subjects more than those close to the glass.
+- Traced reflections, pixel GI and path rays can pass through the first 16 valid openings up to four times per segment. They preserve the aperture shape, transform and tint. Raster views inside the opening use shadow maps and screen-space occlusion.
+- Puddle reflections, the smoke of `StepSmoke` and bloom apply to the opening as a flat surface, not to the image in it.
+- Rough mirrors blur distant subjects more than those close to the glass.
 - Several views in a frame turn off the reuse of shadow maps between frames.
+
+## Camera focus
+
+When the main lens has a positive focus distance and f-stop, the
+renderer stores optical distance in a separate two-channel half-float
+image for views containing openings. Visible subjects in the opening
+use the full virtual camera distance, including intervening mirrors.
+An opaque door frame keeps its own depth. Focus uses the same normal
+map coordinates as the colour image. A transparent subject that does
+not write depth still uses the opaque depth behind it.
+
+## Reflected motion
+
+Temporal views match the full sequence of opening indices to the previous
+frame. Keep each opening in the same packet slot as it moves. A missing
+link, a change of aperture or material, and a camera cut start new history.
+Tracked solid meshes project their previous pose through the old virtual
+camera. Untracked geometry uses the subject depth and assumes a stationary
+world point. Each parent removes the crop and horizontal flip of its child.
+The root tests the previous opening plane at the reprojected pixel. Normal
+map distortion and movement of transparent subjects remain approximate.
+
+## Light through openings
+
+Reflected rays use the same face-on reflectance, grazing-angle blend
+and fallback colour as the raster opening. Normal maps use the material
+ray texture cache and repeat in metres. A cone of ray directions approximates
+the raster roughness filter. This needs multiple samples for a smooth
+result. The central depth guide keeps the unblurred direction.
+
+Traced direct and full lighting and both reference modes connect lamps,
+the sun and the moon through one linked opening. A lamp still needs to be
+in the traced light list. The receiver and the light see the same rectangle
+or ellipse. A light that casts shadows tests blockers on each side,
+including glass, and the range of a lamp covers the sum of both distances.
+Clouds shade the place behind the opening. Real-time lighting rotates a
+sample of at most eight lamps per pixel. The reference renderer uses every
+lamp. The raster lighting pass keeps its local shadow maps.
+
+An opening or a mirror also takes the light that would pass through it
+straight on, even from a light without shadows, because the receiver sees
+another place there. Of two openings in the same place only the first one
+counts. Light that a mirror sends on arrives as a reflection or as photons.
+Later bounces of real-time full lighting still see the local lights only.
+
+Caustic photons travel through up to four openings along a path in air.
+They carry the accumulated tint, distance and direction to the next
+surface. An additional crossing terminates the photon. Changing an
+opening invalidates the previous caustic history. A volumetric beam
+record still holds only the final free segment.
 
 ## A camera's picture as a texture
 
@@ -46,6 +92,8 @@ p.Views = append(p.Views, gfx.View{Target: gfx.TargetTexture, Texture: feed,
 ```
 
 The picture is ready in the same frame, wherever the view is in the list. A camera may look at its own screen: there it sees the picture of the frame before. `Interval` limits how often the view draws, and `WhenSeen` skips it while no other view has the screen in sight. The texture gets new mip levels with each picture, so a small screen far away does not shimmer. The picture is tone-mapped, as a real camera's is. Give the material an emissive strength near 1.
+
+Traced reflections and traced light follow the picture too, also that of a film or of the program. They see it with 128 by 128 texels. `WhenSeen` does not count a screen that shows only in them.
 
 On an entity, `gfx.screen` does all this. It shows the `gfx.camera` of another entity in place of the mesh's material.
 
@@ -86,4 +134,4 @@ For another format, implement `video.Decoder`: a size, the time of each frame, a
 
 On an entity, `gfx.video` plays a film in place of the mesh's material. `scenerender.Config.Video` opens the film that the component names, and `Plugin.Film` returns its player.
 
-`go run ./cmd/materials -out captures -scene mirrors` draws an example. So do the scenes `portal`, `monitors` and `video`.
+`go run ./examples/render/materials -out captures -scene mirrors` draws an example. So do the scenes `portal`, `monitors` and `video`.

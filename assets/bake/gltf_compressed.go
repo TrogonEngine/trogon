@@ -2,9 +2,11 @@ package bake
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 
@@ -21,8 +23,15 @@ const (
 // EXT_meshopt_compression permits a URI-less placeholder for decoded
 // views. The generic decoder stops there. Finish loading only the real
 // buffers with the same confined resolver. Never allocate the placeholder.
-func decodeGLTF(in *ImportContext, d *gltf.Document) error {
-	err := gltf.NewDecoderFS(bytes.NewReader(in.Source), gltfFS{in}).Decode(d)
+func decodeGLTF(in *ImportContext, d *gltf.Document) (err error) {
+	// The decoder trusts its input: a null buffer or a negative length makes
+	// it panic.
+	defer func() {
+		if v := recover(); v != nil {
+			err = corrupt("invalid glTF structure: %v", v)
+		}
+	}()
+	err = gltf.NewDecoderFS(glbReader(in.Source), gltfFS{in}).Decode(d)
 	if err == nil || err.Error() != "gltf: buffer without URI" || !slices.Contains(d.ExtensionsRequired, meshoptExt) {
 		return err
 	}
@@ -59,6 +68,24 @@ func decodeGLTF(in *ImportContext, d *gltf.Document) error {
 		b.Data = doc.Buffers[0].Data
 	}
 	return nil
+}
+
+// glbReader reads a glTF or GLB file without the white space after the JSON of
+// a GLB. The decoder stops at the end of the JSON object and takes what it has
+// not read of the padding for the next chunk.
+func glbReader(src []byte) io.Reader {
+	const header = 20 // of the file and of its first chunk
+	if len(src) < header || string(src[:4]) != "glTF" {
+		return bytes.NewReader(src)
+	}
+	n := binary.LittleEndian.Uint32(src[12:])
+	if uint64(n) > uint64(len(src)-header) {
+		return bytes.NewReader(src)
+	}
+	text := bytes.TrimRight(src[header:header+int(n)], " \t\r\n")
+	head := binary.LittleEndian.AppendUint32(slices.Clone(src[:12]), uint32(len(text)))
+	head = append(head, src[16:header]...)
+	return io.MultiReader(bytes.NewReader(head), bytes.NewReader(text), bytes.NewReader(src[header+int(n):]))
 }
 
 type meshoptView struct {
@@ -112,7 +139,7 @@ func (im *gltfImport) decodeView(v *gltf.BufferView, ext any, remaining *int64) 
 	if int64(v.ByteLength) > *remaining {
 		return assets.ErrLimit
 	}
-	data, err := runCodec(im.ctx, "meshopt", x, src[x.ByteOffset:x.ByteOffset+x.ByteLength], v.ByteLength)
+	data, err := im.codec.run(im.ctx, "meshopt", x, src[x.ByteOffset:x.ByteOffset+x.ByteLength], v.ByteLength)
 	if err != nil {
 		return err
 	}
@@ -182,7 +209,7 @@ func (im *gltfImport) decodePrimitive(p *gltf.Primitive, ext any, remaining *int
 		cfg.Attributes = append(cfg.Attributes, dracoAttr{src.Attributes[name], a.Type.Components(), size, a.ComponentType})
 		cfg.Bytes += size
 	}
-	data, err := runCodec(im.ctx, "draco", cfg, compressed, cfg.Bytes)
+	data, err := im.codec.run(im.ctx, "draco", cfg, compressed, cfg.Bytes)
 	if err != nil {
 		return err
 	}

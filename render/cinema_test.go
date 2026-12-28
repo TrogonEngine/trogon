@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestFilmGate(t *testing.T) {
@@ -40,7 +40,7 @@ func TestVulkanCinema(t *testing.T) {
 	for _, aa := range []AntiAliasing{AAOff, AATemporal} {
 		s := newStage(t, 96, 96, Config{ColorFormat: gfx.FormatRGBA16Float, AntiAliasing: aa, Display: Display{200, 800, 120}, NoBackgroundPrewarm: true, DisableRayTracing: true})
 		p := s.p
-		p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
+		p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
 		pic := s.draw()
 		values, err := s.r.ReadLinearView(0)
 		if err != nil {
@@ -123,7 +123,7 @@ func checkSurfaceLevels(t *testing.T, format gfx.TextureFormat) {
 	p.Views[0].Target = gfx.TargetSurface
 	p.Views = append(p.Views, p.Views[0])
 	p.Views[1].Target = gfx.TargetOffscreen
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3)}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3)}}
 	for i := range 3 {
 		p.Frame = uint64(i + 1)
 		if err = r.Render(p); err != nil {

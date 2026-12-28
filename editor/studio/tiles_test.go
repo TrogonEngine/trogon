@@ -1,10 +1,12 @@
 package studio
 
 import (
+	"archive/zip"
 	"bytes"
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -17,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	grid "github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/tilemap"
 )
@@ -28,7 +30,7 @@ type tiles struct{ author }
 
 func openTiles(t *testing.T, root string) tiles {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +443,7 @@ func BenchmarkTileStroke(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		b.Fatal(err)
 	}
@@ -466,6 +468,43 @@ func BenchmarkTileStroke(b *testing.B) {
 			s.paint(size)
 		}
 		s.release()
+	}
+}
+
+// A tileset can be a file of a paint program, as the game's textures can.
+func TestPaintedTileset(t *testing.T) {
+	root := tileProject(t)
+	writeTileset(t, root)
+	for _, ext := range []string{"", bake.MetaExt} {
+		if err := os.Rename(filepath.Join(root, "tiles.png"+ext), filepath.Join(root, "tiles.kra"+ext)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := filepath.Join(root, "tiles.kra")
+	picture, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	z := zip.NewWriter(&file)
+	f, err := z.Create("mergedimage.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(picture); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, file.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	k := openTiles(t, root)
+	k.key(platform.KeyM, true, 1)
+	sheet, rects := k.s.palette(k.tileMap())
+	if sheet == nil || sheet.err != nil || len(rects) == 0 || sheet.img.RGBAAt(1, 1) != sheetColors[0] {
+		t.Fatal("the new map has no tiles of tiles.kra", sheet, rects)
 	}
 }
 
@@ -693,5 +732,167 @@ func TestTileGrids(t *testing.T) {
 			t.Errorf("grid %d: the cursor fills the cell", g)
 		}
 		k.key(platform.KeyZ, true, 1)
+	}
+}
+
+// A tileset that is added or painted while Studio runs shows without a
+// restart, on the maps that are there and on new ones.
+func TestTilesetsFollowTheProject(t *testing.T) {
+	root := tileProject(t)
+	k := openTiles(t, root)
+	s := k.s
+	k.key(platform.KeyM, true, 1)
+	if m := k.tileMap(); !m.Sheet.Texture.IsZero() {
+		t.Fatal("a project without images", m.Sheet)
+	}
+	// Outside assets nothing tells Studio; the next map looks for itself.
+	id := writeTileset(t, root)
+	k.key(platform.KeyM, true, 1)
+	if m := k.tileMap(); m.Sheet.Texture != id {
+		t.Fatal("the new image is not offered", m.Sheet)
+	}
+	k.key(platform.KeyF, false, 1)
+	k.press("tiles/tile/0", 0)
+	s.paint(k.size)
+	if img := s.tileset(id).img; img.RGBAAt(2, 2) != sheetColors[0] {
+		t.Fatal(img.RGBAAt(2, 2))
+	}
+	name := filepath.Join(root, "tiles.png")
+	picture := func(c color.RGBA) {
+		t.Helper()
+		img := image.NewRGBA(image.Rect(0, 0, 20, 20))
+		draw.Draw(img, img.Rect, image.NewUniform(c), image.Point{}, draw.Src)
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, buf.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range []color.RGBA{{5, 250, 30, 255}, {7, 8, 200, 255}} {
+		picture(c)
+		if i == 0 {
+			s.assetsChanged() // the library saw it
+		} else {
+			k.press("tiles/settings", 0)
+		}
+		s.paint(k.size)
+		if img := s.tileset(id).img; img.RGBAAt(2, 2) != c {
+			t.Fatal("old pixels", i, img.RGBAAt(2, 2))
+		}
+	}
+}
+
+func TestEraseWithUnassignedTerrain(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	k.key(platform.KeyM, true, 1)
+	k.key(platform.KeyF, false, 1)
+	p := tilemap.Point{X: 4, Y: 4}
+	k.press("tiles/tile/2", 0)
+	k.stroke(false, p)
+	k.press("tiles/terrain/new", 0)
+	k.press("tiles/terrain/edit", 0) // Done without assigning any tiles.
+	k.key(platform.KeyE, false, 1)
+	k.stroke(false, p)
+	if got := k.tileMap().At(0, p); got != tilemap.Empty {
+		t.Fatalf("erase left tile %d (%s)", got, k.s.status)
+	}
+	k.key(platform.KeyZ, true, 1)
+	if got := k.tileMap().At(0, p); got != 2 {
+		t.Fatalf("undo restored tile %d, want 2", got)
+	}
+}
+
+// The eye and the lock of the hierarchy hold for tile maps in the 2D view.
+func TestTilesHiddenAndLocked(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	s := k.s
+	k.key(platform.KeyM, true, 1)
+	id := s.current().id
+	k.key(platform.KeyF, false, 1)
+	k.stroke(false, tilemap.Point{X: 5, Y: 5})
+	at := k.cell(tilemap.Point{X: 5, Y: 5})
+	tile := func() color.RGBA {
+		s.paint(k.size)
+		return s.layer.RGBAAt(at.X+3, at.Y+3)
+	}
+	shown := tile()
+	pick := func() int { return s.pickFlat(s.viewRect(k.size), at) }
+
+	s.lockObjects(id, true)
+	k.stroke(false, tilemap.Point{X: 7, Y: 5})
+	if n := k.tileMap().Count(0); n != 1 || !strings.Contains(s.status, "is locked") {
+		t.Fatalf("a locked map took a stroke: %d tiles, %s", n, s.status)
+	}
+	if tile() != shown || pick() != -1 {
+		t.Fatal("a locked map is not only out of reach of clicks")
+	}
+	s.lockObjects(id, false)
+	if pick() == -1 {
+		t.Fatal("an unlocked map cannot be picked")
+	}
+
+	s.hideObjects(id, true)
+	k.stroke(false, tilemap.Point{X: 9, Y: 5})
+	if n := k.tileMap().Count(0); n != 1 || !strings.Contains(s.status, "is hidden") {
+		t.Fatalf("a hidden map took a stroke: %d tiles, %s", n, s.status)
+	}
+	if tile() == shown || pick() != -1 {
+		t.Fatal("a hidden map is still there")
+	}
+
+	// A press on another object over the map reaches it.
+	s.view.focus = vec{0, 0, 0}
+	k.key(platform.KeyN, true, 1)
+	piece := s.current().id
+	s.refresh(id)
+	n, _ := s.find(piece)
+	s.paint(k.size)
+	s.hit(k.at(origin(n)[0], origin(n)[1]), k.size, false)
+	s.release()
+	if s.current().id != piece {
+		t.Fatal("the hidden map caught a press on an object", s.status)
+	}
+}
+
+// Home shows a tile map whole, as F does.
+func TestTilesFrameAll(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	s := k.s
+	k.key(platform.KeyM, true, 1)
+	k.key(platform.KeyF, false, 1)
+	focus, distance := s.view.focus, s.view.distance
+	s.view.focus, s.view.distance = vec{50, 50, 0}, 5
+	k.key(platform.KeyHome, false, 1)
+	if s.view.focus != focus || s.view.distance != distance {
+		t.Fatalf("Home shows %v at %v, F %v at %v", s.view.distance, s.view.focus, distance, focus)
+	}
+	n := s.current().id
+	k.key(platform.KeyN, true, 1)
+	s.hideObjects(n, true)
+	k.key(platform.KeyHome, false, 1)
+	if s.view.distance != 4 {
+		t.Fatal("Home makes room for a hidden map", s.view.distance)
+	}
+}
+
+// Erasing needs no tile of the brush's terrain.
+func TestTilesEraseWithAnEmptyTerrain(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	k.key(platform.KeyM, true, 1)
+	k.key(platform.KeyF, false, 1)
+	k.stroke(false, tilemap.Point{X: 5, Y: 5})
+	k.press("tiles/terrain/new", 0)
+	k.press("tiles/terrain/edit", 0)
+	k.key(platform.KeyB, false, 1)
+	k.stroke(false, tilemap.Point{X: 6, Y: 5})
+	if n := k.tileMap().Count(0); n != 1 || !strings.Contains(k.s.status, "has no tiles yet") {
+		t.Fatal("painted with a terrain without tiles", n, k.s.status)
+	}
+	k.key(platform.KeyE, false, 1)
+	k.stroke(false, tilemap.Point{X: 5, Y: 5})
+	if n := k.tileMap().Count(0); n != 0 {
+		t.Fatal("the eraser left the tile", k.s.status)
 	}
 }

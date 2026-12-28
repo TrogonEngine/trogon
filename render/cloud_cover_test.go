@@ -1,6 +1,7 @@
 package render
 
 import (
+	"errors"
 	"math"
 	"os"
 	"testing"
@@ -10,31 +11,37 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // cloudStage has a white floor and thick clouds over everything east of
 // the middle.
 func cloudStage(t *testing.T) *stage {
 	t.Helper()
+	return cloudStageConfig(t, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+}
+func cloudStageConfig(t *testing.T, cfg Config) *stage {
+	t.Helper()
 	if b := os.Getenv("GOD3_GFX_BACKEND"); b == "" || b == "software" {
 		t.Skip("takes minutes on the software backend")
 	}
-	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
-	m := gfx.NewCloudMap(32, 32)
+	s := newStage(t, 64, 64, cfg)
+	m := weather.NewCloudMap(32, 32)
 	for y := range 32 {
 		for x := 16; x < 32; x++ {
 			copy(m.Texels[4*(y*32+x):], []byte{255, 170, 255, 0})
 		}
 	}
-	s.p.Environment.CloudCover = gfx.CloudCover{Map: m, Size: mgl32.Vec2{40000, 40000}}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.05, .1, .3}, Horizon: mgl32.Vec3{.05, .1, .3}, Ground: mgl32.Vec3{.05, .05, .05}}
+	s.p.Environment.CloudCover = weather.CloudCover{Map: m, Size: mgl32.Vec2{40000, 40000}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.05, .1, .3}, Horizon: mgl32.Vec3{.05, .1, .3}, Ground: mgl32.Vec3{.05, .05, .05}}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 	mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "floor", Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1},
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1},
 		Transform: placed(mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{50000, 1, 50000})}}
 	return s
 }
@@ -113,6 +120,36 @@ func TestCloudReflection(t *testing.T) {
 	open, under := see(-9000), see(9000)
 	if a, b := open[2]/open[0], under[2]/under[0]; a < 3 || b > .8*a {
 		t.Errorf("a mirror shows %v in the open and %v under the clouds", open, under)
+	}
+}
+
+// A picture of the sky stays behind the scene when clouds come over it.
+func TestCloudsOverIBL(t *testing.T) {
+	s := cloudStage(t)
+	m := bakedSky(s.r.cfg.ProbeSize, .25)
+	for _, mip := range m.Specular {
+		for _, face := range mip {
+			for i := 0; i < len(face); i += 8 {
+				for k, v := range []float32{.2, .4, .6, 1} {
+					ibl.PutF16(face[i+2*k:], v)
+				}
+			}
+		}
+	}
+	s.p.Environment.IBL = m
+	s.p.Instances = nil
+	s.look(mgl32.Vec3{-9000, 2, 0}, mgl32.Vec3{-9000, 5, -10}) // where the map is clear
+	cover := s.p.Environment.CloudCover
+	for _, sky := range []weather.Sky{{}, s.p.Environment.Sky} {
+		s.p.Environment.Sky = sky
+		s.p.Environment.CloudCover = weather.CloudCover{}
+		s.draw()
+		alone := s.middle()
+		s.p.Environment.CloudCover = cover
+		s.draw()
+		if c := s.middle(); alone[2] < .5 || c.Sub(alone).Len() > .02 {
+			t.Errorf("sky %v: the picture shows %v beside the clouds, %v without them", sky, c, alone)
+		}
 	}
 }
 
@@ -274,7 +311,7 @@ func TestCloudShadeKeepsBRDF(t *testing.T) {
 		return m
 	}
 	maps := []*ibl.Map{nil, even(.4), even(.1)}
-	s.p.Environment.CloudCover = gfx.CloudCover{}
+	s.p.Environment.CloudCover = weather.CloudCover{}
 	var before []mgl32.Vec3
 	for _, m := range maps {
 		before = append(before, see(m))
@@ -288,7 +325,7 @@ func TestCloudShadeKeepsBRDF(t *testing.T) {
 			t.Fatal("no shadow of clouds")
 		}
 	}
-	s.p.Environment.CloudCover = gfx.CloudCover{}
+	s.p.Environment.CloudCover = weather.CloudCover{}
 	for i, m := range maps {
 		if c := see(m); before[i].Len() == 0 || c.Sub(before[i]).Len() > .01*before[i].Len() {
 			t.Errorf("environment %d: the metal is %v, before the clouds %v", i, c, before[i])
@@ -314,5 +351,57 @@ func TestCloudOrtho(t *testing.T) {
 	t.Logf("red west %.3f east %.3f after wind %.3f %.3f clipped %.3f %.3f", left[0], right[0], moved[0], cleared[0], near[0], clipped[0])
 	if right.Sub(clipped).Len() < .05 || moved.Sub(near).Len() < .05 || cleared.Sub(clipped).Len() > .02 || left.Sub(near).Len() > .02 {
 		t.Fatal("orthographic cloud origins, drift or far clipping")
+	}
+}
+
+type shadeDevice struct {
+	*null.Device
+	fail   bool
+	shades int
+}
+
+func (d *shadeDevice) Submit(c *gfx.CommandList) (gfx.SubmissionIndex, error) {
+	if d.fail {
+		d.fail = false
+		return 0, errors.New("injected")
+	}
+	for _, p := range c.Passes {
+		if p.Label == "clouds.shadow" {
+			d.shades++
+		}
+	}
+	return d.Device.Submit(c)
+}
+
+// The shadow and the BRDF of a frame that never reached the device are drawn
+// in the next one.
+func TestCloudShadeAfterFailure(t *testing.T) {
+	d := &shadeDevice{Device: null.New(null.Config{})}
+	s := newStageOnDevice(t, d, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s.p.Environment.CloudCover = weather.CloudCover{Map: weather.NewCloudMap(4, 4)}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}}
+	s.finish()
+	change := map[string]func(){
+		"a new sun": func() { s.p.Sun.Direction = mgl32.Vec3{1, -1, 0} },
+		"a new environment without clouds": func() {
+			s.p.Environment.CloudCover = weather.CloudCover{}
+			s.p.Environment.IBL = bakedSky(16, 1)
+		},
+	}
+	for _, name := range []string{"a new sun", "a new environment without clouds"} {
+		s.finish()
+		change[name]()
+		d.fail, d.shades = true, 0
+		if s.r.Render(s.p) == nil {
+			t.Fatalf("%s: the frame did not fail", name)
+		}
+		s.finish()
+		if d.shades != 1 {
+			t.Errorf("%s: drawn %d times after a frame that failed", name, d.shades)
+		}
+		s.finish()
+		if d.shades > 1 {
+			t.Errorf("%s: drawn again without need", name)
+		}
 	}
 }

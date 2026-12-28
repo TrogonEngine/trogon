@@ -3,6 +3,7 @@ package render
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -10,20 +11,25 @@ import (
 )
 
 const (
-	// MaxSurfaceDecals is the number of boxes that can share the pre-lighting pass.
+	// MaxSurfaceDecals is the number of visible boxes that can share the
+	// pre-lighting pass, and of boxes that ray hits can show.
 	MaxSurfaceDecals = len(gpuSurfaceDecals{}.Boxes)
 
 	surfaceEnabled           = litFeatureEnd // immediately after litFeatures
 	surfaceExcludeRestricted = surfaceEnabled << 1
 )
 
+// rayProjection is a box as ray hits see it: with the original region of
+// its maps, which are in the order of coverageKey.maps.
 type rayProjection struct {
 	box  gpuSurfaceBox
 	maps [5]gfx.TextureID
 }
+
 type surfaceState struct {
 	rays              []rayProjection
 	sheet             decalSheet
+	unready           bool // the frame's sheet waits for a pipeline
 	selectBox         func(gfx.Decal) bool
 	layout            gfx.BindGroupLayoutID
 	buffer            gfx.BufferID
@@ -39,8 +45,8 @@ type surfaceState struct {
 // SetSurfaceDecals routes selected packet decals to the PBR shader.
 // Each selected channel blends into the receiving material before lighting.
 // Projectors may use separate textures and PBR factors. They apply in stable decal order before
-// all conventional decals. The first MaxSurfaceDecals visible in the union
-// of packet views are retained. DecalStats.Overflow counts omissions. A nil
+// all conventional decals. The first MaxSurfaceDecals boxes in a view or a
+// probe's box are kept, and DecalStats.Overflow counts the others. A nil
 // selector restores the conventional pass. Call between frames.
 //
 // Both SetDecalChannels and SetDecalFilter apply. Animated PBR and surface
@@ -103,9 +109,12 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 	d := &r.decals
 	var u gpuSurfaceDecals
 	var id gfx.MaterialID
-	var sets decalSets
-	var tiles [MaxSurfaceDecals]int
+	// Turning a camera must not rebuild the sheet. It holds the maps of all
+	// selected boxes when they fit, and else those of the visible ones.
+	var every, sets decalSets
+	var maps [MaxSurfaceDecals]materialBindings
 	var bounds [MaxSurfaceDecals]projectionBounds
+	fits, traced := true, r.wantsFrameRays(p)
 	s.count, s.restricted = 0, 0
 	keep := d.order[:0]
 	for _, i := range d.order {
@@ -124,19 +133,6 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 		if bits == 0 {
 			continue
 		}
-		bound := projectionBox(g.Transform)
-		visible := bound.visible(p.Views)
-		if !visible {
-			for _, pr := range p.Probes {
-				if bound.hi[0] >= pr.BoxMin[0] && bound.hi[1] >= pr.BoxMin[1] && bound.hi[2] >= pr.BoxMin[2] && bound.lo[0] <= pr.BoxMax[0] && bound.lo[1] <= pr.BoxMax[1] && bound.lo[2] <= pr.BoxMax[2] {
-					visible = true
-					break
-				}
-			}
-		}
-		if !visible && !r.wantsFrameRays(p) {
-			continue
-		}
 		region := g.Region
 		if region == (mgl32.Vec4{}) {
 			region = mgl32.Vec4{0, 0, 1, 1}
@@ -144,6 +140,7 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 		if !(region[0] >= 0 && region[1] >= 0 && region[2] > 0 && region[3] > 0 && region[0]+region[2] <= 1 && region[1]+region[3] <= 1) {
 			return errors.New("invalid decal atlas region")
 		}
+		id = g.Material
 		inv := g.Transform.Inv()
 		if !finite(inv[:]...) {
 			return errors.New("surface decal has no finite inverse")
@@ -153,24 +150,26 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 		if d.filter.Receiver != nil && (d.filter.Projector == nil || d.filter.Projector(g)) {
 			box.Params[2] = 1
 		}
-		// Keep the source region for ray hits. Raster tiles are repacked below.
-		if len(s.rays) < MaxSurfaceDecals && r.wantsFrameRays(p) {
-			maps := m.rayMaps
-			s.rays = append(s.rays, rayProjection{box, [5]gfx.TextureID{maps.BaseColor, maps.Emissive, maps.MetallicRoughness, maps.Normal, maps.Occlusion}})
+		if traced && len(s.rays) < MaxSurfaceDecals {
+			t := &m.rayMaps
+			s.rays = append(s.rays, rayProjection{box, [5]gfx.TextureID{t.BaseColor, t.Emissive, t.MetallicRoughness, t.Normal, t.Occlusion}})
 		}
-		if !visible {
+		if fits {
+			fits = every.add(m.maps) >= 0
+		}
+		bound := projectionBox(g.Transform)
+		if !bound.visible(p) {
 			continue
 		}
-		if int(u.Count) >= MaxSurfaceDecals {
+		if int(u.Count) == MaxSurfaceDecals {
 			r.stats.Decals.Overflow++
 			continue
 		}
 		if box.Params[2] != 0 {
 			s.restricted++
 		}
-		id = g.Material
-		bounds[u.Count] = bound
-		tiles[u.Count] = sets.add(m.maps)
+		bounds[u.Count], maps[u.Count] = bound, m.maps
+		sets.add(m.maps)
 		u.Boxes[u.Count] = box
 		u.Count++
 	}
@@ -186,17 +185,20 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 		s.buffer = buf
 		s.resident = s.resident[:0]
 	}
-	maps, err := s.sheet.assign(r, sets)
+	if fits {
+		sets = every
+	}
+	sheet, err := s.sheet.assign(r, sets)
 	if err != nil {
 		return err
 	}
 	if sets.n > 1 {
 		for i := range u.Count {
-			u.Boxes[i].Region = sets.region(tiles[i], u.Boxes[i].Region)
+			u.Boxes[i].Region = sets.region(sets.add(maps[i]), u.Boxes[i].Region)
 		}
 	}
 	m, _ := r.material(id)
-	b := surfaceDecalsBindings{Projections: s.buffer, Coating: m.uniform, CoatingBase: maps[0], CoatingMr: maps[1], CoatingNormal: maps[2], CoatingAo: maps[3], CoatingGlow: maps[4]}
+	b := surfaceDecalsBindings{Projections: s.buffer, Coating: m.uniform, CoatingBase: sheet[0], CoatingMr: sheet[1], CoatingNormal: sheet[2], CoatingAo: sheet[3], CoatingGlow: sheet[4]}
 	if s.atlas != b {
 		s.clearGroups(r)
 		s.atlas = b
@@ -207,6 +209,141 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 	s.count = int(u.Count)
 	// The uniform consists of vec4 rows plus a final row for the count.
 	return writeResidentRecords(r.dev, s.buffer, &s.resident, s.data[:], 16)
+}
+
+// projectionBounds is a box in the world around a projector, whatever its
+// rotation and shear.
+type projectionBounds struct{ lo, hi mgl32.Vec3 }
+
+func projectionBox(m mgl32.Mat4) projectionBounds {
+	center := m.Col(3).Vec3()
+	var half mgl32.Vec3
+	for k := range half {
+		half[k] = .5 * (mgl32.Abs(m[k]) + mgl32.Abs(m[k+4]) + mgl32.Abs(m[k+8]))
+	}
+	return projectionBounds{center.Sub(half), center.Add(half)}
+}
+
+// visible reports whether a view of the packet or the capture of one of its
+// probes can show the box.
+func (b projectionBounds) visible(p *gfx.FramePacket) bool {
+	if len(p.Views) == 0 {
+		return true
+	}
+	sphere := b.lo.Add(b.hi).Mul(.5).Vec4(b.hi.Sub(b.lo).Len() * .5)
+	for i := range p.Views {
+		v := &p.Views[i]
+		// Skin diffusion draws a border around the view.
+		if v.Lens.SkinDiffusion {
+			return true
+		}
+		if frustum := cameraFrustum(v.Proj.Mul4(v.View), false); frustum.contains(sphere) {
+			return true
+		}
+	}
+	for i := range p.Probes {
+		lo, hi := p.Probes[i].BoxMin, p.Probes[i].BoxMax
+		if b.hi[0] >= lo[0] && b.hi[1] >= lo[1] && b.hi[2] >= lo[2] && b.lo[0] <= hi[0] && b.lo[1] <= hi[1] && b.lo[2] <= hi[2] {
+			return true
+		}
+	}
+	return false
+}
+
+// indexProjections lists the boxes that touch each cell of a grid around all
+// of them, so that a fragment tests only those near it. All views share it.
+func indexProjections(u *gpuSurfaceDecals, boxes []projectionBounds) {
+	lo, hi := boxes[0].lo, boxes[0].hi
+	for _, b := range boxes[1:] {
+		for k := range lo {
+			lo[k], hi[k] = min(lo[k], b.lo[k]), max(hi[k], b.hi[k])
+		}
+	}
+	u.GridMin = lo.Vec4(0)
+	size := [3]int{8, 4, 8} // as in lit.wgsl
+	for k, n := range size {
+		u.GridScale[k] = float32(n) / max(hi[k]-lo[k], 1e-5)
+	}
+	for i, b := range boxes {
+		var from, to [3]int
+		for k, n := range size {
+			from[k] = max(0, min(n-1, int((b.lo[k]-lo[k])*u.GridScale[k]-1e-4)))
+			to[k] = max(0, min(n-1, int((b.hi[k]-lo[k])*u.GridScale[k]+1e-4)))
+		}
+		for z := from[2]; z <= to[2]; z++ {
+			for y := from[1]; y <= to[1]; y++ {
+				for x := from[0]; x <= to[0]; x++ {
+					u.Cells[x+8*y+32*z][i/32] |= 1 << (i % 32)
+				}
+			}
+		}
+	}
+}
+
+// receives reports whether m's shader blends the boxes into the material.
+func (s *surfaceState) receives(m *material) bool {
+	return (m.lit.Shader == LitShader || s.graphs[m.lit.Shader] != "") && m.lit.Features&LitUnlit == 0
+}
+
+// restrictsRays reports whether ray hits have to ask the decal filter.
+func (s *surfaceState) restrictsRays() bool {
+	return slices.ContainsFunc(s.rays, func(b rayProjection) bool { return b.box.Params[2] != 0 })
+}
+
+// probeDraw is a batch of a probe capture with its shader and material.
+type probeDraw struct {
+	batch
+	key   gfx.PipelineKey
+	group gfx.BindGroupID
+}
+
+// probeDraws appends the draws of b to dst: one, or several where the decal
+// filter splits it. A room is captured once for all views, so the filter is
+// asked about the first.
+func (r *Renderer) probeDraws(p *gfx.FramePacket, b batch, m *material, dst []probeDraw) ([]probeDraw, error) {
+	s := &r.decals.surface
+	if s.count == 0 || !s.receives(m) {
+		return append(dst, probeDraw{b, m.capture, m.group}), nil
+	}
+	receives := func(i uint32) bool {
+		return s.restricted == 0 || r.decals.filter.Receiver(0, p.Instances[r.order[i]])
+	}
+	for b.count > 0 {
+		run, selected := b, receives(b.first)
+		if s.restricted != 0 {
+			run.count = 1
+			for run.count < b.count && receives(b.first+run.count) == selected {
+				run.count++
+			}
+		}
+		d := probeDraw{run, m.capture, m.group}
+		if selected || s.restricted < s.count {
+			d.key.Shader += ".surface"
+			d.key.Features |= surfaceEnabled
+			if !selected {
+				d.key.Features |= surfaceExcludeRestricted
+			}
+			var err error
+			if d.group, err = s.receiver(r, m); err != nil {
+				return nil, err
+			}
+		}
+		dst = append(dst, d)
+		b.skip(run.count)
+	}
+	return dst, nil
+}
+
+// skip removes the first n instances from the batch.
+func (b *batch) skip(n uint32) {
+	b.first += n
+	b.count -= n
+	if b.cameraSlot&cameraLODFlag != 0 {
+		b.cameraSlot += n
+	}
+	if b.job >= 0 {
+		b.job += int32(n)
+	}
 }
 
 // Split only batches containing a boundary between eligible and excluded
@@ -230,6 +367,10 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 				run.count++
 			}
 		}
+		// draws returns the key of the run's pipeline with a variant of lit.
+		draws := func(k gfx.PipelineKey) gfx.PipelineKey {
+			return r.hair.shaded(r, r.sceneKey(r.materialShape(msh, k, b), true), m, b.mirrored)
+		}
 		k := lit
 		project := selected || s.restricted < s.count
 		if project {
@@ -239,7 +380,7 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 				k.Features |= surfaceExcludeRestricted
 			}
 		}
-		k = r.hair.shaded(r, r.sceneKey(r.materialShape(msh, k, b), true), m, b.mirrored)
+		k = draws(k)
 		if b.mirrored {
 			k = mirrorKey(k)
 		}
@@ -250,6 +391,13 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 		pipe, ok, failed := get(k)
 		if failed {
 			return errBuiltinFailed
+		}
+		if !ok && project {
+			// Only the decals wait for their variant, not what they lie on.
+			project = false
+			if pipe, ok, failed = r.readyFor(draws(lit), b.mirrored); failed {
+				return errBuiltinFailed
+			}
 		}
 		if ok {
 			ctx.Cmds.SetPipeline(pipe)
@@ -267,14 +415,7 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 		} else {
 			r.stats.SkippedDraws++
 		}
-		b.first += run.count
-		b.count -= run.count
-		if b.cameraSlot&cameraLODFlag != 0 {
-			b.cameraSlot += run.count
-		}
-		if b.job >= 0 {
-			b.job += int32(run.count)
-		}
+		b.skip(run.count)
 	}
 	return nil
 }
@@ -304,7 +445,8 @@ func (s *surfaceState) receiver(r *Renderer, m *material) (gfx.BindGroupID, erro
 	if id := s.groups[m.uniform]; id != 0 {
 		return id, nil
 	}
-	entries := append(m.maps.entries(), s.atlas.entries()...)
+	maps := r.neural.bindings(m.maps, r.neural.atlas)
+	entries := append(maps.entries(), s.atlas.entries()...)
 	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "decals.receiver", Layout: s.layout, Entries: entries})
 	if err != nil {
 		return 0, err
@@ -314,108 +456,4 @@ func (s *surfaceState) receiver(r *Renderer, m *material) (gfx.BindGroupID, erro
 	}
 	s.groups[m.uniform] = id
 	return id, nil
-}
-
-// Conservative world bounds cover rotated and sheared unit boxes. Keeping
-// one grid per packet lets both eyes and portal views share the same atlas.
-type projectionBounds struct{ lo, hi mgl32.Vec3 }
-
-func projectionBox(m mgl32.Mat4) projectionBounds {
-	c := m.Col(3).Vec3()
-	var e mgl32.Vec3
-	for k := range e {
-		e[k] = .5 * (mgl32.Abs(m[k]) + mgl32.Abs(m[k+4]) + mgl32.Abs(m[k+8]))
-	}
-	return projectionBounds{c.Sub(e), c.Add(e)}
-}
-func (b projectionBounds) visible(views []gfx.View) bool {
-	if len(views) == 0 {
-		return true
-	}
-	center := b.lo.Add(b.hi).Mul(.5).Vec4(b.hi.Sub(b.lo).Len() * .5)
-	for i := range views {
-		v := &views[i]
-		if v.Lens.SkinDiffusion {
-			return true
-		}
-		frustum := cameraFrustum(v.Proj.Mul4(v.View), false)
-		if frustum.contains(center) {
-			return true
-		}
-	}
-	return false
-}
-func indexProjections(u *gpuSurfaceDecals, boxes []projectionBounds) {
-	lo, hi := boxes[0].lo, boxes[0].hi
-	for _, b := range boxes[1:] {
-		for k := range lo {
-			lo[k] = min(lo[k], b.lo[k])
-			hi[k] = max(hi[k], b.hi[k])
-		}
-	}
-	u.GridMin = lo.Vec4(0)
-	dims := [3]int{8, 4, 8}
-	for k, n := range dims {
-		u.GridScale[k] = float32(n) / max(hi[k]-lo[k], 1e-5)
-	}
-	for i, b := range boxes {
-		var a, z [3]int
-		for k, n := range dims {
-			a[k] = max(0, min(n-1, int((b.lo[k]-lo[k])*u.GridScale[k]-1e-4)))
-			z[k] = max(0, min(n-1, int((b.hi[k]-lo[k])*u.GridScale[k]+1e-4)))
-		}
-		for iz := a[2]; iz <= z[2]; iz++ {
-			for iy := a[1]; iy <= z[1]; iy++ {
-				for ix := a[0]; ix <= z[0]; ix++ {
-					u.Cells[ix+8*iy+32*iz][i/32] |= 1 << uint(i%32)
-				}
-			}
-		}
-	}
-}
-
-// A room capture is shared across views. As for traced surfaces use the
-// first view's receiver filter. Split mixed receiver batches once per cube.
-type probeSurface struct {
-	batch batch
-	key   gfx.PipelineKey
-	group gfx.BindGroupID
-}
-
-func (r *Renderer) probeSurfaces(p *gfx.FramePacket, b batch, m *material, dst []probeSurface) ([]probeSurface, error) {
-	s := &r.decals.surface
-	if s.count == 0 || m.lit.Features&LitUnlit != 0 || m.lit.Shader != LitShader && s.graphs[m.lit.Shader] == "" {
-		return append(dst, probeSurface{b, m.capture, m.group}), nil
-	}
-	receives := func(i uint32) bool { return s.restricted == 0 || r.decals.filter.Receiver(0, p.Instances[r.order[i]]) }
-	for b.count > 0 {
-		run := b
-		accepts := receives(b.first)
-		if s.restricted != 0 {
-			run.count = 1
-			for run.count < b.count && receives(run.first+run.count) == accepts {
-				run.count++
-			}
-		}
-		rec := probeSurface{run, m.capture, m.group}
-		if accepts || s.restricted < s.count {
-			rec.key.Shader += ".surface"
-			rec.key.Features |= surfaceEnabled
-			if !accepts {
-				rec.key.Features |= surfaceExcludeRestricted
-			}
-			var err error
-			rec.group, err = s.receiver(r, m)
-			if err != nil {
-				return nil, err
-			}
-		}
-		dst = append(dst, rec)
-		b.first += run.count
-		b.count -= run.count
-		if b.job >= 0 {
-			b.job += int32(run.count)
-		}
-	}
-	return dst, nil
 }

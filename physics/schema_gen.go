@@ -102,6 +102,39 @@ func (c *CompoundShape) SetField(id core.FieldID, v core.Value) error {
 	return core.UnknownField("physics.compound", id)
 }
 
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *CompoundShape) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("physics.compound", id, core.KindArray, v)
+		}
+		c.Counts = v.Array()
+		return nil
+	case 2:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("physics.compound", id, core.KindArray, v)
+		}
+		c.Points = v.Array()
+		return nil
+	case 3:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("physics.compound", id, core.KindArray, v)
+		}
+		c.Positions = v.Array()
+		return nil
+	case 4:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("physics.compound", id, core.KindArray, v)
+		}
+		c.Rotations = v.Array()
+		return nil
+	}
+	return c.SetField(id, v)
+}
+
 // HashState feeds the authored and runtime fields of CompoundShape to h in field ID
 // order, after the component ID. Editor and derived fields are not
 // simulation state and are left out.

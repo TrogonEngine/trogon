@@ -11,12 +11,12 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/map2d"
+	"github.com/trogonengine/trogon/core/store"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
-	store "github.com/trogonengine/trogon/core/world"
 	"github.com/trogonengine/trogon/editor/document"
 )
 
@@ -296,7 +296,7 @@ func TestMarshal(t *testing.T) {
 		`{"width":2,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[1,-1,2,0]}]}`,
 		`{"width":2,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[2,-2]}]}`,
 		`{"width":2,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[2]}]}`,
-		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[1,65536]}]}`,
+		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[1,16777216]}]}`,
 		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[-1,0,2,0]}]}`,
 		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[` + strings.Repeat(`{"runs":[1,0]},`, MaxLayers) + `{"runs":[1,0]}]}`,
 	} {
@@ -312,7 +312,7 @@ func TestMarshal(t *testing.T) {
 // TestDocument paints through a scene document: each write is one undo
 // step, and the map survives a save and a reopen byte for byte.
 func TestDocument(t *testing.T) {
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	check(t, a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()

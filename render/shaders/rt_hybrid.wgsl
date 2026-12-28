@@ -67,8 +67,9 @@ struct RaySurface {
 };
 
 // UV derivatives on the hit triangle recover a tangent basis even
-// when the ray reaches geometry completely outside the raster view.
-fn mapped_hit_normal(hit:Hit)->vec3<f32>{
+// when the ray reaches geometry completely outside the raster view. A
+// header flag keeps the direction of the green channel that the mesh has.
+fn mapped_hit_normal(hit:Hit, normal_xy:vec2<f32>)->vec3<f32>{
     let n=hit_normal(hit);
     let inst=rt_instances[hit.inst];
     let header=inst.offsets.w;
@@ -83,50 +84,84 @@ fn mapped_hit_normal(hit:Hit)->vec3<f32>{
     let a=corner_uv(k+stride)-uv;
     let b=corner_uv(k+stride*2u)-uv;
     let det=a.x*b.y-a.y*b.x;
-    if abs(det)<1e-7 {return n;}
+    // Meshes in centimetres and dense grids have tiny edges. Compare with
+    // the edges, not with a fixed size.
+    if abs(det)<=1e-6*length(a)*length(b) {return n;}
     let i=hit.tri*3u;
     let e1=blas_tris[i+1u].xyz-blas_tris[i].xyz;
     let e2=blas_tris[i+2u].xyz-blas_tris[i].xyz;
     let inverse_rows=mat3x3<f32>(cross(inst.inv1.xyz,inst.inv2.xyz),cross(inst.inv2.xyz,inst.inv0.xyz),cross(inst.inv0.xyz,inst.inv1.xyz));
     let orientation=sign(dot(inst.inv0.xyz,inverse_rows[0]))*sign(det);
-    let tangent=inverse_rows*(e1*b.y-e2*a.y)*orientation;
+    let tangent=inverse_rows*normalize(e1*b.y-e2*a.y)*orientation;
     let other=inverse_rows*(e2*a.x-e1*b.x)*orientation;
     let projected=tangent-dot(tangent,n)*n;
-    if dot(projected,projected)<1e-10 {return n;}
+    if !(dot(projected,projected)>1e-6*dot(tangent,tangent)) {return n;}
     let t=normalize(projected);
-    let bitangent=cross(n,t)*sign(dot(cross(n,t),other));
-    let xy=ray_map(hit,10u,4u).xy*2.0-1.0;
+    let green=select(1.0,-1.0,(rt_coverage[header+6u]&0x00020000u)!=0u);
+    let bitangent=cross(n,t)*(green*sign(dot(cross(n,t),other)));
+    let xy=normal_xy*2.0-1.0;
     return normalize(n*sqrt(max(0.001,1.0-dot(xy,xy)))+xy.x*t+xy.y*bitangent);
 }
 
 #include "reservoir.wgsl"
+#include "rt_glints.wgsl"
 
 fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: vec3<f32>, reuse: bool) -> RaySurface {
-    var hn = mapped_hit_normal(hit);
+    let maps=ray_maps(hit,31u);
+    var hn = mapped_hit_normal(hit,maps.normal_xy);
     if (dot(hn, rd) > 0.0) { hn = -hn; }
-    let paint=ray_paint(hit,hp,hn);
-    hn=paint.normal;
-    let albedo=paint.base;
+    let paint = ray_paint(hit,hp,hit_normal(hit),hn,-rd,maps);
+    hn = paint.normal;
+    let albedo = paint.base;
     let to_sun = -frame.sun_dir.xyz;
     var lit = 0.0;
     let nl = dot(hn, to_sun);
     if (nl > 0.0 && hit_shares(frame.light_extra.y)) {
-        lit = nl * cloud_visibility(hp) * visibility(hp + hn * 0.01, normalize(to_sun), RT_FAR, false, frame.light_extra.y);
+        lit = nl * cloud_visibility(hp) * visibility(hp + hn * 0.01, normalize(to_sun), sun_reach(), false, frame.light_extra.y & 255u);
     }
-    var light = hit_moon(hp, hn) + frame.sun_color.rgb * lit + reflected_ambient(hp, hn)*paint.ao;
-    if (reuse && frame.reservoir_bank != 0u && frame.ray_light_count > 8u) {
+    var light = hit_moon(hp, hn) + frame.sun_color.rgb * lit + reflected_ambient(hp, hn)*paint.occlusion;
+    let metallic = paint.metal;
+    let rough = paint.rough;
+    let film = ray_film(hit);
+    let flakes = has_ray_glints(hit);
+    // The coating modulates both the flake lobe and the next glossy
+    // bounce. Evaluate the same interference term only once.
+    let coated=ray_f0(mix(vec3<f32>(0.04),albedo,metallic),-dot(hn,rd),film,0.0);
+    var sparkle = vec3<f32>(0.0);
+    if (reuse && !flakes && frame.reservoir_bank != 0u && frame.ray_light_count > 8u) {
         light += sample_lights(cell, receiver, hit.inst, hp, hn, -rd);
     } else {
-        for (var k = 0u; k < frame.ray_light_count; k++) {
-            light += reflected_local(k, hp, hn, -rd);
+        if flakes {
+            ray_glints(hit,hp,rd,hn,receiver);
+        }
+        // The diffuse reservoir does not sample narrow specular peaks.
+        // Walk the sun and local sources once for a flaked surface.
+        for (var i = select(1u,0u,flakes); i <= frame.ray_light_count; i++) {
+            var source = frame.sun_color.rgb*lit;
+            var toward = to_sun;
+            var angular = 0.0;
+            if i>0u {
+                let k = i-1u;
+                source = reflected_local(k,hp,hn,-rd);
+                light += source;
+                if flakes {
+                    let delta = rt_lights[k].position_range.xyz-hp;
+                    let dist = max(length(delta),0.0001);
+                    toward = delta/dist;
+                    if rt_lights[k].direction_type.w>=2.0 {
+                        let side = rt_lights[k].cone;
+                        angular = min(1.0,max(length(side.xyz),abs(side.w))/dist);
+                    }
+                }
+            }
+            if flakes && any(source>vec3<f32>(0.0)) {
+                sparkle += source*flake_specular(hn,-rd,toward,coated,rough,angular);
+            }
         }
     }
-    let metallic = paint.metal;
-    let color = paint.glow + albedo * (1.0 - metallic) * light;
-    let gloss = 1.0-smoothstep(0.05,0.25,paint.rough);
-    let film = ray_film(rt_instances[hit.inst].offsets.w);
+    let color = paint.glow + albedo * (1.0 - metallic) * light + sparkle;
+    let gloss = 1.0-smoothstep(0.05,0.25,rough);
     if film.x>0.0 && film.z>0.0 {
-        let coated = ray_f0(mix(vec3<f32>(0.04),albedo,metallic),-dot(hn,rd),film,0.0);
         return RaySurface(color,coated*gloss,hn);
     }
     return RaySurface(color,albedo*(metallic*gloss),hn);

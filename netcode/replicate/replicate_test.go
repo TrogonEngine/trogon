@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/replicate"
 )
@@ -77,7 +77,7 @@ func newBench(t testing.TB, link netcode.Link, players int, config func(*replica
 	}
 	b.layout = must(replicate.NewLayout(b.types, replicate.Component{Name: "world.transform"},
 		replicate.Component{Name: "world.parent"}, replicate.Component{Name: "world.name", OwnerOnly: true}, replicate.Component{Name: "worldtest.arrays"}))
-	b.store = worldplugin.NewStore(b.types)
+	b.store = store.NewStore(b.types)
 	c := replicate.ServerConfig{Store: b.store, Layout: b.layout, Radius: 50}
 	if config != nil {
 		config(&c)
@@ -94,7 +94,7 @@ func newBench(t testing.TB, link netcode.Link, players int, config func(*replica
 
 func (b *bench) join(i int) *player {
 	b.Helper()
-	p := &player{store: worldplugin.NewStore(b.types)}
+	p := &player{store: store.NewStore(b.types)}
 	address := netip.AddrPortFrom(netip.MustParseAddr("10.0.1.1"), uint16(2000+i))
 	p.end = must(netcode.NewEndpoint(b.net.Port(address), netcode.Config{Key: netcode.GenerateKey()}))
 	p.peer = must(p.end.Dial(b.now, hostAddress, b.end.PublicKey()))
@@ -506,6 +506,263 @@ func TestParentChange(t *testing.T) {
 	}
 }
 
+// world returns where a player's program shows an entity, in the world.
+func (b *bench) world(p *player, e world.Entity) (mgl32.Vec3, bool) {
+	p.store.Propagate()
+	x, ok := p.store.Lookup(b.store.ID(e))
+	if !ok {
+		return mgl32.Vec3{}, false
+	}
+	g, _ := p.store.Get(x, world.GlobalTransform{}.Schema().ID).(*world.GlobalTransform)
+	if g == nil {
+		return mgl32.Vec3{}, false
+	}
+	return g.Position, true
+}
+
+func (b *bench) board(e, parent world.Entity) {
+	b.Helper()
+	p, _ := b.store.Get(e, world.ParentComponentID).(*world.Parent)
+	if p == nil {
+		p = must(b.store.Add(e, world.ParentComponentID)).(*world.Parent)
+	}
+	p.Entity = b.store.ID(parent)
+	b.store.HierarchyChanged()
+}
+
+// A player who sees something also has what it is on, even out of reach. What
+// is on something hidden is hidden too, unless it is the player's own.
+func TestParentOutOfSight(t *testing.T) {
+	hidden := map[world.Entity]bool{}
+	b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, func(c *replicate.ServerConfig) {
+		c.Visible = func(_ *replicate.Client, e world.Entity) bool { return !hidden[e] }
+	})
+	p := b.players[0]
+	fleet := b.spawn(mgl32.Vec3{600, 0, 0}, replicate.Options{})
+	ship := b.spawn(mgl32.Vec3{-30, 0, 0}, replicate.Options{})
+	sailor := b.spawn(mgl32.Vec3{-30, 2, 0}, replicate.Options{})
+	b.board(sailor, ship)
+	b.board(ship, fleet)
+	for i := range 300 { // nearer, so they would come first
+		b.spawn(mgl32.Vec3{500 + float32(i)*.1, 0, 0}, replicate.Options{})
+	}
+	p.client.SetView(mgl32.Vec3{500, 0, 0})
+	see := func(want bool) {
+		t.Helper()
+		for range 90 {
+			b.step(nil)
+			if at, ok := b.world(p, sailor); ok && at != (mgl32.Vec3{540, 2, 0}) {
+				t.Fatalf("tick %d: the sailor is at %v", b.tick, at)
+			}
+		}
+		for _, e := range []world.Entity{fleet, ship, sailor} {
+			if _, ok := b.world(p, e); ok != want {
+				t.Fatalf("shown is %v, want %v", ok, want)
+			}
+		}
+	}
+	see(true)
+	hidden[ship] = true
+	see(false)
+	hidden[ship] = false
+	see(true)
+	p.client.SetView(mgl32.Vec3{400, 0, 0})
+	see(false)
+	hidden[ship] = true
+	must(0, b.server.Track(sailor, replicate.Options{Owner: p.client}))
+	see(true)
+}
+
+// Crews change ships, and ships come, go and sink on a bad link. Nobody is
+// ever shown on a ship that the player does not have, or at a place that belongs
+// to another ship.
+func TestParentsConverge(t *testing.T) {
+	for seed := range uint64(12) {
+		link := netcode.Link{Delay: 60 * time.Millisecond, Jitter: 30 * time.Millisecond, Loss: .2, Duplicate: .05}
+		hidden := map[world.Entity]bool{}
+		b := newBench(t, link, 2, func(c *replicate.ServerConfig) {
+			c.BytesPerSend = 1200 + int(seed%3)*400
+			c.Visible = func(_ *replicate.Client, e world.Entity) bool { return !hidden[e] }
+		})
+		rng := rand.New(rand.NewPCG(seed, 2))
+		// The scale travels with the place, and says on which ship that is.
+		place := func(e world.Entity, ship int) {
+			b.place(e, mgl32.Vec3{rng.Float32() * 5, 0, rng.Float32() * 5})
+			b.store.Get(e, transformID).(*world.Transform).Scale[0] = float32(ship + 1)
+		}
+		var ships, crew []world.Entity
+		number := map[uuid.UUID]int{}
+		launch := func() world.Entity {
+			e := b.spawn(mgl32.Vec3{rng.Float32()*160 - 80, 0, 0}, replicate.Options{})
+			number[b.store.ID(e)] = len(number) + 1
+			return e
+		}
+		for range 6 {
+			ships = append(ships, launch())
+		}
+		on := func(e world.Entity) int {
+			q, _ := b.store.Get(e, world.ParentComponentID).(*world.Parent)
+			if q == nil {
+				return 0
+			}
+			return number[q.Entity]
+		}
+		move := func(e world.Entity) {
+			if i := rng.IntN(len(ships) + 1); i < len(ships) {
+				b.board(e, ships[i])
+			} else if b.store.Has(e, world.ParentComponentID) {
+				must(0, b.store.Remove(e, world.ParentComponentID))
+			}
+			place(e, on(e))
+		}
+		for range 30 {
+			e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+			move(e)
+			crew = append(crew, e)
+		}
+		act := func() {
+			switch rng.IntN(8) {
+			case 0, 1:
+				b.players[rng.IntN(2)].client.SetView(mgl32.Vec3{rng.Float32()*160 - 80, 0, 0})
+			case 2:
+				hidden[ships[rng.IntN(len(ships))]] = rng.IntN(3) == 0
+			case 3:
+				i := rng.IntN(len(ships))
+				old := b.store.ID(ships[i])
+				must(0, b.store.Destroy(ships[i]))
+				ships[i] = launch()
+				for j, e := range crew {
+					if on(e) != number[old] {
+						continue
+					}
+					if rng.IntN(2) == 0 { // it goes down with the ship
+						must(0, b.store.Destroy(e))
+						crew[j] = b.spawn(mgl32.Vec3{}, replicate.Options{})
+						e = crew[j]
+					}
+					move(e)
+				}
+			default:
+				move(crew[rng.IntN(len(crew))])
+			}
+		}
+		check := func() {
+			for i, p := range b.players {
+				for j := range p.store.Len() {
+					e := p.store.At(j)
+					ship := 0
+					if q, _ := p.store.Get(e, world.ParentComponentID).(*world.Parent); q != nil {
+						ship = number[q.Entity]
+						if _, ok := p.store.Lookup(q.Entity); !ok {
+							t.Fatalf("seed %d, tick %d: player %d sees someone on ship %d without the ship", seed, b.tick, i, ship)
+						}
+					}
+					at := p.store.Get(e, transformID).(*world.Transform).Scale[0] - 1
+					if number[p.store.ID(e)] == 0 && at != float32(ship) {
+						t.Fatalf("seed %d, tick %d: player %d sees someone of ship %g on ship %d", seed, b.tick, i, at, ship)
+					}
+				}
+			}
+		}
+		for i := range 900 {
+			b.step(func() {
+				for _, e := range crew {
+					if rng.IntN(4) == 0 {
+						place(e, on(e))
+					}
+				}
+				if i%4 == 0 {
+					act()
+				}
+			})
+			check()
+		}
+		for _, e := range ships {
+			hidden[e] = false
+		}
+		for _, p := range b.players {
+			p.client.SetView(mgl32.Vec3{900, 0, 0})
+		}
+		b.run(200)
+		for i, p := range b.players {
+			if p.store.Len() != 0 {
+				t.Errorf("seed %d: player %d still sees %d entities", seed, i, p.store.Len())
+			}
+			p.client.SetView(mgl32.Vec3{})
+		}
+		for i, e := range ships {
+			b.place(e, mgl32.Vec3{float32(i), 0, 0})
+		}
+		for _, e := range crew {
+			b.store.Get(e, transformID).(*world.Transform).Position[0] = 0
+		}
+		b.run(200)
+		for i, p := range b.players {
+			if want := len(ships) + len(crew); p.store.Len() != want {
+				t.Errorf("seed %d: player %d sees %d entities, want %d", seed, i, p.store.Len(), want)
+			}
+			for _, e := range append(crew, ships...) {
+				id := b.store.ID(e)
+				for _, c := range []core.ComponentID{transformID, world.ParentComponentID} {
+					if got, want := state(p.store, id, c, b.types), state(b.store, id, c, b.types); got != want {
+						t.Fatalf("seed %d: player %d has component %d as %s, want %s", seed, i, c, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A lost state does not separate the place of someone who boards or leaves a
+// vehicle from the parent it is relative to.
+func TestParentChangeLost(t *testing.T) {
+	for _, delay := range []time.Duration{0, 80 * time.Millisecond, 120 * time.Millisecond} {
+		link := netcode.Link{Delay: delay}
+		b := newBench(t, link, 1, nil)
+		p := b.players[0]
+		p.client.SetView(mgl32.Vec3{500, 0, 0})
+		ship := b.spawn(mgl32.Vec3{505, 0, 0}, replicate.Options{})
+		walker := b.spawn(mgl32.Vec3{500, 0, 0}, replicate.Options{})
+		b.run(60)
+		x, start := float32(0), float32(500)
+		walk := func(ticks int) {
+			t.Helper()
+			for range ticks {
+				b.step(func() { x += .02; b.place(walker, mgl32.Vec3{start + x, 0, 0}) })
+				e, _ := p.store.Lookup(b.store.ID(walker))
+				at, _ := b.at(p, walker)
+				if p.store.Has(e, world.ParentComponentID) {
+					at[0] += 505
+				}
+				if at[0] < 499 || at[0] > 510 {
+					t.Fatalf("delay %v, tick %d: the walker is at %g", delay, b.tick, at[0])
+				}
+			}
+		}
+		walk(sendEvery - 1)
+		for _, board := range []bool{true, false} {
+			for b.tick%sendEvery != sendEvery-1 {
+				walk(1)
+			}
+			if board {
+				b.board(walker, ship)
+				start = -5
+			} else {
+				must(0, b.store.Remove(walker, world.ParentComponentID))
+				start = 500
+			}
+			must(0, b.net.SetLink(netcode.Link{Loss: 1}))
+			walk(1)
+			must(0, b.net.SetLink(link))
+			walk(60)
+			e, _ := p.store.Lookup(b.store.ID(walker))
+			if p.store.Has(e, world.ParentComponentID) != board {
+				t.Errorf("delay %v: the change of parent never came", delay)
+			}
+		}
+	}
+}
+
 // Movement is even, though it comes 20 times a second over a link that loses
 // states, and it is not blended over a jump.
 func TestMovement(t *testing.T) {
@@ -547,6 +804,154 @@ func TestMovement(t *testing.T) {
 	}
 	if at, _ := b.at(p, e); at[0] != x-30 {
 		t.Error("it did not jump")
+	}
+}
+
+// However rare the Sends are, and though some are left out, what moves evenly
+// never goes back.
+func TestRareSends(t *testing.T) {
+	for _, every := range []uint64{3, 20, 40, 60} {
+		for _, skip := range []uint64{0, 10} {
+			b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, nil)
+			p := b.players[0]
+			p.client.SetView(mgl32.Vec3{})
+			e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+			x, last, most := float32(0), float32(0), float32(0)
+			for i := range 1800 {
+				b.now += tickTime
+				b.tick++
+				b.end.Poll(b.now)
+				b.server.Receive()
+				x += .02
+				b.place(e, mgl32.Vec3{x, 0, 0})
+				b.store.Propagate()
+				if n := b.tick / every; b.tick%every == 0 && (skip == 0 || n%skip != 0) {
+					must(0, b.server.Send(b.tick))
+				}
+				b.end.Flush(b.now)
+				p.end.Poll(b.now)
+				must(0, p.view.Receive())
+				p.view.Step()
+				p.view.Send()
+				p.end.Flush(b.now)
+				at, _ := b.at(p, e)
+				if i > 600 {
+					if at[0] < last-1e-4 {
+						t.Fatalf("every %d ticks, skip %d: it went back from %g to %g", every, skip, last, at[0])
+					}
+					most = max(most, at[0]-last)
+				}
+				last = at[0]
+			}
+			if most > .05 || x-last > float32(every)*.02*4 {
+				t.Errorf("every %d ticks, skip %d: it moves by up to %g in a tick, and by 0.02 on the server; it is %g behind", every, skip, most, x-last)
+			}
+		}
+	}
+}
+
+// After the server was silent for long the clock finds its way back.
+func TestClockAfterSilence(t *testing.T) {
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+	x := float32(0)
+	move := func() { x += .02; b.place(e, mgl32.Vec3{x, 0, 0}) }
+	for range 60 {
+		b.step(move)
+	}
+	for range 200 { // the server's program hangs
+		p.view.Step()
+	}
+	for range 60 {
+		b.step(move)
+	}
+	moved := 0
+	for range 30 {
+		was, _ := b.at(p, e)
+		b.step(move)
+		if at, _ := b.at(p, e); at[0]-was[0] > .015 && at[0]-was[0] < .025 {
+			moved++
+		}
+	}
+	if moved < 28 {
+		t.Errorf("it moves evenly in %d of 30 ticks", moved)
+	}
+}
+
+// lose runs one tick and loses the Send in it.
+func (b *bench) lose(work func()) {
+	b.Helper()
+	for b.tick%sendEvery != sendEvery-1 {
+		b.step(work)
+	}
+	if err := b.net.SetLink(netcode.Link{Loss: 1}); err != nil {
+		b.Fatal(err)
+	}
+	b.step(work)
+	if err := b.net.SetLink(netcode.Link{}); err != nil {
+		b.Fatal(err)
+	}
+}
+
+// A lost state does not stop what moves, nor does it make it hurry after. What
+// stood still before it stays until it moves.
+func TestLostState(t *testing.T) {
+	for _, others := range []int{0, 80} { // with those a Send takes several states
+		b := newBench(t, netcode.Link{}, 1, nil)
+		p := b.players[0]
+		p.client.SetView(mgl32.Vec3{})
+		e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+		var crowd []world.Entity
+		for range others {
+			crowd = append(crowd, b.spawn(mgl32.Vec3{0, 0, 5}, replicate.Options{}))
+		}
+		b.run(60)
+		x := float32(0)
+		var seen []float32
+		p.each = func() {
+			at, _ := b.at(p, e)
+			seen = append(seen, at[0])
+		}
+		walk := func() {
+			x += .1
+			b.place(e, mgl32.Vec3{x, 0, 0})
+			for i, o := range crowd {
+				b.place(o, mgl32.Vec3{x, float32(i), 5})
+			}
+		}
+		for range 30 {
+			b.step(walk)
+		}
+		for range 3 {
+			seen = seen[max(0, len(seen)-1):]
+			b.lose(walk)
+			for range 15 {
+				b.step(walk)
+			}
+			for i := 1; i < len(seen); i++ {
+				if d := seen[i] - seen[i-1]; d < .08 || d > .12 {
+					t.Fatalf("%d others: it moves by %g in a tick, and by 0.1 on the server: %v", others, d, seen)
+				}
+			}
+		}
+		b.run(30)
+
+		// It rests, a state is lost, and then it walks off.
+		seen = nil
+		b.lose(nil)
+		for range 2 * sendEvery {
+			b.step(walk)
+		}
+		for range 30 {
+			b.step(walk)
+		}
+		for i := 1; i < len(seen); i++ {
+			if d := seen[i] - seen[i-1]; d < 0 || d > .12 {
+				t.Fatalf("%d others: it sets off by %g in a tick, and by 0.1 on the server: %v", others, d, seen)
+			}
+		}
 	}
 }
 
@@ -651,6 +1056,299 @@ func TestBudget(t *testing.T) {
 	}
 }
 
+// A budget too small for all that moves leaves nothing out for good, neither of
+// the player's own nor of the rest.
+func TestManyOwned(t *testing.T) {
+	for _, budget := range []int{0, netcode.MTU} {
+		b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, func(c *replicate.ServerConfig) { c.BytesPerSend = budget })
+		p := b.players[0]
+		p.client.SetView(mgl32.Vec3{})
+		var own []world.Entity
+		for i := range 200 {
+			own = append(own, b.spawn(mgl32.Vec3{float32(i) * .1, 0, 0}, replicate.Options{Owner: p.client}))
+		}
+		enemy := b.spawn(mgl32.Vec3{1, 0, 0}, replicate.Options{})
+		z := float32(0)
+		move := func() {
+			z += .01
+			for i, e := range own {
+				b.place(e, mgl32.Vec3{float32(i) * .1, 0, z})
+			}
+			b.place(enemy, mgl32.Vec3{1, 0, z})
+		}
+		for range 300 {
+			b.step(move)
+		}
+		for i, e := range append(own, enemy) {
+			if at, ok := b.at(p, e); !ok || z-at[2] > 1 {
+				t.Errorf("budget %d: entity %d is at %v, %v, and at %g on the server", budget, i, at, ok, z)
+				break
+			}
+		}
+	}
+}
+
+// Something large that fits only without the player's own still gets its turn.
+func TestLargeBesideOwned(t *testing.T) {
+	b := newBench(t, netcode.Link{}, 1, func(c *replicate.ServerConfig) { c.BytesPerSend = netcode.MTU })
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	var own []world.Entity
+	for range 20 {
+		own = append(own, b.spawn(mgl32.Vec3{}, replicate.Options{Owner: p.client}))
+	}
+	large := b.spawn(mgl32.Vec3{}, replicate.Options{})
+	value := must(b.store.Add(large, worldtest.ArraysComponentID)).(*worldtest.Arrays)
+	value[4] = must(core.NewTextArray([]string{strings.Repeat("x", 250), strings.Repeat("x", 250), strings.Repeat("x", 250)}))
+	z := float32(0)
+	for range 120 {
+		b.step(func() {
+			z += .01
+			for _, e := range own {
+				b.place(e, mgl32.Vec3{0, 0, z})
+			}
+		})
+	}
+	if _, ok := b.at(p, large); !ok {
+		t.Error("it never came")
+	}
+	for i, e := range own {
+		if at, ok := b.at(p, e); !ok || z-at[2] > .5 {
+			t.Errorf("own entity %d is at %v, %v, and at %g on the server", i, at, ok, z)
+		}
+	}
+}
+
+// Something large arrives although the smaller parts of the same entity change
+// with every Send and leave no room for it.
+func TestLargeBesideChanging(t *testing.T) {
+	b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, func(c *replicate.ServerConfig) { c.BytesPerSend = netcode.MTU })
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	e := b.spawn(mgl32.Vec3{}, replicate.Options{Owner: p.client})
+	value := must(b.store.Add(e, worldtest.ArraysComponentID)).(*worldtest.Arrays)
+	x := strings.Repeat("x", 250)
+	value[4] = must(core.NewTextArray([]string{x, x, x, x, x[:48]}))
+	z := float32(0)
+	for i := range 120 {
+		b.step(func() {
+			z += .01
+			b.place(e, mgl32.Vec3{0, 0, z})
+			b.name(e, strings.Repeat(string(rune('a'+i%26)), 40))
+		})
+	}
+	id := b.store.ID(e)
+	if got, want := state(p.store, id, worldtest.ArraysComponentID, b.types), state(b.store, id, worldtest.ArraysComponentID, b.types); got != want {
+		t.Error("the large component never came")
+	}
+	if at, _ := b.at(p, e); z-at[2] > .2 {
+		t.Errorf("it is at %g, and at %g on the server", at[2], z)
+	}
+}
+
+// What moves evenly does so for the player too when the budget makes it wait
+// for its turn. What stood still before it had to wait does not jump.
+func TestCrowd(t *testing.T) {
+	const n = 100
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	var all []world.Entity
+	for i := range n {
+		all = append(all, b.spawn(mgl32.Vec3{0, 0, float32(i) * .4}, replicate.Options{}))
+	}
+	x := float32(0)
+	move := func() {
+		x += .05
+		for i, e := range all {
+			b.place(e, mgl32.Vec3{x, 0, float32(i) * .4})
+		}
+	}
+	last := make([]float32, n)
+	watch := func(ticks int) (still int, most float32) {
+		for range ticks {
+			for i, e := range all {
+				at, _ := b.at(p, e)
+				last[i] = at[0]
+			}
+			b.step(move)
+			for i, e := range all {
+				at, _ := b.at(p, e)
+				d := at[0] - last[i]
+				if d < .01 {
+					still++
+				}
+				most = max(most, d)
+			}
+		}
+		return still, most
+	}
+	b.run(120)
+	if _, most := watch(60); most > .16 {
+		t.Errorf("one sets off by %g in a tick, and by 0.05 on the server", most)
+	}
+	if still, most := watch(120); still > n*120/20 || most > .12 {
+		t.Errorf("they stand still in %d of %d ticks and move by up to %g, and by 0.05 on the server", still, n*120, most)
+	}
+}
+
+// Whoever gets an entity just after it stopped, or loses it, has it where the
+// server does.
+func TestOwnerChangeAtRest(t *testing.T) {
+	for _, loss := range []float64{0, .3} {
+		for wait := range 12 {
+			b := newBench(t, netcode.Link{Delay: 10 * time.Millisecond, Loss: loss}, 1, nil)
+			p := b.players[0]
+			p.client.SetView(mgl32.Vec3{})
+			var answer float32
+			p.view = must(replicate.NewView(replicate.ViewConfig{
+				Store: p.store, Layout: b.layout, Peer: p.peer,
+				OnOwn: func(e world.Entity, c core.ComponentID, v any) bool {
+					if c != transformID {
+						return false
+					}
+					answer = v.(*world.Transform).Position[0]
+					return p.store.Has(e, c)
+				},
+			}))
+			e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+			x := float32(0)
+			for range 60 {
+				b.step(func() { x += .1; b.place(e, mgl32.Vec3{x, 0, 0}) })
+			}
+			b.run(wait)
+			if err := b.server.Track(e, replicate.Options{Owner: p.client}); err != nil {
+				t.Fatal(err)
+			}
+			b.run(120)
+			if answer != x {
+				t.Errorf("loss %g, given %d ticks after it stopped: the owner heard of %g, want %g", loss, wait, answer, x)
+			}
+			// The owner's prediction was wrong when the entity is taken away.
+			mine, _ := p.store.Lookup(b.store.ID(e))
+			p.store.Get(mine, transformID).(*world.Transform).Position[0] = x + 1
+			if err := b.server.Track(e, replicate.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			b.run(120)
+			if at, _ := b.at(p, e); at[0] != x {
+				t.Errorf("loss %g, wait %d: taken away it is at %g, want %g", loss, wait, at[0], x)
+			}
+		}
+	}
+}
+
+// The owner changes twice before an answer can come, and some of that is lost.
+func TestOwnerBackAndForth(t *testing.T) {
+	for wait := range 60 {
+		b := newBench(t, netcode.Link{Delay: 60 * time.Millisecond, Loss: .1}, 1, nil)
+		p := b.players[0]
+		b.run(wait)
+		e := b.spawn(mgl32.Vec3{}, replicate.Options{Owner: p.client})
+		for _, o := range []replicate.Options{{Always: true}, {Owner: p.client}} {
+			b.run(sendEvery)
+			if err := b.server.Track(e, o); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b.run(200)
+		if mine, _ := p.store.Lookup(b.store.ID(e)); !p.view.Owned(mine) {
+			t.Errorf("run %d: the player does not know the owner", wait)
+		}
+	}
+}
+
+// Something of the scene that belonged to the player and no longer does keeps
+// nothing that only its owner may know.
+func TestSceneOwnerOnly(t *testing.T) {
+	for _, how := range []string{"in sight", "out of sight", "new session"} {
+		b := newBench(t, netcode.Link{}, 1, nil)
+		p := b.players[0]
+		chest := b.spawn(mgl32.Vec3{}, replicate.Options{Scene: true, Owner: p.client})
+		b.name(chest, "code 1234")
+		id := b.store.ID(chest)
+		must(p.store.Spawn(id))
+		p.client.SetView(mgl32.Vec3{})
+		if how == "out of sight" {
+			p.client.SetView(mgl32.Vec3{900, 0, 0})
+		}
+		b.run(30)
+		if state(p.store, id, nameID, b.types) == "none" {
+			t.Fatal("the owner does not know the code")
+		}
+		if how == "new session" {
+			b.server.Remove(p.client)
+			p.view.Clear()
+			p.peer.Close()
+			b.players = nil
+			old := p.store
+			p = b.join(1)
+			p.store = old
+			p.view = must(replicate.NewView(replicate.ViewConfig{Store: old, Layout: b.layout, Peer: p.peer}))
+		} else {
+			must(0, b.server.Track(chest, replicate.Options{Scene: true}))
+		}
+		b.run(30)
+		b.name(chest, "code 9")
+		p.client.SetView(mgl32.Vec3{})
+		b.run(60)
+		if got := state(p.store, id, nameID, b.types); got != "none" || p.view.Len() != 1 {
+			t.Errorf("%s: the player still has %s, and sees %d entities", how, got, p.view.Len())
+		}
+	}
+}
+
+// What an entity of the scene lost before any player saw it is gone for all.
+func TestSceneComponentRemoved(t *testing.T) {
+	parentID := world.Parent{}.Schema().ID
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	door := b.spawn(mgl32.Vec3{}, replicate.Options{Scene: true})
+	mine := must(p.store.Spawn(b.store.ID(door)))
+	must(p.store.Add(mine, parentID)).(*world.Parent).Entity = world.DeriveID(9, 77)
+	p.client.SetView(mgl32.Vec3{})
+	b.run(12)
+	if p.store.Has(mine, parentID) {
+		t.Error("the player's door still has a parent")
+	}
+}
+
+// A player whose link was dead for longer than the window of commands gets the
+// controls back.
+func TestCommandsAfterOutage(t *testing.T) {
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	command, taken := uint64(1), 0
+	p.each = func() {
+		if p.peer.SendCommand(command, []byte{1}) == nil {
+			command++
+		}
+	}
+	run := func(ticks int) {
+		for range ticks {
+			b.step(func() {
+				if _, _, ok := p.client.NextCommand(); ok {
+					taken++
+				}
+			})
+		}
+	}
+	run(60)
+	if err := b.net.SetLink(netcode.Link{Loss: 1}); err != nil {
+		t.Fatal(err)
+	}
+	run(netcode.CommandWindow + 30)
+	if err := b.net.SetLink(netcode.Link{}); err != nil {
+		t.Fatal(err)
+	}
+	run(120)
+	taken = 0
+	run(60)
+	if taken < 55 {
+		t.Errorf("the server took %d commands in 60 ticks", taken)
+	}
+}
+
 func TestLayout(t *testing.T) {
 	b := newBench(t, netcode.Link{}, 1, nil)
 	for _, c := range [][]replicate.Component{nil, {{Name: "world.none"}}, {{Name: "world.name"}, {Name: "world.name"}},
@@ -737,7 +1435,7 @@ func TestHostileStates(t *testing.T) {
 		if i%3 == 0 {
 			bad = bad[:rng.IntN(len(bad)-1)+1]
 		}
-		store := worldplugin.NewStore(b.types)
+		store := store.NewStore(b.types)
 		view := must(replicate.NewView(replicate.ViewConfig{Store: store, Layout: b.layout, Peer: p.peer}))
 		b.server.Clients()[0].Peer().SendState(bad)
 		b.end.Flush(b.now)
@@ -795,5 +1493,87 @@ func BenchmarkServer(b *testing.B) {
 		b.StopTimer()
 		w.end.Flush(w.now)
 		b.StartTimer()
+	}
+}
+
+// BenchmarkStatic is one Send of a large world that stands still, to 32 players
+// who see almost none of it.
+func BenchmarkStatic(b *testing.B) {
+	for _, n := range []int{1000, 20000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			w := newBench(b, netcode.Link{}, 32, nil)
+			rng := rand.New(rand.NewPCG(5, 5))
+			for range n {
+				w.spawn(mgl32.Vec3{rng.Float32() * 6000, 0, rng.Float32() * 6000}, replicate.Options{})
+			}
+			for _, p := range w.players {
+				p.client.SetView(mgl32.Vec3{rng.Float32() * 6000, 0, rng.Float32() * 6000})
+			}
+			w.run(60)
+			b.ReportAllocs()
+			for b.Loop() {
+				b.StopTimer()
+				w.step(nil)
+				w.step(nil)
+				w.now += tickTime
+				w.tick++
+				b.StartTimer()
+				w.server.Receive()
+				if err := w.server.Send(w.tick); err != nil {
+					b.Fatal(err)
+				}
+				b.StopTimer()
+				w.end.Flush(w.now)
+				b.StartTimer()
+			}
+		})
+	}
+}
+
+// One stall of the connection does not leave every later command waiting.
+func TestCommandsAfterStall(t *testing.T) {
+	for _, stall := range []int{0, 1, 3, 6} {
+		b := newBench(t, netcode.Link{Delay: 20 * time.Millisecond}, 1, nil)
+		p := b.players[0]
+		sent, applied, behind, taken := uint64(0), uint64(0), uint64(0), 0
+		p.each = func() {
+			sent++
+			if err := p.peer.SendCommand(sent, []byte{1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := func(ticks int) {
+			for range ticks {
+				b.step(func() {
+					if tick, _, ok := p.client.NextCommand(); ok {
+						applied, taken = tick, taken+1
+					}
+					behind = sent - applied
+				})
+			}
+		}
+		run(120)
+		before := behind
+		link := netcode.Link{Delay: 20 * time.Millisecond}
+		if err := b.net.SetLink(netcode.Link{Delay: link.Delay, Loss: 1}); err != nil {
+			t.Fatal(err)
+		}
+		run(stall)
+		if err := b.net.SetLink(link); err != nil {
+			t.Fatal(err)
+		}
+		run(600)
+		if behind > before+1 {
+			t.Errorf("a stall of %d ticks: commands are applied %d ticks after they were sent, and %d before it", stall, behind, before)
+		}
+		if n := p.client.Skipped(); n > uint64(stall) {
+			t.Errorf("a stall of %d ticks: %d commands were skipped", stall, n)
+		}
+		skipped := p.client.Skipped()
+		taken = 0
+		run(600)
+		if taken != 600 || p.client.Skipped() != skipped {
+			t.Errorf("a stall of %d ticks: later the server took %d of 600 commands and skipped %d", stall, taken, p.client.Skipped()-skipped)
+		}
 	}
 }

@@ -9,7 +9,7 @@ import (
 
 func TestFileDrops(t *testing.T) {
 	p := &Plugin{gp: gogpu.NewApp(gogpu.DefaultConfig())}
-	p.bindDrops()
+	p.bindDrops(p.gp)
 	if got := p.TakeFileDrops(); got != nil {
 		t.Fatalf("drops before any: %v", got)
 	}
@@ -44,6 +44,43 @@ func TestFileDrops(t *testing.T) {
 	}
 	if p.TakeFileDrops() != nil {
 		t.Fatal("drops not cleared by take")
+	}
+}
+
+// dragHost is a window on a display with scale 2.
+type dragHost struct {
+	*gogpu.App
+	enter, drop func([]string, float64, float64)
+	move        func(float64, float64)
+}
+
+func (h *dragHost) OnDragEnter(f func([]string, float64, float64)) *gogpu.App {
+	h.enter = f
+	return h.App
+}
+func (h *dragHost) OnDragMove(f func(float64, float64)) *gogpu.App { h.move = f; return h.App }
+func (h *dragHost) OnDragDrop(f func([]string, float64, float64)) *gogpu.App {
+	h.drop = f
+	return h.App
+}
+func (*dragHost) ScaleFactor() float64 { return 2 }
+
+// The places of a drag are in the units of the mouse pointer.
+func TestFileDropsAreInPhysicalPixels(t *testing.T) {
+	p := NewPlugin(Config{})
+	h := &dragHost{App: p.gp}
+	p.bindDrops(h)
+	h.enter([]string{"/a"}, 10, 20)
+	if d, _ := p.FileDrag(); d.X != 20 || d.Y != 40 {
+		t.Errorf("enters at %v, %v", d.X, d.Y)
+	}
+	h.move(30, 40)
+	if d, _ := p.FileDrag(); d.X != 60 || d.Y != 80 {
+		t.Errorf("moves to %v, %v", d.X, d.Y)
+	}
+	h.drop([]string{"/a"}, 600, 300)
+	if d := p.TakeFileDrops(); len(d) != 1 || d[0].X != 1200 || d[0].Y != 600 {
+		t.Errorf("dropped %+v", d)
 	}
 }
 

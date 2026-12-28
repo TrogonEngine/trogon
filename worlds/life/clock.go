@@ -35,11 +35,7 @@ func (t *Town) Step(rate int) {
 		return
 	}
 	d.SubTick = 0
-	for i := range d.People {
-		p := &d.People[i]
-		p.Previous = p.At
-	}
-	t.advance(1)
+	t.advance(1, true)
 }
 
 // Fraction interpolates from Actor.Previous to Actor.Position. alpha is

@@ -51,6 +51,7 @@ package physics
 import (
 	"cmp"
 	"encoding/binary"
+	"log/slog"
 	"slices"
 	"uuid"
 
@@ -77,9 +78,10 @@ type Plugin struct {
 	// before it returns.
 	chars         []charRef
 	refs          []charRef                                                 // this step's rigid bodies, parallel to space.d.bodies
-	bodies        int                                                       // rigid bodies the collider pass saw
+	bodies        int                                                       // rigid bodies not yet seen in the collider pass
 	hinged        []charRef                                                 // this step's joints, parallel to space.d.joints
 	nested        []int32                                                   // writeBodies scratch
+	woken         []world.Entity                                            // syncBodies' answer
 	store         world.Store                                               //god3:borrowed
 	sp            *space                                                    //god3:borrowed
 	authored      world.View[CompoundShape, *CompoundShape]                 //god3:borrowed
@@ -90,6 +92,7 @@ type Plugin struct {
 	rigid         world.View[physics.RigidBody, *physics.RigidBody]         //god3:borrowed
 	joints        world.View[physics.Joint, *physics.Joint]                 //god3:borrowed
 	visitCollider func(world.Entity) bool
+	visitRow      func(world.Entity, uuid.UUID, *world.GlobalTransform, any, any) bool
 	visitChar     func(world.Entity) bool
 	visitBody     func(world.Entity) bool
 	countBody     func(world.Entity) bool
@@ -100,16 +103,26 @@ type Plugin struct {
 	reg    assets.Registry
 	scope  assets.ScopeID
 	meshes map[uuid.UUID]*triMesh
+	held   []*triMesh // those in meshes, in the order they came
+	steps  uint64     // of all worlds
 }
 
 // triMesh is a mesh asset's triangles in its own space.
 type triMesh struct {
+	id     uuid.UUID
 	h      assets.Handle
 	rev    uint32 // the asset revision pos and idx hold; 0 until loaded
 	failed bool   // the request failed: never loads
 	pos    []vec3
 	idx    []uint32
 	solids []meshSolid // hulls and compounds built from it, at this rev
+	uses   []meshUse   // the worlds that hold it
+}
+
+// meshUse is the last step of a world that had a collider with the mesh.
+type meshUse struct {
+	sp   *space //god3:borrowed
+	pass uint64
 }
 
 // meshSolid is a hull or compound of a mesh at a scale; neither if the
@@ -119,10 +132,19 @@ type meshSolid struct {
 	kind  uint8
 	cvx   *convex
 	parts *compound
+	step  uint64 // the last one that took it from here
 }
 
-// maxSolids is how many scales of a mesh keep their hull or compound.
-const maxSolids = 8
+const (
+	// maxSolids is how many scales of a mesh keep their hull or compound
+	// while nothing moves with it. A collider at rest has its own.
+	maxSolids = 8
+	solidIdle = 64 // steps after which nothing does
+	// meshIdle is how many steps a world holds a mesh that no collider of it
+	// has any more: 5 minutes at 60 a second. The world waits for one that
+	// comes back later, and so does one that is restored to a time before.
+	meshIdle = 18000
+)
 
 type charRef struct {
 	id uuid.UUID
@@ -130,8 +152,8 @@ type charRef struct {
 	at int32 // a rigid body's collider in space.colliders
 }
 
-// New returns the plugin.
-func New() *Plugin {
+// NewPlugin returns the plugin.
+func NewPlugin() *Plugin {
 	p := &Plugin{
 		withColliders: []core.ComponentID{physics.ColliderComponentID, world.GlobalTransformComponentID},
 		withChars:     []core.ComponentID{physics.CharacterBodyComponentID, world.TransformComponentID},
@@ -140,9 +162,10 @@ func New() *Plugin {
 		meshes:        map[uuid.UUID]*triMesh{},
 	}
 	p.visitCollider = p.collider
+	p.visitRow = p.colliderRow
 	p.visitChar = p.character
 	p.visitBody = p.bodyWithoutShape
-	p.countBody = func(world.Entity) bool { p.bodies--; return true }
+	p.countBody = func(world.Entity) bool { p.bodies++; return true }
 	p.visitJoint = p.jointed
 	return p
 }
@@ -201,7 +224,7 @@ func (p *Plugin) Build(app *core.App) error {
 	if err := world.Register(app, Components()...); err != nil {
 		return err
 	}
-	if err := app.AddWorldHooks(core.WorldHooks{Owner: ID, Create: create, Destroy: destroy}); err != nil {
+	if err := app.AddWorldHooks(core.WorldHooks{Owner: ID, Create: create, Destroy: p.destroy}); err != nil {
 		return err
 	}
 	systems, ok := app.Resource[world.Systems]()
@@ -232,7 +255,10 @@ func create(w *core.World) error {
 	return w.AddStateHashSource("physics.triggers", sp.hash)
 }
 
-func destroy(w *core.World) error {
+func (p *Plugin) destroy(w *core.World) error {
+	if sp, ok := w.Resource[*space](); ok {
+		p.releaseMeshes(sp, true)
+	}
 	w.RemoveResource[physics.Space]()
 	w.RemoveResource[*space]()
 	return nil
@@ -299,19 +325,31 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	p.refs, p.bodies = p.refs[:0], 0
 	sp.d.refused, sp.d.refusedWas = sp.d.refusedWas[:0], sp.d.refused
 	sp.pass++
+	p.steps++
+	sp.visitedWas = sp.visited
 	sp.visited, sp.scanSame = 0, 0
-	s.Each(p.withColliders, p.visitCollider)
+	sp.changedKeys, sp.stirs = sp.changedKeys[:0], sp.stirs[:0]
+	// No components can be added or removed during this system. Count
+	// the bodies first so that a static world needs no per-entity lookup.
+	s.Each(p.withBodies, p.countBody)
+	if rows, ok := s.(world.GlobalRows); ok {
+		rows.EachGlobal(physics.ColliderComponentID, CompoundShapeComponentID, p.visitRow)
+	} else {
+		s.Each(p.withColliders, p.visitCollider)
+	}
 	// Look for rigid bodies without a collider only if there are more
 	// bodies than the collider pass saw.
-	if s.Each(p.withBodies, p.countBody); p.bodies != 0 {
+	if p.bodies != 0 {
 		s.Each(p.withBodies, p.visitBody)
 	}
 	slices.SortStableFunc(sp.trig, byID) // keep mesh triangle order
 	// When every static is the one at its place in the last step's scan,
 	// the keys still match it.
-	same := sp.scanSame == len(sp.scan) && sp.scanWas == len(sp.scan)
+	// A checkpoint retains keys but discards the previous scan. An empty
+	// first scan can therefore still mean every collider was removed.
+	same := sp.scanSame == len(sp.scan) && sp.scanWas == len(sp.scan) && len(sp.keys) == len(sp.scan)
 	sp.scanWas = len(sp.scan)
-	if !same && sp.syncStaticKeys() {
+	if !same && !sp.updateStaticSlots() && sp.syncStaticKeys() {
 		p.statics(sp)
 	}
 	frozen := sp.loading > 0
@@ -321,7 +359,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	s.Each(p.withChars, p.visitChar)
 	sp.charOrder.sort(p.chars)
 	var bodies world.View[physics.CharacterBody, *physics.CharacterBody]
-	if len(p.refs) > 0 || len(p.chars) > 0 {
+	if len(p.chars) > 0 {
 		p.locals = world.Write[world.Transform](ctx, s)
 		p.globals = world.Write[world.GlobalTransform](ctx, s)
 	}
@@ -343,6 +381,12 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		slices.SortStableFunc(sp.dyn, byID)
 	}
 	p.syncBodies()
+	if len(p.woken) > 0 {
+		p.rigid = world.Write[physics.RigidBody](ctx, s)
+		for _, e := range p.woken {
+			p.rigid.Get(e).Sleeping = false
+		}
+	}
 	sp.collectPushes()
 
 	dt := float32(1) / float32(max(ctx.Time().TickRate, 1))
@@ -400,56 +444,98 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	p.syncJoints()
 	if !frozen {
 		sp.simulate(dt)
-		// Opening a write view marks the store dirty even if the loop
-		// below is empty. Static worlds need neither write view.
-		if len(sp.d.bodies) != 0 {
+		// A write view invalidates incremental readers even without a write.
+		// A sleeping pile needs no publication unless load repaired input.
+		if len(sp.d.bodies) != 0 && (!sp.d.settled || sp.d.correctVelocity) {
+			if len(p.chars) == 0 && !sp.d.settled {
+				p.locals = world.Write[world.Transform](ctx, s)
+				p.globals = world.Write[world.GlobalTransform](ctx, s)
+			}
 			p.rigid = world.Write[physics.RigidBody](ctx, s)
+			p.writeBodies()
 		}
 		if len(sp.d.breaks) != 0 {
 			p.joints = world.Write[physics.Joint](ctx, s)
 		}
-		p.writeBodies()
 		p.writeJoints()
 	} else {
-		sp.d.dropForces()
+		sp.d.hold()
 	}
 	sp.triggers()
+	p.releaseMeshes(sp, false)
 }
 
 func (p *Plugin) collider(e world.Entity) bool {
 	c, g := p.cols.Get(e), p.globals.Get(e)
-	m, last := p.sp.seen(e, p.store.ID(e), c, g)
-	p.sp.syncCompound(m.id, c, p.authored.Get(e))
-	if m.base.fromMesh != 0 && p.solidify(m) {
-		p.sp.loading++ // the world waits for it
-		m.scanAt = -1
+	var authored *CompoundShape
+	if c.Shape == physics.ShapeBox && !c.Trigger {
+		authored = p.authored.Get(e)
+	}
+	return p.processCollider(e, p.store.ID(e), g, c, authored)
+}
+
+func (p *Plugin) colliderRow(e world.Entity, id uuid.UUID, g *world.GlobalTransform, col, extra any) bool {
+	authored, _ := extra.(*CompoundShape)
+	return p.processCollider(e, id, g, col.(*physics.Collider), authored)
+}
+
+func (p *Plugin) processCollider(e world.Entity, id uuid.UUID, g *world.GlobalTransform, c *physics.Collider, authored *CompoundShape) bool {
+	sp := p.sp
+	in, last := sp.seen(e, id, c, g)
+	if in.action != 1 && (authored != nil || len(sp.compounds) != 0) {
+		sp.syncCompound(id, c, authored)
+	}
+	// Only a primitive actually filed at this offset last pass is reusable.
+	// Earlier appends cannot have overwritten it or grown the backing array
+	// while the cursor is still below scanWas. Rigid bodies are independent
+	// components and can appear without any change to the collider.
+	var b *physics.RigidBody
+	if p.bodies != 0 {
+		b = p.rigid.Get(e)
+	}
+	if at := len(sp.scan); last && in.action != 0 && in.scanAt == int32(at) && at < sp.scanWas && b == nil {
+		sp.scan = sp.scan[:at+1]
+		sp.scanSame++
 		return true
 	}
-	if b := p.rigid.Get(e); b != nil {
-		p.bodies++
-		why := p.refusal(e, m, b)
+	p.fileCollider(in, b, last)
+	return true
+}
+
+func (p *Plugin) fileCollider(in *colliderInput, b *physics.RigidBody, last bool) {
+	sp := p.sp
+	m := &sp.colliders[sp.visited-1]
+	if m.base.fromMesh != 0 && p.solidify(m) {
+		sp.loading++ // the world waits for it
+		in.scanAt = -1
+		return
+	}
+	if b != nil {
+		p.bodies--
+		why := p.refusal(in, m, b)
 		if why == "" {
-			p.refs = append(p.refs, charRef{id: m.id, e: e, at: int32(p.sp.visited - 1)})
-			m.scanAt = -1
-			return true
+			p.refs = append(p.refs, charRef{id: in.id, e: in.e, at: int32(sp.visited - 1)})
+			in.scanAt = -1
+			return
 		}
-		p.sp.d.refuse(m.id, why)
+		sp.d.refuse(in.id, why)
 	}
 	sh := m.sh
-	if c.Motion == physics.MotionKinematic {
+	if in.c.Motion == physics.MotionKinematic {
 		sh.turn = m.turn
 	}
-	at := len(p.sp.scan)
-	p.add(c, &sh, m)
-	if len(p.sp.scan) == at {
-		m.scanAt = -1
-		return true
+	at := len(sp.scan)
+	p.add(&in.c, &sh, m)
+	if len(sp.scan) == at {
+		in.scanAt = -1
+		return
 	}
-	if last && m.scanAt == int32(at) && m.scanRev == sh.rev {
-		p.sp.scanSame++
+	if last && in.scanAt == int32(at) && in.scanRev == sh.rev {
+		sp.scanSame++
+	} else if at < len(sp.keyAt) && len(sp.changedKeys) < len(sp.keyAt)/8 {
+		sp.changedKeys = append(sp.changedKeys, sp.keyAt[at])
 	}
-	m.scanAt, m.scanRev = int32(at), sh.rev
-	return true
+	in.scanAt, in.scanRev = int32(at), sh.rev
 }
 
 // add files the shape sh of collider c in the step's lists. With m, the
@@ -561,6 +647,63 @@ func (sp *space) triggers() {
 	}
 }
 
+// updateStaticSlots handles sparse changes without sorting or copying the
+// other shapes. scanSame already certifies every slot outside changedKeys.
+// First validate the entire patch: changes in storage order or membership
+// must leave all old keys intact for the ordinary rebuild path.
+func (sp *space) updateStaticSlots() bool {
+	n := len(sp.scan)
+	if len(sp.changedKeys) == 0 || sp.scanSame+len(sp.changedKeys) != n ||
+		len(sp.keys) != n || len(sp.order) != n || len(sp.statics) != n || sp.hasDecks {
+		return false
+	}
+	changed, bounds := false, false
+	for _, i := range sp.changedKeys {
+		prev, next := &sp.keys[i], &sp.scan[sp.order[i]]
+		// Mesh expansion can shift static indices even when the overall
+		// counts match. Require a one-to-one slot for every edited key.
+		if prev.isMesh || next.isMesh || prev.id != next.id || sp.statics[i].id != prev.id {
+			return false
+		}
+		changed = changed || *prev != *next
+		bounds = bounds || !same3(prev.lo, next.lo) || !same3(prev.hi, next.hi)
+	}
+	if !changed {
+		return true
+	}
+	for _, i := range sp.changedKeys {
+		prev, next := &sp.keys[i], &sp.scan[sp.order[i]]
+		if *prev != *next {
+			sp.stir(boundsOf(prev))
+			sp.stir(boundsOf(next))
+		}
+		*prev = *next
+		sp.statics[i] = *next
+	}
+	if bounds {
+		sp.tree.refitChanged(sp.statics, sp.changedKeys)
+	}
+	sp.rebuilt++
+	return true
+}
+
+// stir notes where a static changed, for the bodies that sleep there: also if
+// only its layers did.
+func (sp *space) stir(b span) {
+	if len(sp.d.bodies) > 0 {
+		sp.stirs = append(sp.stirs, shape{lo: b.lo, hi: b.hi})
+	}
+}
+
+// stirChanged notes where the statics of changedIDs are now.
+func (sp *space) stirChanged() {
+	for _, id := range sp.changedIDs {
+		if i, ok := slices.BinarySearchFunc(sp.statics, shape{id: id}, byID); ok {
+			sp.stir(hullOf(sp.statics[i:runEnd(sp.statics, i)]))
+		}
+	}
+}
+
 // syncStaticKeys compares the current scan against the BVH inputs. Usually
 // the ECS traversal order is unchanged, even if characters are moving.
 // Sorting only indices avoids moving whole shapes when that order changes.
@@ -568,7 +711,7 @@ func (sp *space) syncStaticKeys() bool {
 	if len(sp.order) == len(sp.scan) && len(sp.keys) == len(sp.scan) {
 		match := true
 		for i, slot := range sp.order {
-			if sp.keys[i] != sp.scan[slot] {
+			if !sp.keys[i].equal(&sp.scan[slot]) {
 				match = false
 				break
 			}
@@ -587,20 +730,43 @@ func (sp *space) syncStaticKeys() bool {
 	// Update the permutation before comparing all shape fields, including
 	// the mesh revision. A pure reorder must not rebuild the BVH.
 	slices.SortFunc(sp.order, compare)
-	changed := len(sp.keys) != len(sp.order)
+	sp.keyAt = slices.Grow(sp.keyAt[:0], len(sp.order))[:len(sp.order)]
+	sp.changedKeys = slices.Grow(sp.changedKeys[:0], len(sp.order)/8)
+	sp.changedIDs = sp.changedIDs[:0]
+	k := 0
+	for i, slot := range sp.order {
+		sp.keyAt[slot] = i
+		now := &sp.scan[slot]
+		for k < len(sp.keys) && compareUUID(sp.keys[k].id, now.id) < 0 {
+			sp.changedIDs = append(sp.changedIDs, sp.keys[k].id)
+			k++
+		}
+		if k == len(sp.keys) || sp.keys[k].id != now.id {
+			sp.changedIDs = append(sp.changedIDs, now.id)
+			continue
+		}
+		if !sp.keys[k].equal(now) {
+			sp.changedIDs = append(sp.changedIDs, now.id)
+		}
+		k++
+	}
+	for ; k < len(sp.keys); k++ {
+		sp.changedIDs = append(sp.changedIDs, sp.keys[k].id)
+	}
+	if len(sp.changedIDs) == 0 {
+		return false
+	}
 	sp.keys = slices.Grow(sp.keys[:0], len(sp.order))[:len(sp.order)]
 	for i, slot := range sp.order {
-		if changed || sp.keys[i] != sp.scan[slot] {
-			sp.keys[i] = sp.scan[slot]
-			changed = true
-		}
+		sp.keys[i] = sp.scan[slot]
 	}
-	return changed
+	return true
 }
 
 // statics rebuilds the static shapes and the BVH from sp.keys: each mesh
 // record becomes its triangles, in index order, at its transform.
 func (p *Plugin) statics(sp *space) {
+	sp.stirChanged() // where they were
 	sp.statics = sp.statics[:0]
 	for i := range sp.keys {
 		k := &sp.keys[i]
@@ -611,6 +777,7 @@ func (p *Plugin) statics(sp *space) {
 		sp.statics = p.triangles(sp.statics, k)
 	}
 	sp.addDecks()
+	sp.stirChanged()
 	sp.tree.build(sp.statics)
 	sp.rebuilt++
 }
@@ -621,14 +788,16 @@ func (p *Plugin) statics(sp *space) {
 func (p *Plugin) meshRev(g uuid.UUID) (uint32, bool) {
 	m := p.meshes[g]
 	if m == nil {
-		m = &triMesh{}
+		m = &triMesh{id: g}
 		p.meshes[g] = m
+		p.held = append(p.held, m)
 		h, err := p.reg.Request(p.scope, assets.GUID(g), assets.KindMesh)
 		if err != nil {
 			m.failed = true
 		}
 		m.h = h
 	}
+	m.use(p.sp)
 	if m.failed {
 		return 0, false
 	}
@@ -642,6 +811,46 @@ func (p *Plugin) meshRev(g uuid.UUID) (uint32, bool) {
 		}
 	}
 	return m.rev, false
+}
+
+// use notes that a collider of sp has the mesh in this step.
+func (m *triMesh) use(sp *space) {
+	for i := range m.uses {
+		if m.uses[i].sp == sp {
+			m.uses[i].pass = sp.pass
+			return
+		}
+	}
+	m.uses = append(m.uses, meshUse{sp, sp.pass})
+}
+
+// releaseMeshes gives up the meshes that no world holds any more. sp lets go
+// of those it has not used for a while, or of all if it is gone; a world
+// that is paused keeps its own.
+func (p *Plugin) releaseMeshes(sp *space, gone bool) {
+	k := 0
+	for _, m := range p.held {
+		for i := range m.uses {
+			if m.uses[i].sp == sp && (gone || sp.pass-m.uses[i].pass > meshIdle) {
+				m.uses = slices.Delete(m.uses, i, i+1)
+				break
+			}
+		}
+		if len(m.uses) > 0 {
+			p.held[k] = m
+			k++
+			continue
+		}
+		delete(p.meshes, m.id)
+		if p.reg == nil || m.failed {
+			continue
+		}
+		if err := p.reg.Release(p.scope, m.h); err != nil {
+			slog.Error("physics: releasing a mesh", "mesh", m.id, "err", err)
+		}
+	}
+	clear(p.held[k:])
+	p.held = p.held[:k]
 }
 
 func (p *Plugin) loadMesh(m *triMesh, rev uint32) {
@@ -701,13 +910,14 @@ func (p *Plugin) build(sh *shape) {
 	if at < 0 {
 		e := meshSolid{scale: sh.half, kind: sh.fromMesh}
 		e.cvx, e.parts = m.solid(sh.half, sh.fromMesh)
-		if len(m.solids) == maxSolids {
-			m.solids = slices.Delete(m.solids, 0, 1)
+		if len(m.solids) >= maxSolids {
+			m.solids = slices.DeleteFunc(m.solids, func(e meshSolid) bool { return p.steps-e.step > solidIdle })
 		}
 		m.solids = append(m.solids, e)
 		at = len(m.solids) - 1
 	}
 	e := &m.solids[at]
+	e.step = p.steps
 	var shift vec3
 	switch {
 	case e.cvx != nil:

@@ -95,9 +95,16 @@ func (p *Plugin) cmdBatch(ctx context.Context, c *conn, params json.RawMessage) 
 
 	res := &agent.BatchResult{}
 	err = p.do(ctx, func() error {
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
+		}
 		w, ws, err := p.world(prm.World)
 		if err != nil {
 			return err
+		}
+		if kind == agent.WorldWorkspace && ws.owner != s.id {
+			// Its owner may merge it under its own name and edit scope.
+			return errorf(core.CodeDenied, "workspace %s belongs to another session", prm.World)
 		}
 		res.Revision = ws.rev
 		before := ws.rev
@@ -348,27 +355,22 @@ func (p *Plugin) applyBatch(w *core.World, ws *worldState, author core.Author, p
 	}
 
 	ws.pending = ws.pending[:0]
-	var undo []func() error
+	edit := structEdit{ws: ws, rev: ws.rev + 1, sets: comp.sets, warnings: res.Warnings, kept: map[uuid.UUID]world.Transform{}}
 	rollback := func() {
-		for i := len(undo) - 1; i >= 0; i-- {
-			if err := undo[i](); err != nil {
+		for i := len(edit.undo) - 1; i >= 0; i-- {
+			if err := edit.undo[i](); err != nil {
 				panic(fmt.Sprintf("agentapi: world %q is torn: undoing a structural command failed: %v", w.Name(), err))
 			}
 		}
 		ws.pending = ws.pending[:0]
 	}
-	_, held := document.Of(w)
-	var despawned []uuid.UUID // what despawns take out of a document
-	kept := map[uuid.UUID]world.Transform{}
 	for _, op := range comp.structural {
-		if held && op.op == agent.OpDespawn {
-			despawned = append(despawned, ws.subtree(op.entity)...)
-		}
-		if err := ws.applyStructural(op, ws.rev+1, &undo, &comp.sets, &res.Warnings, kept); err != nil {
+		if err := edit.apply(op); err != nil {
 			rollback()
 			return wrapCommand(op.index, err)
 		}
 	}
+	comp.sets, res.Warnings = edit.sets, edit.warnings
 
 	if len(comp.sets) > core.MaxBatchCommands {
 		rollback()
@@ -422,7 +424,7 @@ func (p *Plugin) applyBatch(w *core.World, ws *worldState, author core.Author, p
 	if d, open := document.Of(w); open {
 		step := document.Batch{Label: prm.Label, Commands: comp.sets}
 		if len(comp.structural) > 0 {
-			if step.Put, step.Remove, err = ws.structure(d, comp.structural, despawned); err != nil {
+			if step.Put, step.Remove, err = ws.structure(d, comp.structural, edit.despawned); err != nil {
 				rollback()
 				return apiErr(err)
 			}
@@ -530,21 +532,34 @@ func wrapCommand(i int, err error) error {
 	return &apiError{code: code, msg: msg + "; the batch was rolled back"}
 }
 
-// applyStructural applies one structural command and records its undo
-// and its change.
-// A keep_world reparent adds its transform writes to sets, its new
-// transform to kept and its warnings to warns.
-func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() error, sets *[]core.Command, warns *[]agent.Warning, kept map[uuid.UUID]world.Transform) error {
+// structEdit applies the structural commands of one batch.
+type structEdit struct {
+	ws        *worldState
+	rev       uint64         // of the entities it spawns
+	undo      []func() error // run backwards, it takes everything back
+	despawned []uuid.UUID    // everything the despawns removed
+	below     family         // set by the first despawn, kept up to date since
+	// A keep_world reparent adds its transform writes to sets, its new
+	// transform to kept and its warnings to warnings.
+	sets     []core.Command
+	kept     map[uuid.UUID]world.Transform
+	warnings []agent.Warning
+}
+
+// apply applies one structural command and records its undo and its change.
+func (b *structEdit) apply(op structOp) error {
+	ws, undo := b.ws, &b.undo
 	e := ws.ents
 	change := agent.Change{Op: op.op, Entity: op.entity}
 	switch op.op {
 	case agent.OpSpawn:
-		if err := e.Spawn(op.entity, op.parent, op.name, rev); err != nil {
+		if err := e.Spawn(op.entity, op.parent, op.name, b.rev); err != nil {
 			return err
 		}
 		// Despawn undoes every component, including those the store
 		// creates and removes together with world.transform.
 		*undo = append(*undo, func() error { return e.Despawn(op.entity) })
+		b.below.hang(op.entity, op.parent)
 		for _, c := range op.comps {
 			if err := e.AddComponent(op.entity, c); err != nil {
 				return err
@@ -555,7 +570,14 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 		if !e.Has(op.entity) {
 			return core.Codef(core.CodeNotFound, "entity %s does not exist", op.entity)
 		}
-		for _, id := range ws.subtree(op.entity) { // deepest first
+		if b.below == nil {
+			b.below = familyOf(e)
+		}
+		for _, id := range b.below.subtree(op.entity) { // deepest first
+			if len(b.below[id]) > 0 { // a parent cycle
+				return core.Codef(core.CodeInvalid, "entity %s still has children", id)
+			}
+			parent := parentLink(e, id)
 			snap, err := ws.snapshot(id)
 			if err != nil {
 				return err
@@ -564,6 +586,8 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 				return err
 			}
 			*undo = append(*undo, func() error { return ws.restore(snap) })
+			b.below.unhang(id, parent)
+			b.despawned = append(b.despawned, id)
 		}
 	case agent.OpAdd, agent.OpRemove:
 		var restoreGlobal func() error
@@ -609,44 +633,92 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 		if !e.Has(op.entity) {
 			return core.Codef(core.CodeNotFound, "entity %s does not exist", op.entity)
 		}
-		for a := op.parent; a != (uuid.UUID{}); a = e.Parent(a) {
+		for a, n := op.parent, 0; a != (uuid.UUID{}); a, n = e.Parent(a), n+1 {
 			if !e.Has(a) {
 				return core.Codef(core.CodeNotFound, "parent %s does not exist", a)
 			}
-			if a == op.entity {
+			// A scene can hold a cycle that this entity is not on.
+			if a == op.entity || n > e.Len() {
 				return core.Codef(core.CodeInvalid, "reparenting %s under %s would make a cycle", op.entity, op.parent)
 			}
 		}
 		if op.keepWorld {
-			writes, warnings, err := keepWorld(e, op.entity, op.parent, kept)
+			writes, warnings, err := keepWorld(e, op.entity, op.parent, b.kept)
 			if err != nil {
 				return err
 			}
-			*sets, *warns = append(*sets, writes...), append(*warns, warnings...)
+			b.sets, b.warnings = append(b.sets, writes...), append(b.warnings, warnings...)
 		}
-		old := e.Parent(op.entity)
+		old, link := e.Parent(op.entity), parentLink(e, op.entity)
+		back := func() error { return e.SetParent(op.entity, old) }
+		if a, ok := e.(*storeEntities); ok {
+			props := a.properties(op.entity)
+			back = func() error { return a.restoreProperties(op.entity, props) }
+		}
 		if err := e.SetParent(op.entity, op.parent); err != nil {
 			return err
 		}
-		*undo = append(*undo, func() error { return e.SetParent(op.entity, old) })
+		*undo = append(*undo, back)
+		b.below.unhang(op.entity, link)
+		b.below.hang(op.entity, op.parent)
 		change.Parent = op.parent
 	}
 	ws.pending = append(ws.pending, change)
 	return nil
 }
 
-// subtree returns root and its descendants, deepest first.
-func (ws *worldState) subtree(root uuid.UUID) []uuid.UUID {
-	children := map[uuid.UUID][]uuid.UUID{}
-	ws.ents.Each(func(id uuid.UUID) bool {
-		if par := ws.ents.Parent(id); par != (uuid.UUID{}) {
-			children[par] = append(children[par], id)
+// family lists the children of every entity, in ascending UUID order. It
+// spares a batch of despawns a look at the whole world for each of them.
+type family map[uuid.UUID][]uuid.UUID
+
+func familyOf(e Entities) family {
+	f := family{}
+	e.Each(func(id uuid.UUID) bool {
+		if p := parentLink(e, id); p != (uuid.UUID{}) {
+			f[p] = append(f[p], id)
 		}
 		return true
 	})
+	return f
+}
+
+// parentLink returns the parent id links to. Unlike [Entities.Parent] it
+// includes a missing one, since the batch may spawn that ID.
+func parentLink(e Entities, id uuid.UUID) uuid.UUID {
+	if a, ok := e.(*storeEntities); ok {
+		return a.parentLink(id)
+	}
+	return e.Parent(id)
+}
+
+// hang puts id under parent. A nil family stays empty.
+func (f family) hang(id, parent uuid.UUID) {
+	if f == nil || parent == (uuid.UUID{}) {
+		return
+	}
+	if i, found := slices.BinarySearchFunc(f[parent], id, uuid.UUID.Compare); !found {
+		f[parent] = slices.Insert(f[parent], i, id)
+	}
+}
+
+// unhang takes id from under parent.
+func (f family) unhang(id, parent uuid.UUID) {
+	if i, found := slices.BinarySearchFunc(f[parent], id, uuid.UUID.Compare); found {
+		f[parent] = slices.Delete(f[parent], i, i+1)
+	}
+}
+
+// subtree returns root and its descendants, deepest first.
+func (f family) subtree(root uuid.UUID) []uuid.UUID {
 	order := []uuid.UUID{root}
+	seen := map[uuid.UUID]bool{root: true} // a scene can hold a parent cycle
 	for i := 0; i < len(order); i++ {
-		order = append(order, children[order[i]]...)
+		for _, id := range f[order[i]] {
+			if !seen[id] {
+				seen[id] = true
+				order = append(order, id)
+			}
+		}
 	}
 	slices.Reverse(order)
 	return order
@@ -656,6 +728,7 @@ func (ws *worldState) subtree(root uuid.UUID) []uuid.UUID {
 type entitySnapshot struct {
 	id, parent uuid.UUID
 	name       string
+	props      properties // of a world store, in place of parent and name
 	rev        uint64
 	comps      []core.ComponentID
 	values     [][]core.Value
@@ -667,6 +740,9 @@ func (ws *worldState) snapshot(id uuid.UUID) (*entitySnapshot, error) {
 		return nil, err
 	}
 	s := &entitySnapshot{id: id, parent: ws.ents.Parent(id), name: ws.ents.Name(id), rev: rev, comps: ws.ents.Components(id)}
+	if a, ok := ws.ents.(*storeEntities); ok {
+		s.parent, s.name, s.props = uuid.UUID{}, "", a.properties(id)
+	}
 	for _, c := range s.comps {
 		vals, err := ws.fieldValues(id, c)
 		if err != nil {
@@ -680,6 +756,11 @@ func (ws *worldState) snapshot(id uuid.UUID) (*entitySnapshot, error) {
 func (ws *worldState) restore(s *entitySnapshot) error {
 	if err := ws.ents.Spawn(s.id, s.parent, s.name, s.rev); err != nil {
 		return err
+	}
+	if a, ok := ws.ents.(*storeEntities); ok {
+		if err := a.restoreProperties(s.id, s.props); err != nil {
+			return err
+		}
 	}
 	for i, c := range s.comps {
 		if err := ws.restoreComponent(s.id, c, s.values[i]); err != nil {
@@ -717,8 +798,12 @@ func (ws *worldState) restoreComponent(id uuid.UUID, c core.ComponentID, vals []
 		}
 	}
 	s, _ := ws.reg.Component(c)
+	restore := ws.ents.WriteField
+	if r, ok := ws.ents.(core.FieldRestorer); ok {
+		restore = r.RestoreField
+	}
 	for i := range s.Fields {
-		if err := ws.ents.WriteField(core.FieldRef{Entity: id, Component: c, Field: s.Fields[i].ID}, vals[i]); err != nil {
+		if err := restore(core.FieldRef{Entity: id, Component: c, Field: s.Fields[i].ID}, vals[i]); err != nil {
 			return err
 		}
 	}

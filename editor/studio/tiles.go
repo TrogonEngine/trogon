@@ -1,12 +1,10 @@
 package studio
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/draw"
-	_ "image/jpeg" // tilesets
-	_ "image/png"
 	"math"
 	"os"
 	"path"
@@ -15,6 +13,7 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -172,7 +171,7 @@ func (e *studio) cellUnder(n node, m *tilemap.Map, pt, size image.Point) (tilema
 // of the plane, or -1.
 func (e *studio) pickTileMap(at vec) int {
 	for i := len(e.nodes) - 1; i >= 0; i-- {
-		if n := e.nodes[i]; n.tiles {
+		if n := e.nodes[i]; n.tiles && !n.guarded() {
 			if m, err := e.tileMap(n.id); err == nil {
 				if _, in := m.CellAt(origin(n), at[0], at[1]); in {
 					return i
@@ -187,6 +186,7 @@ func (e *studio) pickTileMap(at vec) int {
 // grid, with the project's first tileset image.
 func (e *studio) addTileMap() (uuid.UUID, error) {
 	sheet := tilemap.Sheet{Tile: [2]int{16, 16}}
+	e.tiles.forget()
 	if items := e.tilesets(); len(items) > 0 {
 		sheet.Texture = items[0].ID
 	}
@@ -202,8 +202,13 @@ func (e *studio) addTileMap() (uuid.UUID, error) {
 	return tilemap.Spawn(e.scene.Document, name, at, m)
 }
 
-// tilesets lists the project's PNG and JPEG images once per session; a
-// new image shows after Studio lists them again on the next map added.
+// forget has the next paint list the tileset images and read them again.
+// Nothing watches the files outside assets, so a new map and the tileset's
+// settings forget too.
+func (t *tilePanel) forget() { t.listed, t.textures, t.sheets = false, nil, nil }
+
+// tilesets lists the images that the project imports as textures, the files of
+// paint programs too. The list stays until the project's files change.
 func (e *studio) tilesets() []browser.Item {
 	t := &e.tiles
 	if t.listed {
@@ -220,17 +225,14 @@ func (e *studio) tilesets() []browser.Item {
 		return nil
 	}
 	t.textures = slices.DeleteFunc(items, func(it browser.Item) bool {
-		switch strings.ToLower(path.Ext(it.Path)) {
-		case ".png", ".jpg", ".jpeg":
-			return it.Importer != "texture" || it.ID.IsZero()
-		}
-		return true
+		return it.Importer != (bake.TextureImporter{}).Name() || it.ID.IsZero()
 	})
 	return t.textures
 }
 
-// tileset reads the tileset image of s once. A missing or unreadable image
-// draws the map in colours and says why in the inspector.
+// tileset reads the tileset image id, and keeps it as long as the list. A
+// missing or unreadable image draws the map in colours and says why in the
+// inspector.
 func (e *studio) tileset(id assets.GUID) *tileSheet {
 	if id.IsZero() {
 		return nil
@@ -263,19 +265,19 @@ func readTileset(dir, name string) (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	if cfg.Width > maxTileset || cfg.Height > maxTileset {
+	// The reader takes twice the limit, and checks it before the pixels.
+	lim := assets.DefaultLimits()
+	lim.MaxTextureSize = maxTileset / 2
+	pix, w, h, err := bake.DecodeImage(data, lim)
+	if errors.Is(err, assets.ErrLimit) {
 		return nil, fmt.Errorf("%s is larger than %d pixels on a side", name, maxTileset)
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	img := image.NewRGBA(image.Rectangle{Max: src.Bounds().Size()})
-	draw.Draw(img, img.Rect, src, src.Bounds().Min, draw.Src)
+	src := &image.NRGBA{Pix: pix, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}
+	img := image.NewRGBA(src.Rect)
+	draw.Draw(img, img.Rect, src, image.Point{}, draw.Src)
 	return img, nil
 }
 
@@ -331,7 +333,8 @@ func tileColor(t tilemap.Tile, s *tileSheet) uint32 {
 }
 
 // beginTiles starts a stroke at pt when it is over the selected map. With
-// ctrl, or the Pick tool, it picks the tile under pt instead.
+// ctrl, or the Pick tool, it picks the tile under pt instead. A hidden or
+// locked map takes no stroke, and lets go of a press on another object.
 func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 	n, m, ok := e.tileTarget()
 	if !ok {
@@ -340,6 +343,17 @@ func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 	at, in := e.cellUnder(n, m, pt, size)
 	if !in {
 		return false
+	}
+	if n.guarded() {
+		if e.pickFlat(e.viewRect(size), pt) >= 0 {
+			return false
+		}
+		state := "locked"
+		if n.hidden {
+			state = "hidden"
+		}
+		e.fail(fmt.Errorf("%s is %s", n.name, state))
+		return true
 	}
 	t := &e.tiles
 	if ctrl || t.tool == tilePick {
@@ -361,7 +375,7 @@ func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 	}
 	s := &tileStroke{id: n.id, tool: t.tool, layer: t.layer, tile: t.tile, base: m, work: m.Clone(), from: at, last: at}
 	if i, ok := t.brush(m); ok {
-		if s.terrain, s.tile = true, m.Terrains[i].Brush(); s.tile == tilemap.Empty {
+		if s.terrain, s.tile = true, m.Terrains[i].Brush(); s.tile == tilemap.Empty && s.tool != tileErase {
 			e.fail(fmt.Errorf("terrain %s has no tiles yet: press Edit", m.Terrains[i].Name))
 			return true
 		}
@@ -451,11 +465,7 @@ func (e *studio) tileKey(key platform.Key) bool {
 		return false
 	}
 	if key == platform.KeyF {
-		o := origin(n)
-		w, h := m.Bounds()
-		vp := e.viewRect(e.layerSize())
-		e.view.focus = vec{o[0] + w/2, o[1] + h/2, 0}
-		e.view.distance = min(1000, max(4, h+2, (w+2)*float32(vp.Dy())/float32(max(1, vp.Dx()))))
+		e.framePlane(mapBox(n, m), e.layerSize())
 		e.status = "Framed " + n.name
 		return true
 	}
@@ -501,7 +511,7 @@ func (e *studio) paintTileMaps(p painter, vp image.Rectangle) {
 	c := e.camera2D(vp)
 	for _, id := range ids {
 		n, ok := e.find(id)
-		if !ok {
+		if !ok || n.hidden {
 			continue
 		}
 		if m, err := e.tileMap(id); err == nil {
@@ -514,7 +524,7 @@ func (e *studio) paintTileMaps(p painter, vp image.Rectangle) {
 // pointer, with the brush's tile where it would paint.
 func (e *studio) paintTileCursor(p painter, vp image.Rectangle) {
 	n, m, ok := e.tileTarget()
-	if !ok || !e.options().Highlight {
+	if !ok || n.hidden || !e.options().Highlight {
 		return
 	}
 	p = windowLayer(p)
@@ -522,6 +532,9 @@ func (e *studio) paintTileCursor(p painter, vp image.Rectangle) {
 	clip := func(r image.Rectangle, col uint32) { p.fill(r.Intersect(vp), col) }
 	o := origin(n)
 	outline(clip, c.Pixels(mapRect(o, m)), theme.Jade, 1)
+	if n.locked {
+		return
+	}
 	if m.Grid != map2d.Square {
 		e.paintGridCursor(p, vp, c, n, m)
 		return
@@ -755,7 +768,10 @@ func (e *studio) paintTilePanel(p painter, dock image.Rectangle, y int) {
 		}})
 	}
 	p.scroll(dock.Max.X, y, bottom, e.fieldTop, rows, total)
-	p.button(image.Rect(x0, dock.Max.Y-ctlH-pad, x1, dock.Max.Y-pad), action{icon: "settings", label: "Tileset and size"}, button{field: "tiles/settings", do: func() { t.settings = n.id }})
+	p.button(image.Rect(x0, dock.Max.Y-ctlH-pad, x1, dock.Max.Y-pad), action{icon: "settings", label: "Tileset and size"}, button{field: "tiles/settings", do: func() {
+		t.settings = n.id
+		t.forget()
+	}})
 }
 
 // paintTileLayers is the part of the inspector with the tools and layers.

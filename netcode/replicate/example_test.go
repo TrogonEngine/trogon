@@ -8,7 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/replicate"
 )
@@ -30,7 +30,7 @@ func Example() {
 	host := must(netcode.NewEndpoint(link.Port(hostAddress), netcode.Config{
 		Key: hostKey, Authorize: func(k netcode.PublicKey) bool { return k == guestKey.Public() },
 	}))
-	serverWorld := worldplugin.NewStore(types)
+	serverWorld := store.NewStore(types)
 	server := must(replicate.NewServer(replicate.ServerConfig{Store: serverWorld, Layout: layout, Radius: 30}))
 	spawn := func(n uint64, x float32, o replicate.Options) *world.Transform {
 		e := must(serverWorld.Spawn(world.DeriveID(1, n)))
@@ -47,9 +47,10 @@ func Example() {
 	// The player.
 	guest := must(netcode.NewEndpoint(link.Port(guestAddress), netcode.Config{Key: guestKey}))
 	session := must(guest.Dial(0, hostAddress, hostKey.Public()))
-	playerWorld := worldplugin.NewStore(types)
+	playerWorld := store.NewStore(types)
 	view := must(replicate.NewView(replicate.ViewConfig{Store: playerWorld, Layout: layout, Peer: session}))
 
+	command := uint64(1) // the number of the next one
 	eye := float32(500)
 	for tick := uint64(1); tick <= 300; tick++ {
 		now := time.Duration(tick) * time.Second / 60
@@ -79,8 +80,10 @@ func Example() {
 		if err := view.Receive(); err != nil {
 			fmt.Println(err)
 		}
-		if session.Connected() {
-			_ = session.SendCommand(tick, []byte{5}) // run right, 5 m a second
+		// Run right, 5 m a second. After a long silence of the server there is
+		// no room: the command is dropped, and the next one gets its number.
+		if session.Connected() && session.SendCommand(command, []byte{5}) == nil {
+			command++
 		}
 		view.Step()
 		view.Send()

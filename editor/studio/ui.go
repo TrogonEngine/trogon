@@ -371,7 +371,7 @@ func (e *studio) activateControl(b button, ctrl bool) {
 		e.pick(b.index, ctrl)
 		if keepGraph && e.current().id != e.logic.id && e.logicAvailable() {
 			if _, ok := e.logicGraph(); ok {
-				e.logic = logicPanel{id: e.current().id, doc: e.scene.Document, paused: e.logic.paused}
+				e.logic = logicPanel{id: e.current().id, doc: e.scene.Document}
 			}
 		}
 		if !ctrl {

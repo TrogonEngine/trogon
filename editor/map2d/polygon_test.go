@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 )
 
@@ -150,7 +150,7 @@ func TestPolygonPersistence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := core.NewApp(store.New(), Plugin{})
+	a := core.NewApp(store.NewPlugin(), Plugin{})
 	check(a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()
@@ -255,7 +255,7 @@ func TestPolygonBodyReplay(t *testing.T) {
 		return r.Result()
 	}
 	a, live := play(false), play(true)
-	const want = "38fa58df2ddc20690e9780d155fcef3b53d8f5d540b75123fce4a11d6c8b673e"
+	const want = "6016f2bf4408375b6b4fef2c8e97255621dbf81ad24e6eacf450b382d3bdb27a"
 	if hex.EncodeToString(a.Hash[:]) != want {
 		t.Fatalf("tick %d, state hash %x, want %s", a.Ticks, a.Hash, want)
 	}

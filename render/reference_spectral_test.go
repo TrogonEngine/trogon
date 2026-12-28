@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestSpectrumStorage(t *testing.T) {
@@ -33,8 +33,8 @@ func TestSpectralAuthored(t *testing.T) {
 	s := newStage(t, 17, 17, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, HardwareRayQueries: true})
 	white := mgl32.Vec4{1, 1, 1, 1}
 	s.p.Instances = []gfx.Instance{
-		{Mesh: s.mesh(testscene.QuadMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2))},
-		{Mesh: s.mesh(testscene.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(4, 4, .1))},
+		{Mesh: s.mesh(shapes.QuadMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2))},
+		{Mesh: s.mesh(shapes.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(4, 4, .1))},
 	}
 	var rho, sigma, ior, emission gfx.Spectrum
 	for i := range rho {

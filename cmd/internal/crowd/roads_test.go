@@ -16,7 +16,7 @@ func TestSendAfterRepeatedNearbyChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	near, far := nav.Cell{X: 1}, nav.Cell{X: 19}
-	p := New(Config{Seed: 326})
+	p := NewPlugin(Config{Seed: 326})
 	p.places = &places{grid: grid, spots: [][]nav.Cell{{near}, {far}}}
 	at := &State{Agents: []nav.Agent{{Position: near.Center()}}, Trips: []uint32{0}}
 	if err := p.send(at, 0); err != nil {
@@ -31,7 +31,7 @@ func TestSendAfterRepeatedNearbyChoices(t *testing.T) {
 
 func TestSendRequiresAnotherLandmark(t *testing.T) {
 	for _, spots := range [][][]nav.Cell{nil, {{{X: 1}}}} {
-		p := New(Config{Seed: 42})
+		p := NewPlugin(Config{Seed: 42})
 		p.places = &places{spots: spots}
 		at := &State{Agents: []nav.Agent{{State: nav.Arrived}}, Trips: []uint32{1}}
 		if err := p.send(at, 0); err == nil {

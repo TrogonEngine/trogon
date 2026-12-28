@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/neuraltexture"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestOptionalUpscalers(t *testing.T) {
@@ -127,7 +127,7 @@ func TestHighEndPixels(t *testing.T) {
 	}
 	p.Billboards = nil
 	white := mgl32.Vec4{1, 1, 1, 1}
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: white}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: white}}
 	p.Views[0].Lens.Cut = true
 	s.draw()
 	pixels, err := s.r.ReadLinearView(0)
@@ -163,7 +163,7 @@ func TestSpectralReference(t *testing.T) {
 	}
 	s := newStage(t, 32, 32, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	p := s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, .1, .05, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, .1, .05, 1}}}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: mgl32.Vec3{.08, 1, .2}}
 	cfg := ReferenceSettings{Bounces: 2, Samples: 16, Seed: 4}
 	trace := func() *ReferenceFrame {

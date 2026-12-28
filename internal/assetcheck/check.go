@@ -90,6 +90,10 @@ func subassets(name string) bake.Importer {
 	return nil
 }
 
+// importOnly hides that an importer can list its outputs, so that
+// [bake.ListOutputs] imports the source.
+type importOnly struct{ bake.Importer }
+
 func check(dir string, importers []bake.Importer, graph map[string][]dependency) ([]bake.Problem, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -197,29 +201,49 @@ func check(dir string, importers []bake.Importer, graph map[string][]dependency)
 
 	// The IDs of glTF meshes, materials and textures and of the further
 	// materials of a MaterialX document belong to outputs, not sidecars.
-	// Only pay for a dry import if a document might refer to one.
-	if slices.ContainsFunc(refs, func(r reference) bool { return len(owners[r.id]) == 0 }) {
+	// Only read the documents if something might refer to one.
+	missing := func(r reference) bool { return len(owners[r.id]) == 0 }
+	if slices.ContainsFunc(refs, missing) {
 		exact := vfs.New(tree)
-		for name, m := range models {
+		// list adds the parts of a document to the owners.
+		list := func(name string, imp bake.Importer) (maybe []assets.GUID) {
 			b, err := read(name)
 			if err != nil {
 				problem(name, err)
-				continue
+				return nil
 			}
+			m := models[name]
 			in := bake.NewImportContext(name, m.GUID, b, m.Settings, assets.DefaultLimits(), func(p string) ([]byte, error) {
 				if err := exact.Check(p); err != nil {
 					return nil, err
 				}
 				return read(p)
 			})
-			if err := subassets(name).Import(context.Background(), in); err != nil {
+			parts, err := bake.ListOutputs(context.Background(), imp, in)
+			if err != nil {
 				problem(name, err)
-				continue
+				return nil
 			}
-			for _, out := range in.Outputs() {
-				if out.GUID != m.GUID {
-					owners[out.GUID] = append(owners[out.GUID], name)
+			for _, g := range parts.Sure {
+				if !slices.Contains(owners[g], name) {
+					owners[g] = append(owners[g], name)
 				}
+			}
+			return parts.Maybe
+		}
+		maybe := map[assets.GUID]string{}
+		for name := range models {
+			for _, g := range list(name, subassets(name)) {
+				maybe[g] = name
+			}
+		}
+		// Only a real import tells whether such a part is there. It is slow,
+		// and hardly anything refers to one.
+		imported := map[string]bool{}
+		for _, r := range refs {
+			if name := maybe[r.id]; name != "" && !imported[name] && missing(r) {
+				imported[name] = true
+				list(name, importOnly{subassets(name)})
 			}
 		}
 	}

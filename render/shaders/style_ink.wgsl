@@ -156,10 +156,10 @@ fn fs_ink(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     var uv = pos.xy * style.size.xy;
     if (style.info.x == 0u) { uv = reconstruction_uv(uv); }
     let paper = style_paper();
-    let shade = sqrt(max(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.0) / paper);
+    let shade = sqrt(max(dot(c, scene_luma()), 0.0) / paper);
     c = mix(c, vec3<f32>(paper), style.ink_look.y);
     var ink = 0.0;
     if (style.ink.x > 0.0) { ink = style.ink.x * lines(uv, size); }
     if (style.ink.y > 0.0) { ink = max(ink, style.ink.y * 0.9 * hatching(uv, shade, size)); }
-    return style_encode(mix(c, style.ink_color.rgb * paper, ink));
+    return style_encode(mix(c, style.ink_color.rgb * paper, ink),pos.xy);
 }

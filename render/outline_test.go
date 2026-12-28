@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -86,7 +87,7 @@ func newOutlineFixture(t *testing.T, cfg render.Config) *outlineFixture {
 		t.Fatal(err)
 	}
 	f := &outlineFixture{t: t, r: r}
-	if f.cube, err = r.CreateMesh(testscene.CubeMesh()); err != nil {
+	if f.cube, err = r.CreateMesh(shapes.CubeMesh()); err != nil {
 		t.Fatal(err)
 	}
 	f.k = gfx.FramePacket{Sun: testscene.Sun(), Views: []gfx.View{{Width: outlineW, Height: outlineH,
@@ -277,6 +278,35 @@ func TestOutlineHidden(t *testing.T) {
 	}
 }
 
+// longLens shows the same picture as a view of 45 degrees from distance away,
+// through a lens so long that sizes hardly change with depth.
+func longLens(v *gfx.View, distance float64) {
+	const angle = .004
+	back := float32(distance * math.Tan(math.Pi/8) / math.Tan(angle/2))
+	v.View = mgl32.LookAtV(mgl32.Vec3{0, 0, back}, mgl32.Vec3{}, mgl32.Vec3{0, 1, 0})
+	v.Proj = gfx.PerspectiveReverseZ(angle, float32(v.Width)/float32(v.Height), back*.05)
+}
+
+// A cover hides the line at the same distance through any lens, and the
+// object never hides its own.
+func TestOutlineLongLens(t *testing.T) {
+	f := newOutlineFixture(t, render.Config{})
+	longLens(&f.k.Views[0], 5)
+	a := f.add(mgl32.Vec3{}, 1)
+	turn := mgl32.HomogRotate3DY(.7).Mul4(mgl32.HomogRotate3DX(.6))
+	f.k.Instances[0].Transform = turn.Mul4(f.k.Instances[0].Transform)
+	f.set(line(2, 0, a))
+	if n := count(f.draw(), 0, outlineW); n < 100 {
+		t.Errorf("only %d line pixels in the open", n)
+	}
+	f.add(mgl32.Vec3{0, 0, 2.5}, 3)
+	img := f.draw()
+	saveOutline(t, "long-lens", img)
+	if n := count(img, 0, outlineW); n != 0 {
+		t.Errorf("%d line pixels through a cover half a metre in front", n)
+	}
+}
+
 // Outlined objects outside the view or in the middle of a crowd.
 func TestOutlinePlacement(t *testing.T) {
 	f := newOutlineFixture(t, render.Config{})
@@ -342,7 +372,7 @@ func BenchmarkOutline(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer r.Close()
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -381,7 +411,7 @@ func TestOutlineLifetime(t *testing.T) {
 	if err := r.PrewarmBuiltins(); err != nil {
 		t.Fatal(err)
 	}
-	mesh, err := r.CreateMesh(testscene.CubeMesh())
+	mesh, err := r.CreateMesh(shapes.CubeMesh())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,5 +567,29 @@ func TestOutlineDeformedBanner(t *testing.T) {
 	t.Logf("outline %d pixels, mismatched ring %d, mismatched IDs %d", count, diff, wrong)
 	if count < 80 || diff > 4 || wrong > 2 {
 		t.Error("GPU deformation and baked banner differ")
+	}
+}
+
+// Skin diffusion draws the scene with a border that the output does not
+// have. The line and its hidden part stay where they are without it.
+func TestOutlineSkinDiffusion(t *testing.T) {
+	f := newOutlineFixture(t, render.Config{DisableRayTracing: true, AntiAliasing: render.AAOff})
+	a := f.add(mgl32.Vec3{-1.2, .6, 0}, 1)
+	f.add(mgl32.Vec3{-.6, .4, 1.5}, .8) // covers a part of it
+	f.set(line(2, 0, a))
+	plain := f.draw()
+	f.k.Views[0].Lens.SkinDiffusion = true
+	skin := f.draw()
+	saveOutline(t, "skin", skin)
+	red, moved := count(plain, 0, outlineW), 0
+	for y := range outlineH {
+		for x := range outlineW {
+			if isRed(plain, x, y) != isRed(skin, x, y) {
+				moved++
+			}
+		}
+	}
+	if red < 40 || moved != 0 {
+		t.Errorf("%d pixels differ from a line of %d", moved, red)
 	}
 }

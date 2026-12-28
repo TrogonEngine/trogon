@@ -5,7 +5,6 @@ import (
 	"errors"
 	"image"
 	"slices"
-
 	"strings"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -17,18 +16,21 @@ var shader string
 // Shader is the name to list in render.Config.RigidShaders when using static batches.
 const Shader = "trogon.virtualtexture"
 
-// Register installs the unlit and PBR variants once per renderer.
+// Feedback selects the depth-tested UV request permutation.
+const Feedback uint32 = 1 << 0
+
+// Register installs the unlit program and its tile requests once per
+// renderer. Lit materials use the built-in PBR program.
 func Register(r interface {
 	MaterialProgram(string, string, ...string) *gfx.ShaderProgram
 	RegisterShader(*gfx.ShaderProgram) error
 }) error {
-	var features []string
 	if m, ok := r.(interface {
 		RegisterMorphMaterial(string, string, ...string) error
 	}); ok {
-		return m.RegisterMorphMaterial(Shader, strings.TrimPrefix(shader, "#include \"lit_vertex.wgsl\"\n"), features...)
+		return m.RegisterMorphMaterial(Shader, strings.TrimPrefix(shader, "#include \"lit_vertex.wgsl\"\n"), "VIRTUAL_FEEDBACK")
 	}
-	return r.RegisterShader(r.MaterialProgram(Shader, shader, features...))
+	return r.RegisterShader(r.MaterialProgram(Shader, shader, "VIRTUAL_FEEDBACK"))
 }
 
 // ErrAtlasBudget indicates insufficient shared GPU memory for the atlases and table.
@@ -50,22 +52,44 @@ func (c *Cache) Bind(r gfx.Renderer) (*Binding, error) {
 	return c.bind(r, gfx.MaterialDesc{Shader: Shader})
 }
 
-// BindPBR creates an opaque or alpha-tested material with paged base colour. Set
+// Pageable reports whether a material can take its base colour from pages. The
+// pages follow the plain texture coordinates of the mesh and hold no height.
+// A surface that moves the coordinates or reads the height needs whole maps,
+// and so do the outputs that also run outside the material's own shader.
+func Pageable(d *gfx.MaterialDesc) bool {
+	if d.Shader != "" || len(d.Features) != 0 || d.Alpha != gfx.AlphaOpaque && d.Alpha != gfx.AlphaMask || d.Params.Optics.IrisDepth != 0 {
+		return false
+	}
+	g := d.Surface
+	if g == nil {
+		return true
+	}
+	if g.Triplanar || g.Stochastic || g.Parallax > 0 || g.UVScale != 0 && g.UVScale != 1 || g.Displacement > 0 {
+		return false
+	}
+	for i := range g.Nodes {
+		if g.Nodes[i].Op == "height" {
+			return false
+		}
+	}
+	return g.Outputs["opacity"] == 0 && g.Outputs["film"] == 0 && g.Outputs["film_thickness"] == 0
+}
+
+// BindPBR creates an opaque or cut-out material with paged base colour. Set
 // Params.BaseColor to white to preserve the original texture. The renderer
 // applies independent maps in mesh UVs. FromMaterial packs optional
 // normal and metallic-roughness sources together and reserves the normal
 // slot. Keep any independently supplied textures alive for the binding.
 func (c *Cache) BindPBR(r gfx.Renderer, d gfx.MaterialDesc) (*Binding, error) {
-	if d.Shader != "" || len(d.Features) != 0 || d.Alpha != gfx.AlphaOpaque && d.Alpha != gfx.AlphaMask {
-		return nil, errors.New("virtualtexture: expected opaque or alpha-tested built-in PBR")
+	if !Pageable(&d) {
+		return nil, errors.New("virtualtexture: expected an opaque or cut-out built-in PBR material with plain texture coordinates")
 	}
 	if d.Textures.BaseColor != 0 || d.Textures.MetallicRoughness != 0 {
 		return nil, errors.New("virtualtexture: base color and metallic-roughness slots are reserved for the atlas and page table")
 	}
-	if g := d.Surface; g != nil && (g.Triplanar || g.Stochastic || g.Parallax > 0 || g.UVScale != 0 && g.UVScale != 1) {
-		return nil, errors.New("virtualtexture: surface projection requires remapped page feedback")
+	if c.detailScratch != nil && d.Surface != nil && d.Surface.Detail > 0 {
+		return nil, errors.New("virtualtexture: a repeated detail normal needs a whole normal map")
 	}
-
 	return c.bind(r, d)
 }
 
@@ -95,9 +119,14 @@ func (c *Cache) bind(r gfx.Renderer, d gfx.MaterialDesc) (*Binding, error) {
 			return nil, errors.Join(err, b.Close())
 		}
 		d.VirtualDetail = true
+		if c.flat {
+			// A byte cannot store a flat normal exactly, and the error moves
+			// sharp highlights. Zero would mean the default scale.
+			d.Params.NormalScale = 1e-6
+		}
 		d.Textures.Normal = b.detail
 	}
-	d.VirtualRepeat = c.repeat
+	d.VirtualRepeat, d.VirtualAnisotropy = c.repeat, c.anisotropic
 	if d.Label == "" {
 		d.Label = Shader
 	}

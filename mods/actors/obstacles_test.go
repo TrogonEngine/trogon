@@ -64,6 +64,20 @@ func TestBarrierFloorsAndVisibility(t *testing.T) {
 	}
 }
 
+func TestBarrierCornersOnDecimalOrigins(t *testing.T) {
+	for _, v := range []struct{ origin, x float64 }{{-4.3, .7}, {-4.3, -1.3}, {-4.3, 1.7}, {-4.8, .2}} {
+		c := barriers(t, barrier("@game:wall", v.x, 0, v.x, v.x, v.x))
+		w, err := actors.BakeWorld(c, 20, 20, nav.Point{X: v.origin, Z: v.origin}, []float64{0})
+		if err != nil || w.Clear(v.x, 0, v.x, v.x, 0, v.x) || !w.Clear(v.x+1, 0, v.x, v.x+1, 0, v.x) {
+			t.Errorf("origin %g, corner %g: %v", v.origin, v.x, err)
+		}
+	}
+	c := barriers(t, barrier("@game:wall", .701, 0, .7, .701, .7))
+	if _, err := actors.BakeWorld(c, 20, 20, nav.Point{X: -4.3, Z: -4.3}, []float64{0}); err == nil {
+		t.Error("accepted a corner off the cell centre")
+	}
+}
+
 func TestBarriersDrivePatrolPlanning(t *testing.T) {
 	o, _ := scene(t)
 	maps.Copy(o.Content.Schema, actors.ObstacleSchema())
@@ -151,5 +165,37 @@ func TestBarrierWorkLimits(t *testing.T) {
 	c := barriers(t, barrier("@game:a", 0, 0, 0, 4095, 1023), barrier("@game:b", 0, 0, 0, 4095, 1023), barrier("@game:c", 0, 0, 0, 0, 0))
 	if _, err := actors.BakeWorld(c, 4096, 1024, nav.Point{}, []float64{0}); err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatal("overlapping barrier work limit ignored", err)
+	}
+}
+
+// A long way around a wall stays valid however many doors the floor has that
+// it does not need.
+func TestPatrolIgnoresOtherDoors(t *testing.T) {
+	for _, doors := range []int{1, 2, 8} {
+		o, _ := scene(t)
+		maps.Copy(o.Content.Schema, actors.ObstacleSchema())
+		maps.Copy(o.Content.Schema, actors.Schema())
+		place := func(id string, x, y, z float64) records.Record {
+			return records.Record{ID: id, Kind: "location", Fields: map[string]any{"name": id, "x": x, "y": y, "z": z, "radius": 1.}}
+		}
+		base := []records.Record{place("@game:l", -40, 0, -60), place("@game:r", 40, 0, -60), o.Content.Base[3], barrier("@game:wall", 0, 0, -64, 0, 62)}
+		for i := range doors {
+			from, to := fmt.Sprint("@game:in", i), fmt.Sprint("@game:out", i)
+			x := float64(10 + 5*i)
+			base = append(base, place(from, x, 0, -50), place(to, x, 3, -50),
+				records.Record{ID: fmt.Sprint("@game:stair", i), Kind: "door", Fields: map[string]any{"from": from, "to": to}})
+		}
+		o.Content.Base = base
+		c, err := records.New(*o.Content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := actors.BakeWorld(c, 128, 128, nav.Point{X: -64, Z: -64}, []float64{0, 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Validate(c); err != nil {
+			t.Errorf("%d doors: %v", doors, err)
+		}
 	}
 }

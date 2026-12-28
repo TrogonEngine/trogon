@@ -24,6 +24,8 @@ type touchPoint struct {
 	p            vec // where it is, in the world
 	gap          float64
 	ra, rb       vec     // from each side's centre
+	ca, cb       vec     // the corners it belongs to, from there and without the radius
+	ofA, ofB     bool    // which of the two there are: one at least
 	na, nb       float64 // the arms of the normal and of the tangent
 	ta, tb       float64
 	massN, massT float64
@@ -42,9 +44,11 @@ type manifold struct {
 	n        vec   // from b towards a
 	pts      [2]touchPoint
 	count    int
+	first    float64 // about how far the body goes before it touches
 	friction float64
 	bounce   float64
-	face     bool // the normal is that of a side of b
+	ra, rb   float64 // the radii of the two sides
+	face     bool    // the normal is that of a side of b
 	touching bool
 	touched  bool // at the end of the last step
 	taken    bool // the next step found the pair again
@@ -92,6 +96,7 @@ func (h *hull) facing(n vec) (int, float64) {
 // distance between the two along n.
 func (m *manifold) meet(b *hull, bp vec, a *hull, ap vec, n vec, sep, margin float64) {
 	m.n, m.count, m.face = n, 0, false
+	m.ra, m.rb = a.r, b.r
 	eb, cb := b.facing(n)
 	ea, ca := a.facing(neg(n))
 	m.face = cb > flush
@@ -111,15 +116,17 @@ func (m *manifold) meet(b *hull, bp vec, a *hull, ap vec, n vec, sep, margin flo
 			whole := sub(i1, i0)
 			for k, at := range [2]float64{s0, s1} {
 				p := [2]vec{i0, i1}[k]
+				corner, ofA := p, side > 0
 				if cut := clamp(at, 0, l); cut != at {
 					p = madd(i0, whole, (cut-s0)/(s1-s0))
+					corner, ofA = madd(r0, t, cut), !ofA
 				}
 				gap := dot(ref.m[e], sub(p, r0)) - ref.r - inc.r
 				if gap > margin || (m.count == 1 && s0 == s1) {
 					continue
 				}
 				// Halfway between the two surfaces.
-				m.pts[m.count] = touchPoint{p: madd(p, n, -side*(inc.r+float64(gap/2))), gap: gap}
+				m.pts[m.count] = touchPoint{p: madd(p, n, -side*(inc.r+float64(gap/2))), gap: gap, ca: corner, cb: corner, ofA: ofA, ofB: !ofA}
 				m.count++
 			}
 		}
@@ -127,15 +134,21 @@ func (m *manifold) meet(b *hull, bp vec, a *hull, ap vec, n vec, sep, margin flo
 			return
 		}
 	}
-	// A corner or a round side of one: of a, unless b has no other.
+	// A corner or a round side of one: of a, unless only b has one. Of two
+	// flat sides that are yet to come over each other, the shorter's middle.
 	p, q := a.support(neg(n))
-	at, side, r := add(ap, scale(add(p, q), 0.5)), 1.0, a.r
-	if p != q {
-		if u, w := b.support(n); u == w {
-			at, side, r = add(bp, u), -1, b.r
-		}
+	u, w := b.support(n)
+	ofA, ofB := p == q, u == w
+	if !ofA && !ofB {
+		ofA = length(sub(q, p)) <= length(sub(w, u))
+		ofB = !ofA
 	}
-	m.pts[0] = touchPoint{p: madd(at, n, -side*(r+float64(sep/2))), gap: sep}
+	cornerA, cornerB := add(ap, scale(add(p, q), 0.5)), add(bp, scale(add(u, w), 0.5))
+	at, side, r := cornerA, 1.0, a.r
+	if !ofA {
+		at, side, r = cornerB, -1, b.r
+	}
+	m.pts[0] = touchPoint{p: madd(at, n, -side*(r+float64(sep/2))), gap: sep, ca: cornerA, cb: cornerB, ofA: ofA, ofB: ofB}
 	m.count = 1
 }
 
@@ -178,20 +191,35 @@ func (s *Space) meetAll(dt float64) {
 			}
 		}
 		s.smooth(d.cache[first:])
-		// What smooth emptied goes.
+		// What smooth emptied goes: a contact of the last step then ends.
 		keep := first
 		for j := first; j < len(d.cache); j++ {
-			if d.cache[j].count > 0 {
-				if keep != j {
-					d.cache[keep] = d.cache[j]
+			if d.cache[j].count == 0 {
+				if old := d.before(b, d.cache[j].idB); old != nil {
+					old.taken = false
 				}
-				d.cache[keep].a = int32(k)
-				keep++
+				continue
 			}
+			if keep != j {
+				d.cache[keep] = d.cache[j]
+			}
+			d.cache[keep].a = int32(k)
+			keep++
 		}
 		d.cache = d.cache[:keep]
 		b.first, b.count = int32(first), int32(keep-first)
 	}
+}
+
+// before returns the last step's contact of body b with other, or nil. It
+// works until meetAll has done b.
+func (d *dynamics) before(b *body, other uuid.UUID) *manifold {
+	for j := b.first; j < b.first+b.count; j++ {
+		if d.was[j].idB == other {
+			return &d.was[j]
+		}
+	}
+	return nil
 }
 
 // byOther sorts a few candidates by ID.
@@ -222,6 +250,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 	var p poly
 	p.between(h, at, &it.hull, it.pos)
 	sep, n := p.separation()
+	first := max(0, sep)
 	if sep >= margin && (mv == nil || mv.character) {
 		return
 	}
@@ -239,7 +268,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 			if !im.hit {
 				return
 			}
-			n = im.n
+			n, first = im.n, im.t
 			sep = -it.hull.extent(it.pos, neg(n)) - h.extent(at, n)
 			margin = max(margin, sep+slop)
 		}
@@ -247,18 +276,11 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 
 	b.pressed = b.pressed || (o.body == 0 && sep < -b.small/4)
 
-	// Last step's, to go on from.
-	var old *manifold
-	for j := b.first; j < b.first+b.count; j++ {
-		if d.was[j].idB == o.ID {
-			old = &d.was[j]
-			break
-		}
-	}
+	old := d.before(b, o.ID) // to go on from
 	if o.OneWay && !blocks(o, sep, n, old != nil) {
 		return
 	}
-	d.cache = append(d.cache, manifold{idA: b.ID, idB: o.ID, item: c.item, a: b.slot, b: c.slot, friction: float64(b.Friction), bounce: float64(b.Restitution)})
+	d.cache = append(d.cache, manifold{idA: b.ID, idB: o.ID, item: c.item, a: b.slot, b: c.slot, first: first, friction: float64(b.Friction), bounce: float64(b.Restitution)})
 	m := &d.cache[len(d.cache)-1]
 	m.meet(h, at, &it.hull, it.pos, n, sep, margin)
 	rotB := rotation{1, 0}
@@ -284,6 +306,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 	for k := range m.count {
 		t := &m.pts[k]
 		t.ra, t.rb = sub(t.p, b.com), sub(t.p, centre)
+		t.ca, t.cb = sub(t.ca, b.com), sub(t.cb, centre)
 		t.onA, t.onB = b.rot.back(t.ra), rotB.back(t.rb)
 	}
 	if old == nil {
@@ -332,47 +355,63 @@ func (m *manifold) inherit(old *manifold, near float64) {
 		}
 		o := &old.pts[at]
 		o.taken = true
-		t.normal, t.tangent = o.normal, o.tangent
+		t.normal = o.normal
+		if m.friction > 0 { // nothing would take it back
+			t.tangent = o.tangent
+		}
 	}
 }
 
 // smooth takes out the contacts of a body with the inner sides of a
-// surface made of several colliders. When the body rests on a side of one,
-// another that rises above that side by next to nothing cannot be in its
-// way, though the body's corner is in front of it.
+// surface made of several colliders. When the body meets a side of one, the
+// solver keeps it above that side for the whole step. So another that rises
+// above the side by next to nothing cannot be in its way, though the body's
+// corner is in front of it, or its way leads there through the first.
 func (s *Space) smooth(ms []manifold) {
 	if len(ms) < 2 {
 		return
 	}
-	d := s.dyn
-	rests := int32(len(d.awake))
-	for i := range ms {
-		m := &ms[i]
-		if m.b < rests {
-			continue
-		}
-		for j := range ms {
-			o := &ms[j]
-			if i == j || o.count == 0 || o.b < rests || !o.face || dot(m.n, o.n) > flush ||
-				d.slots[m.b].v != d.slots[o.b].v || d.slots[m.b].w != d.slots[o.b].w || o.least() > 2*slop {
+	rests := int32(len(s.dyn.awake))
+	// In the order in which the body meets them: an inner side comes after
+	// what covers it, and once out it covers nothing.
+	last := -1
+	for range ms {
+		next := -1
+		for i := range ms {
+			if last >= 0 && (ms[i].first < ms[last].first || (ms[i].first == ms[last].first && i <= last)) {
 				continue
 			}
-			if s.height(m, o.n)-s.height(o, o.n) < 2*slop {
-				m.count = 0
-				break
+			if next < 0 || ms[i].first < ms[next].first {
+				next = i
 			}
+		}
+		if last = next; last < 0 {
+			return
+		}
+		if o := &ms[last]; o.count > 0 && o.b >= rests && o.face {
+			s.cover(ms, o)
 		}
 	}
 }
 
-// least returns the smallest gap of the manifold.
-func (m *manifold) least() float64 {
-	g := m.pts[0].gap
-	if m.count == 2 {
-		g = min(g, m.pts[1].gap)
+// cover empties those of ms that lie behind the side that o touches.
+func (s *Space) cover(ms []manifold, o *manifold) {
+	d := s.dyn
+	rests := int32(len(d.awake))
+	for i := range ms {
+		m := &ms[i]
+		if m == o || m.count == 0 || m.b < rests || (dot(m.n, o.n) > flush && !m.corners()) ||
+			d.slots[m.b].v != d.slots[o.b].v || d.slots[m.b].w != d.slots[o.b].w {
+			continue
+		}
+		if s.height(m, o.n)-s.height(o, o.n) < 2*slop {
+			m.count = 0
+		}
 	}
-	return g
 }
+
+// corners reports whether only two corners meet.
+func (m *manifold) corners() bool { return m.count == 1 && m.pts[0].ofA && m.pts[0].ofB }
 
 // height returns how far what the body touches in m reaches along n.
 func (s *Space) height(m *manifold, n vec) float64 {

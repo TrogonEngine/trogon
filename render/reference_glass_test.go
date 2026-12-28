@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestGlassCoverageRecord(t *testing.T) {
@@ -38,8 +38,8 @@ func TestReferenceGlassFrost(t *testing.T) {
 	}
 	s := newStage(t, 41, 21, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, HardwareRayQueries: true})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
-	quad := s.mesh(testscene.QuadMesh())
+	cube := s.mesh(shapes.CubeMesh())
+	quad := s.mesh(shapes.QuadMesh())
 	s.p.Instances = []gfx.Instance{
 		{Color: white},
 		{Mesh: cube, Color: white, Material: s.surface(gfx.MaterialParams{BaseColor: white, Emissive: white.Vec3()}), Transform: mgl32.Translate3D(-5, 0, -6).Mul4(mgl32.Scale3D(5, 6, .1))},
@@ -86,7 +86,7 @@ func TestReferenceGlassAbsorption(t *testing.T) {
 	}
 	s := newStage(t, 17, 17, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, HardwareRayQueries: true})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube, quad := s.mesh(testscene.CubeMesh()), s.mesh(testscene.QuadMesh())
+	cube, quad := s.mesh(shapes.CubeMesh()), s.mesh(shapes.QuadMesh())
 	panel := mgl32.Translate3D(0, 0, -2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2))
 	emitter := s.surface(gfx.MaterialParams{BaseColor: white, Emissive: white.Vec3()})
 	p := s.p
@@ -140,7 +140,7 @@ func TestReferenceGlassFresnel(t *testing.T) {
 	}
 	s := newStage(t, 9, 9, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, HardwareRayQueries: true})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	panel := func(z float32, glow mgl32.Vec3) gfx.Instance {
 		return gfx.Instance{
 			Mesh: cube, Color: white, Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.Scale3D(8, 8, .1)),
@@ -158,7 +158,7 @@ func TestReferenceGlassFresnel(t *testing.T) {
 		const r = .04 // ((1.5-1)/(1.5+1))²
 		want := mgl32.Vec3{r, (1 - r) * (1 - r), 0}
 		if !solid {
-			in.Mesh = s.mesh(testscene.QuadMesh())
+			in.Mesh = s.mesh(shapes.QuadMesh())
 			in.Transform = in.Transform.Mul4(mgl32.HomogRotate3DX(math.Pi / 2))
 			want = mgl32.Vec3{2 * r / (1 + r), (1 - r) / (1 + r), 0}
 		}
@@ -194,8 +194,8 @@ func TestReferenceGlassShadows(t *testing.T) {
 	// thick gives an optical path of one metre for index-matched glass.
 	filter := s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1, Thickness: math.Sqrt2 / 2, Absorption: mgl32.Vec3{math.Ln2, 0, 2 * math.Ln2}})
 	p.Instances = []gfx.Instance{
-		{Mesh: s.mesh(testscene.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(4, 4, .1))},
-		{Mesh: s.mesh(testscene.QuadMesh()), Color: white, Material: filter, Transform: mgl32.Translate3D(-2.9, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2))},
+		{Mesh: s.mesh(shapes.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(4, 4, .1))},
+		{Mesh: s.mesh(shapes.QuadMesh()), Color: white, Material: filter, Transform: mgl32.Translate3D(-2.9, 0, -3).Mul4(mgl32.HomogRotate3DX(math.Pi / 2))},
 	}
 	pane := p.Instances[1]
 	slab := gfx.Instance{
@@ -248,15 +248,17 @@ func TestSpectralPrism(t *testing.T) {
 	angle := math.Atan(.6)
 	x := float32(-5.4 * math.Tan(math.Asin(1.5*math.Sin(angle))-angle))
 	p.Instances = []gfx.Instance{
-		{Mesh: s.mesh(testscene.PrismMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -2)},
-		{Mesh: s.mesh(testscene.QuadMesh()), Color: white, Material: emitter, Transform: mgl32.Translate3D(x, 0, -8).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.04, 1, 2))},
+		{Mesh: s.mesh(shapes.PrismMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -2)},
+		{Mesh: s.mesh(shapes.QuadMesh()), Color: white, Material: emitter, Transform: mgl32.Translate3D(x, 0, -8).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.04, 1, 2))},
 	}
+	var measured *gfx.Spectrum
+	samples, adaptive := 64, false
 	trace := func(abbe float32, spectral bool) mgl32.Vec3 {
 		t.Helper()
-		glass := gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: abbe}}
+		glass := gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: abbe, IORSpectrum: measured}}
 		p.Instances[0].Material = s.surface(glass)
 		p.Frame++
-		f, err := s.r.TraceReference(t.Context(), p, ReferenceSettings{Spectral: spectral, Samples: 64, Bounces: 3, Seed: 83})
+		f, err := s.r.TraceReference(t.Context(), p, ReferenceSettings{Spectral: spectral, AdaptiveWavelengths: adaptive, Samples: samples, Bounces: 3, Seed: 83})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,5 +287,20 @@ func TestSpectralPrism(t *testing.T) {
 	want := mgl32.Vec3{63.64, 65.63, 69.61}
 	if rgb.Sub(mgl32.Vec3{64, 64, 64}).Len() > 1 || clear.Sub(rgb).Len() > 1 || split.Sub(want).Len() > 1 || !(split[0] < split[1] && split[1] < split[2]) {
 		t.Fatal("unexpected prism dispersion")
+	}
+	measured = new(gfx.Spectrum)
+	for i := range measured {
+		nm := float32(400 + i*20)
+		measured[i] = 1.5 + .05*(523655/(nm*nm)-1.5168)
+	}
+	samples = 512
+	dense := trace(0, true)
+	samples = 64
+	uniform := trace(0, true)
+	adaptive = true
+	weighted := trace(0, true)
+	t.Logf("dispersive slit centroid error uniform %.4f, weighted %.4f px", uniform.Sub(dense).Len(), weighted.Sub(dense).Len())
+	if weighted.Sub(dense).Len() > .65 {
+		t.Fatal("adaptive refraction", dense, weighted)
 	}
 }

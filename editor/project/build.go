@@ -143,7 +143,9 @@ func (b Build) compile(ctx context.Context, out string) error {
 	}
 	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-trimpath", "-tags", "trogon_build_release", "-ldflags", flags, "-o", out, ".")
 	cmd.Dir = b.Program
-	cmd.Env = append(cmd.Environ(), "CGO_ENABLED=0", "GOOS="+b.Target.OS, "GOARCH="+b.Target.Arch)
+	// A build that is stopped leaves its working files behind. Beside the
+	// program they go with the unfinished folder.
+	cmd.Env = append(cmd.Environ(), "CGO_ENABLED=0", "GOOS="+b.Target.OS, "GOARCH="+b.Target.Arch, "GOTMPDIR="+filepath.Dir(out))
 	var said bytes.Buffer
 	cmd.Stderr = &said
 	if b.Log != nil {
@@ -195,7 +197,7 @@ func fileName(name string) string {
 }
 
 // gameFiles lists what a finished game reads: everything of the project but
-// Go code and hidden files, such as the journals of Studio.
+// Go code, what belongs to it, and hidden files, such as the journals of Studio.
 func gameFiles(files fs.FS) ([]string, error) {
 	var out []string
 	err := fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
@@ -204,7 +206,7 @@ func gameFiles(files fs.FS) ([]string, error) {
 			return err
 		case name == ".":
 			return nil
-		case strings.HasPrefix(d.Name(), "."), d.IsDir() && slices.Contains([]string{"vendor", "testdata", "node_modules"}, d.Name()):
+		case strings.HasPrefix(d.Name(), "."), d.IsDir() && forTools(files, name):
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -220,6 +222,24 @@ func gameFiles(files fs.FS) ([]string, error) {
 		return nil
 	})
 	return out, err
+}
+
+// forTools reports whether a folder is for the tools that build the program.
+// The name is not enough: people keep assets of others in a folder vendor.
+func forTools(files fs.FS, dir string) bool {
+	sign := ""
+	switch path.Base(dir) {
+	case "vendor":
+		sign = path.Join(dir, "modules.txt")
+	case "testdata":
+		sign = path.Join(path.Dir(dir), "*_test.go")
+	case "node_modules":
+		sign = path.Join(path.Dir(dir), "package.json")
+	default:
+		return false
+	}
+	found, err := fs.Glob(files, sign)
+	return err == nil && len(found) > 0
 }
 
 func copyInto(dst, src *os.Root, name string) (err error) {

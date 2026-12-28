@@ -75,3 +75,68 @@ func TestFirstBinding(t *testing.T) {
 	m.SetContext("overlay", false)
 	check("", "interact", core.DeviceKeyboard, 25, true)
 }
+
+// A finger that the system takes away lets go of its action, and the next one
+// presses it again.
+func TestActionTouchCancel(t *testing.T) {
+	app, _ := inputApp(t)
+	m, err := core.ParseActionMap([]byte(`{"contexts":[{"name":"play","enabled":true,"bindings":[{"device":"touch","code":0,"action":"fire"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fire := m.Action("fire")
+	finger := func(kind core.InputKind) core.ActionSnapshot {
+		app.Input().Push(core.InputEvent{Kind: kind, Device: core.DeviceTouch, X: 5, Y: 5})
+		step(t, app)
+		return m.Step(app.Input().Snapshot(), core.InputCapture{})
+	}
+	for range 2 {
+		if s := finger(core.InputPress); s.Pressed != fire || s.Down != fire {
+			t.Fatalf("a finger came down: %+v", s)
+		}
+		if s := finger(core.InputTouchCancel); s.Released != fire || s.Down != 0 {
+			t.Fatalf("the finger was taken away: %+v", s)
+		}
+	}
+}
+
+// A game that goes back to a tick lets go of what was held then, whatever was
+// pressed since.
+func TestHeldActionsGoBack(t *testing.T) {
+	m, err := core.ParseActionMap([]byte(`{"contexts":[{"name":"play","enabled":true,"bindings":[{"device":"keyboard","code":7,"action":"fire"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp()
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Shutdown() }()
+	in := app.Input()
+	tick := func(evs ...core.InputEvent) core.ActionSnapshot {
+		t.Helper()
+		for _, ev := range evs {
+			in.Push(ev)
+		}
+		app.Clock().RequestTicks(1)
+		if err := app.FrameUpdate(0); err != nil {
+			t.Fatal(err)
+		}
+		return m.Step(in.Snapshot(), core.InputCapture{})
+	}
+	release := core.InputEvent{Kind: core.InputRelease, Code: 7}
+	tick(core.InputEvent{Kind: core.InputPress, Code: 7}, core.InputEvent{Kind: core.InputPointer, X: 3, Y: 4})
+	input, held := in.SaveSnapshot(), m.Held()
+	for range 2 {
+		tick(release, core.InputEvent{Kind: core.InputPointer, X: 9, Y: 9}, core.InputEvent{Kind: core.InputConnect, Device: core.DeviceGamepad})
+		at := in.Snapshot().Tick()
+		in.Rewind(input)
+		m.SetHeld(held)
+		if x, y := in.Snapshot().Pointer(); x != 3 || y != 4 || !in.Snapshot().Down(core.DeviceKeyboard, 7) || in.Snapshot().Tick() != at {
+			t.Errorf("the pointer is at %g, %g in tick %d, want 3, 4 in %d with the button down", x, y, in.Snapshot().Tick(), at)
+		}
+		if a := tick(release); a.Released != m.Action("fire") || !in.Snapshot().Released(core.DeviceKeyboard, 7) {
+			t.Errorf("released %b, want fire", a.Released)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"uuid"
@@ -25,11 +26,12 @@ type playChange struct {
 	on          bool
 	off         string // why it cannot be kept
 
-	field   *core.Command
-	was     core.Value // what the scene had
-	spawned uuid.UUID
-	removed uuid.UUID
-	parent  uuid.UUID // of a spawned object that the scene lacks too
+	field           *core.Command
+	was             core.Value // what the scene had
+	spawned         uuid.UUID
+	removed         uuid.UUID
+	removedRevision uint64      // from the authored world when Play stopped
+	needs           []uuid.UUID // new objects that it names, such as a parent
 }
 
 // playResult is what the last Play changed. Nothing of it reaches the scene
@@ -47,7 +49,7 @@ const (
 	groupNew     = "New objects"
 	groupRemoved = "Removed objects"
 
-	maxKept = 2000
+	maxKept = 2000 // that the user did not make
 )
 
 // notePlay remembers what the user, and not the game, changed in the copy.
@@ -73,7 +75,8 @@ func (e *studio) comparePlay() *playResult {
 	res := &playResult{scene: e.scene}
 	var yours, games, fresh, gone []playChange
 	for i := range was.Len() {
-		if len(yours)+len(games)+len(gone) >= maxKept {
+		full := len(games)+len(gone) >= maxKept
+		if full && len(yours) == len(e.byHand) {
 			break
 		}
 		obj := was.At(i)
@@ -81,7 +84,10 @@ func (e *studio) comparePlay() *playResult {
 		name := storeName(was, obj)
 		copied, ok := now.Lookup(id)
 		if !ok {
-			c := playChange{group: groupRemoved, label: name, removed: id}
+			if full {
+				continue
+			}
+			c := playChange{group: groupRemoved, label: name, removed: id, removedRevision: was.Revision(obj)}
 			switch n, _ := e.find(id); {
 			case n.locked:
 				c.off = "It is locked"
@@ -100,17 +106,21 @@ func (e *studio) comparePlay() *playResult {
 				if f.Class != core.Authored || f.Kind == core.KindArray {
 					continue
 				}
+				mine := e.byHand[core.FieldRef{Entity: id, Component: ct.ID(), Field: f.ID}]
+				if full && !mine {
+					continue
+				}
 				a, ok1 := ct.GetField(was.Get(obj, ct.ID()), f.ID)
 				b, ok2 := ct.GetField(now.Get(copied, ct.ID()), f.ID)
 				if !ok1 || !ok2 || sameValue(a, b) {
 					continue
 				}
 				cmd := core.SetField(id, ct.ID(), f.ID, b)
-				c := playChange{group: groupGame, label: name + "    " + fieldTitle(ct, f), note: shortValue(f, a) + "  →  " + shortValue(f, b), field: &cmd, was: a}
+				c := playChange{group: groupGame, label: name + "    " + fieldTitle(ct, f), note: shortValue(f, a) + "  →  " + shortValue(f, b), field: &cmd, was: a, needs: document.PlayTargets(was, now, f, b)}
 				if err := doc.CanKeep(cmd.Field, b); err != nil {
 					c.off = sentence(err)
 				}
-				if e.byHand[cmd.Field] {
+				if mine {
 					c.group, c.on = groupYours, c.off == ""
 					yours = append(yours, c)
 				} else {
@@ -129,9 +139,16 @@ func (e *studio) comparePlay() *playResult {
 			continue
 		}
 		c := playChange{group: groupNew, label: storeName(now, obj), spawned: id}
-		if p, ok := now.Get(obj, world.ParentComponentID).(*world.Parent); ok && p.Entity != (uuid.UUID{}) {
-			if _, ok := was.Lookup(p.Entity); !ok {
-				c.parent = p.Entity
+		for k := range now.Types().Len() {
+			ct := now.Types().At(k)
+			part := now.Get(obj, ct.ID())
+			if part == nil {
+				continue
+			}
+			for _, f := range ct.Schema().Fields {
+				if v, ok := ct.GetField(part, f.ID); ok && f.Class == core.Authored {
+					c.needs = append(c.needs, document.PlayTargets(was, now, f, v)...)
+				}
 			}
 		}
 		fresh = append(fresh, c)
@@ -154,9 +171,12 @@ func (e *studio) comparePlay() *playResult {
 			}
 		}
 		for i := range res.list {
-			if err != nil && res.list[i].group == groupNew {
-				res.list[i].off = sentence(err)
+			if c := &res.list[i]; err != nil && (c.group == groupNew || len(c.needs) > 0) {
+				c.on, c.off = false, sentence(err)
 			}
+		}
+		for i := range res.yours {
+			res.choose(i, res.list[i].on)
 		}
 	}
 	return res
@@ -195,23 +215,35 @@ func (e *studio) paintKeep(p painter, x, y int) int {
 	return b.Max.X
 }
 
-// recheck turns off what the scene no longer has as it was before Play.
-func (e *studio) recheck() {
+// recheck turns off stale rows. If the selection changed, ask the user
+// to review it again before committing any of the remaining rows.
+func (e *studio) recheck() (changed bool) {
 	st, _ := world.StoreOf(e.scene.Document.World())
 	for i := range e.kept.list {
 		c := &e.kept.list[i]
-		if c.field == nil || c.off != "" {
+		if c.off != "" {
 			continue
 		}
-		ref := c.field.Field
-		ct, _ := st.Types().ByID(ref.Component)
-		if obj, ok := st.Lookup(ref.Entity); ok && st.Has(obj, ref.Component) {
-			if v, ok := ct.GetField(st.Get(obj, ref.Component), ref.Field); ok && v == c.was {
+		switch {
+		case c.removed != (uuid.UUID{}):
+			if obj, ok := st.Lookup(c.removed); ok && st.Revision(obj) == c.removedRevision {
 				continue
 			}
+		case c.field != nil:
+			ref := c.field.Field
+			ct, _ := st.Types().ByID(ref.Component)
+			if obj, ok := st.Lookup(ref.Entity); ok && st.Has(obj, ref.Component) {
+				if v, ok := ct.GetField(st.Get(obj, ref.Component), ref.Field); ok && v == c.was {
+					continue
+				}
+			}
+		default:
+			continue
 		}
+		changed = changed || c.on
 		c.on, c.off = false, "It changed again since"
 	}
+	return changed
 }
 
 func (e *studio) canKeepChanges() error {
@@ -277,7 +309,8 @@ func (e *studio) changesSheet() {
 	e.showSheet(s)
 }
 
-// choose turns a change on or off. A new object needs its new parents.
+// choose turns a change on or off, together with the new objects that it
+// names, or that name it.
 func (r *playResult) choose(i int, on bool) {
 	c := &r.list[i]
 	if c.off != "" {
@@ -286,10 +319,10 @@ func (r *playResult) choose(i int, on bool) {
 	c.on = on
 	for k := range r.list {
 		o := &r.list[k]
-		if on && c.parent != (uuid.UUID{}) && o.spawned == c.parent && !o.on {
+		if on && !o.on && o.spawned != (uuid.UUID{}) && slices.Contains(c.needs, o.spawned) {
 			r.choose(k, true)
 		}
-		if !on && c.spawned != (uuid.UUID{}) && o.parent == c.spawned && o.on {
+		if !on && o.on && c.spawned != (uuid.UUID{}) && slices.Contains(o.needs, c.spawned) {
 			r.choose(k, false)
 		}
 	}
@@ -310,7 +343,16 @@ func (e *studio) keepChanges() {
 		e.fail(err)
 		return
 	}
-	e.recheck()
+	if e.recheck() {
+		const msg = "The scene changed. Review the selection again."
+		if e.sheet != nil {
+			e.sheet.problem = msg
+		} else {
+			e.fail(errors.New(msg))
+		}
+		e.painted = image.Point{}
+		return
+	}
 	r := e.kept
 	var c document.PlayChanges
 	n := 0

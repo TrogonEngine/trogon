@@ -94,6 +94,8 @@ placement = placement.Then(graph.Advance(&state, uint32(anim.One), onMarker))
 - Clips in a [blend space](space.go) share one phase. Those with markers must list the same IDs in the same order. The heaviest clip fires them, at most once per cycle. While a clip without markers is heaviest, a marker is lost only if its moment passes in every clip. Fading-out states fire none.
 - [Root motion](root.go) leaves the pose and comes back from `Advance`, blended like the pose. Y is up.
 
+For a crowd with one skeleton and one graph, [posegraph](../posegraph/README.md) plays the clips on the graphics card.
+
 ## Compose a character
 
 A [`Character`](character.go) applies layers, then solvers, and writes matrices. `CharacterBatch` evaluates many through a `core.Pool` with the same result for any worker count.
@@ -115,7 +117,7 @@ batch.Evaluate(pool, characters)
 - A layer with a `Reference` pose adds its difference from it. Without one it replaces. [`Pose`](blend.go) has the same operations for your own buffers.
 - [`TwoBone`](ik.go) reaches for a point and bends towards a pole direction. Set `Soft` to about `.05` so the limb eases into full reach.
 - [`LookAt`](look.go) spreads a limited turn over a joint chain.
-- [`CCD` and `FABRIK`](chain.go) reach for a point with a [`Chain`](chain.go) of any length, such as a tail, a spine or a tentacle. `FABRIK` spreads the bend evenly and converges in a few passes; `CCD` keeps the joints near the end busiest. Each joint but the last can have a [`Limit`](chain.go): a hinge with an angle range, or a cone of swing with a twist. A `Pole` direction picks the side the chain bends to. Give the chain a [`ChainScratch`](chain.go) and neither solver allocates. Their results are the same bits on every processor.
+- [`CCD` and `FABRIK`](chain.go) reach for a point with a [`Chain`](chain.go) of any length, such as a tail, a spine or a tentacle. `FABRIK` spreads the bend evenly and converges in a few passes; `CCD` keeps the joints near the end busiest. Each joint but the last can have a [`Limit`](chain.go): a hinge with an angle range, or a cone of swing with a twist. The joint before a hinge turns it towards the target, as a hip does a knee, so leave that joint some twist; a chain of several hinges side by side may still stop short. A `Pole` direction picks the side the chain bends to. Give the chain a [`ChainScratch`](chain.go) and neither solver allocates. Their results are the same bits on every processor.
 - [`FootPlacement`](foot.go) fits feet to ground heights and normals that you supply, such as ray cast hits. A foot with weight 0 ignores the ground and stays where the animation has it, even when another foot moves the pelvis. The solver keeps no history.
 - [`Footing`](footing.go) is a `FootPlacement` that finds the ground itself and smooths its steps. Soles follow a slope exactly; on stairs the feet and pelvis move on while the simulated body jumps. It never moves that body.
 
@@ -144,7 +146,7 @@ graph, err := anim.GraphSpec{
 hero.Layers[0].Inertia = new(anim.Inertia) // one for each layer of each character
 ```
 
-- An `Inertia` remembers the last two poses that its layer gave out, so evaluate the character once a tick, every tick, hidden or not. Copy its `Joints` and `Morphs` with the `GraphState` to take a snapshot. Without an `Inertia` the transition cuts.
+- An `Inertia` remembers the last two poses that its layer gave out, so evaluate the character once a tick, every tick, hidden or not. While the layer has no weight it forgets them, so a transition that fires as the layer comes back cuts. Copy its `Joints` and `Morphs` with the `GraphState` to take a snapshot. Without an `Inertia` the transition cuts.
 - A transition that fires while another settles starts from the settling pose. A crossfade lets the settle go on and a cut ends it. `InterruptNever` holds off other transitions until the settle ends, and `InterruptSource` does not apply.
 - Masks and weights work as with a crossfade: the layer settles the joints it samples, then blends. Root motion comes from the new state at once.
 - With your own buffers, pass the pose from `Graph.Pose` to `Inertia.Apply` with the times from `Graph.Settling`.

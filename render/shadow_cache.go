@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // ShadowCacheStats counts camera shadow maps in the latest frame. Probe
@@ -26,11 +27,12 @@ type shadowLayer struct {
 	valid   bool
 	windDue uint64
 	skip    uint8 // viewTargets.shadowSkip
+	glass   bool  // viewTargets.shadowGlass
 }
 
 // holds reports whether the layer still has the shadows a view needs there.
 func (e *shadowLayer) holds(t *viewTargets, layer int) bool {
-	return e.valid && e.vp == t.shadowVP[layer] && e.reach == t.shadowReach[layer] && e.skip == t.shadowSkip[layer]
+	return e.valid && e.vp == t.shadowVP[layer] && e.reach == t.shadowReach[layer] && e.skip == t.shadowSkip[layer] && e.glass == t.shadowGlass[layer]
 }
 
 // One record per physical map or page. The last view to write it
@@ -50,7 +52,7 @@ type shadowCache struct {
 	stats                 ShadowCacheStats
 	enabled, customShader bool
 	mutable               bool
-	wind                  gfx.Wind
+	wind                  weather.Wind
 }
 
 func (s *shadowCache) invalidate() {

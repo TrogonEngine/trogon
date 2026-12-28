@@ -27,6 +27,9 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 	r := p.r
 	r.transparent = r.transparent[:0]
 	r.cur.mixed.consumedQuads = false
+	if err := r.splatSort.encode(r, ctx); err != nil {
+		return err
+	}
 	if err := r.beginTemporalLayers(ctx); err != nil {
 		return err
 	}
@@ -45,7 +48,7 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 	// Cables read the snapshot but never need a refresh between draws.
 	volumes := len(r.cur.plumes.draws) > 0
 	multiple := volumes || len(r.blended) > 1 || len(ctx.Packet.Billboards) > 0 || len(r.blended) == 1 && r.blended[0].count > 1
-	layered := multiple && r.cur.transparentGroup != r.cur.litGroup && r.hasRefractivePanes(1)
+	layered := multiple && r.cur.transparentGroup != r.cur.litGroup && r.hasRefractivePanes()
 	if !layered && !traced && !volumes && !r.cur.taa.layers.split {
 		if ok, err := r.cur.mixed.replay(r, ctx); ok || err != nil {
 			return err

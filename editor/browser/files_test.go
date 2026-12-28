@@ -26,6 +26,28 @@ func newProject(t *testing.T) *os.Root {
 	return root
 }
 
+// A shader of assets/ names files from there, as it does for the baker.
+func TestIncludeFromAssets(t *testing.T) {
+	r, _ := setup(t)
+	linkOK(t, r.MkdirAll("assets/lib", 0o755))
+	linkOK(t, r.Mkdir("assets/fx", 0o755))
+	linkOK(t, r.WriteFile("assets/lib/noise.wgsl", []byte("fn noise() -> f32 { return 1.0; }\n"), 0o644))
+	src := filepath.Join(t.TempDir(), "wave.wgsl")
+	linkOK(t, os.WriteFile(src, []byte("#include \"/lib/noise.wgsl\"\nfn wave() -> f32 { return noise(); }\n"), 0o644))
+	it, err := ImportFile(t.Context(), r, "assets/fx", src)
+	linkOK(t, err)
+	cp, err := Duplicate(t.Context(), r, it, nil)
+	linkOK(t, err)
+	if string(contents(t, r, cp.Path)) != string(contents(t, r, "assets/fx/wave.wgsl")) {
+		t.Fatal("the copy differs")
+	}
+	g, err := Inspect(t.Context(), r)
+	linkOK(t, err)
+	if n := len(g.Consumers["assets/lib/noise.wgsl"]); n != 2 {
+		t.Fatal("used", n, "times")
+	}
+}
+
 func TestImportFile(t *testing.T) {
 	root := newProject(t)
 	src := func(name string) string { return filepath.Join("testdata", "import", name) }

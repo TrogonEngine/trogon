@@ -9,9 +9,10 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
-// Rainbows and ice halos (gfx.SkyOptics): the halo is added to the sky
+// Rainbows and ice halos (weather.Optics): the halo is added to the sky
 // before the clouds are laid over it, the rainbow after them, as the rain
 // is in front. The capture of the sky gets both too.
 
@@ -23,8 +24,9 @@ const (
 )
 
 type opticsStamp struct {
+	rainVersion uint64
 	drawn       bool
-	look        gfx.SkyOptics
+	look        weather.Optics
 	sunDir, sun mgl32.Vec3 // toward it, and its light
 	moonDir     mgl32.Vec3
 	moon        mgl32.Vec3
@@ -35,7 +37,7 @@ func (a *opticsStamp) near(b *opticsStamp) bool {
 		return a.drawn == b.drawn
 	}
 	same := func(c, d mgl32.Vec3) bool { return c.Sub(d).Len() <= .02*max(c.Len(), d.Len()) }
-	return a.look == b.look && a.sunDir.Sub(b.sunDir).Len() < .004 && a.moonDir.Sub(b.moonDir).Len() < .004 && same(a.sun, b.sun) && same(a.moon, b.moon)
+	return a.rainVersion == b.rainVersion && a.look == b.look && a.sunDir.Sub(b.sunDir).Len() < .004 && a.moonDir.Sub(b.moonDir).Len() < .004 && same(a.sun, b.sun) && same(a.moon, b.moon)
 }
 
 // opticsMade is what the background work gives: the rows of the table
@@ -47,6 +49,7 @@ type opticsMade struct {
 }
 
 type opticsState struct {
+	rainBuffer      gfx.BufferID
 	on, bow, halo   bool
 	stamp, captured opticsStamp
 	table           gfx.TextureID
@@ -60,6 +63,7 @@ type opticsState struct {
 }
 
 type opticsTargets struct {
+	rainBuffer   gfx.BufferID
 	on           bool
 	u            gfx.BufferID
 	g, depth     gfx.BindGroupID
@@ -86,19 +90,18 @@ func opticsKey(shader string) gfx.PipelineKey {
 	return k
 }
 
-// beginOptics looks at the packet's lights. It comes before lightning takes
-// the moon's place.
+// beginOptics uses the packet's celestial lights.
 func (r *Renderer) beginOptics(p *gfx.FramePacket) error {
 	s := &r.optics
 	s.on, s.bow, s.halo, s.stamp = false, false, false, opticsStamp{}
 	o := p.Environment.Optics
-	if o == (gfx.SkyOptics{}) || !r.builtins || p.Environment.IBL != nil {
+	if o == (weather.Optics{}) || !r.builtins || p.Environment.IBL != nil {
 		return nil
 	}
 	if !o.Valid() {
 		return errors.New("render: invalid Optics")
 	}
-	k := opticsStamp{drawn: true, look: o}
+	k := opticsStamp{rainVersion: r.clouds.rainVersion, drawn: true, look: o}
 	sun, moon := p.Sun, p.Moon
 	if r.air.on {
 		sun, moon = r.air.sun, r.air.moon
@@ -107,7 +110,7 @@ func (r *Renderer) beginOptics(p *gfx.FramePacket) error {
 			at = p.Views[0].View.Inv().Col(3).Vec3()
 		}
 		at[1] += 400
-		sun.Color, moon.Color = r.air.tables.Sunlight(at, sun), r.air.tables.Sunlight(at, moon)
+		sun.Color, moon.Color = r.air.sunlight(at, sun), r.air.sunlight(at, moon)
 	}
 	up := func(l gfx.DirectionalLight) (mgl32.Vec3, mgl32.Vec3) {
 		n := l.Direction.Len()
@@ -192,12 +195,12 @@ func (s *opticsState) upload(r *Renderer, k *opticsStamp) (err error) {
 	return nil
 }
 
-func (s *opticsState) group(r *Renderer, label string, u *gfx.BufferID, g *gfx.BindGroupID, paint, shade *gfx.TextureID) (err error) {
+func (s *opticsState) group(r *Renderer, label string, u *gfx.BufferID, g *gfx.BindGroupID, rainBuffer *gfx.BufferID, paint, shade *gfx.TextureID) (err error) {
 	nowPaint, nowShade := r.shared.white, r.cloudShade()
 	if r.clouds.on {
 		nowPaint = r.clouds.paint
 	}
-	if *g != 0 && *paint == nowPaint && *shade == nowShade {
+	if *g != 0 && *rainBuffer == r.clouds.rainRays.buffer && *paint == nowPaint && *shade == nowShade {
 		return nil
 	}
 	r.Defer(g.Resource())
@@ -207,7 +210,8 @@ func (s *opticsState) group(r *Renderer, label string, u *gfx.BufferID, g *gfx.B
 			return err
 		}
 	}
-	b := opticsPassBindings{Optics: *u, OpticsTable: s.table, OpticsMap: nowPaint, OpticsShade: nowShade, OpticsTile: r.shared.matSampler, OpticsClamp: r.shared.clampSampler}
+	*rainBuffer = r.clouds.rainRays.buffer
+	b := opticsPassBindings{OpticsVisibility: *rainBuffer, Optics: *u, OpticsTable: s.table, OpticsMap: nowPaint, OpticsShade: nowShade, OpticsTile: r.shared.matSampler, OpticsClamp: r.shared.clampSampler}
 	*g, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label, Layout: r.lay.opticsPass, Entries: b.entries()})
 	*paint, *shade = nowPaint, nowShade
 	return err
@@ -234,6 +238,10 @@ func (s *opticsState) write(r *Renderer, u gfx.BufferID, eye mgl32.Vec3) error {
 		g.Eye[3] = c.cover.Base
 		g.Place = mgl32.Vec4{corner[0], corner[1], 1 / c.cover.Size[0], 1 / c.cover.Size[1]}
 		g.Shade = mgl32.Vec4{c.stamp.eye[0], c.stamp.eye[2], cloudShadeWide}
+		if u := c.upperCover; u.Map != nil {
+			g.Shade[3] = u.Base
+			g.SunLight[3], g.MoonLight[3] = c.cover.Shadow, u.Shadow
+		}
 		for i, b := range [3]bool{c.cover.Repeat, c.rain, c.ice} {
 			if b {
 				g.Map[i] = 1
@@ -278,7 +286,7 @@ func (r *Renderer) shareOptics(p *gfx.FramePacket) error {
 	if len(p.Views) > 0 {
 		eye = p.Views[0].View.Inv().Col(3).Vec3()
 	}
-	if err := s.group(r, "sky.optics", &s.u, &s.g, &s.paint, &s.shade); err != nil {
+	if err := s.group(r, "sky.optics", &s.u, &s.g, &s.rainBuffer, &s.paint, &s.shade); err != nil {
 		return fmt.Errorf("render: sky optics: %w", err)
 	}
 	return s.write(r, s.u, eye)
@@ -291,7 +299,7 @@ func (r *Renderer) prepareOptics(v *gfx.View, t *viewTargets, i int) error {
 		return nil
 	}
 	label := fmt.Sprintf("view%d.optics", i)
-	err := s.group(r, label, &g.u, &g.g, &g.paint, &g.shade)
+	err := s.group(r, label, &g.u, &g.g, &g.rainBuffer, &g.paint, &g.shade)
 	if err == nil && g.depth == 0 {
 		b := cloudDepthBindings{CloudDepth: t.depth}
 		g.depth, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label, Layout: r.lay.cloudDepth, Entries: b.entries()})

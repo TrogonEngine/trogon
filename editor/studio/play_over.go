@@ -205,6 +205,15 @@ func (e *studio) overTakes(ev core.InputEvent) bool {
 	return false
 }
 
+// releaseOver lets the screens go of what is held when the window loses the
+// focus. Studio and the scene hear of that too.
+func (e *studio) releaseOver(ev core.InputEvent) {
+	if o := e.playing.over; o != nil {
+		o.click = false
+		o.ui.Input(ev)
+	}
+}
+
 func (e *studio) overInput(ev core.InputEvent, x, y float32) {
 	o := e.playing.over
 	if o == nil {

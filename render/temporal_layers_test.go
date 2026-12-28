@@ -1,10 +1,12 @@
 package render
 
 import (
+	"image"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func layeredStage(t *testing.T) *stage {
@@ -388,6 +390,62 @@ func TestTemporalSixMovingPanes(t *testing.T) {
 			if pane.previous != uint64(i+1) || mgl32.Abs(motion[0]+float32(2*i-5)*.006) > .001 || mgl32.Abs(tag*tag-.1/float32(i+2)) > .0001 {
 				t.Errorf("tick %d pane %d motion %v depth %v owner %d", tick, i, motion, tag, pane.previous)
 			}
+		}
+	}
+}
+
+// The blur of the lens comes after the captures, so a view in focus of
+// something keeps one history. Its still background must not show the jitter.
+func TestTemporalTransparentFocus(t *testing.T) {
+	for _, particle := range []bool{false, true} {
+		s := newStage(t, 64, 64, Config{AntiAliasing: AATemporal, DisableRayTracing: true, NoBackgroundPrewarm: true})
+		d := defaultMaterialDesc()
+		d.Features = []string{"UNLIT"}
+		d.Alpha = gfx.AlphaBlend
+		d.Params.BaseColor = mgl32.Vec4{1, 0, 0, .5}
+		pane, err := s.r.CreateMaterial(&d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		white := mgl32.Vec4{1, 1, 1, 1}
+		cube, bars := s.mesh(shapes.CubeMesh()), s.unlit(white)
+		p := s.p
+		// A small sharp pane in the corner, and slanted bars far behind it.
+		if particle {
+			p.Billboards = []gfx.Billboard{{MotionID: 7, Position: mgl32.Vec3{-.45, .45, -1.1}, Right: mgl32.Vec3{1, 0, 0}, Up: mgl32.Vec3{0, 1, 0}, HalfSize: mgl32.Vec2{.03, .03}, Color: mgl32.Vec4{1, 0, 0, .5}}}
+		} else {
+			p.Instances = []gfx.Instance{{Mesh: cube, Material: pane, MotionID: 7, Color: white, Transform: mgl32.Translate3D(-.45, .45, -1.1).Mul4(mgl32.Scale3D(.03, .03, .001))}}
+		}
+		for i := range 9 {
+			p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Material: bars, Color: white, Transform: mgl32.Translate3D(float32(i-4)*3, 0, -20).Mul4(mgl32.HomogRotate3DZ(.2)).Mul4(mgl32.Scale3D(.7, 30, .1))})
+		}
+		draw := func(n int) (last, img *image.NRGBA) {
+			for range n {
+				p.Frame++
+				last, img = img, s.draw()
+			}
+			return last, img
+		}
+		draw(3)
+		if n := s.r.views[0].taa.layers.last; n != 1 {
+			t.Fatalf("%d layers without a lens, want 1", n)
+		}
+		p.Views[0].Lens = gfx.Lens{FStop: 1, FocusDistance: 1.1}
+		p.Views[0].Optics.SensorHeight = .1
+		last, img := draw(12)
+		if s.r.frame.Focus[1] <= 0 || s.r.frame.TemporalWeight == 0 {
+			t.Fatal("no focus or no history")
+		}
+		change := 0
+		for y := 30; y < 60; y++ {
+			for x := 5; x < 59; x++ {
+				a, b := int(img.NRGBAAt(x, y).G), int(last.NRGBAAt(x, y).G)
+				change = max(change, a-b, b-a)
+			}
+		}
+		t.Logf("particle %v: the still background changes by up to %d", particle, change)
+		if change > 16 {
+			t.Errorf("particle %v: the still background flickers by %d", particle, change)
 		}
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/project"
@@ -36,7 +36,7 @@ func TestStandaloneEditor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	must(a.Start())
 	defer func() { must(a.Shutdown()) }()
 	s := &studio{root: t.TempDir(), path: "marker.scene"}

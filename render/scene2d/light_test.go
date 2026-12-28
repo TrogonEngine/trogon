@@ -3,6 +3,7 @@ package scene2d
 import (
 	"image"
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -152,6 +153,39 @@ func TestLight(t *testing.T) {
 	img = draw(lamp, Effects{Packet: &ball, X: 40, Y: 16, Layer: 9})
 	if l, rr, below := img.NRGBAAt(35, 14).R, img.NRGBAAt(45, 14).R, img.NRGBAAt(35, 18).R; l < rr+40 || below != 0 {
 		t.Errorf("ball: left %d, right %d, below %d", l, rr, below)
+	}
+}
+
+// A turned sprite casts the shadow of what it draws: a bar turned upright and
+// one that is upright without a turn look alike, also among so many that they
+// are in a tree.
+func TestTurnedShadow(t *testing.T) {
+	s := newStage(t, 64, 64)
+	l := &Lighting{Sun: gfx.DirectionalLight{Direction: mgl32.Vec3{1, 0, -1}, Color: mgl32.Vec3{1, 1, 1}}}
+	bar := func(r Rect, angle float32, more int) *image.NRGBA {
+		sc := Scene{Camera: Camera{Scale: 1}, Sprites: []Sprite{{Rect: Rect{0, 0, 64, 64}, Color: color.NRGBA{255, 255, 255, 255}, Light: 1},
+			{Rect: r, Color: color.NRGBA{255, 0, 0, 255}, Layer: 1, Height: 10, Art: Art{Angle: angle}}}}
+		for i := range more {
+			sc.Sprites = append(sc.Sprites, Sprite{Rect: Rect{float32(2 * i), 62, 1, 1}, Height: .1})
+		}
+		return s.draw("turned", &sc, l)
+	}
+	for _, more := range []int{0, 20} {
+		want, got := bar(Rect{30, 12, 4, 40}, 0, more), bar(Rect{12, 30, 40, 4}, math.Pi/2, more)
+		if want.NRGBAAt(38, 18).R != 0 || want.NRGBAAt(16, 32).R == 0 {
+			t.Fatalf("beside the upright bar %v, away from it %v", want.NRGBAAt(38, 18), want.NRGBAAt(16, 32))
+		}
+		for i := range want.Pix {
+			if want.Pix[i] != got.Pix[i] {
+				x, y := i/4%64, i/256
+				t.Fatalf("with %d more: pixel %d,%d is %v, want %v", more, x, y, got.NRGBAAt(x, y), want.NRGBAAt(x, y))
+			}
+		}
+	}
+	// Half a right angle: the shadow is beside the diagonal, not the box.
+	img := bar(Rect{12, 30, 40, 4}, math.Pi/4, 0)
+	if in, out := img.NRGBAAt(46, 40).R, img.NRGBAAt(50, 24).R; in != 0 || out == 0 {
+		t.Errorf("diagonal: beside it %d, away from it %d", in, out)
 	}
 }
 

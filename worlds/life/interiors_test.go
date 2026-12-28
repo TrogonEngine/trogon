@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds"
 	"github.com/trogonengine/trogon/worlds/life"
@@ -105,7 +105,7 @@ func TestInteriorProjectionAndCheckpoint(t *testing.T) {
 	}
 	p := life.NewPlugin(cfg)
 	cfg.Interiors[0].Layout.RoomSize = 1
-	app := engine(t, world.NewSimulation(), p)
+	app := engine(t, store.NewSimulation(), p)
 	w := create(t, app, "interiors", core.WorldPlay)
 	a, _ := life.Of(w)
 	s, _ := cw.StoreOf(w)

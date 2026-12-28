@@ -2,7 +2,6 @@ package worlds
 
 import (
 	"cmp"
-	"container/heap"
 	"context"
 	"fmt"
 	"maps"
@@ -242,6 +241,7 @@ type Network struct {
 	ground   *ground // stamped: graded roads and their shoulders
 	stamps   []Stamp
 	road     []bool
+	paths    *paths // the road cells and which adjoin
 	reserved []bool
 	// Present only when generating with a layer of saved edits.
 	generated string
@@ -320,14 +320,14 @@ func (g *Roads) generate(ctx context.Context, seed uint64, workers int, move fun
 	// Reserve the road corridors on the sampled terrain.
 	n.road = make([]bool, len(raw.height))
 	hub := raw.at(n.Landmarks[0].Cell)
-	n.road[hub] = true
-	network := []int32{hub}
 	roadRule := g.roadRule(raw)
+	search := newRoadSearch(raw, n.road, roadRule)
+	search.join(hub)
 	for _, l := range n.Landmarks[1:] {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		cells, reached := g.route(raw, n.road, network, raw.at(l.Cell))
+		cells, reached := search.to(raw.at(l.Cell))
 		if cells == nil {
 			from, blocked := raw.diagnose(reached, raw.at(l.Cell), roadRule)
 			return nil, raw.unreachable(seed, l, CheckRoad, from, blocked, roadRule)
@@ -336,12 +336,12 @@ func (g *Roads) generate(ctx context.Context, seed uint64, workers int, move fun
 		for i, c := range cells {
 			r.Cells[i] = raw.cell(c)
 			if !n.road[c] {
-				n.road[c] = true
-				network = append(network, c)
+				search.join(c)
 			}
 		}
 		n.Roads = append(n.Roads, r)
 	}
+	n.paths = newPaths(raw, n.road)
 
 	// Grade the roads, cut or fill their shoulders, stamp both into the
 	// patches and walk the result with the play limits.
@@ -522,50 +522,74 @@ func stepCost(gr *ground, road []bool, a, b int32) int64 {
 	return c
 }
 
-// route returns the cheapest road from any network cell to target under
-// the road rules, junction first. When there is none it returns nil and
-// the cells reachable from the network.
-func (g *Roads) route(raw *ground, road []bool, network []int32, target int32) ([]int32, []bool) {
-	dist := make([]int64, len(raw.height))
-	parent := make([]int32, len(raw.height))
-	for i := range dist {
-		dist[i], parent[i] = math.MaxInt64, -1
+// roadSearch finds the cheapest road from a growing network to one target
+// after another. A new road only brings cells closer to the network, so the
+// search goes on from the costs of the last one instead of starting over.
+type roadSearch struct {
+	raw  *ground
+	road []bool // the network
+	rule rule
+	cost []int64 // of the cheapest road to a cell; 0 on the network
+	open queue
+}
+
+func newRoadSearch(raw *ground, road []bool, r rule) *roadSearch {
+	s := &roadSearch{raw: raw, road: road, rule: r, cost: make([]int64, len(road))}
+	for i := range s.cost {
+		s.cost[i] = math.MaxInt64
 	}
-	q := &queue{}
-	for _, s := range network {
-		dist[s] = 0
-		heap.Push(q, item{0, s})
-	}
-	r := g.roadRule(raw)
+	return s
+}
+
+// join adds a cell to the network.
+func (s *roadSearch) join(c int32) {
+	s.road[c], s.cost[c] = true, 0
+	s.open.push(item{0, c})
+}
+
+// to returns the cheapest road from any network cell to target under the
+// road rules, junction first. When there is none it returns nil and the
+// cells reachable from the network.
+func (s *roadSearch) to(target int32) ([]int32, []bool) {
 	var nb [4]int32
-	for q.Len() > 0 {
-		it := heap.Pop(q).(item)
-		if it.cost > dist[it.i] {
+	for len(s.open) > 0 && s.open[0].cost < s.cost[target] {
+		it := s.open.pop()
+		if it.cost > s.cost[it.i] {
 			continue
 		}
-		if it.i == target {
-			var path []int32
-			for c := target; c >= 0; c = parent[c] {
-				path = append(path, c)
-			}
-			slices.Reverse(path)
-			return path, nil
-		}
-		for _, b := range raw.neighbours(it.i, &nb) {
-			if r(it.i, b).rule != "" {
+		for _, b := range s.raw.neighbours(it.i, &nb) {
+			if s.road[b] || s.rule(it.i, b).rule != "" {
 				continue
 			}
-			if c := it.cost + stepCost(raw, road, it.i, b); c < dist[b] {
-				dist[b], parent[b] = c, it.i
-				heap.Push(q, item{c, b})
+			if c := it.cost + stepCost(s.raw, s.road, it.i, b); c < s.cost[b] {
+				s.cost[b] = c
+				s.open.push(item{c, b})
 			}
 		}
 	}
-	reached := make([]bool, len(dist))
-	for i, d := range dist {
-		reached[i] = d != math.MaxInt64
+	if s.cost[target] == math.MaxInt64 {
+		reached := make([]bool, len(s.cost))
+		for i, d := range s.cost {
+			reached[i] = d != math.MaxInt64
+		}
+		return nil, reached
 	}
-	return nil, reached
+	// Walk back. Of several ways as cheap, take the cell with the lowest
+	// cost and then the lowest index, whatever order the search met them in.
+	path := []int32{target}
+	for c := target; !s.road[c]; {
+		best := item{math.MaxInt64, -1}
+		for _, a := range s.raw.neighbours(c, &nb) {
+			it := item{s.cost[a], a}
+			if it.before(best) && it.cost+stepCost(s.raw, s.road, a, c) == s.cost[c] && s.rule(a, c).rule == "" {
+				best = it
+			}
+		}
+		c = best.i
+		path = append(path, c)
+	}
+	slices.Reverse(path)
+	return path, nil
 }
 
 // ground holds the height and biome of each cell of a region, row by row.
@@ -669,17 +693,17 @@ func (gr *ground) diagnose(reached []bool, target int32, r rule) (from, blocked 
 	n := len(gr.height)
 	dist := make([]int64, n)
 	parent := make([]int32, n)
-	q := &queue{}
+	var q queue
 	for i := range n {
 		dist[i], parent[i] = math.MaxInt64, -1
 		if reached[i] {
 			dist[i] = 0
-			heap.Push(q, item{0, int32(i)})
+			q.push(item{0, int32(i)})
 		}
 	}
 	var nb [4]int32
-	for q.Len() > 0 {
-		it := heap.Pop(q).(item)
+	for len(q) > 0 {
+		it := q.pop()
 		if it.cost > dist[it.i] {
 			continue
 		}
@@ -693,7 +717,7 @@ func (gr *ground) diagnose(reached []bool, target int32, r rule) (from, blocked 
 			}
 			if cost < dist[c] {
 				dist[c], parent[c] = cost, it.i
-				heap.Push(q, item{cost, c})
+				q.push(item{cost, c})
 			}
 		}
 	}
@@ -711,8 +735,8 @@ func (gr *ground) diagnose(reached []bool, target int32, r rule) (from, blocked 
 // cell's own ground: the least earthwork that is fair to both.
 func (gr *ground) graded(road []bool, grade int64) *ground {
 	out := &ground{r: gr.r, w: gr.w, height: slices.Clone(gr.height), biome: slices.Clone(gr.biome)}
-	cut := gr.envelope(road, road, grade, 1)
-	fill := gr.envelope(road, road, grade, -1)
+	cut := gr.envelope(road, grade, 1)
+	fill := gr.envelope(road, grade, -1)
 	for i, ok := range road {
 		if ok {
 			// Floor division keeps the midpoint within grade.
@@ -723,32 +747,69 @@ func (gr *ground) graded(road []bool, grade int64) *ground {
 	return out
 }
 
-// envelope returns, for each cell v that through lets a walk reach from
-// a src cell, the minimum over src cells u of sign*height(u) +
-// grade*d(u, v), with d the number of steps between them through cells
-// that through holds, or any cells when through is nil. Other cells hold
-// math.MaxInt64.
-func (gr *ground) envelope(src, through []bool, grade, sign int64) []int64 {
-	v := make([]int64, len(src))
-	q := &queue{}
-	for i, ok := range src {
-		v[i] = math.MaxInt64
+// envelope returns, for each road cell v, the minimum over the road cells u
+// it is joined to of sign*height(u) + grade*d(u, v), with d the number of
+// steps between them along the roads. Other cells hold math.MaxInt64.
+func (gr *ground) envelope(road []bool, grade, sign int64) []int64 {
+	v := gr.seeds(road, sign)
+	var q queue
+	for i, ok := range road {
 		if ok {
-			v[i] = sign * int64(gr.height[i])
-			heap.Push(q, item{v[i], int32(i)})
+			q.push(item{v[i], int32(i)})
 		}
 	}
 	var nb [4]int32
-	for q.Len() > 0 {
-		it := heap.Pop(q).(item)
+	for len(q) > 0 {
+		it := q.pop()
 		if it.cost > v[it.i] {
 			continue
 		}
 		for _, b := range gr.neighbours(it.i, &nb) {
-			if (through == nil || through[b]) && it.cost+grade < v[b] {
+			if road[b] && it.cost+grade < v[b] {
 				v[b] = it.cost + grade
-				heap.Push(q, item{v[b], b})
+				q.push(item{v[b], b})
 			}
+		}
+	}
+	return v
+}
+
+// spread is envelope for every cell, with steps through any cells. Those
+// across and those along a row add up, so a sweep each way on each axis
+// finds them all.
+func (gr *ground) spread(road []bool, grade, sign int64) []int64 {
+	v := gr.seeds(road, sign)
+	w := int(gr.w)
+	take := func(i, from int) {
+		if v[from] < v[i]-grade {
+			v[i] = v[from] + grade
+		}
+	}
+	for row := 0; row < len(v); row += w {
+		for i := row + 1; i < row+w; i++ {
+			take(i, i-1)
+		}
+		for i := row + w - 2; i >= row; i-- {
+			take(i, i+1)
+		}
+	}
+	for i := w; i < len(v); i++ {
+		take(i, i-w)
+	}
+	for i := len(v) - w - 1; i >= 0; i-- {
+		take(i, i+w)
+	}
+	return v
+}
+
+// seeds holds sign times the height of the road cells and math.MaxInt64 for
+// the others.
+func (gr *ground) seeds(road []bool, sign int64) []int64 {
+	v := make([]int64, len(road))
+	for i, ok := range road {
+		v[i] = math.MaxInt64
+		if ok {
+			v[i] = sign * int64(gr.height[i])
 		}
 	}
 	return v
@@ -761,8 +822,8 @@ func (gr *ground) envelope(src, through []bool, grade, sign int64) []int64 {
 // change by at most bank per step. Where two roads are closer than banks
 // that steep allow, the band is pinched: lo is above hi.
 func (gr *ground) banks(road []bool, bank int64) (lo, hi []int64) {
-	hi = gr.envelope(road, nil, bank, 1)
-	lo = gr.envelope(road, nil, bank, -1)
+	hi = gr.spread(road, bank, 1)
+	lo = gr.spread(road, bank, -1)
 	for i := range lo {
 		lo[i] = -lo[i]
 	}
@@ -832,26 +893,57 @@ func abs64(v int64) int64 {
 	return v
 }
 
-// queue is a min-heap of cells by cost, then index, so equal costs pop
-// in a fixed order.
 type item struct {
 	cost int64
 	i    int32
 }
 
+func (a item) before(b item) bool { return a.cost < b.cost || a.cost == b.cost && a.i < b.i }
+
+// queue is a min-heap of cells by cost, then index, so equal costs pop
+// in a fixed order. container/heap would allocate for every cell.
 type queue []item
 
-func (q queue) Len() int { return len(q) }
-func (q queue) Less(i, j int) bool {
-	return cmp.Or(cmp.Compare(q[i].cost, q[j].cost), cmp.Compare(q[i].i, q[j].i)) < 0
+func (q *queue) push(it item) {
+	h := append(*q, it)
+	k := len(h) - 1
+	for k > 0 {
+		up := (k - 1) / 2
+		if !it.before(h[up]) {
+			break
+		}
+		h[k] = h[up]
+		k = up
+	}
+	h[k] = it
+	*q = h
 }
-func (q queue) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
-func (q *queue) Push(x any)   { *q = append(*q, x.(item)) }
-func (q *queue) Pop() any {
-	old := *q
-	it := old[len(old)-1]
-	*q = old[:len(old)-1]
-	return it
+
+func (q *queue) pop() item {
+	h := *q
+	top, it := h[0], h[len(h)-1]
+	h = h[:len(h)-1]
+	*q = h
+	if len(h) == 0 {
+		return top
+	}
+	k := 0
+	for {
+		j := 2*k + 1
+		if j >= len(h) {
+			break
+		}
+		if j+1 < len(h) && h[j+1].before(h[j]) {
+			j++
+		}
+		if !h[j].before(it) {
+			break
+		}
+		h[k] = h[j]
+		k = j
+	}
+	h[k] = it
+	return top
 }
 
 // Ground returns the height and biome of a cell on the stamped terrain:
@@ -864,6 +956,30 @@ func (n *Network) Ground(c procedural.Cell) (heightCM int32, b Biome, ok bool) {
 		return 0, 0, false
 	}
 	return n.ground.height[i], n.ground.biome[i], true
+}
+
+// Height returns the height in metres of the ground at x, z: that of the
+// full-detail patch meshes, between the samples of Ground. Beyond the last
+// samples of the region the ground stays level.
+func (n *Network) Height(x, z float32) (float32, bool) {
+	fx, fz := math.Floor(float64(x)), math.Floor(float64(z))
+	r := n.Region
+	if !(fx >= float64(r.MinX) && fx < float64(r.MaxX) && fz >= float64(r.MinZ) && fz < float64(r.MaxZ)) {
+		return 0, false
+	}
+	i, j, u, v := int32(fx), int32(fz), float64(x)-fx, float64(z)-fz
+	at := func(i, j int32) float64 {
+		h, _, _ := n.Ground(procedural.Cell{X: min(i, r.MaxX-1), Z: min(j, r.MaxZ-1)})
+		return float64(h) / 100
+	}
+	// The two triangles of a cell, as in Patches.Mesh.
+	low, high := at(i, j), at(i+1, j+1)
+	if v > u {
+		across := at(i, j+1)
+		return float32(low + float64(v*(across-low)) + float64(u*(high-across))), true
+	}
+	across := at(i+1, j)
+	return float32(low + float64(u*(across-low)) + float64(v*(high-across))), true
 }
 
 // Stamps returns the road cells, as path at their graded height, and the
@@ -893,51 +1009,4 @@ func (n *Network) Landmark(name string) (Landmark, bool) {
 		return Landmark{}, false
 	}
 	return n.Landmarks[i], true
-}
-
-// Route returns a shortest walk along road cells from one road cell to
-// another, both included, or nil when either is off the roads.
-func (n *Network) Route(from, to procedural.Cell) []procedural.Cell {
-	return n.RouteAvoiding(from, to, nil)
-}
-
-// RouteAvoiding finds a shortest road route without entering a blocked cell.
-// A walker already in a closed cell may leave it. The predicate must remain
-// stable during the search. A nil predicate leaves all roads open.
-func (n *Network) RouteAvoiding(from, to procedural.Cell, blocked func(procedural.Cell) bool) []procedural.Cell {
-	a, okA := n.ground.index(from)
-	b, okB := n.ground.index(to)
-	if !okA || !okB || !n.road[a] || !n.road[b] {
-		return nil
-	}
-	if a == b {
-		return []procedural.Cell{from}
-	}
-	parent := make([]int32, len(n.road))
-	for i := range parent {
-		parent[i] = -1
-	}
-	parent[a] = a
-	queue := []int32{a}
-	var nb [4]int32
-	for i := 0; i < len(queue) && parent[b] < 0; i++ {
-		for _, c := range n.ground.neighbours(queue[i], &nb) {
-			if n.road[c] && parent[c] < 0 && (blocked == nil || !blocked(n.ground.cell(c))) {
-				parent[c] = queue[i]
-				queue = append(queue, c)
-			}
-		}
-	}
-	if parent[b] < 0 {
-		return nil
-	}
-	var out []procedural.Cell
-	for c := b; ; c = parent[c] {
-		out = append(out, n.ground.cell(c))
-		if c == a {
-			break
-		}
-	}
-	slices.Reverse(out)
-	return out
 }

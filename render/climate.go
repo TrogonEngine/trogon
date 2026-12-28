@@ -4,13 +4,22 @@ import (
 	"fmt"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"math"
 )
 
-func fillClimate(f *gpuFrame, c gfx.Climate) {
+func (r *Renderer) cameraClimate(c weather.Climate) {
+	fillClimate(&r.frame, c)
+	if r.shared.ground.patch[3] > 0 && c.Submerged == 0 {
+		r.frame.WaterLight[2] = min(1, max(0, c.PuddleReflections))
+	}
+}
+
+func fillClimate(f *gpuFrame, c weather.Climate) {
 	f.Climate = mgl32.Vec4{c.Wetness, c.Snow, c.Puddles, c.Seconds}
 	f.Immersion = c.Absorption.Vec4(c.Submerged)
 	f.WaterTint = c.Inscatter.Vec4(c.WaterLevel)
+	f.WaterProfile = c.WaterProfile
 	f.WaterLight = mgl32.Vec4{c.Caustics, min(1, max(0, c.Rain))}
 	if c.Puddles > 0 && c.Submerged == 0 && c.PuddleReflections > 0 {
 		f.WaterLight[2] = min(1, c.PuddleReflections)
@@ -19,7 +28,13 @@ func fillClimate(f *gpuFrame, c gfx.Climate) {
 
 // WeatherCycle is persistent simulation state. One Advance applies a
 // piecewise-constant forecast. Apply once to each fresh view packet.
-type WeatherCycle struct{ Wetness, Snow, Puddles float32 }
+type WeatherCycle struct {
+	Wetness, Snow, Puddles float32
+	// Travel is how many metres the winds had carried the clouds by Seconds,
+	// the forecast's clock at the last Advance.
+	Travel  [2]float64
+	Seconds float64
+}
 type Forecast struct {
 	Hour, Storm, Rain, Snow, Temperature float32
 	Wind                                 mgl32.Vec2
@@ -35,6 +50,10 @@ func (w *WeatherCycle) Advance(dt float32, x Forecast) error {
 	dry := (.003 + .0004*max(0, x.Temperature) + .001*x.Wind.Len()) * (1 - x.Rain)
 	w.Wetness = min(1, max(0, w.Wetness+dt*(.23*x.Rain-dry)+melt))
 	w.Puddles = min(1, max(0, w.Puddles+dt*(max(0, w.Wetness-.55)*.18*x.Rain-.5*dry)+melt*.5))
+	for axis := range w.Travel {
+		w.Travel[axis] += float64((x.Seconds - w.Seconds) * float64(x.Wind[axis]))
+	}
+	w.Seconds = x.Seconds
 	return nil
 }
 func (w WeatherCycle) Apply(p *gfx.FramePacket, x Forecast, origin [2]float64, sea float32) {
@@ -44,7 +63,7 @@ func (w WeatherCycle) Apply(p *gfx.FramePacket, x Forecast, origin [2]float64, s
 	light := daylight * (1 - .85*x.Storm)
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{float32(c), -float32(s), .32}.Normalize(), Color: mgl32.Vec3{1, .33 + .63*daylight, .17 + .72*daylight}.Mul(3 * light), Shadows: light > 0, Angle: .009 + .08*x.Storm}
 	env := &p.Environment
-	env.Wind = gfx.Wind{Velocity: x.Wind, Gust: x.Storm, Seconds: float32(math.Remainder(x.Seconds, 4096)), Offset: mgl32.Vec2{float32(origin[0]), float32(origin[1])}}
+	env.Wind = weather.Wind{Velocity: x.Wind, Gust: x.Storm, Seconds: float32(math.Remainder(x.Seconds, 4096)), Offset: mgl32.Vec2{float32(origin[0]), float32(origin[1])}}
 	sky := CoastalAtmosphere(sea, 100)
 	sky.Sky.Zenith = sky.Sky.Zenith.Mul(light + .014)
 	sky.Sky.Horizon = sky.Sky.Horizon.Mul(light + .025).Add(mgl32.Vec3{.62, .15, .035}.Mul((1 - daylight) * daylight * 3))
@@ -54,9 +73,9 @@ func (w WeatherCycle) Apply(p *gfx.FramePacket, x Forecast, origin [2]float64, s
 	sky.Clouds.ShadowStrength = .23 + .72*x.Storm
 	sky.Fog.Density = .002 + .034*x.Storm
 	sky.Fog.Color = sky.Sky.Horizon
-	sky.Apply(env, AtmosphereFrame{Origin: origin, Seconds: x.Seconds})
+	sky.Apply(env, AtmosphereFrame{Origin: origin, Seconds: x.Seconds - w.Seconds, Travel: w.Travel})
 	env.Exposure = 1 / (.32 + light)
-	env.Climate = gfx.Climate{Rain: x.Rain, Snow: w.Snow, Wetness: w.Wetness, Puddles: w.Puddles, Seconds: env.Wind.Seconds}
+	env.Climate = weather.Climate{Rain: x.Rain, Snow: w.Snow, Wetness: w.Wetness, Puddles: w.Puddles, Seconds: env.Wind.Seconds}
 	if x.Rain+x.Snow == 0 || len(p.Views) == 0 {
 		return
 	}

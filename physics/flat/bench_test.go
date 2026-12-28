@@ -1,6 +1,7 @@
 package flat
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -132,4 +133,36 @@ func BenchmarkPile(b *testing.B) {
 		}
 	}
 	b.ReportMetric(float64(len(s.Contacts())), "contacts")
+}
+
+// BenchmarkSetGravity wakes crates that sleep on their own. The time per
+// body should not grow with their number.
+func BenchmarkSetGravity(b *testing.B) {
+	for _, n := range []int{1000, 8000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var bs []Body
+			for i := range n {
+				bs = append(bs, crate(i, v2{float32(i%400) * 1.5, .5 + 3*float32(i/400)}))
+			}
+			var cs []Collider
+			for i := range n/400 + 1 {
+				cs = append(cs, rect(100000+i, -500, 3*float32(i)-1, 1000, 3*float32(i)))
+			}
+			s := yard(b, cs, bs...)
+			run(b, s, 90)
+			if s.dyn.asleep != n {
+				b.Fatalf("%d of %d sleep", s.dyn.asleep, n)
+			}
+			up := s.Gravity().Mul(-1)
+			for b.Loop() {
+				b.StopTimer()
+				awake := s.Clone()
+				b.StartTimer()
+				if err := awake.SetGravity(up); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*n), "ns/body")
+		})
+	}
 }

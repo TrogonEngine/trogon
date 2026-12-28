@@ -9,7 +9,8 @@ import (
 )
 
 // Compile just the branch shared by every visibility pass. Opacity masks
-// follow the base map's UV set in every pass, including auxiliary channels.
+// follow the base map's UV set in every pass, including auxiliary channels,
+// and repeat by UVScale like the colours. Without an opacity output it is 1.
 func surfaceOpacity(s *gfx.SurfaceGraph) (string, error) {
 	out := s.Outputs["opacity"]
 	var use [129]bool
@@ -36,7 +37,11 @@ func surfaceOpacity(s *gfx.SurfaceGraph) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("fn surface_opacity(uv:vec2<f32>)->f32 {\n%sreturn clamp(px%d,0.0,1.0);\n}\n", code, out), nil
+	value := "1.0"
+	if out != 0 {
+		value = fmt.Sprintf("px%d", out)
+	}
+	return fmt.Sprintf("fn surface_opacity(st:vec2<f32>)->f32 {\nlet uv=st*%s;\n%sreturn clamp(%s,0.0,1.0);\n}\n", wgslFloat(orOne(s.UVScale)), code, value), nil
 }
 
 // Keep the engine's exact vertex programs and layouts for depth, shadow,
@@ -67,7 +72,7 @@ func (r *Renderer) opacityPrograms(s *gfx.SurfaceGraph) (string, error) {
 			if !strings.Contains(p.WGSL, "material_alpha(uv)") {
 				return "", fmt.Errorf("%s has no material mask", base)
 			}
-			p.WGSL = strings.ReplaceAll(p.WGSL, "material_alpha(uv)", "(material_alpha(uv)*surface_opacity(uv))") + "\n#include \"surface_projection.wgsl\"\n" + source
+			p.WGSL = strings.ReplaceAll(p.WGSL, "material_alpha(uv)", "(material_alpha(uv*"+wgslFloat(orOne(s.UVScale))+")*surface_opacity(uv))") + "\n#include \"surface_projection.wgsl\"\n" + source
 			if err := r.cache.register(&p); err != nil {
 				return "", err
 			}

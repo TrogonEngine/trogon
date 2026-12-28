@@ -49,7 +49,7 @@ func TestPaving(t *testing.T) {
 	for i := 0; i < len(m.Vertices); i += step {
 		v := m.Vertices[i:]
 		n, tangent := vec(v[3:6]), vec(v[8:11])
-		if !(mgl32.Abs(n.Len()-1) < 1e-5 && mgl32.Abs(tangent.Len()-1) < 1e-5 && mgl32.Abs(tangent.Dot(n)) < 1e-5 && v[11] == -1) {
+		if !(mgl32.Abs(n.Len()-1) < 1e-5 && mgl32.Abs(tangent.Len()-1) < 1e-5 && mgl32.Abs(tangent.Dot(n)) < 1e-5 && v[11] == 1) {
 			t.Fatal("invalid tangent basis", n, tangent)
 		}
 	}

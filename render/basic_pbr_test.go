@@ -5,8 +5,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestBasicPBRSelection(t *testing.T) {
@@ -61,11 +62,11 @@ func TestBasicPBRPixels(t *testing.T) {
 	}
 	id := s.surface(p)
 	white := mgl32.Vec3{1, 1, 1}
-	s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+	s.p.Environment.Sky = weather.Sky{Zenith: white, Horizon: white, Ground: white}
 	s.p.Sun.Direction = mgl32.Vec3{0, 0, -1}
 	s.p.Sun.Color = white.Mul(.4)
 	s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{1, 1, -1}, Color: white, Intensity: 2, Range: 6}}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: id, Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: id, Transform: mgl32.Translate3D(0, 0, -3), Color: white.Vec4(1)}}
 	fast := s.draw()
 	if fast.NRGBAAt(32, 32).G == 0 {
 		t.Fatal("unlit comparison")

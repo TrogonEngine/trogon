@@ -1,12 +1,27 @@
 package render
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 const interpolateShader = "trogon.interpolate"
+
+// FrameGenerationUnavailable reports a provider decline since the most
+// recent installation. Real images and the upscaler remain available.
+func (r *Renderer) FrameGenerationUnavailable() bool { return r.generationLost }
+
+// Only an explicit decline from a generation operation is recoverable.
+// Never hide an upscaler, device or command validation error.
+func (r *Renderer) declineGeneration(err error) bool {
+	if !errors.Is(err, gfx.ErrUnsupported) && !errors.Is(err, errors.ErrUnsupported) {
+		return false
+	}
+	r.generationLost = true
+	return true
+}
 
 // InterpolateView renders the midpoint between the last two successful
 // temporal frames. The texture uses RGBA8 sRGB for SDR or the view’s HDR format,
@@ -22,7 +37,7 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	}
 	t := &r.views[i]
 	h := &t.taa
-	if !r.temporal() || h.last.age == 0 || h.last.frame != r.stats.Frames {
+	if r.generationLost || !r.temporal() || h.last.age == 0 || h.last.frame != r.stats.Frames {
 		return 0, false, nil
 	}
 	if h.generatedFrame == h.last.frame {
@@ -56,23 +71,19 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	}
 	// finish already rotated the history. The next write slot contains the older image.
 	latest := &h.frames[1-h.write]
-	if latest.pair == 0 {
-		velocity := h.velocity
-		if velocity == 0 {
-			velocity = r.shared.white
-		}
-		b := temporalPassBindings{TaaMotion: velocity, TaaScene: latest.color, TaaDepth: t.depth, TaaPrevious: h.frames[h.write].color}
-		latest.pair, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "interpolation.pair", Layout: r.lay.temporalPass, Entries: b.entries()})
-		if err != nil {
-			return 0, false, err
-		}
+	if err := r.framePair(t, latest, &h.frames[h.write]); err != nil {
+		return 0, false, err
 	}
 	c := &r.cmds
 	c.Reset()
 	if r.adapter.Generate != nil {
 		d := h.adapterFrame
+		d.SceneLinear, d.Exposure, d.PreExposure, d.AutoExposure = false, 0, 0, 0
 		d.Scene, d.Previous, d.Output, d.OutputFormat, d.InputGroup = latest.color, h.frames[h.write].color, h.generated, format, latest.pair
 		if err := encodeAdapter(c, r.adapter.Generate, d); err != nil {
+			if r.declineGeneration(err) {
+				return 0, false, nil
+			}
 			return 0, false, err
 		}
 	} else {
@@ -92,4 +103,19 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	r.inflight = append(r.inflight, idx)
 	h.generatedFrame = h.last.frame
 	return h.generated, true, nil
+}
+
+// framePair makes latest.pair, the input of what works between two frames. It
+// has one motion per pixel, that of the nearest moving pane before the scene.
+func (r *Renderer) framePair(t *viewTargets, latest, previous *temporalFrame) (err error) {
+	if latest.pair != 0 {
+		return nil
+	}
+	velocity := t.taa.velocity
+	if velocity == 0 {
+		velocity = r.shared.white
+	}
+	b := temporalPassBindings{TaaMotion: velocity, TaaScene: latest.color, TaaDepth: t.depth, TaaPrevious: previous.color}
+	latest.pair, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "interpolation.pair", Layout: r.lay.temporalPass, Entries: b.entries()})
+	return err
 }

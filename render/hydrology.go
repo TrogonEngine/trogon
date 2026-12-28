@@ -46,7 +46,12 @@ func (f Forecast) At(x, z float32, storms []Storm) Forecast {
 // during the last step. Exposure is the fraction of precipitation
 // reaching the ground. Preserve all fields for deterministic checkpoints.
 type WaterCell struct {
+	SnowRelief                 float32 // signed change in physical snow height due to tracks
+	Ice                        float32 // frozen standing water, liquid-equivalent metres
+	Packed                     float32 // compacted part of Snow, liquid-equivalent metres
 	Bed, Depth, Snow, Exposure float32
+	Displaced                  float32 // hull volume divided by cell area, in metres
+	Sediment                   float32 // kg per square metre, retained on drying and resuspended on wetting
 	Wetness, Foam              float32
 	Flux, Velocity             mgl32.Vec2
 	Blocked                    [2]bool // impermeable +X, +Z faces
@@ -63,8 +68,8 @@ type Catchment struct {
 }
 
 type flowStep struct {
-	rain, snow, scale, water, foam, churn float32
-	previous                              mgl32.Vec2
+	rain, snow, scale, water, foam, churn, sediment float32
+	previous                                        mgl32.Vec2
 }
 
 // NewCatchment copies a row-major grid, with X varying first.
@@ -73,7 +78,7 @@ func NewCatchment(minimum mgl32.Vec2, spacing float32, side int, initial []Water
 		return nil, errors.New("render: invalid catchment grid")
 	}
 	for i, c := range initial {
-		if !(mgl32.Abs(c.Bed) < 1e6 && c.Depth >= 0 && c.Depth <= 1e4 && c.Snow >= 0 && c.Snow <= 1e4 && min(c.Wetness, c.Foam, c.Exposure) >= 0 && max(c.Wetness, c.Foam, c.Exposure) <= 1 && c.Flux.LenSqr() < 1e12 && c.Velocity.LenSqr() < 1e12) ||
+		if !(mgl32.Abs(c.Bed) < 1e6 && c.Depth >= 0 && c.Depth <= 1e4 && c.Displaced >= 0 && c.Displaced <= 1e3 && c.Sediment >= 0 && c.Sediment <= 1e8 && c.Snow >= 0 && c.Snow <= 1e4 && c.Packed >= 0 && c.Packed <= c.Snow && c.Ice >= 0 && c.Ice <= 1e4 && finite(c.SnowRelief) && min(c.Wetness, c.Foam, c.Exposure) >= 0 && max(c.Wetness, c.Foam, c.Exposure) <= 1 && c.Flux.LenSqr() < 1e12 && c.Velocity.LenSqr() < 1e12) ||
 			(i%side == side-1 || c.Blocked[0]) && (c.Flux[0] != 0 || c.Velocity[0] != 0) || (i >= side*(side-1) || c.Blocked[1]) && (c.Flux[1] != 0 || c.Velocity[1] != 0) {
 			return nil, errors.New("render: invalid water column or open boundary")
 		}
@@ -125,6 +130,15 @@ func (h *Catchment) Pour(x, z int, depth float32) error {
 // Full precipitation supplies 1 mm/s. Drying is in metres/s. Use zero
 // drying for a closed tank. A tick may span up to one second.
 func (h *Catchment) Step(dt float32, f Forecast, storms []Storm, drying float32) error {
+	return h.StepCoast(dt, f, storms, drying, CoastForcing{})
+}
+
+// StepCoast integrates the same solver with moving hulls and an optional
+// open sea boundary. Hull poses and levels are relative to the start of dt.
+func (h *Catchment) StepCoast(dt float32, f Forecast, storms []Storm, drying float32, coast CoastForcing) error {
+	if err := coast.validate(h); err != nil {
+		return err
+	}
 	if h.n < 2 || !(dt >= 0 && dt <= 1 && drying >= 0 && drying <= 1 && mgl32.Abs(f.Temperature) < 1000 && min(f.Rain, f.Snow) >= 0 && max(f.Rain, f.Snow) <= 1) || !finite(h.Min[:]...) {
 		return errors.New("render: invalid hydrology tick")
 	}
@@ -140,16 +154,25 @@ func (h *Catchment) Step(dt float32, f Forecast, storms []Storm, drying float32)
 	}
 	// Limit the gravity wave Courant number. A second limiter below
 	// enforces positivity even at a dry step or a steep waterfall.
+	total := dt
+	if coast.Sea != nil {
+		coast.Sea.impose(h, 0)
+	}
 	for dt > 0 {
 		deepest, top := float32(0), float32(math.Inf(-1))
 		for _, c := range h.cells {
 			deepest = max(deepest, c.Depth)
 			if c.Depth > .002 {
-				top = max(top, c.Bed+c.Depth)
+				top = max(top, c.floor()+c.Depth)
 			}
 		}
 		step := min(dt, 1.0/30, .4*h.spacing/float32(math.Sqrt(9.81*float64(deepest+.001))))
+		elapsed := total - (dt - step)
+		h.hulls(coast.Hulls, elapsed)
 		h.flow(step, max(0, f.Temperature)*.00002, drying, top)
+		if coast.Sea != nil {
+			coast.Sea.impose(h, elapsed/total)
+		}
 		dt -= step
 	}
 	return nil
@@ -160,11 +183,20 @@ func (h *Catchment) flow(dt, meltRate, drying, top float32) {
 	r := dt / h.spacing
 	for i := range a {
 		c := &a[i]
-		c.Snow += dt * .001 * w[i].snow
+		fresh := dt * .001 * w[i].snow
+		if c.SnowRelief < 0 {
+			c.SnowRelief = min(0, c.SnowRelief+fresh*10)
+		}
+		c.Snow += fresh
 		melt := min(c.Snow, meltRate*dt)
+		if melt > 0 {
+			c.SnowRelief *= 1 - melt/c.Snow
+		}
 		c.Snow -= melt
+		c.Packed = min(c.Packed, c.Snow)
 		c.Depth = max(0, c.Depth+dt*(.001*w[i].rain-drying)+melt)
 		w[i].water, w[i].foam, w[i].churn, w[i].scale = c.Depth, c.Depth*c.Foam, 0, 0
+		w[i].sediment = c.Sediment
 		w[i].previous = c.Flux
 	}
 	// Each face belongs to just one column. Reconstruct the water above
@@ -179,7 +211,7 @@ func (h *Catchment) flow(dt, meltRate, drying, top float32) {
 			head := flowDepth(c, b)
 			q, thickness := float32(0), max(.002, head)
 			if head > 0 {
-				slope := c.Bed - b.Bed + (c.Depth - b.Depth)
+				slope := c.floor() - b.floor() + (c.Depth - b.Depth)
 				// Dampen grid-scale oscillations behind a sudden release by
 				// diffusing momentum along the flow axis. Use the previous
 				// substep for both neighbours so traversal order is irrelevant.
@@ -189,7 +221,7 @@ func (h *Catchment) flow(dt, meltRate, drying, top float32) {
 				}
 				diffusion := .32 * r * float32(math.Sqrt(9.81*float64(head)))
 				momentum := c.Flux[axis] + diffusion*(back+w[j].previous[axis]-2*c.Flux[axis])
-				q = (momentum + 9.81*r*head*slope) / (1 + dt*(.45+.04/max(.001, head)))
+				q = (momentum + 9.81*r*head*slope) / (1 + dt*(.45+.04/max(.001, head)+min(40, 100*(c.Ice+b.Ice))))
 			}
 			// Divide by the water this step moves: the columns may be almost
 			// empty after it.
@@ -222,9 +254,14 @@ func (h *Catchment) flow(dt, meltRate, drying, top float32) {
 			a[i].Flux[axis] = q
 			// The solver keeps momentum when a column drains, so also hold the
 			// speed to that of a fall from the highest water.
-			fastest := float32(math.Sqrt(19.62 * float64(max(0, top-min(a[i].Bed, a[j].Bed)))))
+			fastest := float32(math.Sqrt(19.62 * float64(max(0, top-min(a[i].floor(), a[j].floor())))))
 			a[i].Velocity[axis] = min(fastest, max(-fastest, a[i].Velocity[axis]*w[from].scale))
 			volume := mgl32.Abs(q) * r
+			if a[from].Depth > 0 && a[from].Sediment > 0 {
+				carried := a[from].Sediment * min(1, volume/a[from].Depth)
+				w[from].sediment -= carried
+				w[to].sediment += carried
+			}
 			froth := volume * a[from].Foam
 			w[from].water -= volume
 			w[to].water += volume
@@ -235,13 +272,14 @@ func (h *Catchment) flow(dt, meltRate, drying, top float32) {
 				w[from].churn += volume * .5
 			} else {
 				// Aerate the receiving column of a steep advancing front.
-				drop := (a[from].Bed - a[to].Bed) + (a[from].Depth - a[to].Depth)
+				drop := (a[from].floor() - a[to].floor()) + (a[from].Depth - a[to].Depth)
 				w[to].churn += volume * min(1, max(0, drop/h.spacing-.16))
 			}
 		}
 	}
 	for i := range a {
 		c := &a[i]
+		c.Sediment = max(0, w[i].sediment)
 		c.Depth = max(0, w[i].water)
 		c.Wetness = max(min(1, c.Depth*3000), max(0, c.Wetness-dt*(drying*1000+.005)))
 		c.Foam = 0
@@ -278,8 +316,10 @@ func (h *Catchment) Current(x, z float32) mgl32.Vec2 {
 	}
 }
 
+func (c WaterCell) floor() float32 { return c.Bed + c.Displaced + c.Ice }
+
 func flowDepth(a, b WaterCell) float32 {
-	return max(a.Depth+min(0, a.Bed-b.Bed), b.Depth+min(0, b.Bed-a.Bed))
+	return max(a.Depth+min(0, a.floor()-b.floor()), b.Depth+min(0, b.floor()-a.floor()))
 }
 
 // bedAt samples the bed in grid coordinates during the caustic march.
@@ -294,7 +334,7 @@ func (h *Catchment) bedAt(x, z float32) float32 {
 	return a + (b-a)*v
 }
 
-// Sample interpolates water level, depth and advected foam.
+// Sample interpolates stage, total water-equivalent depth including ice, and advected foam.
 func (h *Catchment) Sample(x, z float32) (level, depth, foam float32, ok bool) {
 	x, z = (x-h.Min[0])/h.spacing, (z-h.Min[1])/h.spacing
 	if !(min(x, z) >= 0 && max(x, z) <= float32(h.n-1)) {
@@ -304,8 +344,8 @@ func (h *Catchment) Sample(x, z float32) (level, depth, foam float32, ok bool) {
 	u, v := x-float32(i), z-float32(j)
 	for k, w := range [4]float32{(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v} {
 		c := h.cells[(j+k/2)*h.n+i+k%2]
-		level += (c.Bed + c.Depth) * w
-		depth += c.Depth * w
+		level += (c.floor() + c.Depth) * w
+		depth += (c.Depth + c.Ice) * w
 		foam += c.Foam * w
 	}
 	return level, depth, foam, true

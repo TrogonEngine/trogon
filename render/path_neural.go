@@ -82,17 +82,10 @@ func (r *Renderer) CaptureTracedLight(p *gfx.FramePacket, smoothed bool) (*pathd
 	}
 	t := &r.views[0]
 	g := &t.path
-	raw := make([]byte, pathBytes(t.bw, t.bh))
-	tail := raw
-	for _, id := range g.buffers() {
-		if len(tail) == 0 {
-			break
-		}
-		n := min(uint64(len(tail)), g.span)
-		if err := reader.ReadBuffer(*id, 0, tail[:n]); err != nil {
-			return nil, err
-		}
-		tail = tail[n:]
+	tile := &g.tiles[0]
+	raw := make([]byte, pathStorage(t.bw, tile.rows, g.stride))
+	if err := reader.ReadBuffer(tile.buf, 0, raw); err != nil {
+		return nil, err
 	}
 	texels := make([]byte, int(t.w)*int(t.h)*8)
 	if err := r.dev.ReadTextureRegion(g.surface, t.w, t.h, texels); err != nil {
@@ -107,7 +100,7 @@ func (r *Renderer) CaptureTracedLight(p *gfx.FramePacket, smoothed bool) (*pathd
 	}
 	w, h, bank := int(t.w), int(t.h), int(u(6))
 	at := func(section, words, x, y int) int {
-		return pathPixelsAt/4 + int(u(7))*section + (y*int(u(10))+x)*words
+		return pathPixelsAt/4 + int(u(7))*section + ((y-int(tile.top))*int(u(10))+x)*words
 	}
 	source := 4 // PATH_B
 	if smoothed {
@@ -115,7 +108,15 @@ func (r *Renderer) CaptureTracedLight(p *gfx.FramePacket, smoothed bool) (*pathd
 	}
 	im := &pathdenoise.Image{W: w, H: h, Exposure: f(15), Light: make([]pathdenoise.Light, w*h),
 		Surface: make([]pathdenoise.Surface, w*h), Want: make([][3]float32, w*h), Skip: make([]bool, w*h)}
+	next := 1
 	for y := range h {
+		if y == int(tile.end) {
+			tile = &g.tiles[next]
+			next++
+			if err := reader.ReadBuffer(tile.buf, 0, raw); err != nil {
+				return nil, err
+			}
+		}
 		for x := range w {
 			i := y*w + x
 			l, s := &im.Light[i], &im.Surface[i]
@@ -138,15 +139,18 @@ func (r *Renderer) CaptureTracedLight(p *gfx.FramePacket, smoothed bool) (*pathd
 			s.Distance = max(0, min(60000, s.Distance))
 			nx, ny := (float32(x)+.5)/float32(w)*2-1, 1-(float32(y)+.5)/float32(h)*2
 			offset := v3(51).Mul(nx).Add(v3(54).Mul(ny))
-			ray := v3(57)
-			eye := v3(48)
+			eye, ray := v3(48), v3(57)
 			if u(8)&pathFlagOrtho != 0 {
 				eye = eye.Add(offset)
 			} else {
 				ray = ray.Add(offset)
 			}
 			s.Position = eye.Add(ray.Mul(s.Z))
-			if s.Glass {
+			if s.Glass && u(8)&pathFlagSplitGlass != 0 {
+				s.Body = [3]float32{1, 1, 1}
+				_, s.Distance = half(at(8+6*bank, 6, x, y) + 5)
+			}
+			if s.Glass || m>>24 == 3 {
 				s.Coat = [3]float32{1, 1, 1}
 				continue
 			}

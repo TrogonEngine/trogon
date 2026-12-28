@@ -94,7 +94,7 @@ func (e *studio) fit(n node, falls bool) world.SceneComponent {
 	s := e.view.meshes.get(n.mesh.Mesh)
 	if s.ok {
 		center, half = s.center, s.half
-	} else if n.mesh.Mesh == shapes[2].mesh {
+	} else if n.mesh.Mesh == basicShapes[2].mesh {
 		half[1] = 0
 	}
 	thin := false
@@ -102,9 +102,9 @@ func (e *studio) fit(n node, falls bool) world.SceneComponent {
 		thin = thin || half[k] < .01
 	}
 	switch {
-	case n.mesh.Mesh == shapes[1].mesh:
+	case n.mesh.Mesh == basicShapes[1].mesh:
 		c.Fields = []world.SceneField{field(1, core.UintValue(uint64(physics.ShapeSphere))), field(4, core.Float32Value(1))}
-	case n.mesh.Mesh == shapes[0].mesh || thin:
+	case n.mesh.Mesh == basicShapes[0].mesh || thin:
 		for k := range 3 {
 			if half[k] < .01 {
 				// The top stays where it is drawn.
@@ -360,7 +360,7 @@ func (e *studio) replaceMenu(at image.Point) {
 		return
 	}
 	l := &listBox{hint: "Search", none: "Nothing by that name"}
-	for i, s := range shapes {
+	for i, s := range basicShapes {
 		l.items = append(l.items, listItem{icon: []string{"cube", "cube", "grid"}[i], label: s.name, words: addWords[s.name], do: func() {
 			do := func() { e.replaceWithShape(i) }
 			e.repeatable("Replace with "+s.name, do)
@@ -375,17 +375,13 @@ func (e *studio) replaceMenu(at image.Point) {
 				do()
 			}})
 		}
-	}
-	if e.library != nil {
-		for _, it := range e.library.items {
-			if kindOf(it.Path) == prefabKind {
-				name := prefabFileName(it.Path)
-				l.items = append(l.items, listItem{icon: assetKinds[prefabKind].icon, label: name, note: "Prefab", do: func() {
-					do := func() { e.replaceWithPrefab(it) }
-					e.repeatable("Replace with "+name, do)
-					do()
-				}})
-			}
+		for _, it := range e.library.prefabs {
+			name := prefabFileName(it.Path)
+			l.items = append(l.items, listItem{icon: assetKinds[prefabKind].icon, label: name, note: "Prefab", do: func() {
+				do := func() { e.replaceWithPrefab(it) }
+				e.repeatable("Replace with "+name, do)
+				do()
+			}})
 		}
 	}
 	e.showBody("Replace "+count(len(e.selection()))+" with", at, l)
@@ -402,7 +398,7 @@ func (e *studio) replaceWithShape(i int) {
 	err := e.canReplace()
 	ids := e.topmost(e.selection())
 	if err == nil {
-		s := shapes[i]
+		s := basicShapes[i]
 		err = e.editEntities("Replace", ids, func(id uuid.UUID, w entityEdit) error {
 			if !w.has("gfx.mesh_instance") {
 				w.set("world.transform", 3, core.Vec3Value(s.size))
@@ -411,7 +407,7 @@ func (e *studio) replaceWithShape(i int) {
 			return nil
 		})
 	}
-	e.edited(e.current().id, err, "Replaced "+count(len(ids))+" with "+shapes[i].name)
+	e.edited(e.current().id, err, "Replaced "+count(len(ids))+" with "+basicShapes[i].name)
 }
 
 // replaceWithModel reads the model first, off the UI thread.
@@ -520,7 +516,7 @@ func (e *studio) replaceWith(ids []uuid.UUID, name string, fresh func() []world.
 		n, _ := e.find(id)
 		now.set("world.transform", 1, core.Vec3Value(n.local))
 		now.set("world.transform", 2, core.QuatValue(n.turn.V.Vec4(n.turn.W)))
-		if n.mesh.Mesh != shapes[0].mesh && n.mesh.Mesh != shapes[1].mesh && n.mesh.Mesh != shapes[2].mesh {
+		if n.mesh.Mesh != basicShapes[0].mesh && n.mesh.Mesh != basicShapes[1].mesh && n.mesh.Mesh != basicShapes[2].mesh {
 			now.set("world.transform", 3, core.Vec3Value(n.size))
 		}
 		entities = append(entities, parts...)
@@ -540,22 +536,43 @@ func (e *studio) pastePose(what string) {
 		err = e.lockedAmong(e.selection())
 	}
 	if err == nil {
-		from := e.clip.roots[e.clip.anchor].pose
-		err = e.editEntities("Paste "+what, e.selection(), func(id uuid.UUID, w entityEdit) error {
+		from, ids := e.clip.roots[e.clip.anchor].pose, e.selection()
+		picked, after := idSet(ids), make(map[uuid.UUID]world.GlobalTransform)
+		// pose is where an object is after the paste: one above it may be in
+		// the selection too, and takes it along.
+		var pose func(id uuid.UUID) world.GlobalTransform
+		pose = func(id uuid.UUID) world.GlobalTransform {
+			if to, ok := after[id]; ok {
+				return to
+			}
 			n, _ := e.find(id)
 			to := n.pose
-			switch what {
-			case "position":
-				to.Position = from.Position
-			case "rotation":
-				to.Rotation = from.Rotation
-			case "scale":
-				to.Scale = from.Scale
-			}
-			local := world.Transform(to)
+			after[id] = to // should the parents form a loop
 			if up, ok := e.find(n.parent); ok {
+				if now := pose(n.parent); now != up.pose {
+					to = world.Compose(now, world.Transform{Position: n.local, Rotation: n.turn, Scale: n.size})
+				}
+			}
+			if picked[id] {
+				switch what {
+				case "position":
+					to.Position = from.Position
+				case "rotation":
+					to.Rotation = from.Rotation
+				case "scale":
+					to.Scale = from.Scale
+				}
+			}
+			after[id] = to
+			return to
+		}
+		err = e.editEntities("Paste "+what, ids, func(id uuid.UUID, w entityEdit) error {
+			n, _ := e.find(id)
+			to := pose(id)
+			local := world.Transform(to)
+			if _, ok := e.find(n.parent); ok {
 				var err error
-				if local, _, err = world.KeepWorld(up.pose, to); err != nil {
+				if local, _, err = world.KeepWorld(pose(n.parent), to); err != nil {
 					return err
 				}
 			}
@@ -578,9 +595,10 @@ func (e *studio) clipLabel() string {
 // inOrder sorts ids as the hierarchy shows them.
 func (e *studio) inOrder(ids []uuid.UUID) []uuid.UUID {
 	order, _ := e.sceneOrder()
+	set := idSet(ids)
 	var out []uuid.UUID
 	for _, i := range order {
-		if slices.Contains(ids, e.nodes[i].id) {
+		if set[e.nodes[i].id] {
 			out = append(out, e.nodes[i].id)
 		}
 	}

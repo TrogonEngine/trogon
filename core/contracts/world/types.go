@@ -40,6 +40,7 @@ type Schemed interface {
 // allocate.
 type ComponentType struct {
 	schema core.ComponentSchema
+	state  core.ComponentSchema // schema without bounds, for loading a world that ran
 	// classes holds the persistence classes of the persisted fields; tag
 	// marks a component without fields.
 	classes   core.ClassMask
@@ -56,6 +57,7 @@ type componentOps interface {
 	init(p any)
 	get(p any, f core.FieldID) (core.Value, bool)
 	set(p any, f core.FieldID, v core.Value) error
+	restore(p any, f core.FieldID, v core.Value) error
 	hash(p any, h *core.StateHasher)
 	appendState(p any, dst []byte, m core.ClassMask) []byte
 	decodeState(p any, src []byte, m core.ClassMask) error
@@ -73,6 +75,17 @@ func (o *typeOps[T, PT]) get(p any, f core.FieldID) (core.Value, bool) {
 }
 func (o *typeOps[T, PT]) set(p any, f core.FieldID, v core.Value) error {
 	return PT(p.(*T)).SetField(f, v)
+}
+
+// restore uses the RestoreField method that schemagen writes for a component
+// whose SetField refuses some of the values its fields can hold.
+func (o *typeOps[T, PT]) restore(p any, f core.FieldID, v core.Value) error {
+	if r, ok := p.(interface {
+		RestoreField(core.FieldID, core.Value) error
+	}); ok {
+		return r.RestoreField(f, v)
+	}
+	return o.set(p, f, v)
 }
 func (o *typeOps[T, PT]) hash(p any, h *core.StateHasher) { PT(p.(*T)).HashState(h) }
 func (o *typeOps[T, PT]) appendState(p any, dst []byte, m core.ClassMask) []byte {
@@ -170,6 +183,13 @@ func (c *ComponentType) SetField(p any, f core.FieldID, v core.Value) error {
 	return c.ops.set(p, f, v)
 }
 
+// RestoreField puts back a value that [ComponentType.GetField] read from the
+// field. It checks less than SetField, as a system may have left a value there
+// that an edit could not.
+func (c *ComponentType) RestoreField(p any, f core.FieldID, v core.Value) error {
+	return c.ops.restore(p, f, v)
+}
+
 // HashState feeds the value's authored and runtime fields to h.
 func (c *ComponentType) HashState(p any, h *core.StateHasher) { c.ops.hash(p, h) }
 
@@ -265,6 +285,11 @@ func (t *Types) Add(ct ComponentType) error {
 		return fmt.Errorf("%w: %w: component %q may encode to %d bytes (limit %d)", ErrComponent, core.ErrSchema, ct.Name(), size, limit)
 	}
 	ct.byteLimit = max(MaxComponentBytes, size)
+	ct.state = ct.schema
+	ct.state.Fields = slices.Clone(ct.schema.Fields)
+	for i := range ct.state.Fields {
+		ct.state.Fields[i].HasMin, ct.state.Fields[i].HasMax = false, false
+	}
 	p := &ct
 	t.list = slices.Insert(t.list, i, p)
 	t.byKey[ct.key] = p

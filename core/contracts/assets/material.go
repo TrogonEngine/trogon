@@ -342,7 +342,15 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 			}
 		}
 	}
-	if len(spectrum.b) > 4 {
+	spectrum.bool(o.Conductor != nil)
+	if o.Conductor != nil {
+		for _, curve := range [2]gfx.Spectrum{o.Conductor.N, o.Conductor.K} {
+			for _, x := range curve {
+				spectrum.f32(x)
+			}
+		}
+	}
+	if len(spectrum.b) > 5 {
 		c.Add(TagOf("SPEC"), spectrum.b)
 	}
 	if o.Strand || o.IrisDepth > 0 {
@@ -465,6 +473,14 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 					s[i] = spectrum.f32()
 				}
 				*curve = s
+			}
+		}
+		if spectrum.bool() {
+			o.Conductor = new(gfx.ConductorSpectrum)
+			for _, curve := range []*gfx.Spectrum{&o.Conductor.N, &o.Conductor.K} {
+				for i := range curve {
+					curve[i] = spectrum.f32()
+				}
 			}
 		}
 		spectrum.end()

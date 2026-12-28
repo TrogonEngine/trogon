@@ -69,7 +69,7 @@ with the requested `online.Match`, including zero values. Omit the region
 to show all regions. `OpenOnly` hides games at capacity.
 
 A browser entry does not reserve a slot. Use the advertised address and
-key with the normal [multiplayer connection](../../docs/multiplayer.md).
+key with the normal [multiplayer connection](../../docs/guides/multiplayer.md).
 The game still checks the joining player's identity and roster.
 
 The HTTP interface accepts one read-only request shape. For example,

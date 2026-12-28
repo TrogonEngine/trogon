@@ -114,6 +114,28 @@
           "class": "runtime"
         }
       ]
+    },
+    {
+      "id": 4,
+      "name": "example.vane",
+      "package": "github.com/trogonengine/trogon/core/tools/schemagen/example",
+      "go_type": "Vane",
+      "version": 1,
+      "fingerprint": "3acd0d2a96d40624",
+      "fields": [
+        {
+          "id": 1,
+          "name": "top",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "facing",
+          "kind": "quat",
+          "class": "runtime"
+        }
+      ]
     }
   ]
 }

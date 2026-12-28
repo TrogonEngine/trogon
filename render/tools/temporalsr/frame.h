@@ -6,7 +6,7 @@
 // recording. A null command releases state after the queue fence.
 struct Frame {
     uint64_t state, gpu, device, command;
-    uint64_t images[5]; // linear colour, finite depth, UV motion, result, unused
+    uint64_t images[5]; // linear colour, finite depth, UV motion, result, DLSSD auxiliary
     uint64_t index, completed;
     uint32_t width, height, outWidth, outHeight, reset, generate;
     float jitterX, jitterY, nearZ, farZ, fov, elapsed;

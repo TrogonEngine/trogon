@@ -1,13 +1,14 @@
 package scenerender
 
 import (
+	"log/slog"
+	"testing"
+	"uuid"
+
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
-	"log/slog"
-	"testing"
-	"uuid"
 )
 
 type materialPageAssets struct {
@@ -21,6 +22,7 @@ func (r *materialPageAssets) Texture(h assets.Handle) (*assets.Texture, bool) {
 	}
 	return &r.tex, true
 }
+
 func TestVirtualMaterialLayouts(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -31,6 +33,8 @@ func TestVirtualMaterialLayouts(t *testing.T) {
 		{"opaque", 1024, 1024, 0, 0, true}, {"mask", 1024, 1024, 0, 0, true}, {"blend", 1024, 1024, 0, 0, false}, {"graph", 1024, 1024, 0, 0, true},
 		{"rectangle", 2048, 1024, 0, 0, true}, {"non-POT", 1536, 1536, 0, 0, true},
 		{"normal", 1024, 1024, 1024, 0, true}, {"normal-uv1", 1024, 1024, 1024, 1, true}, {"normal-small", 1024, 1024, 512, 0, true}, {"mr-small-uv1", 1024, 1024, 512, 1, true},
+		{"narrow", 1024, 256, 0, 0, false}, {"normal-large", 1024, 1024, 2048, 0, false}, {"graph-normal", 1024, 1024, 1024, 0, false},
+		{"height", 1024, 1024, 0, 0, false}, {"iris", 1024, 1024, 0, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dev := null.New(null.Config{})
@@ -42,14 +46,19 @@ func TestVirtualMaterialLayouts(t *testing.T) {
 			defer r.Close()
 			reg := &materialPageAssets{roomAssets: &roomAssets{t: t, held: map[assets.Handle]bool{}, meshes: meshes{rev: 1}, mat: assets.DefaultMaterial(), tex: assets.Texture{Name: "art", Format: assets.TexRGBA8SRGB, Width: uint32(tc.w), Height: uint32(tc.h), Mips: [][]byte{make([]byte, tc.w*tc.h*4)}}}}
 			reg.mat.Textures[assets.SlotBaseColor] = assets.TextureRef{Texture: assets.GUID{15: 3}}
-			if tc.name == "graph" {
+			switch tc.name {
+			case "graph-normal":
+				reg.mat.Surface = &gfx.SurfaceGraph{Detail: .3}
+			case "height":
+				reg.mat.Surface = &gfx.SurfaceGraph{Nodes: []gfx.PixelNode{{Op: "height"}}, Outputs: map[string]int{"red": 1}}
+			case "iris":
+				reg.mat.Optics.IrisDepth = .1
+			case "graph":
 				reg.mat.Surface = &gfx.SurfaceGraph{Detail: .3}
 				reg.mat.AlphaMode = assets.AlphaMask
-			}
-			if tc.name == "mask" {
+			case "mask":
 				reg.mat.AlphaMode = assets.AlphaMask
-			}
-			if tc.name == "blend" {
+			case "blend":
 				reg.mat.AlphaMode = assets.AlphaBlend
 			}
 			slot, bit := assets.SlotNormal, gfx.TexNormal
@@ -60,7 +69,7 @@ func TestVirtualMaterialLayouts(t *testing.T) {
 				reg.detail = assets.Texture{Name: "n", Format: assets.TexRGBA8, Width: uint32(tc.detail), Height: uint32(tc.detail), Mips: [][]byte{make([]byte, tc.detail*tc.detail*4)}}
 				reg.mat.Textures[slot] = assets.TextureRef{Texture: assets.GUID{15: 4}, TexCoord: tc.uv}
 			}
-			p := New(Config{})
+			p := NewPlugin(Config{})
 			p.reg, p.log, p.r = reg, slog.New(slog.DiscardHandler), r
 			defer p.Shutdown(nil)
 			p.refresh()
@@ -71,11 +80,20 @@ func TestVirtualMaterialLayouts(t *testing.T) {
 			if tc.uv == 1 && (mat.pages == nil || !mat.pages.bothUV || mat.tex.UV1&bit == 0) {
 				t.Fatal("missing separate UV request")
 			}
-			if tc.detail > 0 && (mat.tex.Normal != 0 || mat.tex.MetallicRoughness != 0) {
+			if tc.detail > 0 && tc.paged && (mat.tex.Normal != 0 || mat.tex.MetallicRoughness != 0) {
 				t.Fatal("paged detail duplicated in ordinary textures")
 			}
 			if id == 0 || (mat.pages != nil) != tc.paged || (mat.tex.BaseColor != 0) == tc.paged {
 				t.Fatal("unexpected base residency")
+			}
+			if !tc.paged {
+				return
+			}
+			// A decal reads whole maps.
+			mat.whole = true
+			p.refresh()
+			if mat.pages != nil || mat.tex.BaseColor == 0 {
+				t.Fatal("a decal's material is still paged")
 			}
 		})
 	}

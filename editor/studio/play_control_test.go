@@ -24,6 +24,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 	"github.com/trogonengine/trogon/editor/internal/gamepreview"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/window"
 )
 
 func docBytes(t *testing.T, s *studio) []byte {
@@ -438,6 +439,129 @@ func TestGameProblems(t *testing.T) {
 	if len(s.problems()) != 0 {
 		t.Fatal("a run that works fixes it")
 	}
+}
+
+// A game that quits ends Play, as its Quit button does in Play of a screen.
+func TestGameQuits(t *testing.T) {
+	s := hierarchyStudio(t)
+	host, err := gamepreview.Start(t.Context(), gamepreview.Config{Dir: t.TempDir()}, image.Pt(32, 24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.game.host, s.failed = host, ""
+	s.showGame(gamepreview.Status{Ended: true}, nil)
+	if s.game.host != nil || s.game.stopping != host || s.failed != "" || !strings.HasPrefix(s.status, "Stopped") {
+		t.Fatal(s.game.host, s.failed, s.status)
+	}
+	if err := s.game.close(); err != nil {
+		t.Fatal(err)
+	}
+	s.game.stopping = nil
+}
+
+// The program reads the project from the disk. Studio says when that is not
+// what the view shows.
+func TestGameWithoutUnsavedEdits(t *testing.T) {
+	s := hierarchyStudio(t)
+	s.win = window.NewPlugin(window.Config{Width: 1280, Height: 720})
+	s.game.dir = t.TempDir()
+	for _, edited := range []bool{false, true} {
+		if edited {
+			treeMust(t, s.scene.Document.Edit("Move", core.SetField(worldtest.ID(3), world.TransformComponentID, 1, core.Vec3Value([3]float32{5, 0, 0}))))
+		}
+		s.startGame()
+		if s.game.host == nil {
+			t.Fatal(s.status)
+		}
+		s.showGame(gamepreview.Status{PID: 4}, nil)
+		if strings.Contains(s.status, "without the unsaved edits") != edited {
+			t.Fatal(edited, s.status)
+		}
+		s.stopGame()
+		treeMust(t, s.game.close())
+		s.game.stopping = nil
+	}
+}
+
+// A game that was repaired while Play ran starts with a clean log, and what
+// it logs is not taken for the reason of its own crash.
+func TestRepairedGameLogs(t *testing.T) {
+	s := hierarchyStudio(t)
+	dir, size := t.TempDir(), image.Pt(64, 64)
+	put := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("go.mod", "module x\n\ngo 1.21\n")
+	put("main.go", "package main\n\nfunc main() { panic(\"first\") }\n")
+	s.game.dir = dir
+	h, err := gamepreview.Start(t.Context(), gamepreview.Config{Dir: dir, Project: dir, GameLog: s.out.log.opener("Game"), BuildLog: s.out.log.opener("Build")}, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	crashed := func(with string) {
+		t.Helper()
+		for end := time.Now().Add(60 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+			state, _ := h.Poll(size, nil)
+			s.noteGame(state)
+			if !state.Building && strings.Contains(state.Problem, with) {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatal("no crash", state)
+			}
+		}
+		if list := s.problems(); len(list) != 1 || list[0].text != "panic: "+with {
+			t.Fatalf("problems %+v", list)
+		}
+	}
+	crashed("first")
+	put("main.go", "package main\n\nimport \"log/slog\"\n\nfunc main() {\n\tslog.Info(\"level loaded\")\n\tslog.Error(\"no music\")\n\tpanic(\"second\")\n}\n")
+	crashed("second")
+	if lines, _ := s.out.log.find(logInfo, "level loaded"); len(lines) != 1 || lines[0].level != logInfo {
+		t.Fatalf("the repaired game logs %+v", lines)
+	}
+}
+
+// The asset rows follow the baker, also for files that no object uses.
+func TestAssetProblemsFollowTheBaker(t *testing.T) {
+	s, a := libraryStudio(t, map[string][]byte{"broken.glb": []byte("no model")})
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(s.root, "assets", name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	listed := func(want ...string) func() bool {
+		return func() bool {
+			now = now.Add(time.Second)
+			s.pollProblems(now)
+			var names []string
+			for _, p := range s.out.assets {
+				names = append(names, p.where)
+			}
+			slices.Sort(names)
+			return slices.Equal(names, want)
+		}
+	}
+	until(t, s, a, "the first broken file", listed("broken.glb"))
+	write("bad2.glb", []byte("no model"))
+	until(t, s, a, "the second broken file", listed("bad2.glb", "broken.glb"))
+	write("broken.glb", glbtest.Cube())
+	write("bad2.glb", glbtest.Cube())
+	until(t, s, a, "the repair", listed())
+
+	// A change while the baker is asked asks it once more.
+	s.out.checking = true
+	s.out.stale.Store(true)
+	listed()()
+	if !s.out.stale.Load() {
+		t.Fatal("lost a change")
+	}
+	s.out.checking = false
 }
 
 // Each view at both sizes, with everything of this file open.

@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 
 type vec = mgl32.Vec3
 
-var cubeMesh = uuid.UUID(testscene.MeshGUID(testscene.ShapeCube))
+var cubeMesh = uuid.UUID(shapes.MeshGUID(shapes.Cube))
 
 // The preview world owns the camera, lighting, grid and one proxy per
 // transform: its mesh, or a unit cube. None of these become authored scene components.
@@ -38,8 +38,9 @@ type viewport struct {
 	hideShadows             bool
 	fov                     float32
 	hideGrid, hideHighlight bool
-	hidePlayIcons           bool // Play shows only what the game draws
-	showBadges              bool // icons stand for what a game does not draw
+	hidePlayIcons           bool  // Play shows only what the game draws
+	moved                   []int // room for showMoved
+	showBadges              bool  // icons stand for what a game does not draw
 	shade                   shading
 	hover                   uuid.UUID        // what a click would select
 	outlines                []render.Outline // around the selection, by proxy
@@ -248,12 +249,41 @@ func (v *viewport) sync(s *session) error {
 	v.plainSun(&sun)
 	*st.Get(v.light, gfx.SunComponentID).(*gfx.Sun) = sun
 	st.Get(v.light, world.TransformComponentID).(*world.Transform).Rotation = rotation
+	v.aim(st)
+	st.Touch()
+	return nil
+}
+
+// aim puts the camera where the view looks from.
+func (v *viewport) aim(st world.Store) {
 	st.Get(v.camera, gfx.CameraComponentID).(*gfx.Camera).FovY = v.angle()
 	cam := st.Get(v.camera, world.TransformComponentID).(*world.Transform)
 	cam.Rotation = v.rotation()
 	cam.Position = v.stand()
+}
+
+// move is sync when only the places of some nodes and the view changed since
+// the last one. It reports false if that takes a sync.
+func (v *viewport) move(s *session, moved []int) bool {
+	st, _ := world.StoreOf(v.w)
+	if len(v.cubes) != len(s.nodes) {
+		return false
+	}
+	for _, i := range moved {
+		n := &s.nodes[i]
+		tr := st.Get(v.cubes[i], world.TransformComponentID).(*world.Transform)
+		if n.sun != nil || n.land != nil {
+			return false
+		}
+		tr.Position, tr.Rotation = n.pose.Position, n.pose.Rotation
+	}
+	v.generation++
+	v.floorGrid(st)
+	v.standGrid(st)
+	v.cleanGrid(s, st)
+	v.aim(st)
 	st.Touch()
-	return nil
+	return true
 }
 
 // ray returns the camera position and the direction through pt.

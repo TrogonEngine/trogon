@@ -3,12 +3,13 @@
 #include "fullscreen.wgsl"
 #include "reproject.wgsl"
 #include "srgb.wgsl"
-#include "pq.wgsl"
+#include "display_rgb.wgsl"
 
 fn midpoint_output(rgb:vec3<f32>)->vec3<f32>{
-    if frame.display.w>0.0{return hdr10_pq(rgb*frame.display.y);}
-    if frame.display.y>0.0{return rgb*frame.display.y;}
-    return srgb(rgb);
+    let result=display_rgb(rgb);
+    if frame.display.w>0.0{return pq_rec2020(result*frame.display.y);}
+    if frame.display.y>0.0{return result*frame.display.y;}
+    return srgb(result);
 }
 
 @vertex fn vs_main(@builtin(vertex_index) i:u32) -> @builtin(position) vec4<f32> {

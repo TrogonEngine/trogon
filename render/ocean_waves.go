@@ -531,9 +531,10 @@ func (s *oceanSea) host(o *Ocean) {
 // Immerse is OceanFrame.Immerse with the waves of the last Append: a camera
 // between crests goes under when one passes.
 func (o *Ocean) Immerse(p *gfx.FramePacket, f OceanFrame, eye mgl32.Vec3) {
-	level := f.Surface(eye[0], eye[2])
-	if y, ok := o.HeightAt(eye[0], eye[2]); ok {
-		level = y
-	}
-	f.immerse(p, eye, level)
+	f.immerse(p, eye, func(x, z float32) float32 {
+		if y, ok := o.HeightAt(x, z); ok {
+			return y
+		}
+		return f.Surface(x, z)
+	})
 }

@@ -23,12 +23,25 @@ type GIConfig struct {
 	Sweeps int
 	// DisableSky excludes environment light from escaped probe paths.
 	DisableSky bool
-	// AutoProxies simplifies dense opaque rigid meshes for bounce light
+	// AutoProxies simplifies dense rigid meshes and wind cutouts for bounce light
 	// when a frame does not already supply an authored proxy model.
 	AutoProxies bool
 	// BurstProbeBudget temporarily raises the probe budget for a sweep
 	// after a major lighting change. Zero keeps the usual fixed budget.
 	BurstProbeBudget int
+	// Cascades includes the near grid and up to three wider outdoor grids.
+	// Zero uses just the near grid. Authored room bounds take precedence.
+	Cascades int
+	// RefineWalls inserts a denser grid around the nearest thin partition.
+	RefineWalls bool
+	// AdaptiveRays trades samples between noisy and quiet neighbours in the queue.
+	AdaptiveRays bool
+	// Quadratic keeps five extra directional coefficients per channel.
+	Quadratic bool
+	// Media includes fog and cloud transport in indirect light.
+	Media bool
+	// SelectiveUpdates skips untouched probes after settled material edits.
+	SelectiveUpdates bool
 }
 
 func (c GIConfig) normalized() (GIConfig, error) {
@@ -39,6 +52,9 @@ func (c GIConfig) normalized() (GIConfig, error) {
 	case "low", "medium", "high":
 	default:
 		return c, fmt.Errorf("render: invalid GI quality %q", c.Quality)
+	}
+	if c.Cascades < 0 || c.Cascades > 4 {
+		return c, fmt.Errorf("render: GI requires 0–4 cascades")
 	}
 	if c.Rays == 0 {
 		c.Rays = 64
@@ -65,6 +81,8 @@ func (c GIConfig) normalized() (GIConfig, error) {
 }
 
 type automaticGI struct {
+	regions, plan   []dynamicgi.Region
+	emissionScale   map[gfx.TextureID]float32 // normalized CPU proxies for HDR neural maps
 	lighting        giLighting
 	proxies         giProxyCache
 	work            GIWork
@@ -76,7 +94,16 @@ type automaticGI struct {
 	poseRevision    uint64
 	hostDeformation bool
 	lights          []gfx.Light // the packet's, and the moon
+	sun, moon       mgl32.Vec3  // the light of both through the air
 	live            map[gfx.MeshID]*liveGeometry
+	// The packet's instances and weights with the plays as weights.
+	played  []gfx.Instance
+	weights []gfx.MorphWeight
+	// The centres of the last frame's camera grids.
+	centers, nextCenters []mgl32.Vec3
+	// The grids and volume whose light the probe buffer still holds.
+	movedRegions []dynamicgi.Region
+	movedFrom    *gfx.IrradianceVolume
 }
 
 func (g *automaticGI) init() {
@@ -98,6 +125,7 @@ func (g *automaticGI) stop() error {
 		g.scene = nil
 	}
 	g.remaining, g.active = 0, false
+	g.movedFrom, g.centers = nil, g.centers[:0]
 	g.lighting, g.work = giLighting{}, GIWork{}
 	clear(g.proxies.selected)
 	return nil
@@ -138,6 +166,11 @@ func (r *Renderer) SetDynamicGI(config GIConfig) error {
 // DynamicGI reports the requested settings, including resolved defaults.
 func (r *Renderer) DynamicGI() GIConfig { return r.cfg.DynamicGI }
 
+// automaticGI reports whether a frame with instances updates its indirect light.
+func (r *Renderer) automaticGI() bool {
+	return r.cfg.DynamicGI.Enabled && r.builtins && !r.low() && r.dev.Caps().Backend.DesktopCompute()
+}
+
 // GIProgress reports pending probes and whether automatic GI is active.
 func (r *Renderer) GIProgress() (int, bool) {
 	if !r.autoGI.active || r.low() {
@@ -159,6 +192,9 @@ func (g *automaticGI) mesh(id gfx.MeshID, m *gfx.MeshData) {
 		t.Normal = slices.Clone(t.Normal)
 		t.Tangent = slices.Clone(t.Tangent)
 	}
+	if m.Baked != nil {
+		d.Morphs = bakedTargets(m)
+	}
 	g.src.Meshes[id] = d
 	g.proxies.retain(id, m, d)
 }
@@ -167,11 +203,29 @@ func (g *automaticGI) material(id gfx.MaterialID, d *gfx.MaterialDesc) {
 	if g.src.Materials == nil {
 		return
 	}
-	m := &gfx.MaterialDesc{Alpha: d.Alpha, Params: d.Params, Textures: d.Textures, NoCastShadows: d.NoCastShadows, Wind: d.Wind}
+	m := &gfx.MaterialDesc{Alpha: d.Alpha, Params: d.Params, Textures: d.Textures, NoCastShadows: d.NoCastShadows, DoubleSided: d.DoubleSided, Wind: d.Wind}
+	if scale := g.emissionScale[d.Textures.Emissive]; scale > 0 {
+		m.Params.Emissive = m.Params.Emissive.Mul(scale)
+	}
 	if waterShader(d.Shader) {
 		// The ocean shader stores wind parameters in BaseColor. Use its
 		// deep-water body color when tracing indirect light.
 		m.Params.BaseColor = mgl32.Vec4{.0015, .023, .062, 1}
+	}
+	if d.VirtualTile != 0 {
+		// The page table is not a map, and other pages of the atlas come and
+		// go. Keep the first page, which shows the whole image.
+		delete(g.src.Textures, d.Textures.MetallicRoughness)
+		m.Textures.MetallicRoughness = 0
+		g.firstPage(d.Textures.BaseColor, int(d.VirtualTile))
+		if d.VirtualDetail {
+			m.Textures.MetallicRoughness = d.Textures.Normal
+			if page := g.firstPage(d.Textures.Normal, int(d.VirtualTile)); page != nil {
+				for i := 0; i+3 < len(page); i += 4 {
+					page[i+1], page[i+2] = page[i+2], page[i+3]
+				}
+			}
+		}
 	}
 	// Custom formats may have no CPU sampler. Use the material factors.
 	for _, tex := range []*gfx.TextureID{&m.Textures.BaseColor, &m.Textures.Emissive, &m.Textures.MetallicRoughness} {
@@ -201,33 +255,74 @@ func (g *automaticGI) texture(id gfx.TextureID, f gfx.TextureFormat, w, h uint32
 	g.src.Textures[id] = t
 }
 
-// Follow authored rooms exactly. Scenes without a volume use a snapped
-// camera neighborhood so sub-cell camera motion does not reset the sweep.
-func giGrid(p *gfx.FramePacket, quality string) gfx.IrradianceVolume {
+// firstPage replaces an atlas with its first page, without the border, and
+// returns the new pixels. It returns nil when the page is already there.
+func (g *automaticGI) firstPage(id gfx.TextureID, tile int) []byte {
+	t := g.src.Textures[id]
+	if t == nil || int(t.Width) < tile+2 || int(t.Height) < tile+2 {
+		return nil
+	}
+	page := make([]byte, 0, 4*tile*tile)
+	for y := range tile {
+		at := 4 * ((y+1)*int(t.Width) + 1)
+		page = append(page, t.Mips[0][at:at+4*tile]...)
+	}
+	g.src.Textures[id] = &gfx.TextureData{Width: uint32(tile), Height: uint32(tile), Format: t.Format, Mips: [][]byte{page}}
+	return page
+}
+
+// giSpan is the width in metres of the grid around a camera, twice its height.
+const giSpan = 24
+
+func giCells(quality string) int {
+	switch quality {
+	case "low":
+		return 6
+	case "high":
+		return 16
+	}
+	return 10
+}
+
+// giCenter snaps the camera to some 8 metres, so that motion within a cell
+// does not reset the sweep. The steps are whole probe distances: the probes
+// of two neighbouring grids share their places. Each axis keeps the value of
+// the closest held centre until the camera is a little way past the middle,
+// or a head bobbing there would move the grid with every step.
+func giCenter(p *gfx.FramePacket, quality string, held []mgl32.Vec3) (center mgl32.Vec3) {
+	if p.Environment.Irradiance != nil || len(p.Views) == 0 || p.Views[0].View.Det() == 0 {
+		return center
+	}
+	eye := p.Views[0].View.Inv().Col(3).Vec3()
+	cell := float64(giSpan) / float64(giCells(quality))
+	step := cell * math.Round(8/cell)
+	closest := float32(math.MaxFloat32)
+	var last mgl32.Vec3
+	for _, c := range held {
+		if d := c.Sub(eye).LenSqr(); d < closest {
+			closest, last = d, c
+		}
+	}
+	for i, x := range eye {
+		center[i] = float32(math.Round(float64(x)/step) * step)
+		if len(held) > 0 && math.Abs(float64(x)-float64(last[i])) <= step/2+.25 {
+			center[i] = last[i]
+		}
+	}
+	return center
+}
+
+// Follow authored rooms exactly. Scenes without a volume use the camera's
+// neighborhood around center.
+func giGrid(p *gfx.FramePacket, quality string, center mgl32.Vec3) gfx.IrradianceVolume {
 	var v gfx.IrradianceVolume
 	if room := p.Environment.Irradiance; room != nil {
 		v.Min, v.Max = room.Min, room.Max
 	} else {
-		var center mgl32.Vec3
-		if len(p.Views) > 0 {
-			view := p.Views[0].View
-			if view.Det() != 0 {
-				center = view.Inv().Col(3).Vec3()
-			}
-			for i, x := range center {
-				center[i] = float32(math.Round(float64(x)/8)) * 8
-			}
-		}
-		size := mgl32.Vec3{12, 6, 12}
+		size := mgl32.Vec3{giSpan / 2, giSpan / 4, giSpan / 2}
 		v.Min, v.Max = center.Sub(size), center.Add(size)
 	}
-	cells := 10
-	switch quality {
-	case "low":
-		cells = 6
-	case "high":
-		cells = 16
-	}
+	cells := giCells(quality)
 	extent := v.Max.Sub(v.Min)
 	longest := max(extent[0], extent[1], extent[2], 1e-6)
 	for i, span := range extent {
@@ -239,40 +334,91 @@ func giGrid(p *gfx.FramePacket, quality string) gfx.IrradianceVolume {
 	return v
 }
 
-func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
-	c, g := r.cfg.DynamicGI, &r.autoGI
-	v := giGrid(p, c.Quality)
-	if g.scene != nil {
-		old := g.scene.Volume()
-		if old.Min != v.Min || old.Max != v.Max || old.Res != v.Res {
-			if err := g.stop(); err != nil {
-				return err
+// litOnly replaces lamps of negative light, which a fade may pass through, by
+// dark ones. The probes cannot take light away.
+func (g *automaticGI) litOnly(p *gfx.FramePacket) {
+	dark := func(l *gfx.Light) bool { return min(l.Intensity, l.Color[0], l.Color[1], l.Color[2]) < 0 }
+	for i := range p.Lights {
+		if !dark(&p.Lights[i]) {
+			continue
+		}
+		g.lights = append(g.lights[:0], p.Lights...)
+		for i := range g.lights {
+			if l := &g.lights[i]; dark(l) {
+				l.Intensity = 0
+				for c := range l.Color {
+					l.Color[c] = max(0, l.Color[c])
+				}
 			}
 		}
+		p.Lights = g.lights
+		return
+	}
+}
+
+// holdAir keeps the light that comes through the air until it changes enough
+// to be seen. It is a little different at every height, and each change would
+// start the probes anew. The air's sky is held in the same way (airStamp).
+func (g *automaticGI) holdAir(p *gfx.FramePacket) {
+	hold := func(held, now *mgl32.Vec3) {
+		if now.Sub(*held).Len() > .01*max(now.Len(), held.Len()) {
+			*held = *now
+		}
+		*now = *held
+	}
+	hold(&g.sun, &p.Sun.Color)
+	hold(&g.moon, &p.Moon.Color)
+}
+
+func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
+	c, g := r.cfg.DynamicGI, &r.autoGI
+	g.plan = r.giRegions(p, c, g.plan)
+	if g.scene != nil && !slices.Equal(g.regions, g.plan) {
+		// A second move before an upload still starts from the light on the GPU.
+		if g.movedFrom == nil {
+			g.movedFrom = g.scene.Volume()
+			g.movedRegions = append(g.movedRegions[:0], g.regions...)
+		}
+		if err := g.scene.Move(g.plan); err != nil {
+			return err
+		}
+		g.regions = append(g.regions[:0], g.plan...)
 	}
 	if g.scene == nil {
-		s, err := dynamicgi.NewScene(v, c.Rays, c.Bounces)
+		s, err := dynamicgi.NewRegionScene(g.plan, c.Rays, c.Bounces)
 		if err != nil {
 			return err
 		}
 		g.scene = s
+		g.regions = append(g.regions[:0], g.plan...)
 		g.src.Specular = c.Specular
 		g.src.Sky = !c.DisableSky
 		g.src.Sweeps = c.Sweeps
+		g.src.Media = c.Media
+		g.src.SelectiveUpdates = c.SelectiveUpdates
+		g.src.AdaptiveRays, g.src.Quadratic = c.AdaptiveRays, c.Quadratic
 	}
 	g.seed = p.Environment.Irradiance
 	defer func() { g.seed = nil }()
 	a, src := &r.animation, g.src
+	given := p.Lights
+	sun, moon := p.Sun, p.Moon
+	defer func() { p.Lights, p.Sun, p.Moon = given, sun, moon }()
+	g.litOnly(p)
+	if r.air.on {
+		g.holdAir(p)
+	}
+	// Before the moon joins the lamps: it would outshine any change of theirs.
+	budget := g.lighting.schedule(c, p, len(g.scene.Volume().SH))
 	if moonLit(p) {
 		// To the probes the moon is a lamp far outside the scene.
-		given, away := p.Lights, float32(1000)
+		away := float32(1000)
+		v := g.scene.Volume()
 		at := v.Min.Add(v.Max).Mul(.5).Sub(p.Moon.Direction.Normalize().Mul(away))
-		g.lights = append(append(g.lights[:0], given...), gfx.Light{Position: at, Color: p.Moon.Color, Intensity: away * away, Range: 1e6, Shadows: true})
+		g.lights = append(append(g.lights[:0], p.Lights...), gfx.Light{Position: at, Color: p.Moon.Color, Intensity: away * away, Range: 1e6, Shadows: true, Channels: p.Moon.Channels})
 		p.Lights = g.lights
-		defer func() { p.Lights = given }()
 	}
-	budget := g.lighting.schedule(c, p, len(g.scene.Volume().SH))
-	g.work = GIWork{ProbeBudget: budget}
+	g.work = GIWork{ProbeBudget: budget, Regions: len(g.regions), Probes: len(g.scene.Volume().SH)}
 	if len(p.GIProxies) != 0 {
 		q, err := indirectPacket(p)
 		if err != nil {
@@ -290,6 +436,9 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 		g.remaining, g.active, g.warned = left, true, false
 		return nil
 	}
+	instances, weights := p.Instances, p.Morphs
+	r.giPlays(p)
+	defer func() { p.Instances, p.Morphs = instances, weights }()
 	if a.gpu && !a.giFailed && !g.hostDeformation {
 		skin, err := a.giSkin(r, p, g)
 		if err != nil {
@@ -301,7 +450,7 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 			src.Skin = skin
 		}
 	}
-	original := p.Joints
+	original, before := p.Joints, a.before
 	update := func() (int, error) {
 		if a.gpu && (a.giFailed || g.hostDeformation) {
 			p.Joints = a.giJoints(p, g)
@@ -319,16 +468,17 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 		left, err := r.UpdateSceneGI(p, g.scene, src, budget)
 		p.Instances = instances
 		p.Joints = original
+		if err != nil {
+			// A discarded GI command list cannot provide the raster palette.
+			a.before = before
+			a.stats.Dispatches, a.stats.GITriangles, a.stats.GIPoseDispatches = 0, 0, 0
+		}
 		return left, err
 	}
-	before := a.before
 	left, err := update()
 	if !g.hostDeformation && errors.Is(err, gfx.ErrUnsupported) {
 		// The builder or descriptor buffer exceeded this device's limits.
-		// A discarded GI command list cannot provide the raster palette.
-		g.hostDeformation, a.before = true, before
-		a.stats.Dispatches, a.stats.GITriangles, a.stats.GIPoseDispatches = 0, 0, 0
-		src.Skin = nil
+		g.hostDeformation, src.Skin = true, nil
 		left, err = update()
 	}
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -30,8 +31,50 @@ func TestRedact(t *testing.T) {
 		{`{"agent_id":"a","token":"` + agentTok + `"}`, `{"agent_id":"a","token":"[REDACTED]"}`},
 		{`"api_key": "hunter2hunter2"`, `"api_key": "[REDACTED]"`},
 		{"Authorization: Bearer " + b64Key, "Authorization: [REDACTED]"},
+		{"Authorization: Bearer " + b64Key + " failed", "Authorization: [REDACTED] failed"},
+		{"Authorization: Token hunter2 failed", "Authorization: [REDACTED] failed"},
+		{"Proxy-Authorization: Negotiate YIIhunter2==\nHost: a", "Proxy-Authorization: [REDACTED]\nHost: a"},
+		{`Authorization: Digest username="al", realm="a b", response="hunter2" sent`, "Authorization: [REDACTED] sent"},
+		{"Authorization: AWS4-HMAC-SHA256 Credential=AK/s3, SignedHeaders=host;date, Signature=hunter2", "Authorization: [REDACTED]"},
+		{`{"Authorization":"ApiKey \"hunter2\" x","n":1}`, `{"Authorization":"[REDACTED]","n":1}`},
+		{"map[Accept:[*/*] Authorization:[Bearer hunter2] Cookie:[a=1; b=hunter2]]", "map[Accept:[*/*] Authorization:[[REDACTED]] Cookie:[[REDACTED]]]"},
+		{`{"Cookie":["a=1; b=hunter2"],"Host":["h"]}`, `{"Cookie":["[REDACTED]"],"Host":["h"]}`},
+		{"curl -H 'Authorization: Token hunter2' -H 'Cookie: a=1; b=hunter2' host", "curl -H 'Authorization: [REDACTED]' -H 'Cookie: [REDACTED]' host"},
+		{"Cookie: a=1; b=hunter2; c=swordfish failed", "Cookie: [REDACTED] failed"},
+		{`Cookie: a="x y"; b=hunter2`, "Cookie: [REDACTED]"},
+		{"Set-Cookie: sid=hunter2; Path=/; HttpOnly, user=swordfish; Secure", "Set-Cookie: [REDACTED]"},
+		{"authorization=hunter2 path=/v1", "authorization=[REDACTED] path=/v1"},
 		{"X-Session-Token: abc123, next", "X-Session-Token: [REDACTED], next"},
 		{"password = 'swordfish' ok", "password = '[REDACTED]' ok"},
+		{`{"user":"al","password":"correct horse battery staple"}`, `{"user":"al","password":"[REDACTED]"}`},
+		{`password: "hunter2, swordfish" ok`, `password: "[REDACTED]" ok`},
+		{`{"password":"abc\"defghij","n":1}`, `{"password":"[REDACTED]","n":1}`},
+		{`{"password":"abc\\","n":"x"}`, `{"password":"[REDACTED]","n":"x"}`},
+		{`{"password":"","n":"x"}`, ""},
+		{`"password":"hunter2 sword`, `"password":"[REDACTED]`},
+		{`body "{\"token\":\"hunter2 sword\",\"n\":\"x\"}"`, `body "{\"token\":\"[REDACTED]\",\"n\":\"x\"}"`},
+		{`body "{\"token\":\"a\\\"b c\\\\\",\"n\":1}"`, `body "{\"token\":\"[REDACTED]\",\"n\":1}"`},
+		{`body "{\"token\":\"hunter2 sw" n=1`, `body "{\"token\":\"[REDACTED]" n=1`},
+		{`"{\\\"token\\\": \\\"a b\\\", \\\"n\\\": 1}"`, `"{\\\"token\\\": \\\"[REDACTED]\\\", \\\"n\\\": 1}"`},
+		{`"{\"Authorization\":\"Token hunter2\",\"Cookie\":[\"a=1; b=hunter2\"]}"`, `"{\"Authorization\":\"[REDACTED]\",\"Cookie\":[\"[REDACTED]\"]}"`},
+		{`{"tokens":["hunter2-a","hunter2-b"],"n":1}`, `{"tokens":[REDACTED],"n":1}`},
+		{`{"tokens": [ "a]b", ["c"] ] , "n":1}`, `{"tokens": [REDACTED] , "n":1}`},
+		{`{"password":{"value":"hunter2 } x"},"n":1}`, `{"password":[REDACTED],"n":1}`},
+		{"{\"tokens\":[\n  \"hunter2\",\n  \"b\"\n],\n\"n\":1}", "{\"tokens\":[REDACTED],\n\"n\":1}"},
+		{`body "{\"tokens\":[\"hunter2 ]\",\"b\"],\"n\":1}"`, `body "{\"tokens\":[REDACTED],\"n\":1}"`},
+		{`body "{\"tokens\":[\"hunter2 b" n=1`, `body "{\"tokens\":[REDACTED]" n=1`},
+		{"{Name:x Tokens:[hunter2 don't b] N:1}", "{Name:x Tokens:[REDACTED] N:1}"},
+		{"{Secrets:map[a:hunter2 b:sword] Credentials:&{User:al Pass:hunter2} N:1}", "{Secrets:[REDACTED] Credentials:[REDACTED] N:1}"},
+		{`Tokens:[]string{"hunter2", "sword"}, N:1`, `Tokens:[REDACTED], N:1`},
+		{"tokens=('hunter2', 'sword') n=1", "tokens=[REDACTED] n=1"},
+		{"tokens=[hunter2 sword\nnext line", "tokens=[REDACTED]\nnext line"},
+		{`{"Set-Cookie":["a=hunter2","b=sword"],"n":1}`, `{"Set-Cookie":["[REDACTED]"],"n":1}`},
+		{`"{\"Cookie\":[\"a=hunter2\",\"b=sword\"]}"`, `"{\"Cookie\":[\"[REDACTED]\"]}"`},
+		{`{"Cookie":[ "a=hunter2", "b=sword" ],"n":1}`, `{"Cookie":[[REDACTED]],"n":1}`},
+		{`{"Cookie":["a=hunter2", "b=sword" ],"n":1}`, `{"Cookie":["[REDACTED]" ],"n":1}`},
+		{`{"Cookie":["a=hunter2", "b=sword`, `{"Cookie":["[REDACTED]`},
+		{`{"Cookie":[""],"n":1}`, ""},
+		{`{"tokens":[],"n":1}`, ""},
 		{"key " + hexKey + ".", "key [REDACTED]."},
 		{"key " + b64Key, "key [REDACTED]"},
 		{"key " + b64Std + " end", "key [REDACTED] end"},
@@ -55,6 +98,17 @@ func TestRedact(t *testing.T) {
 		if got := core.Redact(c.in); got != want {
 			t.Errorf("Redact(%q)\n got %q\nwant %q", c.in, got, want)
 		}
+	}
+	// Masked text stays as it is, so two handlers do no harm.
+	for _, c := range cases {
+		once := core.Redact(c.in)
+		if twice := core.Redact(once); twice != once {
+			t.Errorf("Redact(%q)\n got %q\nwant it unchanged", once, twice)
+		}
+	}
+	// A header keeps nothing behind a named secret that was masked first.
+	if got := core.Redact("Cookie: a="+base32+"; b=hunter2", base32); got != "Cookie: [REDACTED]" {
+		t.Errorf("a named secret in a cookie: %q", got)
 	}
 	// A secret of no known shape is masked when it is named.
 	if got := core.Redact("session "+base32+" opened", base32); got != "session [REDACTED] opened" {
@@ -122,6 +176,28 @@ func TestRedactHandler(t *testing.T) {
 	h := core.NewRedactHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	if h.Enabled(context.Background(), slog.LevelInfo) || !h.Enabled(context.Background(), slog.LevelError) {
 		t.Error("Enabled does not follow the wrapped handler")
+	}
+}
+
+type ptrErr struct{ msg string }
+
+func (e *ptrErr) Error() string { return e.msg }
+
+type badStringer struct{}
+
+func (badStringer) String() string { panic("lost token=" + agentTok) }
+
+// TestRedactHandlerPanics: a value whose own method panics is logged as the
+// handlers of slog do it, and does not end the program.
+func TestRedactHandlerPanics(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(core.NewRedactHandler(slog.NewTextHandler(&buf, nil)))
+	log.With("url", (*url.URL)(nil)).Info("m", "err", (*ptrErr)(nil), "bad", badStringer{})
+	out := buf.String()
+	for _, want := range []string{"url=<nil>", "err=<nil>", `bad="!PANIC: lost token=[REDACTED]"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the log lacks %s:\n%s", want, out)
+		}
 	}
 }
 

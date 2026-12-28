@@ -13,10 +13,11 @@ import (
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/editor/material"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/surfaces"
-	"github.com/trogonengine/trogon/render/testscene"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -71,7 +72,7 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 	if g.mesh == 0 {
 		g.owner = r
 		g.showingModel = u.useModel
-		sphere := testscene.SphereMesh(48, 72)
+		sphere := shapes.SphereMesh(48, 72)
 		sphere.Format = gfx.MeshPosNormalUVTangent
 		vertices := sphere.Vertices
 		sphere.Vertices = nil
@@ -80,7 +81,7 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 			u, v := float32(j%73)/72, float32(j/73)/48
 			sin, cos := math.Sincos(float64(u) * 2 * math.Pi)
 			sphere.Vertices = append(sphere.Vertices, vertices[i:i+6]...)
-			sphere.Vertices = append(sphere.Vertices, u, v, -float32(sin), 0, float32(cos), 1)
+			sphere.Vertices = append(sphere.Vertices, u, v, -float32(sin), 0, float32(cos), -1)
 		}
 		if u.useModel {
 			sphere = u.model
@@ -152,12 +153,12 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: g.mesh, Submesh: uint32(i), Material: g.mat, Transform: transform, Color: mgl32.Vec4{1, 1, 1, 1}})
 	}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.HomogRotate3DY(u.angle).Mul4x1(mgl32.Vec4{-.5, -.5, -1, 0}).Vec3().Normalize(), Color: vec{1, .95, .87}}
-	p.Environment = gfx.Environment{Exposure: 1, NoBloom: true, NoContactShadows: true, NoAO: true, Sky: gfx.Sky{Zenith: vec{.45, .53, .65}, Horizon: vec{.25, .27, .3}, Ground: vec{.035, .03, .025}}}
+	p.Environment = gfx.Environment{Exposure: 1, NoBloom: true, NoContactShadows: true, NoAO: true, Sky: weather.Sky{Zenith: vec{.45, .53, .65}, Horizon: vec{.25, .27, .3}, Ground: vec{.035, .03, .025}}}
 	switch u.weather {
 	case 1:
-		p.Environment.Climate = gfx.Climate{Wetness: 1, Puddles: .79, Rain: 1, Seconds: float32(p.Tick%245760) / 60}
+		p.Environment.Climate = weather.Climate{Wetness: 1, Puddles: .79, Rain: 1, Seconds: float32(p.Tick%245760) / 60}
 	case 2:
-		p.Environment.Climate = gfx.Climate{Snow: 1}
+		p.Environment.Climate = weather.Climate{Snow: 1}
 	}
 	return true
 }
@@ -443,12 +444,7 @@ func (e *studio) paintSurface(p painter) {
 	weather := [...]string{"Dry", "Rain", "Snow"}
 	act(b, "weather", weather[u.weather]+"  ›", false, u.weather != 0, func() { u.weather = (u.weather + 1) % len(weather); u.revision++ })
 	y += next
-	var style gfx.SurfaceGraph
-	if m.Surface != nil {
-		style = *m.Surface
-		style.Nodes = nil
-		style.Outputs = nil
-	}
+	style := u.doc.Surface()
 	a, b = halves(row(right, y))
 	act(a, "tri", "Triplanar", false, style.Triplanar, func() { style.Triplanar = !style.Triplanar; style.Parallax = 0; u.result(u.doc.SetSurface(&style)) })
 	act(b, "tile", "Break tiling", false, style.Stochastic, func() { style.Stochastic = !style.Stochastic; u.result(u.doc.SetSurface(&style)) })

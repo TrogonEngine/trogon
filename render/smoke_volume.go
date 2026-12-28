@@ -16,6 +16,9 @@ type SmokeConfig struct {
 	// Turbulence breaks the flow up into puffs and eddies: 0 to 4, 1 by
 	// default. A negative value leaves it smooth.
 	Turbulence float32
+	// ParticleFlow stores velocity for GPU emitters, 8 extra bytes per voxel
+	// when volume lighting history does not already retain motion.
+	ParticleFlow bool
 	// Fade and Cooling are the shares of the smoke and of its heat that go
 	// in a second, as rates: .35 and 1.8 by default. Fast cooling makes
 	// short flames.
@@ -28,20 +31,22 @@ type SmokeConfig struct {
 // Smoke is one of several simulated volumes. It moves, overlaps and shades
 // other volumes like any gfx.Volume.
 type Smoke struct {
-	r      *Renderer
-	cfg    SmokeConfig
-	id     gfx.VolumeID
-	width  float32 // of the last step, 0 before the first
-	clock  float64
-	odd    bool // which state holds the last step
-	size   uint64
-	state  [3]gfx.BufferID
-	push   gfx.BufferID
-	params gfx.BufferID
-	pool   gfx.BufferID // that the groups write
-	groups [2]gfx.BindGroupID
-	data   [gpuPlumeSmokeSize]byte
-	cmd    gfx.CommandList
+	r        *Renderer
+	cfg      SmokeConfig
+	id       gfx.VolumeID
+	width    float32 // of the last step, 0 before the first
+	clock    float64
+	odd      bool // which state holds the last step
+	size     uint64
+	state    [3]gfx.BufferID
+	push     gfx.BufferID
+	wall     gfx.BufferID
+	wallData []byte
+	params   gfx.BufferID
+	pool     gfx.BufferID // that the groups write
+	groups   [2]gfx.BindGroupID
+	data     [gpuPlumeSmokeSize]byte
+	cmd      gfx.CommandList
 }
 
 type smokePrograms struct {
@@ -137,10 +142,14 @@ func (r *Renderer) NewSmoke(cfg SmokeConfig) (_ *Smoke, err error) {
 			return nil, err
 		}
 	}
-	if at, err = p.reserve(r, uint32(index+voxels)); err != nil {
+	words := uint32(index + voxels)
+	if p.history != 0 || cfg.ParticleFlow {
+		words += uint32(2 * voxels)
+	}
+	if at, err = p.reserve(r, words); err != nil {
 		return nil, err
 	}
-	if err = r.dev.WriteBuffer(p.pool, uint64(at.first)*4, make([]byte, (index+voxels)*4)); err != nil {
+	if err = r.dev.WriteBuffer(p.pool, uint64(at.first)*4, make([]byte, uint64(words)*4)); err != nil {
 		return nil, err
 	}
 	p.simulated += s.size
@@ -148,7 +157,11 @@ func (r *Renderer) NewSmoke(cfg SmokeConfig) (_ *Smoke, err error) {
 		p.smokes = make(map[*Smoke]struct{})
 	}
 	p.smokes[s] = struct{}{}
-	s.id = gfx.VolumeID(p.volumes.Insert(plumeVolume{at: at, bricks: [3]uint32{bricks, bricks, bricks}, whole: uint32(n), density: smokeDensity, heat: 1, soot: 3}))
+	field := plumeVolume{at: at, bricks: [3]uint32{bricks, bricks, bricks}, whole: uint32(n), density: smokeDensity, heat: 1, soot: 3}
+	if p.history != 0 || cfg.ParticleFlow {
+		field.motion = at.first + uint32(index+voxels)
+	}
+	s.id = gfx.VolumeID(p.volumes.Insert(field))
 	return s, nil
 }
 
@@ -160,7 +173,9 @@ func (s *Smoke) bind(r *Renderer) error {
 	}
 	var groups [2]gfx.BindGroupID
 	for i := range groups {
-		b := plumeSmokeComputeBindings{Smoke: s.params, SmokeOld: s.state[2*i], SmokeMoved: s.state[1], SmokeNew: s.state[2-2*i], SmokePush: s.push, SmokePool: p.pool}
+		// With no walls the unused read-only binding can share the input.
+		b := plumeSmokeComputeBindings{Smoke: s.params, SmokeOld: s.state[2*i], SmokeMoved: s.state[1], SmokeNew: s.state[2-2*i], SmokePush: s.push, SmokePool: p.pool,
+			SmokeWall: cmp.Or(s.wall, s.state[2*i])}
 		var err error
 		if groups[i], err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "smoke", Layout: p.programs.layout, Entries: b.entries()}); err != nil {
 			r.Defer(groups[0].Resource())
@@ -177,6 +192,13 @@ func (s *Smoke) bind(r *Renderer) error {
 // Step advances the simulation. Call it between frames, once for each tick.
 // The field moves along with step.Min. The same steps give the same smoke.
 func (s *Smoke) Step(step SmokeStep) error {
+	return s.StepWithSolids(step, nil)
+}
+
+// StepWithSolids advances smoke around moving signed distance fields.
+// Supply their current poses and velocities each tick. A later call to
+// Step removes all solids. The first solid reserves eight bytes per voxel.
+func (s *Smoke) StepWithSolids(step SmokeStep, solids []SmokeSolid) error {
 	r := s.r
 	if r == nil || r.closed {
 		return gfx.ErrClosed
@@ -199,17 +221,25 @@ func (s *Smoke) Step(step SmokeStep) error {
 		Cool: mgl32.Vec4{s.cfg.Cooling, 1. / smokeDensity, 1. / smokeHeat}}
 	for i, a := range step.Sources {
 		p := a.Position.Sub(step.Min).Mul(scale)
+		rates, valid := a.rates()
 		if !(min(p[0], p[1], p[2]) >= 0 && max(p[0], p[1], p[2]) <= float32(n-1) && a.Radius*scale >= 1 && a.Radius <= step.Width &&
-			min(a.Heat, a.Density, a.Updraft) >= 0 && max(a.Heat, a.Density, a.Updraft) <= 100) {
+			valid) {
 			return fmt.Errorf("render: invalid smoke source %d", i)
 		}
 		u.Source[i] = p.Vec4(1 / (a.Radius * scale))
-		u.Rates[i] = mgl32.Vec4{a.Density, a.Heat, a.Updraft}
+		u.Rates[i] = rates
+	}
+	if len(solids) != 0 {
+		if err := s.setSolids(&step, solids); err != nil {
+			return err
+		}
+		u.Cool[3] = 1
 	}
 	if err := s.bind(r); err != nil {
 		return err
 	}
 	fresh := step.Reset || step.Width != s.width
+	u.Motion[0] = v.motion
 	if fresh {
 		u.Step[2] = 0
 	}
@@ -250,7 +280,10 @@ func (s *Smoke) Step(step SmokeStep) error {
 	r.last = idx
 	if fresh {
 		s.clock = 0
+		v.tick++ // leave a gap so no light can cross a reset
 	}
+	v.tick++
+	v.flowScale = 1 / (step.Seconds * scale)
 	s.clock += float64(step.Seconds)
 	if s.clock > 4096 {
 		s.clock -= 4096 // the noise keeps its precision
@@ -261,6 +294,9 @@ func (s *Smoke) Step(step SmokeStep) error {
 	r.viewCache.valid = false
 	return nil
 }
+
+// VolumeID identifies this live simulation for GPUEmitter.SmokeVolume.
+func (s *Smoke) VolumeID() gfx.VolumeID { return s.id }
 
 // Append draws the smoke in this frame, where its last step put it.
 func (s *Smoke) Append(p *gfx.FramePacket) {
@@ -289,7 +325,7 @@ func (s *Smoke) drop(r *Renderer) {
 	for _, g := range s.groups {
 		r.Defer(g.Resource())
 	}
-	for _, b := range append(s.state[:], s.push, s.params) {
+	for _, b := range append(s.state[:], s.push, s.params, s.wall) {
 		r.Defer(b.Resource())
 	}
 }

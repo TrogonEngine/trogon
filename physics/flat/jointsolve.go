@@ -58,6 +58,8 @@ func (s *Space) prepareJoints(h, ratio float64) bool {
 		}
 		if !j.Limits {
 			j.lower, j.upper = 0, 0
+		} else if j.Frequency == 0 {
+			j.along = 0 // neither a rod nor a spring
 		}
 	}
 	return any
@@ -308,6 +310,12 @@ func solve2(k11, k12, k22 float64, b vec) vec {
 		return vec{}
 	}
 	return vec{(float64(k22*b[0]) - float64(k12*b[1])) / det, (float64(k11*b[1]) - float64(k12*b[0])) / det}
+}
+
+// runs reports whether the joint's motor is at work: what it moves slowly is
+// not at rest.
+func (j *joint) runs() bool {
+	return j.Motor && j.MotorSpeed != 0 && j.state.Speed/j.MotorSpeed > 0.5
 }
 
 // settleJoints records where the joints ended and what they did.

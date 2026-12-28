@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Use a different red value on each face and two independent gradients.
@@ -34,6 +35,29 @@ func probeSkyCube(brightness float32) *ibl.Map {
 	return m
 }
 
+func TestProbeSkyEdges(t *testing.T) {
+	c := probeSkyCube(1)
+	for face := range 6 {
+		for _, s := range []float32{-1, 1} {
+			for _, v := range []float32{-1, -.73, -.15, 0, .63, 1} {
+				d := skyDirection(face, s, v)
+				a, b := cubeRadiance(c, skyDirection(face, s*.99999, v)), cubeRadiance(c, skyDirection(face, s*1.00001, v))
+				if a.Sub(b).Len() > .001 {
+					t.Errorf("seam at %v: %v vs %v", d, a, b)
+				}
+			}
+		}
+	}
+	for _, p := range []struct {
+		d    vec
+		want float32
+	}{{vec{1, 0, 1}, 3}, {vec{1, 1, 1}, 3}, {vec{-1, -1, -1}, 4}} {
+		if got := cubeRadiance(c, p.d)[0]; abs(got-p.want) > .0001 {
+			t.Errorf("%v red: %g want %g", p.d, got, p.want)
+		}
+	}
+}
+
 func TestProbeSkyTransport(t *testing.T) {
 	p, src := sheetScene()
 	p.Sun = gfx.DirectionalLight{Color: vec{1, 2, 4}, Ambient: .25}
@@ -55,7 +79,7 @@ func TestProbeSkyTransport(t *testing.T) {
 	mat.Alpha = gfx.AlphaBlend
 	mat.Params.BaseColor[3] = .25
 	check(1, vec{.375, .75, 1.5}) // Uncovered sky is visible through a partial hit.
-	p.Environment.Sky = gfx.Sky{Horizon: vec{1, 0, 0}, Zenith: vec{0, 1, 0}, Ground: vec{0, 0, 1}}
+	p.Environment.Sky = weather.Sky{Horizon: vec{1, 0, 0}, Zenith: vec{0, 1, 0}, Ground: vec{0, 0, 1}}
 	check(1, vec{1.5, 0, 0})
 	p.Environment.IBL = probeSkyCube(1)
 	check(1, vec{9, .65625, .65625}) // -Z at the centre of a face.
@@ -65,7 +89,7 @@ func TestProbeSkyInvalidation(t *testing.T) {
 	s := sceneForTest(t, 2)
 	src := Sources{Sky: true}
 	var p gfx.FramePacket
-	p.Environment.Sky = gfx.Sky{Zenith: vec{1, 2, 3}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{1, 2, 3}}
 	if left, err := s.Update(&p, src, 3); err != nil || left != 0 || s.Volume().SH[0][0][0] <= 0 {
 		t.Fatal(left, err, s.Volume().SH[0])
 	}
@@ -100,7 +124,7 @@ func checkProbeEnvironment(t *testing.T, backend gfx.Backend) {
 	dev := openProbeDevice(t, backend)
 	cpu, gpu := sceneForTest(t, 3), sceneForTest(t, 3)
 	const count = 3
-	data := make([]byte, 96*count)
+	data := make([]byte, FilteredProbeBytes*count)
 	out, err := dev.CreateBuffer(&gfx.BufferDesc{Size: uint64(len(data)), Usage: gfx.BufferStorage | gfx.BufferCopySrc | gfx.BufferCopyDst})
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +140,7 @@ func checkProbeEnvironment(t *testing.T, backend gfx.Backend) {
 	src.Materials[1].Textures.BaseColor = 1
 	src.Textures[1] = sheetMap(1, 1, 128, 102, 64, 255)
 	p.Instances[0].Transform = mgl32.Translate3D(-1, -1, -.4)
-	p.Environment.Sky = gfx.Sky{Zenith: vec{1, .5, .25}, Horizon: vec{.5, 1, .2}, Ground: vec{.1, .1, .5}}
+	p.Environment.Sky = weather.Sky{Zenith: vec{1, .5, .25}, Horizon: vec{.5, 1, .2}, Ground: vec{.1, .1, .5}}
 	p.Environment.Intensity = .8
 	check := func(stage string) {
 		t.Helper()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
@@ -547,6 +548,83 @@ func TestCommandBusZeroAllocs(t *testing.T) {
 		}
 	}); allocs != 0 {
 		t.Errorf("Apply: %v allocs, want 0", allocs)
+	}
+}
+
+// sink is a CommandTarget that costs next to nothing.
+type sink struct{}
+
+func (sink) ReadField(core.FieldRef) (core.Value, error) { return core.Value{}, nil }
+func (sink) WriteField(core.FieldRef, core.Value) error  { return nil }
+func (sink) EntityRevision(uuid.UUID) (uint64, error)    { return 0, nil }
+func (sink) SetEntityRevision(uuid.UUID, uint64) error   { return nil }
+
+// setMany sets one authored field of n entities.
+func setMany(n int) []core.Command {
+	cmds := make([]core.Command, n)
+	for i := range cmds {
+		cmds[i] = core.SetField(uuid.UUID{0: 1, 14: byte(i >> 8), 15: byte(i)}, bodyID, fCollision, core.BoolValue(false))
+	}
+	return cmds
+}
+
+// TestBatchOverManyEntities: the time of a batch grows with its entities and
+// not with their square.
+func TestBatchOverManyEntities(t *testing.T) {
+	_, w := worldApp(t, core.WorldEdit, newStore())
+	w.Commands().SetTarget(sink{})
+	fastest := func(n int) time.Duration {
+		batch := core.Batch{Author: agent, Commands: setMany(n)}
+		best := time.Hour
+		for range 5 {
+			start := time.Now()
+			if _, err := w.Commands().Apply(&batch); err != nil {
+				t.Fatal(err)
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	few, many := fastest(core.MaxBatchCommands/16), fastest(core.MaxBatchCommands)
+	if many > 64*few { // 16 times the entities
+		t.Errorf("%d entities took %v, %d took %v", core.MaxBatchCommands/16, few, core.MaxBatchCommands, many)
+	}
+}
+
+// TestWideBatchRevisions: a batch over many entities stamps each of them once,
+// puts every revision back when it fails, and allocates nothing once warm.
+func TestWideBatchRevisions(t *testing.T) {
+	cmds := setMany(100)
+	entities := make([]uuid.UUID, len(cmds))
+	for i := range cmds {
+		entities[i] = cmds[i].Field.Entity
+	}
+	st := newStore(entities...)
+	_, w := worldApp(t, core.WorldEdit, st)
+	batch := core.Batch{Author: agent, Commands: append(cmds, cmds...)}
+	apply := func() {
+		if _, err := w.Commands().Apply(&batch); err != nil {
+			panic(err)
+		}
+	}
+	apply()
+	fields, revs := st.snapshot()
+	last := entities[len(entities)-1]
+	bad := core.SetField(last, bodyID, fPosition, core.Vec3Value([3]float32{}))
+	st.failWrite[bad.Field] = true
+	if _, err := w.Commands().Apply(&core.Batch{Author: agent, Commands: append(batch.Commands, bad)}); err == nil {
+		t.Fatal("the batch did not fail")
+	}
+	if !st.equal(fields, revs) {
+		t.Error("a batch that failed left something behind")
+	}
+	if allocs := testing.AllocsPerRun(20, apply); allocs != 0 {
+		t.Errorf("%v allocs, want 0", allocs)
+	}
+	for _, e := range entities {
+		if st.revs[e] != w.Commands().Revision() {
+			t.Fatalf("entity %s is at revision %d, want %d", e, st.revs[e], w.Commands().Revision())
+		}
 	}
 }
 

@@ -40,6 +40,7 @@ type Packets struct {
 	frame   uint64 // the frame it decided for
 	extract bool   // its answer
 	dirty   bool   // Invalidate was called since the last publish
+	invalid uint64 // calls of Invalidate
 }
 
 // Back returns the packet being filled. Extraction appends to it; it was
@@ -56,8 +57,16 @@ func (p *Packets) AddChangeSource(fn func(core.FrameTime) bool) {
 	p.sources = append(p.sources, fn)
 }
 
-// Invalidate makes the next frame extract, tick or no tick.
-func (p *Packets) Invalidate() { p.dirty = true }
+// Invalidate makes the next frame extract, tick or no tick. A renderer that
+// draws on change draws it, even if the packet turns out the same: a plugin
+// may change the view or the renderer just before the draw.
+func (p *Packets) Invalidate() {
+	p.dirty = true
+	p.invalid++
+}
+
+// Invalidations returns how often [Packets.Invalidate] was called.
+func (p *Packets) Invalidations() uint64 { return p.invalid }
 
 // Extract reports whether this frame's extraction runs. The first call of
 // a frame decides, and later calls in that frame return the same answer:

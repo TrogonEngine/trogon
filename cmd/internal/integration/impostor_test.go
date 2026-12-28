@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // TestImpostorReplacesDistantMesh runs the bake, the upload and the switch
@@ -22,7 +22,7 @@ func TestImpostorReplacesDistantMesh(t *testing.T) {
 	mat.Textures[assets.SlotBaseColor].Texture = texG
 	mat.Features = mat.DerivedFeatures()
 	tex := &assets.Texture{Name: "albedo", Format: assets.TexRGBA8SRGB, Width: 1, Height: 1, Mips: [][]byte{{255, 0, 0, 255}}}
-	for _, b := range [][]byte{assets.EncodeMesh(meshG, testscene.MeshAsset(testscene.CubeMesh())), assets.EncodeMaterial(matG, &mat), assets.EncodeTexture(texG, tex)} {
+	for _, b := range [][]byte{assets.EncodeMesh(meshG, shapes.MeshAsset(shapes.CubeMesh())), assets.EncodeMaterial(matG, &mat), assets.EncodeTexture(texG, tex)} {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}

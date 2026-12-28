@@ -251,8 +251,15 @@ func (d *Document) SetEmission(v [3]float32) error {
 	return d.edit("Emission", f)
 }
 
-func texture(root *os.Root, name string) (assets.GUID, error) {
-	if !fs.ValidPath(name) || !strings.HasPrefix(name, "assets/") || !slices.Contains((bake.TextureImporter{}).Extensions(), strings.ToLower(filepath.Ext(name))) {
+// texture returns the GUID of a texture that the baker imports. A list takes
+// the files of paint programs by their names, because each one has to be read
+// whole to know its picture; with read set that is done too.
+func texture(root *os.Root, name string, read bool) (assets.GUID, error) {
+	importer := (bake.TextureImporter{}).Name()
+	if isKTX2(name) {
+		importer = (bake.KTX2Importer{}).Name()
+	}
+	if !fs.ValidPath(name) || !strings.HasPrefix(name, "assets/") || !isKTX2(name) && !slices.Contains((bake.TextureImporter{}).Extensions(), strings.ToLower(filepath.Ext(name))) {
 		return assets.GUID{}, fmt.Errorf("expected a project texture")
 	}
 	f, err := root.Open(name)
@@ -260,10 +267,40 @@ func texture(root *os.Root, name string) (assets.GUID, error) {
 		return assets.GUID{}, err
 	}
 	defer f.Close()
-	if _, _, err := image.DecodeConfig(f); err != nil {
+	id, err := metadata(root, name, importer)
+	if err != nil {
 		return assets.GUID{}, err
 	}
-	return metadata(root, name, "texture")
+	if _, _, err := image.DecodeConfig(f); err == nil {
+		return id, nil
+	} else if !errors.Is(err, image.ErrFormat) || !painted(name) {
+		return assets.GUID{}, err
+	}
+	if read {
+		data, err := root.ReadFile(name)
+		if err != nil {
+			return assets.GUID{}, err
+		}
+		if isKTX2(name) {
+			_, err = DecodeKTX2(name, data, bake.TextureSettings{})
+		} else {
+			_, _, _, err = bake.DecodeImage(data, assets.DefaultLimits())
+		}
+		if err != nil {
+			return assets.GUID{}, err
+		}
+	}
+	return id, nil
+}
+
+// painted reports whether a texture is in a format that only the baker reads,
+// such as Photoshop's, Krita's, Aseprite's or KTX2.
+func painted(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".png", ".jpg", ".jpeg":
+		return false
+	}
+	return true
 }
 
 func (d *Document) Textures() ([]string, error) {
@@ -278,7 +315,7 @@ func (d *Document) Textures() ([]string, error) {
 			return err
 		}
 		if e.Type().IsRegular() {
-			if _, err := texture(r, name); err == nil {
+			if _, err := texture(r, name, false); err == nil {
 				out = append(out, name)
 			}
 		}
@@ -296,7 +333,7 @@ func (d *Document) SetTexture(slot assets.TextureSlot, path string) error {
 		return err
 	}
 	defer r.Close()
-	id, err := texture(r, path)
+	id, err := texture(r, path, true)
 	if err != nil {
 		return err
 	}

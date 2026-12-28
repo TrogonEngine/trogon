@@ -91,19 +91,32 @@ func newRaySpectrum(o gfx.MaterialOptics) *raySpectrum {
 		s.flags |= 1 << (24 + i)
 		s.curves = append(s.curves, *v)
 	}
+	if o.Conductor != nil {
+		if s == nil {
+			s = &raySpectrum{}
+		}
+		s.flags |= 1 << 18
+		s.curves = append(s.curves, o.Conductor.N, o.Conductor.K)
+	}
 	return s
 }
 
-// Alpha for a virtual cutout comes from the immutable first slot. Copy
-// just its interior, excluding the gutter and all transient atlas pages.
+// How a surface takes surface decals: not at all, all of them, or those that
+// are not for the receivers of the decal filter only.
+const (
+	rayDecalsAll = 1 + iota
+	rayDecalsUnrestricted
+)
+
+// root copies the alpha of the first page of an atlas, without its border.
+// That page is always resident, so rays can test a paged cutout against it.
 func (a rayAlpha) root(n uint32) *rayAlpha {
 	if len(a.pixels) == 0 || n == 0 || n+2 > a.width || n+2 > a.height {
 		return nil
 	}
 	pixels := make([]byte, (n*n+3)&^3)
 	for y := range n {
-		start := (y+1)*a.width + 1
-		copy(pixels[y*n:(y+1)*n], a.pixels[start:start+n])
+		copy(pixels[y*n:(y+1)*n], a.pixels[(y+1)*a.width+1:])
 	}
 	return &rayAlpha{n, n, pixels}
 }
@@ -122,10 +135,14 @@ func (k coverageKey) image(alpha map[gfx.TextureID]rayAlpha) (coverageImage, ray
 }
 
 type coverageKey struct {
+	decals     uint8
 	rootAlpha  *rayAlpha
-	detail     bool
-	receiver   uint32
+	detail     bool // normal and metallic/roughness share a paged atlas
+	cloud      raySource
 	film       [3]float32
+	filmTile   *rayFilm
+	glints     [6]float32
+	tissue     [4]float32
 	spectrum   *raySpectrum
 	part       *rtPart
 	glass      *rayGlass
@@ -144,8 +161,9 @@ type coverageKey struct {
 // Instance opacity stays in the instance buffer so fading and animated
 // poses never force a texture upload.
 type rayCoverage struct {
-	decalAt                    uint32
-	decals                     []rayProjection
+	decals                     []rayProjection // those in the buffer
+	decalAt                    uint32          // their word offset, 0 for none
+	splats                     raySplatTree
 	tiles                      rayTiles
 	warned                     bool
 	buffer                     gfx.BufferID
@@ -189,14 +207,77 @@ func (c *rayCoverage) lightTables(r *Renderer, reset bool) error {
 	return nil
 }
 
+// Non-mesh ray textures share one header per texture. Slot three
+// selects an ordinary repeating map with no virtual root.
+func (r *Renderer) rayImage(id gfx.TextureID) coverageKey {
+	var key coverageKey
+	if _, ok := r.textures[id]; ok && id != 0 {
+		key.maps[3] = id
+	}
+	return key
+}
+
+func (r *Renderer) rayCloud(id gfx.TextureID) coverageKey {
+	size := r.splatSort.clouds[id]
+	return coverageKey{cloud: raySource{texture: id, words: size.words, revision: size.revision}}
+}
+
+// Check sparse reuse or register textures outside the mesh table. A surface
+// decal finds its maps through a header as well.
+func (r *Renderer) rayImages(p *gfx.FramePacket, register bool) bool {
+	c := &r.rt.coverage
+	dirty := c.splats.changed(p) || !slices.Equal(r.decals.surface.rays, c.decals)
+	add := func(key coverageKey) {
+		if key.maps == ([5]gfx.TextureID{}) && key.cloud.words == 0 {
+			return
+		}
+		dirty = dirty || c.headers[key] == 0
+		if !register {
+			return
+		}
+		if c.active == nil {
+			c.active = make(map[coverageKey]uint32)
+		}
+		if _, seen := c.active[key]; !seen {
+			c.active[key] = c.headers[key]
+			c.keys = append(c.keys, key)
+		}
+	}
+	for i := range p.Portals {
+		if p.Portals[i].Distortion > 0 {
+			add(r.rayImage(p.Portals[i].Normal))
+		}
+	}
+	for i := range p.Looks {
+		if p.Looks[i].Blend != gfx.ParticleUnseen {
+			add(r.rayImage(p.Looks[i].Texture))
+		}
+	}
+	for i := range r.decals.surface.rays {
+		add(coverageKey{maps: r.decals.surface.rays[i].maps})
+	}
+	if len(r.splatSort.clouds) > 0 {
+		var last gfx.TextureID
+		for i := range p.Billboards {
+			id := p.Billboards[i].PackedCloud
+			if id != 0 && id != last {
+				add(r.rayCloud(id))
+				last = id
+			}
+		}
+	}
+	return dirty
+}
+
 func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 	s := &r.rt
 	c := &s.coverage
 	clear(c.active)
 	clear(c.keys)
 	c.keys = c.keys[:0]
-	decals := r.decals.surface.rays
-	dirty := c.buffer == 0 || c.retry || !slices.Equal(decals, c.decals)
+	dirty := c.buffer == 0 || c.retry
+	decals := &r.decals.surface
+	restricted := decals.restrictsRays()
 	for i, k := range s.tlas.order {
 		in := &p.Instances[s.instOrder[k]]
 		m, ok := r.material(in.Material)
@@ -204,13 +285,16 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 		if ok {
 			part := &s.meshes[in.Mesh].parts[in.Submesh]
 			key.spectrum = m.spectrum
-			if len(decals) > 0 && r.pathMaterial(m) {
-				key.receiver = 1
-				if accepts := r.decals.filter.Receiver; accepts != nil && !accepts(0, *in) {
-					key.receiver = 2
+			key.film = m.film
+			key.filmTile = m.filmTile
+			key.glints = m.glints
+			key.tissue = m.tissue
+			if len(decals.rays) > 0 && !m.blend && decals.receives(m) {
+				key.decals = rayDecalsAll
+				if restricted && !r.decals.filter.Receiver(0, *in) {
+					key.decals = rayDecalsUnrestricted
 				}
 			}
-			key.film = m.film
 			if m.mask || m.blend {
 				key.threshold = max(0, m.cutoff)
 				if m.blend {
@@ -218,6 +302,9 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 					key.glass = m.glass
 				}
 				key.texture = m.maps.BaseColorTex
+				if m.opacity == impostorSuffix && m.rayMaps.BaseColor != 0 {
+					key.texture = m.rayMaps.BaseColor
+				}
 				s.inst[i].Offsets[2] = math.Float32bits(m.base[3] * in.Color[3])
 			}
 			key.maps = [5]gfx.TextureID{m.rayMaps.BaseColor, m.rayMaps.Emissive, m.rayMaps.MetallicRoughness, m.rayMaps.Normal, m.rayMaps.Occlusion}
@@ -230,7 +317,7 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 				key.uv1 = m.rayMaps.UV1
 				key.part = part
 			}
-			if len(part.uv) > 0 && key.maps != ([5]gfx.TextureID{}) {
+			if len(part.uv) > 0 && (key.maps != ([5]gfx.TextureID{}) || key.filmTile != nil || key.glints[4] > 0) {
 				key.part = part
 			}
 		}
@@ -243,40 +330,13 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 		}
 		c.keys = append(c.keys, key)
 	}
-	// Map each projection through the existing tile allocator. The header
-	// has no mesh UVs since the hit position supplies projected coordinates.
-	for _, proj := range decals {
-		key := coverageKey{maps: proj.maps}
-		if key != (coverageKey{}) {
-			if c.active == nil {
-				c.active = make(map[coverageKey]uint32)
-			}
-			c.active[key] = c.headers[key]
-			dirty = dirty || c.active[key] == 0
-		}
-		c.keys = append(c.keys, key)
-	}
-	for i := range p.Looks {
-		look := &p.Looks[i]
-		if look.Texture == 0 || look.Blend == gfx.ParticleUnseen {
-			continue
-		}
-		if _, ok := r.textures[look.Texture]; !ok {
-			continue
-		}
-		key := particleCoverage(look.Texture)
-		if _, ok := c.active[key]; ok {
-			continue
-		}
-		if c.active == nil {
-			c.active = make(map[coverageKey]uint32)
-		}
-		c.active[key] = c.headers[key]
-		dirty = dirty || c.active[key] == 0
-		c.keys = append(c.keys, key)
-	}
+	// Append non-mesh texture headers after the TLAS slots. These use
+	// the same filtered tiles and neural models as normal-mapped meshes.
+	instances := len(c.keys)
+	dirty = r.rayImages(p, true) || dirty
 	if dirty || len(c.active) != len(c.headers) {
-		if !c.pack(s.alpha, r.cullLimit()) || !c.packNeural(r.neural.resident, r.cullLimit()) || !c.packProjections(decals, r.cullLimit()) {
+		if !c.pack(s.alpha, r.cullLimit()) || !c.packNeural(r.neural.resident) || !c.splats.pack(c, r, p) || !c.packDecals(decals.rays, r.cullLimit()) {
+			c.retry = true
 			if !c.warned {
 				r.log.Warn("render: ray coverage exceeds storage buffer limit, using rasterization")
 				c.warned = true
@@ -305,12 +365,14 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 		if err := c.lightTables(r, true); err != nil {
 			return err
 		}
+		if err := c.tiles.follow(r, c.buffer); err != nil {
+			return err
+		}
 		c.retry = false
-		c.decals = append(c.decals[:0], decals...)
 		c.headers, c.active = c.active, c.headers
 		clear(c.active)
 	}
-	for i, key := range c.keys[:len(s.tlas.order)] {
+	for i, key := range c.keys[:instances] {
 		s.inst[i].Offsets[3] = c.headers[key]
 	}
 	return nil
@@ -332,6 +394,15 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 		}
 		if k.film[0] > 0 {
 			size += 12
+		}
+		if k.filmTile != nil {
+			size += 4
+		}
+		if k.glints[0] > 0 {
+			size += uint64(len(k.glints)) * 4
+		}
+		if k.tissue != ([4]float32{}) {
+			size += uint64(len(k.tissue)) * 4
 		}
 		img, a := k.image(alpha)
 		if images[img] == 0 {
@@ -375,12 +446,27 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 			extra = coords[k.part] + uint32(len(k.part.uv)/4)
 		}
 		c.active[k] = uint32(len(c.data) / 4)
-		flags := uint32(k.uv1) | k.receiver<<8
+		flags := uint32(k.uv1) | uint32(k.decals)<<8
 		if k.detail {
 			flags |= 1 << 10
 		}
+		if k.glints[0] > 0 {
+			flags |= 1 << 20
+		}
+		if k.tissue != ([4]float32{}) {
+			flags |= 1 << 19
+		}
 		if k.film[0] > 0 {
 			flags |= 1 << 23
+		}
+		if k.filmTile != nil {
+			flags |= 1 << 22
+			if k.filmTile.second {
+				flags |= 1 << 21
+			}
+		}
+		if k.part != nil && k.part.up {
+			flags |= 1 << 17
 		}
 		if k.spectrum != nil {
 			flags |= k.spectrum.flags
@@ -417,61 +503,67 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
 			}
 		}
-	}
-	return true
-}
-
-// A high-bit offset names compressed model words instead of an RGBA tile
-// or an alpha plane. Multiple submeshes and cutouts share the same words.
-func (c *rayCoverage) packNeural(maps map[gfx.TextureID]residentNeural, limit uint64) bool {
-	if len(maps) == 0 {
-		return true
-	}
-	seen := make(map[gfx.TextureID]uint32)
-	for k, h := range c.active {
-		for j, id := range k.maps {
-			m, ok := maps[id]
-			if !ok {
-				continue
+		if k.filmTile != nil {
+			c.data = binary.LittleEndian.AppendUint32(c.data, 0)
+		}
+		if k.glints[0] > 0 {
+			for _, v := range k.glints {
+				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
 			}
-			at := seen[id]
-			if at == 0 {
-				if len(m.ray) == 0 || uint64(len(c.data))+uint64(len(m.ray)) > min(limit, uint64(math.MaxInt), uint64(math.MaxUint32)) {
-					return false
-				}
-				at = uint32(len(c.data)/4) | 1<<31
-				c.data = append(c.data, m.ray...)
-				seen[id] = at
-			}
-			header := c.data[h*4:]
-			putU32(header[(7+j)*4:], at)
-			if j == 0 && k.texture == id && m.alpha {
-				putU32(header[8:], at)
-				copy(header[12:20], m.ray[4:12])
+		}
+		if k.tissue != ([4]float32{}) {
+			for _, v := range k.tissue {
+				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
 			}
 		}
 	}
 	return true
 }
 
-// A record has a material header offset followed by the same eight rows
-// as the raster projector, with the original map region.
-func (c *rayCoverage) packProjections(boxes []rayProjection, limit uint64) bool {
-	c.decalAt = 0
+// A high-bit offset names compressed model words instead of an RGBA tile
+// or an alpha plane. Multiple submeshes and cutouts share the same words.
+func (c *rayCoverage) packNeural(maps map[gfx.TextureID]residentNeural) bool {
+	if len(maps) == 0 {
+		return true
+	}
+	for k, h := range c.active {
+		for j, id := range k.maps {
+			m, ok := maps[id]
+			if !ok {
+				continue
+			}
+			if len(m.words) == 0 {
+				return false
+			}
+			at := m.base | 1<<31
+			header := c.data[h*4:]
+			putU32(header[(7+j)*4:], at)
+			if j == 0 && k.texture == id && m.alpha {
+				putU32(header[8:], at)
+				copy(header[12:20], m.words[4:12])
+			}
+		}
+	}
+	return true
+}
+
+// packDecals appends the number of boxes and, for each, the offset of its
+// maps' header and a SurfaceBox. rt_surface.wgsl reads them.
+func (c *rayCoverage) packDecals(boxes []rayProjection, limit uint64) bool {
+	c.decalAt, c.decals = 0, append(c.decals[:0], boxes...)
 	if len(boxes) == 0 {
 		return true
 	}
-	if uint64(len(c.data)+4+len(boxes)*(gpuSurfaceBoxSize+4)) > min(limit, uint64(math.MaxUint32)) {
+	if uint64(len(c.data)+4+len(boxes)*(4+gpuSurfaceBoxSize)) > min(limit, uint64(math.MaxUint32)) {
 		return false
 	}
 	c.decalAt = uint32(len(c.data) / 4)
 	c.data = binary.LittleEndian.AppendUint32(c.data, uint32(len(boxes)))
 	for i := range boxes {
-		q := &boxes[i]
-		c.data = binary.LittleEndian.AppendUint32(c.data, c.active[coverageKey{maps: q.maps}])
-		off := len(c.data)
+		c.data = binary.LittleEndian.AppendUint32(c.data, c.active[coverageKey{maps: boxes[i].maps}])
+		at := len(c.data)
 		c.data = append(c.data, make([]byte, gpuSurfaceBoxSize)...)
-		q.box.Encode(c.data[off:])
+		boxes[i].box.Encode(c.data[at:])
 	}
 	return true
 }

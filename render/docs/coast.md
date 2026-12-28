@@ -4,8 +4,9 @@ Advance a WeatherCycle on simulation ticks with the active Forecast. Apply
 to a fresh packet once after setting the primary camera. The sun, sky
 radiance, exposure, clouds, fog, wind and GPU precipitation use this one
 forecast. Enable DynamicGI when creating the renderer to propagate sky
-and sun changes through its probe budget. Preserve the cycle's wetness,
-puddles and snow with a simulation checkpoint for replay. The built-in
+and sun changes through its probe budget. The cycle also adds up how far
+the winds have carried the clouds, so advance it whenever the wind changes.
+Preserve the whole cycle with a simulation checkpoint for replay. The built-in
 opaque PBR shader distributes coverage by surface orientation and world
 position. `Climate.Rain` controls current rainfall independently of the
 retained `Wetness` and `Puddles`. Set rain to zero to stop new ripple
@@ -39,7 +40,7 @@ For a bounded scene with explicit overhead cover, supply the climate
 directly and use `RainField` in place of that emitter.
 
 ```go
-p.Environment.Climate = gfx.Climate{Rain: .8, Wetness: .6, Puddles: .55, Seconds: seconds}
+p.Environment.Climate = weather.Climate{Rain: .8, Wetness: .6, Puddles: .55, Seconds: seconds}
 p.Environment.Wind.Velocity = mgl32.Vec2{1, .33}
 rain := render.RainField{
     Min: mgl32.Vec3{-4, 0, -12}, Max: mgl32.Vec3{4, 8, 12},
@@ -54,8 +55,17 @@ err := rain.Append(p, func(x, z float32) float32 {
 The callback supplies the highest exposed surface under each drop.
 Passing nil uses the field floor. A height at the top of the field or
 higher hides all rain there. The CPU samples vertical columns, so a
-fast sideways drop can cross the edge of an overhang. The spray and
-ripple shading are separate approximations. Reusing the same seed,
+fast sideways drop can cross the edge of an overhang. For wind and overhangs, use
+`hits, err := rain.AppendSwept(packet, previous, shelter.Sweep, ground, storms, hits[:0])`
+with `RainShelter` boxes or a `RainSweep` segment query against scene geometry.
+The segment query covers all rain surfaces above the field floor, while
+ground is the height callback for snow. Use a continuous clock and a step
+of at most 80 ms. At each contact the splash stays on the hit face.
+Call `catchment.ApplyRain(hits, &frame, radius, height)` before
+`SetLocalWeather` and `ocean.Append` to share the contact with wet marks
+and the enabled ripple patch. Use a fresh impact slice each frame and a
+radius of at least one ripple cell. The first 64 impulses fit. Pass nil
+instead of the frame to update only dampness. Reusing the same seed,
 time, bounds, wind and surface produces the same frame.
 
 ## Ocean
@@ -70,6 +80,22 @@ ring. Surface excludes wind swell. After a successful Append, call
 It interpolates the CPU triangles before optional GPU ripple detail and
 returns false outside the mesh. Sample opposite ends of a hull for pitch
 and roll.
+
+For a static sandbar, bake `field, err := ocean.Refract(catchment)`
+at still water and pass it in `frame.Refraction`. The eight swell bands
+solve for travel phase at local depth. This uses the first arrival from
+open upstream boundaries. Include deep water around the feature and
+enough grid samples per wavelength. Phase delays hold at the edges.
+Translate `field.Min` on origin changes and rebuild after a bed or
+still-water change. The separate FFT wind sea does not use this field.
+
+To add spray, keep a `BreakerSpray` over the surf zone, for example
+`BreakerSpray{Min: shore, Spacing: .5, Side: 65, Count: 2048, Seed: 3}`.
+Call `spray.Append(packet, ocean, frame)` once per update after the ocean.
+It estimates propagation from changing slopes of the sampled surface.
+Steep and depth-limited crests launch droplets that drift in the wind
+and fall under gravity. It approximates breaking without folding the
+mesh. A rewind or a gap above a quarter second resets the field.
 
 For a curved track, use a short moving wake behind the boat and leave
 stationary disturbances at past stern positions. Advance their age in
@@ -93,12 +119,13 @@ surfaces first, then sorts blended parts back to front. Sunlight, the sky
 and a dedicated list of local lights shade the reflection. Local lamps
 use the view's light budget and reuse shadow faces assigned to each lamp in the main view. A lamp without an allocated map still lights the reflection.
 
-Flat water uses one plane at `Center.Y`. A channel with changing elevation
-allocates a second target of the same size. Each capture follows the grade of the reach next to its endpoint
-at the lowest or highest elevation. Clipping, projection and wave
-distortion use the same plane. Straight grades line up throughout the
-channel. Additional bends and grade changes use a height-weighted blend
-and can soften reflections.
+Flat water uses one plane at `Center.Y`. For channels, up to three
+additional targets follow the local grades of visible reaches. Selection
+uses projected size across the packet's cameras. Clipping, projection
+and distortion use each reach's plane. The shader blends at bends by
+distance along each segment and fades across the banks using the same
+cross-section widths as `Surface`. Reaches outside this budget fall back
+to the sea plane. The targets remain allocated for reuse.
 Wave normals distort the reflection during shading.
 
 In the main view, the displaced water also receives direct light from
@@ -122,10 +149,51 @@ contribution fades as their wavelengths approach two pixels. The sun
 reflection widens where the reflected direction changes rapidly across
 a pixel. These shading effects leave `HeightAt` and buoyancy unchanged.
 
-Call Immerse with the primary eye after
-weather and before Append to blend absorption and caustics at the waterline.
-Immersion is shared by views of that packet. Render cameras in different
-media in separate packets. The procedural caustics use opaque scene depth.
+Call `frame.Immerse(packet, eye)` after weather and after setting all
+view matrices. The supplied eye sets the packet default. With multiple
+views each camera samples its own water level, bank and absorption in
+`View.Water`. A single camera uses `Environment.Climate` directly. To
+include wind waves call `ocean.Immerse` after Append. Procedural caustics
+use opaque scene depth.
+
+Within 10 cm of the surface, each view samples the height and four
+neighbours 10 cm from the eye. A local quadratic surface splits the image
+into dry and submerged rays, with a soft transition at the waterline.
+Upward rays limit attenuation at the estimated exit. Sky pixels carry no
+projected caustics. This approximates a single crossing close to the lens.
+
+## Moving hulls, beaches and river mouths
+
+Use `h.StepCoast(dt, forecast, storms, drying, forcing)` in place of
+`h.Step`. Fill `CoastForcing.Hulls` with a start position, unit forward
+direction and linear velocity per boat. Increasing `HullSection` stations
+describe the submerged cross section as a half ellipse. A 4 × 4 subcell
+average raises the local hydraulic floor without adding water. Update the
+boat pose before the next tick. Overlapping hulls take the deeper draft.
+
+For an open coast, supply a `SeaBoundary` on one grid edge. Set Start and
+End to the tide or wave elevation at either end of the tick. The solver
+interpolates on its internal time steps. Exchange accumulates net inflow in
+m³, including the initial level correction. Pass the same catchment to
+`OceanFrame.Water` and `SetLocalWeather` so the advancing front, retreat
+and residual dampness share a grid. `frame.AtTide(boundary)` returns a
+frame with matching sea and channel mouth levels.
+
+`h.PourSediment(x,z,depth,kgPerCubicMetre)` adds muddy water. The
+solver carries mass with the actual limited flow. Drying leaves residue
+which mixes back in when the cell refills. Incoming seawater is clear.
+Surface colour samples the local plume. Submerged views approximate
+their whole optical path at the concentration around each eye. The
+visual response saturates at 1 kg/m³.
+
+A `Waterfall` links a Lip cell on one grid to a Landing cell on a lower
+grid. Set Sill to the crest elevation and Width to at most one cell.
+Use adjacent links for a broad fall. Call `fall.Step(dt,up,down)` each
+simulation tick (up to 100 ms) and `fall.Append(packet,up,down)` after
+both grids advance. Gravity sets flight time and the landing cell sets
+horizontal speed. Lit streaks represent the airborne parcels. The
+receiving grid takes their mass, sediment and impact foam. Include
+`fall.InFlight()` in the water and sediment balances.
 
 ## A wind sea
 
@@ -174,7 +242,7 @@ mesh.
 
 A sea takes 32 MB of GPU memory. On an RTX 3070 Ti it costs 0.23 ms for the
 waves and 0.2 to 0.5 ms more for the water's pixels at 1920x1080.
-`go run ./cmd/water -out captures -scene sea-storm` draws one.
+`go run ./examples/render/water -out captures -scene sea-storm` draws one.
 
 ## Coastal terrain
 

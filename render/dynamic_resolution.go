@@ -6,6 +6,11 @@ import (
 )
 
 const scaleCooldown = 30
+const scaleSteps = 16
+
+func sceneFraction(scale float32) bool {
+	return scale >= .5 && scale <= 1 && float32(int(scale*scaleSteps)) == scale*scaleSteps
+}
 
 // DynamicResolution trades scene resolution for frame time. The presentation
 // size is unchanged. Call its methods on the render thread between frames.
@@ -33,6 +38,9 @@ func NewDynamicResolution(r *Renderer, budget time.Duration) (*DynamicResolution
 	if err := r.scalable(); err != nil {
 		return nil, err
 	}
+	if r.sceneScale() > 1 {
+		return nil, fmt.Errorf("render: dynamic resolution requires a scene scale at or below one")
+	}
 	d := &DynamicResolution{r: r, budget: budget}
 	d.reset(r.scaleOption(), 0)
 	return d, nil
@@ -43,6 +51,15 @@ func (r *Renderer) scaleOption() float32 {
 		return 0
 	}
 	return r.cfg.ResolutionScale
+}
+
+// release puts the chosen scale back in the options of a closed renderer,
+// for the renderer that replaces it.
+func (d *DynamicResolution) release() {
+	if d.r.scaleOption() == d.applied { // else it was set by hand since
+		d.r.autoScale = d.ceiling == 0
+		d.r.cfg.ResolutionScale = orOne(d.ceiling)
+	}
 }
 
 func (d *DynamicResolution) reset(ceiling float32, cooldown int) {
@@ -96,18 +113,29 @@ func (d *DynamicResolution) Update(elapsed time.Duration) (bool, error) {
 	ratio := min(float64(elapsed)/float64(d.budget), 2)
 	d.cost += (ratio - d.cost) / 8
 	current := d.Scale()
-	next := current + .25
-	// Require headroom for the extra pixels before raising resolution.
-	// For example, .5 to .75 can cost 2.25x as much fragment work.
-	fraction := float64(current) / float64(next)
+	// Predict cost from the new pixel area. Keep large jumps for heavy
+	// overload or recovery, and fit smaller changes to the available time.
+	const step = 1.0 / scaleSteps
+	next := min(current+.25, d.maxScale())
+	for next > current && d.cost*float64(next*next) >= .95*float64(current*current) {
+		next -= step
+	}
 	switch {
-	case current > .5 && d.cost > 1.1:
+	case current > .5 && d.cost > 1.01 && ratio > 1:
 		d.fast = 0
 		d.slow++
 		if d.slow >= 8 {
-			return d.apply(current - .25)
+			lowest := max(.5, current-.25)
+			if d.cost >= 1.45 {
+				return d.apply(lowest)
+			}
+			target := current - step
+			for target > lowest && d.cost*float64(target*target) > .98*float64(current*current) {
+				target -= step
+			}
+			return d.apply(target)
 		}
-	case next <= d.maxScale() && d.cost < .95*fraction*fraction:
+	case next > current:
 		d.slow = 0
 		d.fast++
 		if d.fast >= 30 {
@@ -144,7 +172,7 @@ func (d *DynamicResolution) apply(scale float32) (bool, error) {
 	if scale > current {
 		for i := range d.r.views {
 			v := &d.r.views[i]
-			if v.nativeW == 0 || v.nativeH == 0 {
+			if v.nativeW == 0 || v.nativeH == 0 || d.r.independentScale(i) {
 				continue
 			}
 			if err := d.r.checkViewLimitsAtScale(i, v.nativeW, v.nativeH, scale); err != nil {
@@ -158,6 +186,7 @@ func (d *DynamicResolution) apply(scale float32) (bool, error) {
 		option = d.ceiling
 	}
 	err := d.r.SetResolutionScale(option)
+	d.r.scaler = d
 	// Ignore transient costs while targets are recreated. Also space out
 	// retries if a newly registered pass prevents scaling.
 	d.reset(d.ceiling, scaleCooldown)

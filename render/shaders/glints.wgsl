@@ -8,7 +8,7 @@
 // GGX lobe says. The count must stay the same while the surface moves
 // under the pixels, so it belongs to cells of grids on the surface: a pixel
 // blends the grids whose cells fit its footprint in size, stretch and
-// direction. Only shaders whose surface graph has glints include this file.
+// direction. Raster and reflected hits share this distribution.
 
 const GLINT_CELLS: u32 = 12u;
 const GLINT_TURNS: f32 = 16.0; // directions of the stretched cells in half a turn
@@ -80,8 +80,9 @@ fn glints_setup(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, frame_of: mat3x3<f3
     let top = dot(f, choose_axis(f, true));
     let bottom = dot(f, choose_axis(f, false));
     let mid = f.x + f.y + f.z - top - bottom;
-    let weights = vec4<f32>(1.0 - top, top - mid, mid - bottom, bottom);
+    // Scalar selection also works on targets without dynamic vector indexing.
     for (var g = 0u; g < 4u; g++) {
+        let weight = select(select(1.0-top,top-mid,g==1u),select(mid-bottom,bottom,g==3u),g>=2u);
         var corner = low;
         if (g == 1u) { corner += choose_axis(f, true); }
         if (g == 2u) { corner += vec3<f32>(1.0) - choose_axis(f, false); }
@@ -98,7 +99,7 @@ fn glints_setup(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, frame_of: mat3x3<f3
         let t = glint_triangle(p);
         for (var c = 0u; c < 3u; c++) {
             glints.seeds[g * 3u + c] = glint_hash(bitcast<u32>(t.cells[c].x) + glint_hash(bitcast<u32>(t.cells[c].y) + id));
-            glints.flakes[g * 3u + c] = glints.total * weights[g] * t.weights[c];
+            glints.flakes[g * 3u + c] = glints.total * weight * select(select(t.weights.x,t.weights.y,c==1u),t.weights.z,c==2u);
         }
     }
 }
@@ -152,7 +153,7 @@ fn glint_spread(h:vec3<f32>, d:f32,extra:f32)->vec3<f32> {
         let axis = vec2<f32>(cos(angle), sin(angle));
         let t = glint_triangle(vec2<f32>(dot(slope, axis), axis.x * slope.y - axis.y * slope.x) + vec2<f32>(f32(seed & 63u), f32((seed >> 6u) & 63u)) + glint_random(glint_hash(seed)));
         for (var c = 0u; c < 3u; c++) {
-            let n = flakes * t.weights[c];
+            let n = flakes * select(select(t.weights.x,t.weights.y,c==1u),t.weights.z,c==2u);
             let r = glint_hash(bitcast<u32>(t.cells[c].x) + glint_hash(bitcast<u32>(t.cells[c].y) + seed));
             // The chance that any flake is lit. The ramp lets a flake come
             // and go smoothly as its cell's weight changes.

@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // stripes stand far behind, over the whole picture but its left quarter.
@@ -47,7 +48,7 @@ func change(a, b *image.NRGBA, area image.Rectangle) (sum float32) {
 func TestHeatVolumeImage(t *testing.T) {
 	sideBySide(t)
 	const w, h = 192, 108
-	hot := gfx.HeatVolume{Shape: gfx.FogBox, Transform: mgl32.Translate3D(2, 0, -8).Mul4(mgl32.Scale3D(4, 6, 2)), Strength: 1.5, Size: .3}
+	hot := gfx.HeatVolume{Shape: weather.FogBox, Transform: mgl32.Translate3D(2, 0, -8).Mul4(mgl32.Scale3D(4, 6, 2)), Strength: 1.5, Size: .3}
 	for name, cfg := range lookModes() {
 		t.Run(name, func(t *testing.T) {
 			s := newStage(t, w, h, cfg)
@@ -95,7 +96,7 @@ func TestHeatDepth(t *testing.T) {
 	}
 	k := float32(w) / 960
 	s := newStage(t, w, h, Config{AntiAliasing: AAOff})
-	hot := []gfx.HeatVolume{{Shape: gfx.FogBox, Transform: mgl32.Translate3D(2, 0, -8).Mul4(mgl32.Scale3D(4, 6, 2)), Strength: 1.5, Size: .3}}
+	hot := []gfx.HeatVolume{{Shape: weather.FogBox, Transform: mgl32.Translate3D(2, 0, -8).Mul4(mgl32.Scale3D(4, 6, 2)), Strength: 1.5, Size: .3}}
 	changed := func(depth float32) float32 {
 		s.p.HeatVolumes = nil
 		s.lamps(lamp{590 * k, 270 * k, 60 * k, depth, mgl32.Vec3{.6, .6, .6}})

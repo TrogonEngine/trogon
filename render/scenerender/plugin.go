@@ -82,6 +82,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render/video"
 )
@@ -106,6 +107,17 @@ type Config struct {
 	// GeometryUploadBytes limits detail transfers across all paged meshes
 	// in one extraction. Zero uses 1 MiB. Coarse roots load immediately.
 	GeometryUploadBytes int
+	// SharedUploadBytes optionally ranks mesh and tile payloads together.
+	// Allow at least one 130x130 RGBA tile with its packed detail atlas.
+	SharedUploadBytes int
+	// GeometryTransitionFrames blends rigid children from their parent on arrival.
+	GeometryTransitionFrames uint32
+	// VirtualAnisotropy gathers up to four taps per tile mip. Fade newly
+	// loaded pages over VirtualFadeFrames texture updates.
+	VirtualAnisotropy bool
+	// VirtualFeedback requests visible tiles from a depth-tested fragment pass.
+	VirtualFeedback   bool
+	VirtualFadeFrames uint8
 	// OnDemand exposes ExtractWorld without extracting a viewport every
 	// frame. The caller supplies its own camera and decides when to draw.
 	OnDemand bool
@@ -154,6 +166,8 @@ type Config struct {
 type Plugin struct {
 	partition                    partitionState
 	geometryTurn                 int
+	upcoming                     []gfx.View
+	joint                        jointBudget
 	geometryStats                GeometryStats
 	geometryHeadroom             uint64
 	geometry, virtual, streaming bool
@@ -262,7 +276,7 @@ type Plugin struct {
 	last             lastFrame
 	snapshot         viewportSnapshot
 	changes          instanceChanges
-	filmStep         time.Duration // of this extraction
+	filmStep         time.Duration // the time of the simulation since the last extraction
 	skies            skies
 	extracted        uint64
 	textureID        func(assets.GUID) gfx.TextureID
@@ -279,10 +293,11 @@ type lastFrame struct {
 	play, moving   bool
 	skies          bool // Plugin.skies moved
 	alpha          float32
+	seconds        float64 // skies.seconds
 }
 
-// New returns the plugin.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the plugin.
+func NewPlugin(cfg Config) *Plugin {
 	p := &Plugin{
 		cfg:             cfg,
 		bound:           map[gfx.TextureID]bool{},
@@ -370,6 +385,9 @@ func (p *Plugin) Build(app *core.App) error {
 	}
 	if !finite(p.cfg.MotionRadius) || p.cfg.MotionRadius < 0 {
 		return core.Codef(core.CodeInvalid, "scenerender: invalid animation motion radius")
+	}
+	if p.cfg.SharedUploadBytes != 0 && p.cfg.SharedUploadBytes < 2*4*130*130 {
+		return core.Codef(core.CodeInvalid, "scenerender: shared transfer budget must fit a complete detail tile")
 	}
 	if p.cfg.GeometryUploadBytes != 0 && p.cfg.GeometryUploadBytes < 4 {
 		return core.Codef(core.CodeInvalid, "scenerender: geometry upload budget must allow at least four bytes")
@@ -594,12 +612,18 @@ func (p *Plugin) extract(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		return // a renderer being rebuilt after a lost device
 	}
 	p.frame = frame
-	p.alpha, p.play = 1, w.Mode() == core.WorldPlay
+	p.alpha, p.play, p.filmStep = 1, w.Mode() == core.WorldPlay, 0
 	if p.play {
 		p.alpha = ctx.Time().Alpha
 		// Between the last two ticks, as the entities are.
 		p.skies.seconds = max(ctx.Time().Seconds()+(float64(p.alpha)-1)*ctx.Time().TickSeconds(), 0)
+		// Frames between two ticks may be skipped, so the time of this frame
+		// alone is too short, and it is not the game's.
+		if l := &p.last; l.w == w && l.epoch == w.Epoch() && l.play {
+			p.filmStep = time.Duration(max(p.skies.seconds-l.seconds, 0) * float64(time.Second))
+		}
 	}
+	p.tracks.enter(w, p.play)
 	p.viewRect = p.bounds(ctx.Resource[platform.Window]())
 	p.publishing = pk.Published() + 1
 	changes := s.Changes()
@@ -610,7 +634,7 @@ func (p *Plugin) extract(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		p.cfg.OnPendingChanged()
 	}
 	p.last = lastFrame{w: w, epoch: w.Epoch(), changes: changes, pending: p.pending,
-		viewRect: p.viewRect, play: p.play, moving: p.moving, alpha: p.alpha, skies: p.skies.moving}
+		viewRect: p.viewRect, play: p.play, moving: p.moving, alpha: p.alpha, skies: p.skies.moving, seconds: p.skies.seconds}
 }
 
 // ExtractWorld implements [gfx.SceneExtractor]. The returned packet borrows
@@ -708,10 +732,6 @@ func (p *Plugin) emit(ctx *core.SystemCtx, s world.Store, dst *gfx.FramePacket, 
 	s.Each(p.withSun, p.visitSun)
 	s.Each(p.withFog, p.visitFog)
 	if meshes {
-		p.filmStep = 0
-		if ctx != nil && p.play {
-			p.filmStep = ctx.Time().Delta
-		}
 		s.Each(p.withVideo, p.visitVideo)
 		p.cloths.begin()
 		s.Each(p.withClothBody, p.visitClothBody)
@@ -719,6 +739,7 @@ func (p *Plugin) emit(ctx *core.SystemCtx, s world.Store, dst *gfx.FramePacket, 
 		if p.partition.active {
 			p.drawPartition()
 		}
+		p.planTransfers()
 		p.flushMeshes()
 		p.sweepCloths()
 	}
@@ -885,15 +906,15 @@ func (p *Plugin) drawFog(e world.Entity) bool {
 	p.snapshot.fog = true
 	if f.Volumetric {
 		p.snapshot.volume = true
-		p.packet.Fog = gfx.Fog{}
-		p.packet.Environment.Fog = gfx.VolumetricFog{
+		p.packet.Fog = weather.Fog{}
+		p.packet.Environment.Fog = weather.VolumetricFog{
 			Color: f.Color, Density: f.Density, Falloff: f.Falloff, BaseHeight: g.Position[1],
 			Start: f.Start, Distance: f.Distance, Sun: f.Sun, Anisotropy: f.Anisotropy, Steps: int(f.Steps),
 			SunShafts: f.SunShafts, SunShaftDistance: f.SunShaftDistance,
 		}
 		return false
 	}
-	p.packet.Fog = gfx.Fog{Color: f.Color, Density: f.Density, Falloff: f.Falloff, Height: g.Position[1],
+	p.packet.Fog = weather.Fog{Color: f.Color, Density: f.Density, Falloff: f.Falloff, Height: g.Position[1],
 		Start: f.Start, MaxOpacity: f.MaxOpacity, Sun: f.Sun}
 	return false
 }
@@ -911,6 +932,13 @@ func (p *Plugin) drawDecal(e world.Entity) bool {
 			p.pending++
 		}
 		return true
+	}
+	if e := p.materials[d.Material]; e != nil && !e.whole {
+		e.whole = true
+		if e.pages != nil {
+			p.pending++ // for its whole picture
+			return true
+		}
 	}
 	box := *g
 	for i := range 3 {

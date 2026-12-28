@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"math"
 )
 
@@ -110,12 +111,29 @@ func (f OceanFrame) surface(x, z float32) (float32, float32) {
 }
 
 // Immerse blends through the local waterline over 20 cm. Call after
-// WeatherCycle.Apply for the primary view. The seabed masks dry banks.
+// WeatherCycle.Apply. The eye sets the packet default. In multi-view
+// packets each camera samples its own waterline. The seabed masks dry banks.
 func (f OceanFrame) Immerse(p *gfx.FramePacket, eye mgl32.Vec3) {
-	f.immerse(p, eye, f.Surface(eye[0], eye[2]))
+	f.immerse(p, eye, f.Surface)
 }
 
-func (f OceanFrame) immerse(p *gfx.FramePacket, eye mgl32.Vec3, level float32) {
+func (f OceanFrame) immerse(p *gfx.FramePacket, eye mgl32.Vec3, height func(float32, float32) float32) {
+	primary := f.medium(eye, height)
+	p.Environment.Climate = primary.Apply(p.Environment.Climate)
+	p.Environment.Climate.Seconds = float32(math.Remainder(f.Seconds, 4096))
+	for i := range p.Views {
+		v := &p.Views[i]
+		// A single camera uses Climate directly, including later edits.
+		v.Water = weather.WaterMedium{}
+		if len(p.Views) > 1 {
+			at := v.View.Inv().Col(3).Vec3()
+			v.Water = f.medium(at, height)
+		}
+	}
+}
+
+func (f OceanFrame) medium(eye mgl32.Vec3, height func(float32, float32) float32) weather.WaterMedium {
+	level := height(eye[0], eye[2])
 	a := max(0, min(1, .5+(level-eye[1])*5))
 	dry := f.Bed != nil && f.Bed(eye[0], eye[2]) >= level
 	if f.Water != nil {
@@ -126,11 +144,20 @@ func (f OceanFrame) immerse(p *gfx.FramePacket, eye mgl32.Vec3, level float32) {
 	if dry {
 		a = 0
 	}
-	c := &p.Environment.Climate
-	c.Submerged = a * a * (3 - 2*a)
-	c.WaterLevel = level
-	c.Seconds = float32(math.Remainder(f.Seconds, 4096))
-	c.Absorption = mgl32.Vec3{.38, .12, .062}
-	c.Inscatter = mgl32.Vec3{.007, .085, .12}
-	c.Caustics = .55
+	// Fit a local quadratic along each axis over the 20 cm waterline.
+	// The centre height alone cannot distinguish a crest from a trough.
+	var profile mgl32.Vec4
+	if a > 0 && a < 1 {
+		const r = .1
+		x, z := eye[0], eye[2]
+		xp, xm := height(x+r, z)-level, height(x-r, z)-level
+		zp, zm := height(x, z+r)-level, height(x, z-r)-level
+		profile = mgl32.Vec4{(xp - xm) / (2 * r), (zp - zm) / (2 * r), (xp + xm) / (2 * r * r), (zp + zm) / (2 * r * r)}
+	}
+	var mud float32
+	if f.Water != nil {
+		mud = f.Water.Turbidity(eye[0], eye[2])
+	}
+	return weather.WaterMedium{Active: true, Profile: profile, Submerged: a * a * (3 - 2*a), Level: level,
+		Absorption: mgl32.Vec3{.38, .12, .062}.Add(mgl32.Vec3{.85, 1.45, 2.3}.Mul(mud)), Inscatter: mgl32.Vec3{.007, .085, .12}.Add(mgl32.Vec3{.14, .008, -.084}.Mul(mud)), Caustics: .55 * (1 - mud)}
 }

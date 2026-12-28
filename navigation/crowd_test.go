@@ -583,6 +583,18 @@ func TestCrowdAllocs(t *testing.T) {
 	if n := testing.AllocsPerRun(200, step); n != 0 {
 		t.Fatalf("%v allocations per step", n)
 	}
+	// Forbidden ground on the routes calls for detours.
+	at := agents[0].Position.Cell()
+	g = must(g.WithAreas([]nav.Area{{Kind: "lava", Rect: nav.Rect{Min: at, Max: at}}, {Kind: "lava", Rect: nav.Rect{Max: cell{X: 20, Z: 20}}}}))
+	for i := range agents {
+		agents[i].Profile = must(nav.NewProfile([]nav.AreaCost{{Kind: "lava", Forbidden: true}}))
+	}
+	for range 60 {
+		step()
+	}
+	if n := testing.AllocsPerRun(200, step); n != 0 {
+		t.Fatalf("%v allocations per step with areas", n)
+	}
 }
 
 func BenchmarkCrowd200(b *testing.B) {
@@ -609,5 +621,55 @@ func TestAgentStaysFinite(t *testing.T) {
 	a.Follow(nav.Trail{Points: []nav.Point{{X: 1}}})
 	if math.IsInf(a.Nearest, 0) || math.IsNaN(a.Nearest) {
 		t.Fatalf("nearest is %v", a.Nearest)
+	}
+}
+
+// Alone, an agent keeps to the ground that its route was planned on: off
+// forbidden areas, and on the cheaper way around a costly one.
+func TestCrowdKeepsOffAreas(t *testing.T) {
+	forbidden := must(nav.NewProfile([]nav.AreaCost{{Kind: "lava", Forbidden: true}}))
+	costly := must(nav.NewProfile([]nav.AreaCost{{Kind: "lava", Cost: 50}}))
+	walk := func(name string, g nav.Grid, from, to cell, p nav.Profile, speed float64) {
+		t.Helper()
+		path := g.Query(nav.Query{Start: from, Goal: to, Profile: p})
+		if path.Partial || slices.ContainsFunc(path.Cells, func(c cell) bool { return g.Area(c) != "" }) {
+			return
+		}
+		a := walker(1, from.Center())
+		a.Profile, a.MaxSpeed, a.Acceleration = p, speed, 4*speed
+		a.Follow(must(g.Smooth(path, p, from.Center(), to.Center())))
+		agents, c, on := []nav.Agent{a}, newCrowd(t, nav.CrowdConfig{}), 0
+		for range 60 * 60 {
+			if err := c.Step(g, tick, agents); err != nil {
+				t.Fatal(err)
+			}
+			if agents[0].Advance(tick); g.Area(agents[0].Position.Cell()) != "" {
+				on++
+			}
+			if agents[0].State == nav.Arrived {
+				break
+			}
+		}
+		if on > 0 || agents[0].State != nav.Arrived {
+			t.Errorf("%s: %d ticks on lava, state %d at %v, route %v", name, on, agents[0].State, agents[0].Position, a.Route.Points)
+		}
+	}
+	for width := 1; width <= 5; width++ {
+		g := must(must(nav.Bake(20, 14, 0, nil)).WithAreas([]nav.Area{{Kind: "lava", Rect: nav.Rect{Min: cell{X: 5}, Max: cell{X: 4 + width, Z: 10}}}}))
+		for z := 6; z <= 10; z++ {
+			walk(fmt.Sprint("strip ", width, " to ", z), g, cell{X: 2, Z: 5}, cell{X: 5 + width, Z: z}, forbidden, 3)
+			walk(fmt.Sprint("mud ", width, " to ", z), g, cell{X: 2, Z: 5}, cell{X: 5 + width, Z: z}, costly, 3)
+		}
+	}
+	r := rand.New(rand.NewPCG(5, 9))
+	for i := range 400 {
+		g := must(nav.Bake(16, 16, 0, randomRects(r, 16, 16, r.IntN(6), 3)))
+		var areas []nav.Area
+		for _, rect := range randomRects(r, 16, 16, 1+r.IntN(8), 4) {
+			areas = append(areas, nav.Area{Kind: "lava", Rect: rect})
+		}
+		g = must(g.WithAreas(areas))
+		from, to := cell{X: r.IntN(16), Z: r.IntN(16)}, cell{X: r.IntN(16), Z: r.IntN(16)}
+		walk(fmt.Sprint("map ", i), g, from, to, forbidden, []float64{1.5, 3, 8}[i%3])
 	}
 }

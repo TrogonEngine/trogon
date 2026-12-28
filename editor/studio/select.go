@@ -231,8 +231,9 @@ func (e *studio) releaseBox(b *boxDrag) {
 		if b.add {
 			ids = e.selection()
 		}
+		have := idSet(ids)
 		for _, i := range b.hit {
-			if id := e.nodes[i].id; !slices.Contains(ids, id) {
+			if id := e.nodes[i].id; !have[id] {
 				ids = append(ids, id)
 			}
 		}

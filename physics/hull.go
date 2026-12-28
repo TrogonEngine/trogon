@@ -26,10 +26,10 @@ type solid struct {
 // boxTopology is the faces and edges of a box whose corners are in the
 // order of hull.corner, and the faces' normals.
 func boxTopology() ([6][4]uint8, [12]hullEdge, [6]vec3) {
-	return [6][4]uint8{{4, 0, 1, 5}, {2, 0, 4, 6}, {1, 0, 2, 3}, {7, 3, 2, 6}, {1, 3, 7, 5}, {4, 5, 7, 6}},
-		[12]hullEdge{{0, 1, 0, 2}, {1, 5, 0, 4}, {0, 4, 1, 0}, {4, 6, 1, 5}, {0, 2, 2, 1}, {2, 3, 2, 3},
-			{2, 6, 3, 1}, {6, 7, 3, 5}, {1, 3, 4, 2}, {3, 7, 4, 3}, {4, 5, 5, 0}, {5, 7, 5, 4}},
-		[6]vec3{{0, -1, 0}, {-1, 0, 0}, {0, 0, -1}, {0, 1, 0}, {1, 0, 0}, {0, 0, 1}}
+	return [6][4]uint8{{1, 0, 2, 3}, {1, 3, 7, 5}, {4, 0, 1, 5}, {2, 0, 4, 6}, {4, 5, 7, 6}, {7, 3, 2, 6}},
+		[12]hullEdge{{0, 2, 0, 3}, {2, 3, 0, 5}, {1, 3, 1, 0}, {3, 7, 1, 5}, {0, 1, 2, 0}, {1, 5, 2, 1},
+			{0, 4, 3, 2}, {4, 6, 3, 4}, {4, 5, 4, 2}, {5, 7, 4, 1}, {2, 6, 5, 3}, {6, 7, 5, 4}},
+		[6]vec3{{0, 0, -1}, {1, 0, 0}, {0, -1, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 1, 0}}
 }
 
 func (g *solid) corners() int {
@@ -246,18 +246,19 @@ func (s *patches) solids(a, b *shape, margin float32) {
 	if edge && clearly(se, max(sa, sb), size) {
 		e, f := &ga.edges()[ea], &gb.edges()[eb]
 		x, y := closestSegments(ga.v[e.a], ga.v[e.b], gb.v[f.a], gb.v[f.b])
-		s.add(rotate(a.rot, neg(u)), add(a.center, rotate(a.rot, scale(add(x, y), 0.5))), se)
+		s.edges(rotate(a.rot, neg(u)), add(a.center, rotate(a.rot, x)), add(a.center, rotate(a.rot, y)), se)
 		return
 	}
+	whole := max(sa, sb) <= 0 && !(edge && se > 0)
 	if clearly(sb, sa, size) {
 		ref := gb.polygon(ib, a.center, a.rot)
 		inc := ga.polygon(ga.facing(gb.n[ib]), a.center, a.rot)
-		s.faces(&ref, &inc, true, true, margin)
+		s.faces(&ref, &inc, true, whole, margin)
 		return
 	}
 	ref := ga.polygon(ia, a.center, a.rot)
 	inc := gb.polygon(gb.facing(ga.n[ia]), a.center, a.rot)
-	s.faces(&ref, &inc, false, true, margin)
+	s.faces(&ref, &inc, false, whole, margin)
 }
 
 // solidsApart reports whether two solids are apart or only touch.
@@ -376,7 +377,7 @@ func (s *patches) hullTriangle(a *shape, run trail, k int, margin float32) {
 	}
 	f := triangleFace(b, a.center)
 	size := a.thickness()
-	seam := false
+	whole := max(r.st, r.sb) <= 0 && !(r.edge && r.se > 0)
 	switch {
 	case r.edge && clearly(r.se, max(r.st, r.sb), size):
 		e := &g.edges()[r.ei]
@@ -384,10 +385,10 @@ func (s *patches) hullTriangle(a *shape, run trail, k int, margin float32) {
 		x, y = world(x), world(y)
 		en := rotate(a.rot, r.en)
 		if dot(en, f.n) < samePlane && run.covered(k, y, en, f.n) {
-			seam = true
+			whole = false
 			break
 		}
-		s.add(en, scale(add(x, y), 0.5), r.se)
+		s.edges(en, x, y, r.se)
 		return
 	case clearly(r.sb, r.st, size):
 		ref := g.polygon(r.ib, a.center, a.rot)
@@ -411,15 +412,15 @@ func (s *patches) hullTriangle(a *shape, run trail, k int, margin float32) {
 				}
 			}
 			if run.covered(k, deep, bn, f.n) {
-				seam = true
+				whole = false
 				break
 			}
 		}
-		s.faces(&ref, &inc, false, true, margin)
+		s.faces(&ref, &inc, false, whole, margin)
 		return
 	}
 	inc := g.polygon(g.facing(unrotate(a.rot, f.n)), a.center, a.rot)
-	s.faces(&f, &inc, true, !seam, margin)
+	s.faces(&f, &inc, true, whole, margin)
 }
 
 // roundHull takes the round shape as A and the hull as B.

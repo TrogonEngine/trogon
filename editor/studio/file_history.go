@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	historyListed   = 2000    // changes in the list
+	historyListed   = 2000    // rows in the list; a search goes through all changes
 	historyRollback = 1000    // files in one step
 	historyText     = 1 << 20 // bytes of a file that is compared line by line
 )
@@ -42,8 +42,7 @@ type fileHistory struct {
 	on    bool
 	ready bool // the first copy is complete
 	err   error
-	rows  []filehistory.Record // newest first
-	more  bool                 // there are older ones
+	rows  []filehistory.Record // all that the log has, newest first
 	since time.Time
 	busy  bool // a rollback runs
 	// What undoes the last rollback, while nothing else has changed.
@@ -94,6 +93,12 @@ func (e *studio) keepFiles() {
 	}
 }
 
+// allChanges lists what the log has, newest first. A search needs all of it.
+func allChanges(l *filehistory.Log) ([]filehistory.Record, time.Time, error) {
+	rows, _, since, err := l.Before(math.MaxUint64, "", math.MaxInt)
+	return rows, since, err
+}
+
 func followFiles(ctx context.Context, g *core.TaskGroup, root string, log *slog.Logger, ops <-chan func(*filehistory.Log), post func(func(*fileHistory))) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -106,11 +111,11 @@ func followFiles(ctx context.Context, g *core.TaskGroup, root string, log *slog.
 	}
 	defer func() { err = errors.Join(err, l.Close()) }()
 	tell := func() {
-		rows, next, since, err := l.Before(math.MaxUint64, "", historyListed)
+		rows, since, err := allChanges(l)
 		if err != nil {
 			return // the log is closed, or ops finds out
 		}
-		post(func(h *fileHistory) { h.ready, h.rows, h.more, h.since = true, rows, next != 0, since })
+		post(func(h *fileHistory) { h.ready, h.rows, h.since = true, rows, since })
 	}
 	listed := make(chan struct{})
 	broken := make(chan error, 2)
@@ -222,10 +227,14 @@ func (e *studio) showFileHistory() {
 			s.foot = []popupItem{{action{icon: "undo", label: "Undo the rollback"}, func() { e.rollBack(h.undo, h.undoIn, true) }}}
 		}
 		var rows []sheetRow
-		day := ""
+		day, listed := "", 0
 		for _, r := range h.rows {
 			if strings.HasSuffix(r.Path, ".meta") || !matches(query, r.Path) {
 				continue
+			}
+			if listed++; listed > historyListed {
+				rows = append(rows, sheetRow{icon: "more-options", label: "Older changes are kept but not listed", dim: true})
+				break
 			}
 			if d := dayOf(r.Time, time.Now()); d != day {
 				day = d
@@ -239,11 +248,11 @@ func (e *studio) showFileHistory() {
 				do:   func() { e.showVersions(r.Path) },
 				side: &popupItem{action{icon: "undo", label: "Roll everything back to before"}, func() { e.planRollback(r) }}})
 		}
-		if len(rows) == 0 {
+		switch {
+		case len(rows) == 0 && query != "":
+			return []sheetRow{{icon: "check", label: "No changes of a file with this name", dim: true}}
+		case len(rows) == 0:
 			return []sheetRow{{icon: "check", label: "No changes yet", dim: true}}
-		}
-		if h.more && query == "" {
-			rows = append(rows, sheetRow{icon: "more-options", label: "Older changes are kept but not listed", dim: true})
 		}
 		return rows
 	}
@@ -515,7 +524,7 @@ func (e *studio) openedScene(name string) *project.Scene {
 func (e *studio) rollBack(seq uint64, dir string, undo bool) {
 	h, s := &e.versions, e.sheet
 	fail := func(err error) {
-		if h.busy = false; e.sheet == s && s != nil {
+		if e.sheet == s && s != nil {
 			s.problem = sentence(err)
 		} else {
 			e.fail(err)
@@ -575,21 +584,29 @@ func (e *studio) rollBack(seq uint64, dir string, undo bool) {
 // follows the disk by itself.
 func (e *studio) reread(changed []filehistory.Record) error {
 	var errs []error
+	// Any open scene can show a prefab, also through another prefab.
+	prefabs := slices.ContainsFunc(changed, func(r filehistory.Record) bool {
+		return path.Ext(strings.TrimSuffix(r.Path, ".meta")) == ".prefab"
+	})
+	for _, s := range e.open {
+		name := path.Clean(filepath.ToSlash(s.Path))
+		if !prefabs && !slices.ContainsFunc(changed, func(r filehistory.Record) bool { return r.Path == name }) {
+			continue
+		}
+		data, err := os.ReadFile(s.Document.Source().Path)
+		if err == nil {
+			err = s.Document.InspectExternal(sha256.Sum256(data))
+		}
+		if c, ok := errors.AsType[*document.Conflict](err); ok {
+			e.closeSheet()
+			e.ask(c) // the scene was edited meanwhile
+		} else if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
+	}
 	for _, r := range changed {
 		if r.Change == filehistory.Deleted {
 			continue
-		}
-		if s := e.openedScene(r.Path); s != nil {
-			data, err := os.ReadFile(s.Document.Source().Path)
-			if err == nil {
-				err = s.Document.InspectExternal(sha256.Sum256(data))
-			}
-			if c, ok := errors.AsType[*document.Conflict](err); ok {
-				e.closeSheet()
-				e.ask(c) // the scene was edited meanwhile
-			} else if err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", r.Path, err))
-			}
 		}
 		if e.design.s != nil && filepath.ToSlash(e.design.s.Path()) == r.Path {
 			errs = append(errs, e.reloadScreen())
@@ -633,7 +650,7 @@ func (e *studio) reloadCharacter() error {
 		return fmt.Errorf("%s was edited meanwhile. Saving shows the difference", c.ed.Path())
 	}
 	name, on := c.ed.Path(), c.on
-	err := errors.Join(c.closeSpeech(), c.ed.Close())
+	err := errors.Join(c.closeSpeech(), e.closeStage(), c.ed.Close())
 	ed, openErr := character.Open(e.view.w.App(), e.root, name, document.Recovery{Replay: true})
 	if openErr != nil {
 		*c, e.charPath = characterView{}, ""
@@ -642,6 +659,9 @@ func (e *studio) reloadCharacter() error {
 	*c = characterView{ed: ed, pick: map[string]int{}, on: on}
 	if e.staged {
 		c.stage = newStage()
+		if on {
+			e.enterStage()
+		}
 	}
 	return err
 }

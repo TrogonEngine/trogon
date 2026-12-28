@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // Shot is a camera transform at a time in seconds. A cut holds the previous
@@ -75,9 +76,9 @@ func (w Weather) Validate() error {
 	return nil
 }
 
-func (w Weather) Wind(seconds float32) gfx.Wind {
+func (w Weather) Wind(seconds float32) weather.Wind {
 	sn, cs := math.Sincos(float64(w.WindAngle))
-	return gfx.Wind{Velocity: mgl32.Vec2{float32(cs), float32(sn)}.Mul(w.WindSpeed), Gust: min(.86, .12*w.WindSpeed), Seconds: seconds}
+	return weather.Wind{Velocity: mgl32.Vec2{float32(cs), float32(sn)}.Mul(w.WindSpeed), Gust: min(.86, .12*w.WindSpeed), Seconds: seconds}
 }
 
 func (w Weather) Apply(p *gfx.FramePacket, hour float64, clear float32) Daylight {

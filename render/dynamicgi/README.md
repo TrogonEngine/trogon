@@ -103,27 +103,44 @@ light. A ray that first bounces off a colored surface and then escapes
 needs at least two path steps. The default is three, and `Bounces` allows
 one through eight. Direct sunlight still uses shadow rays. Set
 `DisableSky: true` to isolate lamps and emissive surfaces. Cube lookup
-uses bilinear filtering within each face, and the procedural gradient
+filters across face edges and averages the three texels meeting at a cube vertex. The procedural gradient
 matches the environment capture. Volumetric clouds and fog stay outside
 the probe calculation.
 
 Each updated probe traces 50 visibility rays. Six follow axes, twelve
 follow edge diagonals and eight follow corner diagonals. The other 24
 use slopes of 2 to 1 between axes to detect short, angled partitions. The renderer keeps the six
-axis distances and up to four nearby planes confirmed by at least
+axis distances and up to eight nearby planes confirmed by at least
 two rays each within one cell diagonal. An axis-aligned partition that
 misses the center ray can still be detected by two angled rays. A probe contributes less light
 across any of its planes. Each blocker uses a 20-bit octahedral normal
 and a 10-bit distance relative to the cell diagonal, so the history
-remains 48 bytes per probe. Small blockers between rays and additional
+takes 64 bytes per probe in addition to 48 bytes of irradiance. Small blockers between rays and additional
 angled walls in the same cell can still leak light.
 
 Room bounds come from `Environment.Irradiance`. Baked light fills unvisited
 cells, then computed light replaces it. Otherwise the grid covers a snapped
-24 × 12 × 24 neighborhood around the first view. Low, medium and high grid
-quality use 6, 10 and 16 cells on the longest axis respectively. The low
-renderer preset and unsupported backends keep packet lighting. Rendering
+24 × 12 × 24 neighborhood around each distinct snapped view position. It
+moves in steps of about 8 metres, a whole number of probe distances, and only
+once the camera is a quarter metre past the middle between two places. Low,
+medium and high grid quality use 6, 10 and 16 cells on the longest axis
+respectively. The low renderer preset and unsupported backends keep packet
+lighting, and so does a frame whose lamps or meshes the probes cannot trace, with one warning.
+Lamps, tints and emission below zero count as black. Rendering
 restores the caller's irradiance pointer.
+
+Automatic views share a single acceleration structure and frame budget.
+Regions interleave their visits and keep stable indices when cameras swap.
+Set `GIConfig.Cascades` to 2–4 to double the outdoor extent at each level.
+The finest coverage fades into wider coverage over the last cell. Authored
+rooms retain their bounds. `RefineWalls` adds a half-spacing region near
+the closest thin upright rigid mesh per view, using local dimensions to
+recognise rotated partitions. A single mesh containing a whole building
+does not identify its internal walls. Changing the region set starts a
+new sweep. Each new probe starts with the light of the old probe at its
+place, or else of the closest one. Probes without any light yet leave their
+share to wider regions and to the environment, unless `DisableSky` is set.
+`GIWork` reports the region and total probe counts, limited to 65,536 probes. Multiple grids add a 48-byte descriptor per region.
 
 Set `cfg.RetainGISources` to allow enabling GI after asset upload with
 `r.SetDynamicGI`. Retaining inputs uses extra CPU memory for mesh data and
@@ -227,6 +244,11 @@ weights. A shared sparse table stores each mesh's morph deltas once.
 Changing the active set leaves triangle descriptors resident. The shader
 applies the strongest 16 targets before blending up to four joint
 influences. The tree then refits before the probes trace their first ray.
+
+Automatic lighting also follows a mesh with a baked motion
+(`Instance.Play`): each step is a morph target, and a play is the weights
+of the steps it is between. Keep large crowds out of dynamic GI, since every
+figure adds its triangles to the tree. An explicit `Scene` ignores plays.
 
 For a GPU-generated palette, supply `Sources.Skin` with its storage
 buffer and increase `Skinning.Revision` when a referenced pose changes.
@@ -370,10 +392,31 @@ read-only. Changed frames copy and upload the complete grid. Converged scenes
 reuse their last snapshot. Diffuse interpolation can leak through thin walls.
 The low renderer preset ignores irradiance volumes.
 
-The four spherical harmonic coefficients per channel approximate diffuse
+The four default spherical harmonic coefficients per channel approximate diffuse
 irradiance. The directional term is limited to the average term to keep
 each channel nonnegative for every unit normal. This prevents artificial
 complementary colours on the side facing away from a strong bounce.
+
+Four additional settings apply to filtered GPU probes through `GIConfig`
+or `dynamicgi.Sources`. For manual updates, allocate `Scene.FilteredSize`
+bytes including any region table and initialize all optional data to zero.
+
+- `Quadratic` adds 64 bytes for five second-order diffuse coefficients
+  per colour. The receiver clamps negative lobes after interpolation.
+- `AdaptiveRays` adds two 16-byte variance records per probe. Paired
+  visits in a dispatch shift up to half their rays to the noisier probe.
+  Each probe continues its own sampling sequence and averages by ray count.
+- `Media` integrates box, cylinder and ellipsoid fog, cloud slabs and
+  painted coverage on bounce and visibility segments. Scattered light
+  uses an isotropic sky and sun estimate with local lamp contributions
+  evaluated at fog centres. Overlapping source colours mix by optical
+  depth. Fine procedural noise and multiple scattering are omitted.
+- `SelectiveUpdates` stores a 16-byte dependency mask per probe. After
+  convergence, opaque colour and emission edits only retrace probes that
+  encountered the changed surfaces. Each bit represents a group of four
+  triangles modulo 96. Collisions can add work. A selective sweep uses
+  the base ray budget, still dispatches all slots and counts them in
+  progress. Motion and changes to transparency or lighting reset all probes.
 
 ### Scheduling local edits
 
@@ -440,7 +483,9 @@ it clusters connected interior edges once in local space. It pins open
 edges, checks winding and keeps the original if total area changes by
 more than 15 percent or savings fall below 20 percent. The result shares
 the source vertices and UVs. Moving rigid instances reuse the same index
-list. Animated meshes, translucent and masked surfaces, wind and live
+list. Textured wind cutouts use a separate reduction that checks UV
+winding and limits the variation in world area per UV area to two
+percent. Blended surfaces, other masked meshes, skinning, morphs and live
 vertex streams retain full geometry. Author a custom model for thin
 interiors or highly detailed scenes where an approximate surface could
 leak light. The first use includes CPU generation cost.

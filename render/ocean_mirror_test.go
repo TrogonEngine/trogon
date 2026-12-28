@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestOceanSurfaceAndReflectionLifetime(t *testing.T) {
@@ -93,7 +93,7 @@ func TestVulkanOceanMirror(t *testing.T) {
 	defer o.Close()
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1.35, 0}, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{0, 1, 0})
-	cube := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{4, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}}
+	cube := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{4, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1}}
 	for _, x := range []float32{-2, 0, 2} {
 		cube.Transform = mgl32.Translate3D(x, 1, -6).Mul4(mgl32.Scale3D(.67, 1, .67))
 		p.Instances = append(p.Instances, cube)
@@ -137,7 +137,7 @@ func TestChannelReflection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Instances = []gfx.Instance{{ReflectInWater: true, Mesh: s.mesh(testscene.CubeMesh()), Material: pane, Transform: mgl32.Translate3D(0, 1, -6), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{ReflectInWater: true, Mesh: s.mesh(shapes.CubeMesh()), Material: pane, Transform: mgl32.Translate3D(0, 1, -6), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Lights = []gfx.Light{{Position: mgl32.Vec3{0, 1, -3}, Intensity: 50, Range: 12, Color: mgl32.Vec3{1, 0, 0}}}
 	f := OceanFrame{Channel: []WaterNode{{Center: mgl32.Vec2{0, -8}, Level: .5, Width: 4}, {Center: mgl32.Vec2{0, -2}, Width: 4}}}
 	if err = o.Append(p, f); err != nil {
@@ -145,7 +145,7 @@ func TestChannelReflection(t *testing.T) {
 	}
 	s.draw()
 	mat, _ := s.r.material(o.mat)
-	if mat.mirror.heights != (mgl32.Vec2{0, .5}) || mat.mirror.upper == nil || s.r.views[0].waterLights.len() != 1 {
+	if mat.mirror.reaches[0].from.Level != .5 || mat.mirror.local[0] == nil || s.r.views[0].waterLights.len() != 1 {
 		t.Fatal("missing channel lighting")
 	}
 	count := func() int {
@@ -184,9 +184,9 @@ func TestVulkanOceanLampShadows(t *testing.T) {
 		p := s.p
 		p.Environment.Intensity = .00001
 		s.look(mgl32.Vec3{0, 1.6, 0}, mgl32.Vec3{0, 0, -6})
-		s.put(testscene.CubeMesh(), matte(.9), mgl32.Vec3{0, 1.1, -6}, mgl32.Vec3{2, 2, .2})
+		s.put(shapes.CubeMesh(), matte(.9), mgl32.Vec3{0, 1.1, -6}, mgl32.Vec3{2, 2, .2})
 		p.Instances[0].ReflectInWater = true
-		s.put(testscene.CubeMesh(), matte(.1), mgl32.Vec3{0, 1.1, -4}, mgl32.Vec3{2, 2, .2})
+		s.put(shapes.CubeMesh(), matte(.1), mgl32.Vec3{0, 1.1, -4}, mgl32.Vec3{2, 2, .2})
 		p.Lights = []gfx.Light{{Position: mgl32.Vec3{0, 1, -2.5}, Intensity: 45, Range: 10, Color: mgl32.Vec3{1, 0, 0}, Shadows: true}}
 		if err = o.Append(p, OceanFrame{}); err != nil {
 			t.Fatal(err)
@@ -217,13 +217,14 @@ func TestVulkanOceanLampShadows(t *testing.T) {
 
 func TestRiverPlaneContact(t *testing.T) {
 	f := OceanFrame{Channel: []WaterNode{{Center: mgl32.Vec2{0, -12}, Level: 2, Width: 3}, {Center: mgl32.Vec2{0, -8}, Level: .75, Width: 3}, {Center: mgl32.Vec2{2, -4}, Width: 3}}}
-	_, planes := channelPlanes(f)
-	for i, plane := range planes {
+	reaches := visibleReaches(f, nil)
+	for _, reach := range reaches[:2] {
+		plane := reach.plane
 		for _, z := range []float32{0, -2, -3} {
 			frame := gpuFrame{CameraPos: mgl32.Vec4{0, 4, z, 1}, View: mgl32.LookAtV(mgl32.Vec3{0, 4, z}, mgl32.Vec3{0, 0, -8}, mgl32.Vec3{0, 1, 0}), Proj: gfx.PerspectiveReverseZ(1, 2, .1)}
 			main := frame.Proj.Mul4(frame.View)
 			reflectSlope(&frame, 0, 256, plane)
-			for _, node := range f.Channel[1-i : 3-i] {
+			for _, node := range []WaterNode{reach.from, reach.to} {
 				base := mgl32.Vec4{node.Center[0], node.Level, node.Center[1], 1}
 				clip := frame.ViewProj.Mul4x1(base)
 				p := main.Mul4x1(base)
@@ -236,6 +237,71 @@ func TestRiverPlaneContact(t *testing.T) {
 					t.Fatal("submerged part visible")
 				}
 			}
+		}
+	}
+}
+
+func TestRiverBends(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("Vulkan")
+	}
+	s := newStage(t, 240, 128, Config{AntiAliasing: AAOff, DisableRayTracing: true})
+	o, err := s.r.NewOcean(OceanConfig{ReflectionSize: 256, CellSize: .25, Grid: 128})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.Close()
+	p := s.p
+	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 4, 1}, mgl32.Vec3{0, .4, -9}, mgl32.Vec3{0, 1, 0})
+	nodes := []WaterNode{{mgl32.Vec2{-3, -14}, 2, 1.5}, {mgl32.Vec2{1, -11}, 2, 1.25}, {mgl32.Vec2{-1, -7}, 2, .35}, {mgl32.Vec2{3, -4}, 2, 0}}
+	for k, a := range nodes[:3] {
+		b := nodes[k+1]
+		xz := a.Center.Add(b.Center).Mul(.5)
+		var color mgl32.Vec4
+		color[k], color[3] = 3, 1
+		p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(color), Color: mgl32.Vec4{1, 1, 1, 1}, ReflectInWater: true, Transform: mgl32.Translate3D(xz[0], (a.Level+b.Level)*.5+.6, xz[1]).Mul4(mgl32.Scale3D(.12, .8, .12))})
+	}
+	mat, _ := s.r.material(o.mat)
+	draw := func(channel []WaterNode) {
+		p.Frame++
+		p.Instances = p.Instances[:3]
+		if err := o.Append(p, OceanFrame{Center: mgl32.Vec3{0, channel[len(channel)-1].Level, -9}, Channel: channel}); err != nil {
+			t.Fatal(err)
+		}
+		s.finish()
+	}
+	center := func(k int) mgl32.Vec2 {
+		for i, q := range mat.mirror.reaches {
+			if q.from != nodes[k] {
+				continue
+			}
+			raw := make([]byte, 256*128*8)
+			if err := s.r.dev.ReadTextureRegion(mat.mirror.local[i].color, 256, 128, raw); err != nil {
+				t.Fatal(err)
+			}
+			var sum mgl32.Vec2
+			var mass float32
+			for j := range 256 * 128 {
+				v := halfValue(raw[j*8+2*k:])
+				sum = sum.Add(mgl32.Vec2{float32(j % 256), float32(j / 256)}.Mul(v))
+				mass += v
+			}
+			if !(mass > 1) {
+				t.Fatal("missing pole", k, mass)
+			}
+			return sum.Mul(1 / mass)
+		}
+		t.Fatal("missing bend", k)
+		return mgl32.Vec2{}
+	}
+	draw(nodes)
+	combined := [3]mgl32.Vec2{center(0), center(1), center(2)}
+	for k, want := range combined {
+		draw(nodes[k : k+2])
+		offset := center(k).Sub(want).Len()
+		t.Logf("pole %d at %v, deviation %.4f pixels", k, want, offset)
+		if !(offset < .25) {
+			t.Error("river plane mismatch")
 		}
 	}
 }

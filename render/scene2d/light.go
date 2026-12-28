@@ -10,7 +10,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// Four header vectors. Light leaves use two records, boxes and edges one.
+// Four header vectors followed by the trees' records of two vectors: two for
+// each light, one for each box and edge.
 const (
 	lightSize      = 64
 	particleStride = 128
@@ -32,11 +33,12 @@ type Lighting struct {
 	// travels: Z is negative towards the scene. With an Angle above 0 its
 	// shadows are soft.
 	Sun gfx.DirectionalLight
-	// Lights use their world-space direction, cone and area. Set Shadows
-	// on each lamp that should be blocked by raised sprites or walls. A light's
-	// intensity falls with the square of the distance in metres. A Radius
-	// above 0 is the lamp's size, which softens its shadows with the distance
-	// from what casts them; the light stops rising that near to it.
+	// Lights are point, spot, rectangle, disc and tube lights. A Direction of
+	// zero points into the scene. Raised sprites and walls block only those
+	// with Shadows set. A light's intensity falls with the square of the
+	// distance in metres. A Radius above 0 is the size of a point or spot
+	// light, which softens its shadows with the distance from what casts them;
+	// the light stops rising that near to it.
 	Lights []gfx.Light
 	// Unit is how many world units a metre is. Zero means 1.
 	Unit float32
@@ -95,9 +97,10 @@ func (q *particle) append(b []byte, w, h float32, x *lookExtra) []byte {
 // lights of the effects, and the effects' particles. A nil l is darkness for
 // whatever takes light. Call it each frame, after the camera is set.
 func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
-	p.quads, p.particles = s.Quads(p.quads[:0]), p.particles[:0]
+	p.replaceShown()
+	p.quads = s.Quads(p.quads)
 	p.placeTiles(s)
-	p.extras = append(p.extras[:0], lookExtra{grid: [4]float32{1, 1, 1, 0}})
+	p.extras = append(p.extras, lookExtra{grid: [4]float32{1, 1, 1, 0}})
 	if l == nil {
 		l = &Lighting{}
 	}
@@ -113,6 +116,7 @@ func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
 	p.order(p.particles)
 	p.dropTextures()
 	appendFloats(p.light[:lightSize-16], s.Grade.ExposureEV, s.Grade.Contrast, s.Grade.Saturation, max(0, tan(l.Sun.Angle/2)))
+	p.compareShown()
 }
 
 func orOne(v float32) float32 {
@@ -130,7 +134,76 @@ func (e *Effects) unit(l *Lighting) float32 { return orOne(cmp.Or(e.Unit, l.Unit
 type lightItem struct {
 	a, b        mgl32.Vec4
 	lo, hi      mgl32.Vec2
-	axis, shape mgl32.Vec4
+	axis, shape mgl32.Vec4 // of a light, whose range a[3] is above 0
+}
+
+// The kinds of lamp in light2d.wgsl. A two-sided area light has lampTwoSided
+// added, and a lamp without shadows a negative code.
+const (
+	lampPoint float32 = iota + 1
+	lampSpot
+	lampRect
+	lampDisc
+	lampTube
+	lampTwoSided float32 = 3
+)
+
+// lamp is how a light sends out its light, in pixels.
+type lamp struct {
+	code  float32
+	axis  mgl32.Vec3 // where it points
+	data  mgl32.Vec4 // the cone's cosine and slope, or half the width along its axis, then half the height
+	reach float32    // from its position to its farthest part
+}
+
+func lampShape(g *gfx.Light, px float32) lamp {
+	l := lamp{code: lampPoint, axis: mgl32.Vec3{0, 0, -1}}
+	if g.Direction.LenSqr() > 1e-12 {
+		l.axis = g.Direction.Normalize()
+	}
+	switch g.Type {
+	case gfx.LightSpot:
+		// The defaults of a 3D spot: 36 and 45 degrees, at most 90.
+		outer := g.Outer
+		if outer <= 0 {
+			outer = math.Pi / 4
+		}
+		outer = min(outer, math.Pi/2)
+		inner := g.Inner
+		if inner < 0 || inner >= outer || inner == 0 && g.Outer <= 0 {
+			inner = .8 * outer
+		}
+		low := max(0, cos(outer))
+		l.code, l.data = lampSpot, mgl32.Vec4{low, 1 / max(cos(inner)-low, 1e-4), 0, 0}
+		return l
+	case gfx.LightRect:
+		l.code = lampRect
+	case gfx.LightDisc:
+		l.code = lampDisc
+	case gfx.LightTube:
+		l.code = lampTube
+	default:
+		return l
+	}
+	side := g.Up.Cross(l.axis)
+	if side.LenSqr() < 1e-10 {
+		up := mgl32.Vec3{0, 1, 0}
+		if abs(l.axis[1]) > .99 {
+			up = mgl32.Vec3{0, 0, 1}
+		}
+		side = up.Cross(l.axis)
+	}
+	w, h := max(g.Width, 0)*px*.5, max(g.Height, 0)*px*.5
+	if g.Type == gfx.LightDisc {
+		h = w
+	}
+	if g.TwoSided && g.Type != gfx.LightTube {
+		l.code += lampTwoSided
+	}
+	// The width's axis also tells the height's, so it cannot be zero.
+	l.data = side.Normalize().Mul(max(w, 1e-3)).Vec4(h)
+	l.reach = w + h
+	return l
 }
 
 func appendLightTree(dst []byte, items []lightItem) []byte {
@@ -178,56 +251,19 @@ func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
 		px := unit * cam.Scale
 		c := g.Color.Mul(g.Intensity * px * px)
 		x, y, r := cam.OffsetX+at[0]*cam.Scale, cam.OffsetY+at[1]*cam.Scale, g.Range*px
+		shape := lampShape(g, px)
 		// The falloff stops at 20 cm, as in 3D. A soft light has minus the
-		// square of its size there.
+		// square of its size there. An area light has a size of its own.
 		least := .04 * px * px
-		if g.Radius > 0 {
+		if g.Radius > 0 && shape.code < lampRect {
 			least = -(g.Radius * px) * (g.Radius * px)
 		}
-		// Axis.w carries the shape code. The sign controls shadowing.
-		code := float32(1)
-		dir := g.Direction
-		if dir.LenSqr() < 1e-12 {
-			dir = mgl32.Vec3{0, 0, -1}
-		} else {
-			dir = dir.Normalize()
-		}
-		extent := r
-		var shape mgl32.Vec4
-		switch g.Type {
-		case gfx.LightSpot:
-			code = 2
-			outer := min(max(g.Outer, 0), math.Pi)
-			low := float32(math.Cos(float64(outer)))
-			high := float32(math.Cos(float64(min(max(g.Inner, 0), outer))))
-			shape = mgl32.Vec4{low, 1 / max(1e-6, high-low), 0, 0}
-		case gfx.LightRect, gfx.LightDisc, gfx.LightTube:
-			code = 3
-			up := g.Up
-			if up.Cross(dir).LenSqr() < 1e-10 {
-				up = mgl32.Vec3{0, 1, 0}
-				if mgl32.Abs(dir[1]) > .99 {
-					up = mgl32.Vec3{0, 0, 1}
-				}
-			}
-			w, h := max(g.Width, 0)*px*.5, max(g.Height, 0)*px*.5
-			if g.Type == gfx.LightDisc {
-				code = 4
-				h = w
-			}
-			if g.Type == gfx.LightTube {
-				code = 5
-			}
-			if g.TwoSided && code != 5 {
-				code += 3
-			}
-			shape = up.Cross(dir).Normalize().Mul(w).Vec4(h)
-			extent += w + h
-		}
+		code := shape.code
 		if !g.Shadows {
 			code = -code
 		}
-		items = append(items, lightItem{a: mgl32.Vec4{x, y, at[2] * cam.Scale, r}, b: c.Vec4(least), lo: mgl32.Vec2{x - extent, y - extent}, hi: mgl32.Vec2{x + extent, y + extent}, axis: dir.Vec4(code), shape: shape})
+		extent := r + shape.reach
+		items = append(items, lightItem{a: mgl32.Vec4{x, y, at[2] * cam.Scale, r}, b: c.Vec4(least), lo: mgl32.Vec2{x - extent, y - extent}, hi: mgl32.Vec2{x + extent, y + extent}, axis: shape.axis.Vec4(code), shape: shape.data})
 	}
 	for i := range l.Lights {
 		// A light's Range is in metres and its Position in world units.
@@ -236,13 +272,12 @@ func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
 	for i := range fx {
 		unit := fx[i].unit(l)
 		for j := range fx[i].Packet.Lights {
-			g := &fx[i].Packet.Lights[j]
+			g := fx[i].Packet.Lights[j]
 			// A light in the scene's plane would graze it: lift it half a metre.
 			at := mgl32.Vec3{fx[i].X + g.Position[0]*unit, fx[i].Y - g.Position[1]*unit, (g.Position[2] + .5) * unit}
-			lamp := *g
-			lamp.Direction[1] *= -1
-			lamp.Up[1] *= -1
-			add(&lamp, at, unit)
+			g.Direction[1] *= -1
+			g.Up[1] *= -1
+			add(&g, at, unit)
 		}
 	}
 
@@ -256,7 +291,16 @@ func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
 		}
 		r := q.Rect
 		lo, hi := mgl32.Vec2{float32(r.Min.X), float32(r.Min.Y)}, mgl32.Vec2{float32(r.Max.X), float32(r.Max.Y)}
-		items = append(items, boxItem(lo, hi, q.Height))
+		box := boxItem(lo, hi, q.Height)
+		if a := q.Art.Angle; a != 0 {
+			// The shader turns it. Only its bounds in the tree grow.
+			box.b[3] = a
+			mid, half := lo.Add(hi).Mul(.5), hi.Sub(lo).Mul(.5)
+			c, s := abs(cos(a)), abs(sin(a))
+			reach := mgl32.Vec2{half[0]*c + half[1]*s, half[0]*s + half[1]*c}
+			box.lo, box.hi = mid.Sub(reach), mid.Add(reach)
+		}
+		items = append(items, box)
 	}
 	b = appendLightTree(b, items)
 	boxes := len(b)/32 - lights
@@ -490,9 +534,11 @@ func (p *Pass) register(name, wgsl string) error {
 	}
 	s.ok = true
 	p.shaders[id] = s
+	p.edits++
 	return nil
 }
 
+func abs(v float32) float32 { return max(v, -v) }
 func tan(v float32) float32 { return float32(math.Tan(float64(v))) }
 func cos(v float32) float32 { return float32(math.Cos(float64(v))) }
 func sin(v float32) float32 { return float32(math.Sin(float64(v))) }

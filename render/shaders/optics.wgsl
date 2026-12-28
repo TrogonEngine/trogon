@@ -1,7 +1,9 @@
-// Rainbows and ice halos (gfx.SkyOptics). optics_table.go traces the light
+// Rainbows and ice halos (weather.Optics). optics_table.go traces the light
 // through drops and crystals. What is here finds the drops: rain that the
 // sun shines on, or ice high up. Both scatter light once.
 #include "optics_pass.wgsl"
+fn visibility_word(i: u32) -> vec4<f32> { return optics_visibility[i]; }
+#include "fog_visibility.wgsl"
 
 fn optics_paint(at: vec2<f32>) -> vec4<f32> {
     let uv = (at - optics.place.xy) * optics.place.zw;
@@ -22,6 +24,20 @@ fn optics_spread(row: i32, angle: f32) -> vec3<f32> {
 
 // The share of a light that the clouds let through to a point below them.
 fn optics_lit(p: vec3<f32>, toward: vec3<f32>) -> vec2<f32> {
+    if optics.shade.w>0.0 {
+        var through=vec2<f32>(1.0);
+        for(var k=0u;k<2u;k++){
+            let height=select(optics.eye.w,optics.shade.w,k==1u);
+            let at=p.xz+toward.xz/max(toward.y,0.06)*max(height-p.y,0.0);
+            let q=(at-optics.shade.xy)/optics.shade.z;
+            let uv=q/(1.0+abs(q))*0.5+0.5;
+            let packed=textureLoad(optics_shade,clamp(vec2<i32>(uv*512.0),vec2<i32>(0),vec2<i32>(511)),0).ba;
+            let upper=floor(packed/32.0);
+            let light=select(packed-32.0*upper,upper,k==1u)/31.0;
+            through*=mix(vec2<f32>(1.0),light,select(optics.sun_light.w,optics.moon_light.w,k==1u));
+        }
+        return through;
+    }
     let at = p.xz + toward.xz / max(toward.y, 0.06) * max(optics.eye.w - p.y, 0.0);
     let q = (at - optics.shade.xy) / optics.shade.z;
     return textureSampleLevel(optics_shade, optics_clamp, q / (1.0 + abs(q)) * 0.5 + 0.5, 0.0).ba;
@@ -50,6 +66,10 @@ fn rainbow(dir: vec3<f32>, limit: f32) -> vec3<f32> {
                 rain += 0.0024 * t.a * t.a * step(0.004, t.r);
             }
             if (rain > 0.0) { lit = vec2<f32>(optics_lit(p, optics.sun_dir.xyz).x, optics_lit(p, optics.moon_dir.xyz).y); }
+        }
+        if rain > 0.0 && optics_visibility[0].x > 1.0 {
+            if any(sun > vec3<f32>(0.0)) { lit.x *= fog_open(p, optics.sun_dir.xyz); }
+            if any(moon > vec3<f32>(0.0)) { lit.y *= fog_open(p, optics.moon_dir.xyz); }
         }
         let part = 1.0 - exp(-rain * far * (2.0 * f / 16.0));
         seen += through * part * lit;

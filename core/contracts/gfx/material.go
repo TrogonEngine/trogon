@@ -2,6 +2,7 @@ package gfx
 
 import (
 	"math"
+	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 )
@@ -40,6 +41,8 @@ func (s *Spectrum) within(lo, hi float32) bool {
 // MaterialOptics holds optical parameters shared by the baker
 // and the lit pass. The zero value retains the default PBR appearance.
 type MaterialOptics struct {
+	// Conductor supplies the metal's optical constants in spectral captures.
+	Conductor *ConductorSpectrum `json:"conductor,omitempty"`
 	// Spectral factors multiply the usual albedo and emissive inputs.
 	// Glass curves override RGB absorption and the Abbe approximation.
 	ReflectanceSpectrum *Spectrum  `json:"reflectance_spectrum,omitempty"`
@@ -64,6 +67,10 @@ type MaterialOptics struct {
 	Film          float32 `json:"film,omitempty"`           // strength in [0,1], zero for no film
 	FilmIOR       float32 `json:"film_ior,omitempty"`       // [1,3], zero is 1.3
 	FilmThickness float32 `json:"film_thickness,omitempty"` // nanometres, [0,10000]
+	// Skin pigment controls in [0,1]. Melanin filters light at the
+	// epidermis. Blood absorbs it along the subsurface path.
+	Melanin float32 `json:"melanin,omitempty"`
+	Blood   float32 `json:"blood,omitempty"`
 	// StrandShadow lets strands shade each other inside a [HairVolume], with
 	// light that takes on their colour on the way. 1 counts the hair that is
 	// drawn. Guides that stand for more hairs need more: up to 1000.
@@ -77,9 +84,9 @@ func (o MaterialOptics) valid() bool {
 			return false
 		}
 	}
-	return o.ReflectanceSpectrum.within(0, 1) && o.EmissionSpectrum.within(0, 1e6) &&
+	return o.Conductor.valid() && o.ReflectanceSpectrum.within(0, 1) && o.EmissionSpectrum.within(0, 1e6) &&
 		o.AbsorptionSpectrum.within(0, 1e6) && o.IORSpectrum.within(1, 3) &&
-		unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) &&
+		unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) && unit(o.Melanin) && unit(o.Blood) &&
 		o.AbbeNumber >= 0 && o.AbbeNumber <= math.MaxFloat32 &&
 		unit(o.Film) && (o.FilmIOR == 0 || o.FilmIOR >= 1 && o.FilmIOR <= 3) && o.FilmThickness >= 0 && o.FilmThickness <= 10000 &&
 		o.StrandShadow >= 0 && o.StrandShadow <= 1000 && !(o.StrandShadow > 0 && !o.Strand) &&
@@ -111,6 +118,9 @@ type MaterialParams struct {
 	Anisotropy  float32    // signed tangent stretch in [-1,1]
 	Sheen       float32    // cloth sheen strength in [0,1]
 	Subsurface  mgl32.Vec3 // RGB scattering distances in metres
+	// LeafTransmission is the thin lamina's RGB throughput at normal incidence.
+	// Supply relative thickness in occlusion G and vein density in B.
+	LeafTransmission mgl32.Vec3
 }
 
 // ValidSurface checks the optical and layered parameters for both baked and runtime materials.
@@ -122,7 +132,13 @@ func (p MaterialParams) ValidSurface() bool {
 		p.Anisotropy >= -1 && p.Anisotropy <= 1 && p.Sheen >= 0 && p.Sheen <= 1) {
 		return false
 	}
+	if p.LeafTransmission != (mgl32.Vec3{}) && (p.GlassIOR != 0 || p.Subsurface != (mgl32.Vec3{}) || p.Optics.PackedCoat || p.Optics.Strand) {
+		return false
+	}
 	for i, a := range p.Absorption {
+		if !(p.LeafTransmission[i] >= 0 && p.LeafTransmission[i] <= 1) {
+			return false
+		}
 		if !(a >= 0 && a <= 1e6 && p.Subsurface[i] >= 0 && p.Subsurface[i] <= 1e6) {
 			return false
 		}
@@ -183,18 +199,17 @@ type WindBend struct {
 // the built-in bind-group layouts; Features names its feature keys. The
 // renderer adds NORMAL_MAP when Normal is set and ALPHA_MASK for AlphaMask.
 type MaterialDesc struct {
-	// VirtualTile is the interior tile size for a virtual texture binding.
-	// AlphaCutoff remains an independent coverage threshold in every pass.
-	VirtualTile                  uint32
-	VirtualRepeat, VirtualDetail bool // wrap addressing and packed normal/roughness atlas
-	Surface                      *SurfaceGraph
-	Wind                         WindBend
-	Label                        string
-	Shader                       string
-	Features                     []string
-	Params                       MaterialParams
-	Textures                     MaterialTextures
-	Alpha                        AlphaMode
+	// AssetID identifies this material across reloads and render workers.
+	// Film mattes use the runtime handle when it is zero.
+	AssetID  uuid.UUID
+	Surface  *SurfaceGraph
+	Wind     WindBend
+	Label    string
+	Shader   string
+	Features []string
+	Params   MaterialParams
+	Textures MaterialTextures
+	Alpha    AlphaMode
 	// NoCastShadows leaves the material's instances out of shadow maps:
 	// a lamp's bulb around its light, glass, decals.
 	NoCastShadows bool
@@ -208,6 +223,19 @@ type MaterialDesc struct {
 	// smooth surfaces. The outline of the object stays sharp, but what an alpha
 	// mask cuts out does not.
 	ShadingRate ShadingRate
+	// VirtualTile is the tile size, in texels without the border, of a base
+	// color that comes in pages: BaseColor is then the atlas of the pages and
+	// MetallicRoughness their table. Zero is an ordinary material. Package
+	// render/virtualtexture makes these materials.
+	VirtualTile uint32
+	// VirtualRepeat wraps the texture coordinates of a paged material.
+	VirtualRepeat bool
+	// VirtualAnisotropy samples a paged material up to four times along a
+	// stretched footprint.
+	VirtualAnisotropy bool
+	// VirtualDetail says that Normal is a second atlas on the same pages, with
+	// the normal's X and Y, the roughness and the metalness in its channels.
+	VirtualDetail bool
 }
 
 // TextureData is a texture to upload: a 2D image with its mip chain, as

@@ -43,6 +43,7 @@ type sheet struct {
 	wheel             float32
 	area              image.Rectangle
 	all               []sheetRow // as painted last
+	stale             bool       // all is not for text yet
 }
 
 type sheetRow struct {
@@ -190,7 +191,7 @@ func (e *studio) sheetText(r rune) {
 
 func (e *studio) editSheet(text string) {
 	s := e.sheet
-	s.text, s.problem, s.index, s.top, s.placed = text, "", 0, 0, false
+	s.text, s.problem, s.index, s.top, s.placed, s.stale = text, "", 0, 0, false, true
 	e.painted = image.Point{}
 }
 
@@ -206,6 +207,9 @@ func (e *studio) sheetKey(key platform.Key, ctrl bool) {
 		return
 	}
 	e.painted = image.Point{}
+	if s.stale {
+		s.fill() // the text came in the same frame as this key
+	}
 	page := max(1, s.shown-1)
 	switch key {
 	case platform.KeyEscape:
@@ -291,6 +295,28 @@ type errorText string
 
 func (s errorText) Error() string { return string(s) }
 
+// fill lists the rows for the text and finds the one to start at.
+func (s *sheet) fill() {
+	s.stale = false
+	s.all = s.rows(s.text)
+	if s.index = max(0, min(s.index, len(s.all)-1)); !s.placed {
+		// Start at what is current, else at the first row that does something.
+		s.index = 0
+		for _, want := range []func(*sheetRow) bool{func(r *sheetRow) bool { return r.mark && s.text == "" }, (*sheetRow).open, func(r *sheetRow) bool { return !r.heading }} {
+			found := false
+			for i := range s.all {
+				if want(&s.all[i]) {
+					s.index, found = i, true
+					break
+				}
+			}
+			if found {
+				break
+			}
+		}
+	}
+}
+
 // step moves to the next row that is not a heading, n times. Rows that are
 // off can be reached: that is how the keyboard reads why.
 func (s *sheet) step(dir, n int) {
@@ -350,23 +376,7 @@ func (e *studio) paintSheet(p painter) {
 		return
 	}
 	e.buttons = e.buttons[:0]
-	s.all = s.rows(s.text)
-	if s.index = max(0, min(s.index, len(s.all)-1)); !s.placed {
-		// Start at what is current, else at the first row that does something.
-		s.index = 0
-		for _, want := range []func(*sheetRow) bool{func(r *sheetRow) bool { return r.mark && s.text == "" }, (*sheetRow).open, func(r *sheetRow) bool { return !r.heading }} {
-			found := false
-			for i := range s.all {
-				if want(&s.all[i]) {
-					s.index, found = i, true
-					break
-				}
-			}
-			if found {
-				break
-			}
-		}
-	}
+	s.fill()
 
 	head := 48
 	if s.note != "" {

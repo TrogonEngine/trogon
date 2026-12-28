@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -59,33 +57,92 @@ func (e *studio) filesLast() bool {
 	return s.scene == e.scene && s.revision == e.scene.Document.Revision()
 }
 
-// undoFiles takes the last change of files back.
-func (e *studio) undoFiles() {
+// filesNext reports whether a change of files that is not done yet is the
+// last thing the user asked for.
+func (e *studio) filesNext() bool {
+	ui := e.assetPanel
+	return ui != nil && e.scene != nil && (ui.commit || len(ui.soon) > 0) &&
+		ui.askedIn == e.scene && ui.askedAt == e.scene.Document.Revision()
+}
+
+// undoFiles takes the last change of files back. A change that still runs is
+// the last one once it is done.
+func (e *studio) undoFiles() { e.assetSoon(e.filesBack) }
+
+func (e *studio) filesBack() {
 	n := len(e.fileSteps)
 	if n == 0 {
 		return
 	}
-	s := e.fileSteps[n-1]
+	switch s := e.fileSteps[n-1]; {
+	case s.moved != nil:
+		e.moveFiles(browser.Back(s.moved), true)
+	case s.settings != nil:
+		e.reimport(s.settings.item, s.settings.now, s.settings.old.Values, true)
+	default:
+		e.restoreFiles(s.trashed)
+	}
+}
+
+// undoAfterFiles is Ctrl+Z while filesNext. What it takes back shows when the
+// files are done: they may have failed.
+func (e *studio) undoAfterFiles() {
 	e.assetSoon(func() {
 		switch {
-		case s.moved != nil:
-			e.moveFiles(browser.Back(s.moved), true)
-		case s.settings != nil:
-			e.reimport(s.settings.item, s.settings.now, s.settings.old.Values, true)
-		default:
-			e.restoreFiles(s.trashed)
+		case e.filesLast():
+			e.filesBack()
+		case e.scene != nil && e.play == nil && e.conflict == nil:
+			id, err := e.navigate(false)
+			e.edited(id, err, "Undo    /    "+e.scene.Path)
 		}
 	})
 }
 
 // assetSoon does something with the files once the panel is idle: a scan that
-// happens to run must not swallow what the user asked for.
+// happens to run must not swallow what the user asked for. Requests run in
+// the order they came.
 func (e *studio) assetSoon(do func()) {
-	if ui := e.assetPanel; ui.done != nil {
-		ui.soon = do
+	ui := e.assetPanel
+	if ui.askedIn = e.scene; e.scene != nil {
+		ui.askedAt = e.scene.Document.Revision()
+	}
+	if ui.done != nil || len(ui.soon) > 0 {
+		ui.soon = append(ui.soon, do)
 		return
 	}
 	do()
+}
+
+// nextAsset starts what waits for the panel, and reports whether anything
+// did.
+func (e *studio) nextAsset() bool {
+	ui := e.assetPanel
+	if len(ui.soon) == 0 {
+		return false
+	}
+	do := ui.soon[0]
+	ui.soon = ui.soon[1:]
+	do()
+	if ui.done == nil {
+		e.keepAssetProblem()
+	}
+	return true
+}
+
+// keepAssetProblem puts a problem where the next request in the queue does
+// not write over it.
+func (e *studio) keepAssetProblem() {
+	if ui := e.assetPanel; ui != nil && ui.problem && len(ui.soon) > 0 {
+		e.fail(errors.New(ui.note))
+	}
+}
+
+// assetJob is assetOp for what the user asked for: it waits for a scan.
+func (e *studio) assetJob(note string, work func(ctx context.Context, root *os.Root, res *assetResult, step func(assetStep)) error) {
+	if e.assetPanel.done != nil {
+		e.assetPanel.say(note, false)
+	}
+	e.assetSoon(func() { e.assetOp(note, work) })
 }
 
 // inUse reports whether a move may not touch a file now. The settings file is
@@ -96,21 +153,6 @@ func (e *studio) inUse(name string) bool {
 		return e.draft != nil
 	}
 	return e.assetOpen(name)
-}
-
-// goneFirst puts the paths that are no longer there before the others. A moved
-// file is a new path with the GUID of an old one, and the baker takes that for
-// a copy until it hears that the old one is gone.
-func (l *library) goneFirst(paths []string) []string {
-	var gone, there []string
-	for _, p := range paths {
-		if _, err := os.Lstat(filepath.Join(l.baker.WatchRoot(), filepath.FromSlash(p))); errors.Is(err, fs.ErrNotExist) {
-			gone = append(gone, p)
-		} else {
-			there = append(there, p)
-		}
-	}
-	return append(gone, there...)
 }
 
 // moveInto moves files into a folder of the project, all or none.

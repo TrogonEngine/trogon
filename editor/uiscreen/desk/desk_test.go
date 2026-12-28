@@ -257,6 +257,126 @@ func TestLandingMark(t *testing.T) {
 	}
 }
 
+// A new container counts for all sizes of the screen, and so does the place in
+// it, also while changes are for one size.
+func TestScopeKeepsPlaceForAllSizes(t *testing.T) {
+	b := setup(t, `Stack {
+    Column { id: col; x: 80; y: 80; width: 200; height: 200
+        Text { id: a; text: "Hello"; width: 180; height: 150 }
+    }
+    Button { id: go; text: "Go"; x: 600; y: 500; when width < 2000 { x: 700 } }
+}
+`)
+	if err := b.ed.SetScope("width < 2000"); err != nil {
+		t.Fatal(err)
+	}
+	b.frame()
+	p, _ := b.ed.File().PathOf(b.node("a"))
+	b.Select(p)
+	b.drag(b.middle("a"), b.on(700, 300), 0)
+	if small, large := b.at("a", 1280), b.at("a", 3000); small.Min.X < 500 || small != large {
+		t.Errorf("dropped at %v, and at %v on large screens\n%s", small, large, b.ed.Text())
+	}
+
+	if err := b.ed.SetScope("width < 2000"); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = b.ed.File().PathOf(b.node("go"))
+	b.Select(p)
+	if err := b.Duplicate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Set("id", screen.NameValue("copy")); err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []float32{1280, 3000} {
+		if got := b.at("copy", width).Min.Sub(b.at("go", width).Min); got != geometry.Pt(16, 16) {
+			t.Errorf("a copy stands %v from its widget on a screen of %v\n%s", got, width, b.ed.Text())
+		}
+	}
+}
+
+// Esc takes back only what the drag changed, which can be nothing.
+func TestEscKeepsEarlierEdit(t *testing.T) {
+	b := setup(t, "Stack {\n    Button { id: a; text: \"Aaaa\"; x: 400; y: 304 }\n    Button { id: b; text: \"Aaaa\"; x: 400; y: 480 }\n}\n")
+	b.Select(screen.Path{1})
+	if err := b.Set("y", screen.NumberValue(560)); err != nil {
+		t.Fatal(err)
+	}
+	edited := b.ed.Text()
+	b.Select(screen.Path{0})
+	at := b.middle("a")
+	b.hold(at, at.Add(geometry.Pt(4.2, 0)), 0) // it snaps to where it was
+	if g := b.stage.g; g == nil || g.kind != moving || b.ed.Text() != edited {
+		t.Fatal("no drag without a change:\n", b.ed.Text())
+	}
+	b.key(event.KeyEscape, 0)
+	if b.stage.g != nil || b.ed.Text() != edited {
+		t.Fatal("Esc took an earlier edit back:\n", b.ed.Text())
+	}
+	// It is taken back also if the drag ends where it began.
+	b.hold(at, at.Add(geometry.Pt(90, 0)), 0)
+	b.mouse(event.MouseMove, at.Add(geometry.Pt(1, 0)), 0)
+	b.key(event.KeyEscape, 0)
+	if b.ed.Text() != edited {
+		t.Error("after a longer drag:\n", b.ed.Text())
+	}
+}
+
+// A copy stands beside its own widgets by name.
+func TestDuplicateKeepsTargets(t *testing.T) {
+	b := setup(t, `Column {
+    Relative { id: r; width: 300; height: 100
+        Text { id: name; text: "Name" }
+        Text { id: value; text: "7"; xTarget: name; xAlign: rightOf; when width < 600 { yTarget: name; yAlign: below } }
+    }
+}
+`)
+	was := b.ed.Text()
+	b.Select(screen.Path{0})
+	if err := b.Duplicate(); err != nil {
+		t.Fatal(err)
+	}
+	b.frame()
+	if b.order() != "r name value name_2" {
+		t.Error(b.order())
+	}
+	if strings.Count(b.ed.Text(), "Target: name_2") != 2 || strings.Count(b.ed.Text(), "Target: name") != 4 {
+		t.Error(b.ed.Text())
+	}
+	b.undone(was)
+	// Beside a sibling that is not copied it stays.
+	b.Select(screen.Path{0, 1})
+	if err := b.Duplicate(); err != nil || strings.Count(b.ed.Text(), "Target: name") != 4 || strings.Contains(b.ed.Text(), "name_2") {
+		t.Error(err, b.ed.Text())
+	}
+}
+
+// Studio calls Undo itself, also with the button of the mouse down.
+func TestUndoWaitsForDrag(t *testing.T) {
+	for _, text := range []string{harbor, "Column {\n    Button { id: a; text: \"A\" }\n    Button { id: stay; text: \"B\" }\n}\n"} {
+		b := setup(t, text)
+		p, _ := b.ed.File().PathOf(b.node("stay"))
+		b.Select(p)
+		if err := b.Duplicate(); err != nil {
+			t.Fatal(err)
+		}
+		b.frame()
+		added := b.ed.Text()
+		c := b.ed.Rect(b.ed.Selected()).Center()
+		to := b.middle("stay").Add(geometry.Pt(0, -12))
+		b.hold(b.on(c.X, c.Y), to.Add(geometry.Pt(5, 5)), 0)
+		b.Undo()
+		b.Undo()
+		b.mouse(event.MouseMove, to, 0)
+		b.mouse(event.MouseRelease, to, 0)
+		b.undone(added)
+		if b.Undo(); b.ed.Text() != text {
+			t.Error("undo stays off after the drag:\n", b.ed.Text())
+		}
+	}
+}
+
 func TestDragWarnsOfCoveredText(t *testing.T) {
 	b := setup(t, harbor)
 	was := b.ed.Text()
@@ -298,6 +418,31 @@ func TestDragFromAddList(t *testing.T) {
 	b.drag(from, geometry.Pt(from.X, from.Y+60), 0) // back over the list
 	if b.ed.Text() != was {
 		t.Error("a drop outside the screen adds something")
+	}
+}
+
+func TestEscapeEndsDragFromAddList(t *testing.T) {
+	b := setup(t, harbor)
+	was := b.ed.Text()
+	from := b.button("Button").ScreenBounds().Center()
+	for _, end := range []geometry.Point{b.on(204, 500), from} {
+		b.hold(from, b.on(200, 500), 0)
+		if b.stage.g == nil {
+			t.Fatal("no drag")
+		}
+		b.key(event.KeyEscape, 0)
+		b.mouse(event.MouseMove, end, 0)
+		if b.stage.g != nil {
+			t.Error("the drag starts again after Escape")
+		}
+		b.mouse(event.MouseRelease, end, 0)
+		if b.ed.Text() != was {
+			t.Fatal("a cancelled drag adds something")
+		}
+	}
+	b.drag(from, b.on(200, 500), 0)
+	if b.ed.Text() == was {
+		t.Error("the next drag adds nothing")
 	}
 }
 

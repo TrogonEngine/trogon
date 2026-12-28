@@ -115,6 +115,8 @@ func (m *Menu) paint() *image.RGBA {
 		if m.failed {
 			text(f.heading, 32, 192, 760, warning, "Couldn’t read mods")
 			text(f.body, 32, 230, 760, fg, "Check the folder and loadout.json, then refresh.")
+		} else if m.loading {
+			text(f.heading, 32, 192, 760, fg, "Reading the mods")
 		} else {
 			text(f.heading, 32, 192, 760, fg, "No mods installed")
 			text(f.body, 32, 230, 760, muted, "Add a .pak or a mod folder here, then refresh.")

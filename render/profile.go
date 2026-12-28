@@ -21,6 +21,7 @@ type PassSample struct {
 	Commands, Draws, Dispatches int
 	UploadBytes                 uint64 // successful host writes during the pass
 	LiveBytes                   uint64 // tracked buffer and texture bytes at pass end
+	Compilations                uint64 // synchronous pipeline builds during the pass
 	PipelineHits                uint64
 	Wait                        time.Duration // blocked on outstanding submissions
 	Residency                   Residency
@@ -80,6 +81,7 @@ type timedSubmitter interface {
 }
 
 type frameProfile struct {
+	live    *monitoredFrame
 	samples []PassSample
 	starts  []int
 	readErr error
@@ -108,6 +110,9 @@ func (r *Renderer) ProfileFrame(p *gfx.FramePacket) ([]PassSample, error) {
 
 func (r *Renderer) submitFrame() (gfx.SubmissionIndex, error) {
 	f := r.captureProfile
+	if f != nil && f.live != nil {
+		return f.live.submit(r)
+	}
 	if a := r.adaptive; a != nil && a.measure && f == nil && !r.incomplete && r.stats.SkippedViews == a.skipped {
 		return a.submit(r)
 	}
@@ -162,8 +167,8 @@ func (f *frameProfile) assign(starts []int, times []time.Duration) {
 }
 
 type profileCounters struct {
-	uploads, live, hits uint64
-	wait                time.Duration
+	uploads, live, hits, builds uint64
+	wait                        time.Duration
 }
 
 func (r *Renderer) counters() profileCounters {
@@ -175,7 +180,8 @@ func (r *Renderer) counters() profileCounters {
 	} else {
 		c.live = r.dev.Stats().Memory.Total()
 	}
-	c.hits = r.cache.Stats().Hits
+	stats := r.cache.Stats()
+	c.hits, c.builds = stats.Hits, stats.InFrame
 	return c
 }
 
@@ -184,6 +190,7 @@ func (s *PassSample) measure(r *Renderer, before profileCounters) {
 	s.UploadBytes = after.uploads - before.uploads
 	s.LiveBytes = after.live
 	s.PipelineHits = after.hits - before.hits
+	s.Compilations = after.builds - before.builds
 	s.Wait = after.wait - before.wait
 }
 
@@ -228,7 +235,7 @@ type Residency struct {
 // A nil return keeps ordinary extraction free of per-frame timing and allocation.
 func (r *Renderer) BeginStreamingProfile(name string) func(Residency) {
 	f := r.captureProfile
-	if f == nil || f.done == nil {
+	if (f == nil || f.done == nil) && (r.monitor == nil || r.stats.Frames%uint64(r.monitor.cfg.Interval) != 0) {
 		return nil
 	}
 	before := r.counters()
@@ -236,6 +243,12 @@ func (r *Renderer) BeginStreamingProfile(name string) func(Residency) {
 	return func(pages Residency) {
 		s := PassSample{Name: name, View: -1, Encode: time.Since(begin), Residency: pages}
 		s.measure(r, before)
+		if f == nil || f.done == nil {
+			if r.monitor != nil {
+				r.monitor.streamed = append(r.monitor.streamed, s)
+			}
+			return
+		}
 		f.samples = append(f.samples, s)
 		f.starts = append(f.starts, 0)
 	}
@@ -246,7 +259,7 @@ type timedRayGroup interface {
 }
 
 func (r *Renderer) profileRayBuild(dev gfx.IncrementalRayQueryDevice, h *hardwareRays, instances []gfx.RayInstance, reuse, slots []uint32, stats RayBuildStats) (gfx.BindGroupID, error) {
-	if f := r.captureProfile; f != nil && r.dev.Caps().Features.Has(gfx.FeatureTimestampQuery) {
+	if f := r.captureProfile; f != nil && f.live == nil && r.dev.Caps().Features.Has(gfx.FeatureTimestampQuery) {
 		if timed, ok := dev.(timedRayGroup); ok {
 			id, times, err := timed.CreateRayGroupTimed(h.layout, h.geometry, instances, h.group, reuse, slots)
 			if id != 0 {

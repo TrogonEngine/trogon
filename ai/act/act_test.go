@@ -1,6 +1,7 @@
 package act_test
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"uuid"
@@ -161,6 +162,59 @@ func TestFlee(t *testing.T) {
 	start(t, room(t), at, behave.Do("flee", behave.With{"from": from, "distance": 60})).until(behave.Failure)
 }
 
+// What an agent flees from runs past it and waits ahead: the agent turns away
+// instead of walking on into it.
+func TestFleeMovingThreat(t *testing.T) {
+	open := floor(t, 81, 81)
+	at := open.World(nav.Point{X: 40, Z: 40})
+	for _, stop := range []mgl32.Vec3{{7, 0, -4.6}, {5, 0, -3.4}, {-3, 0, 6}} {
+		r := start(t, open, at, behave.Do("flee", behave.With{"from": "$to", "distance": 10}))
+		key, err := r.tree.Key[mgl32.Vec3]("to")
+		if err != nil {
+			t.Fatal(err)
+		}
+		foe, wait := at.Add(mgl32.Vec3{-3, 0, 2}), at.Add(stop)
+		first, nearest := 0., math.Inf(1)
+		for s := behave.Running; s == behave.Running; {
+			if d := wait.Sub(foe); d.Len() > .1 {
+				foe = foe.Add(d.Mul(4.5 / rate / d.Len()))
+			} else {
+				if d := dist(r.a.body.At, foe); first == 0 {
+					first = d
+				}
+				nearest = min(nearest, dist(r.a.body.At, foe))
+			}
+			r.state.Set(key, foe)
+			if s = r.step(); r.now > 60*rate {
+				t.Fatalf("still fleeing from %v at %v", foe, r.a.body.At)
+			}
+		}
+		if nearest < first-.3 {
+			t.Errorf("%v: %.2f m away when it stopped, then as near as %.2f m", stop, first, nearest)
+		}
+	}
+}
+
+// With no better way out a cornered agent keeps the one it has.
+func TestFleeKeepsRoute(t *testing.T) {
+	g := floor(t, 41, 1) // a corridor 20 m long
+	r := start(t, g, mgl32.Vec3{12, 0, 0}, behave.Do("flee", behave.With{"from": "$to", "distance": 8}))
+	key, err := r.tree.Key[mgl32.Vec3]("to")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.state.Set(key, mgl32.Vec3{11, 0, 0})
+	for r.a.body.At[0] < 14 {
+		r.step()
+	}
+	r.state.Set(key, mgl32.Vec3{13, 0, 0}) // it followed, and the corridor ends before 8 m from there
+	for r.a.body.At[0] < 19 {
+		if s := r.step(); s != behave.Running {
+			t.Fatalf("%v at %v", s, r.a.body.At)
+		}
+	}
+}
+
 func TestLookAround(t *testing.T) {
 	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("look_around", behave.With{"ticks": 80, "angle": 1}))
 	r.a.body.Yaw = .5
@@ -204,7 +258,53 @@ func TestSearchBudget(t *testing.T) {
 	}
 }
 
-func TestMesh(t *testing.T) {
+// Guards who see someone behind a closed wall search in every tick, for the
+// chase and for the patrol between. The last one still gets its routes.
+func TestSearchTurns(t *testing.T) {
+	g := floor(t, 41, 41, nav.Rect{Min: nav.Cell{X: 20}, Max: nav.Cell{X: 20, Z: 40}})
+	g.Origin = mgl32.Vec3{-10, 0, -10}
+	for _, n := range []int{8, 15, 16, 17, 33, 100} {
+		var last *agent
+		lib := behave.NewLibrary[*agent]()
+		act.Register(lib)
+		lib.Condition("sees", func(b behave.Tick[*agent]) bool { return b.Game != last })
+		tree, err := behave.Spec{Board: []behave.Entry{{Name: "stop", Type: "int"}}, Root: behave.Selector(
+			behave.Interrupt(behave.If("sees"), behave.Do("chase", behave.With{"target": uuid.UUID{7}})),
+			behave.Do("patrol", behave.With{"stop": "$stop"}),
+		)}.Compile(lib)
+		if err != nil {
+			t.Fatal(err)
+		}
+		guide := &act.Guide{Ground: g, Rate: rate, Locate: func(uuid.UUID) (mgl32.Vec3, bool) { return mgl32.Vec3{5, 0, 0}, true }}
+		var agents []*agent
+		var states []behave.State
+		for i := range n + 1 {
+			agents = append(agents, &agent{act.Body{At: mgl32.Vec3{-3, 0, float32(i%20)*.5 - 5}, Patrol: []mgl32.Vec3{{-5, 0, 8}, {-5, 0, -8}}}, guide})
+			states = append(states, tree.NewState(1, uuid.UUID{byte(i)}))
+		}
+		last = agents[n]
+		waited, longest := 0, 0
+		for now := range uint64(30 * rate) {
+			guide.Begin()
+			for i, a := range agents {
+				tree.Step(now, &states[i], a)
+				a.body.Advance(1. / rate)
+			}
+			if waited++; len(last.body.Route) > 0 {
+				waited = 0
+			}
+			longest = max(longest, waited)
+		}
+		if longest > 2+2*n/8 {
+			t.Errorf("%d guards: the last one waited %d ticks", n, longest)
+		}
+	}
+}
+
+// walls is a floor of 20 m square with a wall along x = 0. Nobody gets nearer
+// to the wall's middle than 0.55 m.
+func walls(t *testing.T) *act.Mesh {
+	t.Helper()
 	box := func(x, y, z, hx, hy, hz float64) nav.Solid {
 		return nav.Solid{HalfExtents: nav.Vec3{X: hx, Y: hy, Z: hz}, Transform: nav.Transform{Origin: nav.Vec3{X: x, Y: y, Z: z}}}
 	}
@@ -215,13 +315,100 @@ func TestMesh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return &act.Mesh{Mesh: mesh}
+}
+
+func TestMesh(t *testing.T) {
 	to := mgl32.Vec3{5, 0, 5}
-	r := start(t, &act.Mesh{Mesh: mesh}, mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": to, "speed": 3}))
+	r := start(t, walls(t), mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": to, "speed": 3}))
 	if took := r.until(behave.Success); took < 8 || took > 9.5 {
 		t.Errorf("took %v s", took)
 	}
 	if d := dist(r.a.body.At, to); d > .3 {
 		t.Errorf("stopped %v m away", d)
+	}
+}
+
+// A goal against a wall is off the mesh. The route ends in reach of it, but the
+// body stops a little earlier, out of reach.
+func TestGoalAgainstWall(t *testing.T) {
+	foe, mesh := uuid.UUID{7}, walls(t)
+	for _, x := range []float32{-.38, -.4, -.42, -.44} {
+		to := mgl32.Vec3{x, 0, 5}
+		for name, root := range map[string]behave.Node{
+			"go_to":  behave.Do("go_to", behave.With{"to": to}),
+			"patrol": behave.Do("patrol", behave.With{"stop": "$stop"}),
+			"chase":  behave.Do("chase", behave.With{"target": foe}),
+		} {
+			t.Run(fmt.Sprint(name, x), func(t *testing.T) {
+				r := start(t, mesh, mgl32.Vec3{-3, 0, 5}, root)
+				r.a.body.Patrol = []mgl32.Vec3{to, {-3, 0, 5}}
+				r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) { return to, true }
+				r.until(behave.Success)
+				if d := dist(r.a.body.At, to); d > .35 {
+					t.Errorf("stopped %v m away", d)
+				}
+			})
+		}
+	}
+}
+
+// The way around this wall is longer than the search goes by default.
+func TestSearchLimit(t *testing.T) {
+	g := floor(t, 300, 300, nav.Rect{Min: nav.Cell{X: 150, Z: 0}, Max: nav.Cell{X: 150, Z: 290}})
+	from, to := g.World(nav.Point{X: 100, Z: 20}), g.World(nav.Point{X: 200, Z: 20})
+	walks := map[string]behave.Node{
+		"go_to":  behave.Do("go_to", behave.With{"to": to}),
+		"patrol": behave.Do("patrol", behave.With{"stop": "$stop"}),
+	}
+	for name, root := range walks {
+		for limit, want := range map[int]behave.Status{0: behave.Failure, 90_000: behave.Running} {
+			g.Limit = limit
+			r := start(t, g, from, root)
+			r.a.body.Patrol = []mgl32.Vec3{to, from}
+			if s := r.step(); s != want {
+				t.Errorf("%s with limit %d: %v, want %v", name, limit, s, want)
+			}
+		}
+	}
+}
+
+// A chase over a hill keeps to the ground, so it can plan again on top of it
+// when its target moves.
+func TestMeshHill(t *testing.T) {
+	for name, height := range map[string]func(x, z float64) float64{
+		"ridge": func(x, z float64) float64 { return max(0, 4-.5*math.Abs(x-10)) },
+		// Inside one tile, where no outline shows it.
+		"round": func(x, z float64) float64 { return 3 * math.Exp(-((x-10)*(x-10)+(z-10)*(z-10))/20) },
+	} {
+		const n = 41
+		heights := make([]float64, n*n)
+		for i := range heights {
+			heights[i] = height(float64(i%n)*.5, float64(i/n)*.5)
+		}
+		mesh, err := nav.BakeMesh(nav.MeshConfig{
+			Bounds:   nav.Bounds{Min: nav.Vec3{Y: -1}, Max: nav.Vec3{X: 20, Y: 8, Z: 20}},
+			CellSize: .1, CellHeight: .1, AgentRadius: .3, AgentHeight: 1.8, MaxClimb: .35, MaxSlope: math.Pi / 4, TileSize: 200,
+		}, []nav.Solid{{Shape: nav.SolidGround, Spacing: .5, Width: n, Depth: n, Heights: heights}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		foe := mgl32.Vec3{19, 0, 10}
+		r := start(t, &act.Mesh{Mesh: mesh}, mgl32.Vec3{1, 0, 10}, behave.Do("chase", behave.With{"target": uuid.UUID{7}, "speed": 3}))
+		r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) {
+			at := r.a.body.At
+			if at[0] >= 10 {
+				foe = mgl32.Vec3{19, 0, 18}
+			}
+			if off := float64(at[1]) - height(float64(at[0]), float64(at[2])); math.Abs(off) > .6 {
+				t.Fatalf("%s: at %v, %v m off the ground", name, at, off)
+			}
+			return foe, true
+		}
+		r.until(behave.Success)
+		if d := dist(r.a.body.At, foe); d > .5 {
+			t.Errorf("%s: stopped %v m away", name, d)
+		}
 	}
 }
 
@@ -260,7 +447,7 @@ func TestCrowd(t *testing.T) {
 		}
 		for i, b := range bodies {
 			walkers[i].Advance(1. / rate)
-			grid.Follow(&b.body, &walkers[i])
+			grid.Follow(&b.body, &walkers[i], 1./rate)
 		}
 		closest = min(closest, dist(bodies[0].body.At, bodies[1].body.At))
 	}

@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
@@ -51,6 +51,14 @@ func TestZoomTowardsPointer(t *testing.T) {
 		}
 		if s.view.distance >= 9 || s.view.focus.Sub(n.pose.Position).Len() >= n.pose.Position.Len() {
 			t.Fatal("did not come closer", s.view.distance, s.view.focus)
+		}
+		// A touchpad turns by a part of a notch in each event.
+		far := s.view.distance
+		if s.scrollView(at, -.5); s.view.distance != far {
+			t.Fatal("half a notch moved the camera")
+		}
+		if s.scrollView(at, -.5); s.view.distance >= far {
+			t.Fatal("two halves did not come closer")
 		}
 		// The empty sky or far floor does not make it leap.
 		s.view.focus, s.view.distance = vec{}, 9
@@ -426,10 +434,32 @@ func TestFrameEverything(t *testing.T) {
 	}
 }
 
+// F shows all of the selection, however large it is and also in a view that is
+// taller than it is wide.
+func TestFrameFarSelection(t *testing.T) {
+	for _, size := range []image.Point{testSize, {X: 900, Y: 1600}} {
+		s := cubeStudio(t, cubeAt{at: vec{-250, 0, 0}, half: half}, cubeAt{at: vec{250, 0, 0}, half: half})
+		s.size = size
+		r := s.viewRect(size)
+		s.selectAll()
+		s.view.focus, s.view.distance = vec{}, 3
+		for _, yaw := range []float32{0, .7, 1.5} {
+			s.view.yaw = yaw
+			s.frame()
+			for _, n := range s.nodes {
+				ahead := s.view.forward().Dot(n.pose.Position.Sub(s.view.eye()))
+				if at := seen(&s.view, r, n.pose.Position); ahead <= 0 || !at.In(r) {
+					t.Fatal(size, yaw, "leaves out", n.pose.Position, "at", at, "of", r, "from", s.view.distance)
+				}
+			}
+		}
+	}
+}
+
 func openViews(t *testing.T, root, scenes string) (*studio, *core.App) {
 	t.Helper()
 	s := &studio{root: root, path: scenes}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

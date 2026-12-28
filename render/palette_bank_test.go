@@ -8,14 +8,14 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func packetCrowd(t testing.TB, r *Renderer, p *gfx.FramePacket) {
 	t.Helper()
 	const actors, joints = 512, 64
 
-	m := testscene.CubeMesh()
+	m := shapes.CubeMesh()
 	m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
 	for i := range m.Skin {
 		m.Skin[i].Weights[0] = 1

@@ -8,13 +8,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestLensPrescription(t *testing.T) {
 	// A 50 mm plano-convex lens at 1 m needs 52.632 mm reduced
 	// distance on the sensor side. The 6 mm in glass counts as 4.
-	c := ReferenceSettings{Lens: []LensSurface{{2, 0, 10, 1.5, 0}, {6, -25, 10, 1, 0}}}
+	c := ReferenceSettings{Lens: []LensSurface{{Distance: 2, ClearRadius: 10, Index: 1.5}, {Distance: 6, Radius: -25, ClearRadius: 10, Index: 1}}}
 	v := gfx.View{Lens: gfx.Lens{FStop: 4, FocusDistance: 1}}
 	b, err := c.lensTable(v)
 	if err != nil {
@@ -42,7 +42,7 @@ func TestPhysicalLens(t *testing.T) {
 	const n = 96
 	s := newStage(t, n, n, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	p := s.p
-	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -.201).Mul4(mgl32.Scale3D(.018, .018, .001)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Transform: mgl32.Translate3D(0, 0, -.201).Mul4(mgl32.Scale3D(.018, .018, .001)), Color: mgl32.Vec4{1, 1, 1, 1}}}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: mgl32.Vec3{1, 1, 1}}
 	c := ReferenceSettings{Mattes: true, Samples: 64, Bounces: 1, Seed: 19}
 	camera := StandardCamera()
@@ -81,7 +81,10 @@ func TestPhysicalLens(t *testing.T) {
 func TestNearlyFlatLensIntersection(t *testing.T) {
 	view := gfx.View{Width: 1280, Height: 720, Proj: gfx.PerspectiveReverseZ(1, 16./9, .1)}
 	view.Lens.FocusDistance, view.Lens.FStop = 5, 4
-	lens := []LensSurface{{3, 1e6, 100, 1.5, 52}, {.006, -1e6, 100, 1, 0}}
+	lens := []LensSurface{
+		{Distance: 3, Radius: 1e6, ClearRadius: 100, Index: 1.5, Abbe: 52},
+		{Distance: .006, Radius: -1e6, ClearRadius: 100, Index: 1},
+	}
 	c := ReferenceSettings{Lens: append(lens, Doublet()...)}
 	if _, err := c.lensTable(view); err == nil {
 		t.Error("accepted crossing surfaces: edge offset 0.010 mm exceeds spacing 0.006 mm")

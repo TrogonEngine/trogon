@@ -19,7 +19,7 @@ func TestStateLint(t *testing.T) {
 
 func TestInScope(t *testing.T) {
 	for path, want := range map[string]bool{
-		"github.com/trogonengine/trogon/core/world":            true,
+		"github.com/trogonengine/trogon/core/store":            true,
 		"github.com/trogonengine/trogon/physics":               true,
 		"github.com/trogonengine/trogon/editor/ui":             true,
 		"github.com/trogonengine/trogon/agents/agentapi":       true,

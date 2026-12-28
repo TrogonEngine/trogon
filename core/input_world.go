@@ -39,6 +39,18 @@ func (in *Input) RestoreSnapshot(s InputSnapshot) {
 	in.snap.events = append(events, s.events...)
 }
 
+// Rewind puts back the buttons, axes and pointer of a snapshot SaveSnapshot
+// returned, for a game that goes back while the App runs on: the tick, the
+// connected controllers and the queued events stay as they are.
+func (in *Input) Rewind(s InputSnapshot) {
+	now := &in.snap
+	now.down, now.touches, now.touching, now.last = s.down, s.touches, s.touching, s.last
+	now.pointerX, now.pointerY = s.pointerX, s.pointerY
+	for i := range now.pads {
+		now.pads[i].down, now.pads[i].axes = s.pads[i].down, s.pads[i].axes
+	}
+}
+
 // hashTo feeds the snapshot's lasting state to h: focus, buttons down,
 // axes and pointer. Per-tick edges, motion and events are left out; what
 // they changed is in the state they changed.

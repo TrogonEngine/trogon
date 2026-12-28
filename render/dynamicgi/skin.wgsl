@@ -27,6 +27,7 @@ struct WindFrame {
     wind_phase: vec4<f32>,
     wind_paths: array<vec4<f32>, 4>,
     wind_flows: array<vec4<f32>, 4>,
+    wind_boxes: array<vec4<f32>,8>,
 };
 @group(0) @binding(7) var<uniform> frame: WindFrame;
 

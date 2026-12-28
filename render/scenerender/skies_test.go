@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
@@ -51,7 +52,7 @@ func (decoder) DecodeTexture(d *gfx.TextureData) ([]byte, error) {
 // The components of the sky reach the packet, and move by the time of the
 // simulation alone.
 func TestSkyComponents(t *testing.T) {
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	reg := &skyTexture{rev: 1, data: assets.Texture{Width: 2, Height: 1, Format: assets.TexRGBA8, Mips: [][]byte{{200, 0, 90, 255, 0, 0, 0, 0}}}}
 	p.reg, p.log, p.viewRect, p.alpha = reg, p.cfg.Log, image.Rect(0, 0, 64, 36), 1
 	s := &entities{types: world.NewTypes()}
@@ -156,7 +157,7 @@ func TestSkyComponents(t *testing.T) {
 	clouds.Thickness = -1
 	aurora.Strength = -1
 	air.Haze = -1
-	if out := draw(moved{s, was}); out.Environment.CloudCover.Map != nil || out.Environment.Aurora != (gfx.Aurora{}) || out.Environment.Air != (gfx.Air{}) {
+	if out := draw(moved{s, was}); out.Environment.CloudCover.Map != nil || out.Environment.Aurora != (weather.Aurora{}) || out.Environment.Air != (weather.Air{}) {
 		t.Error("broken settings reach the renderer")
 	}
 }

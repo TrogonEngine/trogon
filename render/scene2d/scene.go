@@ -27,14 +27,15 @@ import (
 type Rect struct{ X, Y, W, H float32 }
 
 // Sprite is one coloured rectangle of the scene. Sprites with a higher
-// layer draw over lower ones; within a layer, later sprites draw over
-// earlier ones. A fixed sprite is hit but never dragged.
+// layer draw over lower ones; within a layer, those raised higher draw over
+// the others, and then later sprites over earlier ones. A fixed sprite is hit but never dragged.
 type Sprite struct {
 	Art      Art
 	Parallax float32 // fraction of Scene.Scroll applied to this layer
 	Name     string
 	Rect     Rect
 	Layer    int32
+	Raised   uint32 // place in the layer, which a press sets, see [Scene.Apply]
 	Color    color.NRGBA
 	Fixed    bool
 
@@ -96,6 +97,7 @@ type Scene struct {
 	order          []int
 	px, py         float32 // pointer, in pixels
 	held           int     // sprite being dragged plus one; 0 for none
+	heldName       string
 	grabX, grabY   float32 // pointer at the press
 	startX, startY float32 // sprite at the press
 }
@@ -111,7 +113,10 @@ func (s *Scene) Order() []int {
 	for i := range s.Sprites {
 		s.order = append(s.order, i)
 	}
-	slices.SortStableFunc(s.order, func(a, b int) int { return cmp.Compare(s.Sprites[a].Layer, s.Sprites[b].Layer) })
+	slices.SortStableFunc(s.order, func(a, b int) int {
+		p, q := &s.Sprites[a], &s.Sprites[b]
+		return cmp.Or(cmp.Compare(p.Layer, q.Layer), cmp.Compare(p.Raised, q.Raised))
+	})
 	return s.order
 }
 
@@ -152,19 +157,44 @@ func (s *Scene) Hit(x, y float32) int {
 	return -1
 }
 
-// Dragging returns the sprite being dragged, or -1.
-func (s *Scene) Dragging() int { return s.held - 1 }
+// Dragging returns the sprite being dragged, or -1. When Sprites changes during
+// a drag, the drag follows the sprite's Name, and ends if no movable sprite has
+// it. Sprites that share a name, or have none, are told apart only by their
+// index: say with [Scene.SetDragging] where the sprite is now.
+func (s *Scene) Dragging() int {
+	i := s.held - 1
+	if i < 0 || i < len(s.Sprites) && s.Sprites[i].Name == s.heldName && !s.Sprites[i].Fixed {
+		return i
+	}
+	i = -1
+	if s.heldName != "" {
+		i = slices.IndexFunc(s.Sprites, func(sp Sprite) bool { return sp.Name == s.heldName && !sp.Fixed })
+	}
+	s.held = i + 1
+	return i
+}
+
+// SetDragging says which index the dragged sprite has after a change of
+// Sprites. -1 ends the drag. Only a press begins one.
+func (s *Scene) SetDragging(i int) {
+	if s.held == 0 || i < 0 || i >= len(s.Sprites) {
+		s.held = 0
+		return
+	}
+	s.held, s.heldName = i+1, s.Sprites[i].Name
+}
 
 // Apply takes one input event. The pointer's position is in the view's
 // pixels (window events are). A press of the primary mouse button picks
-// the topmost sprite under the pointer and raises it above the others;
-// moving the pointer drags it until the button is released.
+// the topmost sprite under the pointer and raises it above the others that
+// can move: to the highest layer of those, so fixed sprites on layers over it
+// stay on top. Moving the pointer drags it until the button is released.
 func (s *Scene) Apply(ev core.InputEvent) {
 	switch {
 	case ev.Kind == core.InputPointer:
 		s.px, s.py = ev.X, ev.Y
-		if s.held > 0 && s.Camera.Scale > 0 {
-			r := &s.Sprites[s.held-1].Rect
+		if i := s.Dragging(); i >= 0 && s.Camera.Scale > 0 {
+			r := &s.Sprites[i].Rect
 			r.X = s.startX + (s.px-s.grabX)/s.Camera.Scale
 			r.Y = s.startY + (s.py-s.grabY)/s.Camera.Scale
 		}
@@ -173,17 +203,14 @@ func (s *Scene) Apply(ev core.InputEvent) {
 		if i < 0 || s.Sprites[i].Fixed {
 			return
 		}
-		// Raise it over every other movable sprite it does not already cover.
-		raise, top := false, s.Sprites[i].Layer
-		for j, sp := range s.Sprites {
-			if j != i && !sp.Fixed && (sp.Layer > top || sp.Layer == top && j > i) {
-				raise, top = true, max(top, sp.Layer)
+		order := s.Order()
+		for k := len(order) - 1; order[k] != i; k-- {
+			if top := &s.Sprites[order[k]]; !top.Fixed {
+				s.Sprites[i].Layer, s.Sprites[i].Raised = top.Layer, top.Raised+1
+				break
 			}
 		}
-		if raise {
-			s.Sprites[i].Layer = top + 1
-		}
-		s.held, s.grabX, s.grabY = i+1, s.px, s.py
+		s.held, s.heldName, s.grabX, s.grabY = i+1, s.Sprites[i].Name, s.px, s.py
 		s.startX, s.startY = s.Sprites[i].Rect.X, s.Sprites[i].Rect.Y
 	case ev.Kind == core.InputRelease && ev.Device == core.DeviceMouse && ev.Code == 0,
 		ev.Kind == core.InputFocus && ev.X == 0, ev.Kind == core.InputReset:

@@ -13,6 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -147,7 +148,7 @@ func TestIBLUpload(t *testing.T) {
 			draw()
 			d.checkMap(t, r, p.Environment.IBL)
 			p.Environment.IBL = nil
-			p.Environment.Sky = gfx.Sky{}
+			p.Environment.Sky = weather.Sky{}
 			draw()
 			if len(d.writes) != 1 || d.writes[0].id != r.shared.brdf || !bytes.Equal(d.writes[0].data, ibl.BRDFTable(ibl.BRDFSize)) || r.Stats().ProbeCaptures != 1 {
 				t.Fatal("procedural lighting or LUT not restored")
@@ -318,5 +319,36 @@ func TestIBLDeviceRecovery(t *testing.T) {
 	frame()
 	if first == rp.Renderer() || d.rebuilds != 1 {
 		t.Fatal("device not rebuilt")
+	}
+}
+
+// The range of an area light starts at its surface, so its near edge
+// decides whether it lights the room of a probe.
+func TestProbeCaptureAreaLight(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{ProbeSize: 16})
+	defer closeAll(t, r, d)
+	p := shadowScene(t, r, 1)
+	probe, err := r.CreateProbe("room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Probes = []gfx.ProbePlacement{{Probe: probe, BoxMin: mgl32.Vec3{-2, -2, -2}, BoxMax: mgl32.Vec3{2, 2, 2}}}
+	panel := gfx.Light{Type: gfx.LightRect, Position: mgl32.Vec3{4.6, 0, 0}, Direction: mgl32.Vec3{0, -1, 0}, Up: mgl32.Vec3{0, 0, 1},
+		Width: 8, Height: 1, Intensity: 40, Color: mgl32.Vec3{1, 1, 1}, Range: 2.5}
+	for _, tc := range []struct {
+		x    float32
+		want int
+	}{{4.6, 1}, {20, 0}} {
+		panel.Position[0] = tc.x
+		p.Lights = []gfx.Light{panel}
+		if err := r.CaptureProbe(probe); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+		if n := r.shared.capLights.len(); n != tc.want {
+			t.Errorf("panel at x = %v: %d lights in the capture, want %d", tc.x, n, tc.want)
+		}
 	}
 }

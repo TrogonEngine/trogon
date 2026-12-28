@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
@@ -204,8 +204,8 @@ func TestFramesKeepComingDuringLoads(t *testing.T) {
 		return nil
 	}})
 	probes := &probesPlugin{}
-	app := core.NewApp(dev, render.NewPlugin(render.Config{}), worldplugin.New(),
-		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.New(scenerender.Config{Width: 64, Height: 36}), probes)
+	app := core.NewApp(dev, render.NewPlugin(render.Config{}), store.NewPlugin(),
+		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.NewPlugin(scenerender.Config{Width: 64, Height: 36}), probes)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanMixedTransparency(t *testing.T) { checkMixedTransparency(t, gfx.BackendVulkan) }
@@ -52,7 +52,7 @@ func checkMixedTransparency(t *testing.T, backend gfx.Backend) {
 			}
 			return m
 		}
-		id := s.mesh(testscene.CubeMesh())
+		id := s.mesh(shapes.CubeMesh())
 		a, b := blend(mgl32.Vec4{1, 0, 0, .5}), blend(mgl32.Vec4{0, 0, 1, .5})
 		var many [23]gfx.MaterialID
 		for i := range many {

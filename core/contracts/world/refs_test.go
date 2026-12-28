@@ -177,3 +177,50 @@ func TestDeleteRefsInUnloadedScene(t *testing.T) {
 		}
 	})
 }
+
+// TestDeleteWholeInstanceInFile: a prefab instance whose entities are all
+// deleted leaves the file, so a part the prefab gains later does not appear
+// there. One that keeps an entity stays.
+func TestDeleteWholeInstanceInFile(t *testing.T) {
+	types := worldtest.NewTypes()
+	room, prefab, house, r, part, added := id(900), id(100), id(50), id(1), id(2), id(20)
+	in := id(10)
+	base := world.Scene{Entities: []world.SceneEntity{ent(r, 0, uuid.UUID{}), ent(part, 0, r)}}
+	src := library{prefab: &base}.source
+	for _, tc := range []struct {
+		name    string
+		parent  uuid.UUID
+		added   []world.SceneEntity
+		removed []uuid.UUID
+		target  uuid.UUID
+		left    int // instances in the file
+	}{
+		{"with its parent", house, nil, nil, house, 0},
+		{"with its parent and an added entity", house, []world.SceneEntity{ent(added, 0, r)}, nil, house, 0},
+		{"its root", uuid.UUID{}, nil, nil, world.SubID(in, r), 0},
+		{"one part", uuid.UUID{}, nil, nil, world.SubID(in, part), 1},
+		{"its last entity, an added one", uuid.UUID{}, []world.SceneEntity{ent(added, 0, uuid.UUID{})}, []uuid.UUID{r, part}, added, 0},
+		{"an added entity", uuid.UUID{}, []world.SceneEntity{ent(added, 0, r)}, nil, added, 1},
+	} {
+		sc := &world.Scene{
+			Entities:  []world.SceneEntity{ent(house, 0, uuid.UUID{})},
+			Instances: []world.Instance{{ID: in, Prefab: prefab, Parent: tc.parent, Added: tc.added, Removed: tc.removed}},
+		}
+		flat, _, err := world.Expand(sc, src, types)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idx := world.NewRefIndex()
+		idx.SetScene(room, flat, types)
+		p, err := idx.PlanDelete([]uuid.UUID{tc.target}, world.RefsFail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := world.ApplyDeleteToScene(sc, room, p, src, types); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if len(sc.Instances) != tc.left {
+			t.Errorf("%s: %d instances in the file, want %d", tc.name, len(sc.Instances), tc.left)
+		}
+	}
+}

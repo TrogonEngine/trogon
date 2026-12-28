@@ -17,12 +17,12 @@ fn ref_value(i: u32) -> f32 {
     return bitcast<f32>(rt_coverage[i]);
 }
 
-// Four presence bits in the coverage header. Missing curves consume
+// Presence bits in the coverage header. Missing curves consume
 // no storage. Interpolate at the actual jittered wavelength.
 fn ref_curve(header: u32, channel: u32, nm: f32, fallback: f32) -> f32 {
     if header == 0u || nm == 0.0 { return fallback; }
     let flags = rt_coverage[header+6u];
-    let mask = (flags >> 24u) & 15u;
+    let mask = ray_spectral_mask(flags);
     let flag = 1u << channel;
     if (mask & flag) == 0u { return fallback; }
     let first = header + select(12u,19u,(flags & 0x40000000u)!=0u);
@@ -30,6 +30,24 @@ fn ref_curve(header: u32, channel: u32, nm: f32, fallback: f32) -> f32 {
     let x = clamp((nm-400.0)*0.05,0.0,15.0);
     let i = min(u32(x),14u);
     return mix(ref_value(at+i),ref_value(at+i+1u),x-f32(i));
+}
+
+// Unpolarized complex Fresnel reflectance. Evaluate the real and
+// imaginary parts of sqrt((n+i*k)^2 - sin(theta)^2) without a
+// complex-number type. A negative result selects the ordinary material.
+fn conductor_power(header:u32,nm:f32,cosine:f32,medium:f32)->f32 {
+    if nm==0.0 || header==0u || (rt_coverage[header+6u]&0x00040000u)==0u {return -1.0;}
+    let n=ref_curve(header,4u,nm,1.0)/medium;
+    let k=ref_curve(header,5u,nm,0.0)/medium;
+    let c=clamp(cosine,0.000001,1.0);
+    let s2=1.0-c*c;
+    let x=n*n-k*k-s2;
+    let a2b2=sqrt(x*x+4.0*n*n*k*k);
+    let twice=2.0*c*sqrt(max(0.0,0.5*(a2b2+x)));
+    let rs=(a2b2+c*c-twice)/(a2b2+c*c+twice);
+    let v=c*c*a2b2+s2*s2;
+    let rp=rs*(v-twice*s2)/max(1e-12,v+twice*s2);
+    return clamp(0.5*(rs+rp),0.0,1.0);
 }
 
 // The zero basis is the RGB integrator. Evaluate spectra before multiplying
@@ -93,14 +111,16 @@ fn ref_facet(n: vec3<f32>, d: vec3<f32>, eta: f32, sheet: bool, rough: f32, u: v
         m = visible_normal(d, n, alpha, u);
     }
     let c = clamp(-dot(m,d), 0.0, 1.0);
-    let f = ref_fresnel(c, eta, sheet);
+    // A polished sheet sums its internal reflections analytically.
+    // The rough walk below samples the back face explicitly.
+    let f = ref_fresnel(c, eta, sheet && alpha==0.0);
     var inside = d;
     if f.x < 1.0 { inside = normalize(eta*d + (eta*c - f.y)*m); }
     return GlassFacet(m, f, alpha, inside);
 }
 
 // The incident masking term cancels the visible-normal sampling density.
-// Exclude facets that send the chosen lobe below the wrong hemisphere.
+// The outgoing Smith term is the probability of leaving the microsurface.
 fn ref_escape(alpha: f32, cosine: f32) -> f32 {
     if alpha == 0.0 { return 1.0; }
     if cosine <= 0.0 { return 0.0; }
@@ -108,15 +128,87 @@ fn ref_escape(alpha: f32, cosine: f32) -> f32 {
     return 2.0*cosine / (cosine + sqrt(a2 + (1.0-a2)*cosine*cosine));
 }
 
-// A sheet has a frosted front and a flat back. Parallel polished faces
-// preserve the incoming direction exactly. A zero vector means TIR.
-fn ref_sheet_exit(facet: GlassFacet, d: vec3<f32>, n: vec3<f32>, eta: f32) -> vec3<f32> {
-    if facet.alpha == 0.0 { return d; }
-    return refract(facet.inside,n,1.0/eta);
+struct GlassExit {
+    dir:vec3<f32>,
+    through:bool,
+    offset:vec3<f32>,
+    distance:f32,
+};
+
+// GGX visible normals by spherical-cap sampling. Inside the rough
+// interface even a direction above the horizon may hit another facet.
+fn ref_next_facet(d:vec3<f32>,n:vec3<f32>,alpha:f32,u:vec2<f32>)->vec3<f32>{
+    let h=dot(-d,n);
+    let eye=normalize((-d-n*h)*alpha+n*h);
+    let z=1.0-u.x*(1.0+dot(eye,n));
+    let t=normalize(cross(n,select(vec3<f32>(0.0,1.0,0.0),vec3<f32>(1.0,0.0,0.0),abs(n.y)>0.9)));
+    let phi=6.2831853*u.y;
+    let m=eye+n*z+sqrt(max(0.0,1.0-z*z))*(t*cos(phi)+cross(n,t)*sin(phi));
+    return normalize(m*alpha+n*((1.0-alpha)*max(0.0,dot(n,m))+1e-7));
+}
+
+// Follow masked rays through successive facets. The medium stack changes
+// only on final escape. Sheet distances and offsets are in thickness units.
+fn ref_walk(facet:GlassFacet,d:vec3<f32>,n:vec3<f32>,eta:f32,sheet:bool,
+            reflected:bool,pixel:vec2<u32>,seed:u32)->GlassExit{
+    var original=reflected;
+    var ray=select(facet.inside,reflected_direction(d,facet.normal),reflected);
+    var offset=vec3<f32>(0.0);
+    var distance=0.0;
+    if facet.alpha==0.0 {
+        if sheet && !original {
+            distance=1.0/max(facet.fresnel.y,1e-5);
+            offset=ray*distance;
+            ray=d;
+        }
+        return GlassExit(ray,!original,offset,distance);
+    }
+    for(var j=0u;j<16u;j++){
+        let k=seed+15731u+4u*j;
+        let random=hash2(pixel,k);
+        let side=select(-n,n,original);
+        let cosine=dot(side,ray);
+        if random.x<ref_escape(facet.alpha,cosine) {
+            if original || !sheet {return GlassExit(ray,!original,offset,distance);}
+            // The sheet's back interface is flat. Internal reflection
+            // returns to the rough side and pays both absorption legs.
+            let run=1.0/max(cosine,1e-5);
+            offset+=ray*run;
+            distance+=run;
+            let back=ref_fresnel(cosine,1.0/eta,false);
+            if hash2(pixel,k+2u).x>=back.x {
+                ray=normalize(ray/eta+(cosine/eta-back.y)*n);
+                return GlassExit(ray,true,offset,distance);
+            }
+            ray=reflected_direction(ray,n);
+            distance+=run;
+            offset+=ray*run;
+        }
+        let m=ref_next_facet(ray,side,facet.alpha,hash2(pixel,k+1u));
+        let ratio=select(1.0/eta,eta,original);
+        let c=clamp(-dot(m,ray),0.0,1.0);
+        let f=ref_fresnel(c,ratio,false);
+        if random.y<f.x {
+            ray=reflected_direction(ray,m);
+        }else{
+            original=!original;
+            ray=normalize(ratio*ray+(ratio*c-f.y)*m);
+        }
+    }
+    // A bounded diffuse tail prevents an unbounded loop under repeated
+    // total internal reflection while retaining the surviving energy.
+    ray=cosine_dir(select(-n,n,original),hash2(pixel,seed+15803u));
+    if sheet && !original {
+        offset-=n;
+        distance+=1.0;
+    }
+    return GlassExit(ray,!original,offset,distance);
 }
 
 // Alpha is surface coverage, separate from optical transmission. Ignore
 // other forward blends just as primary_hit does for the guide buffers.
+// Zero on real-time and photon paths.
+var<private> deep_limit:u32;
 fn ref_hit(o: vec3<f32>, d: vec3<f32>, pixel: vec2<u32>, seed: u32, medium: u32) -> Hit {
     var distance = 0.0;
     for (var layer = 0u; layer < 24u && distance < RT_FAR; layer++) {
@@ -128,7 +220,8 @@ fn ref_hit(o: vec3<f32>, d: vec3<f32>, pixel: vec2<u32>, seed: u32, medium: u32)
             if mask.x > 0.0 { return h; }
         } else {
             let g = ref_glass(h);
-            if g != 0u && (medium == g || hash2(pixel,seed+layer*137u).x < mask.x) { return h; }
+            let accept=hash2(pixel,seed+layer*137u).x < mask.x;
+            if (g!=0u && medium==g) || ((g!=0u || deep_limit>0u) && accept) {return h;}
         }
         distance = past_hit(h.t);
     }
@@ -137,35 +230,62 @@ fn ref_hit(o: vec3<f32>, d: vec3<f32>, pixel: vec2<u32>, seed: u32, medium: u32)
 
 #ifdef RAY_VOLUMES
 var<private> flight_light:vec3<f32>;
+
+// Invert the Henyey-Greenstein CDF around the incoming ray. At zero
+// anisotropy the cosine is uniform on the entire sphere.
+fn ref_phase_direction(axis:vec3<f32>,g:f32,u:vec2<f32>)->vec3<f32>{
+    var cosine=2.0*u.x-1.0;
+    if abs(g)>0.001 {
+        let ratio=(1.0-g*g)/(1.0-g+2.0*g*u.x);
+        cosine=clamp((1.0+g*g-ratio*ratio)/(2.0*g),-1.0,1.0);
+    }
+    let t=normalize(cross(axis,select(vec3<f32>(0,1,0),vec3<f32>(1,0,0),abs(axis.y)>0.9)));
+    let a=6.2831853*u.y;
+    return normalize(axis*cosine+sqrt(max(0.0,1.0-cosine*cosine))*(t*cos(a)+cross(axis,t)*sin(a)));
+}
 #endif
 
 fn ref_transport(start:vec3<f32>,dir:vec3<f32>,pixel:vec2<u32>,seed:u32,medium:u32)->TransportHit{
 #ifdef RAY_VOLUMES
     flight_light=vec3<f32>(0.0);
 #endif
-    var leg=RayLeg(start,dir,vec3<f32>(1.0),0.0);
+    var leg=RayLeg(start,dir,vec3<f32>(1.0),0.0,vec3<f32>(0.0));
     for(var hop=0u;hop<=4u;hop++){
         let h=ref_hit(leg.start,leg.direction,pixel,seed,medium);
-        let next=ray_opening(leg.start,leg.direction,h.t);
+        let next=ray_opening(leg.start,leg.direction,h.t,hash2(pixel,seed+977u*hop+197u));
 #ifdef RAY_VOLUMES
         let reach=select(h.t,next.distance,next.distance>0.0 && hop<4u);
         let fog=ray_medium(leg.start,leg.direction,reach,hash2(pixel,seed+977u*hop).x);
+#ifdef REFERENCE_DEEP
+        if deep_camera {deep_remaining*=fog.w;}
+#endif
         flight_light+=leg.gain*fog.rgb;
         leg.gain*=fog.w;
+        if volume_event.w>0.0 {
+            return TransportHit(leg,Hit(volume_event.w,0u,0u,false,vec2<f32>(0.0)));
+        }
 #endif
         if next.distance==0.0 || hop==4u{return TransportHit(leg,h);}
-        leg=RayLeg(next.start,next.direction,leg.gain*next.gain,leg.distance+next.distance);
+        leg=RayLeg(next.start,next.direction,leg.gain*next.gain,leg.distance+next.distance,leg.backing+leg.gain*next.backing);
     }
     return TransportHit(leg,Hit(RT_FAR,0u,0u,false,vec2<f32>(0.0)));
 }
 
 // A coated entrance reflects different fractions of each channel.
 // Select one event for all three and compensate it by the RGB weight.
-fn coated_glass(header:u32,eta:f32,cosine:f32,bare:f32,nm:f32)->vec3<f32>{
-    let film=ray_film(header);
+// pane says that bare sums both faces of a sheet. The film is on the first
+// alone: add what the bare second face returns through it, as lit.wgsl does.
+fn coated_glass(h:Hit,eta:f32,cosine:f32,bare:f32,nm:f32,pane:bool)->vec3<f32>{
+    let film=ray_film(h);
     if film.x<=0.0 || film.z<=0.0 || bare>=1.0 {return vec3<f32>(bare);}
     let r=(1.0-eta)/(1.0+eta);
-    return mix(vec3<f32>(bare),film_fresnel_at(clamp(cosine,0.0,1.0),vec3<f32>(r*r),film,nm),film.x);
+    var coat=film_fresnel_at(clamp(cosine,0.0,1.0),vec3<f32>(r*r),film,nm);
+    if pane {
+        let back=bare/(2.0-bare);
+        let past=vec3<f32>(1.0)-coat;
+        coat+=past*past*back/(vec3<f32>(1.0)-coat*back);
+    }
+    return mix(vec3<f32>(bare),coat,film.x);
 }
 
 // The dispatch header and the sorted photon grid each store adjacent
@@ -192,35 +312,38 @@ fn ref_mapped(pairs: RefPairs, light: u32, inst: u32) -> bool {
     return false;
 }
 
+// Whether an instance has photons from any light.
+fn ref_caster(pairs: RefPairs, inst: u32) -> bool {
+    for (var i = 0u; i < pairs.count; i++) {
+        if rt_out[pairs.first+pairs.stride*i+1u] == inst { return true; }
+    }
+    return false;
+}
+
+// Metal that reflects photons. They land on every other opaque surface.
+// Rougher metal spreads its light too far to be worth photons.
+fn ref_polished(metal: f32, rough: f32) -> bool {
+    return metal > 0.5 && rough < 0.35;
+}
+
+// Instance plus one that a straight way leaves out: a photon has already
+// chosen between the faces and the gaps of the caster it aims at.
+var<private> ref_target: u32;
+
 fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: vec3<f32>, pairs: RefPairs, light: u32) -> vec3<f32> {
     let channels = shadow_mask(light);
-    if (rt_coverage[0] & 1u) == 0u && frame.openings[0].tint.w==0.0 { return vec3<f32>(visibility(o,d,reach,false,channels)); }
-    var start=o;
-    var direction=d;
-    var hops=0u;
+    let opaque = (rt_coverage[0] & 1u) == 0u;
     var distance = 0.0;
     var transmittance = vec3<f32>(1.0);
     var entry = 0.0;
     for (var layer = 0u; layer < 24u && distance < reach; layer++) {
-        let h=raw_trace(start,direction,reach-distance,false);
-        if frame.openings[0].tint.w!=0.0 {
-            let leg=ray_opening(start,direction,min(h.t,reach-distance));
-            if leg.distance>0.0 && leg.distance<reach-distance {
-                if hops>=4u {return vec3<f32>(0.0);}
-                hops++;
-                transmittance*=ref_spectrum(leg.gain,basis);
-                distance+=leg.distance+0.001;
-                start=leg.start;
-                direction=leg.direction;
-                continue;
-            }
-        }
+        let h = raw_trace(o+d*distance,d,reach-distance,opaque && channels==0u);
         if !h.hit { break; }
-        if ref_shadowless(h) || excluded_blocker(h,channels) {
-            start+=direction*past_hit(h.t);
-            distance+=past_hit(h.t);
+        if ref_shadowless(h) || excluded_blocker(h,channels) || h.inst+1u==ref_target {
+            distance = past_hit(distance+h.t);
             continue;
         }
+        if opaque { return vec3<f32>(0.0); }
         let mask = hit_coverage(h);
         let g = ref_glass(h);
         var filter_rgb = vec3<f32>(0.0);
@@ -228,7 +351,7 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
             let ior = ref_ior(g,nm);
             let thickness = ref_value(g+2u);
             let sheet = thickness >= 0.0;
-            let cosine = clamp(-dot(hit_normal(h),direction),-1.0,1.0);
+            let cosine = clamp(-dot(hit_normal(h),d),-1.0,1.0);
             let entering = cosine >= 0.0 || sheet;
             // Straight light connections give the exterior direction at
             // both faces. Evaluate the exit in reverse by reciprocity.
@@ -236,8 +359,12 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
             let f = ref_fresnel(abs(cosine),1.0/ior,sheet);
             filter_rgb = vec3<f32>(1.0-f.x);
             if entering {
-                let tint = rt_instances[h.inst].albedo.rgb * surface_color(h).rgb * ray_map(h,7u,1u);
-                filter_rgb *= ref_spectrum(tint,basis) * ref_curve(g-12u,0u,nm,1.0) * ref_transmission(g,ray_map(h,9u,2u));
+                // Match the camera path. A sheet or the outer entrance
+                // of a solid has the coating. The solid exit is bare.
+                filter_rgb = vec3<f32>(1.0) - coated_glass(h,1.0/ior,abs(cosine),f.x,nm,sheet);
+                let maps=ray_maps(h,3u);
+                let tint = rt_instances[h.inst].albedo.rgb * surface_color(h).rgb * maps.base;
+                filter_rgb *= ref_spectrum(tint,basis) * ref_curve(g-12u,0u,nm,1.0) * ref_transmission(g,maps.mr);
                 if !sheet { entry = distance+h.t; }
             }
             if sheet || !entering {
@@ -247,8 +374,7 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
         }
         transmittance *= mix(vec3<f32>(1.0), filter_rgb, mask.x);
         if all(transmittance < vec3<f32>(0.0001)) { break; }
-        start+=direction*past_hit(h.t);
-            distance+=past_hit(h.t);
+        distance = past_hit(distance+h.t);
     }
     return transmittance;
 }

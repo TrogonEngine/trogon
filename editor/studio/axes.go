@@ -195,13 +195,7 @@ func (e *studio) frameAll() {
 	}
 	switch {
 	case found:
-		// Unlike the zoom, this has no limit: it is for finding what is far.
-		size := hi.Sub(lo).Len()
-		v.focus = lo.Add(hi).Mul(.5)
-		v.distance = max(1, max(1.5, size*.55)/float32(math.Sin(float64(v.angle())/2)))
-		if r := e.viewRect(e.layerSize()); r.Dx() > 0 && r.Dx() < r.Dy() {
-			v.distance *= float32(r.Dy()) / float32(r.Dx())
-		}
+		e.fitView(lo, hi, .55)
 	case land:
 		v.frameLand()
 	default:

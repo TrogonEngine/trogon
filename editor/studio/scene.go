@@ -74,11 +74,15 @@ type session struct {
 	scene       *project.Scene
 	play        *project.Preview
 	nodes       []node
-	selected    int
-	vertex      vertexSelection
+	// places are the indices of the nodes by ID, for find and at.
+	places   map[uuid.UUID]int
+	selected int
+	vertex   vertexSelection
 	// group holds a multiple selection in the order it was picked. It is
-	// empty while only the current node is selected.
+	// empty while only the current node is selected. Set it as a whole: marks
+	// notices another slice, not another ID in the same one.
 	group []uuid.UUID
+	marks groupMarks
 	logic logicPanel
 	held  bool // Play is paused
 	// alone holds the objects that are shown without the rest.
@@ -106,6 +110,10 @@ type session struct {
 	// graph is the procedural graph attached to the scene, if any. Its
 	// preview instances follow the scene's entities in nodes, outside Play.
 	graph *graphPanel
+	// refreshes counts the calls of refresh, and objects holds the entities of
+	// nodes for refreshMoved, which are found when it needs them.
+	refreshes uint64
+	objects   []world.Entity
 }
 
 func (s *session) store() world.Store {
@@ -117,6 +125,8 @@ func (s *session) store() world.Store {
 }
 
 func (s *session) refresh(focus uuid.UUID) {
+	s.refreshes++
+	s.objects = s.objects[:0]
 	if s.play == nil && s.reviewReturn != nil {
 		if s.reviewReturn.doc == s.scene.Document {
 			s.logic, focus, s.group = *s.reviewReturn, s.reviewReturn.id, nil
@@ -127,6 +137,7 @@ func (s *session) refresh(focus uuid.UUID) {
 	st := s.store()
 	st.Propagate()
 	s.nodes = s.nodes[:0]
+	clear(s.places)
 	holds := map[uuid.UUID]bool{}
 	view := s.front().View()
 	maps := tilemap.IDs(s.scene.Document)
@@ -153,12 +164,10 @@ func (s *session) refresh(focus uuid.UUID) {
 		} else {
 			global, _ = world.WorldTransform(st, e)
 		}
-		box, role, shape := map2d.ProjectAt(st, e, global)
-		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, turn: tr.Rotation, size: tr.Scale, pose: global, box: box, role: role, shape: shape,
-			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
-			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
-			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e),
+		s.nodes = append(s.nodes, node{id: id, name: name,
+			piece: piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e),
 			tiles: slices.Contains(maps, id)})
+		s.nodes[len(s.nodes)-1].stand(st, e, tr, global)
 		s.nodes[len(s.nodes)-1].marks(st, e, s.play != nil)
 		s.nodes[len(s.nodes)-1].walker = st.Has(e, physics.CharacterBodyComponentID)
 		s.nodes[len(s.nodes)-1].prefab = s.scene.Document.IsInstance(id)
@@ -205,6 +214,7 @@ func (s *session) refresh(focus uuid.UUID) {
 			s.nodes = append(s.nodes, n)
 		}
 	}
+	s.index(0)
 	s.guard()
 	if s.selected >= 0 { // or nothing is selected
 		s.selected = max(0, min(s.selected, len(s.nodes)-1))
@@ -212,15 +222,61 @@ func (s *session) refresh(focus uuid.UUID) {
 	// An undo, a play copy or a scene switch can remove a grouped entity,
 	// and a command can move the current node out of the group.
 	if len(s.group) > 0 {
-		shown := make(map[uuid.UUID]bool, len(s.nodes))
-		for _, n := range s.nodes {
-			shown[n.id] = true
-		}
-		s.group = slices.DeleteFunc(s.group, func(id uuid.UUID) bool { return !shown[id] })
+		s.group = slices.DeleteFunc(slices.Clone(s.group), func(id uuid.UUID) bool { return s.at(id) < 0 })
 	}
 	if len(s.group) < 2 || !s.marked(s.current().id) {
 		s.group = nil
 	}
+}
+
+// stand sets what depends on the place of n.
+func (n *node) stand(st world.Store, e world.Entity, tr *world.Transform, global world.GlobalTransform) {
+	n.local, n.turn, n.size, n.pose = tr.Position, tr.Rotation, tr.Scale, global
+	n.box, n.role, n.shape = map2d.ProjectAt(st, e, global)
+	n.oneWay = n.role == map2d.Solid && map2d.OneWay(st, e)
+	n.dynamic = n.role == map2d.Solid && map2d.GetBody(st, e).Dynamic
+}
+
+// refreshMoved is refresh when nothing but places changed since the last one.
+// It returns the nodes that moved, or false if a refresh is needed.
+func (s *session) refreshMoved(moved []int) ([]int, bool) {
+	st := s.store()
+	if len(s.objects) == 0 {
+		for i := range s.nodes {
+			e, ok := st.Lookup(s.nodes[i].id)
+			if !ok {
+				s.objects = s.objects[:0]
+				return moved, false
+			}
+			s.objects = append(s.objects, e)
+		}
+	}
+	if len(s.objects) != len(s.nodes) {
+		return moved, false
+	}
+	st.Propagate()
+	for i, e := range s.objects {
+		n := &s.nodes[i]
+		g, ok := st.Get(e, world.GlobalTransformComponentID).(*world.GlobalTransform)
+		if !ok {
+			return moved, false
+		}
+		// Under a parent that moved, an object can stay and still have another
+		// place in it.
+		if *g == n.pose && n.parent == (uuid.UUID{}) {
+			continue
+		}
+		tr, ok := st.Get(e, world.TransformComponentID).(*world.Transform)
+		if !ok || g.Scale != n.pose.Scale || tr.Scale != n.size {
+			return moved, false
+		}
+		if *g == n.pose && tr.Position == n.local && tr.Rotation == n.turn {
+			continue
+		}
+		n.stand(st, e, tr, *g)
+		moved = append(moved, i)
+	}
+	return moved, true
 }
 
 // pick selects node i alone, or with add toggles it in the selection.
@@ -252,7 +308,31 @@ func (s *session) selection() []uuid.UUID {
 	return []uuid.UUID{s.current().id}
 }
 
-func (s *session) marked(id uuid.UUID) bool { return slices.Contains(s.group, id) }
+// groupMarks is the group as a set. A scene is asked about each of its nodes,
+// and the group can hold thousands.
+type groupMarks struct {
+	group []uuid.UUID // what the set was made from
+	ids   map[uuid.UUID]bool
+}
+
+func (s *session) marked(id uuid.UUID) bool {
+	g, m := s.group, &s.marks
+	if len(g) < 8 {
+		return slices.Contains(g, id)
+	}
+	if len(m.group) != len(g) || &m.group[0] != &g[0] {
+		m.group, m.ids = g, idSet(g)
+	}
+	return m.ids[id]
+}
+
+func idSet(ids []uuid.UUID) map[uuid.UUID]bool {
+	set := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
+}
 
 func (s *session) current() node {
 	if s.none() {
@@ -262,7 +342,7 @@ func (s *session) current() node {
 }
 
 func (s *session) toggle() error {
-	s.logic.paused, s.held = false, false
+	s.held = false
 	s.logic.wire = 0
 	if s.play == nil {
 		step := s.script
@@ -326,11 +406,44 @@ func (s *session) place(id uuid.UUID, local mgl32.Vec3) error {
 	return s.scene.Document.Edit("Move object", core.SetField(id, world.TransformComponentID, 1, core.Vec3Value(local)))
 }
 
+// localAt is the local position that puts a node at a place in the world.
+func (s *session) localAt(id uuid.UUID, at mgl32.Vec3) (mgl32.Vec3, error) {
+	st := s.store()
+	obj, _ := st.Lookup(id) // none for a preview instance of the graph, which has no parent
+	link, ok := st.Get(obj, world.ParentComponentID).(*world.Parent)
+	if !ok {
+		return at, nil
+	}
+	up, _ := st.Lookup(link.Entity)
+	parent, ok := world.WorldTransform(st, up)
+	if !ok {
+		return at, nil
+	}
+	local, _, err := world.KeepWorld(parent, world.GlobalTransform{Position: at, Rotation: parent.Rotation, Scale: parent.Scale})
+	return local.Position, err
+}
+
+// index notes where the nodes from i on are.
+func (s *session) index(i int) {
+	if s.places == nil {
+		s.places = make(map[uuid.UUID]int, len(s.nodes))
+	}
+	for ; i < len(s.nodes); i++ {
+		s.places[s.nodes[i].id] = i
+	}
+}
+
+// at is the index of a node, or -1.
+func (s *session) at(id uuid.UUID) int {
+	if i, ok := s.places[id]; ok {
+		return i
+	}
+	return -1
+}
+
 func (s *session) find(id uuid.UUID) (node, bool) {
-	for _, n := range s.nodes {
-		if n.id == id {
-			return n, true
-		}
+	if i := s.at(id); i >= 0 {
+		return s.nodes[i], true
 	}
 	return node{}, false
 }

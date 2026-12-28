@@ -76,8 +76,10 @@ func (l *temporalLayers) release(r *Renderer) {
 func (r *Renderer) beginTemporalLayers(ctx *gfx.PassContext) error {
 	l := &r.cur.taa.layers
 	l.count, l.split = 0, false
-	// A painted picture has no layers left to tell apart.
-	if !r.temporal() || r.adapter.Upscale != nil || r.cur.look.style.draws() || len(r.motion.blended)+len(r.motion.particles.runs) == 0 {
+	// A painted picture has no layers left to tell apart. The lens blurs the
+	// whole scene after the captures, so a sharp capture cannot be taken away
+	// from it.
+	if !r.temporal() || r.adapter.Upscale != nil || r.cur.look.style.draws() || r.frame.Focus[1] > 0 || len(r.motion.blended)+len(r.motion.particles.runs) == 0 {
 		return nil
 	}
 	// All cuts in this view use the same pipeline. If it is still

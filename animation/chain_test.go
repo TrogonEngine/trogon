@@ -230,6 +230,93 @@ func TestChainLimits(t *testing.T) {
 	}
 }
 
+// A chain with hinges reaches what it can reach, straight or bent as it
+// starts, and is never further from it afterwards: the joint before a hinge
+// turns it to where it has to bend.
+func TestChainHingesReach(t *testing.T) {
+	leg := &anim.Rig{}
+	for i := range 3 {
+		l := anim.Identity()
+		if i > 0 {
+			l.Position = mgl32.Vec3{0, -.4, 0}
+		}
+		leg.Joints = append(leg.Joints, anim.Joint{Parent: i - 1, Bind: l, InverseBind: mgl32.Ident4()})
+	}
+	knee := []anim.Limit{anim.Free, {Hinge: mgl32.Vec3{1, 0, 0}, Max: 2.6}}
+	scratch := anim.NewChainScratch(4)
+	check := func(name string, r *anim.Rig, base anim.Pose, c anim.Chain, target mgl32.Vec3) {
+		t.Helper()
+		end := c.Joints[len(c.Joints)-1]
+		c.Iterations, c.Tolerance, c.Scratch = 200, 1e-3, scratch
+		start := r.Global(base, end).Position.Sub(target).Len()
+		for k, s := range solvers(c, target, 1) {
+			p := slices.Clone(base)
+			checked(t, r, s).Apply(r, p)
+			sound(t, p)
+			if miss := r.Global(p, end).Position.Sub(target).Len(); miss > 5e-3 {
+				t.Errorf("%s, %s: %v from the target %v, and %v before", name, solverNames[k], miss, target, start)
+			}
+		}
+	}
+	rng := rand.New(rand.NewPCG(1, 2))
+	for trial := range 200 {
+		target := randomDir(rng)
+		target[1] = -1 // in front, behind and beside, below the hip
+		target = target.Normalize().Mul(.4 + .35*rng.Float32())
+		for _, bent := range []float32{0, .3} {
+			base := leg.NewPose()
+			base[1].Rotation = turned(bent, mgl32.Vec3{1, 0, 0})
+			for _, pole := range []mgl32.Vec3{{}, {0, 0, 1}, {0, 0, -1}} {
+				check(fmt.Sprintf("leg %d bent %v, pole %v", trial, bent, pole), leg, base, anim.Chain{Joints: []int{0, 1, 2}, Limits: knee, Pole: pole}, target)
+			}
+		}
+	}
+	// Hinges a little askew, below a joint that turns freely or not. The
+	// target is where a pose within the limits has the end.
+	for trial := range 400 {
+		n := 3 + trial%2
+		r, chain := chainRig(rng, n, trial%3 == 0)
+		pose, limits := r.NewPose(), []anim.Limit{{Swing: 1.5, Twist: .5}}
+		if trial%4 < 2 {
+			limits[0] = anim.Free
+			pose[chain[0]].Rotation = turned(rng.Float32()*3, randomDir(rng))
+		}
+		for _, j := range chain[1 : n-1] {
+			hinge := mgl32.Vec3{1, .3 * (rng.Float32() - .5), .3 * (rng.Float32() - .5)}.Normalize()
+			limits = append(limits, anim.Limit{Hinge: hinge, Max: 2})
+			pose[j].Rotation = r.Joints[j].Bind.Rotation.Mul(turned(rng.Float32()*2, hinge))
+		}
+		check(fmt.Sprintf("chain %d", trial), r, r.NewPose(), anim.Chain{Joints: chain, Limits: limits}, r.Global(pose, chain[n-1]).Position)
+	}
+}
+
+// A solve that cannot reach the target does not end further from it.
+func TestChainLimitsKeepTheNearest(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 9))
+	scratch := anim.NewChainScratch(8)
+	for trial := range 400 {
+		n := 3 + trial%6
+		r, chain := chainRig(rng, n, false)
+		limits := make([]anim.Limit, n-1)
+		for i := range limits {
+			if limits[i] = (anim.Limit{Swing: rng.Float32(), Twist: rng.Float32() * .5}); rng.IntN(2) == 0 {
+				limits[i] = anim.Limit{Hinge: randomDir(rng), Min: -rng.Float32(), Max: rng.Float32()}
+			}
+		}
+		base := r.NewPose() // within the limits
+		_, total := reach(r, base, chain)
+		target := r.Global(base, chain[0]).Position.Add(randomDir(rng).Mul(rng.Float32() * 1.2 * total))
+		start := r.Global(base, chain[n-1]).Position.Sub(target).Len()
+		for k, s := range solvers(anim.Chain{Joints: chain, Limits: limits, Iterations: 20, Scratch: scratch}, target, 1) {
+			p := slices.Clone(base)
+			checked(t, r, s).Apply(r, p)
+			if miss := r.Global(p, chain[n-1]).Position.Sub(target).Len(); miss > start+1e-5 {
+				t.Errorf("trial %d, %s: %v from the target, and %v before", trial, solverNames[k], miss, start)
+			}
+		}
+	}
+}
+
 // A chain of locked joints stays at bind, and one with a free hinge folds
 // about it alone.
 func TestChainLockedAndHinged(t *testing.T) {
@@ -402,7 +489,7 @@ func chainHash(tb testing.TB) string {
 // exacttest checks that they cannot differ, and this that they did not
 // change.
 func TestChainSameBits(t *testing.T) {
-	const want = "d9ada07025fa4fb3a84d6bf0a153f55ea1dd291c7cc82fafcbbd546904c79232"
+	const want = "672d9a0e9578f0164c294a8a992a7403a3fa36f748eec814b8db200f9c4ef5e1"
 	first, second := chainHash(t), chainHash(t)
 	if first != second {
 		t.Fatalf("two runs differ: %s and %s", first, second)
@@ -420,7 +507,9 @@ func TestChainAllocations(t *testing.T) {
 	target := r.Global(base, chain[0]).Position.Add(randomDir(rng).Mul(.5 * total))
 	limits := make([]anim.Limit, 19)
 	for i := range limits {
-		limits[i] = anim.Limit{Swing: 1, Twist: .5}
+		if limits[i] = (anim.Limit{Swing: 1, Twist: .5}); i%3 == 2 {
+			limits[i] = anim.Limit{Hinge: mgl32.Vec3{1, 0, 0}, Min: -1, Max: 1}
+		}
 	}
 	c := anim.Chain{Joints: chain, Limits: limits, Pole: mgl32.Vec3{0, 0, 1}, Iterations: 8, Scratch: anim.NewChainScratch(20)}
 	p := slices.Clone(base)

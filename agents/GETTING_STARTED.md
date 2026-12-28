@@ -110,18 +110,18 @@ go run github.com/trogonengine/trogon/agents/cmd/mcp-bridge@latest -socket /tmp/
 
 The folder keeps its token, so the bridge finds the game again after you rebuild and restart it. Only your user can open it.
 
-- `play.look` says what the game is about, which actions it has, its state and what happened since the last call. `"picture": true` adds a PNG.
-- `play.do` plays steps. Each holds or taps actions for exact ticks, or until a value of the state meets a test. `stop` names events that end the call at once.
-- `play.mark` keeps the state and `play.back` returns to it, to try something risky again. Going back plays one tick with nothing held.
+- `play.look` says what the game is about, which actions it has, its state and what happened since the last call. `"picture": true` adds a PNG, or `no_picture` says why it is missing.
+- `play.do` plays steps. Each holds or taps actions for exact ticks, or until a value of the state meets a test. `stop` names events that end the call at once. If the answer has `no_picture`, the steps were played all the same: do not send them again.
+- `play.mark` keeps the state and `play.back` returns to it, to try something risky again. Going back plays one tick that lets go of what was held at the mark.
 - `play.try` plays up to 32 plans from the same place, says how each ended and comes back.
 - `play.save` writes the run as a test into the project. What `play.back` took back is not in it.
-- `play.release` gives the controls back. The end of the session does too.
+- `play.release` gives the controls back. The end of the session does too. Until then the game waits, so `sim.step` and `sim.run_until` in a workspace of the same host answer `busy`, and so do other agents' `sim.inject_input`, `sim.reset` and `sim.restore` of a world that runs with the game.
 
 ```json
 {"name":"play","arguments":{"op":"do","steps":[{"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}},{"tap":["use"]}],"stop":["damage"]}}
 ```
 
-A step can also use `move` and `look` for the sticks of a controller, `turn` for the mouse, `point` with the action `mouse.left` for a click, `scroll` and `text`. `film: 10` gives one picture with a moment every 10 ticks, so that the agent can judge a movement. `see: ["/player/hp"]` limits the answer to parts of the state.
+A step can also use `move` and `look` for the sticks of a controller, `turn` for the mouse, `point` with the action `mouse.left` for a click, `scroll` and `text`, and `away` for a moment behind another window. `film: 10` gives one picture with a moment every 10 ticks, so that the agent can judge a movement. `see: ["/player/hp"]` limits the answer to parts of the state.
 
 An agent can also look for better numbers. Offer them as `Knobs`, and a step sets them with `tune`. This asks how long the way takes at three speeds:
 
@@ -142,7 +142,7 @@ run, err := plays.Load("testdata/plays/win.json")
 err = run.Play(app)
 ```
 
-Only a run from the start of the game can be saved, and only if no person pressed anything. Set `Plays` in `attach.Config` to the folder for it.
+Only a run from the start of the game can be saved, and only if no person pressed anything. How a person moved the mouse to look around is part of the run; where the pointer was is not. Set `Plays` in `attach.Config` to the folder for it.
 
 While an agent plays, the game waits between its calls and ignores the keyboard, mouse and controllers of the person. One agent plays at a time, and others may look.
 
@@ -152,7 +152,7 @@ To offer your own game, set an `agent.Playable` as a resource of the App and add
 app.SetResource(&agent.Playable{
 	About:    "Walk to every beacon to light it. x and z are metres.",
 	Controls: g.Controls,            // the game's core.ActionMap
-	See:      func() any { return g.see() }, // what a player can know, as JSON
+	See:      func() any { return g.see() }, // what a player can know, as JSON, zeros too
 	Events:   &g.log,                // g.log.Add(tick, "hit", "wall")
 	Mark:     g.mark,                // optional: save the state, return how to restore it
 	Knobs: []agent.PlayKnob{{Name: "speed", About: "metres per second", Min: 1, Max: 9, // optional

@@ -117,7 +117,7 @@ if m, ok := watchers[i].Noticed(); ok {
 ```
 
 - Keep watchers, targets and listeners in ascending order of ID. Step returns an error otherwise.
-- Leave the layers of characters out of `Walls`, or an agent's own capsule blocks its eyes.
+- Leave the layers of characters out of `Walls`, or an agent's own capsule blocks its eyes. The collider of a target or of the source of a sound does not hide it, nor does the floor or wall that it lies on.
 - `Rays` limits the rays of a tick, 64 by default. Watchers take turns. With 1,000 watchers who all have a target in their cone, each gets a ray every 16 ticks, so notice and loss can come that much later. Watchers lose sight of a target as soon as it disappears, falls out of range or leaves the cone. Once the rays run out, only visible targets need these checks.
 - `Hearing.Emit` queues a sound. `Carry` is how many metres it is heard in the open, and `Ears.Through` the share of it that is left behind a wall. `sense.SoundOf` makes one from an audio command that the game plays anyway.
 - A listener keeps only the last noise. Copy what matters to the blackboard.
@@ -132,13 +132,39 @@ In each tick call `Guide.Begin`, step the trees, then move the bodies with one o
 
 - `Body.Advance` without physics.
 - `Body.Velocity` as the horizontal velocity of a `physics.CharacterBody`. Write the new position back to `Body.At`.
-- `Grid.Lead`, `nav.Crowd.Step` and `Grid.Follow`, for agents that walk around each other.
+- `Grid.Lead`, `nav.Crowd.Step`, `Agent.Advance` and `Grid.Follow`, for agents that walk around each other. Those that stand step aside for those that walk.
 
-The `Guide` limits how many routes are searched in a tick, 16 by default. An agent that has to wait for its first route stands still. A walk does not notice a closed door or another body in its way: put it in a `limit` node. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile.
+The `Guide` limits how many routes are searched in a tick, 16 by default. If more ask, each gets one before anybody gets a second. An agent that has to wait for its first route stands still. Use a `limit` node to bound a walk that another body can obstruct. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile. In a crowd, agents do not avoid each other while they cross a link over blocked ground. A walk that starts in the middle of a link, on a cell that closed or in a forbidden area first goes straight to the nearest end or open ground.
+
+An action also fails when its search runs out. For long detours on large grids raise `Grid.Limit`, or `Mesh.Query.Limit` on a mesh.
+
+On a mesh, routes follow the height of its polygons, so `Body.Advance` takes a body over hills. The mesh itself only [approximates the ground](../navigation/GUIDE.md#navigation-meshes).
+
+### When a door closes
+
+Keep the grid from immediately before each `WithDoor` call. After installing the new grid and before stepping the trees, check each body that uses this ground. For example, with an `*act.Grid` called `ground` and a slice of bodies:
+
+```go
+before := ground.Grid
+closed, err := before.WithDoor(tick, cells, false)
+if err != nil {
+    return err
+}
+ground.Grid = closed
+for i := range bodies {
+    if hit, stopped := ground.RecheckDoors(before, &bodies[i]); stopped {
+        fmt.Printf("body %d tick %d door %v region %v\n", i, hit.Tick, hit.Cell, hit.Region)
+    }
+}
+```
+
+Only a newly blocked cell on the remaining walk stops the body. The report identifies the first such cell and its region before closure. The next tree step requests a replacement under the usual search budget. Record `Body.Planned` and a copy of `Body.Route` after that step to inspect the detour. If the budget runs out, the body waits and retries. A patrol with no way around fails. Recheck each door event during replay, in the same order. Link changes need separate handling.
+
+Run `go test -v ./ai/act -run TestPatrolRecheckDoors` from the repository root to replay a mid-patrol closure twice, print the replacement routes, compare state hashes and check every movement against the closed grid.
 
 ## Save, hash and roll back
 
-`behave.State`, `act.Body`, `sense.Watcher` and `sense.Listener` hold no hidden state. Save them together with `Sight.Next`, `Hearing.Queue` and `Hearing.Next`, between two ticks.
+`behave.State`, `act.Body`, `sense.Watcher` and `sense.Listener` hold no hidden state. Save them together with `Guide.Round`, `Guide.Full`, `Sight.Next`, `Hearing.Queue` and `Hearing.Next`, between two ticks.
 
 - `CopyFrom` copies without allocating, for a rollback checkpoint. In an app, register it with `World.SetCheckpointCapture`.
 - `Hash` feeds a `core.StateHasher`. In an app, register it with `World.AddStateHashSource`.

@@ -35,7 +35,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let mu = dot(dir, air.eye.xyz);
     var clear = vec3<f32>(1.0);
     if (h < air.shape.y) {
-        clear = select(vec3<f32>(0.0), air_sunlight(h, mu, 0.0), air_reach(h, mu).y == 0.0);
+        clear = select(vec3<f32>(0.0), air_sunlight(h, mu, 0.0), air_reach(h, mu).y == 0.0)*dust_through(vec3<f32>(0.0),dir);
     } else {
         clear = air_march(dir, 1e9, 12u, true).through;
     }

@@ -181,10 +181,17 @@ func (sp *space) GroundIDs(dst []uuid.UUID) []uuid.UUID {
 }
 
 // plough notes that the bodies over g are to wake at the next step: one
-// column per ID, sorted, so that the order of the calls does not matter.
+// column per ID, sorted, so that the order of the calls does not matter. It
+// takes in the decks, which may reach beyond the ground.
 func (sp *space) plough(g *ground) {
 	const far = math.MaxFloat32
 	s := span{vec3{float32(g.x), -far, float32(g.z)}, vec3{float32(g.endX), far, float32(g.endZ)}}
+	for k := range g.Decks {
+		c, h := g.Decks[k].Center, g.Decks[k].HalfExtents
+		for _, axis := range [2]int{0, 2} {
+			s.lo[axis], s.hi[axis] = min(s.lo[axis], c[axis]-h[axis]), max(s.hi[axis], c[axis]+h[axis])
+		}
+	}
 	i, ok := slices.BinarySearchFunc(sp.ploughed, g.id, func(p ploughed, id uuid.UUID) int { return compareUUID(p.id, id) })
 	if !ok {
 		sp.ploughed = slices.Insert(sp.ploughed, i, ploughed{g.id, s})

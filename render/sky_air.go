@@ -9,10 +9,11 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/airlight"
 )
 
-// The physically based sky (gfx.Air). Package airlight makes the tables that
+// The physically based sky (weather.Air). Package airlight makes the tables that
 // depend on the air alone. Two more per view follow the camera and the
 // lights. At the start of a frame the renderer puts the sun, the moon, the
 // sky's colours and the fog that this air makes into the packet, so that
@@ -36,7 +37,7 @@ const (
 
 type airState struct {
 	on     bool // in this frame
-	given  gfx.Air
+	given  weather.Air
 	tables *airlight.Tables
 	making chan *airlight.Tables
 
@@ -46,7 +47,7 @@ type airState struct {
 	uploaded        *airlight.Tables
 
 	sun, moon gfx.DirectionalLight // above the air
-	sky       gfx.Sky
+	sky       weather.Sky
 	skyFor    airStamp
 	// What the sky looked like when it was summed up and captured.
 	stamp, captured airStamp
@@ -54,6 +55,8 @@ type airState struct {
 
 // airStamp is all that the sky around a point depends on.
 type airStamp struct {
+	fields             [4]weather.Aerosol
+	eye                mgl32.Vec3
 	tables             *airlight.Tables
 	up                 mgl32.Vec3
 	height             float64
@@ -71,6 +74,9 @@ func (a airStamp) near(b airStamp) bool {
 	if a.tables == nil {
 		return true
 	}
+	if a.fields != b.fields || a.fields != ([4]weather.Aerosol{}) && a.eye != b.eye {
+		return false
+	}
 	turned := func(x, y mgl32.Vec3) bool {
 		low := math.Abs(float64(x.Dot(a.up)))
 		return x.Sub(y).Len() <= float32(.0004+.0014*min(1, low*4))
@@ -85,7 +91,7 @@ func (a airStamp) near(b airStamp) bool {
 
 // airNear reports whether a is so close to b that the tables of b may be
 // drawn while those of a are made.
-func airNear(a, b gfx.Air) bool {
+func airNear(a, b weather.Air) bool {
 	a, b = a.Resolved(), b.Resolved()
 	near := func(x, y float32) bool { return math.Abs(float64(x-y)) <= .1*math.Abs(float64(y)) }
 	three := func(x, y mgl32.Vec3) bool { return near(x[0], y[0]) && near(x[1], y[1]) && near(x[2], y[2]) }
@@ -97,7 +103,7 @@ func airNear(a, b gfx.Air) bool {
 // makeTables brings the tables up to the packet's air. They take some 20 ms
 // of all processors, so air that changes a little by the frame has them made
 // in the background and follows a few frames late.
-func (s *airState) makeTables(a gfx.Air) {
+func (s *airState) makeTables(a weather.Air) {
 	place := func(t *airlight.Tables) {
 		// Where the planet is changes no table.
 		t.Air.SeaLevel, t.Air.Scale, t.Air.Round, t.Air.Center = a.SeaLevel, a.Resolved().Scale, a.Round, a.Center
@@ -142,6 +148,11 @@ func (r *Renderer) applyAir(p *gfx.FramePacket) (restore func(), err error) {
 	if !env.Air.Valid() {
 		return nil, errors.New("render: invalid Air")
 	}
+	for _, field := range env.Aerosols {
+		if !field.Valid() {
+			return nil, errors.New("render: invalid atmospheric aerosol")
+		}
+	}
 	s.makeTables(env.Air)
 	t := s.tables
 	var eye mgl32.Vec3
@@ -156,7 +167,14 @@ func (r *Renderer) applyAir(p *gfx.FramePacket) (restore func(), err error) {
 		return v
 	}
 	up, height := t.Place(eye)
-	s.stamp = airStamp{t, up, height, dir(p.Sun.Direction), dir(p.Moon.Direction), p.Sun.Color, p.Moon.Color}
+	s.stamp = airStamp{tables: t, up: up, height: height, sunDir: dir(p.Sun.Direction), moonDir: dir(p.Moon.Direction), sunColor: p.Sun.Color, moonTint: p.Moon.Color, eye: eye}
+	n := 0
+	for _, field := range env.Aerosols {
+		if field.Density > 0 {
+			s.stamp.fields[n] = field
+			n++
+		}
+	}
 	if !s.skyFor.near(s.stamp) {
 		s.sky, s.skyFor = t.Sky(eye, s.sun, s.moon), s.stamp
 	}
@@ -167,7 +185,7 @@ func (r *Renderer) applyAir(p *gfx.FramePacket) (restore func(), err error) {
 
 	fog := p.Fog
 	sky, medium, haze := env.Sky, env.Fog, env.Daylight.Haze
-	p.Sun.Color, p.Moon.Color = t.Sunlight(eye, s.sun), t.Sunlight(eye, s.moon)
+	p.Sun.Color, p.Moon.Color = s.sunlight(eye, s.sun), s.sunlight(eye, s.moon)
 	if p.Sun.Color == (mgl32.Vec3{}) {
 		p.Sun.Shadows = false // it has set
 	}
@@ -181,12 +199,48 @@ func (r *Renderer) applyAir(p *gfx.FramePacket) (restore func(), err error) {
 	}, nil
 }
 
+func (s *airState) sunlight(eye mgl32.Vec3, light gfx.DirectionalLight) mgl32.Vec3 {
+	color := s.tables.Sunlight(eye, light)
+	if s.stamp.fields[0].Density == 0 || color == (mgl32.Vec3{}) || light.Direction.Len() == 0 {
+		return color
+	}
+	d := light.Direction.Normalize().Mul(-1)
+	var column float32
+	for _, a := range s.stamp.fields {
+		column += a.Column(eye, d, math.MaxFloat32)
+	}
+	loss := s.aerosolLoss()
+	for i := range color {
+		color[i] *= float32(math.Exp(-float64(column * loss[i])))
+	}
+	return color
+}
+
+func (s *airState) aerosolLoss() mgl32.Vec3 {
+	a := s.tables.Air
+	return a.HazeScatter.Add(a.HazeAbsorb).Mul(a.Density * a.Haze * a.Scale / 1000)
+}
+
+func (s *airState) fields(eye mgl32.Vec3, unit float32, out *[8]mgl32.Vec4) float32 {
+	var n float32
+	for i, a := range s.stamp.fields {
+		if a.Density == 0 {
+			break
+		}
+		out[2*i] = a.Center.Sub(eye).Mul(unit).Vec4(a.Density)
+		out[2*i+1] = mgl32.Vec4{1 / (a.Radius[0] * unit), 1 / (a.Radius[1] * unit), 1 / (a.Radius[2] * unit)}
+		n++
+	}
+	return n
+}
+
 // fillFrame leaves the authored sky's fields to the clouds alone, which take
 // their light from them.
 func (s *airState) fillFrame(f *gpuFrame, p *gfx.FramePacket) {
 	if s.on {
 		f.Daylight, f.Zenith[3] = mgl32.Vec4{}, p.Environment.Daylight.StarAngle
 		f.AirVeil = s.veil(f.CameraPos.Vec3())
+		f.AerosolLoss = s.aerosolLoss().Vec4(s.fields(f.CameraPos.Vec3(), 1, &f.AerosolField))
 	}
 }
 
@@ -206,7 +260,7 @@ func (s *airState) veil(at mgl32.Vec3) mgl32.Vec4 {
 	return loss.Mul(a.Density * km).Vec4(float32(thins) * km)
 }
 
-func (r *Renderer) skyChanged(sky gfx.Sky) bool {
+func (r *Renderer) skyChanged(sky weather.Sky) bool {
 	if r.air.on || r.air.captured.tables != nil {
 		return !r.air.stamp.near(r.air.captured)
 	}
@@ -256,6 +310,7 @@ func (s *airState) uniform(eye mgl32.Vec3, disc float32) gpuSkyAir {
 		}
 		return l.Direction.Mul(-1 / size).Vec4(angle), l.Color.Vec4(disc)
 	}
+	out.Side[3] = s.fields(eye, a.Scale/1000, &out.AerosolField)
 	out.Sun, out.SunLight = light(&s.sun, disc)
 	out.Moon, out.MoonLight = light(&s.moon, 0)
 	return out

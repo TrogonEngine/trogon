@@ -17,7 +17,7 @@ func TestRetryDestination(t *testing.T) {
 		t.Fatal(err)
 	}
 	goal, backup := nav.Cell{X: 30, Z: 1}, nav.Cell{X: 14, Z: 1}
-	p := New(Config{Seed: 42})
+	p := NewPlugin(Config{Seed: 42})
 	p.places = &places{grid: g, spots: [][]nav.Cell{{backup}}}
 	at := &State{Agents: []nav.Agent{{Position: nav.Point{X: 1, Z: 1}, Radius: radius}}, Trips: []uint32{1}}
 	a := &at.Agents[0]
@@ -82,7 +82,7 @@ func traffic(t *testing.T, seed uint64, workers int) trafficRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := New(Config{Seed: seed})
+	p := NewPlugin(Config{Seed: seed})
 	p.places, err = newPlaces(roads)
 	if err != nil {
 		t.Fatal(err)

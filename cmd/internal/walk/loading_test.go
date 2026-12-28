@@ -21,7 +21,7 @@ func TestLoadingScreen(t *testing.T) {
 	}
 	var most int
 	var end loading.Status
-	screen := loading.New(loading.Config{
+	screen := loading.NewPlugin(loading.Config{
 		Show: func(s loading.Status) error { most = max(most, s.Shaders+s.Files+s.Probes); return nil },
 		Done: func(s loading.Status) { end = s },
 	})

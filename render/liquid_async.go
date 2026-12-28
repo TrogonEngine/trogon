@@ -18,6 +18,7 @@ type liquidAsync struct {
 	copies [2]gfx.BufferID
 	groups [2]gfx.BindGroupID
 	used   [2]uint32
+	timing [2]liquidTiming
 	last   int    // the copy that the last step wrote
 	frame  uint64 // the frame that the last step ran beside
 }
@@ -33,13 +34,17 @@ func (r *Renderer) asyncDevice() gfx.AsyncDevice {
 
 func (a *liquidAsync) create(r *Renderer, l *Liquid) error {
 	a.frame = r.stats.Frames - 1 // no step yet
+	slots := l.cfg.Particles + l.cfg.Bubbles
+	if r.cfg.LiquidReflectionHistory > 0 {
+		slots += l.cfg.Particles
+	}
 	for i := range a.copies {
 		var err error
-		if a.copies[i], err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "liquid.shown", Size: uint64(l.cfg.Particles) * 16,
+		if a.copies[i], err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "liquid.shown", Size: uint64(slots) * 16,
 			Usage: gfx.BufferStorage | gfx.BufferVertex, Tag: gfx.MemMesh, Async: true}); err != nil {
 			return err
 		}
-		b := liquidShowComputeBindings{ShownFrom: l.place, Shown: a.copies[i]}
+		b := liquidShowComputeBindings{ShownFrom: l.place, Shown: a.copies[i], ShownSpeed: l.buffers[1]}
 		if a.groups[i], err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "liquid.shown", Layout: r.liquids.programs.showLayout,
 			Entries: b.entries()}); err != nil {
 			return err
@@ -103,7 +108,11 @@ func (l *Liquid) submitStep(c *gfx.CommandList, used uint32) error {
 		c.BeginCompute()
 		c.SetPipeline(r.liquids.programs.show)
 		c.SetBindGroup(0, a.groups[a.last])
-		c.Dispatch((used+63)/64, 1, 1)
+		slots := used
+		if l.cfg.Bubbles > 0 {
+			slots = uint32(l.cfg.Particles + l.cfg.Bubbles)
+		}
+		c.Dispatch((slots+63)/64, 1, 1)
 		c.EndPass()
 		if err := a.dev.SubmitAsync(c); err != nil {
 			return err

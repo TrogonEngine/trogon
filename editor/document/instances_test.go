@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 type arrayPlugin struct{ labPlugin }
@@ -36,7 +36,7 @@ const (
 // the bulb, and a door that nothing refers to.
 func makeRoom(t *testing.T) (*core.App, string) {
 	t.Helper()
-	a := core.NewApp(store.New(), arrayPlugin{})
+	a := core.NewApp(store.NewPlugin(), arrayPlugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root := t.TempDir()

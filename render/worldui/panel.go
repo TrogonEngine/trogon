@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -38,14 +39,22 @@ type Panel struct {
 	pass  *Pass
 	hit   func(x, y float64) string
 	w, h  int
+	drawn []uint64 // a bit for each texel that is not wholly transparent
 	tex   gfx.TextureID
 	group gfx.BindGroupID
+	seen  placement // at the last ViewRevision
+}
+
+type placement struct {
+	center, right, up mgl32.Vec3
+	shown             bool
 }
 
 // Show uploads img, in premultiplied sRGB as image.RGBA stores it. hit returns
 // the name of the enabled control at a point of that image, in its pixels,
 // or "", so drawing and input use the same layout. It may be nil. Call Show
-// outside a frame; img can be reused once it returns.
+// outside a frame, when the picture has changed: it wakes a renderer that
+// rests. img can be reused once it returns.
 func (pl *Panel) Show(img *image.RGBA, hit func(x, y float64) string) error {
 	if pl.pass == nil {
 		return fmt.Errorf("worldui: panel is closed")
@@ -71,7 +80,15 @@ func (pl *Panel) Show(img *image.RGBA, hit func(x, y float64) string) error {
 	if err := pl.pass.r.Device().WriteTexture(pl.tex, 0, 0, pix); err != nil {
 		return err
 	}
+	pl.drawn = slices.Grow(pl.drawn[:0], (w*h+63)/64)[:(w*h+63)/64]
+	clear(pl.drawn)
+	for i := range w * h {
+		if pix[4*i+3] != 0 {
+			pl.drawn[i/64] |= 1 << (i % 64)
+		}
+	}
 	pl.hit = hit
+	pl.pass.edits++
 	return nil
 }
 
@@ -97,7 +114,7 @@ func (pl *Panel) release() {
 		pl.pass.r.Defer(pl.group.Resource())
 		pl.pass.r.Defer(pl.tex.Resource())
 	}
-	pl.tex, pl.group, pl.w, pl.h, pl.hit = 0, 0, 0, 0, nil
+	pl.tex, pl.group, pl.w, pl.h, pl.drawn, pl.hit = 0, 0, 0, 0, nil, nil
 }
 
 // Close removes the panel from its pass and frees its texture after the
@@ -114,6 +131,7 @@ func (pl *Panel) Close() {
 			break
 		}
 	}
+	p.edits++
 	pl.pass = nil
 }
 
@@ -121,8 +139,8 @@ func (pl *Panel) shown() bool { return !pl.Hidden && pl.tex != 0 }
 
 // Hit is what the pointer is over.
 type Hit struct {
-	// Panel is the nearest shown panel drawn on the pointer's pixel, or
-	// would be if nothing hid it; nil if there is none.
+	// Panel is the panel drawn on the pointer's pixel, or the front one that
+	// would be if the scene did not hide it; nil if there is none.
 	Panel *Panel
 	// X and Y are the centre of the panel texel drawn on that pixel, in
 	// the image's pixels.
@@ -139,20 +157,24 @@ type Hit struct {
 
 // Pick finds the panel and control drawn on the pixel under (x, y), in
 // view v's pixels, with sceneDepth the reverse-Z scene depth on that pixel
-// ([Pass.ProbeDepth]; 0 when nothing is drawn there).
+// ([Pass.ProbeDepth]; 0 when nothing is drawn there). A panel is not hit where
+// its image is wholly transparent.
 func (p *Pass) Pick(v *gfx.View, x, y, sceneDepth float32) Hit {
 	var best Hit
-	for _, pl := range p.panels {
-		if !pl.shown() {
-			continue
-		}
+	// The last one drawn shows, so take them in the order of the drawing.
+	p.listShown()
+	p.sort.backToFront(p.order, v)
+	for _, pl := range p.order {
 		c, ok := pl.coords(v, x, y)
-		if !ok || best.Panel != nil && c.depth <= best.Depth {
+		if !ok || best.Panel != nil && c.depth < sceneDepth && !best.Occluded {
 			continue
 		}
-		tx := min(max(math.Floor(c.u*float64(pl.w)), 0), float64(pl.w-1)) + .5
-		ty := min(max(math.Floor(c.v*float64(pl.h)), 0), float64(pl.h-1)) + .5
-		best = Hit{Panel: pl, X: tx, Y: ty, Depth: c.depth, Occluded: c.depth < sceneDepth}
+		tx := min(max(math.Floor(c.u*float64(pl.w)), 0), float64(pl.w-1))
+		ty := min(max(math.Floor(c.v*float64(pl.h)), 0), float64(pl.h-1))
+		if i := int(ty)*pl.w + int(tx); pl.drawn[i/64]>>(i%64)&1 == 0 {
+			continue // what is behind it shows
+		}
+		best = Hit{Panel: pl, X: tx + .5, Y: ty + .5, Depth: c.depth, Occluded: c.depth < sceneDepth}
 	}
 	if best.Panel != nil && !best.Occluded && best.Panel.hit != nil {
 		best.Control = best.Panel.hit(best.X, best.Y)

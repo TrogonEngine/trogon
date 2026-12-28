@@ -123,7 +123,14 @@ func (s *Scene) replace(p *gfx.FramePacket, edits []int, tracked bool) {
 			s.SetProbe(i, v)
 		}
 	}
+	if syncArray(&q.LightSpectra, p.LightSpectra) {
+		s.version++
+	}
 	if syncArray(&q.GaussianSH, p.GaussianSH) {
+		s.billboardsChanged = true
+		s.version++
+	}
+	if syncArray(&q.GaussianMaterials, p.GaussianMaterials) {
 		s.billboardsChanged = true
 		s.version++
 	}
@@ -170,6 +177,21 @@ func (s *Scene) replace(p *gfx.FramePacket, edits []int, tracked bool) {
 	if syncArray(&q.Liquids, p.Liquids) {
 		s.version++
 	}
+	if syncArray(&q.PuddleRegions, p.PuddleRegions) {
+		s.version++
+	}
+	if syncArray(&q.CapsuleJoints, p.CapsuleJoints) {
+		s.version++
+	}
+	if syncArray(&q.TrailStamps, p.TrailStamps) {
+		s.version++
+	}
+	if syncArray(&q.GrassPushers, p.GrassPushers) {
+		s.version++
+	}
+	if syncArray(&q.HairVolumes, p.HairVolumes) {
+		s.version++
+	}
 	s.UpdateFrame(p)
 }
 
@@ -181,13 +203,15 @@ func syncArray[T comparable](dst *[]T, src []T) bool {
 	return true
 }
 
-// UpdateFrame replaces only the views, time, sun, environment and fog.
+// UpdateFrame replaces only the views, time, sun, environment, fog and the
+// squares of tracks and bent plants around the camera.
 // Packet Revision tracks the world for Settled, independently of scene edits.
 func (s *Scene) UpdateFrame(p *gfx.FramePacket) {
 	q := &s.packet
 	q.Frame, q.Tick, q.Alpha, q.Elapsed, q.Revision = p.Frame, p.Tick, p.Alpha, p.Elapsed, p.Revision
 	q.Sun, q.Moon, q.Environment, q.Fog = p.Sun, p.Moon, p.Environment, p.Fog
 	q.PlaySeconds = p.PlaySeconds
+	q.Trails, q.Grass = p.Trails, p.Grass
 	syncArray(&q.Views, p.Views)
 }
 
@@ -485,11 +509,12 @@ func (a *sceneState) patchMeshes(r *Renderer, p *gfx.FramePacket) (bool, error) 
 			if !fresh {
 				r.rememberCaster(slot, in, dst, true)
 			}
+			pos := in.Transform.Col(3).Vec3()
+			// The bounds stay while there are no probes, for those to come.
+			if int(slot)/probeChunk < len(a.blocks) {
+				a.blocks[int(slot)/probeChunk].extend(pos)
+			}
 			if len(p.Probes) > 0 {
-				pos := in.Transform.Col(3).Vec3()
-				if int(slot)/probeChunk < len(a.blocks) {
-					a.blocks[int(slot)/probeChunk].extend(pos)
-				}
 				putU32(data[80:], probeWord(probeFor(p, pos), in)|r.table.slot(r, in.Material))
 			}
 			m, _ := r.meshes.Get(meshHandle(in.Mesh))
@@ -501,7 +526,7 @@ func (a *sceneState) patchMeshes(r *Renderer, p *gfx.FramePacket) (bool, error) 
 				if err != nil || joints == nil {
 					return false, err
 				}
-				radius, _ = r.animation.bounds(m, joints, radius, radius, 1)
+				radius, _ = r.animation.bounds(m, in.Palette, joints, radius, radius, 1)
 			}
 			sphere := mgl32.Vec4{x, y, z, radius*scale + mat.margin}
 			r.spheres[i] = sphere

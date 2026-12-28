@@ -12,14 +12,14 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 // The plugins need no window or GPU: this is how to test gameplay.
 func TestPlatformMovesAndReports(t *testing.T) {
 	lift := uuid.MustParse("0193a000-0000-7000-8000-00000000beef")
 	stops := &Stops{}
-	app := core.NewApp(store.New(), &Platforms{Tracks: []Track{{Entity: lift, To: mgl32.Vec3{0, 4, 0}, Ticks: 4}}}, stops)
+	app := core.NewApp(store.NewPlugin(), &Platforms{Tracks: []Track{{Entity: lift, To: mgl32.Vec3{0, 4, 0}, Ticks: 4}}}, stops)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

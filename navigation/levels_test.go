@@ -231,3 +231,46 @@ func TestLevelLimits(t *testing.T) {
 		t.Fatal("forbidden landing", r)
 	}
 }
+
+// A complete route stays one when the limit runs out on the way to doors that
+// the walk does not need.
+func TestLevelLimitKeepsRoute(t *testing.T) {
+	ground, upper := LevelID{"house", "ground"}, LevelID{"house", "upper"}
+	g, err := Bake(64, 64, 0, []Rect{{Min: Cell{32, 0}, Max: Cell{32, 62}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(l LevelID, x, z int) LevelPoint { return LevelPoint{l, Cell{x, z}} }
+	q := LevelQuery{Start: at(ground, 0, 0), Goal: at(ground, 63, 0), HeightCM: 170}
+	direct := g.Query(Query{Start: q.Start.Cell, Goal: q.Goal.Cell})
+	find := func(limit int, x ...int) LevelRoute {
+		t.Helper()
+		var links []Access
+		for _, x := range x {
+			links = append(links, Access{From: at(ground, x, 5), To: at(upper, x, 5), Kind: "stairs", Cost: 1, ClearanceCM: 200, TwoWay: true})
+		}
+		q.Limit = limit
+		p, err := NewLevelPlan(q, links)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range []LevelID{ground, upper} {
+			if err := p.SetRoom(l, Room{Grid: g}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return p.Find()
+	}
+	r := find(direct.Expanded+100, 40, 50, 60)
+	if r.Reason != Complete || r.Cost != direct.Cost || len(r.Legs) != 1 || r.Legs[0].Exit != -1 || r.Expanded > direct.Expanded+100 {
+		t.Errorf("with a limit just over the walk: %+v", r)
+	}
+	if r := find(direct.Expanded-1, 40); r.Reason != Exhausted || len(r.Legs) != 0 {
+		t.Errorf("with a limit under the walk: %+v", r)
+	}
+	// A walk along open ground is not worth a look at doors farther off.
+	q.Goal = at(ground, 0, 9)
+	if r := find(0, 20, 30, 60); r.Searches != 1 || r.Cost != 9 {
+		t.Errorf("searched for doors that cannot help: %+v", r)
+	}
+}

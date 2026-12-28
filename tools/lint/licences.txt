@@ -1,10 +1,10 @@
 # Licences of every module the engine module's packages depend on, on any
 # of the seven cross-build targets, checked by TestLicences
-# (arch_licence_test.go). Blueprint: section 1, "Dependency Policy", item 5.
+# (internal/arch/licence_test.go). Blueprint: section 1, "Dependency Policy", item 5.
 # One module per line: <module path> <licence IDs, comma-separated>. Several
 # IDs cover all licence files and separate file notices. Rewrite it with
 #
-#   go test . -run TestLicences -write-licences
+#   go test ./internal/arch -run TestLicences -write-licences
 #
 # and review the diff. Agents may not edit this file (blueprint section 10).
 

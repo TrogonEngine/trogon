@@ -3,19 +3,22 @@ package presence
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"uuid"
 
 	anim "github.com/trogonengine/trogon/animation"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/physics/ragdoll"
 )
 
 // SystemAnimate is the FixedUpdate system that puts the joints of every
 // character whose rig has clips into the pose of the tick, after
 // world.propagate. It writes where they are in the world, and where the
 // parts attached to them are, and nothing else: that is not state, and
-// each tick has it anew from the components. It is there only when a rig
+// each tick has it anew from the components. What a [ragdoll.Ragdoll] has of
+// a joint it leaves to it. It is there only when a rig
 // has Motion and the Config is not Still.
 const SystemAnimate = "characters.animate"
 
@@ -142,25 +145,69 @@ func (m *motion) advance(ch *Character, rate int) {
 	turn -= math.Floor(turn)
 	ch.Stride = (ch.Stride + uint64(float64(turn*(1<<32)))) % (1 << 32)
 
-	if ch.Moving != ch.Motion {
-		ch.Moving, ch.Moved = ch.Motion, 0
-		return
+	if ch.Again || ch.Moving != ch.Motion {
+		m.leave(ch)
+		ch.Moving, ch.Moved, ch.Again = ch.Motion, 0, false
+	} else if c, ok := m.clips[ch.Moving]; ok {
+		ch.Moved = m.next(c, ch.Moved, rate)
+	} else {
+		ch.Moved = 0
 	}
+	if c, ok := m.clips[ch.Left]; ok {
+		if left := min(ch.Fading, m.shown(c, ch.LeftAt)); left > step(rate) {
+			ch.LeftAt, ch.Fading = m.next(c, ch.LeftAt, rate), left-step(rate)
+			return
+		}
+	}
+	ch.Left, ch.LeftAt, ch.Fading = 0, 0, 0
+}
+
+// leave lets the motion that plays fade out from where it is. There is room
+// for one, so of two that go the one that shows more stays.
+func (m *motion) leave(ch *Character) {
 	c, ok := m.clips[ch.Moving]
 	if !ok {
-		ch.Moved = 0
 		return
 	}
-	clip := &m.rig.Clips[c]
-	end := uint64(clip.Duration) * anim.One
-	switch {
-	case clip.Loop:
-		ch.Moved = (ch.Moved%end + step(rate)) % end
-	case ch.Moved < end:
-		ch.Moved = min(ch.Moved+step(rate), end)
-	default:
-		ch.Moved = end
+	n := m.shown(c, ch.Moved)
+	if l, ok := m.clips[ch.Left]; ok && n*m.fade(l) <= min(ch.Fading, m.shown(l, ch.LeftAt))*m.fade(c) {
+		return
 	}
+	ch.Left, ch.LeftAt, ch.Fading = ch.Moving, ch.Moved, n
+}
+
+// fade is how long a clip fades in and out, in 16.16 clip ticks.
+func (m *motion) fade(clip uint16) uint64 {
+	if f := m.rig.Clips[clip].Fade; f > 0 {
+		return uint64(f) * anim.One
+	}
+	return defaultFade * anim.One
+}
+
+// next is where a motion is a tick after at. One that loops goes back by
+// whole loops, but only to where it has faded in.
+func (m *motion) next(clip uint16, at uint64, rate int) uint64 {
+	c := &m.rig.Clips[clip]
+	end := uint64(c.Duration) * anim.One
+	if !c.Loop {
+		return min(min(at, end)+step(rate), end)
+	}
+	in := (m.fade(clip) + end - 1) / end * end
+	if at += step(rate); at >= in+end {
+		at = in + at%end
+	}
+	return at
+}
+
+// shown is how much of its fade a motion has at a place: all of it between
+// the fade in and the fade out.
+func (m *motion) shown(clip uint16, at uint64) uint64 {
+	c := &m.rig.Clips[clip]
+	n := min(at, m.fade(clip))
+	if end := uint64(c.Duration) * anim.One; !c.Loop {
+		n = min(n, end-min(at, end))
+	}
+	return n
 }
 
 // done reports whether a character's motion has played to its end, or it
@@ -171,13 +218,22 @@ func (m *motion) done(ch *Character) bool {
 		return true
 	}
 	clip := &m.rig.Clips[c]
-	return ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
+	return !ch.Again && ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
+}
+
+// unknown returns the motion a character asks for if there is none of that
+// name, and else 0.
+func (m *motion) unknown(ch *Character) core.Text {
+	if _, ok := m.clips[ch.Motion]; ok {
+		return 0
+	}
+	return ch.Motion
 }
 
 // err says what is wrong with the motion a character asks for.
 func (m *motion) err(ch *Character) error {
-	if _, ok := m.clips[ch.Motion]; ch.Motion != 0 && !ok {
-		return fmt.Errorf("unknown motion %q", ch.Motion)
+	if name := m.unknown(ch); name != 0 {
+		return fmt.Errorf("unknown motion %q", name)
 	}
 	return nil
 }
@@ -194,24 +250,21 @@ func (m *motion) pose(dst, other anim.Pose, ch *Character) {
 		sample(other, m.gait[k+1])
 		dst.Blend(other, float32(w), nil)
 	}
-	c, ok := m.clips[ch.Moving]
-	if !ok || ch.Moving != ch.Motion {
-		return
+	over := func(name core.Text, at, most uint64) {
+		c, ok := m.clips[name]
+		if !ok {
+			return
+		}
+		if n := min(most, m.shown(c, at)); n > 0 {
+			if clip := &m.rig.Clips[c]; clip.Loop {
+				at %= uint64(clip.Duration) * anim.One
+			}
+			m.rig.SampleClip(other, c, at)
+			dst.Blend(other, float32(float64(n)/float64(m.fade(c))), nil)
+		}
 	}
-	clip := &m.rig.Clips[c]
-	fade := float64(defaultFade)
-	if clip.Fade > 0 {
-		fade = float64(clip.Fade)
-	}
-	fade *= float64(anim.One)
-	weight := min(1, float64(ch.Moved)/fade)
-	if end := uint64(clip.Duration) * anim.One; !clip.Loop {
-		weight = min(weight, float64(end-min(ch.Moved, end))/fade)
-	}
-	if weight > 0 {
-		m.rig.SampleClip(other, c, ch.Moved)
-		dst.Blend(other, float32(weight), nil)
-	}
+	over(ch.Left, ch.LeftAt, ch.Fading)
+	over(ch.Moving, ch.Moved, math.MaxUint64)
 }
 
 // animator is SystemAnimate. What it holds is scratch, so that a tick
@@ -229,6 +282,9 @@ type animator struct {
 	chars    world.View[Character, *Character]                         //god3:borrowed
 	local    world.View[world.Transform, *world.Transform]             //god3:borrowed
 	global   world.View[world.GlobalTransform, *world.GlobalTransform] //god3:borrowed
+	dolls    world.View[ragdoll.Ragdoll, *ragdoll.Ragdoll]             //god3:borrowed
+	links    world.View[ragdoll.Link, *ragdoll.Link]                   //god3:borrowed
+	falls    bool                                                      // the world has dolls and links
 	withChar []core.ComponentID
 	visit    func(world.Entity) bool
 }
@@ -255,16 +311,16 @@ func (a *animator) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	a.tick++
 	a.store, a.chars = s, world.Read[Character](ctx, s)
 	a.local, a.global = world.Read[world.Transform](ctx, s), world.Write[world.GlobalTransform](ctx, s)
+	if _, a.falls = ragdoll.Of(w); a.falls {
+		a.dolls, a.links = world.Read[ragdoll.Ragdoll](ctx, s), world.Read[ragdoll.Link](ctx, s)
+	}
 	s.Each(a.withChar, a.visit)
 	if len(a.known) > 64 {
-		for id, k := range a.known {
-			if k.seen != a.tick {
-				delete(a.known, id)
-			}
-		}
+		maps.DeleteFunc(a.known, func(_ uuid.UUID, k *animated) bool { return k.seen != a.tick })
 	}
 	a.store, a.chars = nil, world.View[Character, *Character]{}
 	a.local, a.global = world.View[world.Transform, *world.Transform]{}, world.View[world.GlobalTransform, *world.GlobalTransform]{}
+	a.dolls, a.links = world.View[ragdoll.Ragdoll, *ragdoll.Ragdoll]{}, world.View[ragdoll.Link, *ragdoll.Link]{}
 }
 
 // animate poses one character.
@@ -292,16 +348,26 @@ func (a *animator) animate(e world.Entity) bool {
 		a.known[id] = k
 	}
 	k.seen = a.tick
+	var doll *ragdoll.Ragdoll // if the character is not up
+	if a.falls {
+		if doll = a.dolls.Get(e); doll != nil && doll.State == ragdoll.Up {
+			doll = nil
+		}
+	}
 	for i := range pre.rig.joints {
 		j := &pre.rig.joints[i]
 		up := *place
 		if j.parent >= 0 {
 			up = at[j.parent]
 		}
+		there := a.find(&k.joints[i], pieceID(JointPiece, id, j.seed))
+		if doll != nil && there {
+			a.leave(doll, k.joints[i], pose[i:i+1], a.other[i:i+1])
+		}
 		l := &pose[i]
 		at[i] = world.Compose(up, world.Transform{Position: l.Position, Rotation: l.Rotation, Scale: l.Scale})
-		if g := a.find(&k.joints[i], pieceID(JointPiece, id, j.seed)); g != nil {
-			*g = at[i]
+		if there {
+			a.store.Place(k.joints[i], at[i])
 		}
 	}
 	for i := range pre.parts {
@@ -309,22 +375,35 @@ func (a *animator) animate(e world.Entity) bool {
 		if m.attach < 0 {
 			continue
 		}
-		g := a.find(&k.part[i], pieceID(PartPiece, id, m.seed))
-		if l := a.local.Get(k.part[i]); g != nil && l != nil {
-			*g = world.Compose(at[m.attach], *l)
+		if !a.find(&k.part[i], pieceID(PartPiece, id, m.seed)) {
+			continue
+		}
+		if l := a.local.Get(k.part[i]); l != nil {
+			a.store.Place(k.part[i], world.Compose(at[m.attach], *l))
 		}
 	}
 	return true
 }
 
-// find returns where a piece is in the world, to write, nil for a piece
-// that is gone. It looks the piece up again when its handle is stale.
-func (a *animator) find(e *world.Entity, id uuid.UUID) *world.GlobalTransform {
-	if !a.store.Alive(*e) || a.store.ID(*e) != id {
-		var ok bool
-		if *e, ok = a.store.Lookup(id); !ok {
-			return nil
-		}
+// leave gives the pose of one joint what a ragdoll has of it, with other as
+// scratch.
+func (a *animator) leave(doll *ragdoll.Ragdoll, joint world.Entity, pose, other anim.Pose) {
+	share, tr := doll.Share(a.links.Get(joint)), a.local.Get(joint)
+	if share == 1 || tr == nil {
+		return
 	}
-	return a.global.Get(*e)
+	other[0] = pose[0]
+	pose[0] = anim.Local{Position: tr.Position, Rotation: tr.Rotation, Scale: tr.Scale}
+	pose.Blend(other, share, nil)
+}
+
+// find looks a piece up again when its handle is stale, and reports whether
+// it is there.
+func (a *animator) find(e *world.Entity, id uuid.UUID) bool {
+	if a.store.Alive(*e) && a.store.ID(*e) == id {
+		return true
+	}
+	var ok bool
+	*e, ok = a.store.Lookup(id)
+	return ok
 }

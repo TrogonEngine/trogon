@@ -152,7 +152,7 @@ func TestSceneStreamingSwitchAndResidency(t *testing.T) {
 	e := store.at(mgl32.Vec3{}, gfx.MeshInstanceComponentID, &obj)
 	transform := e[world.GlobalTransformComponentID].(*world.GlobalTransform)
 	transform.Scale = mgl32.Vec3{4, 4, 1}
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.reg, p.log, p.r, p.publishing = reg, slog.New(slog.DiscardHandler), r, 1
 	defer p.Shutdown(nil)
 	packet := &gfx.FramePacket{}
@@ -227,7 +227,7 @@ func TestVirtualShaderConflictUsesOrdinaryUpload(t *testing.T) {
 	reg := &roomAssets{t: t, held: map[assets.Handle]bool{}, meshes: meshes{rev: 1}, mat: assets.DefaultMaterial(), tex: assets.Texture{Name: "art", Format: assets.TexRGBA8SRGB, Width: 1024, Height: 1024, Mips: [][]byte{make([]byte, 1024*1024*4)}}}
 	texture := assets.GUID{15: 3}
 	reg.mat.Textures[assets.SlotBaseColor].Texture = texture
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.reg, p.log, p.r = reg, slog.New(slog.DiscardHandler), r
 	defer p.Shutdown(nil)
 	p.refresh()
@@ -264,7 +264,7 @@ func TestVirtualBaseColorUsesUV1(t *testing.T) {
 	reg := &roomAssets{t: t, held: map[assets.Handle]bool{}, meshes: meshes{rev: 1}, mat: assets.DefaultMaterial(), tex: assets.Texture{Name: "art", Format: assets.TexRGBA8SRGB, Width: 1024, Height: 1024, Mips: [][]byte{make([]byte, 1024*1024*4)}}}
 	texture := assets.GUID{15: 3}
 	reg.mat.Textures[assets.SlotBaseColor] = assets.TextureRef{Texture: texture, TexCoord: 1}
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.reg, p.log, p.r = reg, slog.New(slog.DiscardHandler), r
 	defer p.Shutdown(nil)
 	p.refresh()
@@ -284,7 +284,7 @@ func TestAtlasBudgetRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.r = r
 	data := &gfx.TextureData{Width: 1024, Height: 1024, Format: gfx.FormatRGBA8UnormSRGB, Mips: [][]byte{make([]byte, 4<<20)}}
 	reserve := func(left uint64) gfx.BufferID {
@@ -403,7 +403,7 @@ func TestAnimatedSubmeshStreaming(t *testing.T) {
 	s.at(mgl32.Vec3{0, 0, -4}, gfx.MeshInstanceComponentID, &mi)
 	pose := []mgl32.Mat4{mgl32.Ident4()}
 	const budget = 32768
-	p := New(Config{GeometryUploadBytes: budget, Skin: func(uuid.UUID) []gfx.Influence { return skin }, Pose: func(uuid.UUID) []mgl32.Mat4 { return pose }})
+	p := NewPlugin(Config{GeometryUploadBytes: budget, Skin: func(uuid.UUID) []gfx.Influence { return skin }, Pose: func(uuid.UUID) []mgl32.Mat4 { return pose }})
 	p.reg, p.r, p.log = reg, r, slog.New(slog.DiscardHandler)
 	defer p.Shutdown(nil)
 	out := &gfx.FramePacket{}
@@ -505,7 +505,7 @@ func TestAnimationBoundsForUVs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.reg, p.r = &meshes{mesh: gridAsset(1), rev: 1}, r
 	p.packet = &gfx.FramePacket{Views: []gfx.View{{View: mgl32.Ident4(), Proj: mgl32.Ident4()}}}
 	me := meshEntry{rev: 1, mats: make([]uuid.UUID, 1)}

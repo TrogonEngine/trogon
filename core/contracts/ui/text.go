@@ -128,8 +128,8 @@ type FontShaper interface {
 	// LayoutFont shapes s as one line in font f at a pixel size.
 	LayoutFont(s string, size float64, f TextFont) TextLine
 	// Paragraph lays out s in lines. Hard breaks are "\n", "\r\n", "\r",
-	// U+2028 and U+2029. Laying out the same text with the same options
-	// again is cheap.
+	// U+0085, U+001C to U+001E, U+2028 and U+2029. Laying out the same text
+	// with the same options again is cheap.
 	Paragraph(s string, o TextOptions) TextParagraph
 }
 

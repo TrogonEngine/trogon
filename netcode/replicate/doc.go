@@ -15,20 +15,28 @@
 // # What travels
 //
 // A component goes to a player whole, when it changed since that player last
-// got it. States can get lost, and a lost one is not repeated: the next one
-// carries what is current by then. When more changed than
-// [ServerConfig].BytesPerSend allows, near entities go first, and those left
-// out gain urgency until it is their turn.
+// got it, or when the entity was given to that player or taken away. States can
+// get lost, and a lost one is not repeated: the next one carries what is
+// current by then. When more changed than [ServerConfig].BytesPerSend allows,
+// the player's own entities go first, with up to half of it, and then near
+// ones. Those left out gain urgency until it is their turn.
+//
+// With world.parent in the layout, whoever sees an entity also gets its parent,
+// even one out of reach, because the place is relative to it. The parent comes
+// first and leaves last. What is on an entity that [ServerConfig].Visible hides
+// is hidden with it.
 //
 // The player's commands travel the other way as [netcode.Peer.SendCommand]
-// sends them, one a tick, none lost. The server takes them with
-// [Client.NextCommand] and has to check them: they come from the player's
-// program.
+// sends them, one a tick, none lost. Count them apart from the ticks: a command
+// that SendCommand refuses, because the link was dead for a while, has to leave
+// no gap in the numbers. The server takes them with [Client.NextCommand] and has
+// to check them: they come from the player's program.
 //
 // # Movement
 //
 // A [View] shows world.transform a little late, so that it has a state on
-// both sides of the moment it shows and can blend them. An entity that gets
+// both sides of the moment it shows and can blend them. What the traffic limit
+// holds back for longer than that delay moves in steps. An entity that gets
 // another parent, such as someone who enters a vehicle, is put at its newest
 // place at once, because its transform is relative to the parent. The
 // player's own entity must not wait at all. A [Predictor] moves it at once

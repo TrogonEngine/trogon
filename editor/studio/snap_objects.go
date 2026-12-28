@@ -25,6 +25,12 @@ func (v *viewport) corners(n *node) []vec {
 }
 
 func (e *studio) newCornerSnap(t *transformEdit) *cornerSnap {
+	// Ctrl can ask for this in the middle of a drag, when the preview has
+	// moved the objects. The drag shows them again after it.
+	for i := range t.roots {
+		t.roots[i].to = t.roots[i].from
+	}
+	t.show(e.nodes)
 	c := &cornerSnap{}
 	for i := range e.nodes {
 		n := &e.nodes[i]
@@ -54,26 +60,47 @@ func (c *cornerSnap) pull(g gizmoFrame, delta vec, allowed func(vec) vec) vec {
 		at := g.project(p)
 		return spot{p, at}, -g.inverse.Rotate(p.Sub(g.eye))[2] > .01 && at.In(g.viewport)
 	}
+	// Only the cells around a corner can hold one in reach, so many dragged
+	// objects do not each go through all the others.
+	area := g.viewport
+	cell := func(px image.Point) image.Point { return px.Sub(area.Min).Div(cornerReach) }
+	cells := cell(area.Max).Add(image.Pt(1, 1))
+	last := make([]int, max(0, cells.X*cells.Y)) // 1 + the last of others in a cell
 	var others []spot
+	var before []int // the one before it in the same cell, like last
 	for _, p := range c.others {
 		if s, ok := near(p); ok {
+			at := cell(s.px)
 			others = append(others, s)
+			before = append(before, last[at.Y*cells.X+at.X])
+			last[at.Y*cells.X+at.X] = len(others)
 		}
 	}
-	for _, p := range c.own {
+	// Of equally near ones the first counts.
+	var own, met int
+	for i, p := range c.own {
 		s, ok := near(p.Add(delta))
 		if !ok {
 			continue
 		}
-		for _, o := range others {
-			d := o.px.Sub(s.px)
-			if far := d.X*d.X + d.Y*d.Y; far < best {
-				next := delta.Add(allowed(o.at.Sub(s.at)))
-				end := g.project(p.Add(next)).Sub(o.px)
-				if end.X*end.X+end.Y*end.Y > 4 {
-					continue // the handle cannot go there
+		at := cell(s.px)
+		for y := max(0, at.Y-1); y < min(cells.Y, at.Y+2); y++ {
+			for x := max(0, at.X-1); x < min(cells.X, at.X+2); x++ {
+				for j := last[y*cells.X+x]; j > 0; j = before[j-1] {
+					o := others[j-1]
+					d := o.px.Sub(s.px)
+					far := d.X*d.X + d.Y*d.Y
+					if far > best || far == best && !(c.on && i == own && j < met) {
+						continue
+					}
+					next := delta.Add(allowed(o.at.Sub(s.at)))
+					end := g.project(p.Add(next)).Sub(o.px)
+					if end.X*end.X+end.Y*end.Y > 4 {
+						continue // the handle cannot go there
+					}
+					best, own, met = far, i, j
+					out, c.at, c.on = next, o.at, true
 				}
-				best, out, c.at, c.on = far, next, o.at, true
 			}
 		}
 	}

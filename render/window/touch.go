@@ -18,6 +18,11 @@ type touches struct {
 	mouse   int // the finger that acts as the mouse, from 1, or 0 for none
 }
 
+// outside is above every window. The mouse goes there before its button comes
+// up for a finger that the system took away, or the button under it would
+// count as clicked. It keeps its X, so that a slider being dragged stays.
+const outside = -1000
+
 type finger struct {
 	down   bool
 	id     int
@@ -100,14 +105,18 @@ func (t *touches) lift(i int, kind core.InputKind) {
 	}
 	if t.mouse == i+1 {
 		t.mouse = 0
-		t.push(core.InputEvent{Kind: core.InputPointer, Device: core.DeviceMouse, X: f.px, Y: f.py})
+		y := f.py
+		if kind == core.InputTouchCancel {
+			y = outside
+		}
+		t.push(core.InputEvent{Kind: core.InputPointer, Device: core.DeviceMouse, X: f.px, Y: y})
 		t.push(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceMouse, Code: platform.MouseLeft})
 	}
 	t.push(core.InputEvent{Kind: kind, Device: core.DeviceTouch, Code: uint16(i), X: f.px, Y: f.py})
 }
 
-// release forgets all fingers. The change of focus that calls it releases them
-// in the game too.
+// release forgets all fingers. The loss of the focus that calls it releases
+// them in the game too.
 func (t *touches) release() {
 	t.fingers, t.mouse = [core.MaxTouches]finger{}, 0
 	if t.pad != nil {

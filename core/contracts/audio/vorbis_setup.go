@@ -6,19 +6,18 @@ import (
 	"math/bits"
 )
 
-// ValidateVorbisSetup bounds allocations in the Vorbis packet decoder before
-// it sees untrusted codebook sizes and residue ranges. This is a preflight,
-// not a replacement for the decoder's remaining setup checks.
-func ValidateVorbisSetup(packet []byte) error {
+// walkSetup checks a setup packet up to its mappings, where it leaves the
+// reader.
+func walkSetup(packet []byte) (*setupBits, error) {
 	if len(packet) < 8 || len(packet) > MaxVorbisPacket || string(packet[:7]) != "\x05vorbis" {
-		return errors.New("invalid Vorbis setup header")
+		return nil, errors.New("invalid Vorbis setup header")
 	}
-	r := setupBits{data: packet[8:]}
+	r := &setupBits{data: packet[8:]}
 	// Budget for expanded vectors and the two words per Huffman entry.
 	budget := 1 << 20
 	for range int(packet[7]) + 1 {
 		if !r.book(&budget) {
-			return errors.New("invalid or excessive Vorbis codebook")
+			return nil, errors.New("invalid or excessive Vorbis codebook")
 		}
 	}
 	// Walk variable-length fields only as far as residue ranges. A reversed
@@ -27,14 +26,14 @@ func ValidateVorbisSetup(packet []byte) error {
 	r.bit += 16 * transforms
 	for range r.take(6) + 1 {
 		if !r.floor() {
-			return errors.New("invalid Vorbis floor")
+			return nil, errors.New("invalid Vorbis floor")
 		}
 	}
 	for range r.take(6) + 1 {
 		kind := r.take(16)
 		begin := r.take(24)
 		if kind > 2 || r.take(24) < begin {
-			return errors.New("invalid Vorbis residue range")
+			return nil, errors.New("invalid Vorbis residue range")
 		}
 		r.bit += 24
 		classes := r.take(6) + 1
@@ -50,9 +49,9 @@ func ValidateVorbisSetup(packet []byte) error {
 		r.bit += skipped
 	}
 	if r.bit >= 8*len(r.data) {
-		return errors.New("truncated Vorbis setup")
+		return nil, errors.New("truncated Vorbis setup")
 	}
-	return nil
+	return r, nil
 }
 
 type setupBits struct {

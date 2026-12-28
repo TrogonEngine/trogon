@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
@@ -18,11 +19,32 @@ import (
 // Serialize index scans and file transactions with assets.duplicate.
 // File I/O runs on the requesting connection, outside the frame loop.
 func (p *Plugin) catalog(ctx context.Context, fn func(*os.Root, []browser.Item) (any, error)) (any, error) {
+	return p.catalogFrom(ctx, noPage, fn)
+}
+
+// assetPages is the listing that the pages of assets.list are cut from.
+type assetPages struct {
+	items []browser.Item
+	at    time.Time
+}
+
+// pagesAge is how long the later pages come from the listing of the first.
+const pagesAge = 5 * time.Second
+
+// noPage is the offset of a call that is no page and may change the files.
+const noPage = -1
+
+// catalogFrom is catalog for a page that starts at offset. Pages after the
+// first use its listing while it is new and no asset call came between, so
+// that reading a large project page by page does not list it for each.
+func (p *Plugin) catalogFrom(ctx context.Context, offset int, fn func(*os.Root, []browser.Item) (any, error)) (any, error) {
 	if p.cfg.AssetRoot == "" {
 		return nil, errorf(core.CodeInvalid, "no asset root configured")
 	}
 	p.assetFiles.Lock()
 	defer p.assetFiles.Unlock()
+	pages := p.assetPages
+	p.assetPages = assetPages{}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -31,11 +53,17 @@ func (p *Plugin) catalog(ctx context.Context, fn func(*os.Root, []browser.Item) 
 		return nil, errorf(core.CodeInternal, "asset root: %v", err)
 	}
 	defer root.Close()
-	items, err := browser.ListContext(ctx, root)
-	if err != nil {
-		return nil, errorf(core.CodeConflict, "asset index: %v", err)
+	if age := p.now().Sub(pages.at); offset <= 0 || pages.items == nil || age < 0 || age > pagesAge {
+		if pages.items, err = p.assetItems.List(ctx, root); err != nil {
+			return nil, errorf(core.CodeConflict, "asset index: %v", err)
+		}
+		pages.at = p.now()
 	}
-	return fn(root, items)
+	res, err := fn(root, pages.items)
+	if offset >= 0 {
+		p.assetPages = pages
+	}
+	return res, err
 }
 
 func (p *Plugin) assetsList(ctx context.Context, _ *conn, params json.RawMessage) (any, error) {
@@ -49,7 +77,7 @@ func (p *Plugin) assetsList(ctx context.Context, _ *conn, params json.RawMessage
 	if q.Limit == 0 {
 		q.Limit = 100
 	}
-	return p.catalog(ctx, func(_ *os.Root, items []browser.Item) (any, error) {
+	return p.catalogFrom(ctx, q.Offset, func(_ *os.Root, items []browser.Item) (any, error) {
 		res := agent.AssetListResult{Items: []agent.AssetEntry{}}
 		for _, item := range items {
 			if q.Asset != (uuid.UUID{}) && item.ID.UUID() != q.Asset || q.Importer != "" && item.Importer != q.Importer || !strings.HasPrefix(item.Path, q.Prefix) {
@@ -92,11 +120,14 @@ func (p *Plugin) assetsMove(ctx context.Context, _ *conn, params json.RawMessage
 		return nil, err
 	}
 	return p.withAsset(ctx, q.Asset, func(root *os.Root, item browser.Item) (any, error) {
-		moved, err := browser.Move(root, item, to)
-		if err != nil {
+		if to == item.Path {
+			return assetEntry(item), nil
+		}
+		if err := browser.MoveAll(ctx, root, []browser.Moved{{From: item.Path, To: to}}, nil, nil); err != nil {
 			return nil, errorf(core.CodeConflict, "move: %v", err)
 		}
-		return assetEntry(moved), nil
+		item.Path = to
+		return assetEntry(item), nil
 	})
 }
 
@@ -108,6 +139,18 @@ func (p *Plugin) assetsDelete(ctx context.Context, _ *conn, params json.RawMessa
 	return p.withAsset(ctx, q.Asset, func(root *os.Root, item browser.Item) (any, error) {
 		if item.Path != q.Path {
 			return nil, errorf(core.CodeConflict, "asset path changed")
+		}
+		// Archive looks for GUIDs in documents, and the index knows the links
+		// by path too.
+		index, err := browser.Inspect(ctx, root)
+		if err == nil {
+			err = index.Complete()
+		}
+		if err != nil {
+			return nil, errorf(core.CodeConflict, "delete: %v", err)
+		}
+		if users := index.Consumers[item.Path]; len(users) > 0 {
+			return nil, errorf(core.CodeConflict, "delete: %v", &browser.UsedError{Path: item.Path, By: users[0].From})
 		}
 		dst, err := browser.Archive(ctx, root, item, func(ids browser.References) error {
 			return p.do(ctx, func() error {

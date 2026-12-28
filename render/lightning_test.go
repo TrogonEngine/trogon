@@ -7,11 +7,11 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
-// The flash lights the floor with shadows and takes the moon's place, which
-// comes back after it. The bolt is in the picture, over what is behind it.
+// The wall blocks the flash while moonlight continues to light the floor.
 func TestStrikeLight(t *testing.T) {
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, DisableRayTracing: true})
 	s.p.Environment.Intensity = 1e-6
@@ -19,17 +19,17 @@ func TestStrikeLight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mesh := s.mesh(testscene.CubeMesh())
+	mesh := s.mesh(shapes.CubeMesh())
 	s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{200, 1, 200})},
 		{Mesh: mesh, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: placed(mgl32.Vec3{0, 5, -12}, mgl32.Vec3{20, 10, 1})}}
 	s.look(mgl32.Vec3{0, 8, -8}, mgl32.Vec3{0, 0, -8.5})
 	moon := gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{.05, 0, 0}}
 	s.p.Moon = moon
-	s.p.Strikes = []gfx.Strike{{From: mgl32.Vec3{0, 900, -900}, To: mgl32.Vec3{0, 0, -700}, Seed: 3, Age: -.4}}
+	s.p.Strikes = []weather.Strike{{From: mgl32.Vec3{0, 900, -900}, To: mgl32.Vec3{0, 0, -700}, Seed: 3, Age: -.4}}
 	at := func(age float32) *mgl32.Vec3 {
 		s.p.Strikes[0].Age = age
 		s.draw()
-		if s.p.Moon != moon {
+		if s.p.Moon != moon || len(s.p.Lights) != 0 {
 			t.Fatal("the packet's moon is not given back")
 		}
 		c := s.middle()
@@ -40,11 +40,11 @@ func TestStrikeLight(t *testing.T) {
 		t.Errorf("before the strike the floor is %v", before)
 	}
 	// The wall stands between the floor and the strike.
-	if behind := *at(gfx.StrikeLeader); behind[2] > .05 {
+	if behind := *at(weather.StrikeLeader); behind[2] > .05 || behind[0] < .95*before[0] {
 		t.Errorf("behind a wall the flash leaves %v", behind)
 	}
 	s.p.Instances = s.p.Instances[:1]
-	if open := *at(gfx.StrikeLeader); open[2] < .5 {
+	if open := *at(weather.StrikeLeader); open[2] < .5 {
 		t.Errorf("the flash leaves %v", open)
 	}
 	if after := *at(5); after.Sub(before).Len() > .01 {
@@ -60,14 +60,39 @@ func TestStrikeLight(t *testing.T) {
 		}
 		return n
 	}
-	at(gfx.StrikeLeader)
+	at(weather.StrikeLeader)
 	if n := shines(); n < 15 || n > 500 {
 		t.Errorf("%d pixels of the bolt shine", n)
 	}
 	s.p.Strikes[0].NoBolt = true
-	at(gfx.StrikeLeader)
+	at(weather.StrikeLeader)
 	if n := shines(); n != 0 {
 		t.Errorf("%d pixels shine without a bolt", n)
+	}
+}
+
+func TestMoonStrike(t *testing.T) {
+	sideBySide(t)
+	for _, paged := range []bool{false, true} {
+		s := newLightStage(t, paged)
+		s.add(0, 0, 0, 8, 8)
+		s.add(0, 1.5, 0, 1, 1)
+		s.p.Moon = gfx.DirectionalLight{Direction: mgl32.Vec3{1.3, -1, 0}, Color: mgl32.Vec3{0, 0, 1}, Shadows: true, Angle: -1}
+		s.p.Strikes = []weather.Strike{{From: mgl32.Vec3{13, 12, 0}, To: mgl32.Vec3{13, 8, 0}, NoBolt: true, Age: -.1, Power: .5, Color: mgl32.Vec3{1, 0, 0}}}
+		before := s.draw(t)
+		s.p.Strikes[0].Age = weather.StrikeLeader
+		at := s.draw(t)
+		s.p.Strikes[0].Age = 2
+		after := s.draw(t)
+		t.Logf("paged %v, before %v/%v during %v/%v and open %v, after %v/%v", paged, before(16, 32), before(48, 32), at(16, 32), at(48, 32), at(32, 12), after(16, 32), after(48, 32))
+		wantHue(t, "moon alone under lightning shadow", at(16, 32), false, false, true)
+		wantHue(t, "flash in moon shadow", at(48, 32), true, false, false)
+		wantHue(t, "both", at(32, 12), true, false, true)
+		for _, x := range []int{16, 48} {
+			if before(x, 32) != after(x, 32) || before(x, 32)[2] != at(x, 32)[2] {
+				t.Error("strike disturbed lunar shadow")
+			}
+		}
 	}
 }
 
@@ -106,13 +131,13 @@ func TestStrikeInClouds(t *testing.T) {
 	s.p.Environment.Intensity = .02
 	s.p.Views[0].Lens.Cut = false
 	s.look(mgl32.Vec3{9000, 2, 0}, mgl32.Vec3{9000, 1000, 1})
-	strike := gfx.Strike{From: mgl32.Vec3{9000, 1500, 0}, To: mgl32.Vec3{9100, 1700, 0}, NoBolt: true, Age: -.5}
-	s.p.Strikes = []gfx.Strike{strike}
+	strike := weather.Strike{From: mgl32.Vec3{9000, 1500, 0}, To: mgl32.Vec3{9100, 1700, 0}, NoBolt: true, Age: -.5}
+	s.p.Strikes = []weather.Strike{strike}
 	for range 20 {
 		s.draw()
 	}
 	dark := s.middle()
-	s.p.Strikes[0].Age = gfx.StrikeLeader + .005
+	s.p.Strikes[0].Age = weather.StrikeLeader + .005
 	s.draw()
 	s.draw()
 	bright := s.middle()

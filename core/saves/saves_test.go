@@ -232,6 +232,49 @@ func TestSchemas(t *testing.T) {
 	})
 }
 
+// TestNewerLargeSave keeps the save of a newer version that also allows
+// larger payloads.
+func TestNewerLargeSave(t *testing.T) {
+	dir := t.TempDir()
+	large := make([]byte, 3<<20)
+	newer := open(t, saves.Config{Dir: dir, Schema: 2})
+	first, err := newer.Save("auto", saves.Meta{Name: "newer"}, large)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := newer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	older := open(t, saves.Config{Dir: dir, Schema: 1, MaxPayload: 1 << 10})
+	if _, err := older.Load("auto"); !errors.Is(err, saves.ErrNewer) || errors.Is(err, saves.ErrDamaged) {
+		t.Error("loading gives", err)
+	}
+	if _, _, err := older.Export("auto"); !errors.Is(err, saves.ErrNewer) {
+		t.Error("exporting gives", err)
+	}
+	if _, err := older.Save("auto", saves.Meta{Name: "older"}, []byte("v1")); !errors.Is(err, saves.ErrNewer) {
+		t.Error("replaced a newer save:", err)
+	}
+	if err := older.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	newer = open(t, saves.Config{Dir: dir, Schema: 2})
+	if got, err := newer.Load("auto"); err != nil || got.Revision != first.Revision || !bytes.Equal(got.Payload, large) {
+		t.Errorf("the newer save is now %q, %v", got.Name, err)
+	}
+	if err := newer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Without a newer version, a save over the limit is still damaged.
+	same := open(t, saves.Config{Dir: dir, Schema: 2, MaxPayload: 1 << 10})
+	if _, err := same.Load("auto"); !errors.Is(err, saves.ErrDamaged) {
+		t.Error("a save over the limit gives", err)
+	}
+}
+
 func TestImport(t *testing.T) {
 	a, b := open(t, saves.Config{Dir: t.TempDir()}), open(t, saves.Config{Dir: t.TempDir()})
 	first := save(t, a, "auto", "one")
@@ -375,5 +418,55 @@ func TestPlugin(t *testing.T) {
 	s := open(t, saves.Config{Dir: p.Store().Dir()})
 	if got, err := s.Load("auto"); err != nil || !bytes.Equal(got.Payload, []byte("last")) {
 		t.Error(got, err)
+	}
+}
+
+// TestDoneWaitsForRoom: a full queue of the app delays the results, in their
+// order, but not the work, and loses none.
+func TestDoneWaitsForRoom(t *testing.T) {
+	p := saves.NewPlugin(saves.Config{Dir: t.TempDir()})
+	app := core.NewApp(p)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer app.Shutdown()
+	fill := func() {
+		t.Helper()
+		for app.Post(func() {}) == nil {
+		}
+	}
+	fill()
+	worked := make(chan int, 3)
+	var done []int
+	for i := range 3 {
+		if err := p.Do(func(*saves.Store) error { worked <- i; return nil }, func(error) { done = append(done, i) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 3 {
+		select {
+		case <-worked:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the work waits for a frame")
+		}
+	}
+	time.Sleep(20 * time.Millisecond) // the last result is refused too
+	for end := time.Now().Add(10 * time.Second); len(done) < 3 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if err := (core.ManualDriver{}).Step(app); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(done, []int{0, 1, 2}) {
+		t.Errorf("results of %v, want of all three in order", done)
+	}
+
+	// A result that cannot be delivered does not hold up the end.
+	fill()
+	if err := p.Do(func(*saves.Store) error { return nil }, func(error) {}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := app.Shutdown(); err != nil || time.Since(start) > core.DefaultShutdownTimeout/2 {
+		t.Errorf("shut down after %v: %v", time.Since(start), err)
 	}
 }

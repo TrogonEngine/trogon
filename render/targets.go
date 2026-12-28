@@ -9,9 +9,13 @@ import (
 )
 
 // shadowLayers is the number of layers of the shadow atlas: the sun's
-// cascades, then the shadowed spot lights.
+// cascades, the shadowed local lights, and optionally a glass depth layer.
 func (r *Renderer) shadowLayers() uint32 {
-	return uint32(r.cfg.Cascades + r.cfg.LocalShadowLayers)
+	n := uint32(r.cfg.Cascades + r.cfg.LocalShadowLayers)
+	if r.cfg.TransparentShadows {
+		n++
+	}
+	return n
 }
 
 // Render targets are sized in buckets (§15.11, edge case 129: a resize
@@ -98,6 +102,9 @@ func (r *Renderer) bucketFor(t *viewTargets, w, h uint32) (bw, bh uint32, reallo
 // viewTargets are the GPU objects of one view slot. A surface slot borrows
 // its output from the window for one frame.
 type viewTargets struct {
+	renderScale        float32
+	particleMeter      gfx.TextureID
+	tileIDs            gfx.TextureID
 	skinBorder         uint32 // extra scene pixels per edge, cropped by the post pass
 	effects            effectBuffers
 	feedbackFrame      uint64
@@ -107,6 +114,7 @@ type viewTargets struct {
 	outline            outlineTargets
 	volume             volumeTargets
 	moon               moonTargets
+	glass              glassTargets
 	slices             [maxCascades]mgl32.Vec4 // the view's shadow slices: centre, radius
 	history            lensHistory
 	msColor, msDepth   gfx.TextureID
@@ -157,6 +165,8 @@ type viewTargets struct {
 
 	uniform          gfx.BufferID
 	frameGroup       gfx.BindGroupID
+	overlayUniform   gfx.BufferID // the frame of the passes after tone mapping, with a skinBorder
+	overlayGroup     gfx.BindGroupID
 	panes            paneImages
 	optical          gfx.TextureID
 	opticalGroup     gfx.BindGroupID
@@ -167,6 +177,7 @@ type viewTargets struct {
 	waterShadows     map[int32]float32
 	puddle           *oceanMirror
 	puddleOn         bool
+	puddleLevels     mgl32.Vec4
 	waterGroup       gfx.BindGroupID
 	litGroup         gfx.BindGroupID // shadow map, environment, BRDF, AO
 	aoGroup          gfx.BindGroupID // scene depth
@@ -185,6 +196,7 @@ type viewTargets struct {
 	rtParticleBytes uint64
 	rayParticles    uint32
 	rtRefl          gfx.TextureID
+	priorRefl       gfx.TextureID // the last frame's, when this one has a new texture
 	rtTrace         [2]rayTraceGroup
 	rtResolve       gfx.BindGroupID
 
@@ -202,6 +214,8 @@ type viewTargets struct {
 	// Shadow maps: one uniform and group per atlas layer.
 	instanceGroup gfx.BindGroupID
 	mixed         mixedBuffers
+	splatOrder    splatOrder
+	splatTiles    splatTiles
 	casterGroups  []gfx.BindGroupID
 	shadowU       []gfx.BufferID
 	shadowG       []gfx.BindGroupID
@@ -217,6 +231,9 @@ type viewTargets struct {
 	// shadowSkip is the light channels each layer's light is not in: an
 	// instance outside all the others casts no shadow there.
 	shadowSkip [maxShadowProjections]uint8
+	// shadowGlass is set for each local layer whose flat glass has its own
+	// tiles (glass_depth.go).
+	shadowGlass [maxShadowProjections]bool
 	// Shared by the depth, opaque and decal passes for this view.
 	frustum instanceCamera
 	aoOn    bool
@@ -237,10 +254,10 @@ type viewTargets struct {
 	capsules        bool
 
 	role       viewRole
-	idle       int // frames a portal's targets went unused
+	idle       int // frames in a row that did not have this view
 	blur       gpuMips
 	shown      gfx.BindGroupID // hdr or blur, for the portal passes
-	shownKey   [3]gfx.TextureID
+	shownKey   [4]gfx.TextureID
 	airGroup   gfx.BindGroupID
 	air        airTargets
 	fogVolumes fogTargets
@@ -279,14 +296,18 @@ func (r *Renderer) viewTargets(i int, w, h uint32) (*viewTargets, error) {
 	if err != nil {
 		return nil, err
 	}
-	if realloc {
-		r.freeTargets(t, true)
+	format := r.cfg.ColorFormat
+	if t.role == roleTexture {
+		format = gfx.FormatRGBA8UnormSRGB
+	}
+	if r.scopePreview && i == 0 && t.role == roleOutput {
+		format = gfx.FormatRGB10A2Unorm
+	}
+	if realloc || t.outFormat != format {
+		r.replaceTargets(t, bw, bh)
 		label := fmt.Sprintf("view%d", i)
 		usage := gfx.TextureRenderTarget | gfx.TextureCopySrc | gfx.TextureSampled // passes after tone mapping may read it
-		t.outFormat = r.cfg.ColorFormat
-		if t.role == roleTexture {
-			t.outFormat = gfx.FormatRGBA8UnormSRGB
-		}
+		t.outFormat = format
 		if t.role != roleScene {
 			if t.out, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label + ".color", Width: bw, Height: bh,
 				Format: t.outFormat, Usage: usage, Tag: gfx.MemRenderTarget}); err != nil {
@@ -337,7 +358,7 @@ func (r *Renderer) surfaceTargets(i int, st gfx.SurfaceTexture, v *gfx.View) (*v
 	}
 	label := func() string { return fmt.Sprintf("view%d.surface", i) } // only when creating
 	if realloc {
-		r.freeTargets(t, true)
+		r.replaceTargets(t, bw, bh)
 		t.surface = true
 		if err := r.ensureTargets(t, label(), bw, bh); err != nil {
 			r.freeTargets(t, false)
@@ -531,6 +552,12 @@ func (r *Renderer) ensureTargets(t *viewTargets, label string, w, h uint32) erro
 	}
 	t.nativeBW, t.nativeBH = w, h
 	w, h = r.internalSize(w, h)
+	// Intermediate fractions can put a partial compute tile at the
+	// allocation edge. Pad storage only, never the active viewport.
+	if int(r.sceneScale()*scaleSteps)%4 != 0 {
+		w = min(t.nativeBW, (w+7)&^7)
+		h = min(t.nativeBH, (h+7)&^7)
+	}
 	w, h = w+2*t.skinBorder, h+2*t.skinBorder
 	var err error
 	depthUsage := gfx.TextureRenderTarget
@@ -542,13 +569,12 @@ func (r *Renderer) ensureTargets(t *viewTargets, label string, w, h uint32) erro
 		return err
 	}
 	if t.uniform == 0 {
-		if t.uniform, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".frame", Size: gpuFrameSize,
-			Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
+		if t.uniform, t.frameGroup, err = r.frameUniform(label + ".frame"); err != nil {
 			return err
 		}
-		fb := frameBindings{Frame: t.uniform, BendField: r.grass.texture}
-		if t.frameGroup, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".frame", Layout: r.lay.frame,
-			Entries: fb.entries()}); err != nil {
+	}
+	if t.skinBorder > 0 && t.overlayUniform == 0 {
+		if t.overlayUniform, t.overlayGroup, err = r.frameUniform(label + ".overlay"); err != nil {
 			return err
 		}
 	}
@@ -587,7 +613,7 @@ func (r *Renderer) ensureTargets(t *viewTargets, label string, w, h uint32) erro
 		return err
 	}
 	if t.ao, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label + ".ao", Width: w, Height: h,
-		Format: aoFormat, Usage: rt, Tag: gfx.MemRenderTarget}); err != nil {
+		Format: aoFormat, Usage: rt | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
 	if t.rtRefl, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label + ".rt_reflections", Width: w, Height: h,
@@ -669,10 +695,14 @@ func (r *Renderer) shadowUniform(label string) (gfx.BufferID, gfx.BindGroupID, e
 // litGroup makes a group-1 bind group of the opaque pass with ao as the
 // ambient-occlusion map.
 func (r *Renderer) litGroup(label string, ao gfx.TextureID, lights *lightBuffers, refl gfx.TextureID) (gfx.BindGroupID, error) {
+	return r.litDepthGroup(label, ao, lights, refl, r.shared.shadowMap)
+}
+
+func (r *Renderer) litDepthGroup(label string, ao gfx.TextureID, lights *lightBuffers, refl, depth gfx.TextureID) (gfx.BindGroupID, error) {
 	s := &r.shared
 	lb := litPassBindings{
 		ShadowTable: lights.shadowTable,
-		ShadowMap:   s.shadowMap, ShadowSampler: s.shadowSampler,
+		ShadowMap:   depth, ShadowSampler: s.shadowSampler,
 		EnvSpecular: s.envSpec, EnvIrradiance: s.envIrr, BrdfLut: r.litBRDF(),
 		AoMap: ao, ClampSampler: s.clampSampler,
 		Lights: lights.lights, Clusters: lights.clusters, LightIndex: lights.indices,
@@ -693,6 +723,9 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	}
 	t.panes.release(r)
 	t.effects.free(r)
+	r.Defer(t.particleMeter.Resource())
+	r.Defer(t.tileIDs.Resource())
+	t.tileIDs, t.particleMeter = 0, 0
 	t.rates.free(r)
 	t.receivers.release(r)
 	r.Defer(t.waterGroup.Resource())
@@ -702,6 +735,7 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 		t.waterLights = nil
 	}
 	t.moon.free(r)
+	t.glass.free(r)
 	t.taa.release(r)
 	t.edges.release(r)
 	t.outline.release(r)
@@ -712,7 +746,7 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	t.blur.free(r)
 	r.Defer(t.shown.Resource())
 	r.Defer(t.airGroup.Resource())
-	t.shown, t.airGroup, t.shownKey = 0, 0, [3]gfx.TextureID{}
+	t.shown, t.airGroup, t.shownKey = 0, 0, [4]gfx.TextureID{}
 	for _, id := range []*gfx.TextureID{&t.msColor, &t.msDepth, &t.hdr, &t.depth, &t.ao, &t.rtRefl, &t.refraction, &t.optical, &t.softDist} {
 		r.Defer(id.Resource())
 		*id = 0
@@ -764,9 +798,13 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	}
 	r.Defer(t.frameGroup.Resource())
 	r.Defer(t.uniform.Resource())
-	t.frameGroup, t.uniform = 0, 0
+	r.Defer(t.overlayGroup.Resource())
+	r.Defer(t.overlayUniform.Resource())
+	t.frameGroup, t.uniform, t.overlayGroup, t.overlayUniform = 0, 0, 0, 0
 	t.freeInstanceGroup(r)
 	t.mixed.free(r)
+	t.splatOrder.free(r)
+	t.splatTiles.free(r)
 	t.freeCasterGroups(r)
 	for k := range t.shadowU {
 		r.Defer(t.shadowG[k].Resource())
@@ -849,8 +887,8 @@ func (r *Renderer) internalSize(w, h uint32) (uint32, uint32) {
 }
 
 func internalSizeAtScale(w, h uint32, scale float32) (uint32, uint32) {
-	quarters := uint64(scale * 4)
-	return uint32((uint64(w)*quarters + 3) / 4), uint32((uint64(h)*quarters + 3) / 4)
+	steps := uint64(scale * scaleSteps)
+	return uint32((uint64(w)*steps + scaleSteps - 1) / scaleSteps), uint32((uint64(h)*steps + scaleSteps - 1) / scaleSteps)
 }
 
 func (r *Renderer) postBindings(t *viewTargets, prompt gfx.TextureID) postPassBindings {
@@ -862,21 +900,54 @@ func (r *Renderer) postBindings(t *viewTargets, prompt gfx.TextureID) postPassBi
 	if t.fogVolumes.atlas != 0 {
 		atlas = t.fogVolumes.atlas
 	}
-	puddle := r.shared.white
+	puddle, second, third := r.shared.white, r.shared.white, r.shared.white
 	if t.puddle != nil {
 		puddle = t.puddle.color
+		if m := t.puddle.local[0]; m != nil {
+			second = m.color
+		}
+		if m := t.puddle.local[1]; m != nil {
+			third = m.color
+		}
 	}
-	return postPassBindings{PuddleMap: puddle, FogPages: t.lb.shadowTable, CloudShadeMap: r.cloudShade(), FogAtlas: atlas, SmokeVolume: smoke, LtcTable: r.shared.ltc, Hdr: t.hdr, Bloom: t.bloom[0], PostSampler: r.shared.clampSampler, Prompt: prompt,
+	return postPassBindings{PuddleMap: puddle, PuddleSecond: second, PuddleThird: third, FogPages: t.lb.shadowTable, CloudShadeMap: r.cloudShade(), FogAtlas: atlas, SmokeVolume: smoke, LtcTable: r.shared.ltc, Hdr: t.hdr, Bloom: t.bloom[0], PostSampler: r.shared.clampSampler, Prompt: prompt,
 		AutoExposure: r.shared.white, AirBuffer: r.shared.white, FogDepth: t.depth, FogShadows: r.shared.shadowMap, FogCompare: r.shared.shadowSampler}
+}
+
+// frameUniform makes a buffer for the Frame struct and its bind group.
+func (r *Renderer) frameUniform(label string) (u gfx.BufferID, g gfx.BindGroupID, err error) {
+	if u, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label, Size: gpuFrameSize,
+		Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
+		return 0, 0, err
+	}
+	fb := frameBindings{Frame: u, BendField: r.grass.texture}
+	g, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label, Layout: r.lay.frame, Entries: fb.entries()})
+	return u, g, err
+}
+
+// writeOverlayFrame writes the frame uniform of the passes after tone
+// mapping. They draw on the output, which has no border, so they project
+// with v, the view as the packet has it. The rest stays: with the viewport
+// and grade.w, overlay_depth.wgsl finds the scene depth of an output pixel.
+func (r *Renderer) writeOverlayFrame(t *viewTargets, v *gfx.View) error {
+	f := &r.frame
+	viewProj, proj, invProj, invViewProj := f.ViewProj, f.Proj, f.InvProj, f.InvViewProj
+	f.Proj = clippedProj(v)
+	f.ViewProj = f.Proj.Mul4(v.View)
+	f.InvProj, f.InvViewProj = f.Proj.Inv(), f.ViewProj.Inv()
+	f.Encode(r.frameData[:])
+	f.ViewProj, f.Proj, f.InvProj, f.InvViewProj = viewProj, proj, invProj, invViewProj
+	return r.dev.WriteBuffer(t.overlayUniform, 0, r.frameData[:])
 }
 
 // Render the entire scattering kernel at the image edge. A provider that
 // owns reconstruction, a ray capture or a scaled scene has its own viewport
-// contract and keeps the in-frame filter.
+// contract and keeps the in-frame filter. So does a view with a pass that
+// attaches the scene depth to the output: both must have one size.
 func (r *Renderer) skinBorder(i int, v *gfx.View, w, h uint32) {
 	t := r.slot(i)
 	border := uint32(0)
-	if v.Lens.SkinDiffusion && t.role == roleOutput && r.builtins && r.sceneScale() == 1 && !r.temporal() && !r.fsr() && r.fidelity == nil && !r.rt.on && w <= ^uint32(0)-48 && h <= ^uint32(0)-48 && r.checkViewLimits(i, w+48, h+48) == nil {
+	if v.Lens.SkinDiffusion && t.role == roleOutput && r.builtins && r.sceneScale() == 1 && !r.temporal() && !r.fsr() && r.fidelity == nil && !r.rt.on && !r.attachesDepth() && w <= ^uint32(0)-48 && h <= ^uint32(0)-48 && r.checkViewLimits(i, w+48, h+48) == nil {
 		border = 24
 	}
 	if border != t.skinBorder {

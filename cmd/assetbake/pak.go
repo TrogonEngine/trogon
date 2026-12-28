@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/internal/assetcheck"
 	"github.com/trogonengine/trogon/physics"
 )
@@ -64,7 +64,7 @@ func bakePak(args []string, out io.Writer) (result error) {
 	if err != nil {
 		return err
 	}
-	importers := append(bake.DefaultImporters(), bake.Adapt(world.NewSceneImporter(types)))
+	importers := append(bake.DefaultImporters(), bake.Adapt(store.NewSceneImporter(types)))
 	selection, problems, err := assetcheck.Plan(*root, importers, roots)
 	if err != nil {
 		return err
@@ -147,6 +147,9 @@ func bakePak(args []string, out io.Writer) (result error) {
 func bakeBundle(ctx context.Context, b *bake.Baker, selection assetcheck.Selection) ([]bake.Object, error) {
 	if len(selection.Sources) == 0 {
 		return b.Objects(ctx)
+	}
+	if err := b.BakePaths(ctx, selection.Sources); err != nil {
+		return nil, err
 	}
 	var objects []bake.Object
 	for _, name := range selection.Sources {

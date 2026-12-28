@@ -26,7 +26,7 @@ fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 // that look even.
 fn shown_luma(p: vec2<i32>, gain: f32, last: vec2<i32>) -> f32 {
     let c = textureLoad(rate_scene, clamp(p, vec2<i32>(0), last), 0).rgb;
-    let l = max(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)) * gain, 0.0);
+    let l = max(dot(c, scene_luma()) * gain, 0.0);
     return sqrt(l / (1.0 + l));
 }
 
@@ -54,6 +54,13 @@ fn kept_at(tile: vec2<u32>, odd: u32) -> u32 {
 fn tile_rate(at: vec4<f32>) -> u32 {
     let here = vec2<u32>(at.xy);
     if ((here.x * 3u + here.y * 5u + rates.tile.z) % REFRESH == 0u) { return 0u; }
+    // Both ends of an independent object's motion can invalidate the
+    // camera-only reprojection, including the newly exposed background.
+    if rates.info.w>0.0 {
+        let index=kept_at(here,0u)/2u;
+        let mask=rate_kept[u32(rates.info.w)+index/32u];
+        if (mask & (1u<<(index%32u)))!=0u {return 0u;}
+    }
     let last = vec2<i32>(frame.viewport.xy) - 1;
     let tile = vec2<f32>(rates.tile.xy);
     let origin = floor(at.xy) * tile;

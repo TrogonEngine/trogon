@@ -81,6 +81,25 @@ func List(root *os.Root) ([]Item, error) {
 
 // ListContext bounds the traversal for both UI workers and agent requests.
 func ListContext(ctx context.Context, root *os.Root) ([]Item, error) {
+	return listItems(ctx, root, tracked)
+}
+
+// Lister reuses unchanged sidecars between listings. It is not safe for concurrent use.
+type Lister struct{ items Memo[Item] }
+
+// List is like ListContext, but remembers the last listing.
+func (l *Lister) List(ctx context.Context, root *os.Root) ([]Item, error) {
+	l.items.Next()
+	return listItems(ctx, root, func(root *os.Root, name string) (Item, bool, error) {
+		it, err := l.items.Get(root, name+bake.MetaExt, func() (Item, error) {
+			item, _, err := tracked(root, name)
+			return item, err
+		})
+		return it, it.Path != "", err
+	})
+}
+
+func listItems(ctx context.Context, root *os.Root, lookup func(*os.Root, string) (Item, bool, error)) ([]Item, error) {
 	n := 0
 	var out []Item
 	seen := map[assets.GUID]string{}
@@ -101,7 +120,7 @@ func ListContext(ctx context.Context, root *os.Root) ([]Item, error) {
 		if !d.Type().IsRegular() || !valid(name) {
 			return nil
 		}
-		it, ok, err := tracked(root, name)
+		it, ok, err := lookup(root, name)
 		if !ok || err != nil {
 			return err
 		}
@@ -175,7 +194,8 @@ func decode(ctx context.Context, root *os.Root, imp bake.Importer, name string, 
 	return outputs, err
 }
 
-// decodeWarn is decode that also returns what the importer warns of.
+// decodeWarn is decode that also returns what the importer warns of. Paths
+// in a file of assets/ start there, as they do for the baker.
 func decodeWarn(ctx context.Context, root *os.Root, imp bake.Importer, name string, m *bake.Meta, data []byte) (outputs []bake.Output, warnings []string, err error) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -190,7 +210,15 @@ func decodeWarn(ctx context.Context, root *os.Root, imp bake.Importer, name stri
 	if int64(len(data)) > lim.MaxFileBytes {
 		return nil, nil, fmt.Errorf("%s exceeds import limit", name)
 	}
-	in := bake.NewImportContext(name, m.GUID, data, m.Settings, lim, func(p string) ([]byte, error) {
+	file := name
+	if assetRoot(name) == "assets" {
+		if root, err = root.OpenRoot("assets"); err != nil {
+			return nil, nil, err
+		}
+		defer root.Close()
+		file = strings.TrimPrefix(name, "assets/")
+	}
+	in := bake.NewImportContext(file, m.GUID, data, m.Settings, lim, func(p string) ([]byte, error) {
 		if !valid(p) {
 			return nil, fs.ErrInvalid
 		}

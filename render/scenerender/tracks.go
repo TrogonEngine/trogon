@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render"
@@ -17,6 +18,26 @@ type sceneTracks struct {
 	rec  render.TrailRecorder
 	on   bool // the frame has a field
 	warn map[uuid.UUID]bool
+
+	level trackLevel
+	reset uint32
+}
+
+// trackLevel tells one level from the next. The epoch of a world does not, as
+// rollback starts a new one with each rewind.
+type trackLevel struct {
+	w     *core.World
+	scene *world.PrefabDiagnostics // made anew when a scene is loaded into w
+	play  bool
+}
+
+// enter begins without tracks when the viewport shows another level.
+func (t *sceneTracks) enter(w *core.World, play bool) {
+	scene, _ := world.PrefabDiagnosticsOf(w)
+	if now := (trackLevel{w, scene, play}); now != t.level {
+		t.level, t.rec = now, render.TrailRecorder{}
+		t.reset++
+	}
 }
 
 func (p *Plugin) drawTracks(e world.Entity) bool {
@@ -25,7 +46,7 @@ func (p *Plugin) drawTracks(e world.Entity) bool {
 		return true
 	}
 	p.tracks.on = true
-	p.packet.Trails = gfx.TrailField{Size: f.Size, Seconds: p.skies.seconds, Fill: f.Fill / 60000, Level: f.Level / 60}
+	p.packet.Trails = gfx.TrailField{Size: f.Size, Seconds: p.skies.seconds, Fill: f.Fill / 60000, Level: f.Level / 60, Reset: p.tracks.reset}
 	return true
 }
 

@@ -12,8 +12,25 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
+
+func TestPlumeVariation(t *testing.T) {
+	for _, tt := range []struct {
+		a, b, want uint32
+	}{
+		{0xdeadbeef, 0xdeadbeef, 0},
+		{0, 1, 1},
+		{0xffff, 0, 255},
+		{0x00410000, 0x00010000, 64},
+		{0x10100000, 0xff230000, 239},
+		{0xff00ffff, 0xfeffffff, 255},
+	} {
+		if got := plumeVariation([]uint32{tt.a, tt.b, tt.a}); got != tt.want {
+			t.Errorf("range for %08x and %08x = %d, want %d", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
 
 func TestVolumesNeedCompute(t *testing.T) {
 	r, d := newRenderer(t, null.Config{}, Config{})
@@ -108,7 +125,7 @@ func within(a, b, within float32) bool { return mgl32.Abs(a-b) <= within }
 func TestVulkanVolumeAbsorption(t *testing.T) {
 	for _, aa := range []AntiAliasing{AAOff, AAMSAA4x, AATemporal} {
 		s := volumeStage(t, Config{AntiAliasing: aa})
-		wall := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
+		wall := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
 			Transform: mgl32.Translate3D(0, 0, -12).Mul4(mgl32.Scale3D(30, 30, .1))}
 		pane, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "pane", Features: []string{"UNLIT"}, Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 0, 0, .5}, Roughness: 1}})
 		if err != nil {
@@ -166,7 +183,7 @@ func TestVulkanVolumesLightEachOther(t *testing.T) {
 	s := volumeStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
 	s.looksDown(8)
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{1, -1, 0}, Color: mgl32.Vec3{3, 3, 3}}
 	smoke := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
 	fire := s.volume(block(t, 2, gfx.VolumePoint{Emission: 1}))
@@ -369,14 +386,64 @@ func TestVulkanVolumeInMirror(t *testing.T) {
 	}
 }
 
+// The camera looks through the centre of a uniform slab. A short-range
+// lamp can only reach this ray by scattering in the slab a second time.
+func TestVulkanVolumeMultipleScattering(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	for _, enabled := range []bool{false, true} {
+		s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, VolumeMultipleScattering: enabled})
+		s.looksDown(5)
+		s.p.Environment.Intensity = .00001
+		s.p.Environment.Exposure = 1
+		s.p.Sun = gfx.DirectionalLight{}
+		s.put(shapes.CubeMesh(), matte(.01), mgl32.Vec3{2, 0, 0}, mgl32.Vec3{.04, 2, 2})
+		smoke := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
+		s.p.Volumes = []gfx.Volume{{Volume: smoke, Transform: mgl32.Ident4(), Density: 2}}
+		s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{.8, 0, 0}, Color: mgl32.Vec3{0, 1, 0}, Intensity: 4, Range: .48}}
+		read := func(albedo, wall float32) float32 {
+			s.p.Instances[0].Transform[12] = wall
+			s.p.Volumes[0].Albedo = mgl32.Vec3{1, albedo, 1}
+			c := s.settle(2)[32*64+32]
+			return c[1] - c[0]
+		}
+		lit, half := read(1, 2), read(.5, 2)
+		blocked, again := read(1, .22), read(1, 2)
+		s.p.Lights = nil
+		off := read(1, 2)
+		t.Logf("second scatter %v green %.5f half %.5f blocked %.5f restored %.5f off %.5f", enabled, lit, half, blocked, again, off)
+		if enabled {
+			if lit < .005 || !within(half, .25*lit, .02*lit) || !within(again, lit, .02*lit) {
+				t.Error("second scatter failed albedo or moving wall check")
+			}
+		} else if lit > .001 || half > .001 {
+			t.Error("light outside its range")
+		}
+		if mgl32.Abs(blocked) > .001 || mgl32.Abs(off) > .001 {
+			t.Error("blocked or stale light", blocked, off)
+		}
+		// An emissive volume also reaches the camera by a direct scatter.
+		// That part is linear in the green albedo, the bounce is quadratic.
+		fire := gfx.Volume{Volume: s.volume(block(t, 1, gfx.VolumePoint{Emission: 1})),
+			Transform: mgl32.Translate3D(.85, 0, 0).Mul4(mgl32.Scale3D(.12, .12, .12)), Emission: mgl32.Vec3{0, 200, 0}}
+		s.p.Volumes = append(s.p.Volumes, fire)
+		fullFire, halfFire := read(1, 2), read(.5, 2)
+		t.Logf("second scatter %v fire %.5f half %.5f", enabled, fullFire, halfFire)
+		if fullFire < .001 || enabled && fullFire < 2.05*halfFire || !enabled && !within(fullFire, 2*halfFire, .01*fullFire) {
+			t.Error("fire scattering did not track albedo")
+		}
+	}
+}
+
 func TestVulkanVolumeLampShadow(t *testing.T) {
 	for _, paged := range []bool{false, true} {
 		s := volumeStage(t, Config{AntiAliasing: AAOff, VirtualShadows: paged})
 		s.looksDown(8)
 		s.p.Environment.Intensity = .00001
 		s.p.Sun = gfx.DirectionalLight{}
-		s.put(testscene.CubeMesh(), matte(.01), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
-		s.put(testscene.CubeMesh(), matte(.01), mgl32.Vec3{1.3, 1, 0}, mgl32.Vec3{.1, 2, 2})
+		s.put(shapes.CubeMesh(), matte(.01), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+		s.put(shapes.CubeMesh(), matte(.01), mgl32.Vec3{1.3, 1, 0}, mgl32.Vec3{.1, 2, 2})
 		smoke := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
 		s.p.Volumes = []gfx.Volume{{Volume: smoke, Transform: mgl32.Translate3D(0, 1, 0).Mul4(mgl32.Scale3D(.6, .6, .6)), Density: 2}}
 		s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{2.5, 1, 0}, Color: mgl32.Vec3{0, 1, 0}, Intensity: 30, Range: 8, Shadows: true}}
@@ -397,7 +464,7 @@ func TestVulkanFireOnSolids(t *testing.T) {
 	s := volumeStage(t, Config{AntiAliasing: AAOff})
 	s.looksDown(8)
 	s.p.Environment.Intensity = .00001
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
 	fire := s.volume(block(t, 2, gfx.VolumePoint{Emission: 1}))
 	read := func(x, power float32) float32 {
 		s.p.Volumes = []gfx.Volume{{Volume: fire, Transform: mgl32.Translate3D(x, 1, 0).Mul4(mgl32.Scale3D(.5, .5, .5)), Emission: mgl32.Vec3{power, 0, 0}}}
@@ -410,6 +477,121 @@ func TestVulkanFireOnSolids(t *testing.T) {
 		t.Fatal("floor did not track fire")
 	}
 }
+
+// Two narrow jets straddle a post in front of a matte wall. Measure
+// outside the volume silhouettes so only the wall lighting contributes.
+func TestVulkanFireSeparated(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	s := newStage(t, 96, 96, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s.look(mgl32.Vec3{0, 0, 8}, mgl32.Vec3{})
+	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.8, 1, .05)
+	s.p.Environment.Intensity = .00001
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, 0, -.1}, mgl32.Vec3{10, 10, .1})
+	s.put(shapes.CubeMesh(), matte(.1), mgl32.Vec3{0, 0, .4}, mgl32.Vec3{.08, .3, .2})
+	data, err := gfx.NewVolumeData("twin jets", [3]uint32{4, 1, 1}, mgl32.Vec3{-2, -.2, -.1}, mgl32.Vec3{2, .2, .1},
+		func(b [3]uint32, p *[gfx.VolumeBrickPoints]gfx.VolumePoint) bool {
+			for i := range p {
+				x := int(b[0])*8 + i%9
+				if x >= 1 && x <= 7 || x >= 25 && x <= 31 {
+					p[i].Emission = 1
+				}
+			}
+			return true
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fire := s.volume(data)
+	read := func(dx, power float32) (out [3]float32) {
+		s.p.Volumes = []gfx.Volume{{Volume: fire, Transform: mgl32.Translate3D(dx, 0, .65), Emission: mgl32.Vec3{100 * power, 0, 0}}}
+		img := s.settle(3)
+		for i, x := range []float32{-1.5, 0, 1.5} {
+			clip := s.p.Views[0].Proj.Mul4x1(mgl32.Vec4{x + dx, .5, -8, 1})
+			at := int(48*(1-clip[1]/clip[3]))*s.w + int(48*(1+clip[0]/clip[3]))
+			c := around(img, at, s.w, 1)
+			out[i] = c[0] - c[1]
+		}
+		return
+	}
+	full, half, moved, off := read(0, 1), read(0, .5), read(.55, 1), read(0, 0)
+	t.Log("wall pools left/gap/right full, half, moved, off", full, half, moved, off)
+	for _, v := range [][3]float32{full, moved} {
+		if min(v[0], v[2]) < .02 || v[1] > .4*min(v[0], v[2]) {
+			t.Fatal("fire collapsed into the post")
+		}
+	}
+	for _, i := range []int{0, 2} {
+		if mgl32.Abs(2*half[i]/full[i]-1) > .03 || mgl32.Abs(off[i]) > .001 {
+			t.Fatal("lost energy or stale light", i)
+		}
+	}
+}
+
+func TestVulkanFireRailing(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	s := newStage(t, 160, 160, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s.looksDown(4)
+	s.p.Environment.Intensity = .00001
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+	src := mgl32.Vec3{-1.6, 1, 0}
+	fire := s.volume(block(t, 2, gfx.VolumePoint{Emission: 1}))
+	s.p.Volumes = []gfx.Volume{{Volume: fire, Transform: mgl32.Translate3D(src.Elem()).Mul4(mgl32.Scale3D(.5, .5, .5)), Emission: mgl32.Vec3{32, 0, 0}}}
+	open := s.settle(3)
+	// A dark rail surrounded by a narrow uniform sleeve of smoke.
+	// Exact transmittance follows from the length of the clipped segment.
+	rail := mgl32.Vec3{.014, .43, .021}
+	haze := mgl32.Vec3{.055, .4, .065}
+	const density = 17
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{}, rail)
+	smoke := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
+	s.p.Volumes = append(s.p.Volumes, gfx.Volume{Volume: smoke, Density: density})
+	pitch := 2 * float32(4) / s.p.Views[0].Proj[5] / float32(s.w)
+	prev := make([]float64, len(open))
+	var sum, step float64
+	samples := 0
+	for frame := range 12 {
+		at := mgl32.Vec3{-.78, .5, float32(frame)*.007 - .04}
+		s.p.Instances[1].Transform = mgl32.Translate3D(at.Elem()).Mul4(mgl32.Scale3D(rail.Elem()))
+		s.p.Volumes[1].Transform = mgl32.Translate3D(at.Elem()).Mul4(mgl32.Scale3D(haze.Elem()))
+		img := s.settle(1)
+		for y := 60; y < 100; y++ {
+			for x := 75; x < 96; x++ {
+				i := y*s.w + x
+				d := mgl32.Vec3{(float32(x) - 79.5) * pitch, 0, (float32(y) - 79.5) * pitch}.Sub(src)
+				span := func(half mgl32.Vec3) float32 {
+					lo, hi := float32(0), float32(1)
+					for k := range d {
+						a, b := (at[k]-half[k]-src[k])/d[k], (at[k]+half[k]-src[k])/d[k]
+						lo, hi = max(lo, min(a, b)), min(hi, max(a, b))
+					}
+					return max(0, hi-lo) * d.Len()
+				}
+				want := math.Exp(-density * float64(span(haze)))
+				if span(rail) > 0 {
+					want = 0
+				}
+				got := float64((img[i][0] - img[i][1]) / (open[i][0] - open[i][1]))
+				delta := got - want
+				sum += delta * delta
+				if frame > 0 {
+					step += (delta - prev[i]) * (delta - prev[i])
+				}
+				prev[i] = delta
+				samples++
+			}
+		}
+	}
+	rms, temporal := math.Sqrt(sum/float64(samples)), math.Sqrt(step/float64(samples))
+	t.Logf("fire visibility %d samples, %d bytes per source, edge RMS %.5f, temporal %.5f", samples, fireRows*16, rms, temporal)
+	if !(rms < .185 && temporal < .148) || fireRows*16 > 32768 {
+		t.Fatal("blurred or unstable fire visibility")
+	}
+}
+
 func TestVulkanFireVisibility(t *testing.T) {
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("requires Vulkan")
@@ -417,7 +599,7 @@ func TestVulkanFireVisibility(t *testing.T) {
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
 	s.looksDown(8)
 	s.p.Environment.Intensity = .00001
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
 	fire := s.volume(block(t, 2, gfx.VolumePoint{Emission: 1}))
 	s.p.Volumes = []gfx.Volume{{Volume: fire, Transform: mgl32.Translate3D(-1.6, 1, 0).Mul4(mgl32.Scale3D(.5, .5, .5)), Emission: mgl32.Vec3{32, 0, 0}}}
 	read := func() float32 {
@@ -425,7 +607,7 @@ func TestVulkanFireVisibility(t *testing.T) {
 		return c[0] - c[1]
 	}
 	lit := read()
-	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{-1.06, .5, 0}, mgl32.Vec3{.09, .45, .8})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{-1.06, .5, 0}, mgl32.Vec3{.09, .45, .8})
 	blocked := read()
 	s.p.Instances[1].Transform[14] = 2
 	clear := read()
@@ -440,11 +622,43 @@ func TestVulkanFireVisibility(t *testing.T) {
 	}
 }
 
+// A frame that draws nothing, as in a minimised window, does not lose the
+// light of a volume that is new or lit anew in it.
+func TestVulkanVolumeSkippedFrame(t *testing.T) {
+	picture := func(skip, fresh bool) mgl32.Vec3 {
+		s := volumeStage(t, Config{AntiAliasing: AAOff})
+		s.p.Environment.Intensity = .00001
+		volumes := []gfx.Volume{{Volume: s.volume(block(t, 3, gfx.VolumePoint{Density: 2})), Albedo: mgl32.Vec3{1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -5)}}
+		s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, 1}, Color: mgl32.Vec3{3, 3, 3}}
+		if !fresh {
+			s.p.Volumes = volumes
+		}
+		s.settle(3)
+		s.p.Volumes = volumes
+		s.p.Sun.Direction = mgl32.Vec3{0, 0, -1}
+		if skip {
+			w := s.p.Views[0].Width
+			s.p.Views[0].Width = 0
+			if err := s.r.Render(s.p); err != nil {
+				t.Fatal(err)
+			}
+			s.p.Views[0].Width = w
+		}
+		return s.settle(3)[32*64+32]
+	}
+	for _, fresh := range []bool{false, true} {
+		want, got := picture(false, fresh), picture(true, fresh)
+		if want[0] < .3 || !within(got[0], want[0], .005) {
+			t.Errorf("new volume %v: after a skipped frame it shows %v, want %v", fresh, got, want)
+		}
+	}
+}
+
 func TestVulkanSmokeThroughGlass(t *testing.T) {
 	s := volumeStage(t, Config{AntiAliasing: AAOff})
 	white := mgl32.Vec4{1, 1, 1, 1}
-	wall := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(white), Color: white, Transform: mgl32.Translate3D(0, 0, -12).Mul4(mgl32.Scale3D(30, 30, .1))}
-	glass := gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Material: s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: .1}), Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4))}
+	wall := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(white), Color: white, Transform: mgl32.Translate3D(0, 0, -12).Mul4(mgl32.Scale3D(30, 30, .1))}
+	glass := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Material: s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: .1}), Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4))}
 	s.p.Instances = []gfx.Instance{wall, glass}
 	id := s.volume(block(t, 3, gfx.VolumePoint{Density: .5}))
 	clear := s.settle(3)[32*64+32][0]

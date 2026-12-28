@@ -390,6 +390,42 @@ func TestReopen(t *testing.T) {
 	}
 }
 
+// A way that had to be relayed, and was silent for a while, is relayed again
+// at once: a player who dials several others in turn gives each less time than
+// PunchTimeout. It still becomes direct when the NATs let it.
+func TestRelayAfterSilence(t *testing.T) {
+	for _, symmetric := range []bool{true, false} {
+		l := newLab(t, true)
+		cut := !symmetric
+		inner := lossy{l.nat(symmetric).Host(), func(to netip.AddrPort, _ []byte) bool { return cut && to != serverAddr }}
+		a, b := l.client(inner, l.token(roomA)), l.client(l.nat(false).Host(), l.token(roomA))
+		l.run(time.Second, a, b)
+		pa, _ := b.c.Peer(a.key)
+		pb, ok := a.c.Peer(b.key)
+		if !ok {
+			t.Fatal("a does not find b")
+		}
+		_ = a.c.Send(l.now, pb, []byte{1})
+		l.run(12*time.Second, a, b)
+		cut, a.got, b.got = false, nil, nil
+		_ = a.c.Send(l.now, pb, []byte{2})
+		l.run(100*time.Millisecond, a, b)
+		_ = b.c.Send(l.now, pa, []byte{3})
+		l.run(100*time.Millisecond, a, b)
+		if len(a.got) != 1 || len(b.got) != 1 {
+			t.Fatalf("symmetric %v: %d and %d datagrams arrived", symmetric, len(a.got), len(b.got))
+		}
+		l.run(traverse.DefaultPunchTimeout, a, b)
+		want := traverse.Direct
+		if symmetric {
+			want = traverse.Relayed
+		}
+		if r, s := a.c.Route(pb), b.c.Route(pa); r != want || s != want {
+			t.Errorf("symmetric %v: routes %v and %v", symmetric, r, s)
+		}
+	}
+}
+
 // Relayed game traffic, at the rate a session sends, is held to the relay's
 // byte budget only. It leaves the control budget for the registrations and
 // introductions the member still has to send: here A introduces itself to a
@@ -445,5 +481,36 @@ func TestRelayLimits(t *testing.T) {
 	l.run(100*time.Millisecond, a, b)
 	if l.server.Stats().Throttled == before || len(b.got) > 400 {
 		t.Errorf("%d arrived, %+v", len(b.got), l.server.Stats())
+	}
+}
+
+// A client that many others visited remembers only those who are there, and
+// those who just left. Its Poll allocates nothing.
+func TestRoutesOfGuestsWhoLeft(t *testing.T) {
+	l := newLab(t, false)
+	host := l.client(l.nat(false).Host(), l.token(roomA))
+	l.run(time.Second, host)
+	const guests = 12
+	for range guests {
+		g := l.client(l.nat(false).Host(), l.token(roomA))
+		l.run(time.Second, host, g)
+		to, ok := g.c.Peer(host.key)
+		if !ok {
+			t.Fatal("the guest does not find the host")
+		}
+		if err := g.c.Send(l.now, to, []byte{1}); err != nil {
+			t.Fatal(err)
+		}
+		l.run(time.Second, host, g)
+		if at, _ := host.c.Peer(g.key); host.c.Route(at) != traverse.Direct {
+			t.Fatal("no way to the guest")
+		}
+		l.run(20*time.Second, host)
+	}
+	if n := host.c.Routes(); n > 3 {
+		t.Errorf("%d routes after %d guests came and went", n, guests)
+	}
+	if n := testing.AllocsPerRun(100, func() { host.c.Poll(l.now) }); n != 0 {
+		t.Errorf("Poll allocates %g times", n)
 	}
 }

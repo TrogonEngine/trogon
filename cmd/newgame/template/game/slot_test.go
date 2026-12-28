@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,7 +10,10 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/agents/plays"
+	"github.com/trogonengine/trogon/cmd/newgame/template/scenes"
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/mods/manager"
 	modruntime "github.com/trogonengine/trogon/mods/runtime"
@@ -75,6 +79,80 @@ func TestDamagedSave(t *testing.T) {
 	}
 	if from, err := play(false, 0); from != 11 || err != nil {
 		t.Errorf("continued at tick %d, %v", from, err)
+	}
+}
+
+// TestSaveAtAnyHeight checks that a save fits a level whose player does not
+// stand at height 0.
+func TestSaveAtAnyHeight(t *testing.T) {
+	level := scenes.Level
+	defer func() { scenes.Level = level }()
+	for _, y := range []string{"0.5", "-2", "3"} {
+		scenes.Level = bytes.Replace(level, []byte("[-4, 0, 0]"), []byte("[-4, "+y+", 0]"), 1)
+		if bytes.Equal(scenes.Level, level) {
+			t.Fatal("the level has another start")
+		}
+		o, dir := ModOptions(t.TempDir()), t.TempDir()
+		for _, from := range []uint64{0, 10} {
+			g := &Game{SaveSlot: "ferry"}
+			app := simulation(g, o, dir)
+			if err := app.Start(); err != nil {
+				t.Fatalf("height %s, from tick %d: %v", y, from, err)
+			}
+			if g.ticks != from {
+				t.Errorf("height %s: continued at tick %d, want %d", y, g.ticks, from)
+			}
+			for range 10 {
+				if err := (core.ManualDriver{}).Step(app); err != nil {
+					t.Fatal(err)
+				}
+			}
+			offer, _ := app.Resource[*agent.Playable]()
+			back, err := offer.Mark()
+			if err == nil {
+				err = back()
+			}
+			if err != nil {
+				t.Errorf("height %s: go back to a mark: %v", y, err)
+			}
+			if err := app.Shutdown(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// TestStartBetweenFloors checks that a level is refused if barriers keep its
+// player from moving.
+func TestStartBetweenFloors(t *testing.T) {
+	wall := t.TempDir()
+	for name, data := range map[string]string{
+		"mod.json":     `{"id": "wall", "name": "Wall"}`,
+		"records.json": `{"records": [{"kind": "barrier", "id": "wall:one", "fields": {"x": 20, "y": 0, "z": 20, "end_x": 24, "end_z": 20}}]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(wall, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := ModOptions(t.TempDir())
+	if err := o.Install(wall); err != nil {
+		t.Fatal(err)
+	}
+	level := scenes.Level
+	defer func() { scenes.Level = level }()
+	for y, fits := range map[string]bool{"0": true, "3": true, "0.5": false} {
+		scenes.Level = bytes.Replace(level, []byte("[-4, 0, 0]"), []byte("[-4, "+y+", 0]"), 1)
+		app := simulation(&Game{}, o, "")
+		err := app.Start()
+		if fits != (err == nil) || err != nil && !strings.Contains(err.Error(), "the level's Player") {
+			t.Errorf("height %s: %v", y, err)
+		}
+		if err == nil {
+			err = app.Shutdown()
+		}
+		if fits && err != nil {
+			t.Error(err)
+		}
 	}
 }
 
@@ -153,6 +231,14 @@ func TestDefeatKeepsSave(t *testing.T) {
 			}
 		}
 		atEnd = g.alive(playerID)
+		offer, _ := app.Resource[*agent.Playable]()
+		dead, err := plays.Compile(&agent.PlayTest{At: "/player/hp", Op: "eq", Value: []byte("0")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if met, err := dead.Met(offer); err != nil || met == atEnd {
+			t.Errorf("alive is %v, but to an agent %s, %v", atEnd, dead.Unmet(), err)
+		}
 		if err := app.Shutdown(); err != nil {
 			t.Fatal(err)
 		}

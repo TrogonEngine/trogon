@@ -88,6 +88,7 @@ func Run(t *testing.T, newStore Factory) {
 		{"CorruptData", testCorruptData},
 		{"CanonicalJSON", testCanonicalJSON},
 		{"CommandBufferMerge", testCommandBufferMerge},
+		{"CommandBufferAddAgain", testCommandBufferAddAgain},
 		{"DerivedIDs", testDerivedIDs},
 		{"StateHash", testStateHash},
 		{"RestoreEquivalence", testRestoreEquivalence},
@@ -921,6 +922,23 @@ func testInterpolation(t *testing.T, h *harness) {
 	if pa := prevX(a); pa != 50 {
 		t.Fatalf("a queued teleport did not skip the blend: previous x = %v", pa)
 	}
+	// A system that places it after a propagate sets the pose to blend from
+	// only where that propagate had none.
+	place := func(e world.Entity, x float32) {
+		p := world.IdentityGlobal()
+		p.Position[0] = x
+		s.Place(e, p)
+	}
+	place(a, 60)
+	if x := s.Get(a, world.GlobalTransformComponentID).(*world.GlobalTransform).Position[0]; x != 60 || prevX(a) != 60 {
+		t.Fatalf("placed at 60 after a teleport: x = %v, previous x = %v", x, prevX(a))
+	}
+	s.Propagate()
+	place(a, 61)
+	if pa := prevX(a); pa != 60 {
+		t.Fatalf("placed at 61 a tick later: previous x = %v, want 60", pa)
+	}
+	place(world.Entity{}, 1)
 	// Reparent: the global pose jumps, so the blend is skipped.
 	b := at(3, 1000)
 	s.Propagate()
@@ -1161,6 +1179,26 @@ func testCommandBufferMerge(t *testing.T, h *harness) {
 	}
 }
 
+// testCommandBufferAddAgain: an add after a remove is not a repeat.
+func testCommandBufferAddAgain(t *testing.T, h *harness) {
+	s := h.store(t)
+	e := spawn(t, s, ID(1))
+	r := world.RefID(ID(1))
+	var b world.CommandBuffer
+	b.Add(r, MarkerComponentID)
+	b.Remove(r, MarkerComponentID)
+	b.Add(r, MarkerComponentID)
+	b.Add(r, MarkerComponentID) // a duplicate again
+	b.Set(r, MarkerComponentID, 1, core.UintValue(5))
+	st := b.Flush(s, 7)
+	if m, ok := s.Get(e, MarkerComponentID).(*Marker); !ok || m.Kind != 5 {
+		t.Errorf("marker %+v after add, remove, add and set, want kind 5", m)
+	}
+	if want := (world.FlushStats{Added: 2, Removed: 1, Set: 1, Duplicates: 1}); st != want {
+		t.Errorf("stats %+v, want %+v", st, want)
+	}
+}
+
 func testDerivedIDs(t *testing.T, h *harness) {
 	run := func() []uuid.UUID {
 		s := h.store(t)
@@ -1268,6 +1306,7 @@ func testZeroAllocs(t *testing.T, h *harness) {
 		"Each":      func() { s.Each(with, count) },
 		"Propagate": func() { s.Propagate() },
 		"Previous":  func() { _, _ = s.Previous(e) },
+		"Place":     func() { s.Place(e, world.IdentityGlobal()) },
 		"FlushTeleport": func() {
 			buf.Teleport(world.RefID(ID(3)))
 			buf.Flush(s, 1)

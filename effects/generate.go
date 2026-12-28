@@ -168,7 +168,9 @@ func (e *Effect) stray(id uint64, v float64) {
 		}
 		s.Size = s.Size.Mul(grow)
 		n := math.Exp(v * r.signed())
-		s.Count = int(math.Ceil(float64(s.Count) * n))
+		if s.Count > 1 { // A single one stays single, here and in bursts.
+			s.Count = int(math.Ceil(float64(s.Count) * n))
+		}
 		for j := range s.Bursts {
 			if s.Bursts[j].Count > 1 {
 				s.Bursts[j].Count = int(math.Ceil(float64(s.Bursts[j].Count) * n))

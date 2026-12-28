@@ -69,8 +69,14 @@ func (e *studio) openEffects() {
 				g.Clips = append(g.Clips, x)
 			})
 		}
-		if len(g.Clips) > 1 {
-			p.act(p.row(false), "remove", "Remove link", true, func() { g.Clips = slices.Delete(g.Clips, clip, clip+1); clip = min(clip, len(g.Clips)-1) })
+		if n := len(g.Clips); n > 1 {
+			p.act(p.row(false), "remove", "Remove link", true, func() {
+				if len(g.Clips) != n {
+					return // a second click before the next paint
+				}
+				g.Clips = slices.Delete(g.Clips, clip, clip+1)
+				clip = min(clip, len(g.Clips)-1)
+			})
 		}
 		p.heading(false, "Timeline   ·   60 Hz")
 		p.number(false, "tick", fmt.Sprintf("Tick %d", tick), false, func(n int) { d.step(n * 10) },
@@ -104,14 +110,18 @@ func (e *studio) openEffects() {
 		curve := []*[]effects.Key{&c.Size, &c.Opacity, &c.Speed}[channel]
 		p.act(p.row(true), "channel", []string{"Size", "Opacity", "Speed"}[channel], false, func() { channel = (channel + 1) % 3 })
 		at := uint32(min(int(c.Duration), max(tick-int(c.Delay), 0)))
-		i, found := slices.BinarySearchFunc(*curve, at, func(k effects.Key, a uint32) int { return int(k.Tick) - int(a) })
+		// The buttons look again: the keys can change before the next paint.
+		find := func() (int, bool) {
+			return slices.BinarySearchFunc(*curve, at, func(k effects.Key, a uint32) int { return int(k.Tick) - int(a) })
+		}
+		i, found := find()
 		value := float32(1)
 		if found {
 			value = (*curve)[i].Value
 		}
 		setKey := func(v float32) {
 			k := effects.Key{Tick: at, Value: max(0, min(1024, v))}
-			if found {
+			if i, found := find(); found {
 				(*curve)[i] = k
 			} else {
 				*curve = slices.Insert(*curve, i, k)
@@ -120,7 +130,11 @@ func (e *studio) openEffects() {
 		p.number(true, "key", fmt.Sprintf("Key %d  ×%.2f", at, value), true, func(n int) { setKey(value + float32(n)*.1) },
 			number{name: fmt.Sprintf("Key %d", at), label: fmt.Sprintf("Key %d  ×", at), now: float64(value), hi: 1024, set: func(v float64) error { setKey(float32(v)); return nil }})
 		if found {
-			p.act(p.row(true), "delete", "Remove key", true, func() { *curve = slices.Delete(*curve, i, i+1) })
+			p.act(p.row(true), "delete", "Remove key", true, func() {
+				if i, found := find(); found {
+					*curve = slices.Delete(*curve, i, i+1)
+				}
+			})
 		}
 		for j := max(0, i-2); j < min(len(*curve), max(0, i-2)+4); j++ {
 			k := (*curve)[j]

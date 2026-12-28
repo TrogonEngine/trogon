@@ -4,7 +4,9 @@
 package virtualtexture
 
 import (
+	"cmp"
 	"container/list"
+	"errors"
 	"fmt"
 	"image"
 	"math/bits"
@@ -34,7 +36,11 @@ type slot struct {
 }
 
 type Cache struct {
+	anisotropic             bool
+	fadeFrames              uint8
+	fading                  map[Page]uint8
 	repeat                  bool
+	flat                    bool // the packed detail has no normal map
 	cfg                     Config
 	root, selected          int
 	scratch                 *image.NRGBA
@@ -46,6 +52,8 @@ type Cache struct {
 	wanted                  map[Page]struct{}
 	changes                 [64]image.Rectangle // recent page table edits for independent GPU bindings
 	live                    map[Page]*list.Element
+	failed                  map[Page]uint64 // the read that failed last, by the count of reads
+	reads                   uint64
 	lru                     list.List // most recently touched first, excludes the root
 	revision, atlasRevision uint64
 }
@@ -79,6 +87,28 @@ func texture(label string, n int, f gfx.TextureFormat) gfx.TextureData {
 	return gfx.TextureData{Label: label, Width: uint32(n), Height: uint32(n), Format: f, Mips: [][]byte{make([]byte, n*n*4)}}
 }
 
+// SetFiltering selects four-tap anisotropy for future bindings. A nonzero
+// fade blends a newly loaded tile with its resident ancestor over that
+// many successful updates, including updates with zero transfer budget.
+func (c *Cache) SetFiltering(anisotropic bool, fadeFrames uint8) {
+	c.anisotropic = anisotropic
+	c.fadeFrames = fadeFrames
+	if fadeFrames > 0 && c.fading == nil {
+		c.fading = make(map[Page]uint8)
+	}
+}
+func (c *Cache) advance() {
+	for p, age := range c.fading {
+		if int(age)+1 >= int(c.fadeFrames) {
+			delete(c.fading, p)
+		} else {
+			c.fading[p] = age + 1
+		}
+		if p.Mip >= c.selected {
+			c.paint(p, *c.live[p].Value.(*slot))
+		}
+	}
+}
 func (c *Cache) store(index int) {
 	c.atlasRevision++
 	c.slotRevision[index] = c.atlasRevision
@@ -108,6 +138,9 @@ func (c *Cache) paintLevel(area Page, next slot, level int) {
 		r = r.Add(image.Pt(c.cfg.Pages-2*(c.cfg.Pages>>level), c.cfg.Pages))
 	}
 	entry := [4]byte{byte(next.index % c.cfg.Side), byte(next.index / c.cfg.Side), byte(next.page.Mip), 255}
+	if age, ok := c.fading[next.page]; ok && c.fadeFrames != 0 {
+		entry[3] = byte(1 + 254*int(age)/int(c.fadeFrames))
+	}
 	changed := false
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		row := c.table.Mips[0][4*(y*c.cfg.Pages+r.Min.X):]
@@ -160,7 +193,7 @@ func (c *Cache) selectMip(mip int) {
 
 // Stats describes one Update. Pending excludes pages at finer levels than
 // the chosen mip. Resident includes the pinned root.
-type Stats struct{ Mip, Loaded, Evicted, Pending, Resident int }
+type Stats struct{ Mip, Loaded, Evicted, Pending, Resident, Fading int }
 
 // Update loads at most budget tiles for the visible rectangle.
 func (c *Cache) Update(visible image.Rectangle, mip, budget int) (Stats, error) {
@@ -169,8 +202,9 @@ func (c *Cache) Update(visible image.Rectangle, mip, budget int) (Stats, error) 
 
 // UpdateRegions covers a union of nonempty level-zero texel rectangles
 // with one shared read budget. Overlap counts once. The request coarsens
-// until all visible tiles fit. Read failures preserve the victim and
-// earlier successful reads. Retry the same call to resume.
+// until all visible tiles fit. Tiles whose read fails stay pending behind
+// their coarser stand-in and are read again after the others. A failed read
+// counts against the budget and evicts nothing. The errors return together.
 func (c *Cache) UpdateRegions(visible []image.Rectangle, mip, budget int) (Stats, error) {
 	return c.updateRegions(visible, mip, budget, false)
 }
@@ -196,9 +230,15 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 	for mip < c.root && !c.collect(visible, mip, capacity) {
 		mip++
 	}
+	return c.publish(mip, budget, pyramid)
+}
+
+func (c *Cache) publish(mip, budget int, pyramid bool) (s Stats, err error) {
+	capacity := c.cfg.Side*c.cfg.Side - 1
+	c.advance()
 	c.selectMip(mip)
 	s.Mip = mip
-	defer func() { s.Resident = 1 + len(c.live) }()
+	defer func() { s.Resident = 1 + len(c.live); s.Fading = len(c.fading) }()
 	if mip == c.root {
 		return s, nil
 	}
@@ -207,10 +247,13 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 			c.wanted = make(map[Page]struct{})
 		}
 		clear(c.wanted)
+		for _, p := range c.requests {
+			c.wanted[p] = struct{}{}
+		}
 		for i := 0; i < len(c.requests) && len(c.requests) < capacity; i++ {
 			p := c.requests[i]
 			if p.Mip+1 >= c.root {
-				break
+				continue
 			}
 			parent := Page{X: p.X / 2, Y: p.Y / 2, Mip: p.Mip + 1}
 			if _, found := c.wanted[parent]; found {
@@ -228,16 +271,30 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 			s.Pending++
 		}
 	}
+	if len(c.failed) > capacity {
+		clear(c.failed) // most of them are out of view
+	}
+	if len(c.failed) > 0 {
+		slices.SortStableFunc(c.requests, func(a, b Page) int { return cmp.Compare(c.failed[a], c.failed[b]) })
+	}
+	var failures []error
 	for _, p := range c.requests {
-		if s.Loaded == budget || s.Pending == 0 {
+		if s.Loaded+len(failures) == budget || s.Pending == 0 {
 			break
 		}
 		if c.live[p] != nil {
 			continue
 		}
+		c.reads++
 		if err := c.cfg.Read(p, c.scratch); err != nil {
-			return s, fmt.Errorf("virtualtexture: page %+v: %w", p, err)
+			if c.failed == nil {
+				c.failed = make(map[Page]uint64)
+			}
+			c.failed[p] = c.reads
+			failures = append(failures, fmt.Errorf("virtualtexture: page %+v: %w", p, err))
+			continue
 		}
+		delete(c.failed, p)
 		// Read succeeded. Reuse the victim's node and its physical slot
 		// together, keeping the LRU allocation-free once the atlas is full.
 		var e *list.Element
@@ -245,6 +302,7 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 			e = c.lru.Back()
 			victim := e.Value.(*slot)
 			delete(c.live, victim.page)
+			delete(c.fading, victim.page)
 			if victim.page.Mip >= mip {
 				c.hide(victim.page)
 			}
@@ -257,11 +315,14 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 		page.page = p
 		c.store(page.index)
 		c.live[p] = e
+		if c.fadeFrames != 0 {
+			c.fading[p] = 0
+		}
 		c.paint(p, *page)
 		s.Loaded++
 		s.Pending--
 	}
-	return s, nil
+	return s, errors.Join(failures...)
 }
 
 // Bound temporary storage by the atlas capacity, even for a full view

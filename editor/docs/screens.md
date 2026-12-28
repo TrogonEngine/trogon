@@ -19,9 +19,9 @@ Choose **UI Design** or press **U** to edit menus, HUDs and other game screens. 
 
 **Colours and texts** holds the named colours and text styles of the project. A screen uses the name, so a change shows in all screens. These changes are saved at once, and **Ctrl+Z** does not take them back.
 
-Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere.
+Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere. Values of the game keep working in it, and what it uses of a **List** row or of the enclosing part is passed on to it. A part keeps its places for other screen sizes. Several widgets that each have such places in a Stack cannot become one part: make a part of each.
 
-Point at a row in **Structure** to hide a widget or lock it while you edit. **How it looks** in the inspector shows a button at rest, under the pointer, pressed, with the focus and turned off.
+Point at a row in **Structure** to hide a widget or lock it while you edit. A hidden widget is hidden in the game too, at every screen size. If a value of the game shows it, the file keeps that value in a comment and **Show** puts it back. **How it looks** in the inspector shows a button at rest, under the pointer, pressed, with the focus and turned off.
 
 ## Lists for game screens
 
@@ -184,7 +184,7 @@ If the file is missing, Studio shows a template. It creates the file when you ed
 
 ## Add widgets
 
-**Add** starts with **Text**, **Button** and **Image**. Click an item to add it to the selected container, or drag it onto the canvas. An Image needs a PNG or JPEG file in the folder of the screen.
+**Add** starts with **Text**, **Button** and **Image**. Click an item to add it to the selected container, or drag it onto the canvas. An Image needs a PNG or JPEG file in the folder of the screen. The assets panel counts it as used. Rename or move it inside that folder and the screen follows. To take it elsewhere, move the screen with it.
 
 While you drag, Studio shows where the widget will land:
 
@@ -245,7 +245,7 @@ The line below the canvas reports file errors and widgets that do not fit. Studi
 
 ### Use screens in a game
 
-Keep reusable forms as `.screen` files in the same folder. Changes appear in the preview. The [example HUD](../examples/minimal/screens/hud.screen) includes a health meter and inventory. For game forms such as `Meter` and `PauseMenu`, open files through `game.Files` in `ui/screen/game`.
+Keep reusable forms as `.screen` files in the same folder. Changes appear in the preview. The assets panel counts a form as used by the screens around it. It keeps its name, and moves together with them. The [example HUD](../examples/minimal/screens/hud.screen) includes a health meter and inventory. For game forms such as `Meter` and `PauseMenu`, open files through `game.Files` in `ui/screen/game`.
 
 The [uiscreen package](../uiscreen) opens, checks and journals screens without a window. Its `Picture` function renders a file at the requested game window size. Agent hosts use it for `viewport.capture` with a `screen`.
 

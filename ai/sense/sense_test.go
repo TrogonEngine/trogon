@@ -1,6 +1,7 @@
 package sense_test
 
 import (
+	"errors"
 	"math"
 	"slices"
 	"testing"
@@ -235,6 +236,48 @@ func TestHearing(t *testing.T) {
 	}
 }
 
+// ground is a floor at height 0. With a hatch there is only that instead: a
+// collider that every ray meets half a metre before it ends.
+type ground struct{ hatch uuid.UUID }
+
+func (g ground) RayCast(o, d mgl32.Vec3, far float32, _ uint32) (physics.Hit, bool) {
+	if g.hatch != (uuid.UUID{}) {
+		return physics.Hit{Entity: g.hatch, Normal: d.Normalize().Mul(-1), Distance: far - .5}, true
+	}
+	k := -o[1] / d[1] // rays that end on the floor meet it, give or take rounding
+	return physics.Hit{Entity: uuid.UUID{8}, Normal: mgl32.Vec3{0, 1, 0}, Distance: far * min(k, 1)}, k > 0 && k <= 1.001
+}
+
+// The floor under a thing does not hide it, and nor does its own collider.
+func TestThingsAreNoWalls(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		space ground
+		at    mgl32.Vec3
+		open  bool
+	}{
+		{"on the floor", ground{}, mgl32.Vec3{3, 0, 1}, true},
+		{"a hair under it", ground{}, mgl32.Vec3{3, -.004, 1}, true},
+		{"below it", ground{}, mgl32.Vec3{3, -.5, 1}, false},
+		{"in its own collider", ground{foe}, mgl32.Vec3{3, 0, 1}, true},
+		{"in another collider", ground{uuid.UUID{8}}, mgl32.Vec3{3, 0, 1}, false},
+	} {
+		h, s := ears(t), see(t, eyes)
+		eye := mgl32.Vec3{0, 1.6, 0}
+		h.Emit(sense.Sound{foe, tt.at, 20, 1})
+		l, w := []sense.Listener{{ID: me, At: eye}}, []sense.Watcher{{ID: me, Eye: eye, Forward: mgl32.Vec3{1}}}
+		if err := errors.Join(h.Step(tt.space, l), s.Step(1, tt.space, w, []sense.Target{{foe, tt.at}})); err != nil {
+			t.Fatal(err)
+		}
+		if clear := l[0].Heard.Strength > .8; clear != tt.open {
+			t.Errorf("%s: heard at %v", tt.name, l[0].Heard.Strength)
+		}
+		if seen := len(w[0].Seen) == 1; seen != tt.open {
+			t.Errorf("%s: seen %t", tt.name, seen)
+		}
+	}
+}
+
 // Two sounds and 50 listeners take 100 rays: 13 ticks at 8 rays.
 func TestHearingBudget(t *testing.T) {
 	h, space := ears(t), &wall{at: 50}
@@ -394,11 +437,53 @@ func TestSightRefreshAcrossWrap(t *testing.T) {
 
 func TestHearingRejectsInvalidCursor(t *testing.T) {
 	h, l := ears(t), []sense.Listener{{ID: me}}
+	h.Next = 1
+	if err := h.Step(&wall{}, l); err == nil || h.Next != 1 {
+		t.Fatalf("a turn without a sound: err=%v, next=%d", err, h.Next)
+	}
 	h.Emit(sense.Sound{Source: foe, At: mgl32.Vec3{5}, Carry: 20})
-	for _, next := range []int{-1, len(l), len(l) + 1} {
-		h.Next = next
-		if err := h.Step(&wall{}, l); err == nil || len(h.Queue) != 1 || h.Next != next || l[0].Heard.Strength != 0 {
-			t.Fatalf("next %d: err=%v, queue=%v, next=%d, heard=%v", next, err, h.Queue, h.Next, l[0].Heard)
+	h.Next = -1
+	if err := h.Step(&wall{}, l); err == nil || len(h.Queue) != 1 || h.Next != -1 || l[0].Heard.Strength != 0 {
+		t.Fatalf("err=%v, queue=%v, next=%d, heard=%v", err, h.Queue, h.Next, l[0].Heard)
+	}
+}
+
+// Agents that die while a sound waits for rays do not make the others deaf.
+func TestHearingAfterListenersLeave(t *testing.T) {
+	for _, left := range []int{6, 5, 1, 0} {
+		h, space := ears(t), &wall{at: 50}
+		h.Rays = 6
+		l := make([]sense.Listener, 10)
+		for i := range l {
+			l[i].ID = uuid.UUID{9, byte(i)}
+		}
+		step := func(l []sense.Listener) {
+			t.Helper()
+			before := space.rays
+			if err := h.Step(space, l); err != nil {
+				t.Fatalf("%d left: %v", left, err)
+			}
+			if space.rays-before > h.Rays {
+				t.Fatalf("%d left: cast %d rays", left, space.rays-before)
+			}
+		}
+		h.Emit(sense.Sound{foe, mgl32.Vec3{5}, 20, 1})
+		step(l)
+		if h.Next != 6 {
+			t.Fatalf("next is %d", h.Next)
+		}
+		l = l[len(l)-left:] // the first ones die, and the last ones have heard nothing
+		h.Emit(sense.Sound{foe, mgl32.Vec3{10}, 20, 2})
+		for range 4 {
+			step(l)
+		}
+		if len(h.Queue) != 0 || h.Next != 0 {
+			t.Errorf("%d left: queue %v, next %d", left, h.Queue, h.Next)
+		}
+		for i := range l {
+			if l[i].Heard.Tick != 2 || l[i].Heard.Strength != .5 {
+				t.Errorf("%d left: listener %d heard %+v", left, i, l[i].Heard)
+			}
 		}
 	}
 }

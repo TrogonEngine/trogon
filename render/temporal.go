@@ -20,22 +20,66 @@ type temporalCamera struct {
 	raySize      mgl32.Vec4
 	wind, phase  mgl32.Vec4
 	paths, flows [4]mgl32.Vec4
+	boxes        [8]mgl32.Vec4
 }
 
 type temporalTargets struct {
-	layers          temporalLayers
-	adapterFrame    TemporalDispatch
-	generated       gfx.TextureID
-	generatedFrame  uint64
-	generatedFormat gfx.TextureFormat
-	velocity        gfx.TextureID
-	base, sums      gfx.TextureID
-	merge           gfx.BindGroupID
-	blur            [2]motionLens
-	frames          [2]temporalFrame
-	last, next      temporalCamera
-	write           int
-	encoded         bool
+	layers           temporalLayers
+	effects          effectHistory
+	reflection       reflectionHistory
+	linear           radianceHistory
+	adapterFrame     TemporalDispatch
+	generated        gfx.TextureID
+	generatedFrame   uint64
+	generatedFormat  gfx.TextureFormat
+	velocity         gfx.TextureID
+	base, sums       gfx.TextureID
+	merge            gfx.BindGroupID
+	blur             [2]motionLens
+	frames           [2]temporalFrame
+	last, next       temporalCamera
+	write            int
+	encoded          bool
+	resumeBucket     [2]uint32
+	resumeConfidence float32
+}
+
+// TAA history stores colour and depth at output resolution. A scale
+// change can keep the last submitted image and stable camera, but never
+// input-size resources, pane ownership, provider state or ray history.
+func (r *Renderer) rescaleTargets(t *viewTargets, oldScale float32) {
+	h := &t.taa
+	previous := &h.frames[1-h.write]
+	if t.role != roleOutput || !r.temporal() || r.adapter.Generate != nil || r.adapter.Upscale != nil || r.fidelity != nil ||
+		h.last.age == 0 || h.layers.last != 0 || previous.color == 0 || h.encoded || t.nativeBW == 0 {
+		r.freeTargets(t, true)
+		return
+	}
+	color, last := previous.color, h.last
+	previous.color = 0
+	bucket := [2]uint32{t.nativeBW, t.nativeBH}
+	r.freeTargets(t, true)
+	last.raySize = mgl32.Vec4{}
+	h.last = last
+	h.frames[1].color = color
+	h.resumeBucket = bucket
+	scale := r.sceneScale()
+	h.resumeConfidence = min(scale, oldScale) / max(scale, oldScale)
+}
+
+// Bucket planning runs again on the next draw. Do not attach a retained
+// image to a different output allocation or a newly registered provider.
+func (r *Renderer) replaceTargets(t *viewTargets, w, h uint32) {
+	taa := &t.taa
+	if taa.resumeBucket != [2]uint32{w, h} || taa.last.frame == 0 || !r.temporal() || t.role != roleOutput ||
+		r.adapter.Generate != nil || r.adapter.Upscale != nil || r.fidelity != nil {
+		r.freeTargets(t, true)
+		return
+	}
+	color, last, confidence := taa.frames[1].color, taa.last, taa.resumeConfidence
+	taa.frames[1].color = 0
+	r.freeTargets(t, true)
+	taa.frames[1].color, taa.last, taa.resumeConfidence = color, last, confidence
 }
 
 func temporalKey() gfx.PipelineKey { return fullscreenKey(temporalShader, 0, hdrFormat) }
@@ -51,6 +95,9 @@ func (h *temporalTargets) release(r *Renderer) {
 		r.Defer(s.hud.Resource())
 	}
 	h.layers.release(r)
+	h.effects.release(r)
+	h.linear.release(r)
+	r.Defer(h.reflection.guide.Resource())
 	for _, s := range h.frames {
 		r.Defer(s.color.Resource())
 	}
@@ -63,6 +110,7 @@ func (h *temporalTargets) release(r *Renderer) {
 }
 
 func (h *temporalTargets) finish(frame uint64, complete bool) {
+	h.resumeConfidence = 0
 	if complete && h.encoded && h.next.frame == frame {
 		h.layers.last = h.layers.count
 		for i := range h.layers.count {
@@ -87,7 +135,7 @@ func temporalOffsets() [8]mgl32.Vec2 {
 
 func (h *temporalTargets) fill(f *gpuFrame, v *gfx.View, frame uint64, multisampled bool) {
 	c := h.last
-	h.next = temporalCamera{wind: f.Wind, phase: f.WindPhase, paths: f.WindPaths, flows: f.WindFlows, lensHistory: lensHistory{frame, v.View, v.Proj, v.Lens.Origin, f.OutputSize, v.Target}}
+	h.next = temporalCamera{wind: f.Wind, phase: f.WindPhase, paths: f.WindPaths, flows: f.WindFlows, boxes: f.WindBoxes, lensHistory: lensHistory{frame, v.View, v.Proj, v.Lens.Origin, f.OutputSize, v.Target}}
 	// Use a centred, spatially filtered first frame. Projection changes,
 	// discontinuities and missing views start a new sequence.
 	if c.frame == 0 || c.frame+1 != frame || v.Lens.Cut || c.target != v.Target || c.size != f.OutputSize || c.proj != v.Proj {
@@ -106,8 +154,13 @@ func (h *temporalTargets) fill(f *gpuFrame, v *gfx.View, frame uint64, multisamp
 		f.TemporalClip = c.proj.Mul4(relative).Mul4(f.InvProj)
 	}
 	f.PriorWind, f.PriorWindPhase = c.wind, c.phase
-	f.PriorWindPaths, f.PriorWindFlows = c.paths, c.flows
+	f.PriorWindPaths, f.PriorWindFlows, f.PriorWindBoxes = c.paths, c.flows, c.boxes
 	f.TemporalWeight = min(.9, float32(c.age+1)/float32(c.age+2))
+	if h.resumeConfidence > 0 {
+		// Reduce trust for one frame by the change in sampling footprint.
+		// The shader still rejects disocclusions and clips local colour.
+		f.TemporalWeight *= h.resumeConfidence
+	}
 	offsets := temporalOffsets()
 	offset := offsets[c.age%uint64(len(offsets))]
 	// Cover one complete input pixel even at half resolution.
@@ -134,7 +187,7 @@ func (h *temporalTargets) fill(f *gpuFrame, v *gfx.View, frame uint64, multisamp
 	f.InvViewProj = f.InvViewProj.Mul4(undo)
 }
 
-func (r *Renderer) resolveTemporal(ctx *gfx.PassContext, t *viewTargets, group *gfx.BindGroupID) (bool, error) {
+func (r *Renderer) resolveTemporal(ctx *gfx.PassContext, t *viewTargets, group *gfx.BindGroupID, lens bool) (bool, error) {
 	pipe, ok, failed := r.ready(temporalKey())
 	if failed {
 		return false, errBuiltinFailed
@@ -162,6 +215,16 @@ func (r *Renderer) resolveTemporal(ctx *gfx.PassContext, t *viewTargets, group *
 	}
 	if r.fidelity != nil {
 		b.TaaScene = r.fidelity.views[ctx.ViewIndex].images[0]
+	} else if r.adapter.SceneLinear {
+		b.TaaScene = h.linear.input
+	}
+	if r.adapter.SceneLinear {
+		for i := range h.linear.result {
+			if err := r.layerSurface(&h.linear.result[i], "taa.reconstructed", t.nativeBW, t.nativeBH); err != nil {
+				return false, err
+			}
+		}
+		b.TaaPrevious = h.linear.result[1-h.write]
 	}
 	// Removing the last pane exposes the previous opaque history immediately.
 	if h.layers.last != 0 {
@@ -200,10 +263,20 @@ func (r *Renderer) resolveTemporal(ctx *gfx.PassContext, t *viewTargets, group *
 	}
 	c := ctx.Cmds
 	if r.adapter.Generate != nil || r.adapter.Upscale != nil {
+		if r.adapter.EffectGuides {
+			if ok, err := r.drawEffectGuides(ctx, t); !ok {
+				return false, err
+			}
+		}
 		h.adapterFrame = r.adapterFrame(ctx, t, dst)
 		if r.adapter.Upscale != nil {
 			if err := encodeAdapter(c, r.adapter.Upscale, h.adapterFrame); err != nil {
 				return false, err
+			}
+			if r.adapter.SceneLinear {
+				if err := h.linear.grade(r, ctx, t, lens); err != nil {
+					return false, err
+				}
 			}
 			h.encoded = true
 			return true, nil

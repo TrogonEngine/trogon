@@ -724,6 +724,7 @@
       "knobs": "[]agent.PlayKnobValue,omitempty",
       "mark": "string,omitempty",
       "missed": "uint64,omitempty",
+      "no_picture": "string,omitempty",
       "note": "string,omitempty",
       "png": "[]uint8,omitempty",
       "ran": "int,omitempty",
@@ -744,6 +745,7 @@
       "steps": "int"
     },
     "PlayStep": {
+      "away": "bool,omitempty",
       "hold": "[]string,omitempty",
       "look": "*[2]float32,omitempty",
       "move": "*[2]float32,omitempty",

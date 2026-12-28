@@ -49,7 +49,8 @@ func NewMatcher(clips []Clip, samples []MotionSample) (*Matcher, error) {
 
 // Match selects a target at a decision tick. The current phase has a small
 // continuation bonus to avoid restarting a matching stride. Between searches
-// call Clock.Advance normally, then solve ground contact with Footing.
+// call Clock.Advance normally, which emits the markers at the sample's tick
+// too when the clock went there, then solve ground contact with Footing.
 func (m *Matcher) Match(c *Clock, want MotionFeatures) (MotionSample, error) {
 	if m == nil || len(m.samples) == 0 || c == nil || !want.valid() || c.Started && (int(c.Current) >= len(m.clips) || c.Time > uint64(m.clips[c.Current].Duration)*One) {
 		return MotionSample{}, fmt.Errorf("invalid motion query")
@@ -80,7 +81,7 @@ func (m *Matcher) Match(c *Clock, want MotionFeatures) (MotionSample, error) {
 		if !c.Started {
 			c.Previous, c.From, c.Blended = c.Current, c.Time, m.clips[c.Current].Fade
 		}
-		c.Started = true
+		c.Started, c.Jumped = true, true
 	}
 	return best, nil
 }

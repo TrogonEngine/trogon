@@ -5,6 +5,19 @@
 // than the distance to the planet's centre, which 32 bits hold to half a
 // metre only.
 #include "sky_air_pass.wgsl"
+#include "aerosol.wgsl"
+
+fn air_dust(p:vec3<f32>, dir:vec3<f32>, reach:f32)->f32 {
+    var column=0.0;
+    for (var i=0u;i<u32(air.side.w);i++) {
+        column+=aerosol_column(air.aerosol_field[i*2u],air.aerosol_field[i*2u+1u].xyz,p,dir,reach);
+    }
+    return column;
+}
+
+fn dust_through(p:vec3<f32>,dir:vec3<f32>)->vec3<f32> {
+    return exp(-air.haze_loss.rgb*air_dust(p,dir,1e9));
+}
 
 const AIR_PI = 3.14159265;
 const AIR_SLICES = 32.0;
@@ -21,9 +34,9 @@ struct AirLight {
     through: vec3<f32>,
 };
 
-fn air_medium(h: f32) -> AirMedium {
+fn air_medium(h: f32, dust: f32) -> AirMedium {
     var m: AirMedium;
-    let haze = exp(-h * air.shape.w);
+    let haze = exp(-h * air.shape.w) + dust;
     m.rayleigh = air.rayleigh.rgb * exp(-h * air.shape.z);
     m.haze = air.haze.rgb * haze;
     m.loss = m.rayleigh + air.haze_loss.rgb * haze + air.ozone.rgb * max(0.0, 1.0 - abs(h - 25.0) / 15.0);
@@ -90,8 +103,8 @@ fn air_haze_phase(nu: f32) -> f32 {
 
 // Light scattered toward the camera at a point, per kilometre, from one of
 // the two lights.
-fn air_scatter(m: AirMedium, h: f32, mus: f32, nu: f32, toward: vec4<f32>, light: vec3<f32>) -> vec3<f32> {
-    let direct = air_sunlight(h, mus, toward.w);
+fn air_scatter(p:vec3<f32>, m: AirMedium, h: f32, mus: f32, nu: f32, toward: vec4<f32>, light: vec3<f32>) -> vec3<f32> {
+    let direct = air_sunlight(h, mus, toward.w)*dust_through(p,toward.xyz);
     let single = m.rayleigh * (3.0 / (16.0 * AIR_PI) * (1.0 + nu * nu)) + m.haze * air_haze_phase(nu);
     return light * (single * direct + (m.rayleigh + m.haze) * air_many(h, mus));
 }
@@ -106,6 +119,7 @@ fn air_march(dir: vec3<f32>, limit: f32, steps: u32, with_ground: bool) -> AirLi
     var suns = vec2<f32>(dot(air.sun.xyz, air.eye.xyz), dot(air.moon.xyz, air.eye.xyz));
     let nu = vec2<f32>(dot(dir, air.sun.xyz), dot(dir, air.moon.xyz));
     var rest = limit;
+    var entry = 0.0;
     if (h > air.shape.y) {
         // From space the ray first has to meet the air.
         let r = air.shape.x + h;
@@ -114,6 +128,7 @@ fn air_march(dir: vec3<f32>, limit: f32, steps: u32, with_ground: bool) -> AirLi
         if (mu >= 0.0 || disc < 0.0) { return out; }
         let skip = -b - sqrt(disc);
         rest -= skip;
+        entry = skip;
         if (rest <= 0.0) { return out; }
         let r1 = air.shape.x + air.shape.y;
         h = air.shape.y;
@@ -133,10 +148,12 @@ fn air_march(dir: vec3<f32>, limit: f32, steps: u32, with_ground: bool) -> AirLi
         last = next;
         let at = air_along(h, mu, t);
         let there = (r * suns + t * nu) / at.y;
-        let m = air_medium(at.x);
-        var light = air_scatter(m, at.x, there.x, nu.x, air.sun, air.sun_light.rgb);
+        let p = dir*(entry+t);
+        let extra = air_dust(dir*(entry+next-dt),dir,dt)/max(dt,1e-12);
+        let m = air_medium(at.x, extra);
+        var light = air_scatter(p, m, at.x, there.x, nu.x, air.sun, air.sun_light.rgb);
         if (air.moon_light.w >= 0.0) {
-            light += air_scatter(m, at.x, there.y, nu.y, air.moon, air.moon_light.rgb);
+            light += air_scatter(p, m, at.x, there.y, nu.y, air.moon, air.moon_light.rgb);
         }
         let step = exp(-m.loss * dt);
         out.light += out.through * light * (1.0 - step) / max(m.loss, vec3<f32>(1e-9));
@@ -145,9 +162,9 @@ fn air_march(dir: vec3<f32>, limit: f32, steps: u32, with_ground: bool) -> AirLi
     if (with_ground && reach.y > 0.0 && reach.x <= rest) {
         let at = air_along(h, mu, reach.x);
         let there = (r * suns + reach.x * nu) / at.y;
-        var light = air.sun_light.rgb * (air_sunlight(0.0, there.x, air.sun.w) * max(there.x, 0.0) / AIR_PI + air_many(0.0, there.x));
+        var light = air.sun_light.rgb * (air_sunlight(0.0, there.x, air.sun.w) * dust_through(dir*(entry+reach.x),air.sun.xyz) * max(there.x, 0.0) / AIR_PI + air_many(0.0, there.x));
         if (air.moon_light.w >= 0.0) {
-            light += air.moon_light.rgb * (air_sunlight(0.0, there.y, air.moon.w) * max(there.y, 0.0) / AIR_PI + air_many(0.0, there.y));
+            light += air.moon_light.rgb * (air_sunlight(0.0, there.y, air.moon.w) * dust_through(dir*(entry+reach.x),air.moon.xyz) * max(there.y, 0.0) / AIR_PI + air_many(0.0, there.y));
         }
         out.light += out.through * air.ground.rgb * light;
         out.through = vec3<f32>(0.0);

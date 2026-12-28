@@ -371,9 +371,10 @@ func (e *studio) inspectorRows(dock image.Rectangle) []partRow {
 		rows = append(rows, e.transformRows(dock)...)
 	} else {
 		ct, _ := e.store().Types().ByID(world.TransformComponentID)
+		s := e.laneState()
 		for i := range 3 {
 			if e.found(ct.Name(), &ct.Schema().Fields[i]) {
-				rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, i) }})
+				rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, i, s) }})
 			}
 		}
 	}

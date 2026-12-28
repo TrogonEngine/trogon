@@ -3,7 +3,7 @@
 // the pixel (local_exposure.wgsl). It moves toward middle grey, and the
 // pixel's difference to it stays.
 fn local_gain(c: vec3<f32>, uv: vec2<f32>) -> f32 {
-    let l = clamp(log2(max(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.000244)), -12.0, 12.0);
+    let l = clamp(log2(max(dot(c, scene_luma()), 0.000244)), -12.0, 12.0);
     let slice = clamp(l + 12.0, 0.0, 15.0);
     let low = min(floor(slice), 14.0);
     let at = clamp(uv * vec2<f32>(32.0, 18.0), vec2<f32>(0.5), vec2<f32>(31.5, 17.5));

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -15,8 +16,11 @@ import (
 
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/editor/internal/filestamp"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/ui/screen"
 )
 
 // Binding identifies a single consumer field. A zero GUID denotes a path.
@@ -26,6 +30,9 @@ type Binding struct {
 	GUID                assets.GUID
 	Node                string `json:",omitempty"`
 	span                pathSpan
+	form                bool   // Target is used by the name of its file, not by a path
+	optional            bool   // it is no mistake if there is no such file
+	widget              string // that got Target in a property of its own, which only a form can have
 }
 
 // Dependencies indexes one read-only project snapshot. Orphans have no
@@ -46,7 +53,7 @@ func linkOrder(a, b Binding) int {
 
 func sourceDoc(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl":
+	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl", ".screen", ".mtlx":
 		return true
 	}
 	return name == projectcfg.SettingsFile
@@ -55,7 +62,150 @@ func sourceDoc(name string) bool {
 // Inspect takes the project root (including assets, scenes and character
 // libraries). Unlike opening a baker, this never creates sidecars or caches.
 func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
-	list, err := ListContext(ctx, root)
+	return new(inspector).inspect(ctx, root)
+}
+
+// inspector inspects one project several times in a row. It reads a file
+// again only when it changed, and parses it only when its bytes did.
+type inspector struct {
+	items  map[string]trackedFile // by the name of the source
+	docs   map[string]*sourceFile
+	links  []Binding // room for those of the whole project
+	parsed int       // documents and imported sources, for the tests
+}
+
+type trackedFile struct {
+	stamp filestamp.Stamp // of the sidecar
+	item  Item
+}
+
+// sourceFile is what a document says, whatever other files there are.
+type sourceFile struct {
+	stamp filestamp.Stamp
+	sum   [32]byte
+	links []Binding
+	err   error
+	nodes map[string]bool // of a model, once a link needs them
+	side  [32]byte        // the sidecar that parts comes from
+	parts []assets.GUID   // of a model, once a link needs them
+}
+
+// tracked is the function tracked, from memory if the sidecar did not change.
+func (c *inspector) tracked(root *os.Root, name string) (Item, bool, error) {
+	info, err := root.Lstat(name + bake.MetaExt)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Item{}, false, nil
+	}
+	if err != nil {
+		return tracked(root, name) // which says what is wrong
+	}
+	if old, ok := c.items[name]; ok && old.stamp.Holds(info) {
+		return old.item, true, nil
+	}
+	stamp := filestamp.New(info)
+	it, ok, err := tracked(root, name)
+	if ok && err == nil {
+		if c.items == nil {
+			c.items = map[string]trackedFile{}
+		}
+		c.items[name] = trackedFile{stamp, it}
+	}
+	return it, ok, err
+}
+
+// doc reads the links of a document. It fails if the file cannot be read; what
+// is wrong inside of it is in err of the result.
+func (c *inspector) doc(root *os.Root, types *world.Types, name string) (*sourceFile, error) {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	old := c.docs[name]
+	if old != nil && old.stamp.Holds(info) {
+		return old, nil
+	}
+	stamp := filestamp.New(info)
+	data, err := read(root, name, assets.DefaultLimits().MaxFileBytes)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(data)
+	if old != nil && old.sum == sum {
+		old.stamp = stamp
+		return old, nil
+	}
+	c.parsed++
+	f := &sourceFile{stamp: stamp, sum: sum}
+	var refs []bake.AssetReference
+	switch strings.ToLower(path.Ext(name)) {
+	case ".scene", ".prefab":
+		refs, f.err = bake.SceneReferences(types, data)
+	case ".material":
+		refs, f.err = bake.MaterialReferences(data)
+	default:
+		f.links, f.err = pathLinks(name, data)
+	}
+	if f.err == nil {
+		for _, ref := range refs {
+			f.links = append(f.links, Binding{From: name, Field: ref.Field, GUID: ref.GUID})
+		}
+	}
+	slices.SortFunc(f.links, linkOrder) // once, so that sorting them all is quick
+	if c.docs == nil {
+		c.docs = map[string]*sourceFile{}
+	}
+	c.docs[name] = f
+	return f, nil
+}
+
+// parts lists the assets inside a source. broken tells that the source cannot
+// be imported.
+func (c *inspector) parts(ctx context.Context, root *os.Root, name string) (ids []assets.GUID, broken bool, err error) {
+	raw, err := read(root, name+bake.MetaExt, 1<<20)
+	if err != nil {
+		return nil, false, err
+	}
+	sum, f := sha256.Sum256(raw), c.docs[name]
+	if f != nil && f.parts != nil && f.side == sum {
+		return f.parts, false, nil
+	}
+	data, err := read(root, name, assets.DefaultLimits().MaxFileBytes)
+	if err != nil {
+		return nil, false, err
+	}
+	side, err := bake.ParseMeta(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	c.parsed++
+	out, err := parts(ctx, root, name, side, data)
+	if err != nil {
+		return nil, true, err
+	}
+	ids = make([]assets.GUID, len(out))
+	for i := range out {
+		ids[i] = out[i].GUID
+	}
+	if f != nil && f.sum == sha256.Sum256(data) {
+		f.parts, f.side = ids, sum
+	}
+	return ids, false, nil
+}
+
+func (c *inspector) nodes(root *os.Root, name string) (map[string]bool, error) {
+	f := c.docs[name]
+	if f != nil && f.nodes != nil {
+		return f.nodes, nil
+	}
+	names, err := modelNodes(root, name)
+	if f != nil && err == nil {
+		f.nodes = names
+	}
+	return names, err
+}
+
+func (c *inspector) inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
+	list, err := listItems(ctx, root, c.tracked)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +220,8 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 	if err != nil {
 		return nil, err
 	}
-	var links []Binding
+	links := c.links[:0]
+	defer func() { c.links = links }()
 	problem := func(name, msg string) { g.Broken = append(g.Broken, bake.Problem{Path: name, Msg: msg}) }
 	unreadable := func(name string, err error) {
 		problem(name, err.Error())
@@ -111,83 +262,68 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 		}
 		item, tracked := byPath[name]
 		if !tracked {
-			if !sourceDoc(name) && importer(name) == nil && path.Ext(name) != ".bin" && path.Ext(name) != ".screen" {
+			if !sourceDoc(name) && importer(name) == nil && path.Ext(name) != ".bin" {
 				return nil
 			}
 			item.Path = name
 		}
 		g.Items = append(g.Items, item)
+		if tracked && strings.EqualFold(path.Ext(name), ".vdb") {
+			m, err := meta(root, name)
+			if err != nil {
+				return err
+			}
+			frames, err := bake.VDBFrames(name, m.Settings)
+			if err != nil {
+				unreadable(name, err)
+			}
+			for i, f := range frames {
+				links = append(links, Binding{From: name, Field: fmt.Sprintf("frame[%d]", i+1), Target: f, form: true})
+			}
+		}
 		if !sourceDoc(name) {
 			return nil
 		}
-		data, err := read(root, name, assets.DefaultLimits().MaxFileBytes)
+		f, err := c.doc(root, types, name)
 		if err != nil {
 			unreadable(name, err)
 			return nil
 		}
-		g.hashes[name] = sha256.Sum256(data)
-		var refs []bake.AssetReference
-		switch strings.ToLower(path.Ext(name)) {
-		case ".scene", ".prefab":
-			refs, err = bake.SceneReferences(types, data)
-		case ".material":
-			refs, err = bake.MaterialReferences(data)
-		default:
-			var paths []Binding
-			paths, err = pathLinks(name, data)
-			links = append(links, paths...)
-		}
-		if err != nil {
-			unreadable(name, err)
-			return nil
-		}
-		for _, ref := range refs {
-			links = append(links, Binding{From: name, Field: ref.Field, GUID: ref.GUID})
+		g.hashes[name] = f.sum
+		links = append(links, f.links...)
+		if f.err != nil {
+			unreadable(name, f.err)
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	// A scene can use a glTF mesh/material GUID with no sidecar of its
-	// own. Dry-import only if a reference still needs an owner.
-	if slices.ContainsFunc(links, func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }) {
+	links = forms(links, g.files)
+	// A scene can use a mesh, material or texture inside a source, with no
+	// sidecar of its own. Dry-import only while a reference needs an owner.
+	homeless := func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }
+	if slices.ContainsFunc(links, homeless) {
 		for _, m := range list {
-			if !character.IsSource(m.Path) {
+			if !hasParts(m.Path) || !character.IsSource(m.Path) && !slices.ContainsFunc(links, homeless) {
 				continue
 			}
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			data, err := read(root, m.Path, assets.DefaultLimits().MaxFileBytes)
-			if err != nil {
-				return nil, err
-			}
-			side, err := meta(root, m.Path)
-			if err != nil {
-				return nil, err
-			}
-			dir, rel := root, m.Path
-			if assetRoot(rel) == "assets" {
-				dir, err = root.OpenRoot("assets")
-				if err != nil {
-					return nil, err
-				}
-				rel = strings.TrimPrefix(rel, "assets/")
-			}
-			sub, err := decode(ctx, dir, bake.GLTFImporter{}, rel, side, data)
-			if dir != root {
-				dir.Close()
-			}
-			if err != nil {
+			sub, broken, err := c.parts(ctx, root, m.Path)
+			if broken {
 				unreadable(m.Path, err)
 				continue
 			}
-			for _, out := range sub {
-				if old := owners[out.GUID]; old != "" && old != m.Path {
-					return nil, fmt.Errorf("duplicate asset %s in %s and %s", out.GUID, old, m.Path)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range sub {
+				if old := owners[id]; old != "" && old != m.Path {
+					return nil, fmt.Errorf("duplicate asset %s in %s and %s", id, old, m.Path)
 				}
-				owners[out.GUID] = m.Path
+				owners[id] = m.Path
 			}
 		}
 	}
@@ -206,7 +342,7 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 			problem(l.From, l.Field+": missing file "+l.Target)
 		} else if l.Node != "" {
 			if nodes[l.Target] == nil {
-				names, err := modelNodes(root, l.Target)
+				names, err := c.nodes(root, l.Target)
 				if err != nil {
 					unreadable(l.Target, err)
 				}
@@ -224,6 +360,47 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 		}
 	}
 	return g, ctx.Err()
+}
+
+// hasParts reports whether a source can bake more assets than the one that has
+// the GUID of its sidecar.
+func hasParts(name string) bool {
+	imp := importer(name)
+	return imp != nil && (imp.Name() == (bake.GLTFImporter{}).Name() || imp.Name() == (bake.MaterialXImporter{}).Name())
+}
+
+// parts imports a source as the baker of its asset folder does.
+func parts(ctx context.Context, root *os.Root, name string, side *bake.Meta, data []byte) ([]bake.Output, error) {
+	if rel, ok := strings.CutPrefix(name, "assets/"); ok {
+		dir, err := root.OpenRoot("assets")
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Close()
+		return decode(ctx, dir, importer(name), rel, side, data)
+	}
+	return decode(ctx, root, importer(name), name, side, data)
+}
+
+// forms leaves out the widgets of screens that are not other screens of the
+// project: those of the toolkit, and those that only the game knows. It also
+// leaves out the optional files that the project does not have.
+func forms(links []Binding, files map[string]bool) []Binding {
+	var lib *screen.Library
+	// A form comes before a look with its name, but after a widget.
+	stock := func(name string) bool {
+		if lib == nil {
+			lib = screen.NewLibrary()
+		}
+		t := lib.Type(name)
+		return t != nil && !t.IsLook()
+	}
+	return slices.DeleteFunc(links, func(l Binding) bool {
+		if !l.form {
+			return l.optional && !files[l.Target] || l.widget != "" && stock(l.widget)
+		}
+		return !files[l.Target] || l.Target == l.From || stock(strings.TrimSuffix(path.Base(l.Target), screen.Ext))
+	})
 }
 
 // Character presets name mesh nodes, so a present file can still contain

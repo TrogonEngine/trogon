@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-gl/mathgl/mgl32"
+
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
@@ -88,12 +90,26 @@ func TestHitAndOrder(t *testing.T) {
 		s.Apply(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceMouse})
 	}
 	press(8.5, 17.5)
-	if at(8.25, 12.25) != "blue" || at(12.25, 13.25) != "blue" || s.Sprites[4].Layer != 1 {
+	if at(8.25, 12.25) != "blue" || at(12.25, 13.25) != "blue" {
 		t.Errorf("blue not raised: layer %d", s.Sprites[4].Layer)
 	}
+	blue := s.Sprites[4]
 	press(8.5, 17.5) // already on top: no change
-	if s.Sprites[4].Layer != 1 {
-		t.Errorf("raised again: layer %d", s.Sprites[4].Layer)
+	if s.Sprites[4] != blue {
+		t.Errorf("raised again: %+v", s.Sprites[4])
+	}
+	// However often, and where the next layer is a fixed sprite's.
+	s.Sprites[5].Layer, s.Sprites[5].Rect = 1, Rect{11, 10, 2, 2}
+	for i := range 6 {
+		for _, c := range []struct {
+			x, y float32
+			want string
+		}{{5, 6, "red"}, {18, 15, "green"}} {
+			press(c.x, c.y)
+			if at(13.5, 9.5) != c.want || at(12, 11) != "marker" {
+				t.Fatalf("press %d on %s: %s is on top of the others, and %s of the marker", i, c.want, at(13.5, 9.5), at(12, 11))
+			}
+		}
 	}
 	press(1, 1) // fixed: neither raised nor dragged
 	if s.Sprites[0].Layer != -1 || s.Dragging() != -1 {
@@ -102,6 +118,51 @@ func TestHitAndOrder(t *testing.T) {
 	press(36, 22.5) // nothing movable there
 	if s.Dragging() != -1 {
 		t.Error("drag without a sprite")
+	}
+}
+
+// A game may change the sprites during a drag, as when it takes a coin that
+// the player holds.
+func TestDragWhileSpritesChange(t *testing.T) {
+	start := func(name string) *Scene {
+		s := &Scene{Camera: Camera{Scale: 1}, Sprites: []Sprite{{Name: "ground", Rect: Rect{0, 0, 4, 4}, Fixed: true},
+			{Name: name, Rect: Rect{10, 10, 10, 10}}, {Name: "wall", Rect: Rect{40, 40, 4, 4}, Fixed: true}}}
+		s.Apply(core.InputEvent{Kind: core.InputPointer, X: 15, Y: 15})
+		s.Apply(core.InputEvent{Kind: core.InputPress, Device: core.DeviceMouse})
+		if s.Dragging() != 1 {
+			t.Fatalf("dragging %d", s.Dragging())
+		}
+		return s
+	}
+	move := func(s *Scene) { s.Apply(core.InputEvent{Kind: core.InputPointer, X: 20, Y: 15}) }
+
+	s := start("")
+	s.Sprites = s.Sprites[:1]
+	if move(s); s.Dragging() != -1 || s.Sprites[0].Rect.X != 0 {
+		t.Errorf("the held sprite is gone: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	s = start("coin")
+	s.Sprites = append(s.Sprites[:1], s.Sprites[2])
+	if move(s); s.Dragging() != -1 || s.Sprites[1].Rect.X != 40 {
+		t.Errorf("another one is in its place: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	s = start("coin")
+	s.Sprites = s.Sprites[1:]
+	if move(s); s.Dragging() != 0 || s.Sprites[0].Rect.X != 15 || s.Sprites[1].Rect.X != 40 {
+		t.Errorf("an earlier one is gone: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	// Without names the game says where the sprite is now.
+	s = start("")
+	s.Sprites = s.Sprites[1:]
+	s.SetDragging(0)
+	if move(s); s.Dragging() != 0 || s.Sprites[0].Rect.X != 15 {
+		t.Errorf("told of the new place: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	if s.SetDragging(-1); s.Dragging() != -1 {
+		t.Error("the drag did not end")
+	}
+	if s.SetDragging(0); s.Dragging() != -1 {
+		t.Error("a drag began without a press")
 	}
 }
 
@@ -216,7 +277,9 @@ func TestSample(t *testing.T) {
 	}
 }
 
-func newRenderer(t testing.TB) *render.Renderer {
+func newRenderer(t testing.TB) *render.Renderer { return newRendererWith(t, render.Config{}) }
+
+func newRendererWith(t testing.TB, cfg render.Config) *render.Renderer {
 	t.Helper()
 	backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
 	if backend == "" {
@@ -226,8 +289,9 @@ func newRenderer(t testing.TB) *render.Renderer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := render.New(dev, render.Config{ShadowSize: 64, ProbeSize: 16, TargetBucket: 32,
-		Logger: slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))})
+	cfg.ShadowSize, cfg.ProbeSize, cfg.TargetBucket = 64, 16, 32
+	cfg.Logger = slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))
+	r, err := render.New(dev, cfg)
 	if err != nil {
 		dev.Close()
 		t.Fatal(err)
@@ -264,12 +328,61 @@ func distinct(img *image.NRGBA) int {
 	return len(seen)
 }
 
-func abs(v float32) float32 { return max(v, -v) }
-
 func writePNG(name string, img image.Image) error {
 	var b bytes.Buffer
 	if err := png.Encode(&b, img); err != nil {
 		return err
 	}
 	return os.WriteFile(name, b.Bytes(), 0o644)
+}
+
+// The first view that a frame encodes is often not view 0: a camera picture
+// comes before the view that shows it, and a collapsed view is left out.
+func TestViewZeroNotFirst(t *testing.T) {
+	view := func(w, h uint32) gfx.View {
+		return gfx.View{Width: w, Height: h, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 1, .1)}
+	}
+	t.Run("texture view", func(t *testing.T) {
+		s := newStage(t, 64, 64)
+		feed, err := s.r.(*render.Renderer).CreateViewTexture("feed", 32, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		camera := view(0, 0)
+		camera.Target, camera.Texture = gfx.TargetTexture, feed
+		for range 3 {
+			s.p.Show(&Scene{Camera: Camera{Scale: 1}, Sprites: []Sprite{{Rect: Rect{0, 0, 32, 32}, Color: yellow}}}, nil)
+			if err := s.r.Render(&gfx.FramePacket{Views: []gfx.View{view(64, 64), camera}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	t.Run("collapsed view", func(t *testing.T) {
+		s := newStage(t, 64, 64)
+		white := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+		for i := range white.Pix {
+			white.Pix[i] = 255
+		}
+		sc := &Scene{Camera: Camera{Scale: 4}, Sprites: []Sprite{{Rect: Rect{0, 0, 4, 4}, Layer: 1, Color: tileRGB[0], Light: 1}},
+			TileMaps: []TileMap{{Map: tileWorld(t), X: -2, Y: 9, Texture: s.sheet(white, false), Size: image.Pt(4, 4)}}}
+		img, most := image.NewNRGBA(image.Rect(0, 0, 64, 64)), 0
+		for i, light := range []float32{.1, .7, .7, .7, .7, .7, .7, .7} {
+			s.p.Show(sc, &Lighting{Ambient: mgl32.Vec3{light, light, light}})
+			if err := s.r.Render(&gfx.FramePacket{Views: []gfx.View{view(0, 0), view(64, 64)}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.r.ReadView(1, img.Pix); err != nil {
+				t.Fatal(err)
+			}
+			if c := img.NRGBAAt(8, 8); (c.R > 200) != (i > 0) {
+				t.Errorf("frame %d: the sprite is %v under a light of %v", i, c, light)
+			}
+			if i == 0 {
+				most = s.p.tileBuf.cap
+			}
+		}
+		if s.p.tileBuf.cap != most {
+			t.Errorf("the tile buffer grew from %d to %d tiles", most, s.p.tileBuf.cap)
+		}
+	})
 }

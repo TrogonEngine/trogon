@@ -41,6 +41,8 @@ type OceanConfig struct {
 // XZ coordinate of the packet origin, keeping swells stable across rebases.
 // Bed returns terrain Y at packet coordinates x,z. Nil means deep water.
 type OceanFrame struct {
+	// Refraction bends the eight swells over a baked depth field.
+	Refraction *WaveRefraction
 	// Water uses simulated bed and surface samples inside a local patch.
 	// Hold it immutable through Append, including worker reads.
 	Water *Catchment
@@ -202,7 +204,11 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 	program, features := oceanShader, []string(nil)
 	if sea != nil {
 		msh, _ := r.meshes.Get(meshHandle(o.mesh))
-		if o.sea, err = r.newOceanSea(sea, msh, width, o.axis[width-1]); err != nil {
+		rim := o.axis[width-1]
+		if cfg.CellSize > 0 {
+			rim = math.MaxFloat32 // it meets a shore there, not the sky
+		}
+		if o.sea, err = r.newOceanSea(sea, msh, width, rim); err != nil {
 			if mirror != nil {
 				mirror.free(r)
 			}
@@ -243,12 +249,15 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 	if err := f.validate(); err != nil {
 		return err
 	}
+	if b := f.Refraction; b != nil && (o.sea != nil || b.wind != o.wind || b.n < 2 || !finite(b.Min[:]...)) {
+		return errors.New("render: incompatible swell refraction field")
+	}
 	if err := m.ripples.validate(f); err != nil {
 		return err
 	}
 	c := f.Center
 	if mat, ok := o.r.material(o.mat); ok && mat.mirror != nil {
-		if err := mat.mirror.levels(o.r, mat, f); err != nil {
+		if err := mat.mirror.levels(o.r, mat, f, p.Views); err != nil {
 			return err
 		}
 	}
@@ -399,6 +408,16 @@ func (o *Ocean) rows(f OceanFrame, start, end int) {
 				for i, w := range waves {
 					a, b := o.columns[col][i], row[i]
 					s, co := a.sin*b.cos+a.cos*b.sin, a.cos*b.cos-a.sin*b.sin
+					if field := f.Refraction; field != nil {
+						delay, gx, gz := field.sample(px, pz, i)
+						sn, cs := math.Sincos(delay)
+						s, co = s*cs+co*sn, co*cs-s*sn
+						gx += w.k * w.x
+						gz += w.k * w.z
+						if k := math.Sqrt(gx*gx + gz*gz); k > 1e-8 {
+							w.x, w.z, w.k = gx/k, gz/k, k
+						}
+					}
 					h := w.height * amount * max(0, 1-r2*w.k*w.k/6300)
 					y += h * s
 					dx += w.x * h * co * o.chop

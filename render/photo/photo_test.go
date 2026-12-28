@@ -109,7 +109,7 @@ type rig struct {
 func newRig(t *testing.T, cfg Config) *rig {
 	r := &rig{T: t, g: &game{}}
 	cfg.Saved = func(res Result) { r.got = append(r.got, res) }
-	r.Plugin = New(cfg)
+	r.Plugin = NewPlugin(cfg)
 	r.app = core.NewApp(r.g, r.Plugin)
 	if err := r.app.Start(); err != nil {
 		t.Fatal(err)
@@ -242,7 +242,7 @@ func TestLimits(t *testing.T) {
 	if l := r.g.drawn.Lens; l.FStop != 1.4 || l.FocusDistance != 3 {
 		t.Errorf("depth of field is %g at %g", l.FStop, l.FocusDistance)
 	}
-	if err := New(Config{}).tryView(gfx.View{Proj: mgl32.Ident4()}); !errors.Is(err, ErrNoView) {
+	if err := NewPlugin(Config{}).tryView(gfx.View{Proj: mgl32.Ident4()}); !errors.Is(err, ErrNoView) {
 		t.Errorf("a view without perspective: %v", err)
 	}
 }

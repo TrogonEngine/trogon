@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 type vec = mgl32.Vec3
@@ -17,7 +18,7 @@ func ease(t float32) float32        { t = max(0, min(1, t)); return t * t * (3 -
 
 type Daylight struct {
 	Key                                                   gfx.DirectionalLight
-	Sky                                                   gfx.Sky
+	Sky                                                   weather.Sky
 	Night, Lamps, Mist, Rain, Wet, Sun, Exposure, Ambient float32
 	Clouds                                                mgl32.Vec2
 }
@@ -37,7 +38,7 @@ func At(hour float64) Daylight {
 	dawn := ease(.5 + .65*c)
 	// Keep the first light cool and bring back the amber sunset.
 	rose := blend(vec{.95, .395, .202}, vec{1, .502, .368}, dawn)
-	sky := gfx.Sky{
+	sky := weather.Sky{
 		Zenith:  blend(vec{.005, .014, .044}, vec{.061, .247, .632}, day).Add(vec{.015, .022, .045}.Mul(twilight)),
 		Horizon: blend(vec{.033, .066, .133}, vec{.646, .81, 1.02}, day).Add(rose.Mul(.69 * twilight)),
 		Ground:  blend(vec{.012, .019, .035}, vec{.169, .19, .194}, day),
@@ -73,7 +74,7 @@ func Illuminate(p *gfx.FramePacket, hour float64, clear float32) Daylight {
 	p.Sun = d.Key
 	p.Sun.Color = p.Sun.Color.Mul(1 + .18*clear*d.Sun)
 	e.Intensity, e.Exposure, e.Sky = d.Ambient, d.Exposure, d.Sky
-	e.Daylight = gfx.Daylight{SunRadius: .017 + .003*d.Night, Haze: .00124 + .00093*(1-d.Sun), Start: 20, Night: d.Night, StarAngle: float32(hour * math.Pi / 12)}
+	e.Daylight = weather.Daylight{SunRadius: .017 + .003*d.Night, Haze: .00124 + .00093*(1-d.Sun), Start: 20, Night: d.Night, StarAngle: float32(hour * math.Pi / 12)}
 	e.Fog.Color = blend(d.Sky.Horizon.Mul(.51), vec{.029, .055, .124}, d.Night)
 	e.Fog.Density = d.Mist * (1 - .33*clear)
 	e.Fog.GroundBounce = vec{.055, .047, .039}

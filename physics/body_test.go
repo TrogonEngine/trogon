@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
@@ -37,7 +37,7 @@ type scene struct {
 
 func newScene(t testing.TB, extra ...core.Plugin) *scene {
 	t.Helper()
-	app := core.NewApp(append([]core.Plugin{worldplugin.New(), physicsplugin.New()}, extra...)...)
+	app := core.NewApp(append([]core.Plugin{store.NewPlugin(), physicsplugin.NewPlugin()}, extra...)...)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -461,6 +461,30 @@ func TestNothingTunnels(t *testing.T) {
 	}
 }
 
+// Nor does what comes in at a shallow angle, close to the floor for long.
+func TestNothingTunnelsAtShallowAngles(t *testing.T) {
+	for _, c := range []physics.Collider{ball(.05), capsule(.05, .2)} {
+		for _, speed := range []float32{200, 400, 700, 900} {
+			for _, deg := range []float64{1, 2, 3, 5, 8, 12, 20} {
+				sc := newScene(t)
+				_ = sc.sp.SetGravity(vec3{})
+				sc.solid(1, vec3{0, -.1, 0}, ident(), box(vec3{400, .1, 400}))
+				s, k := math.Sincos(deg * math.Pi / 180)
+				e := sc.body(2, vec3{0, 1, 0}, ident(), c, func(b *physics.RigidBody) {
+					b.LinearVelocity = vec3{speed * float32(k), -speed * float32(s), 0}
+				})
+				for range 25 { // over the floor
+					sc.tick(1)
+					if p := sc.pos(e); p[1] < 0 {
+						t.Errorf("radius %v at %v m/s, %v degrees: ended at %v", c.Radius, speed, deg, p)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
 // quad is a square of the given half size in the XZ plane, of two
 // triangles.
 func quad(h float32) *assets.Mesh { return grid(h, 1) }
@@ -552,5 +576,41 @@ func TestSleeperNearbyHidesNoContacts(t *testing.T) {
 	}
 	if a, b := sc.pos(low), sc.pos(high); !near(a[1], .5, .02) || !near(b[1], 1.5, .02) {
 		t.Errorf("boxes at %v and %v, want one on the other", a, b)
+	}
+}
+
+func (sc *scene) lookup(n int) world.Entity {
+	sc.t.Helper()
+	e, ok := sc.s.Lookup(id(n))
+	if !ok {
+		sc.t.Fatalf("no entity %d", n)
+	}
+	return e
+}
+
+// A body whose friction goes to 0 while it touches, as on ice, glides on at
+// its speed, and slides off a slope it was resting on.
+func TestFrictionTakenAway(t *testing.T) {
+	sc := newScene(t)
+	sc.floor()
+	e := sc.body(1, vec3{0, .5, 0}, ident(), cube(.5), func(b *physics.RigidBody) { b.LinearVelocity = vec3{5, 0, 0} })
+	sc.tick(20)
+	v := sc.rigid(e).LinearVelocity[0]
+	sc.rigid(e).Friction = 0
+	sc.tick(60)
+	if got := sc.rigid(e).LinearVelocity[0]; !near(got, v, .01) {
+		t.Errorf("glides at %v m/s, was at %v", got, v)
+	}
+
+	sc = newScene(t)
+	tilt := mgl32.QuatRotate(.3, vec3{0, 0, 1})
+	sc.solid(9000, tilt.Rotate(vec3{0, -.5, 0}), tilt, box(vec3{50, .5, 50}))
+	e = sc.body(1, tilt.Rotate(vec3{0, .5, 0}), tilt, cube(.5), nil)
+	sc.tick(20)
+	at := sc.pos(e)
+	sc.rigid(e).Friction = 0
+	sc.tick(60)
+	if d := sc.pos(e).Sub(at).Len(); d < 1 { // g sin(.3) / 2 is 1.45 m
+		t.Errorf("slid %v m in a second", d)
 	}
 }

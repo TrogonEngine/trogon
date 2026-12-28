@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/qmuntal/gltf"
 	"github.com/trogonengine/trogon/characters"
@@ -246,6 +247,10 @@ type Candidate struct {
 // extra, in part ID order, after "none" when the slot is optional. A
 // listed part is not checked: [Editor.Swap] checks it.
 func Candidates(fsys fs.FS, p *Preset, slot string) ([]Candidate, error) {
+	return new(library).candidates(fsys, p, slot)
+}
+
+func (l *library) candidates(fsys fs.FS, p *Preset, slot string) ([]Candidate, error) {
 	i := slices.IndexFunc(p.Rig.Slots, func(s characters.Slot) bool { return s.ID == slot })
 	if i < 0 {
 		return nil, fmt.Errorf("no slot %q", slot)
@@ -254,7 +259,7 @@ func Candidates(fsys fs.FS, p *Preset, slot string) ([]Candidate, error) {
 	if p.Rig.Slots[i].Optional {
 		out = append(out, Candidate{})
 	}
-	err := visitLibrary(fsys, p, func(name string, n node) {
+	err := l.visit(fsys, p, func(name string, n node) {
 		if n.slot == slot {
 			out = append(out, Candidate{ID: name + "#" + n.name, Source: name})
 		}
@@ -267,7 +272,19 @@ func Candidates(fsys fs.FS, p *Preset, slot string) ([]Candidate, error) {
 	return out, nil
 }
 
-func visitLibrary(fsys fs.FS, p *Preset, visit func(string, node)) error {
+// library remembers what the part files hold. Studio lists them on every
+// repaint, and to read and decode them all takes far longer than that.
+type library struct{ files map[string]libraryFile }
+
+type libraryFile struct {
+	size  int64
+	time  time.Time
+	nodes []node // none in a broken file
+}
+
+// visit calls visit for each mesh node of the preset's part files. It reads a
+// file again only when its size or its time changed.
+func (l *library) visit(fsys fs.FS, p *Preset, visit func(string, node)) error {
 	dir := p.Library
 	if dir == "" {
 		dir = "."
@@ -276,19 +293,29 @@ func visitLibrary(fsys fs.FS, p *Preset, visit func(string, node)) error {
 	if err != nil {
 		return err
 	}
+	files := make(map[string]libraryFile, len(l.files))
 	for _, en := range entries {
 		name := path.Join(dir, en.Name())
 		if en.IsDir() || !IsSource(name) {
 			continue
 		}
-		s, err := readSource(fsys, name)
+		info, err := fs.Stat(fsys, name) // before it is read: a later change shows again
 		if err != nil {
-			continue // a broken file offers no parts
+			continue
 		}
-		for _, n := range s.nodes {
+		f, ok := l.files[name]
+		if !ok || f.size != info.Size() || !f.time.Equal(info.ModTime()) {
+			f = libraryFile{size: info.Size(), time: info.ModTime()}
+			if s, err := readSource(fsys, name); err == nil { // a broken file offers no parts
+				f.nodes = s.nodes
+			}
+		}
+		files[name] = f
+		for _, n := range f.nodes {
 			visit(name, n)
 		}
 	}
+	l.files = files
 	return nil
 }
 

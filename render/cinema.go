@@ -107,13 +107,19 @@ func halfValue(raw []byte) float32 {
 	return math.Float32frombits(sign | (e+112)<<23 | m<<13)
 }
 
+// A packed PQ channel has exactly 1024 possible inputs.
+var pqLinear = func() [1024]float32 {
+	var linear [1024]float32
+	for i := range linear {
+		p := math.Pow(float64(i)/1023, 1/78.84375)
+		linear[i] = float32(125 * math.Pow(max(0, p-.8359375)/(18.8515625-18.6875*p), 1/.1593017578125))
+	}
+	return linear
+}()
+
 // decodeHDR10 converts absolute PQ values back to linear Rec.709 at 80 nits/unit.
 func decodeHDR10(word uint32) mgl32.Vec4 {
-	decode := func(v uint32) float32 {
-		p := math.Pow(float64(v&1023)/1023, 1/78.84375)
-		return float32(125 * math.Pow(max(0, p-.8359375)/(18.8515625-18.6875*p), 1/.1593017578125))
-	}
-	r, g, b := decode(word), decode(word>>10), decode(word>>20)
+	r, g, b := pqLinear[word&1023], pqLinear[word>>10&1023], pqLinear[word>>20&1023]
 	return mgl32.Vec4{1.660491*r - .587641*g - .072850*b, -.124550*r + 1.132900*g - .008350*b, -.018151*r - .100579*g + 1.118730*b, float32(word>>30) / 3}
 }
 

@@ -127,14 +127,17 @@ const (
 	// It is raw where the platform has raw motion, so it carries no
 	// pointer acceleration; motion events between two ticks are summed.
 	InputMotion
-	// InputScroll is wheel or touchpad scrolling, X and Y, in lines.
+	// InputScroll is wheel or touchpad scrolling, X and Y, in lines: one
+	// for a notch of a wheel, and a part of one for a touchpad's event.
 	// Scroll events between two ticks are summed.
 	InputScroll
 	// InputFocus is the window gaining (X = 1) or losing (X = 0) focus.
-	// Losing it releases every button that is down and zeroes the axes
+	// Losing it releases every button that is down, zeroes the axes and
+	// forgets the motion of the tick so far
 	// (blueprint §15.14), as an [InputReset] does.
 	InputFocus
-	// InputReset releases every button that is down and zeroes the axes.
+	// InputReset releases every button that is down, zeroes the axes and
+	// forgets the motion of the tick so far.
 	// [Input.SetAccepted] queues one, so that a button held through a
 	// source that is now masked does not stay down. It is never filtered
 	// by source.
@@ -303,7 +306,7 @@ func (s *InputSnapshot) Axis(i int) float32 {
 func (s *InputSnapshot) Pointer() (x, y float32) { return s.pointerX, s.pointerY }
 
 // Motion returns the relative pointer motion summed since the previous
-// tick.
+// tick, or since the window lost the focus or an [InputReset] in between.
 func (s *InputSnapshot) Motion() (dx, dy float32) { return s.motionX, s.motionY }
 
 // Scroll returns the scrolling summed since the previous tick.
@@ -327,8 +330,10 @@ func (s *InputSnapshot) begin(tick uint64) {
 	s.events = s.events[:0]
 }
 
-// releaseAll releases every button that is down and zeroes the axes.
+// releaseAll releases every button that is down and zeroes the axes and the
+// motion so far, which an [ActionMap] forgets too.
 func (s *InputSnapshot) releaseAll() {
+	s.motionX, s.motionY = 0, 0
 	for d := range s.down {
 		for w := range s.down[d] {
 			s.released[d][w] |= s.down[d][w]
@@ -396,7 +401,7 @@ func (s *InputSnapshot) apply(ev InputEvent) {
 // systems read. Get it with [App.Input].
 //
 // Push is the only method a goroutine other than the frame's may call,
-// together with SetAccepted, Accepted and Dropped.
+// together with SetAccepted, Accepted, AppendPending and Dropped.
 type Input struct {
 	mu      sync.Mutex
 	queue   []queuedInput // pushed since the last tick
@@ -407,6 +412,10 @@ type Input struct {
 	// The last connect or disconnect of each controller that a masked source
 	// sent, for when the source is accepted again. Kind is 0 without one.
 	unseen [inputSourceCount][MaxPads]InputEvent
+
+	// away is whether the window said last that it has no focus, also while
+	// the hardware was masked.
+	away bool
 
 	snap    InputSnapshot
 	pending InputStamp
@@ -518,6 +527,9 @@ func (in *Input) PushAt(ev InputEvent, at time.Time) bool {
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
+	if ev.Kind == InputFocus && ev.Source == SourceHardware {
+		in.away = ev.X == 0
+	}
 	i := in.earlier(ev, len(in.queue))
 	if i < 0 {
 		return in.enqueue(ev, at)
@@ -586,9 +598,11 @@ func (in *Input) enqueue(ev InputEvent, at time.Time) bool {
 }
 
 // SetAccepted chooses the sources the simulation sees; events from other
-// sources are discarded when the next tick drains the queue. Only which
-// controllers are connected is kept, and the simulation learns it in the first
-// tick that accepts their source again. A replay or
+// sources are discarded when the next tick drains the queue, or when their
+// source is accepted again before that. Only which
+// controllers are connected and whether the window has the focus is kept, and
+// the simulation learns it in the first tick that accepts their source again.
+// That focus replaces what another source said meanwhile. A replay or
 // agent mode masks the hardware with Sources(SourceReplay) or
 // Sources(SourceAgent) (blueprint §15.14). A change queues an
 // [InputReset], so buttons held through a source that is now masked are
@@ -600,9 +614,26 @@ func (in *Input) SetAccepted(m SourceMask) {
 	if ^in.masked&AllSources == m {
 		return
 	}
+	again := in.masked & m
+	back := again.Has(SourceHardware)
 	in.masked = ^m & AllSources
-	// The reset bypasses the cap: it is what keeps the snapshot right.
+	// No tick may have run meanwhile, as when an agent stops the clock.
+	in.queue = slices.DeleteFunc(in.queue, func(ev queuedInput) bool {
+		switch ev.Kind {
+		case InputReset, InputConnect, InputDisconnect:
+			return false
+		}
+		return again.Has(ev.Source)
+	})
+	// These bypass the cap: they are what keeps the snapshot right.
 	in.queue = append(in.queue, queuedInput{InputEvent: InputEvent{Kind: InputReset}})
+	if back {
+		focus := InputEvent{Kind: InputFocus, Source: SourceHardware, X: 1}
+		if in.away {
+			focus.X = 0
+		}
+		in.queue = append(in.queue, queuedInput{InputEvent: focus})
+	}
 }
 
 // Accepted returns the sources the simulation sees.
@@ -691,6 +722,21 @@ func (in *Input) PendingMotion() (x, y float32) {
 		}
 	}
 	return x, y
+}
+
+// AppendPending appends the accepted events that wait for the next tick to
+// dst, for controls that must also work while the clock is paused. It
+// consumes nothing: a later call and the tick itself have the same events
+// again, with those that coalesce merged. Any goroutine may call it.
+func (in *Input) AppendPending(dst []InputEvent) []InputEvent {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, ev := range in.queue {
+		if ev.Kind == InputReset || !in.masked.Has(ev.Source) {
+			dst = append(dst, ev.InputEvent)
+		}
+	}
+	return dst
 }
 
 // PendingClick returns the physical position of the first accepted

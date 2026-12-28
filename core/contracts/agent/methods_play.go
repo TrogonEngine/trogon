@@ -53,7 +53,8 @@ type Playable struct {
 	Controls *core.ActionMap
 	// See returns what a player can know now, as a value that encodes to
 	// JSON: the screen or menu shown, places, health, the score. Leave out
-	// what the game hides from its player.
+	// what the game hides from its player, but no value for being zero or
+	// false: a test on a place that is missing never holds.
 	See func() any
 	// Events, if set, is where the game writes down what happens.
 	Events *PlayLog
@@ -173,6 +174,9 @@ type PlayStep struct {
 	// Tune sets knobs of the game before the first tick. They stay so until
 	// they are set again or play.back returns to before.
 	Tune map[string]float64 `json:"tune,omitempty"`
+	// Away puts the game's window behind another one during the step, as when
+	// a person looks at something else. A game that pauses then does so.
+	Away bool `json:"away,omitempty"`
 	// Ticks is how long the step takes: 0 is 1, or 2 after a tap so that the
 	// next tap counts as a new one.
 	Ticks int `json:"ticks,omitempty"`
@@ -287,6 +291,9 @@ type PlayResult struct {
 	PNG    []byte          `json:"png,omitempty"` // base64 in JSON
 	Width  int             `json:"width,omitempty"`
 	Height int             `json:"height,omitempty"`
+	// NoPicture says why the picture asked for, or the rest of the film, is
+	// missing. The steps were played all the same.
+	NoPicture string `json:"no_picture,omitempty"`
 	// Film are the ticks of the pictures in the film.
 	Film []uint64 `json:"film,omitempty"`
 	Meta

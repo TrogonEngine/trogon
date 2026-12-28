@@ -105,6 +105,9 @@ func (f *field) schemaLit(docs bool) string {
 	if s.HasMax {
 		fmt.Fprintf(&b, ", Max: %s, HasMax: true", floatLit(s.Max))
 	}
+	if s.Bits != 0 {
+		fmt.Fprintf(&b, ", Bits: %d", s.Bits)
+	}
 	if docs && s.Unit != "" {
 		fmt.Fprintf(&b, ", Unit: %q", s.Unit)
 	}
@@ -232,7 +235,11 @@ func genComponent(b *bytes.Buffer, c *component) {
 		}
 		switch f.conv {
 		case convMglQuat:
-			p("\t\tq := v.Quat()\n\t\tc.%s = %s.Quat{W: q[3], V: %s.Vec3{q[0], q[1], q[2]}}\n", f.goName, f.base, f.base)
+			lit := "mgl32.Quat{W: q[3], V: mgl32.Vec3{q[0], q[1], q[2]}}"
+			if f.goType != f.base {
+				lit = f.goType + "(" + lit + ")"
+			}
+			p("\t\tq := v.Quat()\n\t\tc.%s = %s\n", f.goName, lit)
 		case convInt:
 			p("\t\tn := v.%s()\n", acc)
 			switch {
@@ -252,6 +259,26 @@ func genComponent(b *bytes.Buffer, c *component) {
 		p("\t\treturn nil\n")
 	}
 	p("\t}\n\treturn core.UnknownField(%s, id)\n}\n", name)
+
+	if slices.ContainsFunc(c.fields, func(f field) bool { return f.checked() }) {
+		p("\n// RestoreField puts back a value that GetField returned for the field. Unlike\n// SetField it takes enum values, flags and arrays the schema does not allow,\n// which code that writes the struct itself can leave there.\n")
+		p("func (c *%s) RestoreField(id core.FieldID, v core.Value) error {\n\tswitch id {\n", g)
+		for _, f := range c.fields {
+			if !f.checked() {
+				continue
+			}
+			_, acc, konst := kindNames(f.schema.Kind)
+			p("\tcase %d:\n", f.schema.ID)
+			p("\t\tif v.Kind() != core.%s {\n\t\t\treturn core.KindMismatch(%s, id, core.%s, v)\n\t\t}\n", konst, name, konst)
+			if f.goType == f.base && f.conv != convInt {
+				p("\t\tc.%s = v.%s()\n", f.goName, acc)
+			} else {
+				p("\t\tc.%s = %s(v.%s())\n", f.goName, f.goType, acc)
+			}
+			p("\t\treturn nil\n")
+		}
+		p("\t}\n\treturn c.SetField(id, v)\n}\n")
+	}
 
 	p("\n// HashState feeds the authored and runtime fields of %s to h in field ID\n// order, after the component ID. Editor and derived fields are not\n// simulation state and are left out.\n", g)
 	p("func (c *%s) HashState(h *core.StateHasher) {\n\th.Uint32(%d)\n", g, c.schema.ID)

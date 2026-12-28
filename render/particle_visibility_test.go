@@ -11,7 +11,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestParticleBounds(t *testing.T) {
@@ -80,7 +80,7 @@ func TestParticleViewOffsets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(10, 0, -3).Mul4(mgl32.Scale3D(1, 1, .1))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(10, 0, -3).Mul4(mgl32.Scale3D(1, 1, .1))}}
 	check(mgl32.Vec3{.5, 0, .5})
 }
 

@@ -24,7 +24,9 @@
 // runtime or derived), and optionally min, max, unit, and kind=quat for a
 // [4]float32 quaternion. Field types: bool, sized integers, float32,
 // float64, [2|3|4]float32, mgl32.Vec2/Vec3/Vec4/Quat, uuid.UUID, core.Text,
-// core.Array, and named types of the package over any of these.
+// core.Array, and named types of the package over any of these. The width of an
+// integer goes into the schema, so a value that does not fit is refused before
+// it is written.
 //
 // The schema value kinds of blueprint §7 take these tag keys:
 //

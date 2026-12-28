@@ -52,6 +52,7 @@ type dynamics struct {
 	joined   []uint64    // pairs of items that a joint keeps from colliding
 	checked  bool        // joined is up to date
 	sweeps   []int32     // bodies that went far
+	ring     []int32     // bodies that sleep together
 	crowd    []person
 	stiff    soft // of the joints
 	inverseH float64
@@ -136,14 +137,24 @@ func (s *Space) wake(b *body) {
 	if !b.Sleeping {
 		return
 	}
-	for i := range d.bodies {
-		o := &d.bodies[i]
-		if !o.Sleeping || o.island != b.island || o == b {
-			continue
-		}
-		d.rise(int32(i))
+	for _, i := range s.others(b) {
+		d.rise(i)
 	}
 	d.rise(s.items[b.item].body - 1)
+}
+
+// others returns the bodies that sleep with b, in their order. The next call
+// reuses the slice.
+func (s *Space) others(b *body) []int32 {
+	d := s.dyn
+	d.ring = d.ring[:0]
+	for i := b.next; i != b.item; {
+		k := s.items[i].body - 1
+		d.ring = append(d.ring, k)
+		i = d.bodies[k].next
+	}
+	slices.Sort(d.ring)
+	return d.ring
 }
 
 // rise wakes one body, with the contacts it fell asleep with.
@@ -365,7 +376,11 @@ func (s *Space) rest(dt float64) {
 	d.parent, d.calm = d.parent[:0], d.calm[:0]
 	for k, i := range d.awake {
 		b := &d.bodies[i]
-		if b.CanSleep && length(b.v)+float64(math.Abs(b.w)*b.reach) < sleepSpeed {
+		// What pushes a body out of something, or hauls it in, moves it and
+		// leaves it no speed.
+		sl := &d.slots[k]
+		if b.CanSleep && length(b.v)+float64(math.Abs(b.w)*b.reach) < sleepSpeed &&
+			length(sl.dp)+float64(math.Abs(sl.da)*b.reach) < float64(sleepSpeed*dt) {
 			b.still += dt
 		} else {
 			b.still = 0
@@ -389,7 +404,13 @@ func (s *Space) rest(dt float64) {
 	for i := range d.joints {
 		j := &d.joints[i]
 		a := &d.bodies[s.items[j.a].body-1]
-		if a.Sleeping || j.b < 0 {
+		if a.Sleeping {
+			continue
+		}
+		if j.runs() {
+			a.still = 0
+		}
+		if j.b < 0 {
 			continue
 		}
 		if n := s.items[j.b].body; n > 0 {
@@ -410,7 +431,11 @@ func (s *Space) rest(dt float64) {
 			continue
 		}
 		b := &d.bodies[i]
-		b.island = d.bodies[d.awake[r]].item
+		// The root comes first, and those that follow go in after it.
+		b.next = b.item
+		if first := &d.bodies[d.awake[r]]; first != b {
+			b.next, first.next = first.next, b.item
+		}
 		b.Sleeping = true
 		d.asleep++
 		b.v, b.w = vec{}, 0

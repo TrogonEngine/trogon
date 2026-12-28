@@ -45,7 +45,7 @@ func (g Graph) Validate() error {
 	}
 	for i, t := range g.Emitters {
 		s := t.Source
-		if t.Name == "" || s.Count == 0 || s.Count > 256 || s.Lifetime == 0 || s.Lifetime > 1<<24 || s.Distance < 0 || s.Significance < 0 || s.Significance > 1 || s.Restitution < 0 || s.Restitution > 1 || s.FieldSize < 0 || s.TrailSeconds < 0 || s.Mesh != 0 && (s.Ribbon || s.TrailSeconds > 0) || min(s.Start[0], s.Start[1], s.End[0], s.End[1]) < 0 || t.Look.Blend > gfx.ParticleUnseen || !(t.Look.Heat >= 0 && t.Look.Heat <= 100) {
+		if t.Name == "" || s.Count == 0 || s.Count > gfx.MaxEmitterParticles || s.Lifetime == 0 || s.Lifetime > 1<<24 || s.Distance < 0 || s.Significance < 0 || s.Significance > 1 || s.Restitution < 0 || s.Restitution > 1 || s.FieldSize < 0 || s.TrailSeconds < 0 || s.Mesh != 0 && (s.Ribbon || s.TrailSeconds > 0) || min(s.Start[0], s.Start[1], s.End[0], s.End[1]) < 0 || t.Look.Blend > gfx.ParticleUnseen || !(t.Look.Heat >= 0 && t.Look.Heat <= 100) {
 			return fmt.Errorf("effects: invalid template %d", i)
 		}
 	}
@@ -119,7 +119,11 @@ func (g Graph) Append(p *gfx.FramePacket, events []Event) error {
 			tick := float32(age) + p.Alpha
 			size, speed := sampleCurve(c.Size, tick), sampleCurve(c.Speed, tick)
 			s.Start, s.End = s.Start.Mul(size), s.End.Mul(size)
-			s.Color[3] = min(1, s.Color[3]*sampleCurve(c.Opacity, tick))
+			opacity := sampleCurve(c.Opacity, tick)
+			if s.Mesh == 0 && t.Look.Blend == gfx.ParticlePremultiplied {
+				s.Color = s.Color.Vec3().Mul(opacity).Vec4(s.Color[3])
+			}
+			s.Color[3] = min(1, s.Color[3]*opacity)
 			s.Velocity, s.Jitter = s.Velocity.Mul(speed), s.Jitter.Mul(speed)
 			s.Look = 0
 			if s.Mesh == 0 {

@@ -2,8 +2,10 @@ package scenefmt
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"unicode/utf8"
@@ -22,7 +24,9 @@ var emptyBase = fmt.Appendf(nil, `{"schema_version":%d}`, world.SceneVersion)
 // the status is 0. On a conflict, or when an input is not a scene, ours is
 // left as it is, the reasons go to stderr and the status is 1: git then
 // marks the path unmerged, and the file holds valid JSON, never markers.
-// With a name the conflicts are also written to name+GitSidecarSuffix.
+// With a name the conflicts are also written to name+GitSidecarSuffix, and
+// one that is there from before goes: when the branches have several common
+// ancestors git first merges those, under the same name.
 func mergeFiles(types *world.Types, files [3]string, name string, stderr io.Writer) int {
 	shown := name
 	if shown == "" {
@@ -36,6 +40,11 @@ func mergeFiles(types *world.Types, files [3]string, name string, stderr io.Writ
 			return 2
 		}
 		data[i] = b
+	}
+	if name != "" {
+		if err := os.Remove(filepath.FromSlash(name) + merge.GitSidecarSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(stderr, "%s: old conflict file not removed: %v\n", shown, err)
+		}
 	}
 	if len(bytes.TrimSpace(data[0])) == 0 {
 		data[0] = emptyBase

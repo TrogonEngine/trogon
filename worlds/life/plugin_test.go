@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -45,7 +45,7 @@ func TestPluginOptIn(t *testing.T) {
 		t.Fatal("installed disabled plugin")
 	}
 	cfg := life.Config{Network: network(t, 42), Options: life.Options{Roaming: true}, WorldName: "active", Residents: residents()}
-	app := engine(t, world.New(), life.NewPlugin(cfg))
+	app := engine(t, store.NewPlugin(), life.NewPlugin(cfg))
 	for _, w := range []*core.World{create(t, app, "edit", core.WorldEdit), create(t, app, "other", core.WorldPlay)} {
 		if _, ok := life.Of(w); ok {
 			t.Fatal("installed on unrelated world")
@@ -61,7 +61,7 @@ func TestSimulationAndCheckpoint(t *testing.T) {
 	cfg := life.Config{Network: network(t, 42), Options: life.Options{Routines: true, Roaming: true, Errands: true}, Residents: residents()}
 	p := life.NewPlugin(cfg)
 	cfg.Residents[0].Shifts[0].Place = "absent"
-	app := engine(t, world.NewSimulation(), p)
+	app := engine(t, store.NewSimulation(), p)
 	w := create(t, app, "main", core.WorldPlay)
 	other := create(t, app, "other", core.WorldPlay)
 	a, _ := life.Of(w)
@@ -105,6 +105,104 @@ func TestSimulationAndCheckpoint(t *testing.T) {
 	}
 }
 
+func TestHiddenResidentsReconcileExternalSpawns(t *testing.T) {
+	cfg := life.Config{Network: network(t, 42), Options: life.Options{Roaming: true}, Residents: residents()}
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
+	w := create(t, app, "hidden", core.WorldPlay)
+	town, _ := life.Of(w)
+	s, _ := cw.StoreOf(w)
+	step(t, app, w, 3)
+	town.SetRegion(procedural.Region{})
+	step(t, app, w, 3)
+	if s.Len() != 0 {
+		t.Fatal("region did not unload")
+	}
+	start, rev := town.Time(), s.Changes()
+	step(t, app, w, 60)
+	if town.Time() != start+1 || s.Changes() != rev {
+		t.Fatal("hidden residents should advance without writing to the world")
+	}
+	id := life.ResidentEntity("Rui")
+	_, err := s.Spawn(id)
+	check(t, err)
+	other, err := s.Spawn(life.ResidentEntity("unrelated"))
+	check(t, err)
+	step(t, app, w, 1)
+	if _, ok := s.Lookup(id); ok || !s.Alive(other) {
+		t.Fatal("external spawn was not reconciled")
+	}
+	town.SetRegion(cfg.Network.Region)
+	step(t, app, w, 2)
+	if _, ok := s.Lookup(id); !ok || !s.Alive(other) {
+		t.Fatal("region did not reload")
+	}
+}
+
+func TestResidentProjectionRebinds(t *testing.T) {
+	cfg := life.Config{Network: network(t, 42), Options: life.Options{Roaming: true}, Residents: residents()}
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
+	w := create(t, app, "residents", core.WorldPlay)
+	s, _ := cw.StoreOf(w)
+	step(t, app, w, 4)
+	id := life.ResidentEntity("Rui")
+	e, ok := s.Lookup(id)
+	if !ok {
+		t.Fatal("missing resident")
+	}
+	want := s.Get(e, cw.TransformComponentID).(*cw.Transform).Position
+	// Even a direct edit without Touch must be corrected on the next frame.
+	s.Get(e, cw.TransformComponentID).(*cw.Transform).Position[1] += 20
+	step(t, app, w, 1)
+	if got := s.Get(e, cw.TransformComponentID).(*cw.Transform).Position; got != want {
+		t.Fatalf("external position survived: %v, want %v", got, want)
+	}
+	check(t, s.Destroy(e))
+	other, err := s.Spawn(life.ResidentEntity("unrelated"))
+	check(t, err)
+	component, err := s.Add(other, cw.TransformComponentID)
+	check(t, err)
+	sentinel := mgl32.Vec3{100, 200, 300}
+	component.(*cw.Transform).Position = sentinel
+	step(t, app, w, 3)
+	restored, ok := s.Lookup(id)
+	if !ok || s.Get(restored, cw.TransformComponentID).(*cw.Transform).Position != want {
+		t.Fatal("resident was not reprojected after slot reuse")
+	}
+	if s.Get(other, cw.TransformComponentID).(*cw.Transform).Position != sentinel {
+		t.Fatal("projection wrote to the reused slot")
+	}
+}
+
+func TestResidentProjectionRegionSwitch(t *testing.T) {
+	n := network(t, 42)
+	cfg := life.Config{Network: n, Options: life.Options{Routines: true}}
+	for _, home := range n.Landmarks[:2] {
+		cfg.Residents = append(cfg.Residents, life.Resident{
+			ID: home.Name, Home: home.Name,
+			Shifts: []life.Shift{{Activity: "home", Place: home.Name}},
+		})
+	}
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
+	w := create(t, app, "stream", core.WorldPlay)
+	town, _ := life.Of(w)
+	s, _ := cw.StoreOf(w)
+	for _, i := range []int{0, 1, 0} {
+		c := n.Landmarks[i].Cell
+		town.SetRegion(procedural.Region{MinX: c.X, MaxX: c.X + 1, MinZ: c.Z, MaxZ: c.Z + 1})
+		step(t, app, w, 4)
+		if _, ok := s.Lookup(life.ResidentEntity(n.Landmarks[i].Name)); !ok || s.Len() != 1 {
+			t.Fatalf("wrong resident after region change to %d", i)
+		}
+		// Reintroduce an out-of-region root while interpolation is cached.
+		_, err := s.Spawn(life.ResidentEntity(n.Landmarks[1-i].Name))
+		check(t, err)
+		step(t, app, w, 1)
+		if s.Len() != 1 {
+			t.Fatal("out-of-region resident remained live after an external spawn")
+		}
+	}
+}
+
 func TestStreamedDrops(t *testing.T) {
 	n := network(t, 42)
 	cfg := life.Config{Network: n, Options: life.Options{PersistentDrops: true}, Residents: residents(),
@@ -115,7 +213,7 @@ func TestStreamedDrops(t *testing.T) {
 			}
 		},
 	}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "main", core.WorldPlay)
 	a, _ := life.Of(w)
 	store, _ := cw.StoreOf(w)
@@ -132,8 +230,8 @@ func TestStreamedDrops(t *testing.T) {
 			t.Fatal("spawn failed")
 		}
 		tr := store.Get(e, cw.TransformComponentID).(*cw.Transform)
-		y, _, _ := n.Ground(c)
-		if tr.Position != (mgl32.Vec3{float32(c.X) + .25, float32(y)/100 + .12, float32(c.Z) + .75}) || tr.Rotation.Rotate(mgl32.Vec3{1, 0, 0}).Sub(mgl32.Vec3{0, 0, -1}).Len() > 1e-6 {
+		y, _ := n.Height(float32(c.X)+.25, float32(c.Z)+.75)
+		if tr.Position.Sub(mgl32.Vec3{float32(c.X) + .25, y + .12, float32(c.Z) + .75}).Len() > .0051 || tr.Rotation.Rotate(mgl32.Vec3{1, 0, 0}).Sub(mgl32.Vec3{0, 0, -1}).Len() > 1e-6 {
 			t.Fatal("incorrect placement", tr)
 		}
 		a.SetRegion(procedural.Region{})
@@ -177,7 +275,7 @@ func TestPluginFeatureMatrix(t *testing.T) {
 		cfg := life.Config{Options: o, Network: n, Residents: residents(), Items: []life.Item{
 			{ID: "key", Kind: "key", Count: 1, Placement: life.Placement{Cell: n.Landmarks[0].Cell}},
 		}}
-		app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+		app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 		w := create(t, app, "game", core.WorldPlay)
 		step(t, app, w, 1)
 		s, _ := cw.StoreOf(w)

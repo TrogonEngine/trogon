@@ -25,6 +25,7 @@ type SurfaceGraph struct {
 	Nodes               []PixelNode    `json:"nodes,omitempty"`
 	Outputs             map[string]int `json:"outputs,omitempty"`
 	Glints              *Glints        `json:"glints,omitempty"`
+	Weave               *Weave         `json:"weave,omitempty"`
 	Interior            *Interior      `json:"interior,omitempty"`
 	// Displacement moves the surface along its normal, with its outline and
 	// its shadows. It is the distance, in the mesh's units, between height 0
@@ -74,7 +75,7 @@ func (s *SurfaceGraph) Validate() error {
 	if !(s.UVScale >= 0 && s.UVScale <= 10000 && s.Detail >= 0 && s.Detail <= 2 && s.Parallax >= 0 && s.Parallax <= .2 && s.Outline >= 0 && s.Outline <= 1) || s.ToonSteps < 0 || s.ToonSteps > 64 || len(s.Nodes) > 128 || s.Triplanar && s.Parallax > 0 {
 		return errors.New("invalid surface projection or shading settings")
 	}
-	if err := errors.Join(s.Glints.validate(), s.Interior.validate(), s.Trail.validate()); err != nil {
+	if err := errors.Join(s.Glints.validate(), s.Interior.validate(), s.Trail.validate(), s.Weave.validate()); err != nil {
 		return err
 	}
 	if !(s.Displacement >= 0 && s.Displacement <= 1000 && s.Midlevel >= 0 && s.Midlevel <= 1) {
@@ -120,7 +121,12 @@ func (s *SurfaceGraph) Validate() error {
 				n := s.Nodes[i-1]
 				if len(n.Inputs) == 0 {
 					switch n.Op {
-					case "parameter", "u", "v", "base_r", "base_g", "base_b", "height", "metallic_map", "roughness_map", "ao", "normal_x", "normal_y", "mask_g", "mask_b", "mask_a":
+					case "parameter", "u", "v":
+					case "base_r", "base_g", "base_b", "height", "metallic_map", "roughness_map", "ao", "normal_x", "normal_y", "mask_g", "mask_b", "mask_a":
+						// Those passes cannot repeat the other projections.
+						if s.Triplanar || s.Stochastic || s.Parallax > 0 {
+							return errors.New("opacity from a map requires plain UVs")
+						}
 					default:
 						return errors.New("opacity requires UV, material map or parameter inputs")
 					}

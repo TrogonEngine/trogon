@@ -10,7 +10,7 @@ import (
 // the first counts. What moves in them follows the simulation's time, and
 // stands still in a world that is edited.
 
-// SceneFogVolume is a [FogVolume] around the entity's
+// SceneFogVolume is a [weather.FogVolume] around the entity's
 // world.global_transform.
 //
 //god3:component name=gfx.fog_volume id=30 version=1
@@ -38,7 +38,7 @@ func DefaultSceneFogVolume() SceneFogVolume {
 	return SceneFogVolume{Size: mgl32.Vec3{10, 3, 10}, Color: mgl32.Vec3{.9, .9, .9}, Density: .08, Edge: 1.5, Noise: .6, NoiseSize: 4, Wind: mgl32.Vec3{.2, 0, .1}}
 }
 
-// SceneAir gives the world a physically based atmosphere, [Air].
+// SceneAir gives the world a physically based atmosphere, [weather.Air].
 //
 //god3:component name=gfx.air id=31 version=1
 type SceneAir struct {
@@ -69,7 +69,7 @@ func DefaultSceneAir() SceneAir {
 	return SceneAir{Density: 1, Haze: 1, Scale: 1, SunRadius: .00465}
 }
 
-// SceneAurora draws an [Aurora]. The entity's local -Z points to the nearer
+// SceneAurora draws an [weather.Aurora]. The entity's local -Z points to the nearer
 // magnetic pole.
 //
 //god3:component name=gfx.aurora id=32 version=1
@@ -89,7 +89,7 @@ type SceneAurora struct {
 // DefaultSceneAurora is a new SceneAurora: a bright one toward the pole.
 func DefaultSceneAurora() SceneAurora { return SceneAurora{Strength: 1, Distance: 170, Speed: 1} }
 
-// SceneSkyOptics draws rainbows and ice halos, [SkyOptics].
+// SceneSkyOptics draws rainbows and ice halos, [weather.Optics].
 //
 //god3:component name=gfx.sky_optics id=33 version=1
 type SceneSkyOptics struct {
@@ -106,7 +106,7 @@ type SceneSkyOptics struct {
 // gfx.clouds has rain or ice.
 func DefaultSceneSkyOptics() SceneSkyOptics { return SceneSkyOptics{Rainbow: 1, Halo: 1} }
 
-// SceneClouds fills the sky with painted clouds, a [CloudCover] around the
+// SceneClouds fills the sky with painted clouds, a [weather.CloudCover] around the
 // entity. Their flat bottoms are at the entity's height, or at 1200 metres
 // when it is at 0.
 //
@@ -114,7 +114,7 @@ func DefaultSceneSkyOptics() SceneSkyOptics { return SceneSkyOptics{Rainbow: 1, 
 type SceneClouds struct {
 	// Map is a texture of the weather seen from above, north up: red is
 	// coverage, green the type, blue the height and alpha the rain, as in
-	// [CloudTexel]. Its numbers are used as they are, so import it as data
+	// [weather.CloudTexel]. Its numbers are used as they are, so import it as data
 	// and not as colour.
 	Map uuid.UUID `god3:"id=1,name=map,class=authored,ref=asset:texture"`
 	// Size is how much of the world the map covers, east to west.

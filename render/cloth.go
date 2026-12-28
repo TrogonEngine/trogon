@@ -86,15 +86,16 @@ type ClothFrame struct {
 }
 
 const (
-	clothRate    = 120 // ticks a second
-	clothBacklog = 32  // solver steps in a frame at most
-	clothSpeed   = 60  // metres a second
+	clothRate    = 120           // ticks a second
+	clothBacklog = clothRate / 4 // ticks in a frame at most
+	clothBatch   = 32            // solver steps in one submission
+	clothSpeed   = 60            // metres a second
 )
 
 // Cloth is a sheet that hangs, drapes and flies. The same time gives the same
-// cloth at any frame rate, apart from what bodies and pins do between two
-// frames, which is taken as a straight line. Use it on the render thread
-// between frames.
+// cloth at any frame rate, apart from what bodies and pins do between the
+// last tick solved and the frame, which is taken as a straight line. Use it on
+// the render thread between frames.
 type Cloth struct {
 	r        *Renderer
 	id       gfx.MeshID
@@ -108,9 +109,10 @@ type Cloth struct {
 	compute  *clothCompute
 
 	started      bool
-	seconds      float64
-	clock        int64
-	phase        [3]float64
+	seconds      float64    // of the last frame
+	clock        int64      // ticks solved
+	solved       float64    // when pins, bodies and waves were where the solver left them
+	phase        [3]float64 // of the waves then
 	ids          []uint64
 	attached     uint32 // attachments in use
 	first        uint32 // the attachment of the first pin
@@ -270,8 +272,8 @@ func (c *Cloth) validate(f *ClothFrame) error {
 
 // Step brings the cloth to the time of the frame. A cloth nobody sees need
 // not be stepped: it stands still and costs nothing. After a pause of more
-// than a quarter of a second it takes up from where it was. A time before the
-// last one, or a pin that leaps by more than three metres, resets it.
+// than a quarter of a second it goes on by that much and skips the rest. A time
+// before the last one, or a pin that leaps by more than three metres, resets it.
 func (c *Cloth) Step(f ClothFrame) error {
 	if c.r == nil {
 		return gfx.ErrClosed
@@ -307,10 +309,10 @@ func (c *Cloth) Step(f ClothFrame) error {
 	if fresh {
 		ticks = 0
 	}
-	ticks = min(ticks, int64(clothBacklog/c.desc.Steps))
+	ticks = min(ticks, clothBacklog)
 	c.steps = c.steps[:0]
 	share := func(at float64) float32 {
-		return float32(min(max((at/clothRate-c.seconds)/max(f.Seconds-c.seconds, 1e-9), 0), 1))
+		return float32(min(max((at/clothRate-c.solved)/max(f.Seconds-c.solved, 1e-9), 0), 1))
 	}
 	last := share(float64(now - ticks))
 	for k := range ticks * int64(c.desc.Steps) {
@@ -332,17 +334,17 @@ func (c *Cloth) Step(f ClothFrame) error {
 	p.Air = mgl32.Vec4{1.3 * air, .06 * air, f.Gust, float32(math.Exp(float64(-c.desc.Damping * h)))}
 	// The waves travel with the wind. Adding up their phases keeps them
 	// whole when it turns.
-	passed := min(max(f.Seconds-c.seconds, 0), 1)
+	passed := min(max(f.Seconds-c.solved, 0), 1)
+	if fresh {
+		passed = 0
+	}
+	var waves [3]float64
 	for i, w := range [3]struct {
 		k mgl32.Vec3
 		f float32
 	}{{mgl32.Vec3{1.3, .7, 1.1}, .7}, {mgl32.Vec3{-2.9, 2.3, 3.7}, 1.9}, {mgl32.Vec3{7.1, 5.3, -6.1}, 4.3}} {
-		next := c.phase[i]
-		if !fresh {
-			next += float64(w.k.Dot(f.Wind)+w.f) * passed
-		}
-		p.Phase[i], p.PhaseNow[i] = float32(c.phase[i]), float32(next)
-		c.phase[i] = math.Mod(next, 2*math.Pi)
+		waves[i] = float64(w.k.Dot(f.Wind)+w.f) * passed
+		p.Phase[i], p.PhaseNow[i] = float32(c.phase[i]), float32(c.phase[i]+waves[i])
 	}
 	p.Anchor = center.Vec4(float32(max(f.Seconds*clothRate-float64(now), 0)))
 	p.Contact = mgl32.Vec4{c.desc.Thickness, fold, clothSpeed * h, float32(c.desc.Steps)}
@@ -351,6 +353,17 @@ func (c *Cloth) Step(f ClothFrame) error {
 		// The state may be half way: lay the sheet out anew.
 		c.started = false
 		return err
+	}
+	if fresh {
+		c.solved = f.Seconds
+	} else if ticks > 0 {
+		// The next ticks go on from where these ended, which is before the
+		// end of the frame.
+		p.advance(last, len(c.ids), int(c.attached))
+		for i, w := range waves {
+			c.phase[i] = math.Mod(c.phase[i]+w*float64(last), 2*math.Pi)
+		}
+		c.solved = float64(now) / clothRate
 	}
 	c.started, c.seconds, c.clock, c.center = true, f.Seconds, now, center
 	c.live.publish(r, c.id, m.vbuf, false)
@@ -375,9 +388,27 @@ func (c *Cloth) solve(fresh bool, m *mesh) error {
 	return nil
 }
 
-// body records where pins and bodies were and are, and whether any moved.
+// advance moves pins and bodies along their way to this frame.
+func (p *gpuClothParams) advance(share float32, bodies, pins int) {
+	for i := range pins {
+		h := &p.Holds[i]
+		for k := range h.Rows {
+			h.Rows[k] = h.Rows[k].Mul(1 - share).Add(h.RowsNow[k].Mul(share))
+		}
+	}
+	for i := range bodies {
+		b := &p.Colliders[i]
+		b.At = b.At.Mul(1 - share).Add(b.AtNow.Mul(share))
+		b.Turn = b.Turn.Mul(1 - share).Add(b.TurnNow.Mul(share)).Normalize()
+	}
+}
+
+// body records where pins and bodies are now, and reports whether a pin
+// moved. Where they were at the last tick stays, but what moves while the time
+// stands still is put there without a way between.
 func (c *Cloth) body(f *ClothFrame, fresh bool) bool {
 	p := &c.params
+	still := f.Seconds == c.seconds
 	changed := false
 	for i := range c.attached {
 		h := &p.Holds[i]
@@ -385,10 +416,11 @@ func (c *Cloth) body(f *ClothFrame, fresh bool) bool {
 		for k := range 3 {
 			h.RowsNow[k] = f.Attachments[i].Row(k)
 		}
-		if h.Rows = was; fresh {
+		moved := was != h.RowsNow
+		if fresh || still && moved {
 			h.Rows = h.RowsNow
 		}
-		changed = changed || h.Rows != h.RowsNow
+		changed = changed || moved
 	}
 	old, ids := p.Colliders, slices.Clone(c.ids)
 	c.ids = c.ids[:0]
@@ -403,8 +435,8 @@ func (c *Cloth) body(f *ClothFrame, fresh bool) bool {
 		if b.ID != 0 {
 			at = slices.Index(ids, b.ID)
 		}
-		if !fresh && at >= 0 && at < len(ids) && ids[at] == b.ID {
-			s.At, s.Turn = old[at].AtNow, old[at].TurnNow
+		if !fresh && at >= 0 && at < len(ids) && ids[at] == b.ID && !(still && b.Position != old[at].AtNow.Vec3()) {
+			s.At, s.Turn = old[at].At, old[at].Turn
 			s.At[3] = b.Radius
 			if s.Turn.Dot(s.TurnNow) < 0 {
 				s.TurnNow = s.TurnNow.Mul(-1)

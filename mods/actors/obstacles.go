@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/trogonengine/trogon/mods/records"
 	nav "github.com/trogonengine/trogon/navigation"
@@ -13,6 +14,9 @@ const (
 	MaxBarriers     = 4096
 	MaxGridCells    = 4 << 20 // across all floors
 	MaxBarrierCells = 8 << 20 // overlapping rectangles count separately
+
+	// Decimal origins such as -4.3 round, so a corner is seldom exact.
+	cornerSlack = 1e-6
 )
 
 // ObstacleSchema lets mods block inclusive rectangles on host-defined floors.
@@ -56,7 +60,7 @@ func BakeWorld(c *records.Catalog, width, height int, origin nav.Point, elevatio
 		}
 		floors[y] = i
 	}
-	barriers := c.List("barrier")
+	barriers := slices.Collect(c.Walk("barrier"))
 	if len(barriers) > MaxBarriers {
 		return World{}, fmt.Errorf("actors: more than %d barriers", MaxBarriers)
 	}
@@ -72,7 +76,7 @@ func BakeWorld(c *records.Catalog, width, height int, origin nav.Point, elevatio
 			x, z := e.Fields[xKey].(float64), e.Fields[zKey].(float64)
 			col, row := math.Round(x-origin.X), math.Round(z-origin.Z)
 			if col < 0 || col >= float64(width) || row < 0 || row >= float64(height) ||
-				x != origin.X+col || z != origin.Z+row {
+				math.Abs(x-origin.X-col) > cornerSlack || math.Abs(z-origin.Z-row) > cornerSlack {
 				return nav.Cell{}, false
 			}
 			return nav.Cell{X: int(col), Z: int(row)}, true

@@ -66,6 +66,20 @@ func TestParagraphBreaksLongWords(t *testing.T) {
 		}
 	}
 	// A width below one grapheme still takes one per line.
+	// Narrower than a letter: one on each line, and no line for the spaces.
+	for text, want := range map[string][]string{
+		"a b":      {"a", "b"},
+		"ab  c d":  {"a", "b", "c", "d"},
+		"ab ":      {"a", "b"},
+		"a\n\nb c": {"a", "", "b", "c"},
+	} {
+		for _, lines := range []int{0, len(want)} {
+			p := sh.Paragraph(text, Options{Size: testSize, MaxWidth: 1, MaxLines: lines, Ellipsis: Ellipsis})
+			if got := texts(p, text); !slices.Equal(got, want) || p.Truncated {
+				t.Errorf("%q in at most %d narrow lines: %q, truncated %v", text, lines, got, p.Truncated)
+			}
+		}
+	}
 	p = sh.Paragraph("abc", Options{Size: testSize, MaxWidth: 1})
 	if got := texts(p, "abc"); !slices.Equal(got, []string{"a", "b", "c"}) {
 		t.Errorf("narrow lines %q", got)
@@ -74,6 +88,47 @@ func TestParagraphBreaksLongWords(t *testing.T) {
 	p = sh.Paragraph("e\u0301e\u0301e\u0301", Options{Size: testSize, MaxWidth: 1})
 	if len(p.Lines) != 3 || p.Lines[0].Text() != "e\u0301" {
 		t.Errorf("graphemes split: %q", texts(p, "e\u0301e\u0301e\u0301"))
+	}
+}
+
+// An Arabic letter at a cut takes its final form, which can be much wider
+// than the joined one in the whole text.
+func TestParagraphCutArabicFits(t *testing.T) {
+	sh := new(Shaper)
+	for _, s := range []string{"مستوى الصوت والموسيقى", "ابدأ لعبة جديدة", "الإعدادات المتقدمة", "well-known AV-To. Settings"} {
+		for _, o := range []Options{{}, {MaxLines: 1, Ellipsis: Ellipsis}, {MaxLines: 2, Ellipsis: Ellipsis}} {
+			o.Size = testSize
+			for o.MaxWidth = 28; o.MaxWidth < width(sh, s); o.MaxWidth++ {
+				p := sh.Paragraph(s, o)
+				for _, l := range p.Lines {
+					if l.Width() > o.MaxWidth+0.01 && len(Graphemes(l.Text())) > 1 {
+						t.Errorf("%q at most %d lines: %q is %g wide, more than %g", s, o.MaxLines, l.Text(), l.Width(), o.MaxWidth)
+					}
+				}
+				if got := strings.ReplaceAll(strings.Join(texts(p, s), ""), " ", ""); o.MaxLines == 0 && got != strings.ReplaceAll(s, " ", "") {
+					t.Errorf("%q in %g: lines %q lose text", s, o.MaxWidth, texts(p, s))
+				}
+			}
+		}
+	}
+}
+
+// A space and the mark on it are one grapheme, so no line starts between them.
+func TestParagraphKeepsMarkOnSpace(t *testing.T) {
+	const s = "ab \u0301cd\u00a0ef"
+	if b := LineBreaks(s); len(b) != 0 {
+		t.Errorf("breaks inside a grapheme: %v", b)
+	}
+	sh := new(Shaper)
+	for w := 1.0; w < 80; w++ {
+		for lines := range 4 {
+			p := sh.Paragraph(s, Options{Size: testSize, MaxWidth: w, MaxLines: lines, Ellipsis: Ellipsis})
+			for _, l := range p.Lines {
+				if _, ok := slices.BinarySearch(Graphemes(s), l.Start); !ok {
+					t.Fatalf("width %g: a line starts inside a grapheme, at %d", w, l.Start)
+				}
+			}
+		}
 	}
 }
 
@@ -105,9 +160,9 @@ func TestParagraphBreaksCJKPerCharacter(t *testing.T) {
 
 func TestParagraphHardBreaks(t *testing.T) {
 	sh := new(Shaper)
-	const s = "a\nbb\r\nc\rd\u2028e\u2029f"
+	const s = "a\nbb\r\nc\rd\u2028e\u2029f\u0085g\x1ch\x1di\x1ej"
 	p := sh.Paragraph(s, Options{Size: testSize})
-	if got := texts(p, s); !slices.Equal(got, []string{"a", "bb", "c", "d", "e", "f"}) {
+	if got := texts(p, s); !slices.Equal(got, []string{"a", "bb", "c", "d", "e", "f", "g", "h", "i", "j"}) {
 		t.Errorf("lines %q", got)
 	}
 	// A break at the end starts an empty line; empty text is one empty line.
@@ -145,6 +200,59 @@ func TestParagraphWrapKeepsDirection(t *testing.T) {
 		if !l.RTL() {
 			t.Errorf("line %q is not right to left", l.Text())
 		}
+	}
+}
+
+// UAX #9 resolves the directions on the whole paragraph, so the characters of
+// a wrapped line keep the order they have in the unwrapped text.
+func TestParagraphWrapKeepsOrder(t *testing.T) {
+	sh := new(Shaper)
+	for _, s := range []string{
+		"אבג Hello, world! דהו", // the comma belongs to the English words
+		"שלום Mission 12 complete עולם",
+		"Guild \u2067שלום abc עולם ab\u2069 won", // the isolate goes on in the next line
+		"Pay \u202b12, 34 שקל, 56\u202c now",
+		"see \u202eabc def ghi\u202c end",
+		"mission one, two",
+	} {
+		full := sh.LayoutFont(s, testSize, Font{})
+		x := map[int]float64{}
+		for _, u := range full.units {
+			x[u.start] = u.x0
+		}
+		for _, o := range []Options{{}, {MaxLines: 2, Ellipsis: Ellipsis}} {
+			o.Size = testSize
+			for o.MaxWidth = 30; o.MaxWidth < full.Width(); o.MaxWidth++ {
+				for _, l := range sh.Paragraph(s, o).Lines {
+					var kept []unit
+					for _, u := range l.units {
+						if l.Start+u.end <= l.End && u.x1 > u.x0 {
+							kept = append(kept, u)
+						}
+					}
+					for i := range max(0, len(kept)-1) {
+						a, b := kept[i], kept[i+1]
+						if (a.x0 < b.x0) != (x[l.Start+a.start] < x[l.Start+b.start]) {
+							t.Fatalf("%+q in %g: %q and %q change places in the line %+q", s, o.MaxWidth, l.text[a.start:a.end], l.text[b.start:b.end], l.text)
+						}
+					}
+					if l.End-l.Start < len(l.text) && len(kept) > 0 {
+						mark := l.units[len(l.units)-1]
+						if l.RTL() && mark.x0 > 0.01 || !l.RTL() && mark.x1 < l.Width()-0.01 {
+							t.Fatalf("%+q in %g: the ellipsis is not at the end of the line %+q", s, o.MaxWidth, l.text)
+						}
+					}
+				}
+			}
+		}
+	}
+	// Spaces that end a line take the base direction (UAX #9 L1), here the
+	// one before the end of the isolate.
+	const s = "abc \u2067שלום \u2069\u3000\u3000\u3000\u3000won"
+	l := sh.Paragraph(s, Options{Size: testSize, MaxWidth: width(sh, "abc שלום ") + 1}).Lines[0]
+	space := l.units[len(l.units)-2]
+	if l.text[space.start:space.end] != " " || !near(space.x1, l.Width()) {
+		t.Errorf("line %+q, %g wide: its last space ends at %g", l.text, l.Width(), space.x1)
 	}
 }
 
@@ -309,6 +417,43 @@ func TestBreakingSpace(t *testing.T) {
 	for r, want := range map[rune]bool{' ': true, '\t': true, '\u3000': true, '\u00a0': false, '\u202f': false, 'x': false} {
 		if breakingSpace(r) != want {
 			t.Errorf("breakingSpace(%U) = %t", r, !want)
+		}
+	}
+}
+
+// A paragraph fits a box of the width it was measured at: the advances of
+// the full line add up in another order than those of one line.
+func TestParagraphAtItsOwnWidth(t *testing.T) {
+	const s = "The harbour master wants to see you before the tide turns"
+	var sh Shaper
+	for _, size := range []float64{12, 13.2, 14.4, 15.6, 16.8, 19.2} {
+		for w := 80.0; w < 400; w++ {
+			for _, o := range []Options{{Size: size, MaxWidth: w}, {Size: size, MaxWidth: w, MaxLines: 2, Ellipsis: Ellipsis}} {
+				p := sh.paragraph(s, o)
+				o.MaxWidth = p.Width
+				q := sh.paragraph(s, o)
+				if len(q.Lines) != len(p.Lines) {
+					t.Fatalf("size %v: %d lines at %v, %d at their width %v", size, len(p.Lines), w, len(q.Lines), p.Width)
+				}
+				for i := range p.Lines {
+					if p.Lines[i].Text() != q.Lines[i].Text() {
+						t.Fatalf("size %v, line %d: %q at %v, %q at %v", size, i, p.Lines[i].Text(), w, q.Lines[i].Text(), p.Width)
+					}
+				}
+			}
+		}
+		// A box as wide as the longest word keeps it whole.
+		words := strings.Fields(s)
+		widest := 0.0
+		for _, word := range words {
+			widest = max(widest, sh.layoutFont(word, size, Font{}, DirLTR).Width())
+		}
+		for _, l := range sh.paragraph(s, Options{Size: size, MaxWidth: widest}).Lines {
+			for _, word := range strings.Fields(l.Text()) {
+				if !slices.Contains(words, word) {
+					t.Errorf("size %v: a box as wide as the longest word splits one: %q", size, word)
+				}
+			}
 		}
 	}
 }

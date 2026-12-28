@@ -82,12 +82,23 @@ func (w *world) shade(t *triangle, u, v float32, shadow bool) surfaceHit {
 	if m := t.material &^ flags; m != 0 && (!shadow || t.cutoff != 0) {
 		table := w.textures
 		x, y := table.coords(t.uv, u, v)
-		base := table.sample(table[m], x, y)
+		second := table[m+10]
+		x1, y1 := x, y
+		if second != 0 {
+			x1, y1 = table.coords(t.uv+6, u, v)
+		}
+		sample := func(k uint32) mgl32.Vec4 {
+			if second>>k&1 != 0 {
+				return table.sample(table[m+k], x1, y1)
+			}
+			return table.sample(table[m+k], x, y)
+		}
+		base := sample(0)
 		if t.cutoff != 0 {
 			h.alpha *= base[3]
 		}
 		if !shadow {
-			mr := table.sample(table[m+2], x, y)
+			mr := sample(2)
 			h.metal = math.Float32frombits(table[m+3]) * mr[2]
 			h.rough = math.Float32frombits(table[m+4])
 			h.albedo = product(h.albedo, base.Vec3())
@@ -98,7 +109,7 @@ func (w *world) shade(t *triangle, u, v float32, shadow bool) surfaceHit {
 			} else {
 				h.albedo = h.albedo.Mul(1 - h.metal)
 			}
-			h.emission = product(t.emission, table.sample(table[m+1], x, y).Vec3())
+			h.emission = product(t.emission, sample(1).Vec3())
 		}
 	}
 	if t.cutoff > 0 {
@@ -172,7 +183,8 @@ func (w *world) visibility(o, d mgl32.Vec3, limit float32, skip int, channels ui
 	for range maxLayers {
 		h := w.closestForLight(o, d, near, limit, skip, true, channels)
 		if h.index < 0 {
-			return visibility
+			_, tr := w.mediumSegment(o, d, limit)
+			return visibility * tr
 		}
 		if h.alpha >= 1 {
 			return 0
@@ -319,6 +331,15 @@ func (s *Scene) trace(o, d mgl32.Vec3, ray uint32) mgl32.Vec3 {
 		i := -1
 		for range maxLayers {
 			h := w.closest(o, d, near, math.MaxFloat32, skip, false)
+			if len(w.media) > 0 {
+				end := h.distance
+				if h.index < 0 {
+					end = math.MaxFloat32
+				}
+				scatter, tr := w.mediumSegment(o.Add(d.Mul(near)), d, end-near)
+				sum = sum.Add(product(throughput, scatter).Mul(remaining))
+				throughput = throughput.Mul(tr)
+			}
 			if h.index < 0 {
 				if w.sky.gain != 0 {
 					sum = sum.Add(product(throughput, w.sky.radiance(d)).Mul(remaining))

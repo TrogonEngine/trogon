@@ -15,21 +15,21 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/map2d"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // The engine's own meshes, which every game can draw. They reach 1 m from
 // their centre, so that a scale of one half makes a cube of 1 m.
-var shapes = []struct {
+var basicShapes = []struct {
 	name string
 	mesh uuid.UUID
 	size vec
 	lift float32 // of the centre over the floor
 	tone [4]float32
 }{
-	{"Cube", uuid.UUID(testscene.MeshGUID(testscene.ShapeCube)), vec{.5, .5, .5}, .5, [4]float32{.7, .7, .7, 1}},
-	{"Sphere", uuid.UUID(testscene.MeshGUID(testscene.ShapeSphere)), vec{.5, .5, .5}, .5, [4]float32{.7, .7, .7, 1}},
-	{"Floor", uuid.UUID(testscene.MeshGUID(testscene.ShapeFloor)), vec{5, 1, 5}, 0, [4]float32{.2, .21, .22, 1}}, // as in a new scene: a lighter one is white in the sun
+	{"Cube", uuid.UUID(shapes.MeshGUID(shapes.Cube)), vec{.5, .5, .5}, .5, [4]float32{.7, .7, .7, 1}},
+	{"Sphere", uuid.UUID(shapes.MeshGUID(shapes.Sphere)), vec{.5, .5, .5}, .5, [4]float32{.7, .7, .7, 1}},
+	{"Floor", uuid.UUID(shapes.MeshGUID(shapes.Floor)), vec{5, 1, 5}, 0, [4]float32{.2, .21, .22, 1}}, // as in a new scene: a lighter one is white in the sun
 }
 
 var roleNames = map[map2d.Role]string{map2d.Solid: "Tile", map2d.Goal: "Goal", map2d.Player: "Player", map2d.Unsupported: "Unsupported collider"}
@@ -143,7 +143,7 @@ func (e *studio) addItems(at *image.Point) []popupItem {
 	}
 	one, ahead := vec{1, 1, 1}, mgl32.QuatIdent()
 	down := mgl32.QuatRotate(-math.Pi/2, vec{1, 0, 0})
-	for i, s := range shapes {
+	for i, s := range basicShapes {
 		items = append(items, add([]string{"cube", "cube", "grid"}[i], s.name, s.lift, func(p vec) []world.SceneComponent {
 			return []world.SceneComponent{placed(p, s.size, ahead), {Name: "gfx.mesh_instance", Fields: []world.SceneField{
 				{ID: 1, Value: core.UUIDValue(s.mesh)}, {ID: 3, Value: core.Vec4Value(s.tone)}}}}
@@ -347,11 +347,15 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 		return id, err
 	}
 	unguard(sc.Entities)
+	from := make(map[uuid.UUID]uuid.UUID, len(picked))
+	for _, id := range picked {
+		from[fresh[id]] = id
+	}
 	freeName := e.freeNames()
 	for i := range sc.Entities {
-		old := ids[slices.IndexFunc(ids, func(id uuid.UUID) bool { return fresh[id] == sc.Entities[i].ID })]
+		old, ok := from[sc.Entities[i].ID]
 		n, _ := e.find(old)
-		if !slices.Contains(picked, old) || n.parent != (uuid.UUID{}) && set[n.parent] {
+		if !ok || n.parent != (uuid.UUID{}) && set[n.parent] {
 			continue
 		}
 		local := n.local.Add(step)

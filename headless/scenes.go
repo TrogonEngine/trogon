@@ -10,8 +10,10 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/bc"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -107,7 +109,7 @@ func lightingScene(_ *core.App, r *render.Renderer, w, h uint32) (*gfx.FramePack
 		return nil, err
 	}
 	p := &gfx.FramePacket{Frame: 1, Revision: 1, Sun: Sun(mgl32.Vec3{0.7, -0.4, 0.55}, 0.45, true),
-		Environment: gfx.Environment{Sky: gfx.Sky{Zenith: mgl32.Vec3{0.06, 0.08, 0.2}, Horizon: mgl32.Vec3{0.45, 0.3, 0.25},
+		Environment: gfx.Environment{Sky: weather.Sky{Zenith: mgl32.Vec3{0.06, 0.08, 0.2}, Horizon: mgl32.Vec3{0.45, 0.3, 0.25},
 			Ground: mgl32.Vec3{0.05, 0.05, 0.05}}, Intensity: 0.35}}
 	p.Sun.Angle = 0.03 // a hazy sun, so the softening shows
 	p.Sun.ShadowDistance = 25
@@ -201,8 +203,8 @@ func Camera(w, h uint32, eye, at mgl32.Vec3, fovDeg float32) gfx.View {
 	}
 }
 
-func daySky() gfx.Sky {
-	return gfx.Sky{Zenith: mgl32.Vec3{0.25, 0.45, 1.0}, Horizon: mgl32.Vec3{0.9, 0.95, 1.0}, Ground: mgl32.Vec3{0.25, 0.22, 0.2}}
+func daySky() weather.Sky {
+	return weather.Sky{Zenith: mgl32.Vec3{0.25, 0.45, 1.0}, Horizon: mgl32.Vec3{0.9, 0.95, 1.0}, Ground: mgl32.Vec3{0.25, 0.22, 0.2}}
 }
 
 // Sun creates a warm directional light.
@@ -227,7 +229,7 @@ func uploadMeshes(r *render.Renderer) (meshes, error) {
 	if m.quad, err = r.CreateMesh(Quad()); err != nil {
 		return m, err
 	}
-	m.box, err = r.CreateMesh(testscene.CubeMesh()) // widened by the renderer
+	m.box, err = r.CreateMesh(shapes.CubeMesh()) // widened by the renderer
 	return m, err
 }
 
@@ -279,7 +281,7 @@ func shadowScene(_ *core.App, r *render.Renderer, w, h uint32) (*gfx.FramePacket
 		return nil, err
 	}
 	p := &gfx.FramePacket{Frame: 1, Revision: 1, Sun: Sun(mgl32.Vec3{-0.8, -0.45, -0.4}, 0.9, true),
-		Environment: gfx.Environment{Sky: gfx.Sky{Zenith: mgl32.Vec3{0.05, 0.07, 0.15}, Horizon: mgl32.Vec3{0.3, 0.2, 0.15},
+		Environment: gfx.Environment{Sky: weather.Sky{Zenith: mgl32.Vec3{0.05, 0.07, 0.15}, Horizon: mgl32.Vec3{0.3, 0.2, 0.15},
 			Ground: mgl32.Vec3{0.05, 0.05, 0.05}}}}
 	p.Sun.ShadowDistance = 40
 	ground, err := r.CreateMaterial(&gfx.MaterialDesc{Label: "ground", Params: gfx.MaterialParams{

@@ -38,10 +38,11 @@ type neuralChannel struct {
 }
 
 // Choose a common mip drop while allowing different source dimensions
-// and chain lengths. Count the packed row padding in each texture.
+// and chain lengths. A free region inside an existing atlas costs only
+// the new handle. Check the actual allocation after choosing all tails.
 func (r *Renderer) planNeuralMaterial(data NeuralMaterial) ([5]neuralChannel, int, error) {
 	var maps [5]neuralChannel
-	levels := 0
+	levels, count := 0, 0
 	for i, p := range [][]byte{data.BaseColor, data.MetallicRoughness, data.Normal, data.Occlusion, data.Emissive} {
 		if p == nil {
 			continue
@@ -50,14 +51,22 @@ func (r *Renderer) planNeuralMaterial(data NeuralMaterial) ([5]neuralChannel, in
 		if err != nil {
 			return maps, 0, fmt.Errorf("render: neural channel %d: %w", i, err)
 		}
+		if d.Format() == gfx.FormatRGBA16Float && i != 4 {
+			return maps, 0, fmt.Errorf("render: HDR neural maps require the emissive slot")
+		}
 		if i >= 1 && i <= 3 && d.Format().IsSRGB() {
 			return maps, 0, fmt.Errorf("render: neural channel %d requires linear data", i)
 		}
 		maps[i].d = d
+		count++
 		levels = max(levels, d.Levels())
 	}
 	if levels == 0 {
 		return maps, 0, fmt.Errorf("render: empty neural material")
+	}
+	limit := r.StreamingHeadroom()
+	if !r.cfg.DisableRayTracing {
+		limit = math.MaxUint64
 	}
 	for drop := 0; drop < levels; drop++ {
 		var bytes, logical uint64
@@ -65,7 +74,7 @@ func (r *Renderer) planNeuralMaterial(data NeuralMaterial) ([5]neuralChannel, in
 			if c.d == nil {
 				continue
 			}
-			t, err := r.chooseNeuralTailFrom(c.d, min(drop, c.d.Levels()-1))
+			t, err := r.neuralTailWithin(c.d, min(drop, c.d.Levels()-1), limit)
 			if err != nil {
 				return maps, 0, err
 			}
@@ -73,7 +82,22 @@ func (r *Renderer) planNeuralMaterial(data NeuralMaterial) ([5]neuralChannel, in
 			bytes += t.bytes
 			logical += uint64(len(t.prefix) + len(t.blocks))
 		}
-		if logical <= r.cullLimit() && bytes <= uint64(math.MaxInt) && bytes/4 <= math.MaxUint32 && bytes <= r.StreamingHeadroom() {
+		if logical > r.cullLimit() || logical > math.MaxUint32 {
+			continue
+		}
+		if !r.cfg.DisableRayTracing {
+			_, base := r.neural.gap(uint32(logical / 4))
+			need := uint64(base)*4 + logical
+			bytes = uint64(count) * 4 // per-slot resource identities
+			if need > uint64(r.neural.width)*uint64(r.neural.height)*4 {
+				w, h := wordExtent(need, r.limits.MaxTextureDimension2D)
+				if w == 0 {
+					continue
+				}
+				bytes += w * h * 4
+			}
+		}
+		if bytes <= uint64(math.MaxInt) && bytes/4 <= math.MaxUint32 && bytes <= r.StreamingHeadroom() {
 			return maps, int(bytes), nil
 		}
 	}
@@ -109,7 +133,15 @@ func (r *Renderer) UploadNeuralMaterial(label string, data NeuralMaterial) (gfx.
 			continue
 		}
 		t := m.tail
-		id, e := r.wordTexture(label, t.prefix, t.blocks)
+		var id gfx.TextureID
+		var e error
+		if r.cfg.DisableRayTracing {
+			id, e = r.wordTexture(label, t.prefix, t.blocks)
+		} else {
+			// Keep a real generational device handle for each logical
+			// map without allocating a second copy of its payload.
+			id, e = r.wordTexture(label+".slot", []byte{byte(i), 0, 0, 0})
+		}
 		if e != nil {
 			err = e
 			break
@@ -117,9 +149,6 @@ func (r *Renderer) UploadNeuralMaterial(label string, data NeuralMaterial) (gfx.
 		*slots[i] = id
 		shared.remaining++
 		entry := residentNeural{slot: i, shared: shared, alpha: i == 0 && t.first <= m.d.LastAlphaLevel()}
-		if !r.cfg.DisableRayTracing {
-			entry.ray = append(append(make([]byte, 0, len(t.prefix)+len(t.blocks)), t.prefix...), t.blocks...)
-		}
 		r.neural.resident[id] = entry
 		if i == 0 || i == 1 || i == 4 {
 			if err = r.neuralGI(id, m); err != nil {
@@ -127,6 +156,9 @@ func (r *Renderer) UploadNeuralMaterial(label string, data NeuralMaterial) (gfx.
 			}
 		}
 		dropped += uint64(t.first) + uint64(m.d.OmittedMips())
+	}
+	if err == nil && !r.cfg.DisableRayTracing {
+		err = r.installNeuralSet(slots, maps)
 	}
 	if err != nil {
 		for _, id := range slots {

@@ -84,17 +84,23 @@ func (g Grid) WithDoor(tick uint64, cells []Cell, open bool) (Grid, error) {
 	if tick < g.tick {
 		return g, fmt.Errorf("door tick %d before %d", tick, g.tick)
 	}
+	blocked := !open
+	changed := false
 	for _, c := range cells {
 		if !g.inside(c) {
 			return g, fmt.Errorf("invalid door cell %v", c)
 		}
+		changed = changed || g.blocked[g.index(c)] != blocked
+	}
+	g.tick = tick
+	if !changed {
+		return g, nil
 	}
 	old := g.blocked
 	g.blocked = slices.Clone(old)
 	for _, c := range cells {
-		g.blocked[g.index(c)] = !open
+		g.blocked[g.index(c)] = blocked
 	}
-	g.tick = tick
 	if g.blocks != nil {
 		g.relabelBlocks(old, cells)
 	} else {

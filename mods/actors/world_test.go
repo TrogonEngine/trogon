@@ -9,6 +9,7 @@ import (
 
 	"github.com/trogonengine/trogon/mods/actors"
 	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/quests"
 	"github.com/trogonengine/trogon/mods/records"
 	nav "github.com/trogonengine/trogon/navigation"
 )
@@ -128,6 +129,114 @@ func TestDoorOccupancyAndExchange(t *testing.T) {
 	}
 	if got := step(t, s); len(got) != 2 || got[0].NPC != "@game:a" || got[1].NPC != "@game:b" {
 		t.Fatalf("arrivals after exchange %v", got)
+	}
+}
+
+// openFloors starts a crowd on two empty floors joined by one door.
+func openFloors(t *testing.T, base ...records.Record) *actors.Simulation {
+	t.Helper()
+	grid, err := nav.Bake(32, 32, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := nav.Point{X: -16, Z: -16}
+	w := actors.World{Planes: []actors.Plane{{Grid: grid, Origin: origin}, {Grid: grid, Origin: origin, Y: 3}}}
+	schema := quests.Schema()
+	maps.Copy(schema["npc"], actors.Fields())
+	maps.Copy(schema, actors.Schema())
+	base = append(base, place("@game:in", 1, 0, 2), place("@game:out", 1, 3, 2),
+		records.Record{ID: "@game:stair", Kind: "door", Fields: map[string]any{"from": "@game:in", "to": "@game:out"}})
+	return worldSim(t, manager.Options{
+		Dir: t.TempDir(), Content: &records.Definition{Schema: schema, Base: base}, ValidateContent: w.Validate,
+	}, w)
+}
+
+func place(id string, x, y, z float64) records.Record {
+	return records.Record{ID: id, Kind: "location", Fields: map[string]any{"name": "Place", "x": x, "y": y, "z": z, "radius": .5}}
+}
+
+func walker(id, home, stop string, extra map[string]any) records.Record {
+	f := map[string]any{"name": id, "greeting": "Hi", "thanks": "Bye", "home": home, "patrol": []string{stop}}
+	maps.Copy(f, extra)
+	return records.Record{ID: id, Kind: "npc", Fields: f}
+}
+
+// Queues on both sides of a door must not lock it, whatever their sizes.
+func TestDoorQueuesKeepMoving(t *testing.T) {
+	for _, radius := range []float64{.2, .3, .4, .6} {
+		for run := range 4 {
+			const count = 8
+			var base []records.Record
+			for i := range count {
+				n, x := string(rune('a'+i)), float64(2*i-4)
+				from, to, r := "@game:down"+n, "@game:up"+n, .2
+				base = append(base, place(from, x, 0, 8), place(to, x, 3, -4))
+				if i%2 == 1 {
+					from, to, r = to, from, radius
+				}
+				base = append(base, walker("@game:"+n, from, to, map[string]any{
+					"walk_radius": r, "walk_speed": 1 + .25*float64((i*3+run)%8), "pause": .2 * float64((i*5+run*3)%9),
+				}))
+			}
+			s := openFloors(t, base...)
+			const ticks = 60 * 240
+			last := map[string]int{}
+			for tick := range ticks {
+				for _, e := range step(t, s) {
+					last[e.NPC] = tick
+				}
+			}
+			for i := range count {
+				if v := s.At(i); last[v.ID] < ticks/2 {
+					t.Errorf("radius %g, run %d: last arrival at tick %d, now %+v", radius, run, last[v.ID], v)
+				}
+			}
+		}
+	}
+}
+
+// The next guard takes over a post although the last one still stands there.
+func TestOccupiedStopCountsAsArrival(t *testing.T) {
+	for name, extra := range map[string]map[string]any{
+		"off duty": {"shift_start": 0, "shift_end": 720}, "held": {}, "pausing": {"pause": 3600},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := openFloors(t, place("@game:h1", 0, 0, 0), place("@game:h2", 0, 0, 6), place("@game:post", 8, 0, 3),
+				walker("@game:first", "@game:h1", "@game:post", extra), walker("@game:second", "@game:h2", "@game:post", nil))
+			if err := s.Hold("@game:second", true); err != nil {
+				t.Fatal(err)
+			}
+			for range 1000 {
+				if len(step(t, s)) > 0 {
+					break
+				}
+			}
+			if name == "held" {
+				if err := s.Hold("@game:first", true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := s.SetMinute(720); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Hold("@game:second", false); err != nil {
+				t.Fatal(err)
+			}
+			first, _ := s.Lookup("@game:first")
+			stops := 0
+			for range 60 * 60 {
+				for _, e := range step(t, s) {
+					stops++
+					if v, _ := s.Lookup(e.NPC); e.Location == "@game:post" && math.Hypot(v.X-8, v.Z-3) > .5 {
+						t.Fatalf("arrived too far away: %+v", v)
+					}
+				}
+			}
+			after, _ := s.Lookup("@game:first")
+			if stops < 5 || after.X != first.X || after.Z != first.Z {
+				t.Fatalf("%d arrivals, first %+v", stops, after)
+			}
+		})
 	}
 }
 

@@ -511,15 +511,20 @@ func (e *studio) keysFree(ctrl bool) bool {
 	return !c.on || c.rig == nil && c.pose == nil && c.clips == nil && e.play == nil
 }
 
+// pressed is key with the modifiers that are held.
+func (e *studio) pressed(key platform.Key, ctrl bool) chord {
+	if e.design.on {
+		return chord{key: key, ctrl: e.design.mods.IsCtrl(), shift: e.design.mods.IsShift(), alt: e.design.mods&event.ModAlt != 0}
+	}
+	return chord{key: key, ctrl: ctrl, shift: e.access.shift, alt: e.alt}
+}
+
 // pressKey gives a key press to the command that has it now. It returns
 // false when nothing about the key was changed: then the press goes on to
 // execute as it always did.
 func (e *studio) pressKey(key platform.Key, ctrl bool) bool {
 	e.act()
-	c := chord{key: key, ctrl: ctrl, shift: e.access.shift, alt: e.alt}
-	if e.design.on {
-		c.ctrl, c.shift, c.alt = e.design.mods.IsCtrl(), e.design.mods.IsShift(), e.design.mods&event.ModAlt != 0
-	}
+	c := e.pressed(key, ctrl)
 	if !e.keysFree(c.ctrl) {
 		return false
 	}

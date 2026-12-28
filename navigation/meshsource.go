@@ -57,13 +57,17 @@ const (
 	SolidCapsule                   // Radius, Height: a segment along local Y, centred
 	// SolidMesh is the triangles Indices of Vertices. Each is a surface
 	// with no inside, walkable on the side from which its corners run
-	// counter-clockwise, as in glTF.
+	// counter-clockwise, as in glTF. A Transform that mirrors the solid
+	// keeps the same side walkable.
 	SolidMesh
 	// SolidGround is a height field, solid from its surface down: sample
 	// (i, j) is Heights[j*Width+i], at local (i·Spacing, height, j·Spacing).
 	// Each cell is two triangles split from its lower X and Z corner to its
 	// higher one, as the physics ground is.
 	SolidGround
+	// SolidConvex is the convex solid that the triangles Indices of Vertices
+	// enclose. Their corners may run either way.
+	SolidConvex
 )
 
 // Solid is static level geometry that a mesh is baked from, the shape of a
@@ -134,7 +138,7 @@ func (s *Solid) check() error {
 		if !finite(s.Radius) || !finite(s.Height) || s.Radius < 0 || s.Height < 0 {
 			return fmt.Errorf("invalid radius %v or height %v", s.Radius, s.Height)
 		}
-	case SolidMesh:
+	case SolidMesh, SolidConvex:
 		if len(s.Indices)%3 != 0 {
 			return fmt.Errorf("%d indices do not make triangles", len(s.Indices))
 		}
@@ -245,7 +249,7 @@ func (s *Solid) triangles(st *meshSetup, r *tileReach, yield func(a, b, c Vec3))
 				ring(false, sin, cos, -half)
 			}
 		}
-	case SolidMesh:
+	case SolidMesh, SolidConvex:
 		for i := 0; i+2 < len(s.Indices); i += 3 {
 			emit(s.Vertices[s.Indices[i]], s.Vertices[s.Indices[i+1]], s.Vertices[s.Indices[i+2]])
 		}
@@ -308,8 +312,19 @@ func (s *Solid) prepare(st *meshSetup, area uint8, cos2 float64, r *tileReach) p
 		p.area = 0
 	}
 	var centre Vec3
-	if mode == rasterConvex {
-		centre = s.Transform.apply(Vec3{})
+	mirrored := false
+	switch axes := s.Transform.Axes; mode {
+	case rasterConvex:
+		var middle Vec3 // of the round shapes and the box
+		if s.Shape == SolidConvex {
+			for _, v := range s.Vertices {
+				middle = middle.add(v)
+			}
+			middle = middle.scale(1 / float64(max(len(s.Vertices), 1)))
+		}
+		centre = s.Transform.apply(middle)
+	case rasterSurface: // turns the corners of each triangle the other way
+		mirrored = axes[0].cross(axes[1]).dot(axes[2]) < 0
 	}
 	first := true
 	s.triangles(st, r, func(a, b, c Vec3) {
@@ -327,6 +342,10 @@ func (s *Solid) prepare(st *meshSetup, area uint8, cos2 float64, r *tileReach) p
 			}
 		case rasterGround:
 			n.Y = math.Abs(n.Y)
+		case rasterSurface:
+			if mirrored {
+				n = n.scale(-1)
+			}
 		}
 		t.walk = n.Y > 0 && float64(n.Y*n.Y) >= float64(cos2*n.dot(n))
 		if first {

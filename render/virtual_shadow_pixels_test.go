@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -224,7 +224,7 @@ func TestVulkanTransparentPageRelocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := s.mesh(testscene.QuadMesh())
+	q := s.mesh(shapes.QuadMesh())
 	p.Instances = []gfx.Instance{
 		{Mesh: q, Transform: mgl32.Scale3D(4, 1, 4), Color: mgl32.Vec4{1, 1, 1, 1}},
 		{Mesh: q, Material: glass, Transform: mgl32.Translate3D(0, 6, 0).Mul4(mgl32.Scale3D(.5, 1, .5)), Color: mgl32.Vec4{1, 1, 1, .5}},

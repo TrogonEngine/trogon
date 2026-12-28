@@ -20,6 +20,7 @@ type motionPose struct {
 	lod            uint8
 	palette, morph uint32
 	record         uint32
+	owner          uint16
 }
 
 // Only tagged solid, masked and blended parts enter this stream. Keep the main instance stride,
@@ -39,13 +40,49 @@ type motionStream struct {
 	joints, weights motionStorage
 	skin            gfx.BindGroupID
 	shapes          map[gfx.MeshID]gfx.BindGroupID
+	owners          [2048]bool
+	nextOwner       uint16
+}
+
+// Per-pixel indirect illumination also needs previous poses when the
+// final image uses no temporal antialiasing.
+func (r *Renderer) objectMotion() bool {
+	return r.temporal() || r.cfg.PixelGI && !r.cfg.DisableRayTracing
 }
 
 func (s *motionStream) begin() {
+	s.nextOwner = 0
 	clear(s.next)
 	s.batches = s.batches[:0]
 	s.blended = s.blended[:0]
 	s.data = s.data[:0]
+}
+
+// Allocate exact half-float integers for the opaque motion target. Hold
+// last frame's IDs until reprojection is complete. Saturation disables
+// reuse for excess objects instead of aliasing one of their neighbours.
+func (s *motionStream) owner(previous uint16) uint16 {
+	const overflow = 2048
+	if previous > 0 && previous < overflow {
+		return previous
+	}
+	if s.nextOwner == 0 {
+		clear(s.owners[:])
+		for _, pose := range s.last {
+			if pose.owner < overflow {
+				s.owners[pose.owner] = true
+			}
+		}
+		s.nextOwner = 1
+	}
+	for s.nextOwner < overflow && s.owners[s.nextOwner] {
+		s.nextOwner++
+	}
+	id := s.nextOwner
+	if id < overflow {
+		s.nextOwner++
+	}
+	return id
 }
 
 func (s *motionStream) finish(ok bool) {
@@ -90,8 +127,12 @@ func (s *motionStream) add(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, lo
 	if _, ok := s.next[in.MotionID]; ok {
 		return fmt.Errorf("render: duplicate motion ID %d", in.MotionID)
 	}
-	s.next[in.MotionID] = motionPose{record: uint32(len(s.data) / motionStride), blended: mat.blend, bend: mat.wind, model: in.Transform, mesh: in.Mesh, submesh: in.Submesh, lod: lod, palette: palette, morph: shape}
 	prev := s.last[in.MotionID]
+	var owner uint16
+	if r.cfg.PixelGI && !mat.blend {
+		owner = s.owner(prev.owner)
+	}
+	s.next[in.MotionID] = motionPose{record: uint32(len(s.data) / motionStride), blended: mat.blend, bend: mat.wind, model: in.Transform, mesh: in.Mesh, submesh: in.Submesh, lod: lod, palette: palette, morph: shape, owner: owner}
 	valid := prev.blended == mat.blend && prev.bend == mat.wind && prev.mesh == in.Mesh && prev.submesh == in.Submesh && prev.lod == lod
 	if m.snapshots(r) {
 		if err := s.snapshots.track(r, in.Mesh, m); err != nil {
@@ -99,6 +140,7 @@ func (s *motionStream) add(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, lo
 		}
 		valid = valid && s.snapshots.meshes[in.Mesh].ready
 	}
+	valid = valid && !m.priorLost
 	if !valid {
 		prev = motionPose{}
 	}
@@ -106,6 +148,8 @@ func (s *motionStream) add(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, lo
 	s.data = append(s.data, current...)
 	s.data = append(s.data, make([]byte, 64)...)
 	record := s.data[len(s.data)-motionStride:]
+	// Only alpha affects coverage in this draw. The red lane is free.
+	putF32(record[64:], float32(max(owner, 1)))
 	if m.joints != 0 {
 		if err := s.joints.skin(p, r.animation.gpu, record, palette, prev, valid); err != nil {
 			return err
@@ -158,6 +202,33 @@ func motionKey() gfx.PipelineKey {
 	k := fullscreenKey(motionShader, 0, hdrFormat)
 	k.Depth = gfx.DepthState{Format: gfx.DepthFormatDefault, Compare: gfx.CompareEqual}
 	return k
+}
+
+// blendMotionKey draws the motion of a blended surface, which the opaque depth
+// does not hold. weighted adds up what several of them cover.
+func blendMotionKey(m *material, weighted bool) gfx.PipelineKey {
+	k := motionKey()
+	k.Depth, k.Cull = gfx.ReverseZDepth(false), m.lit.Cull
+	if weighted {
+		k.Blend, k.Features = gfx.BlendAdditive, 1
+	}
+	return k
+}
+
+// requestMotion queues what temporal anti-aliasing needs for a material
+// beside the built-in pipelines.
+func (r *Renderer) requestMotion(m *material) {
+	if !r.builtins || !m.blend && m.opacity == "" {
+		return
+	}
+	keys := []gfx.PipelineKey{motionKey()}
+	if m.blend {
+		keys = []gfx.PipelineKey{blendMotionKey(m, false), blendMotionKey(m, true)}
+	}
+	for _, k := range keys {
+		k = m.visibilityKey(k)
+		r.cache.Request(k, r.skinKey(k))
+	}
 }
 
 func (r *Renderer) ensureVelocity(t *viewTargets) error {
@@ -248,7 +319,7 @@ func (r *Renderer) drawMotion(ctx *gfx.PassContext, t *viewTargets) (bool, error
 func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target gfx.TextureID, weighted bool, solids, blended []batch, runs []particleMotionRun) (bool, error) {
 	c := ctx.Cmds
 	c.BeginPass(gfx.RenderPassDesc{Label: "motion.parts", Width: t.w, Height: t.h, Color: gfx.ColorAttachment{Target: target, Load: gfx.LoadClear}, HasDepth: true, Depth: gfx.DepthAttachment{Target: t.depth, Load: gfx.LoadKeep}})
-	if !weighted && t.role != roleScene && (target == t.taa.velocity || target == t.taa.base || target == t.taa.layers.solid) && len(r.portals.of(ctx.ViewIndex)) > 0 {
+	if !weighted && (target == t.taa.velocity || target == t.taa.base || target == t.taa.layers.solid) && len(r.portals.of(ctx.ViewIndex)) > 0 {
 		key := motionKey()
 		key.Shader = portalMotionShader
 		if err := r.encodePortals(ctx, key); err != nil {
@@ -257,37 +328,39 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 		}
 	}
 	var active gfx.PipelineID
-	for i := range runs {
-		key := particleMotionKey()
-		key.Shader = runs[i].shader
+	particle := func(run *particleMotionRun) (gfx.PipelineID, bool, bool) {
+		key := motionKeyOf(run.shader)
 		if weighted {
 			key.Features |= 2
 			key.Blend = gfx.BlendAdditive
 		}
-		pipe, ready, failed := r.ready(key)
-		if !ready {
+		return r.ready(key)
+	}
+	for i := range runs {
+		if i > 0 && runs[i].shader == runs[i-1].shader {
+			continue
+		}
+		if _, ready, failed := particle(&runs[i]); !ready {
 			c.EndPass()
 			if failed {
 				return false, errBuiltinFailed
 			}
 			return false, nil
 		}
-		runs[i].pipe = pipe
 	}
 	// Overflow layers may interleave several meshes with a particle
 	// emitter. Draw motion in the same order as the colour snapshot so
 	// that the foremost covered fragment supplies the history depth.
 	emitParticles := func(before int) {
 		for len(runs) > 0 && (before < 0 || runs[0].before == before) {
-			particle := runs[0].pipe
-			if active != particle {
-				c.SetPipeline(particle)
+			run := runs[0]
+			if pipe, _, _ := particle(&run); active != pipe {
+				c.SetPipeline(pipe)
 				c.SetBindGroup(0, ctx.FrameGroup)
 				c.SetBindGroup(1, t.litGroup)
 				c.SetBindGroup(3, r.looks.sceneGroup(t))
-				active = particle
+				active = pipe
 			}
-			run := runs[0]
 			runs = runs[1:]
 			c.SetBindGroup(2, run.group)
 			c.SetVertexBuffer(0, r.motion.buf, uint64(run.first)*motionStride)
@@ -306,8 +379,11 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 				continue
 			}
 			key := motionKey()
-			snapshot := r.motion.snapshots.meshes[b.mesh]
-			if snapshot != nil && snapshot.ready {
+			prior := m.prior
+			if snapshot := r.motion.snapshots.meshes[b.mesh]; snapshot != nil && snapshot.ready {
+				prior = snapshot.buf
+			}
+			if prior != 0 {
 				key = streamMotionKey()
 			}
 			if mat.blend {
@@ -344,8 +420,8 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 			}
 			c.SetVertexBuffer(0, m.vbuf, 0)
 			c.SetVertexBuffer(1, r.motion.buf, uint64(b.first)*motionStride)
-			if snapshot != nil && snapshot.ready {
-				c.SetVertexBuffer(2, snapshot.buf, 0)
+			if prior != 0 {
+				c.SetVertexBuffer(2, prior, 0)
 			}
 			c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
 			s := batchRange(b, m)

@@ -11,6 +11,7 @@ import (
 	"github.com/trogonengine/trogon/agents/agentapi"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 type switchSchema struct{ core.BasePlugin }
@@ -98,4 +99,22 @@ func TestBatchSchemaSemantics(t *testing.T) {
 	if string(fields["layers"]) != "3" || string(fields["state"]) != "1" {
 		t.Fatal("wrong values after retry", fields)
 	}
+}
+
+// TestDryRunKnowsIntegerWidth: a dry run refuses a number that the component's
+// Go field cannot hold, as the batch itself does.
+func TestDryRunKnowsIntegerWidth(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}, store.NewPlugin()).session("a", tokenA)
+	const world = "edit:width"
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: world}, nil)
+	spawn := func(label int) agent.BatchParams {
+		return agent.BatchParams{World: world, DryRun: true, Commands: []agent.BatchCommand{
+			{Op: agent.OpSpawn, Entity: id(1), Components: map[string]map[string]json.RawMessage{"world.editor_info": {"label": raw(label)}}},
+		}}
+	}
+	c.ok(agent.MethodCmdBatch, spawn(255), nil)
+	prm := spawn(256) // a uint8
+	c.fail(agent.MethodCmdBatch, prm, core.CodeInvalid)
+	prm.DryRun = false
+	c.fail(agent.MethodCmdBatch, prm, core.CodeInvalid)
 }

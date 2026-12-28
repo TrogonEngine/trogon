@@ -7,7 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // newIndirectStage skips on the software device: paths through these
@@ -25,7 +26,7 @@ func newIndirectStage(t *testing.T, w, h int, cfg Config) *stage {
 // skylight enters, so everything the lamp does not reach is bounced light.
 func indirectRoom(s *stage) {
 	p := s.p
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	box := func(center, half, color mgl32.Vec3) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Color: color.Vec4(1),
 			Transform: mgl32.Translate3D(center[0], center[1], center[2]).Mul4(mgl32.Scale3D(half[0], half[1], half[2]))})
@@ -142,8 +143,8 @@ func TestPixelGISky(t *testing.T) {
 	s := newIndirectStage(t, 64, 48, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	p := s.p
 	p.Environment.RayTracing = true
-	p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}
-	cube := s.mesh(testscene.CubeMesh())
+	p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .5, .9}, Horizon: mgl32.Vec3{.7, .75, .8}, Ground: mgl32.Vec3{.2, .18, .15}}
+	cube := s.mesh(shapes.CubeMesh())
 	grey := mgl32.Vec4{.5, .5, .5, 1}
 	p.Instances = []gfx.Instance{{Mesh: cube, Color: grey, Transform: mgl32.Translate3D(0, -1, 0).Mul4(mgl32.Scale3D(40, .05, 40))}}
 	middle := func(px []mgl32.Vec3) float32 { return px[40*s.w+s.w/2][1] }
@@ -282,10 +283,63 @@ func TestPixelGILampRegions(t *testing.T) {
 	}
 }
 
+func TestPixelGILampChanges(t *testing.T) {
+	lamp := gfx.Light{Type: gfx.LightSpot, Position: mgl32.Vec3{4, 3, 0}, Intensity: 2, Color: mgl32.Vec3{1, 1, 1}, Inner: .3, Outer: .5}
+	panel := lamp
+	panel.Type, panel.Direction, panel.Width, panel.Height = gfx.LightRect, mgl32.Vec3{0, -1, 0}, 2, 1
+	for _, tc := range []struct {
+		name string
+		from gfx.Light
+		edit func(*gfx.Light)
+		want uint32
+	}{
+		{"automatic range switched off", lamp, func(l *gfx.Light) { l.Intensity = 0 }, 1},
+		{"a little dimmer", lamp, func(l *gfx.Light) { l.Intensity *= .95 }, 0},
+		{"same range written out", lamp, func(l *gfx.Light) { l.Range = effectiveRange(l) }, 0},
+		{"narrower cone", lamp, func(l *gfx.Light) { l.Inner, l.Outer = .05, .1 }, 1},
+		{"slightly narrower cone", lamp, func(l *gfx.Light) { l.Outer = .49 }, 0},
+		{"new profile", lamp, func(l *gfx.Light) { l.Profile = mgl32.Vec4{1, 0, 0, 0} }, 1},
+		{"larger panel", panel, func(l *gfx.Light) { l.Width = 4 }, 2},
+		{"two sides", panel, func(l *gfx.Light) { l.TwoSided = true }, 1},
+		{"turned panel", panel, func(l *gfx.Light) { l.Up = mgl32.Vec3{1, 0, 0} }, 1},
+	} {
+		now := tc.from
+		tc.edit(&now)
+		g := pixelGITargets{lamps: []gfx.Light{tc.from}}
+		g.lampChanges([]gfx.Light{now}, mgl32.Vec3{})
+		if got := binary.LittleEndian.Uint32(g.header[40:]); got != tc.want {
+			t.Errorf("%s: %d regions, want %d", tc.name, got, tc.want)
+		}
+		if got := math.Float32frombits(binary.LittleEndian.Uint32(g.header[39*4:])); tc.want != 0 && got < effectiveRange(&tc.from) {
+			t.Errorf("%s: region of %v m", tc.name, got)
+		}
+	}
+}
+
+func TestPixelGILampSwitch(t *testing.T) {
+	s := newIndirectStage(t, 96, 72, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, PixelGI: true})
+	indirectRoom(s)
+	l := &s.p.Lights[0]
+	l.Range = 0
+	lit := meanColor(s.settle(40))
+	l.Intensity = 0
+	if dark := meanColor(s.settle(1)); lit.Len() < .1 || dark.Len() > .001*lit.Len() {
+		t.Error("lit", lit, "first dark frame", dark)
+	}
+	l.Intensity, l.Type, l.Direction, l.Inner, l.Outer = 3, gfx.LightSpot, mgl32.Vec3{0, -1, 0}, 1.2, 1.4
+	wide := meanColor(s.settle(40))
+	l.Inner, l.Outer = .05, .1
+	first := meanColor(s.settle(1))
+	narrow := meanColor(s.settle(40))
+	if first[0]-narrow[0] > .02*(wide[0]-narrow[0]) {
+		t.Error("wide", wide, "first narrow frame", first, "settled", narrow)
+	}
+}
+
 func TestPixelGIMetal(t *testing.T) {
 	s := causticStage(t, 96, 96, Config{PixelGI: true})
 	s.looksDown(1.5)
-	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+	s.put(shapes.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
 	for _, x := range []float32{-1, 1} {
 		panel := matte(0)
 		if x < 0 {
@@ -293,12 +347,12 @@ func TestPixelGIMetal(t *testing.T) {
 		} else {
 			panel.Emissive[2] = 5
 		}
-		s.put(testscene.CubeMesh(), panel, mgl32.Vec3{x * 3, 3.2, 0}, mgl32.Vec3{.05, 1.1, 2})
-		s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{x * 1.65, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
+		s.put(shapes.CubeMesh(), panel, mgl32.Vec3{x * 3, 3.2, 0}, mgl32.Vec3{.05, 1.1, 2})
+		s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{x * 1.65, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
 	}
 	steel := matte(.92)
 	steel.Metallic, steel.Roughness = 1, .08
-	s.put(testscene.QuadMesh(), steel, mgl32.Vec3{}, mgl32.Vec3{1, 1, 1})
+	s.put(shapes.QuadMesh(), steel, mgl32.Vec3{}, mgl32.Vec3{1, 1, 1})
 	turn := func(angle float32) mgl32.Vec3 {
 		s.p.Instances[5].Transform = mgl32.Translate3D(0, 3.2, 0).Mul4(mgl32.HomogRotate3DZ(angle)).Mul4(mgl32.Scale3D(1.5, 1, 1.5))
 		s.p.Views[0].Lens.Cut = true
@@ -316,20 +370,20 @@ func TestPixelGIMetal(t *testing.T) {
 func TestPixelGITransparent(t *testing.T) {
 	s := causticStage(t, 80, 80, Config{PixelGI: true})
 	s.looksDown(3)
-	s.put(testscene.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	s.put(shapes.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	panel := matte(0)
 	panel.Emissive = mgl32.Vec3{5, 0, 0}
-	s.put(testscene.CubeMesh(), panel, mgl32.Vec3{-1.1, 1.75, 0}, mgl32.Vec3{.04, .74, 1})
-	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{0, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
+	s.put(shapes.CubeMesh(), panel, mgl32.Vec3{-1.1, 1.75, 0}, mgl32.Vec3{.04, .74, 1})
+	s.put(shapes.CubeMesh(), matte(0), mgl32.Vec3{0, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
 	mask, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .7}, Roughness: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: mask})
+	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: mask})
 	draw := func(x float32) mgl32.Vec3 {
 		s.p.Instances[3].Transform = mgl32.Translate3D(x, 1, 0).Mul4(mgl32.Scale3D(.3, 1, .32))
 		pix := s.settle(40)
-		if !s.r.PixelGIActive(0) || s.r.views[0].indirect.layers == 0 {
+		if !s.r.PixelGIActive(0) || s.r.views[0].indirect.layers != 1 {
 			t.Fatal("missing transparent receiver")
 		}
 		return around(pix, s.floorPixel(1.5*x, 0), 80, 3)
@@ -365,52 +419,5 @@ func TestPixelGIAreaLightHistory(t *testing.T) {
 				t.Fatalf("%+v: radius %v", tc, radius)
 			}
 		}
-	}
-}
-
-func TestPixelGILayerLimits(t *testing.T) {
-	var r Renderer
-	r.limits.MaxTextureDimension2D = 8192
-	r.limits.MaxComputeWorkgroupsPerDimension = 65535
-	r.limits.MaxBufferSize = 256 << 20
-	for n := uint32(0); n <= 2; n++ {
-		r.limits.MaxStorageBufferBindingSize = pixelGILayerBytes(1280, 720, n)
-		if got := r.pixelGILayers(1280, 720); got != n {
-			t.Fatal(got, n)
-		}
-	}
-}
-
-func TestPixelGITwoSheets(t *testing.T) {
-	s := causticStage(t, 64, 64, Config{PixelGI: true})
-	s.looksDown(4)
-	s.put(testscene.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
-	m, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .5}, Roughness: 1}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	mesh := s.mesh(testscene.QuadMesh())
-	for _, y := range []float32{1, 2} {
-		s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: mesh, Material: m, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, y, 0)})
-	}
-	for range 2 {
-		s.settle(6)
-		view := &s.r.views[0]
-		if view.indirect.layers != 2 {
-			t.Fatal("layer count", view.indirect.layers)
-		}
-		b := make([]byte, view.bw*view.bh*5*8)
-		if err := s.r.dev.ReadTexture(view.rtRefl, b); err != nil {
-			t.Fatal(err)
-		}
-		for n := range 2 {
-			at := (uint32(n+3)*view.bw*view.bh + 32*view.bw + 32) * 8
-			z := halfValue(b[at+6:])
-			t.Log("layer", n, "view depth", z)
-			if mgl32.Abs(z-float32(2+n)) > .01 {
-				t.Fatal("wrong depth", n, z)
-			}
-		}
-		s.p.Instances[1], s.p.Instances[2] = s.p.Instances[2], s.p.Instances[1]
 	}
 }

@@ -44,7 +44,7 @@ for e, ok := client.Next(); ok; e, ok = client.Next() {
 }
 ```
 
-One thread of the package's own makes all calls to Steam, so every method can be called from any goroutine. Methods with a context wait for an answer from Steam's servers. Run those beside the frame loop, for example in a group from `App.NewTaskGroup`, and give them a timeout.
+One thread of the package's own makes all calls to Steam, so every method can be called from any goroutine. Methods with a context wait for an answer from Steam's servers. Run those beside the frame loop, for example in a group from `App.NewTaskGroup`, and give them a timeout. If the timeout ends `CreateLobby`, a lobby that Steam makes later is left at once.
 
 ## What there is
 
@@ -80,13 +80,13 @@ if client.Available() {
 }
 ```
 
-Create the achievements in the app's settings, with the names in the map. `Stat` names a statistic of the type INT that keeps the progress. An achievement that is not in the map stays on the computer.
+Create the achievements in the app's settings, with the names in the map. `Stat` names a statistic of the type INT that keeps the progress. An achievement that is not in the map stays on the computer until a version of the game maps it. A name that the settings lack, such as one not published yet, holds up only its own achievement: the others reach Steam, and `Status` shows the error.
 
 Switch on Steam Cloud in the app's settings with enough space and files. The saves are in `saves/`, one file for each slot. Do not add an Auto-Cloud rule for the save folder of the game as well. A save can have up to 100 MiB.
 
 ### Play over Steam
 
-`Transport` carries [netcode](../docs/multiplayer.md) between Steam users. Steam finds a way through their routers and hides their addresses. The connection is still encrypted by netcode, so the guest needs the host's public key and the invitation secret. Pass both on through the lobby.
+`Transport` carries [netcode](../docs/guides/multiplayer.md) between Steam users. Steam finds a way through their routers and hides their addresses. The connection is still encrypted by netcode, so the guest needs the host's public key and the invitation secret. Pass both on through the lobby.
 
 ```go
 transport, err := client.Transport(steam.TransportConfig{
@@ -127,7 +127,7 @@ if err := workshop.Sync(client, options); err != nil {
 mods, err := manager.Open(options)
 ```
 
-`Sync` copies items into the folder of the mods, updates them and removes them when the player unsubscribes. It leaves all other mods alone. The manager checks each item like any other mod. `Publish` uploads a folder. Other people can see the item, so ask the player first.
+`Sync` copies items into the folder of the mods, updates them and removes them when the player unsubscribes. It leaves all other mods alone. An item stays off if the player has disabled it in the manager or appended `.disabled` to its folder. The manager checks each item like any other mod. `Publish` uploads a folder. Other people can see the item, so ask the player first.
 
 ### Game servers
 

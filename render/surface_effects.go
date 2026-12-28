@@ -11,9 +11,9 @@ import (
 )
 
 // effectCode is what the effects of a surface graph add to its shader: code
-// before the texture samples, where derivatives are allowed, and code
-// before the nodes of the graph.
-type effectCode struct{ helpers, pre, graph string }
+// before the texture samples, where derivatives are allowed, before the nodes
+// of the graph, and after its decals, where the normal is final.
+type effectCode struct{ helpers, pre, graph, lobes string }
 
 func wgslFloat(f float32) string {
 	x := strconv.FormatFloat(float64(f), 'f', -1, 32)
@@ -67,21 +67,27 @@ func surfaceEffects(s *gfx.SurfaceGraph, src string) (_ string, add effectCode, 
 				return fmt.Sprintf("select(select(%[1]s.xy, %[1]s.xz, glint_side.y), %[1]s.zy, glint_side.x)", v)
 			}
 			add.pre += "let glint_x = dpdx(in.world);\nlet glint_y = dpdy(in.world);\n"
-			late += fmt.Sprintf("let glint_scale = %s;\nlet glint_uv = %s*glint_scale;\nlet glint_dx = %s*glint_scale;\nlet glint_dy = %s*glint_scale;\n",
+			add.lobes += fmt.Sprintf("let glint_scale = %s;\nlet glint_uv = %s*glint_scale;\nlet glint_dx = %s*glint_scale;\nlet glint_dy = %s*glint_scale;\n",
 				wgslFloat(max(s.UVScale, 0)+b2f(s.UVScale == 0)), plane("in.world"), plane("glint_x"), plane("glint_y"))
 		} else {
 			add.pre += "let glint_dx = dpdx(surface_uv0);\nlet glint_dy = dpdy(surface_uv0);\n"
 			if s.Parallax > 0 {
 				at += " + parallax_offset"
 			}
-			late += "let glint_uv = " + at + ";\n"
+			add.lobes += "let glint_uv = " + at + ";\n"
 		}
-		late += `var glint_t = in.tangent.xyz - n*dot(n, in.tangent.xyz);
+		add.lobes += `var glint_t = in.tangent.xyz - n*dot(n, in.tangent.xyz);
 if (dot(glint_t, glint_t) < 1e-8) { glint_t = cross(n, select(vec3<f32>(0.0,1.0,0.0), vec3<f32>(1.0,0.0,0.0), abs(n.y) > 0.9)); }
 glint_t = normalize(glint_t);
 glints_setup(glint_uv, glint_dx, glint_dy, mat3x3<f32>(glint_t, cross(n, glint_t), n));
 `
 		add.graph += "glints.amount = 1.0;\n"
+	}
+	if w := s.Weave; w != nil {
+		src = weaveLighting(src)
+		add.helpers += weaveHelpers(w)
+		add.pre += weaveUV
+		late = weaveShade + late
 	}
 	return src, add, late, nil
 }

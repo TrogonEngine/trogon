@@ -165,7 +165,35 @@ func (q *timestampBatch) release() {
 // An error with a nonzero index affects timing only. No poll means this frame
 // was submitted without instrumentation.
 func (d *Device) SubmitFrameTime(l *gfx.CommandList) (gfx.SubmissionIndex, func(bool) (time.Duration, bool, error), error) {
-	plain := func(timingErr error) (gfx.SubmissionIndex, func(bool) (time.Duration, bool, error), error) {
+	idx, poll, err := d.submitTimestamps(l, 0)
+	if poll == nil {
+		return idx, nil, err
+	}
+	return idx, func(discard bool) (time.Duration, bool, error) {
+		if discard {
+			done, err := poll(nil)
+			return 0, done, err
+		}
+		var sample [1]time.Duration
+		done, e := poll(sample[:])
+		return sample[0], done, e
+	}, err
+}
+
+// SubmitPassTimes returns a nonblocking reader of paired timestamps in
+// render and compute pass order. Pass nil to discard the pending mapping.
+func (d *Device) SubmitPassTimes(l *gfx.CommandList) (gfx.SubmissionIndex, func([]time.Duration) (bool, error), error) {
+	count := 0
+	for _, c := range l.Cmds {
+		if c.Op == gfx.OpBeginPass || c.Op == gfx.OpBeginCompute {
+			count++
+		}
+	}
+	return d.submitTimestamps(l, count)
+}
+
+func (d *Device) submitTimestamps(l *gfx.CommandList, count int) (gfx.SubmissionIndex, func([]time.Duration) (bool, error), error) {
+	plain := func(timingErr error) (gfx.SubmissionIndex, func([]time.Duration) (bool, error), error) {
 		idx, err := d.Submit(l)
 		if err != nil {
 			return idx, nil, err
@@ -187,53 +215,66 @@ func (d *Device) SubmitFrameTime(l *gfx.CommandList) (gfx.SubmissionIndex, func(
 	if !(period > 0) || math.IsInf(period, 0) {
 		return plain(fmt.Errorf("wgpu: invalid timestamp period %g", period))
 	}
-	q, err := d.newTimestampBatch(1)
+	if count < 0 || count > 1024 {
+		return plain(gfx.ErrUnsupported)
+	}
+	whole := count == 0
+	count = max(count, 1)
+	q, err := d.newTimestampBatch(count)
 	if err != nil {
 		return plain(err)
 	}
-	q.next, q.first = 2, true
-	for _, c := range l.Cmds {
-		if c.Op == gfx.OpBeginPass || c.Op == gfx.OpBeginCompute {
-			q.remaining++
+	if whole {
+		q.next, q.first = 2, true
+		for _, c := range l.Cmds {
+			if c.Op == gfx.OpBeginPass || c.Op == gfx.OpBeginCompute {
+				q.remaining++
+			}
 		}
 	}
+	size := uint64(count * 16)
 	idx, err := d.submit(l, q)
 	if err != nil {
 		q.release()
 		return idx, nil, err
 	}
-	mapping, err := q.staging.MapAsync(gw.MapModeRead, 0, 16)
+	mapping, err := q.staging.MapAsync(gw.MapModeRead, 0, size)
 	if err != nil {
 		q.release()
 		return idx, nil, err
 	}
-	return idx, func(discard bool) (time.Duration, bool, error) {
+	return idx, func(dst []time.Duration) (bool, error) {
+		discard := dst == nil
 		if q == nil {
-			return 0, true, gfx.ErrClosed
+			return true, gfx.ErrClosed
 		}
 		d.dev.Poll(gw.PollPoll)
 		ready, err := mapping.Status()
 		if !ready && !discard && err == nil {
-			return 0, false, nil
+			return false, nil
 		}
 		defer func() { mapping.Release(); q.release(); q = nil }()
 		if err != nil {
-			return 0, true, err
+			return true, err
 		}
 		if discard {
-			return 0, true, q.staging.Unmap()
+			return true, q.staging.Unmap()
 		}
-		view, err := q.staging.MappedRange(0, 16)
+		view, err := q.staging.MappedRange(0, size)
 		if err != nil {
 			_ = q.staging.Unmap()
-			return 0, true, err
+			return true, err
 		}
-		var times [1]time.Duration
-		err = decodeTimes(view.Bytes(), period, times[:])
+		if len(dst) != count {
+			view.Release()
+			_ = q.staging.Unmap()
+			return true, fmt.Errorf("wgpu: incorrect timing count")
+		}
+		err = decodeTimes(view.Bytes(), period, dst)
 		view.Release()
 		if e := q.staging.Unmap(); err == nil {
 			err = e
 		}
-		return times[0], true, err
+		return true, err
 	}, nil
 }

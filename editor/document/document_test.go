@@ -10,12 +10,12 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func fixture(t *testing.T) (*core.App, string, []byte) {
 	t.Helper()
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

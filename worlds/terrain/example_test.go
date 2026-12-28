@@ -6,7 +6,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/worlds"
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
@@ -15,7 +15,7 @@ import (
 // hub of the roads. This one is headless; with physics and a renderer in
 // the App the same code has ground to stand on and to see.
 func Example() {
-	app := core.NewApp(worldplugin.New(), terrain.New(terrain.DefaultConfig()))
+	app := core.NewApp(store.NewPlugin(), terrain.NewPlugin(terrain.DefaultConfig()))
 	if err := app.Start(); err != nil {
 		panic(err)
 	}

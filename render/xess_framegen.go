@@ -20,6 +20,7 @@ type xeGeneration struct {
 	images              [3]gfx.TextureID
 	format              gfx.TextureFormat
 	width, height, w, h uint32
+	steady              steadyOrigin
 }
 
 // SetXeSSFrameGeneration tags one DX12 surface view per submitted frame.
@@ -46,6 +47,7 @@ func (r *Renderer) SetXeSSFrameGeneration(session *xefg.Session) error {
 	if session != nil {
 		r.frameGeneration = &xeGeneration{session: session}
 	}
+	r.generationLost = false
 	r.invalidate()
 	return nil
 }
@@ -116,16 +118,25 @@ func (x *xeGeneration) encode(r *Renderer, ctx *gfx.PassContext, t *viewTargets,
 	}
 	r.drawPresent(ctx, t, pipe, style, x.images[0], group)
 	d := r.adapterFrame(ctx, t, dst)
+	input := dst.input
+	if t.taa.layers.count != 0 {
+		// The temporal pass reads the motion of opaque surfaces alone.
+		if err := r.framePair(t, dst, &t.taa.frames[1-t.taa.write]); err != nil {
+			return err
+		}
+		input = dst.pair
+	}
 	convert := fidelityProvider{r: r, linear: true}
 	for i := 1; i <= 2; i++ {
-		if err := convert.draw(ctx.Cmds, d, uint32(i), x.images[i], dst.input); err != nil {
+		if err := convert.draw(ctx.Cmds, d, uint32(i), x.images[i], input); err != nil {
 			return err
 		}
 	}
 	proj := ctx.View.Proj
 	proj[10], proj[14] = -1.000001, -proj[14]*1.000001
 	in := xefg.Inputs{Width: x.width, Height: x.height, RenderWidth: x.w, RenderHeight: x.h}
-	in.View, in.Projection = ctx.View.View, proj
+	view, moved := x.steady.view(ctx.View, d.Reset || resized)
+	in.View, in.Projection = view, proj
 	in.JitterX = -d.Jitter[0] * float32(x.w) * .5
 	in.JitterY = d.Jitter[1] * float32(x.h) * .5
 	in.ScaleX, in.ScaleY = float32(x.w), float32(x.h)
@@ -133,12 +144,20 @@ func (x *xeGeneration) encode(r *Renderer, ctx *gfx.PassContext, t *viewTargets,
 	if in.ElapsedMS <= 0 {
 		in.ElapsedMS = 1000.0 / 60
 	}
-	if d.Reset || resized {
+	if d.Reset || resized || moved {
 		in.Reset = 1
 	}
 	ctx.Cmds.Native(gfx.NativeCompute{Backend: gfx.BackendDX12, Storage: x.images[:], Record: func(_, dev, cmd uintptr, images []uintptr) error {
 		in.HUDLess, in.Depth, in.Motion = images[0], images[1], images[2]
-		return x.session.Tag(dev, cmd, in)
+		if r.generationLost {
+			return nil
+		}
+		err := x.session.Tag(dev, cmd, in)
+		// BeforePresent disables generation for an untagged real frame.
+		if err != nil && r.declineGeneration(err) {
+			return nil
+		}
+		return err
 	}})
 	return nil
 }

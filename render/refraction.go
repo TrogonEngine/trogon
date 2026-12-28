@@ -88,14 +88,10 @@ func (r *Renderer) snapshotScene(ctx *gfx.PassContext) (bool, error) {
 // for scenes with many windows. Additional panes share the last snapshot.
 const maxTransmissionLayers = 8
 
-func (r *Renderer) hasRefractivePanes(minimum uint32) bool {
-	var count uint32
+func (r *Renderer) hasRefractivePanes() bool {
 	for _, b := range r.blended {
 		if m, ok := r.material(b.material); ok && m.refractive {
-			count += b.count
-			if count >= minimum {
-				return true
-			}
+			return true
 		}
 	}
 	return false

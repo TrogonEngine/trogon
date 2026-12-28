@@ -10,8 +10,9 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/render/airlight"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // airStage is a stage under a sun at an elevation in front of the camera.
@@ -23,7 +24,7 @@ func airStage(t testing.TB, elevation float64) *stage {
 	s := newStage(t, 96, 64, Config{})
 	sin, cos := math.Sincos(elevation * math.Pi / 180)
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, float32(-sin), float32(cos)}, Color: mgl32.Vec3{2.5, 2.4, 2.3}}
-	s.p.Environment.Air = gfx.Air{Density: 1}
+	s.p.Environment.Air = weather.Air{Density: 1}
 	return s
 }
 
@@ -101,24 +102,34 @@ func TestSkyAirSunDisc(t *testing.T) {
 }
 
 // Far things fade into the sky behind them and near ones do not, whether
-// they are opaque, blended or particles.
+// they are opaque, blended, particles or smoke.
 func TestSkyAirVeilsDistance(t *testing.T) {
 	s := airStage(t, 50)
 	s.look(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 2.6, -10})
 	sky := s.draw().NRGBAAt(48, 32)
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	red := mgl32.Vec4{.5, .02, .02, 1}
 	opaque := s.unlit(red)
 	blended, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "pane", Features: []string{"UNLIT"}, Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: red, Roughness: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	kinds := []string{"opaque", "blended", "particle"}
+	var glowing gfx.VolumeID
+	if os.Getenv("GOD3_GFX_BACKEND") == "vulkan" {
+		glowing = s.volume(block(t, 1, gfx.VolumePoint{Density: 1, Emission: 1}))
+		kinds = append(kinds, "volume")
+	}
 	red8 := func(d float32, kind string) int {
-		s.p.Instances, s.p.Billboards = nil, nil
+		s.p.Instances, s.p.Billboards, s.p.Volumes = nil, nil, nil
 		at := mgl32.Vec3{0, 2 + .06*d, -d}
 		switch kind {
 		case "particle":
 			s.p.Billboards = []gfx.Billboard{{Position: at, HalfSize: mgl32.Vec2{d, d}, Color: red}}
+		case "volume":
+			// So dense that it hides the sky and shows red.
+			s.p.Volumes = []gfx.Volume{{Volume: glowing, Density: 300 / d, Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Emission: red.Vec3().Mul(300 / d),
+				Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.Scale3D(d/4, d/4, d/100))}}
 		default:
 			m := opaque
 			if kind == "blended" {
@@ -132,7 +143,7 @@ func TestSkyAirVeilsDistance(t *testing.T) {
 	}
 	clear := int(shown(.5)) - int(shown(.02))
 	behind := int(sky.R) - int(sky.B)
-	for _, kind := range []string{"opaque", "blended", "particle"} {
+	for _, kind := range kinds {
 		near, mid, far := red8(20, kind), red8(20000, kind), red8(400000, kind)
 		if near < clear-6 {
 			t.Errorf("%s 20 m away has lost its colour: %d of %d", kind, near, clear)
@@ -153,7 +164,7 @@ func TestSkyAirReflections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: mirror, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, -1, 0)}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mirror, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, -1, 0)}}
 	s.look(mgl32.Vec3{0, 3, 3}, mgl32.Vec3{0, 0, 0})
 	want := airlight.New(s.p.Environment.Air).Look(mgl32.Vec3{0, 3, 3}, mgl32.Vec3{0, 1, -1}, s.p.Sun)
 	nearPixel(t, "mirror", s.draw(), 48, 32, want, 12)
@@ -161,16 +172,16 @@ func TestSkyAirReflections(t *testing.T) {
 	s.p.Sun.Direction = mgl32.Vec3{0, -1, .1}
 	want = airlight.New(s.p.Environment.Air).Look(mgl32.Vec3{0, 3, 3}, mgl32.Vec3{0, 1, -1}, s.p.Sun)
 	nearPixel(t, "mirror at noon", s.draw(), 48, 32, want, 12)
-	s.p.Environment.Air = gfx.Air{}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.3, .3, .3}, Horizon: mgl32.Vec3{.3, .3, .3}, Ground: mgl32.Vec3{.3, .3, .3}}
+	s.p.Environment.Air = weather.Air{}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{.3, .3, .3}, Horizon: mgl32.Vec3{.3, .3, .3}, Ground: mgl32.Vec3{.3, .3, .3}}
 	nearPixel(t, "mirror under the authored sky", s.draw(), 48, 32, mgl32.Vec3{.3, .3, .3}, 6)
 }
 
 // The sun loses its colour to the air, and the packet comes back as it was.
 func TestSkyAirLightsTheScene(t *testing.T) {
 	s := airStage(t, 3)
-	s.p.Environment.Fog = gfx.VolumetricFog{Density: 1e-6, Color: mgl32.Vec3{.9, .9, .9}}
-	s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{9, 0, 9}}
+	s.p.Environment.Fog = weather.VolumetricFog{Density: 1e-6, Color: mgl32.Vec3{.9, .9, .9}}
+	s.p.Environment.Sky = weather.Sky{Zenith: mgl32.Vec3{9, 0, 9}}
 	before := *s.p
 	s.draw()
 	if !reflect.DeepEqual(before, *s.p) {
@@ -229,7 +240,7 @@ func TestSkyAirInvalid(t *testing.T) {
 	if err := s.r.Render(s.p); err == nil {
 		t.Error("a planet of negative size renders")
 	}
-	s.p.Environment.Air = gfx.Air{}
+	s.p.Environment.Air = weather.Air{}
 	s.draw()
 	if s.r.views[0].air.uniform != 0 || s.r.air.through != 0 {
 		t.Error("a scene without the air pays for it")
@@ -241,7 +252,7 @@ func TestSkyAirWithIBL(t *testing.T) {
 	s.look(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 2.6, -10})
 	mapLight := bakedSky(s.r.cfg.ProbeSize, .25)
 	s.p.Environment.IBL = mapLight
-	mesh, mat := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{.5, .02, .02, 1})
+	mesh, mat := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{.5, .02, .02, 1})
 	s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}}}
 	read := func(d float32) int {
 		s.p.Instances[0].Transform = mgl32.Translate3D(0, 2+.06*d, -d).Mul4(mgl32.Scale3D(d/4, d/4, d/100))
@@ -266,7 +277,7 @@ func TestSkyAirRidge(t *testing.T) {
 	s.p.Environment.Air.Scale = 175
 	s.p.Environment.Air.Density = 1
 	s.p.Environment.Intensity = 1
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	mat := s.unlit(mgl32.Vec4{0, 0, 0, 1})
 	block := func(x, y, z, w, h, d float32) gfx.Instance {
 		return gfx.Instance{Mesh: cube, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, d))}
@@ -284,5 +295,44 @@ func TestSkyAirRidge(t *testing.T) {
 	t.Logf("unshadowed %d", control)
 	if shade < 1 || min(lit, again, control)-shade < 6 {
 		t.Fatal("ridge should occlude single scattering only")
+	}
+}
+
+// A roof over the whole way takes all the sunlight that the air there
+// scatters once.
+func TestSkyAirRoof(t *testing.T) {
+	if b := os.Getenv("GOD3_GFX_BACKEND"); b == "" || b == "software" {
+		t.Skip("takes minutes on the software backend")
+	}
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff})
+	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 1, -10})
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{2.5, 2.5, 2.5}, Shadows: true, ShadowDistance: 40}
+	s.p.Environment.Air = weather.Air{Density: 1, Scale: 175}
+	s.p.Environment.Intensity = 1
+	cube, mat := s.mesh(shapes.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	block := func(x, y, z, w, h, d float32) gfx.Instance {
+		return gfx.Instance{Mesh: cube, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, d))}
+	}
+	s.p.Instances = []gfx.Instance{block(0, 1, -14, 20, 8, .1), block(300, 6, -7, 60, .25, 60)}
+	read := func(x float32) mgl32.Vec3 {
+		s.p.Frame++
+		s.p.Instances[1].Transform[12] = x
+		s.draw()
+		return s.middle()
+	}
+	got := read(300).Sub(read(0))
+	tab := airlight.New(s.p.Environment.Air)
+	a := tab.Air
+	km, h, g := float64(a.Scale)/1000, .175, float64(a.Anisotropy)
+	sun := tab.Sunlight(mgl32.Vec3{0, 1, 0}, s.p.Sun)
+	haze := 3 / (8 * math.Pi) * (1 - g*g) / ((2 + g*g) * math.Pow(1+g*g, 1.5))
+	for i := range got {
+		r, m := float64(a.Rayleigh[i])*math.Exp(-h/8), math.Exp(-h/1.2)
+		single := r*3/(16*math.Pi) + float64(a.HazeScatter[i])*m*haze
+		loss := r + float64(a.HazeScatter[i]+a.HazeAbsorb[i])*m
+		want := math.Pi * single * float64(sun[i]) * (1 - math.Exp(-loss*13.95*km)) / loss
+		if share := float64(got[i]) / want; math.Abs(share-1) > .05 {
+			t.Errorf("channel %d: the roof takes %.3f of the sunlight in the air", i, share)
+		}
 	}
 }

@@ -16,6 +16,16 @@ type history struct {
 	first, cursor, count int
 }
 
+// push is advance for the newest record. The page follows new steps, so that
+// a long session does not read the journal again to undo the latest ones.
+func (h *history) push(dir int, s step) error {
+	if half := len(h.page) / 2; dir == 0 && h.cursor == h.first+len(h.page) {
+		copy(h.page[:half], h.page[half:])
+		h.first += half
+	}
+	return h.advance(dir, s)
+}
+
 func (h *history) advance(dir int, s step) error {
 	switch dir {
 	case 0:
@@ -73,6 +83,7 @@ func (d *Document) at(i int) (step, error) {
 			size := int64(len(line))
 			if n >= j.barrier {
 				r, err := decodeAt(line, offset)
+				j.decoded++
 				if err != nil {
 					return step{}, err
 				}

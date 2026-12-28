@@ -320,6 +320,42 @@ func TestWait(t *testing.T) {
 	ok(t, group.Shutdown(time.Second))
 }
 
+// TestLateLobby: a lobby that is made after the caller has given up is left,
+// as nobody knows its ID.
+func TestLateLobby(t *testing.T) {
+	c := openClient(t)
+	fake(t, c, "hold", "1")
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if id, err := c.CreateLobby(ctx, LobbyPublic, 4); id != 0 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("CreateLobby: %v, %v", id, err)
+	}
+	own := coopLobby + 1
+	check(t, "members before the answer", c.LobbyMembers(own), []ID{me})
+	var call uint64
+	_ = c.do(func() {
+		for call = range c.results {
+		}
+	})
+	push(t, c, 703, call, int32(513), uint32(12))
+	events(t, c.Session)
+	check(t, "members after the answer", len(c.LobbyMembers(own)), 0)
+	_ = c.do(func() { check(t, "left behind", len(c.results), 0) })
+
+	// The answer comes in the moment in which the caller gives up. It gets the
+	// lobby or the error, and is in the lobby only with the first.
+	fake(t, c, "hold", "0")
+	for own++; own < coopLobby+8; own++ {
+		ctx, cancel := context.WithCancel(t.Context())
+		_ = c.do(func() { c.polls = []func(){cancel} })
+		_, err := c.CreateLobby(ctx, LobbyPublic, 4)
+		events(t, c.Session)
+		if in := len(c.LobbyMembers(own)) > 0; in != (err == nil) {
+			t.Errorf("in the lobby: %v, but the caller got %v", in, err)
+		}
+	}
+}
+
 func TestWaitConnected(t *testing.T) {
 	c := openClient(t)
 	ok(t, c.WaitConnected(t.Context()))
@@ -331,6 +367,21 @@ func TestWaitConnected(t *testing.T) {
 	}
 	push(t, c, 101, uint8(0))
 	ok(t, c.WaitConnected(t.Context()))
+
+	// One callback wakes everybody.
+	ctx, cancel = context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 3)
+	for range cap(done) {
+		go func() { done <- c.WaitConnected(ctx) }()
+	}
+	for get(c.Session, func() int { return len(c.expected) }) < cap(done) {
+		time.Sleep(time.Millisecond)
+	}
+	push(t, c, 101, uint8(0))
+	for range cap(done) {
+		ok(t, <-done)
+	}
 }
 
 func TestResult(t *testing.T) {
@@ -426,6 +477,52 @@ func TestAchievements(t *testing.T) {
 	bad := c.Achievements(map[string]AchievementName{"win": {Achievement: "WNI"}})
 	if _, err := bad.Report(t.Context(), nil); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "WNI") {
 		t.Errorf("a wrong name: %v", err)
+	}
+}
+
+// Achievements that the app's settings lack, or a wrong name of a statistic,
+// do not hold up the others.
+func TestAchievementsWithWrongNames(t *testing.T) {
+	c := openClient(t)
+	defs := []online.Definition{
+		{ID: "crabs", Name: "Crabs", Goal: 9}, {ID: "early", Name: "Early"}, {ID: "stat", Name: "Statistic"}, {ID: "win", Name: "Win"},
+	}
+	a, err := online.OpenAchievements(t.TempDir(), defs, nil)
+	ok(t, err)
+	defer func() { ok(t, a.Close()) }()
+	s := c.Achievements(map[string]AchievementName{
+		"win": {Achievement: "WIN"}, "crabs": {Achievement: "CRABS", Stat: "crabs"},
+		"early": {Achievement: "NOT_PUBLISHED"}, "stat": {Achievement: "CRABS", Stat: "crusb"},
+	})
+	ok(t, c.SetStat("crabs", 5)) // from another computer
+	ok(t, a.Unlock("early"))
+	ok(t, a.Unlock("stat"))
+	ok(t, a.Unlock("win"))
+	for range 2 {
+		err := a.Send(t.Context(), s)
+		if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "NOT_PUBLISHED") || !strings.Contains(err.Error(), "crusb") {
+			t.Fatalf("wrong names: %v", err)
+		}
+		if n := strings.Count(err.Error(), "NOT_PUBLISHED"); n != 1 {
+			t.Errorf("the error names it %d times", n)
+		}
+	}
+	if crabs := a.All()[0]; crabs.Value != 5 {
+		t.Errorf("progress from Steam is not taken over: %+v", crabs)
+	}
+	good := c.Achievements(map[string]AchievementName{"win": {Achievement: "WIN"}})
+	known, err := good.Report(t.Context(), nil)
+	if err != nil || len(known) != 1 || known[0].Unlocked.IsZero() {
+		t.Errorf("Steam knows %v, %v", known, err)
+	}
+	if !a.Pending() {
+		t.Error("what Steam refused is no longer queued")
+	}
+	// Once the names are right, the rest follows.
+	fixed := c.Achievements(map[string]AchievementName{"win": {Achievement: "WIN"}, "crabs": {Achievement: "CRABS", Stat: "crabs"}})
+	ok(t, a.Send(t.Context(), fixed))
+	if a.Pending() {
+		t.Error("still queued")
 	}
 }
 

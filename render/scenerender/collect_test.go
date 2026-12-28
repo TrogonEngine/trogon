@@ -51,7 +51,7 @@ func (r *reloadRenderer) DestroyTexture(id gfx.TextureID) error {
 }
 
 func TestReplacedTextureSurvivesFailedRebind(t *testing.T) {
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	reg := &roomAssets{t: t, held: map[assets.Handle]bool{7: true}, meshes: meshes{rev: 2}, mat: assets.DefaultMaterial()}
 	g := assets.GUID{15: 7}
 	reg.mat.Textures[assets.SlotBaseColor].Texture = g

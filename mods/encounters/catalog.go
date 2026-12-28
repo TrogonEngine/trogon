@@ -100,10 +100,10 @@ func compile(c *records.Catalog) (*Simulation, error) {
 	if err := s.loadMagic(c); err != nil {
 		return nil, err
 	}
-	if err := s.loadFactions(c.List("faction")); err != nil {
+	if err := s.loadFactions(slices.Collect(c.Walk("faction"))); err != nil {
 		return nil, err
 	}
-	for _, entry := range c.List("") {
+	for entry := range c.Walk("") {
 		if (entry.Kind != "npc" && entry.Kind != "player") || required[entry.Kind] == nil {
 			continue
 		}

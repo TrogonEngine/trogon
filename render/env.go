@@ -8,6 +8,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 )
 
 // probe is a room probe (decision 0017, option A): a cube captured from a
@@ -17,9 +18,9 @@ type probe struct {
 	slot        uint32 // cube index in the environment arrays, 1..MaxProbes
 	pending     bool   // to be captured at the next frame that places it
 	captured    bool
-	explicit    bool    // requested by CaptureProbe, ahead of sky invalidations
-	lastCapture uint64  // successful submission number
-	sky         gfx.Sky // procedural lighting used by this capture
+	explicit    bool        // requested by CaptureProbe, ahead of sky invalidations
+	lastCapture uint64      // successful submission number
+	sky         weather.Sky // procedural lighting used by this capture
 	label       string
 }
 
@@ -76,12 +77,12 @@ func (r *Renderer) pendingProbes() int {
 
 // skyOf returns the packet's sky: Environment.Sky, or a uniform sky of the
 // sun's colour times its ambient when that is zero.
-func skyOf(p *gfx.FramePacket) gfx.Sky {
-	if s := p.Environment.Sky; s != (gfx.Sky{}) {
+func skyOf(p *gfx.FramePacket) weather.Sky {
+	if s := p.Environment.Sky; s != (weather.Sky{}) {
 		return s
 	}
 	c := p.Sun.Color.Mul(p.Sun.Ambient)
-	return gfx.Sky{Zenith: c, Horizon: c, Ground: c}
+	return weather.Sky{Zenith: c, Horizon: c, Ground: c}
 }
 
 // environmentCaptures tracks only commands in the current submission.
@@ -124,7 +125,7 @@ func (c environmentCaptures) finish(r *Renderer, err error) {
 func (r *Renderer) prepareEnvironment(p *gfx.FramePacket, captures *environmentCaptures) error {
 	s := &r.shared
 	asset := p.Environment.IBL
-	var sky gfx.Sky
+	var sky weather.Sky
 	if asset == nil {
 		sky = skyOf(p)
 	}
@@ -344,7 +345,7 @@ func (r *Renderer) envPipelines() (sky, spec, irr gfx.PipelineID, ok bool, err e
 
 // captureSky draws the sky into the capture cube and filters it into cube
 // 0 of the environment arrays.
-func (r *Renderer) captureSky(sky gfx.Sky) (bool, error) {
+func (r *Renderer) captureSky(sky weather.Sky) (bool, error) {
 	skyP, spec, irr, ok, err := r.envPipelines()
 	if !ok || err != nil {
 		return false, err
@@ -427,38 +428,40 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 	if !ok {
 		return false, nil
 	}
-	// Every pipeline the capture draws with must be ready first.
+	// Every pipeline the capture draws with must be ready first, and so must
+	// the maps of the surface decals: a capture is kept.
+	if r.decals.surface.unready {
+		return false, nil
+	}
 	shadows := r.sunShadows(p)
-	var draws []probeSurface
+	var draws []probeDraw
 	for _, b := range r.batches {
 		m, msh, okm := r.batchObjects(b)
 		if !okm {
 			continue
 		}
 		if !m.blend {
-			draws, err = r.probeSurfaces(p, b, m, draws)
-			if err != nil {
+			n := len(draws)
+			if draws, err = r.probeDraws(p, b, m, draws); err != nil {
 				return false, err
+			}
+			for _, d := range draws[n:] {
+				key := r.lightKey(r.materialShape(msh, d.key, b))
+				if b.mirrored {
+					key = mirrorKey(key)
+				}
+				if _, pending := r.readyLight(key); pending {
+					return false, nil
+				}
+				if _, ok, failed := r.readyFor(r.materialShape(msh, d.key, b), b.mirrored); !ok && !failed {
+					return false, nil
+				}
 			}
 		}
 		if shadows && !m.noCast {
 			if _, ok, failed := r.ready(r.meshKey(msh, m.casterKey(b.fading || r.cfg.VirtualSunShadows), b)); !ok && !failed {
 				return false, nil
 			}
-		}
-	}
-	for _, draw := range draws {
-		b := draw.batch
-		_, msh, _ := r.batchObjects(b)
-		key := r.lightKey(r.materialShape(msh, draw.key, b))
-		if b.mirrored {
-			key = mirrorKey(key)
-		}
-		if _, pending := r.readyLight(key); pending {
-			return false, nil
-		}
-		if _, ok, failed := r.readyFor(r.materialShape(msh, draw.key, b), b.mirrored); !ok && !failed {
-			return false, nil
 		}
 	}
 	errPipe, ok, _ := r.ready(errorKey(true))
@@ -486,7 +489,7 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 		c.BeginPass(gfx.RenderPassDesc{HasDepth: true, Depth: gfx.DepthAttachment{Target: s.shadowMap, Layer: 0}})
 		c.SetBindGroup(0, s.capFrameG[0])
 		c.SetBindGroup(1, s.capShadowG)
-		r.drawCasters(sunVP, mgl32.Vec4{}, unshared(p.Sun.Channels), false)
+		r.drawCasters(sunVP, mgl32.Vec4{}, unshared(p.Sun.Channels), false, false)
 		c.EndPass()
 	}
 	// Every face shades the lights that reach the probe's box, brightest
@@ -504,7 +507,7 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 		if n == r.cfg.LocalLights {
 			break
 		}
-		if near.Sub(l.Position).Len() > effectiveRange(l) {
+		if near.Sub(l.Position).Len() > lightReach(l) {
 			continue
 		}
 		lb.add(l, -1, clusterSpan{})
@@ -555,13 +558,13 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 		// draws it (the probe golden caught the two disagreeing).
 		c.SetPipeline(skyPipe)
 		c.Draw(3, 1, 0, 0)
-		for _, draw := range draws {
-			b := draw.batch
-			m, msh, ok := r.batchObjects(b)
-			if !ok || m.blend || m.rigid && !r.batchIntersects(b, &frustum) {
+		for _, d := range draws {
+			b := d.batch
+			m, msh, _ := r.batchObjects(b)
+			if m.rigid && !r.batchIntersects(b, &frustum) {
 				continue
 			}
-			pipe, ok, failed := r.readyFor(r.lightKey(r.materialShape(msh, draw.key, b)), b.mirrored)
+			pipe, ok, failed := r.readyFor(r.lightKey(r.materialShape(msh, d.key, b)), b.mirrored)
 			if failed {
 				pipe, ok = errPipe, true // its winding may be wrong; it marks a failure
 				if msh.extra {
@@ -572,7 +575,7 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 				continue
 			}
 			c.SetPipeline(pipe)
-			c.SetBindGroup(2, draw.group)
+			c.SetBindGroup(2, d.group)
 			if m.extra != 0 && !failed {
 				c.SetBindGroup(3, m.extra)
 			}

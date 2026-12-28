@@ -1,5 +1,51 @@
 # Changelog
 
+## v0.6.1 - 2026-12-27
+
+### Fixed
+
+- fix(film): name every Cryptomatte matte in the manifest ([#220](https://github.com/TrogonEngine/trogon/pull/220))
+- fix(diagnostics): redact a Windows home directory in every spelling ([#219](https://github.com/TrogonEngine/trogon/pull/219))
+- fix(playtest): find Windows paths in JSON before exporting ([#218](https://github.com/TrogonEngine/trogon/pull/218))
+- fix(steam): sync past a cloud file without bytes ([#217](https://github.com/TrogonEngine/trogon/pull/217))
+- fix(saves): keep a newer save that is over the size limit ([#216](https://github.com/TrogonEngine/trogon/pull/216))
+- fix(film): stop a rolling shutter at a camera cut ([#215](https://github.com/TrogonEngine/trogon/pull/215))
+- fix(netcode): keep things moving evenly when a state is lost ([#214](https://github.com/TrogonEngine/trogon/pull/214))
+- fix(anim): forget the old pose of a layer without weight ([#213](https://github.com/TrogonEngine/trogon/pull/213))
+- fix(ai): keep hearing after listeners leave ([#212](https://github.com/TrogonEngine/trogon/pull/212))
+- fix(online): unlock an achievement that the service has at its goal ([#211](https://github.com/TrogonEngine/trogon/pull/211))
+- fix(worlds): judge edits by where everything ends up ([#210](https://github.com/TrogonEngine/trogon/pull/210))
+- fix(studio): count the pictures that a screen shows as used ([#209](https://github.com/TrogonEngine/trogon/pull/209))
+- fix(studio): use Photoshop, Krita and Aseprite files in materials and tilesets ([#208](https://github.com/TrogonEngine/trogon/pull/208))
+- fix(core): mask whole Authorization and Cookie headers in logs ([#207](https://github.com/TrogonEngine/trogon/pull/207))
+- fix(text): no blank lines in a column narrower than a letter ([#203](https://github.com/TrogonEngine/trogon/pull/203))
+- fix(diagnostics): report a frame that hangs after a script ([#202](https://github.com/TrogonEngine/trogon/pull/202))
+- fix(document): place objects between an object and its copy ([#201](https://github.com/TrogonEngine/trogon/pull/201))
+- fix(render): show screens and panels at the UI luminance in HDR ([#200](https://github.com/TrogonEngine/trogon/pull/200))
+- fix(video): open recordings that were cut off and keep the picture in a loop ([#199](https://github.com/TrogonEngine/trogon/pull/199))
+- fix(studio): refuse a second rollback without ending the first ([#198](https://github.com/TrogonEngine/trogon/pull/198))
+- fix(studio): take a key from its command in every view ([#197](https://github.com/TrogonEngine/trogon/pull/197))
+- fix(modmenu): keep a click that comes right after a scroll ([#196](https://github.com/TrogonEngine/trogon/pull/196))
+- fix(online): undo a change that could not be written ([#195](https://github.com/TrogonEngine/trogon/pull/195))
+- fix(plugin): read the last reply of a plugin that has exited ([#194](https://github.com/TrogonEngine/trogon/pull/194))
+- fix(window): send again what a full queue refused of a controller ([#193](https://github.com/TrogonEngine/trogon/pull/193))
+- fix(agents): press again when another action takes a held button ([#192](https://github.com/TrogonEngine/trogon/pull/192))
+- fix(ai): interrupt only when the branch gets past all its conditions ([#191](https://github.com/TrogonEngine/trogon/pull/191))
+- fix(voice): play the start of a speech that follows at once ([#190](https://github.com/TrogonEngine/trogon/pull/190))
+- fix(window): keep a touch that comes before the focus ([#189](https://github.com/TrogonEngine/trogon/pull/189))
+- fix(ai): end a walk whose route ends in reach of its goal ([#188](https://github.com/TrogonEngine/trogon/pull/188))
+
+### Changed
+
+- Reroute patrols around closed doors and fix navigation fallback ties ([#184](https://github.com/TrogonEngine/trogon/pull/184))
+- Protect Studio Play selections and keep checkpoint and rollback replay consistent ([#185](https://github.com/TrogonEngine/trogon/pull/185))
+- Add spectral caustics, adaptive sampling and high-end rendering features ([#206](https://github.com/TrogonEngine/trogon/pull/206))
+- Use the DXIL and Metal ray query compiler fixes ([#205](https://github.com/TrogonEngine/trogon/pull/205))
+- Use the platform HDR10 surface and frame timing fixes ([#204](https://github.com/TrogonEngine/trogon/pull/204))
+- Scale deterministic crowds and improve runtime stability ([#186](https://github.com/TrogonEngine/trogon/pull/186))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.6.0...v0.6.1)
+
 ## v0.6.0 - 2026-12-26
 
 ### Added

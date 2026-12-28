@@ -3,7 +3,7 @@ struct ShadingRates {
     gaze:vec4<f32>, // centre in scene pixels, radius, transition width
     prior:vec4<f32>, // previous centre for one-frame sweep
     to_last: mat4x4<f32>, // clip space of this frame to that of the last one
-    info: vec4<f32>,      // threshold, 1 when the exposure is measured, exposure
+    info: vec4<f32>,      // threshold, measured exposure flag, gain, object mask offset or zero
     tile: vec4<u32>,      // width and height of a tile in pixels, which tiles look again, 1 in odd frames
 };
 

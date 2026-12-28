@@ -46,18 +46,12 @@ func (s *session) guard() {
 	if !hides && !locks {
 		return
 	}
-	index := make(map[uuid.UUID]int, len(s.nodes))
-	for i := range s.nodes {
-		index[s.nodes[i].id] = i
-	}
 	for i := range s.nodes {
 		n, at := &s.nodes[i], i
 		for range s.nodes { // not more, should the parents form a loop
-			up, ok := index[s.holder(s.nodes[at])]
-			if !ok {
+			if at = s.at(s.holder(s.nodes[at])); at < 0 {
 				break
 			}
-			at = up
 			n.hidden = n.hidden || s.nodes[at].ownHide
 			n.locked = n.locked || s.nodes[at].ownLock
 		}
@@ -319,9 +313,10 @@ func (e *studio) pickRange(id uuid.UUID, add bool) {
 	if add {
 		ids = e.selection()
 	}
+	have := idSet(ids)
 	for i := min(from, to); i <= max(from, to); i++ {
 		// A faint parent only shows where the others are.
-		if n := e.nodes[rows[i].index]; (!rows[i].faint || i == to) && !slices.Contains(ids, n.id) {
+		if n := e.nodes[rows[i].index]; (!rows[i].faint || i == to) && !have[n.id] {
 			ids = append(ids, n.id)
 		}
 	}
@@ -401,14 +396,15 @@ func (e *studio) liftRow(pt image.Point) {
 
 // topmost leaves out the objects that are under another one of ids.
 func (e *studio) topmost(ids []uuid.UUID) []uuid.UUID {
+	set := idSet(ids)
 	return slices.DeleteFunc(slices.Clone(ids), func(id uuid.UUID) bool {
-		n, _ := e.find(id)
-		for range e.nodes {
-			up, ok := e.find(e.holder(n))
-			if !ok {
+		i := e.at(id)
+		for range e.nodes { // not more, should the parents form a loop
+			if i < 0 {
 				return false
 			}
-			if n = up; slices.Contains(ids, n.id) {
+			up := e.holder(e.nodes[i])
+			if i = e.at(up); i >= 0 && set[up] {
 				return true
 			}
 		}

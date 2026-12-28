@@ -4,14 +4,14 @@ Create a `WorldStream` on the render thread. Its `CellSource` maps each integer 
 
 1. Pass player and camera positions and velocities in absolute metres to Update. The radius is in cells. Set the 64-bit layer mask to the layers that are visible. Current neighbourhoods win over future positions. The configured capacity bounds the window and Polls bounds acquisition calls per update. The source controls the cost of each call.
 2. Set cameras and lights relative to a nearby double-precision origin. Append with the same origin. The stream updates each lens origin and translates cell offsets after double-precision subtraction.
-3. Provide a unit cube from −1 to +1 as Proxy to generate bounding boxes for nearby parts that share a material and tint. GroupSize sets the grid width. Near and Far set the complementary fade range. Masks, blended surfaces and wind retain original meshes. Probes and ray views keep full geometry.
+3. Provide a unit cube from −1 to +1 as Proxy to generate bounding boxes for nearby parts that share a material, tint, light channels and `ReflectInWater`. GroupSize sets the grid width. Near and Far set the complementary fade range. Masks, blended surfaces and wind retain original meshes. Probes and ray views keep full geometry.
 4. The optional collision callback receives every resident full-detail instance even when its visual representation changes. The game owns physics registration. Match by cell and entity, and remove colliders on Release.
 
 The GPU regression uses synthetic room, building and tree geometry. It checks precision at an X origin of 2³⁴ metres. It does not measure production asset loading latency.
 
 ## Loading CPU data off the render thread
 
-Pass a thread-safe decoder to `NewAsyncCells(workers, decode)` and use the result as the stream source. A full worker pool defers new requests without blocking the frame. Return local instances referencing shared, already uploaded handles. The decoder must honor cancellation. Invalidation cancels the old generation and a replacement request cannot observe its result. Errors reach Update and the next poll retries. Close the stream, then close the source to join outstanding workers before retiring shared assets.
+Pass a thread-safe decoder to `NewAsyncCells(workers, decode)` and use the result as the stream source. A full worker pool defers new requests without blocking the frame. Return local instances referencing shared, already uploaded handles. The decoder must honor cancellation. Invalidation cancels the old generation and a replacement request cannot observe its result. Errors reach Update. The other cells keep loading and the failed ones are polled again in turn. Close the stream, then close the source to join outstanding workers before retiring shared assets.
 
 ## Working sets and collision lifetimes
 
@@ -43,7 +43,7 @@ For scenes made from mesh components, enable the viewport window when
 creating the extraction plugin.
 
 ```go
-plugin := scenerender.New(scenerender.Config{
+plugin := scenerender.NewPlugin(scenerender.Config{
     Partition: scenerender.Partition{
         Size: 32, Radius: 4,
         Budget: render.CellBytes{CPU: 256 << 20, GPU: 384 << 20},

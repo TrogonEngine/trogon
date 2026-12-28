@@ -286,5 +286,9 @@ func (s slideRange) round(v, scale float64) float64 {
 	} else if v >= 1 && step > 1 {
 		step = 1
 	}
+	// An arrow key moves by a 50th of the slider and must not round back.
+	if reach := (s.hi - s.lo) * scale / 50; step > reach {
+		step = math.Pow(10, math.Floor(math.Log10(reach)))
+	}
 	return max(s.lo, min(s.hi, math.Round(v/step)*step/scale))
 }

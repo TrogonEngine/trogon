@@ -46,6 +46,38 @@ func TestDecodeWAV(t *testing.T) {
 	}
 }
 
+// Python's wave module and other writers leave out the padding byte after an
+// odd last chunk, with a RIFF size that matches the file.
+func TestDecodeWAVWithoutLastPadding(t *testing.T) {
+	const frames = 3 // of 3 bytes
+	b := make([]byte, 44+3*frames)
+	copy(b, "RIFF")
+	copy(b[8:], "WAVEfmt ")
+	copy(b[36:], "data")
+	le := binary.LittleEndian
+	for offset, v := range map[int]uint32{4: uint32(len(b) - 8), 16: 16, 20: 0x10001, 24: 44100, 28: 44100 * 3, 32: 0x180003, 40: 3 * frames} {
+		le.PutUint32(b[offset:], v)
+	}
+	b[43+3*frames] = 0x40
+	for _, padded := range []bool{false, true} {
+		if padded {
+			b = append(b, 0)
+			le.PutUint32(b[4:], uint32(len(b)-8))
+		}
+		c, err := DecodeWAV(b, 0, 0)
+		if err != nil {
+			t.Fatalf("padded %v: %v", padded, err)
+		}
+		if len(c.PCM) != frames || c.PCM[2] != .5 {
+			t.Fatalf("padded %v: %v", padded, c.PCM)
+		}
+	}
+	le.PutUint32(b[40:], 3*frames+3)
+	if _, err := DecodeWAV(b, 0, 0); err == nil {
+		t.Fatal("accepted a chunk longer than the file")
+	}
+}
+
 func TestWAVImporter(t *testing.T) {
 	run := func(settings string, limit int64, valid bool) []byte {
 		t.Helper()

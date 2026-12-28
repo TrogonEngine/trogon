@@ -35,7 +35,7 @@ fn fs_tiles(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         for (var x = first.x; x < last.x; x = x + 1) {
             let c = textureLoad(light_from, vec2<i32>(x, y), 0);
             if (c.a <= 0.0) { continue; }
-            color += c.rgb / max(dot(c.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-4) * c.a;
+            color += c.rgb / max(dot(c.rgb, scene_luma()), 1e-4) * c.a;
             at += (vec2<f32>(f32(x), f32(y)) + 0.5) * c.a;
             sum += c.a;
         }

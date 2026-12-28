@@ -469,6 +469,39 @@ func TestSettlingLayers(t *testing.T) {
 	}
 }
 
+// A layer that comes back does not go on from the pose it had before it lost
+// its weight: it does as one whose Inertia is new.
+func TestInertiaForgetsWithoutWeight(t *testing.T) {
+	const gone = 40
+	for back := gone + 1; back < 90; back++ { // before, as and after transitions fire
+		c, fresh := settler(t, inertial(locomotion())), settler(t, inertial(locomotion()))
+		for tick := range 110 {
+			weight := float32(1)
+			if tick >= gone && tick < back {
+				weight = 0
+			}
+			for _, c := range []*anim.Character{&c, &fresh} {
+				for i := range c.Layers {
+					c.Layers[i].Weight = weight
+				}
+			}
+			if tick == back {
+				for i := range fresh.Layers {
+					fresh.Layers[i].Inertia = new(anim.Inertia)
+				}
+			}
+			settleTick(&c, tick)
+			settleTick(&fresh, tick)
+			if !slices.Equal(c.Pose, fresh.Pose) {
+				t.Fatalf("back in tick %d: tick %d goes on from an old pose", back, tick)
+			}
+		}
+		if err := c.Validate(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A snapshot of the graph states and the inertias replays the same bits.
 func TestSettlingReplays(t *testing.T) {
 	snap := func(c *anim.Character) ([]anim.GraphState, [][]anim.Trail) {
@@ -605,6 +638,42 @@ func TestSettlingFaces(t *testing.T) {
 }
 
 // Hold with a moving pose carries its speed into the transition.
+func TestInertiaForgetsMorphsWithoutWeight(t *testing.T) {
+	r := faces(t)
+	g := compile(t, anim.GraphSpec{
+		Parameters:  []anim.Parameter{{Name: "sulk", Kind: anim.BoolParam}},
+		States:      []anim.State{{Name: "grin", Clip: "grin"}, {Name: "pout", Clip: "pout"}},
+		Transitions: []anim.Transition{{From: "grin", To: "pout", Fade: 8, Blend: anim.Inertialize, When: []anim.Condition{{Param: "sulk", Op: anim.Set}}}},
+		Entry:       "grin",
+	}, r)
+	for _, masked := range []bool{false, true} { // the whole layer, or the head in its mask
+		s, mask := g.Start(), r.Branch(1, 1)
+		l := anim.Layer{Graph: g, State: &s, Weight: 1, Mask: mask, Inertia: new(anim.Inertia)}
+		c := anim.Character{Rig: r, Layers: []anim.Layer{l}, Pose: r.NewPose(), Model: make([]mgl32.Mat4, 3), Morphs: r.NewMorphs()}
+		want := r.NewMorphs()
+		for tick := range 20 {
+			w := float32(1)
+			if tick >= 4 && tick < 12 {
+				w = 0
+			}
+			if masked {
+				mask[1] = w
+			} else {
+				c.Layers[0].Weight = w
+			}
+			s.SetBool(0, tick >= 12)
+			g.Advance(&s, rate, nil)
+			c.Evaluate()
+			if tick < 12 {
+				continue
+			}
+			if g.Morphs(&s, want); c.Morphs[0] != want[0] || c.Morphs[1] != want[1] {
+				t.Fatalf("masked %t, tick %d: weights %v, want %v", masked, tick, c.Morphs, want)
+			}
+		}
+	}
+}
+
 func TestInertiaHoldsAMovingPose(t *testing.T) {
 	var in anim.Inertia
 	in.Hold(lone(mgl32.Vec3{1, 0, 0}, mgl32.QuatIdent(), 1), lone(mgl32.Vec3{.5, 0, 0}, mgl32.QuatIdent(), 1))

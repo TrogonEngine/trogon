@@ -168,6 +168,27 @@ func TestRecipe(t *testing.T) {
 	}
 }
 
+// A variation has more or fewer of what a kind has many of. What it has one
+// of, like the ring of a portal, stays one: a second would draw over it.
+func TestSeedKeepsSingles(t *testing.T) {
+	for _, kind := range effects.Presets() {
+		plain, _ := generate(t, effects.Recipe{Kind: kind})
+		for seed := range uint64(32) {
+			e, _ := generate(t, effects.Recipe{Kind: kind, Seed: seed + 1})
+			for i, s := range plain.Sources {
+				if got := e.Sources[i].Count; s.Count == 1 && got != 1 {
+					t.Errorf("%s, seed %d: %d of %s, want 1", kind, seed+1, got, s.Name)
+				}
+				for j, b := range s.Bursts {
+					if got := e.Sources[i].Bursts[j].Count; b.Count == 1 && got != 1 {
+						t.Errorf("%s, seed %d: a burst of %d of %s, want 1", kind, seed+1, got, s.Name)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestSetAndFields(t *testing.T) {
 	e, _ := generate(t, effects.Recipe{Kind: "explosion"})
 	before, _ := e.Save()
@@ -219,6 +240,12 @@ func TestSetAndFields(t *testing.T) {
 	}
 	if len(fields) < 200 {
 		t.Errorf("only %d fields", len(fields))
+	}
+	e.Sources[1].Name, e.Glows[0].Name = "steam 1.5", "v1.0"
+	for _, f := range e.Fields() {
+		if _, err := e.Set(f.Path, f.Value); err != nil {
+			t.Fatalf("with dots in the names: %v", err)
+		}
 	}
 }
 

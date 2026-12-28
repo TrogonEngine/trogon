@@ -86,7 +86,7 @@ func compile(c *records.Catalog) (*Tree, error) {
 			}
 		}
 	}
-	skills, perks := c.List("skill"), c.List("perk")
+	skills, perks := slices.Collect(c.Walk("skill")), slices.Collect(c.Walk("perk"))
 	if len(skills) > MaxSkills || len(perks) > MaxPerks {
 		return nil, fmt.Errorf("skills: expected at most %d skills and %d perks", MaxSkills, MaxPerks)
 	}

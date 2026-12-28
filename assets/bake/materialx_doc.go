@@ -495,7 +495,22 @@ func (d *mxDoc) graph(outer *mxScope, g, caller, def *mxElem, output string) *mx
 		d.fail("%s: node graphs are nested too deep", g.path())
 		return nil
 	}
-	return d.connection(d.scope(outer, g, caller, def), d.output(g, output))
+	s, out := d.scope(outer, g, caller, def), d.output(g, output)
+	if out == nil {
+		return nil
+	}
+	k := mxMemo{scope: s.id, node: out}
+	if d.busy[k] {
+		d.fail("%s: a cycle of node graphs", out.path())
+		return nil
+	}
+	if len(d.busy) > 1000 {
+		d.fail("%s: the graph is too large", out.path())
+		return nil
+	}
+	d.busy[k] = true
+	defer delete(d.busy, k)
+	return d.connection(s, out)
 }
 
 func (d *mxDoc) output(g *mxElem, output string) *mxElem {

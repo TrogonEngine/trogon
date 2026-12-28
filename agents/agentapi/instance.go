@@ -50,7 +50,7 @@ func (p *Plugin) expandInstances(ctx context.Context, prm *agent.BatchParams) er
 		return errorf(core.CodeInternal, "cannot open asset root")
 	}
 	defer root.Close()
-	names, err := indexAssets(root.FS())
+	names, err := p.indexAssets(root)
 	if err != nil {
 		return err
 	}

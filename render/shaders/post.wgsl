@@ -10,6 +10,7 @@
 #include "weather_lens.wgsl"
 #include "puddles.wgsl"
 #include "smoke.wgsl"
+#include "water_view.wgsl"
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -48,6 +49,22 @@ fn tone_map(radiance: vec3<f32>) -> vec3<f32> {
     return aces(radiance);
 }
 
+// hdr_hue: the channels of an HDR picture scale together, so that their
+// ratios survive the shoulder.
+fn hdr_hue() -> bool { return frame.gamut_compression>0.0 && frame.display.y>0.0; }
+
+// scene_tone is the curve of the pixel and of every tap that its filters
+// compare with it.
+fn scene_tone(c: vec3<f32>) -> vec3<f32> {
+    // One call of the curve: each tap of the filters inlines this, and DXIL
+    // limits the size of an entry point.
+    let peak=max(c.r,max(c.g,c.b));
+    let whole=hdr_hue() && peak>0.0;
+    let m=tone_map(select(c,vec3<f32>(peak),whole));
+    if whole {return max(c,vec3<f32>(0.0))*(m.g/peak);}
+    return m;
+}
+
 #include "present.wgsl"
 
 // gain is the exposure at p, in output UV.
@@ -80,9 +97,9 @@ fn locally(light: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
 // developed is what light becomes on the display at p, in output UV.
 fn developed(light: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
 #ifdef EFFECTS
-    return tone_map(table_scene(locally(light * gain(p), p) + glow_here));
+    return scene_tone(table_scene(locally(light * gain(p), p) + glow_here));
 #else
-    return tone_map(light * gain(p));
+    return scene_tone(light * gain(p));
 #endif
 }
 
@@ -134,10 +151,11 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
     if frame.water_light.z>0.0 && filtered.w>0.0 {
         hdr_c = puddle_reflection(screen_uv,hdr_c,filtered.w);
     }
-    // The neighbouring HDR texels predate the reflection. Carry the
-    // centre's contribution into local filters too, otherwise FXAA
-    // mistakes the reflected object for a single bright pixel.
+    // The neighbouring HDR texels predate the reflection and the glare.
+    // Carry the centre's contribution into local filters too, otherwise
+    // FXAA mistakes the reflected object for a single bright pixel.
     let reflection_delta = hdr_c - filtered.rgb;
+    var glare = vec3<f32>(0.0);
     var glow = vec3<f32>(0.0);
     if (frame.post.x > 0.0) {
         // The first bloom level, drawn in the top-left frame.post.zw texels
@@ -155,35 +173,24 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
             let b=textureSampleLevel(hdr,post_sampler,target_uv(p-offset),0.0).rgb;
             streak+=(max(a-1.0,vec3<f32>(0.0))+max(b-1.0,vec3<f32>(0.0)))/f32(i);
         }
-        hdr_c+=frame.optics.y*streak*0.18;
+        glare=frame.optics.y*streak*0.18;
+        hdr_c+=glare;
     }
     var fog = resolve_air(screen_uv,radiance);
     if frame.smoke_box.w>0.0 {
         let plume=smoke_ray(screen_uv);
         fog=vec4<f32>(plume.rgb+plume.w*fog.rgb,plume.w*fog.w);
     }
-    let tap_air = vec4<f32>(fog.rgb + reflection_delta*((1.0-frame.post.x)*fog.w),fog.w);
+    let tap_air = vec4<f32>(fog.rgb + (reflection_delta*(1.0-frame.post.x)+glare)*fog.w,fog.w);
     var linear_scene=hdr_c*fog.w+fog.rgb;
-    if (frame.immersion.w>0.0) {
-        let clip=lens_clip(screen_uv,lens_depth(screen_uv));
-        let homogeneous=frame.inv_view_proj*clip;
-        let point=homogeneous.xyz/max(0.00001,homogeneous.w);
-        let ray=point-frame.camera_pos.xyz;
-        let dist=length(ray);
-        var path=dist;
-        if (ray.y>0.0001) {
-            path*=clamp((frame.water_tint.w-frame.camera_pos.y+0.10)/ray.y,0.0,1.0);
-        }
-        let extinction=exp(-frame.immersion.rgb*path);
-        let t=frame.climate.w;
-        let uv=point.xz*4.3;
-        let band=sin(uv.x+sin(uv.y+t)+t)+cos(uv.y*1.4+sin(uv.x-t));
-        let cell=(point.xz-frame.ground_patch.xy)*frame.ground_patch.z;
-        let simulated=frame.ground_patch.w>0.0 && all(cell>=vec2<f32>(0.0)) && all(cell<=vec2<f32>(frame.ground_patch.w-1.0));
-        let caustic=select(frame.water_light.x,0.0,simulated)*exp(-abs(band)*7.0)*exp(-0.23*max(0.0,frame.water_tint.w-point.y));
-        let water=linear_scene*(1.0+caustic*frame.sun_color.rgb)*extinction+frame.water_tint.rgb*(1.0-extinction);
-        linear_scene=mix(linear_scene,water,frame.immersion.w);
-    }
+    linear_scene=through_water(screen_uv,linear_scene);
+#ifdef FSR_INPUT
+    if frame.temporal_upscale==4u {return linear_scene;}
+#endif
+    return develop_scene(screen_uv,linear_scene,glow,tap_air,filtered.w);
+}
+
+fn develop_scene(screen_uv:vec2<f32>,linear_scene:vec3<f32>,glow:vec3<f32>,tap_air:vec4<f32>,focus:f32)->vec3<f32>{
 #ifdef EFFECTS
     glow_here = vec3<f32>(0.0);
     if (look.info.z > 0u) {
@@ -194,16 +201,16 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
 #else
     let c = linear_scene * gain(screen_uv);
 #endif
-    var m = tone_map(c);
+    var m = scene_tone(c);
 #ifdef FXAA
-    if (filtered.w > 0.0 && frame.immersion.w==0.0) {
+    if (focus > 0.0 && water_coverage(screen_uv)==0.0) {
         let aa = fxaa(screen_uv * frame.viewport.xy, m, glow, tap_air);
-        m = mix(m,aa,filtered.w);
+        m = mix(m,aa,focus);
     }
 #endif
 #ifdef LENS
     if (frame.balance.x > 0.0) {
-        m = grade_scene(m, screen_uv, glow, tap_air, filtered.w*(1.0-frame.immersion.w));
+        m = grade_scene(m, screen_uv, glow, tap_air, focus*(1.0-water_coverage(screen_uv)));
     }
     if (frame.lens.y > 0.0) {
         m = grain(m, screen_uv * frame.output_size.xy);
@@ -224,13 +231,31 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
 #ifdef EFFECTS
         if (look.info.x > 0u) { shoulder = table_highlight(shoulder); }
 #endif
-        graded=white*min(graded/tone_map(vec3<f32>(1.0)),vec3<f32>(1.0))+(1.0-white)*shoulder;
+        let paper=tone_map(vec3<f32>(1.0));
+        let level=max(graded.r,max(graded.g,graded.b));
+        if hdr_hue() && level>0.0 {
+            let top=white*min(level/paper.g,1.0)+(1.0-white)*max(shoulder.r,max(shoulder.g,shoulder.b));
+            graded=graded*(top/level);
+        }else{
+            graded=white*min(graded/paper,vec3<f32>(1.0))+(1.0-white)*shoulder;
+        }
     }
     return graded;
 }
 
 @fragment
 fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+#ifndef FSR_INPUT
+#ifdef EDGE_INPUT
+    // Only the second pass sees reconstructed radiance. Its alpha
+    // already contains sqrt(reverse-Z) for the real-frame history.
+    if frame.temporal_upscale==4u {
+        let scene=textureLoad(hdr,vec2<i32>(pos.xy),0);
+        let color=develop_scene(pos.xy*frame.output_size.zw,scene.rgb,vec3<f32>(0.0),vec4<f32>(0.0,0.0,0.0,1.0),1.0);
+        return vec4<f32>(color,scene.a);
+    }
+#endif
+#endif
 #ifdef SUPERSAMPLE
     // Each sample has its own depth. Resolve after atmosphere and tone
     // mapping so sky radiance cannot bleed through foreground silhouettes.
@@ -257,6 +282,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 #endif
     // EASU expects perceptual colour. Store gamma 2 and undo after filtering.
     var m = sqrt(max(linear,vec3<f32>(0.0)));
+    if frame.temporal_upscale==4u {return vec4<f32>(linear,1.0);}
     if frame.temporal_upscale==3u {m=linear;}
     if frame.temporal_upscale==2u {m=srgb(clamp(linear,vec3<f32>(0.0),vec3<f32>(1.0)));}
 #else
@@ -284,7 +310,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 #endif
 #endif
 #ifdef EDGE_INPUT
-    return vec4<f32>(m,sqrt(dot(m,vec3<f32>(0.2126,0.7152,0.0722))));
+    return vec4<f32>(m,sqrt(dot(m,scene_luma())));
 #else
     return present_scene(pos.xy,m);
 #endif

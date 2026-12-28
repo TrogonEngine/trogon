@@ -15,7 +15,7 @@ import (
 // The table precedes all payloads. Byte lengths include sparse morph
 // records so pages remain independently readable. All fields are little endian.
 const (
-	archiveHeader = 24
+	archiveHeader = 48
 	entryBytes    = 48
 	maxPages      = 1 << 20
 	maxPageBytes  = 64 << 20
@@ -32,22 +32,19 @@ type archiveEntry struct {
 // Archive holds the page directory and a borrow of the source. The owner
 // keeps the source open until all streams using it have closed.
 type Archive struct {
+	grid             lattice
+	rigid            bool
 	Pages            []Page
 	Roots, PageBytes int
 	source           io.ReaderAt
 	entries          []archiveEntry
 }
 
-func encodeMesh(m *gfx.MeshData, dst []byte) []byte {
-	data := dst[:4*(len(m.Vertices)+len(m.Indices)+6*len(m.Skin))]
-	for i, v := range m.Vertices {
-		binary.LittleEndian.PutUint32(data[i*4:], math.Float32bits(v))
-	}
-	b := data[len(m.Vertices)*4:]
-	for i, index := range m.Indices {
-		binary.LittleEndian.PutUint32(b[i*4:], index)
-	}
-	b = b[len(m.Indices)*4:]
+func encodeMesh(grid lattice, m *gfx.MeshData, links []collapse, dst []byte) []byte {
+	data := grid.encode(dst[:0], m, links)
+	start := len(data)
+	data = append(data, make([]byte, 24*len(m.Skin))...)
+	b := data[start:]
 	for i, inf := range m.Skin {
 		for j, w := range inf.Weights {
 			binary.LittleEndian.PutUint16(b[i*24+j*2:], inf.Joints[j])
@@ -100,6 +97,8 @@ func Bake(w io.Writer, src *gfx.MeshData, pageBytes int) error {
 	}
 	index := make([]byte, archiveHeader+entryBytes*len(h.Pages))
 	copy(index, "TRGPAGES")
+	grid := meshLattice(src)
+	grid.write(index[24:])
 	put := binary.LittleEndian.PutUint32
 	put(index[8:], uint32(len(h.Pages)))
 	put(index[12:], uint32(pageBytes))
@@ -116,13 +115,16 @@ func Bake(w io.Writer, src *gfx.MeshData, pageBytes int) error {
 		put(b[20:], math.Float32bits(p.Radius))
 		put(b[24:], math.Float32bits(p.Error))
 		format := uint32(m.Format)
+		if len(m.Morphs) > 0 {
+			format |= 1 << 9
+		}
 		if len(m.Skin) > 0 {
 			format |= 1 << 8
 		}
 		put(b[28:], format)
 		put(b[32:], uint32(len(m.Vertices)/m.Format.Floats()))
 		put(b[36:], uint32(len(m.Indices)))
-		payload := encodeMesh(m, scratch)
+		payload := encodeMesh(grid, m, h.links[i], scratch)
 		put(b[40:], crc32.ChecksumIEEE(payload))
 		put(b[44:], uint32(len(payload)))
 	}
@@ -137,8 +139,8 @@ func Bake(w io.Writer, src *gfx.MeshData, pageBytes int) error {
 	if err := write(index); err != nil {
 		return err
 	}
-	for _, mesh := range h.meshes {
-		if err := write(encodeMesh(mesh, scratch)); err != nil {
+	for i, mesh := range h.meshes {
+		if err := write(encodeMesh(grid, mesh, h.links[i], scratch)); err != nil {
 			return err
 		}
 	}
@@ -170,20 +172,27 @@ func OpenArchive(src io.ReaderAt, size int64, materials []gfx.MaterialID) (*Arch
 		return nil, err
 	}
 	want := get(head[20:])
-	clear(head[20:])
+	clear(head[20:24])
 	if crc32.Update(crc32.ChecksumIEEE(head[:]), crc32.IEEETable, table) != want {
 		return nil, bad
 	}
 	a := &Archive{source: src, Pages: make([]Page, count), entries: make([]archiveEntry, count), PageBytes: int(limit)}
+	if !a.grid.read(head[24:]) {
+		return nil, bad
+	}
+	a.rigid = true
 	for i := range a.Pages {
 		b := table[i*entryBytes:]
 		parent, slot, format, nv, ni := get(b), get(b[4:]), get(b[28:]), get(b[32:]), get(b[36:])
 		skinned := format&(1<<8) != 0
-		format &^= 1 << 8
+		if skinned || format&(1<<9) != 0 {
+			a.rigid = false
+		}
+		format &^= 3 << 8
 		fileStride := gfx.MeshFormat(format).Floats()
 		gpuStride := max(gfx.MeshFullVertexFloats, fileStride)
 		if skinned {
-			fileStride += 6
+
 			gpuStride += 8
 		}
 		if parent > uint32(i) || slot >= slots || format > uint32(gfx.MeshPosNormalUVTangentUV1Color) || nv == 0 || ni == 0 || ni%3 != 0 || uint64(nv)*uint64(gpuStride)+uint64(ni) > uint64(limit)/4 {
@@ -206,7 +215,11 @@ func OpenArchive(src io.ReaderAt, size int64, materials []gfx.MaterialID) (*Arch
 		}
 		f := gfx.MeshFormat(format)
 		payload := get(b[44:])
-		if payload%4 != 0 || payload > 2*limit || uint64(payload)/4 < uint64(nv)*uint64(fileStride)+uint64(ni)+1 {
+		minimum := packedSize(f, int(nv), int(ni)) + 8
+		if skinned {
+			minimum += int(nv) * 24
+		}
+		if payload > 2*limit || int(payload) < minimum {
 			return nil, bad
 		}
 		a.entries[i] = archiveEntry{offset, int(nv), int(ni), int(payload), f, get(b[40:]), skinned}
@@ -223,16 +236,14 @@ func OpenArchive(src io.ReaderAt, size int64, materials []gfx.MaterialID) (*Arch
 
 // Load reads and validates a single mesh. Different streams may call it
 // concurrently. A corrupt detail page never replaces its coarse parent.
-func (a *Archive) Load(i int) (*gfx.MeshData, error) {
+func (a *Archive) Load(i int) (*gfx.MeshData, error)   { return a.load(i, false) }
+func (a *Archive) smooth(i int) (*gfx.MeshData, error) { return a.load(i, true) }
+func (a *Archive) load(i int, blend bool) (*gfx.MeshData, error) {
 	if i < 0 || i >= len(a.entries) {
 		return nil, fmt.Errorf("geometrypages: no page %d", i)
 	}
 	e := a.entries[i]
 	n := e.vertices * e.format.Floats()
-	size := (n + e.indices) * 4
-	if e.skinned {
-		size += 24 * e.vertices
-	}
 	raw := make([]byte, e.size)
 	if _, err := a.source.ReadAt(raw, e.offset); err != nil {
 		return nil, err
@@ -241,23 +252,17 @@ func (a *Archive) Load(i int) (*gfx.MeshData, error) {
 		return nil, fmt.Errorf("geometrypages: damaged page %d", i)
 	}
 	m := &gfx.MeshData{Label: fmt.Sprintf("page.%d", i), Format: e.format, Vertices: make([]float32, n), Indices: make([]uint32, e.indices)}
-	for j := range m.Vertices {
-		v := math.Float32frombits(binary.LittleEndian.Uint32(raw[4*j:]))
-		if !finite(v) {
-			return nil, fmt.Errorf("geometrypages: invalid attribute on page %d", i)
-		}
-		m.Vertices[j] = v
+	raw, links, ok := a.grid.decode(raw, m, blend)
+	size := 0
+	if e.skinned {
+		size = 24 * e.vertices
 	}
-	for j := range m.Indices {
-		k := binary.LittleEndian.Uint32(raw[4*(n+j):])
-		if k >= uint32(e.vertices) {
-			return nil, fmt.Errorf("geometrypages: invalid index on page %d", i)
-		}
-		m.Indices[j] = k
+	if !ok || len(raw) < size+4 {
+		return nil, fmt.Errorf("geometrypages: invalid packed geometry on page %d", i)
 	}
 	if e.skinned {
 		m.Skin = make([]gfx.Influence, e.vertices)
-		b := raw[(n+e.indices)*4:]
+		b := raw
 		for i := range m.Skin {
 			inf := &m.Skin[i]
 			for j := range inf.Weights {
@@ -272,7 +277,10 @@ func (a *Archive) Load(i int) (*gfx.MeshData, error) {
 	if !decodeMorphs(m, e.vertices, raw[size:], a.PageBytes) {
 		return nil, fmt.Errorf("geometrypages: invalid morph data on page %d", i)
 	}
-	return m, nil
+	if blend && len(m.Morphs)+len(m.Skin) > 0 {
+		return nil, fmt.Errorf("geometrypages: transition on animated page %d", i)
+	}
+	return smoothMesh(m, links), nil
 }
 
 // Bound every allocation by both the remaining payload and the page budget.
@@ -336,5 +344,9 @@ func decodeMorphs(m *gfx.MeshData, n int, data []byte, limit int) bool {
 // Config selects residency, screen error and the maximum number of detail
 // pages in the decode queue. Zero selects synchronous loading.
 func (a *Archive) Config(slots int, pixelError float32, decodeAhead int) Config {
-	return Config{Pages: a.Pages, Load: a.Load, Slots: slots, PageBytes: a.PageBytes, PixelError: pixelError, DecodeAhead: decodeAhead}
+	c := Config{Pages: a.Pages, Load: a.Load, Slots: slots, PageBytes: a.PageBytes, PixelError: pixelError, DecodeAhead: decodeAhead}
+	if a.rigid {
+		c.smooth = a.smooth
+	}
+	return c
 }

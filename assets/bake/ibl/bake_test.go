@@ -100,6 +100,69 @@ func TestBakeDirectionalSky(t *testing.T) {
 	}
 }
 
+// A sun of its real size lights every surface by its cosine, wherever it
+// stands and whether or not the sample grid would hit it, and stays in the
+// reflections of every roughness.
+func TestBakeSun(t *testing.T) {
+	const w, h, sky, radiance = 2048, 1024, .5, 32768
+	for _, elevation := range []float64{40, 41, 42, 88} {
+		sn, cs := math.Sincos(elevation * math.Pi / 180)
+		sun := vec{cs * math.Cos(.3), sn, cs * math.Sin(.3)}
+		src := []byte(prefix + "-Y 1024 +X 2048\n")
+		light := 0. // radiance times solid angle
+		for y := range h {
+			r, up := math.Sincos((float64(y) + .5) * math.Pi / h)
+			for x := range w {
+				south, east := math.Sincos((float64(x)+.5)*2*math.Pi/w - math.Pi)
+				e := byte(128)
+				if (vec{r * east, up, r * south}).Dot(sun) > math.Cos(.265*math.Pi/180) {
+					e = 144
+					light += radiance * r * 2 * math.Pi / w * math.Pi / h
+				}
+				src = append(src, 128, 128, 128, e)
+			}
+		}
+		m, err := Bake(src, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texels := func(faces [6][]byte, visit func(n vec, area, got float64)) {
+			c := fill(int(math.Sqrt(float64(len(faces[0])/8))), func(int, float64, float64) vec { return vec{} })
+			for f, face := range faces {
+				for i, a := range c.areas {
+					visit(c.dirs[f][i], a, rgb(face[8*i:])[0])
+				}
+			}
+		}
+		worst := 0.
+		texels(m.Irradiance, func(n vec, _, got float64) {
+			worst = max(worst, math.Abs(got-sky-light*max(0, n.Dot(sun))/math.Pi))
+		})
+		if worst > .03*light/math.Pi {
+			t.Errorf("sun at %v: irradiance is off by up to %.3f of %.3f", elevation, worst, light/math.Pi)
+		}
+		for i, level := range m.Specular {
+			var sum, total, peak float64
+			var at vec
+			texels(level, func(n vec, area, got float64) {
+				sum, total = sum+got*area, total+area
+				if got > peak {
+					peak, at = got, n
+				}
+			})
+			side := float64(int(m.Size) >> i)
+			mean, want := sum/total, sky+light/(4*math.Pi)
+			if side >= 4 && math.Abs(mean-want) > .1*(want-sky) {
+				t.Errorf("sun at %v, mip %d: mean radiance %.3f, want %.3f", elevation, i, mean, want)
+			}
+			// The brightest texel is the one with the sun, or beside it.
+			if at.Dot(sun) < math.Cos(min(3/side, 1)) {
+				t.Errorf("sun at %v, mip %d: brightest at %v, sun at %v", elevation, i, at, sun)
+			}
+		}
+	}
+}
+
 func TestBakeRange(t *testing.T) {
 	src := append([]byte(prefix+"-Y 1 +X 2\n"), bytes.Repeat([]byte{255, 255, 255, 255}, 2)...)
 	for _, size := range []uint32{0, 1, 4, 7, 9, 127, 257, 512, ^uint32(0)} {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/mods/manager"
@@ -76,7 +77,7 @@ func compile(c *records.Catalog) (*Simulation, error) {
 			return nil, fmt.Errorf("timers: incompatible timer.%s", key)
 		}
 	}
-	entries := c.List("timer")
+	entries := slices.Collect(c.Walk("timer"))
 	if len(entries) > MaxTimers {
 		return nil, fmt.Errorf("timers: more than %d timers", MaxTimers)
 	}

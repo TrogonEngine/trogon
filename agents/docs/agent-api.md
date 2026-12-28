@@ -52,7 +52,7 @@ API version 0.1.0. Every call is one JSON-RPC 2.0 request line; open a session f
 | Method | Scope | Mutates | Description and example |
 |---|---|---|---|
 | `doc.save` | edit:<doc> or sim | yes | Save an open edit document to its file (needs edit:<doc> and files), if its content hash still matches and the human has no unsaved edits.<br>`{"world":"edit:room1","hash":"0000000000000000000000000000000000000000000000000000000000000000"}` |
-| `scene.reload` | edit:<doc> or sim | yes | Read an open edit document's file again after it changed on disk (needs edit:<doc> and files); conflict if it has unsaved changes.<br>`{"world":"edit:room1","hash":"0000000000000000000000000000000000000000000000000000000000000000"}` |
+| `scene.reload` | edit:<doc> or sim | yes | Read an open edit document again after its file or a prefab in it changed on disk (needs edit:<doc> and files); conflict if it has unsaved changes.<br>`{"world":"edit:room1","hash":"0000000000000000000000000000000000000000000000000000000000000000"}` |
 | `assets.reload` | files | yes | Import changed asset sources again and swap them into the running engine: the named ones, or all.<br>`{"assets":["00000000-0000-7000-8000-0000000000a1"]}` |
 
 ## Assets (M4b.10)
@@ -60,7 +60,7 @@ API version 0.1.0. Every call is one JSON-RPC 2.0 request line; open a session f
 | Method | Scope | Mutates | Description and example |
 |---|---|---|---|
 | `assets.list` | files |  | List indexed sources in path order, filtered by GUID, path prefix or importer.<br>`{"prefix":"meshes/","limit":20}` |
-| `assets.move` | files | yes | Move an asset and its sidecar within the source root, preserving its GUID.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1","to":"meshes/b.glb"}` |
+| `assets.move` | files | yes | Move an asset and its sidecar within the source root, preserving its GUID and correcting the paths of files that link to it.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1","to":"meshes/b.glb"}` |
 | `assets.delete` | files | yes | Archive an unreferenced source and its sidecar under the asset root.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1"}` |
 | `assets.duplicate` | files | yes | Copy a source asset to a new path with a new GUID; a scene or prefab copy gets new entity IDs.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1","to":"meshes/copy.glb"}` |
 

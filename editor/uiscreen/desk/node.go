@@ -43,6 +43,16 @@ func (d *Desk) value(n *screen.Node, prop string) screen.Value {
 	return n.Get(prop)
 }
 
+// ownItem is the entry of a property outside of when blocks, or nil.
+func ownItem(n *screen.Node, prop string) *screen.Item {
+	for _, it := range n.Items {
+		if it.Child == nil && it.When == nil && !it.Property && it.Name == prop {
+			return it
+		}
+	}
+	return nil
+}
+
 func set(n *screen.Node, prop string, v screen.Value) {
 	if v.Kind == screen.NoValue {
 		n.Unset(prop)
@@ -172,6 +182,23 @@ func freeIDs(f *screen.File, n *screen.Node) {
 		return true
 	})
 	relink(n, names)
+}
+
+// targetsIn are the ids that a widget and what is in it stand relative to.
+func targetsIn(n *screen.Node) map[string]bool {
+	all := map[string]bool{}
+	n.Walk(func(x *screen.Node) bool {
+		for _, p := range []string{"xTarget", "yTarget"} {
+			all[x.Get(p).Text] = true
+			for _, it := range x.Items {
+				if it.When != nil {
+					all[it.When.Values.Get(p).Text] = true
+				}
+			}
+		}
+		return true
+	})
+	return all
 }
 
 // relink follows new names in what stands relative to a widget.

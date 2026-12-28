@@ -140,7 +140,7 @@ func compile(c *records.Catalog) (*Library, error) {
 	}
 	groups := map[string][]records.Entry{}
 	count, links := 0, 0
-	for _, e := range c.List("") {
+	for e := range c.Walk("") {
 		if required[e.Kind] == nil {
 			continue
 		}
@@ -217,7 +217,7 @@ func skeletons(groups map[string][]records.Entry) (map[string]*skeleton, error) 
 	}
 	out := map[string]*skeleton{}
 	for _, e := range groups["rig"] {
-		ids := refs(e, "joints")
+		ids := slices.Clone(refs(e, "joints"))
 		r := &skeleton{ids: ids, index: map[string]int{}, bones: make([]bone, len(ids))}
 		for i, id := range ids {
 			if _, ok := r.index[id]; ok || joints[id].ID == "" {

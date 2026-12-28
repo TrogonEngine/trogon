@@ -176,16 +176,56 @@ Use a fresh packet per frame and retain the relevant event history. The
 clock is 60 Hz with fractional Alpha. A speed change scales the whole
 analytic trajectory. Depth collisions are view-local single reflections
 from visible opaque depth, so replay requires the same scene and camera.
-Ribbons tessellate a trajectory with one shared seed. Rigid mesh particles
-use the first submesh and a standard alpha-blended material. Sort order is
-per emitter. Turn on optical blending for overlapping non-additive layers.
-Smoke receives opaque shadows, fog and scene-depth defocus. It does not
-write depth or cast shadows.
+For view-independent collisions, set `WorldCollision` or supply
+`Colliders`. Up to eight world-space boxes and spheres take precedence
+over nearby mesh bounds. A sweep uses 16 chords and handles the first
+impact. The GPU writes contact events into reserved child slots before
+visibility culling. `Impact.Limit` reserves one child per eligible parent
+slot, with no recursion. Children expire with their own lifetime or the
+end of the parent event. Give them a separate `Look`, launch speed along
+the normal, random velocity and acceleration.
+
+Set `RibbonPixels` for curvature-dependent segments and distance-based
+UVs. A shared 16-interval estimate guides subdivision up to the admitted
+count. This tolerance is a target, with no guarantee at sharp cusps.
+
+`SmokeDrag` integrates four velocity samples from the latest
+`Renderer.StepSmoke` field. For a separate plume, enable
+`SmokeConfig.ParticleFlow` and assign `SmokeVolume = plume.VolumeID()`.
+This follows the current field across the analytical path. Replay the
+same simulation steps to reproduce it.
+
+Rigid particles can override up to eight `Submaterials` for opaque,
+masked and blended PBR ranges. `gfx.Fracture.Append` switches an
+intact instance to pre-cut pieces at a specified tick. Each piece carries
+the parent transform and pivot velocity plus the velocity due to spin.
+The second material covers cut faces. Supply pre-cut meshes and local
+poses when building the effect. Sort order is
+per 256-slot block. Set `GPUEmitter.ExactSort` on compatible alpha
+sprites to merge all marked blocks into one back-to-front draw. Marked
+emitters share the shader, lighting mode, blend and texture. A second GPU
+pass combines the sorted blocks. Distinct seeds break equal-depth ties.
+Use standard blending to see exact compositing.
+Set `ParticleLook.ShadowOpacity` to cast soft shadows from up to 64
+light-facing discs on opaque receivers. Coverage uses the equivalent
+area of each sprite. It ignores detailed texture alpha and custom shaping.
+Additive and invisible sprites never contribute. The shadow path uses
+analytical events and world contacts, without GPU-only smoke drift or
+child sprites.
 
 On supported Vulkan, DX12 and Metal devices, the particle compute pass
-uses one group of 256 invocations per emitter.
-Split larger effects across templates. There is no CPU simulation fallback.
+uses up to 16 groups of 256 invocations for a 4,096-particle emitter.
+Distance and significance scale its count once, before assigning slots.
+All blocks use continuous particle identities and ribbon age. Each
+unsorted block has a separate draw. There is no CPU simulation fallback.
 Use Renderer.ReadEffectStats(view) only for explicit inspections. PixelArea
 is projected quad coverage in pixels before clipping, masking and depth
 tests, so divide by internal render area to estimate overdraw. Capture
 the particle simulation pass for GPU time.
+
+Enable `Config.MeasureParticleOverdraw` to count surviving fragments
+with a separate additive pass against opaque depth. Inspect
+`ReadParticleOverdraw(view)` for per-pixel counts, total fragments,
+peak overlap and the number of saturated pixels. Values at 2,048 are
+lower bounds. This pass covers sprites, ribbons and splats, excluding
+indexed meshes. Readback synchronizes the device.

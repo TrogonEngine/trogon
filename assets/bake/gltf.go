@@ -59,49 +59,61 @@ type GLTFImporter struct{}
 func (GLTFImporter) Name() string { return "gltf" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (GLTFImporter) Version() int { return 11 }
+func (GLTFImporter) Version() int { return 12 }
 
 // Extensions implements [Importer].
 func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
 
 // Import implements [Importer].
 func (GLTFImporter) Import(ctx context.Context, in *ImportContext) error {
+	im, err := openGLTF(ctx, in)
+	if err != nil {
+		return err
+	}
+	defer im.codec.close()
+	if err := im.decompress(); err != nil {
+		return im.failed(err)
+	}
+	if err := im.run(); err != nil {
+		return im.failed(err)
+	}
+	return nil
+}
+
+// openGLTF reads the document of in and checks its structure.
+func openGLTF(ctx context.Context, in *ImportContext) (*gltfImport, error) {
 	s := GLTFSettings{}
 	if err := in.DecodeSettings(&s); err != nil {
-		return err
+		return nil, err
 	}
 	if s.Scale == 0 {
 		s.Scale = 1
 	}
 	if !(s.Scale > 0) || math.IsInf(s.Scale, 0) {
-		return fmt.Errorf("%w: %s: scale %v", assets.ErrUnsupported, in.Path, s.Scale)
+		return nil, fmt.Errorf("%w: %s: scale %v", assets.ErrUnsupported, in.Path, s.Scale)
 	}
 	if int64(len(in.Source)) > in.Limits.MaxFileBytes {
-		return fmt.Errorf("%w: %s is %d bytes", assets.ErrLimit, in.Path, len(in.Source))
+		return nil, fmt.Errorf("%w: %s is %d bytes", assets.ErrLimit, in.Path, len(in.Source))
 	}
 	doc := new(gltf.Document)
 	if err := decodeGLTF(in, doc); err != nil {
 		if bytes.HasPrefix(in.Source, []byte("version https://git-lfs")) {
-			return fmt.Errorf("%w: %s is a Git LFS pointer, not glTF data; run git lfs pull", assets.ErrUnsupported, in.Path)
+			return nil, fmt.Errorf("%w: %s is a Git LFS pointer, not glTF data; run git lfs pull", assets.ErrUnsupported, in.Path)
 		}
 		var ae assets.Error
 		if errors.As(err, &ae) || errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%s: %w", in.Path, err)
+			return nil, fmt.Errorf("%s: %w", in.Path, err)
 		}
-		return fmt.Errorf("%w: %s: %v", assets.ErrCorrupt, in.Path, err)
+		return nil, fmt.Errorf("%w: %s: %v", assets.ErrCorrupt, in.Path, err)
 	}
 	im := &gltfImport{ctx: ctx, in: in, doc: doc, s: s, lim: in.Limits, texSeen: map[texKey]bool{}}
 	if err := im.check(); err != nil {
-		return fmt.Errorf("%s: %w", in.Path, err)
+		return nil, im.failed(err)
 	}
-	if err := im.decompress(); err != nil {
-		return fmt.Errorf("%s: %w", in.Path, err)
-	}
-	if err := im.run(); err != nil {
-		return fmt.Errorf("%s: %w", in.Path, err)
-	}
-	return nil
+	return im, nil
 }
+
+func (im *gltfImport) failed(err error) error { return fmt.Errorf("%s: %w", im.in.Path, err) }
 
 // gltfFS lets the glTF decoder read external buffers through the import
 // context, so they are confined to the asset root and recorded as
@@ -142,11 +154,14 @@ type texKey struct {
 }
 
 type gltfImport struct {
-	ctx context.Context
-	in  *ImportContext
-	doc *gltf.Document
-	s   GLTFSettings
-	lim assets.Limits
+	ctx   context.Context
+	in    *ImportContext
+	doc   *gltf.Document
+	s     GLTFSettings
+	lim   assets.Limits
+	codec codecs
+	// listing collects the names of the outputs when only those are wanted.
+	listing *Listing
 
 	influences  map[int][]assets.Influence
 	cameras     []assets.ModelCamera
@@ -454,7 +469,8 @@ func (im *gltfImport) checkView(v, off, count, elem int) error {
 	return nil
 }
 
-func (im *gltfImport) run() error {
+// nameParts sets the names of the sub-assets.
+func (im *gltfImport) nameParts() {
 	im.meshID = im.ids("mesh", len(im.doc.Meshes), func(i int) any { return im.doc.Meshes[i].Extras })
 	im.materialID = im.ids("material", len(im.doc.Materials), func(i int) any { return im.doc.Materials[i].Extras })
 	im.imageID = im.ids("image", len(im.doc.Images), func(i int) any {
@@ -463,6 +479,10 @@ func (im *gltfImport) run() error {
 		}
 		return im.doc.Images[i].Extras
 	})
+}
+
+func (im *gltfImport) run() error {
+	im.nameParts()
 	im.influences = make(map[int][]assets.Influence)
 	im.radii = make(map[assets.GUID]float64)
 	im.morphs = make(map[int]morphInfo)
@@ -486,7 +506,7 @@ func (im *gltfImport) run() error {
 	for i, m := range im.doc.Materials {
 		mat, err := im.material(i, m)
 		if err != nil {
-			return fmt.Errorf("material %d: %w", i, err)
+			return materialError(i, err)
 		}
 		im.in.Emit("material/"+im.materialID[i], mat)
 	}
@@ -511,6 +531,8 @@ func (im *gltfImport) run() error {
 
 	return nil
 }
+
+func materialError(i int, err error) error { return fmt.Errorf("material %d: %w", i, err) }
 
 // materialGUID returns the material GUID a primitive draws with.
 func (im *gltfImport) materialGUID(p *gltf.Primitive) assets.GUID {
@@ -814,7 +836,8 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 		}
 		orthonormalize(verts)
 	} else {
-		generateTangents(verts, idx)
+		_, second := p.Attributes[gltf.TEXCOORD_1]
+		generateTangents(verts, idx, second && p.Material != nil && normalUV(im.doc.Materials[*p.Material]) == 1)
 	}
 	return verts, idx, source, nil
 }
@@ -885,18 +908,39 @@ func flatten(verts []vertex, idx []uint32) ([]vertex, []uint32) {
 	return out, idx
 }
 
-// generateTangents derives per-vertex tangents from the UVs, accumulating
-// each triangle's UV-space basis and orthonormalizing against the normal
+// normalUV is the UV set that a material's normal map is sampled with.
+func normalUV(m *gltf.Material) int {
+	t := m.NormalTexture
+	if t == nil || t.Index == nil {
+		return 0
+	}
+	if _, set, _ := textureTransform(t.Extensions); set >= 0 {
+		return set
+	}
+	return t.TexCoord
+}
+
+// generateTangents derives per-vertex tangents from the first or the second
+// UV set, whichever the normal map is sampled with. It accumulates each
+// triangle's UV-space basis and orthonormalizes against the normal
 // (Lengyel's method). glTF asks for MikkTSpace; this matches it on
 // ordinary meshes and differs at UV seams and mirrored triangles sharing a
 // vertex. A vertex with no usable UV gradient gets any perpendicular.
-func generateTangents(verts []vertex, idx []uint32) {
+// V runs down the image and the green of a normal map points up, so the
+// bitangent points against V.
+func generateTangents(verts []vertex, idx []uint32, second bool) {
+	uv := func(i uint32) [2]float32 {
+		if second {
+			return verts[i].uv1
+		}
+		return verts[i].uv
+	}
 	tan := make([]vec3, len(verts))
 	bit := make([]vec3, len(verts))
 	for t := 0; t+2 < len(idx); t += 3 {
 		i0, i1, i2 := idx[t], idx[t+1], idx[t+2]
 		p0, p1, p2 := v64(verts[i0].p), v64(verts[i1].p), v64(verts[i2].p)
-		u0, u1, u2 := verts[i0].uv, verts[i1].uv, verts[i2].uv
+		u0, u1, u2 := uv(i0), uv(i1), uv(i2)
 		e1, e2 := p1.sub(p0), p2.sub(p0)
 		du1, dv1 := float64(u1[0])-float64(u0[0]), float64(u1[1])-float64(u0[1])
 		du2, dv2 := float64(u2[0])-float64(u0[0]), float64(u2[1])-float64(u0[1])
@@ -919,7 +963,7 @@ func generateTangents(verts []vertex, idx []uint32) {
 			t = anyPerpendicular(n)
 		}
 		w := float32(1)
-		if n.cross(t).dot(bit[i]) < 0 {
+		if n.cross(t).dot(bit[i]) > 0 {
 			w = -1
 		}
 		verts[i].t = [4]float32{float32(t[0]), float32(t[1]), float32(t[2]), w}
@@ -1129,7 +1173,7 @@ func (im *gltfImport) decodeImage(index int) ([]byte, int, int, error) {
 	if im.basisImages[index] && !isBasis(data) {
 		return nil, 0, 0, corrupt("image %d: %s requires Basis KTX2", index, basisExt)
 	}
-	rgba, w, h, err := decodeImage(im.ctx, data, im.lim)
+	rgba, w, h, err := decodeImage(im.ctx, &im.codec, data, im.lim)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("image %d (%s): %w", index, cmp.Or(img.Name, img.URI, img.MimeType), err)
 	}
@@ -1234,7 +1278,9 @@ func (im *gltfImport) model(meshes []assets.GUID) (*assets.Model, error) {
 			}
 			mn.Light = light
 		}
-		t, r, s := n.TranslationOrDefault(), n.RotationOrDefault(), n.ScaleOrDefault()
+		// The decoder gave a missing scale its default, and a scale of zero
+		// hides the node.
+		t, r, s := n.TranslationOrDefault(), n.RotationOrDefault(), n.Scale
 		if mat := n.MatrixOrDefault(); mat != gltf.DefaultMatrix {
 			var tv, sv vec3
 			var exact bool

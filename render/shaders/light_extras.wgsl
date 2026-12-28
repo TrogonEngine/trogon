@@ -22,6 +22,7 @@ fn sun_channel() -> f32 {
 }
 
 #include "tube_geometry.wgsl"
+#include "tube_integral.wgsl"
 #include "light_image.wgsl"
 #include "light_image_area.wgsl"
 #include "moon.wgsl"
@@ -37,6 +38,38 @@ fn picture_pixel(world: vec3<f32>, to_light: f32) -> f32 {
     return 2.0 * length(world - frame.camera_pos.xyz) / (frame.proj[1][1] * frame.viewport.y * max(to_light, 1e-3));
 }
 
+// Probe the four quarters first. If blockers split the visible length,
+// subdivide each quarter, reusing its midpoint at the finer level.
+fn tube_visibility(base:u32,world:vec3<f32>,to:vec3<f32>,axis:vec3<f32>,coarse:f32)->f32 {
+    if base==0u || ltc_table[base].w==0u {return coarse;}
+    let center=world-to;
+    let a=frame.view_proj*vec4<f32>(center-axis,1.0);
+    let b=frame.view_proj*vec4<f32>(center+axis,1.0);
+    if min(a.w,b.w)<=0.0 {return coarse;}
+    let pixels=length((a.xy/a.w-b.xy/b.w)*frame.viewport.xy)*0.5;
+    if pixels<6.0 {return coarse;}
+    var open=0.0;
+    var count=4u;
+    for(var j=0u;j<count;j++) {
+        var t=(f32(j)+0.5)*0.25;
+        if j>=4u {
+            let parts=count/4u;
+            let k=j-4u;
+            let side=k%(parts-1u);
+            let sub=side+select(0u,1u,side>=parts/2u);
+            t=(f32(k/(parts-1u))+(f32(sub)+0.5)/f32(parts))*0.25;
+        }
+        let beam=(2.0*t-1.0)*axis-to;
+        let reach=max(length(beam),0.0001);
+        let hit=world_trace(base,world,beam/reach,reach,true);
+        open+=select(0.0,1.0,hit.w>=reach);
+        if j==3u && ((open>0.0 && open<4.0) || abs(open*0.25-coarse)>0.08) {
+            count=select(12u,20u,pixels>=24.0);
+        }
+    }
+    return open/f32(count);
+}
+
 // A half slot identifies two cubes centered at the midpoints of the
 // tube's halves. The same test applies to regular and virtual shadows.
 fn tube_shadow(slot: f32, to: vec3<f32>, axis: vec3<f32>, world: vec3<f32>, n: vec3<f32>, spin: vec2<f32>) -> f32 {
@@ -46,7 +79,7 @@ fn tube_shadow(slot: f32, to: vec3<f32>, axis: vec3<f32>, world: vec3<f32>, n: v
     if (!pair) { return first; }
     let b = to - 0.5 * axis;
     let second = slot_shadow(u32(slot) + 6u + local_shadow_face(b, vec4<f32>(0.0), 0.0), world, n, length(b), spin);
-    return 0.5 * (first + second);
+    return tube_visibility(frame.hair_info.w,world,to,axis,0.5*(first+second));
 }
 
 // tube_light adds the tube light at index k.
@@ -70,18 +103,9 @@ fn tube_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec
             return vec4<f32>(0.0);
         }
     }
-    let strip = area_shape(to, t.right, t.up, 2u, n, v);
-    let fit = ltc_fit(rough, dot(n, v));
-    let flat = mat3x3<f32>(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0));
-    var spec = area_form_factor(fit.minv, strip, true);
-    var diff = area_form_factor(flat, strip, true);
-    if (t.end_radius > 0.0) {
-        let end = tube_end(t, n, v);
-        spec += area_form_factor(fit.minv, end, true);
-        diff += area_form_factor(flat, end, true);
-    }
-    let shine = min(spec, 1.0) * (f0 * fit.lobe.x + (vec3<f32>(1.0) - f0) * fit.lobe.y) * (vec3<f32>(1.0) + recovered);
-    diff = min(diff, 1.0) * window;
+    let integral = tube_integral(t,to,n,v,rough);
+    let shine = (f0*integral.y+(vec3<f32>(1.0)-f0)*integral.z)*(vec3<f32>(1.0)+recovered);
+    let diff = integral.x*window;
     let light = lights[k].color_shadow.rgb;
     return vec4<f32>(light * (diffuse * diff + shine * area_flakes(n,v,to,cone,rough) * window), skin_luma(light * diffuse) * diff);
 }

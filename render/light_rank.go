@@ -123,7 +123,7 @@ func (g *lightRanking) prepare(lights []gfx.Light, eye mgl32.Vec3, near float32,
 		}
 		v := lightVolume(l, g.view)
 		volume := gpuClusterLight{PositionRange: v.pos.Vec4(v.reach), DirectionSin: v.dir.Vec4(v.sin), Cone: mgl32.Vec4{v.cos, 0, power, 0}}
-		if !same && !g.reset {
+		if !g.reset && i < len(g.last) && !sameOwner(&g.last[i], l) {
 			volume.Cone[3] = 1
 		}
 		if v.spot {

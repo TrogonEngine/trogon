@@ -279,24 +279,76 @@ func (r *runner[G]) test(i int) bool {
 // ready reports whether node i would get past the conditions and cooldowns it
 // starts with. Without this a guard above a cooldown would stop the running
 // branch only to fail.
-func (r *runner[G]) ready(i int) bool {
+func (r *runner[G]) ready(i int) bool { return r.outlook(i) != fails }
+
+// outlook is how a node that starts now would end in its first tick, as far
+// as conditions and cooldowns decide that.
+type outlook uint8
+
+const (
+	open outlook = iota // an action decides, or chance
+	succeeds
+	fails
+)
+
+func (r *runner[G]) outlook(i int) outlook {
 	n := &r.tree.nodes[i]
 	switch n.kind {
 	case condition:
-		return r.test(i)
+		if r.test(i) {
+			return succeeds
+		}
+		return fails
 	case guard:
-		return r.test(n.when) && r.ready(n.sub[0])
+		if !r.test(n.when) {
+			return fails
+		}
+		return r.outlook(n.sub[0])
 	case cooldown:
-		return int64(r.tick.Now) >= r.mem[n.at] && r.ready(n.sub[0])
-	case sequence, repeat, limit:
-		return r.ready(n.sub[0])
-	case selector:
+		if int64(r.tick.Now) < r.mem[n.at] {
+			return fails
+		}
+		return r.outlook(n.sub[0])
+	case limit:
+		return r.outlook(n.sub[0])
+	case repeat:
+		if o := r.outlook(n.sub[0]); o != succeeds || n.number == 1 {
+			return o
+		}
+	case invert:
+		switch r.outlook(n.sub[0]) {
+		case succeeds:
+			return fails
+		case fails:
+			return succeeds
+		}
+	case sequence, selector:
+		next := succeeds
+		if n.kind == selector {
+			next = fails
+		}
 		for _, c := range n.sub {
-			if r.ready(c) {
-				return true
+			if o := r.outlook(c); o != next {
+				return o
 			}
 		}
-		return false
+		return next
+	case parallel:
+		var wins, losses int64
+		for _, c := range n.sub {
+			switch r.outlook(c) {
+			case succeeds:
+				wins++
+			case fails:
+				losses++
+			}
+		}
+		if wins >= n.number {
+			return succeeds
+		}
+		if losses > int64(len(n.sub))-n.number {
+			return fails
+		}
 	}
-	return true
+	return open
 }

@@ -183,6 +183,7 @@ func (d *Desk) slide(g *gesture, by geometry.Point, loose bool) {
 	if ay == 1 {
 		stepY = -stepY
 	}
+	before := d.ed.Text()
 	if d.change(g.merge, func(f *screen.File) []*screen.Node {
 		all := pick(f, g.paths)
 		for i, n := range all {
@@ -201,7 +202,8 @@ func (d *Desk) slide(g *gesture, by geometry.Point, loose bool) {
 	}) != nil {
 		return
 	}
-	g.live = true
+	// Without a change there is no step for Esc to take back.
+	g.live = g.live || d.ed.Text() != before
 	d.measure(g, around)
 	g.clash = d.clashes(g.paths, geometry.Point{})
 }
@@ -319,8 +321,10 @@ func (d *Desk) moveInto(g *gesture, l *landing) error {
 				k := slices.Index(all, n)
 				clearPlace(n)
 				by := g.rects[k].Min.Sub(g.rects[0].Min)
-				d.put(n, "x", screen.NumberValue(float64(snap(l.spot.X+by.X))))
-				d.put(n, "y", screen.NumberValue(float64(snap(l.spot.Y+by.Y))))
+				// The new container is there at every size of the screen, and
+				// so is the place in it, also if changes are for one size.
+				n.Set("x", screen.NumberValue(float64(snap(l.spot.X+by.X))))
+				n.Set("y", screen.NumberValue(float64(snap(l.spot.Y+by.Y))))
 			} else if to.Type == "Hud" {
 				for _, p := range linkNames {
 					n.Unset(p)

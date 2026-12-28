@@ -6,7 +6,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -115,7 +115,7 @@ func TestCleanupCheckpointAndSpawnBudget(t *testing.T) {
 	for i := range cfg.Items {
 		cfg.Items[i].Owner = life.Player
 	}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "cleanup", core.WorldPlay)
 	a, _ := life.Of(w)
 	s, _ := cw.StoreOf(w)

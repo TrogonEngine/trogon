@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/characters/appearance"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestVulkanCharacterTravel(t *testing.T) {
@@ -29,10 +29,10 @@ func TestVulkanCharacterTravel(t *testing.T) {
 		return id
 	}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := mesh(testscene.CubeMesh())
-	fine := mesh(testscene.SphereMesh(16, 24))
-	medium := mesh(testscene.SphereMesh(8, 12))
-	coarse := mesh(testscene.SphereMesh(4, 6))
+	cube := mesh(shapes.CubeMesh())
+	fine := mesh(shapes.SphereMesh(16, 24))
+	medium := mesh(shapes.SphereMesh(8, 12))
+	coarse := mesh(shapes.SphereMesh(4, 6))
 	mats := map[string]gfx.MaterialID{}
 	for k, d := range appearance.FacialMaterials() {
 		mats[k] = material(d)

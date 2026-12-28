@@ -6,7 +6,8 @@
 //
 //   - An ID is never reissued. A component or field ID keeps its stable
 //     name forever; an ID whose field or component was removed stays in the
-//     lock as retired and cannot be used again.
+//     lock as retired and cannot be used again. A component that moved to
+//     another package is not removed: it keeps its ID and name there.
 //   - A stable name keeps its ID: renaming the Go type or field changes
 //     nothing, but giving a known name a new ID is refused.
 //   - A component's persisted layout (see core.ComponentSchema.Fingerprint)
@@ -177,7 +178,8 @@ func fingerprint(s *core.ComponentSchema) string { return fmt.Sprintf("%016x", s
 // Update records the components of package pkg, as found in its source,
 // and returns every rule they break, joined. On error the lock may be
 // partly updated and must not be written. A component of pkg that is in
-// the lock but no longer in the source is marked retired.
+// the lock but no longer in the source is marked retired; its fields keep
+// their own marks, for when it turns up in another package.
 func (f *File) Update(pkg string, srcs []Source) error {
 	var errs []error
 	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
@@ -203,18 +205,20 @@ func (f *File) Update(pkg string, srcs []Source) error {
 		case c.Name != s.Name:
 			bad("component ID %d was issued to %q; %q cannot reuse it", s.ID, c.Name, s.Name)
 			continue
-		case c.Retired:
+		case c.Retired && c.Package == pkg:
 			bad("component ID %d (%q) is retired and cannot be used again", s.ID, c.Name)
 			continue
 		case c.Package != "" && c.Package != pkg:
 			// The component moved to another package: allowed, its data
-			// is keyed by ID. A second definition in two packages is
+			// is keyed by ID. It is retired by now if the package it left
+			// was generated first. A second definition in two packages is
 			// caught when the registry rejects the duplicate ID.
 		}
 		fp := fingerprint(&s)
 		// Field rules first, on a copy, so both kinds of problem are
 		// reported together.
 		next := *c
+		next.Retired = false
 		next.Fields = slices.Clone(c.Fields)
 		ferr := next.updateFields(&s, c.Version != 0 && s.Version == c.Version)
 		var verr error
@@ -237,9 +241,6 @@ func (f *File) Update(pkg string, srcs []Source) error {
 		c := &f.Components[i]
 		if c.Package == pkg && !seen[c.ID] && !c.Retired {
 			c.Retired = true
-			for j := range c.Fields {
-				c.Fields[j].Retired = true
-			}
 		}
 	}
 	return errors.Join(errs...)

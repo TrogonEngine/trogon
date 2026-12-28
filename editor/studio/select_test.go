@@ -441,6 +441,7 @@ func TestDragCopy(t *testing.T) {
 		if now, _ := doc.Snapshot(); len(s.nodes) != 4 || !bytes.Equal(start, now) {
 			t.Fatal("the preview must show both and write nothing", len(s.nodes))
 		}
+		checkPlaces(t, s)
 		s.paint(testSize)
 		s.execute(platform.KeyEscape, false)
 		s.release()

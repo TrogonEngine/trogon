@@ -24,17 +24,19 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/project"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // library serves what the viewport draws: Studio's own shapes, and the files
 // of the project's assets folder. Files of Blender and other programs there
 // are converted first, and all of them again when they change on disk.
 type library struct {
-	*assets.MemSource // Studio's shapes
+	initialBake       sync.Once // include unreferenced files in the first diagnostics snapshot
+	*assets.MemSource           // Studio's shapes
 	baker             *bake.Baker
 	tools             *link.Link
 	log               *slog.Logger
+	reg               *assets.Registry // serves this library; set by start, if the app has it
 
 	// A converter writes into the watched directory. Publish its bake and
 	// status before letting the watcher process the resulting file events.
@@ -50,6 +52,7 @@ type library struct {
 	sourceNames map[uuid.UUID]string
 	items       []browser.Item // immutable latest browser snapshot
 	models      []string       // paths in the assets folder, sorted
+	prefabs     []browser.Item // of the same folder, which items leaves out
 	page        int            // first row of the list
 
 	report func(note string, items []browser.Item, err error) // from any goroutine
@@ -59,7 +62,7 @@ type library struct {
 // in it gets a .meta file that holds its ID, as in a bake.
 func openLibrary(project string, tools []link.Tool, log *slog.Logger) (*library, error) {
 	l := &library{MemSource: assets.NewMemSource(), log: log, report: func(string, []browser.Item, error) {}}
-	for _, b := range testscene.Assets() {
+	for _, b := range shapes.Assets() {
 		if err := l.Put(b); err != nil {
 			return nil, err
 		}
@@ -102,21 +105,43 @@ func (l *library) WatchRoot() string { return l.baker.WatchRoot() }
 
 // Changed implements assets.ChangeSource.
 func (l *library) Changed(ctx context.Context, paths []string) ([]contract.GUID, error) {
-	l.importMu.Lock()
-	done, linkErr := l.tools.Changed(ctx, paths)
-	for _, r := range done {
-		if r.Err == nil {
-			paths = append(paths, r.Output) // so it shows without another round
+	var ids []contract.GUID
+	var done []link.Result
+	var linkErr, err error
+	l.importing(func() {
+		done, linkErr = l.tools.Changed(ctx, paths)
+		for _, r := range done {
+			if r.Err == nil {
+				paths = append(paths, r.Output) // so it shows without another round
+			}
 		}
-	}
-	ids, err := l.baker.Changed(ctx, l.goneFirst(paths))
-	l.importMu.Unlock()
+		ids, err = l.baker.Changed(ctx, paths)
+	})
 	note := converted(done)
 	if note == "" && len(ids) > 0 {
 		note = "Updated " + path.Base(paths[0])
 	}
 	l.tell(ctx, note, errors.Join(linkErr, failed(done), err), paths)
 	return ids, err
+}
+
+// rebake bakes files that changed here, and has the scene load them again.
+// The watcher's own round will find them baked and report nothing. Hold
+// importMu.
+func (l *library) rebake(ctx context.Context, paths []string) error {
+	ids, err := l.baker.Changed(ctx, paths)
+	if l.reg != nil {
+		l.reg.Invalidate(ids)
+	}
+	return err
+}
+
+// importing runs f while no other import runs. A panic in an importer frees
+// the lock too, so that the next change of the file is read.
+func (l *library) importing(f func()) {
+	l.importMu.Lock()
+	defer l.importMu.Unlock()
+	f()
 }
 
 // start converts what changed while Studio was closed, in the background,
@@ -129,6 +154,9 @@ func (l *library) start(a *core.App) (err error) {
 	if l.baker == nil {
 		return nil
 	}
+	if reg, ok := a.Resource[contract.Registry](); ok {
+		l.reg, _ = reg.(*assets.Registry)
+	}
 	return l.group.Go("sync", func(ctx context.Context) error {
 		l.importMu.Lock()
 		defer l.importMu.Unlock()
@@ -139,8 +167,8 @@ func (l *library) start(a *core.App) (err error) {
 			for _, r := range done {
 				outputs = append(outputs, r.Output)
 			}
-			_, changed := l.baker.Changed(ctx, outputs)
-			l.tell(ctx, converted(done), errors.Join(err, failed(done), changed), outputs)
+			baked := l.rebake(ctx, outputs)
+			l.tell(ctx, converted(done), errors.Join(err, failed(done), baked), outputs)
 		}
 		return nil
 	})
@@ -267,8 +295,12 @@ func (e *studio) openAssets(a *core.App) error {
 		// Index off the app thread. The Fields pane only looks up its two visible references.
 		names := make(map[uuid.UUID]string)
 		var models []string
-		var cards []browser.Item
+		var cards, prefabs []browser.Item
 		for _, it := range items {
+			if kindOf(it.Path) == prefabKind {
+				prefabs = append(prefabs, it)
+				continue
+			}
 			id := it.ID
 			switch it.Importer {
 			case (bake.GLTFImporter{}).Name():
@@ -283,8 +315,9 @@ func (e *studio) openAssets(a *core.App) error {
 		}
 		if err := a.Post(func() {
 			e.library.items, e.library.sourceNames = cards, names
-			e.library.models = models
+			e.library.models, e.library.prefabs = models, prefabs
 			e.assetsChanged()
+			e.out.stale.Store(true) // the baker may have another answer
 			e.library.page = min(e.library.page, max(0, len(models)-1)/modelRows*modelRows)
 			e.out.reports++
 			switch {

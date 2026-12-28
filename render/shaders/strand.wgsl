@@ -7,6 +7,41 @@ fn strand_lobe(angle: f32, sigma: f32) -> f32 {
     return 0.39894228 * exp(-0.5*x*x) / sigma;
 }
 
+#ifdef DEEP_HAIR
+// Independent forward deflections add longitudinal variance. As paths
+// turn around the fibre, their azimuth tends toward the circular mean
+// of (1-front)^2, which is 3/8.
+fn hair_phase(order: f32, angle: f32, width: f32, front: f32) -> f32 {
+    let variance = width*width + order*(0.08+width*width);
+    let forward = (1.0-front)*(1.0-front);
+    let azimuth = mix(0.375,forward,exp(-0.27*order));
+    return strand_lobe(angle,sqrt(variance))*azimuth;
+}
+
+fn hair_scattered(pigment:vec3<f32>, angle:f32, width:f32, front:f32,
+                  attenuation:vec3<f32>, body:vec3<f32>) -> vec3<f32> {
+    // A Poisson count with optical depth tau, thinned by colour-dependent
+    // absorption. Resolve the first three orders. Close the remaining
+    // series at its conditional mean order, retaining its exact RGB energy.
+    let tau = clamp(hair_tau,0.0,64.0);
+    let mean = tau*hair_albedo(pigment);
+    let straight = exp(-tau);
+    let all_orders = exp(mean-vec3<f32>(tau));
+    let one = straight*mean;
+    let two = one*mean*0.5;
+    let three = two*mean*(1.0/3.0);
+    let bent = max(all_orders-vec3<f32>(straight),vec3<f32>(0.0));
+    let rest = max(bent-one-two-three,vec3<f32>(0.0));
+    let mass = dot(rest,vec3<f32>(1.0));
+    let order = clamp(dot(mean,rest+three)/max(mass,1e-7),4.0,64.0);
+    let glow = one*hair_phase(1.0,angle,width,front)
+             + two*hair_phase(2.0,angle,width,front)
+             + three*hair_phase(3.0,angle,width,front)
+             + rest*hair_phase(order,angle,width,front);
+    return attenuation*glow + body*bent;
+}
+#endif
+
 fn strand_light(axis: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: vec3<f32>,
                 pigment: vec3<f32>, f0: vec3<f32>, rough: f32) -> vec3<f32> {
     let sl = clamp(dot(l,axis),-1.0,1.0);
@@ -34,11 +69,8 @@ fn strand_light(axis: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: vec3<f32>
     let single = fresnel*r + through*(tt + entry*attenuation*trt);
     let multiple = dye*(0.18+0.32*front);
 #ifdef DEEP_HAIR
-    // What passed strands is wider and has their colour.
-    let straight = exp(-hair_tau);
-    let bent = exp(-hair_tau*(vec3<f32>(1.0)-hair_albedo(pigment)))-straight;
-    let glow = attenuation*strand_lobe(h-tilt,max(0.3,width*3.0))*(1.0-front)*(1.0-front);
-    return radiance*cl*((single+multiple)*straight+(glow+multiple)*bent);
+    let scattered = hair_scattered(pigment,h-tilt,width,front,attenuation,multiple);
+    return radiance*cl*((single+multiple)*exp(-hair_tau)+scattered);
 #else
     return radiance * cl * (single + multiple);
 #endif

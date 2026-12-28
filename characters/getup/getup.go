@@ -12,7 +12,10 @@
 //     transition from any state into one that it lies in while it is set;
 //   - two triggers, [Params.Back] and [Params.Face], that fire in the tick it
 //     gets up by how it lies, and inertialized transitions
-//     (Blend: anim.Inertialize) from the lying state into the get-up states.
+//     (Blend: anim.Inertialize) from the lying state into the get-up states;
+//   - after those, a transition from the lying state to one that it stands in
+//     while Down is unset, for one that is up without getting up: Dolls.Put
+//     stood it elsewhere, or its fall ended because a body or a joint is gone.
 //
 // Each tick, in a FixedUpdate system that writes the joints before
 // ragdoll.SystemPose (name it in the ragdoll's Config.After), call
@@ -41,8 +44,9 @@ import (
 
 // Params are the parameters of a graph that a ragdoll moves.
 type Params struct {
-	// Down is set while the bodies have the pose: from the tick it is asked
-	// to fall until it gets up.
+	// Down is set while the bodies have the pose: from the tick after they
+	// are made until it gets up. In the tick that makes them the animation
+	// goes on, for they start where it puts the joints.
 	Down anim.Bool
 	// Back or Face fires in the tick it gets up, by how it lay.
 	Back, Face anim.Trigger
@@ -96,7 +100,10 @@ func (w *Watch) Step(root world.Entity, joints []world.Entity, p Params, l *anim
 		l.State.SetBool(p.Down, false)
 		return false
 	}
-	l.State.SetBool(p.Down, rd.State == ragdoll.Falling || rd.State == ragdoll.Down || rd.State == ragdoll.Called)
+	// One that falls again as it gets up goes on with what it plays.
+	if rd.State != ragdoll.Falling || rd.Length == 0 {
+		l.State.SetBool(p.Down, rd.State == ragdoll.Down || rd.State == ragdoll.Called)
+	}
 	if rd.State != ragdoll.Rising || rd.Ticks != 0 {
 		return false
 	}

@@ -108,9 +108,15 @@ func TestResidentNeuralPixels(t *testing.T) {
 	}
 	w, h := wordExtent(uint64(len(data)), r.limits.MaxTextureDimension2D)
 	total := r.dev.Bytes(id.Resource())
+	if r.neural.atlas != 0 {
+		total += r.dev.Bytes(r.neural.atlas.Resource())
+		if r.dev.Bytes(id.Resource()) != 4 {
+			t.Fatal("expected one word handle")
+		}
+	}
 	plain := levelsBytes(set.Color.Mips)
 	t.Logf("resident bytes packed %d, expanded %d", total, plain)
-	if total != w*h*4 || total*2 >= plain {
+	if total != w*h*4+4 || total*2 >= plain {
 		t.Fatal("unexpected residency")
 	}
 	draw := newTextureSheet(t, s)
@@ -185,10 +191,10 @@ func TestResidentNeuralAlphaTail(t *testing.T) {
 			t.Fatal("incorrect mip tail", tc)
 		}
 		entry := r.neural.resident[id]
-		if _, ok := r.rt.alpha[id]; ok || tc.disableRays != (len(entry.ray) == 0) {
+		if _, ok := r.rt.alpha[id]; ok || tc.disableRays != (len(entry.words) == 0) {
 			t.Fatal("unexpected coverage copy")
 		}
-		if !tc.disableRays && uint64(entry.ray[4]) != tc.limit {
+		if !tc.disableRays && uint64(entry.words[4]) != tc.limit {
 			t.Fatal("wrong ray mip")
 		}
 		if err := r.DestroyTexture(id); err != nil {
@@ -210,7 +216,7 @@ func TestResidentNeuralMaterials(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := r.neural.resident[id]
-	if !entry.alpha || !bytes.Equal(entry.ray, data) || int(entry.ray[4]) != int(ref.Width) {
+	if !entry.alpha || !bytes.Equal(entry.words, data) || int(entry.words[4]) != int(ref.Width) {
 		t.Fatal("rays need the same compressed words")
 	}
 	if _, ok := r.rt.alpha[id]; ok {

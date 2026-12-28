@@ -34,8 +34,8 @@ type shadeSight struct {
 type sight struct {
 	Screen string   `json:"screen"`
 	Menu   []string `json:"menu,omitempty"`
-	Chosen int      `json:"chosen,omitempty"`
-	Notice string   `json:"notice,omitempty"`
+	Chosen int      `json:"chosen"`
+	Notice string   `json:"notice"`
 	Room   *room    `json:"room,omitempty"`
 }
 
@@ -46,7 +46,7 @@ type room struct {
 	Y         int          `json:"y"`
 	Map       []string     `json:"map"`
 	Keeper    spot         `json:"keeper"`
-	Fallen    bool         `json:"fallen,omitempty"` // caught; it stands up at the start
+	Fallen    bool         `json:"fallen"` // caught; it stands up at the start
 	Covered   bool         `json:"covered"`
 	Oil       float64      `json:"oil"` // seconds
 	Left      int          `json:"left"`

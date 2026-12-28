@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/checkout"
 	"github.com/trogonengine/trogon/editor/document"
 )
@@ -60,7 +60,7 @@ func humanEdit(t *testing.T, h *harness, d *document.Document, x float32) {
 }
 
 func TestSceneReload(t *testing.T) {
-	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.NewPlugin())
 	d := openDoc(t, h)
 	path := ""
 	onApp(t, h, func() { path = d.Source().Path })
@@ -130,7 +130,7 @@ func TestSceneReload(t *testing.T) {
 }
 
 func TestSceneReloadDenied(t *testing.T) {
-	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.NewPlugin())
 	openDoc(t, h)
 	prm := agent.SceneReloadParams{World: roomDoc}
 	h.session("b", tokenB).fail(agent.MethodSceneReload, prm, core.CodeDenied)
@@ -170,7 +170,7 @@ func TestSceneReloadDirty(t *testing.T) {
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.New())
+			h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.NewPlugin())
 			d := openDoc(t, h)
 			path := ""
 			onApp(t, h, func() { path = d.Source().Path })
@@ -201,7 +201,7 @@ func TestSceneReloadHook(t *testing.T) {
 			return answer
 		}
 		return d.InspectExternal(digest)
-	}}, store.New())
+	}}, store.NewPlugin())
 	d := openDoc(t, h)
 	path := ""
 	onApp(t, h, func() { path = d.Source().Path })
@@ -258,7 +258,7 @@ func TestAssetsReload(t *testing.T) {
 	}}
 	writeAsset(t, cfg.AssetRoot, "meshes/b.glb", id(1))
 	writeAsset(t, cfg.AssetRoot, "meshes/a.glb", id(2))
-	h := newHarness(t, cfg, store.New())
+	h := newHarness(t, cfg, store.NewPlugin())
 	a := h.session("a", tokenA)
 	var res agent.AssetsReloadResult
 	a.ok(agent.MethodAssetsReload, agent.AssetsReloadParams{}, &res)
@@ -313,7 +313,7 @@ func TestAssetsReloadDirtyScene(t *testing.T) {
 	h := newHarness(t, agentapi.Config{Tokens: reloadTokens(), AssetRoot: root, ReloadAssets: func(_ context.Context, paths []string) ([]uuid.UUID, error) {
 		asked = slices.Clone(paths)
 		return nil, nil
-	}}, store.New())
+	}}, store.NewPlugin())
 	scene := `{"schema_version":1,"entities":[{"id":"` + wsDoor + `","components":{"world.transform":{"position":[1,0,0],"rotation":[0,0,0,1],"scale":[1,1,1]}}}]}`
 	if err := os.WriteFile(filepath.Join(root, "room.scene"), []byte(scene), 0o600); err != nil {
 		t.Fatal(err)
@@ -345,5 +345,42 @@ func TestAssetsReloadDirtyScene(t *testing.T) {
 	}
 	if x := doorX(t, h, d); x != 5 {
 		t.Errorf("the edit is lost: %v", x)
+	}
+}
+
+// A prefab that changed on disk brings the scene that uses it along.
+func TestSceneReloadPrefab(t *testing.T) {
+	skip := true
+	h := newHarness(t, agentapi.Config{Tokens: reloadTokens(), ReloadScene: func(d *document.Document, digest [32]byte) error {
+		if skip {
+			return nil
+		}
+		return d.InspectExternal(digest)
+	}}, store.NewPlugin())
+	d := openDoc(t, h)
+	path := ""
+	onApp(t, h, func() {
+		path = filepath.Join(filepath.Dir(d.Source().Path), "door.prefab")
+		_, err := d.MakePrefab("door.prefab", []uuid.UUID{uuid.MustParse(wsDoor)})
+		if err := errors.Join(err, d.Save()); err != nil {
+			t.Error(err)
+		}
+	})
+	a := h.session("a", tokenA)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(b, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.fail(agent.MethodSceneReload, agent.SceneReloadParams{World: roomDoc}, core.CodeBusy)
+	onApp(t, h, func() { skip = false })
+	for _, want := range []bool{true, false} {
+		var res agent.SceneReloadResult
+		a.ok(agent.MethodSceneReload, agent.SceneReloadParams{World: roomDoc}, &res)
+		if res.Reloaded != want || res.Entities != 1 {
+			t.Fatalf("reloaded, want %v: %+v", want, res)
+		}
 	}
 }

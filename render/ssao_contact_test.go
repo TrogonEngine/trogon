@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
@@ -38,7 +38,7 @@ func TestVulkanContactSteps(t *testing.T) {
 	s := newStageOnDevice(t, contactReadback{dev}, size, size, Config{AntiAliasing: AAOff, DisableRayTracing: true})
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	floor := gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}}
+	floor := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}}
 	step := floor
 	step.Transform = mgl32.Translate3D(-1, .1, 0)
 	p.Instances = []gfx.Instance{floor, step}
@@ -100,7 +100,7 @@ func TestVulkanContactBoundary(t *testing.T) {
 	p := s.p
 	v := &p.Views[0]
 	v.View = mgl32.LookAtV(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
-	floor := gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}}
+	floor := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}}
 	p.Environment.NoContactShadows = false
 	p.Instances = []gfx.Instance{floor, floor}
 	pixels := make([]byte, size*size*4)

@@ -1,6 +1,9 @@
 package gfx
 
-import "fmt"
+import (
+	"fmt"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+)
 
 // PassOrder places a pass in the frame. Lower runs first.
 type PassOrder int
@@ -48,6 +51,10 @@ type PassContext struct {
 	Packet    *FramePacket
 	View      *View
 	ViewIndex int
+	// Frame counts the renderer's frames from 1. Views come in any order and
+	// some not at all, so a pass starts its work for a frame when Frame
+	// changes, not at view 0.
+	Frame uint64
 	// Cmds is the frame's command list. A pass appends draws; it does not
 	// begin or end render passes.
 	Cmds      *CommandList
@@ -68,6 +75,10 @@ type PassContext struct {
 	// render pass on them sets RenderPassDesc.Width and Height to the
 	// view's size, and a shader that samples them maps pixels with the
 	// Frame's target size (frame.target_size), not its viewport.
+	// After tone mapping Color is the output, and the scene depth in
+	// DepthTarget may have another resolution or a border around the
+	// view: a TargetPass that reads it finds the texel of an output pixel
+	// with overlay_texel of overlay_depth.wgsl.
 	Color, DepthTarget TextureID
 	// ColorLoad and DepthLoad say how the next pass on the view's colour
 	// and depth targets must load them: LoadClear until a pass has drawn.
@@ -226,7 +237,7 @@ type RenderStats struct {
 	CulledCasters uint64
 	Capsules      CapsuleStats
 	Portals       PortalStats
-	FogVolumes    FogVolumeStats
+	FogVolumes    weather.FogVolumeStats
 	// Displacement counts the surfaces moved by a height map.
 	Displacement DisplacementStats
 	Volumes      VolumeStats
@@ -236,11 +247,14 @@ type RenderStats struct {
 // DisplacementStats describes the latest frame's displaced instances
 // ([SurfaceGraph.Displacement]).
 type DisplacementStats struct {
-	Instances int    // drawn with displaced geometry
-	Waiting   int    // drawn flat until their mesh is prepared
-	Flat      int    // drawn flat because the relief is under half a pixel or not supported
-	Triangles uint64 // of all displaced instances
-	Updates   int    // instances whose geometry was made again in this frame
+	RayRefits     int    // changed poses that reused ray topology
+	RayBuilds     int    // cuts copied to the CPU to build ray topology
+	RayReadbackNS int64  // nanoseconds spent reading cut vertices and indices
+	Instances     int    // drawn with displaced geometry
+	Waiting       int    // drawn flat until their mesh is prepared
+	Flat          int    // drawn flat because the relief is under half a pixel or not supported
+	Triangles     uint64 // of all displaced instances
+	Updates       int    // instances whose geometry was made again in this frame
 }
 
 // Settle says whether the renderer has finished everything a revision of

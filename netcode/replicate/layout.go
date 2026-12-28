@@ -82,6 +82,16 @@ func NewLayout(types *world.Types, components ...Component) (*Layout, error) {
 	return l, nil
 }
 
+// placement has the bits of the components that say where an entity is.
+func (l *Layout) placement() (mask uint64) {
+	for _, i := range [2]int{l.transform, l.parent} {
+		if i >= 0 {
+			mask |= 1 << i
+		}
+	}
+	return mask
+}
+
 // The server's state:
 //
 //	print[4] seq tick interval applied {record}
@@ -89,10 +99,11 @@ func NewLayout(types *world.Types, components ...Component) (*Layout, error) {
 // The numbers without a size are varints. applied is one more than the tick of
 // the last command, or 0 in all states of a Send but the first. A record is
 //
-//	entity<<2|kind id[16] owned[1] mask {size+1 bytes}
+//	entity<<3|late<<2|kind id[16] owned[1] mask {size+1 bytes}
 //
 // with id and owned only if the kind is not recordUpdate, and nothing after
-// them if it is recordHide or recordGone. The mask has a bit for each component
+// them if it is recordHide or recordGone. late is 1 if an earlier Send had no
+// room for the news of the entity. The mask has a bit for each component
 // that follows, and the size 0 removes it.
 //
 // The player's state is print[4] newest have[8]: the newest seq that arrived,

@@ -2,7 +2,7 @@
 
 ## Materials
 
-`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals. Destroy materials before their textures.
+`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals with +Y against V, as glTF has them. `RoundedBlock`, `Tube` and `Paving` follow the same convention. Destroy materials before their textures.
 
 ```go
 set, err := surfaces.Generate(surfaces.Cobble, 512)
@@ -18,11 +18,11 @@ desc := gfx.MaterialDesc{
 
 Pass the descriptor to `CreateMaterial`. Use `Triplanar` for meshes with stretched UVs, `Stochastic` for randomised texture offsets, or `Parallax` for relief on a UV-mapped surface. Parallax and triplanar are mutually exclusive. Detail reuses the normal map at seven times the frequency. Avoid changing UV projection on alpha cutouts so that their shadow silhouettes stay consistent.
 
-A surface graph accepts up to 128 nodes. Inputs and outputs are one-based. In the runtime form, inputs precede their consumers. Studio and the baker order the authored graph and fold constant expressions. Spatial nodes can sample UVs, position, slope, facing, colour, material maps or masks. Use them to drive RGB, roughness, metallic, wetness, sheen, anisotropy, clearcoat or emission. For `AlphaMask` and `AlphaBlend`, `opacity` multiplies base coverage in color, depth, shadow, motion and picking passes. This branch accepts math, noise, parameters, UV and material map inputs. All maps in this branch use the base map's UV set. Traced coverage still uses the texture alpha. The baker selects blend for dynamic opacity unless a mask was specified. The shader cache keys programs by compiled source. Use uniforms for frequently changing values.
+A surface graph accepts up to 128 nodes. Inputs and outputs are one-based. In the runtime form, inputs precede their consumers. Studio and the baker order the authored graph and fold constant expressions. Spatial nodes can sample UVs, position, slope, facing, colour, material maps or masks. Use them to drive RGB, roughness, metallic, wetness, sheen, anisotropy, clearcoat or emission. For `AlphaMask` and `AlphaBlend`, `opacity` multiplies base coverage in color, depth, shadow, motion and picking passes. This branch accepts math, noise, parameters, UV and material map inputs. All maps in this branch use the base map's UV set and repeat by `UVScale`. A graph with opacity from a map is invalid together with `Triplanar`, `Stochastic` or `Parallax`, which the coverage passes cannot follow. Traced coverage still uses the texture alpha. The baker selects blend for dynamic opacity unless a mask was specified. The shader cache keys programs by compiled source. Use uniforms for frequently changing values.
 
 For stylized shading, set `ToonSteps` to 5 and try `Outline` at 0.2. The latter darkens grazing angles inside the silhouette. It does not expand the mesh or trace edges between objects. For a line around an object, use [outlines](outlines-and-debug-lines.md).
 
-For projected marks, select decals with `Renderer.SetSurfaceDecals` and assign `gfx.Decal.Region` in normalised UV coordinates. The rectangle is origin followed by extent. Selected materials can use different maps. For two or more sets the renderer packs five GPU textures up to 4096 pixels per side, limits mip generation to each tile and updates live sources every frame. A single set uses its original textures. Leave gutters between atlas entries. Built-in PBR and surface graph receivers accept decals after skinning and morph deformation, before lighting.
+For projected marks, select decals with `Renderer.SetSurfaceDecals` and assign `gfx.Decal.Region` in normalised UV coordinates. The rectangle is origin followed by extent. Selected materials can use different maps. For two or more sets the renderer packs five GPU textures up to 4096 pixels per side, limits mip generation to each tile and updates live sources every frame. Tiles get smaller when they do not fit `Config.VRAMBudget`. A single set uses its original textures. Leave gutters between atlas entries. Built-in PBR and surface graph receivers accept decals after skinning and morph deformation, before lighting. Decals cover the outputs of a surface graph.
 
 ## Stone paths
 
@@ -83,7 +83,7 @@ The characters module supplies `appearance.FacialMaterials`, a separate cornea s
 
 ## 2D
 
-Assign `scene2d.Sprite.Art.Texture` and optionally a linear `Art.Normal` with the same sheet layout. Set `Columns` and `Rows`, then call `Art.Animate(seconds, fps, frameCount, loop)`. Set sprite light response above zero and use `Pass.Show` with a lighting setup. Point lights, raised sprite boxes and polygon edges use growable storage. Bounding trees let fragments skip groups outside the light or shadow ray. Device storage limits apply.
+Assign `scene2d.Sprite.Art.Texture` and optionally a linear `Art.Normal` with the same sheet layout. Set `Columns` and `Rows`, then call `Art.Animate(seconds, fps, frameCount, loop)`. Set sprite light response above zero and use `Pass.Show` with a lighting setup. Local lights, raised sprite boxes and polygon edges use growable storage. Bounding trees let fragments skip groups outside the light or shadow ray. Device storage limits apply.
 
 Use `Scene.Pose` for rigid cutouts, with parents before children and a parent of −1 on roots. Sprite −1 makes a joint without artwork. Angles are clockwise radians. Picking uses rotated bounds including transparent texels. Set `Scene.Scroll` in world units and each sprite's `Parallax` from 0 for a stationary layer to 1 for full movement. `Scene.Grade` adjusts exposure, contrast and saturation before sprite blending.
 
@@ -104,7 +104,7 @@ mesh, err := r.CreateMesh(&raised)
 if err != nil { return err }
 ```
 
-Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
+Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals, which stay smooth across UV seams, and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
 
 ## Seasonal foliage
 

@@ -97,7 +97,8 @@ func (d *Desk) Paste() error {
 	return d.insert(all, nil, "paste")
 }
 
-// Duplicate adds copies after the selected widgets, without their ids.
+// Duplicate adds copies after the selected widgets, without their ids. Only
+// what others in the copy stand relative to gets a new one.
 func (d *Desk) Duplicate() error {
 	if n := d.ed.Selected(); n != nil && d.isEffect(n) {
 		return d.ed.Duplicate()
@@ -110,7 +111,14 @@ func (d *Desk) Duplicate() error {
 				continue
 			}
 			c := n.Clone()
-			c.Walk(func(x *screen.Node) bool { x.Unset("id"); return true })
+			targets := targetsIn(c)
+			c.Walk(func(x *screen.Node) bool {
+				if !targets[x.Get("id").Text] {
+					x.Unset("id")
+				}
+				return true
+			})
+			freeIDs(f, c)
 			if freeIn(parent.Type) {
 				d.nudgeCopy(f, n, c)
 			}
@@ -124,7 +132,8 @@ func (d *Desk) Duplicate() error {
 	})
 }
 
-// nudgeCopy keeps a copy from hiding what it was made from.
+// nudgeCopy keeps a copy from hiding what it was made from, at every size of
+// the screen.
 func (d *Desk) nudgeCopy(f *screen.File, n, c *screen.Node) {
 	const by = 16
 	ax, ay := d.anchorSide(f, n)
@@ -134,7 +143,14 @@ func (d *Desk) nudgeCopy(f *screen.File, n, c *screen.Node) {
 		} else {
 			side = 1
 		}
-		d.put(c, prop, screen.NumberValue(d.value(n, prop).Num()+float64(by*side)))
+		c.Set(prop, screen.NumberValue(c.Get(prop).Num()+float64(by*side)))
+		for _, it := range c.Items {
+			if it.When != nil {
+				if x := ownItem(it.When.Values, prop); x != nil {
+					x.Value = screen.NumberValue(x.Value.Num() + float64(by*side))
+				}
+			}
+		}
 	}
 	move("x", ax)
 	move("y", ay)
@@ -142,16 +158,16 @@ func (d *Desk) nudgeCopy(f *screen.File, n, c *screen.Node) {
 
 // Wrap puts the selected widgets into one new container.
 func (d *Desk) Wrap(container string) error {
-	if len(d.also) == 0 {
+	if len(d.main) == 0 {
 		return d.ed.Wrap(container)
 	}
 	return d.edit("", func(f *screen.File, all []*screen.Node) []*screen.Node {
 		parent, i := f.Parent(all[0])
 		c := &screen.Node{Type: container}
-		set(c, "gap", screen.NumberValue(8))
-		for _, p := range append([]string{"anchor", "x", "y"}, linkNames...) { // the place is the container's now
-			set(c, p, all[0].Get(p))
+		if len(all) > 1 {
+			c.Set("gap", screen.NumberValue(8))
 		}
+		movePlace(all[0], c, freeProps()) // the place is the container's now
 		parent.Insert(i, c)
 		for k, n := range all {
 			clearPlace(n)
@@ -161,17 +177,44 @@ func (d *Desk) Wrap(container string) error {
 	})
 }
 
-func clearPlace(n *screen.Node) {
-	for _, p := range append([]string{"anchor", "x", "y"}, linkNames...) {
-		n.Unset(p)
-		for _, it := range n.Items {
-			if it.When != nil {
-				it.When.Values.Unset(p)
+// freeProps say where a widget stands in a Stack.
+func freeProps() []string { return append([]string{"anchor", "x", "y"}, linkNames...) }
+
+func clearPlace(n *screen.Node) { movePlace(n, &screen.Node{}, freeProps()) }
+
+// movePlace moves properties from one widget to another without them, also
+// the values for some sizes of the screen.
+func movePlace(from, to *screen.Node, props []string) {
+	move := func(from, to *screen.Node) {
+		for _, p := range props {
+			if it := ownItem(from, p); it != nil {
+				to.Set(p, it.Value)
+				ownItem(to, p).After = it.After
+				from.Unset(p)
 			}
 		}
 	}
-	n.Items = slices.DeleteFunc(n.Items, func(it *screen.Item) bool {
-		return it.When != nil && len(it.When.Values.Items) == 0 && len(it.When.Values.End) == 0 && len(it.Before) == 0
+	move(from, to)
+	from.Items = slices.DeleteFunc(from.Items, func(it *screen.Item) bool {
+		if it.When == nil {
+			return false
+		}
+		values := &screen.Node{OneLine: true}
+		move(it.When.Values, values)
+		if len(values.Items) > 0 {
+			to.Items = append(to.Items, &screen.Item{When: &screen.When{Tests: slices.Clone(it.When.Tests), Values: values}})
+		}
+		return len(it.When.Values.Items) == 0 && len(it.When.Values.End) == 0 && len(it.Before) == 0
+	})
+}
+
+// movesWithSize reports whether a widget has another place for some sizes of
+// the screen.
+func movesWithSize(n *screen.Node) bool {
+	return slices.ContainsFunc(n.Items, func(it *screen.Item) bool {
+		return it.When != nil && slices.ContainsFunc(freeProps(), func(p string) bool {
+			return it.When.Values.Get(p).Kind != screen.NoValue
+		})
 	})
 }
 

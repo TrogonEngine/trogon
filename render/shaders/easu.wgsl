@@ -87,5 +87,5 @@ fn easu_weight(delta:vec2<f32>,dir:vec2<f32>,scale:vec2<f32>,lob:f32) -> f32 {
     let hi=max(max(pixels[3],pixels[4]),max(pixels[7],pixels[8]));
     let color=clamp(accum.rgb/max(accum.a,1e-6),lo.rgb,hi.rgb);
     let linear=color*color;
-    return vec4<f32>(linear,sqrt(dot(linear,vec3<f32>(0.2126,0.7152,0.0722))));
+    return vec4<f32>(linear,sqrt(dot(linear,scene_luma())));
 }

@@ -7,7 +7,8 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestRayCoveragePixels(t *testing.T) {
@@ -21,7 +22,7 @@ func rayCoveragePixels(t *testing.T, s *stage, hardware bool) {
 	p.Environment.RayTracing = true
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Sun = gfx.DirectionalLight{Color: white.Vec3(), Direction: mgl32.Vec3{1, 0, -1}, Angle: -1, Shadows: true}
-	wall := s.mesh(testscene.CubeMesh())
+	wall := s.mesh(shapes.CubeMesh())
 	// A single sheet casts exactly one shadow per ray. The two triangles
 	// share a continuous UV map with the left half cut out.
 	sheet := s.mesh(&gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Vertices: []float32{
@@ -88,7 +89,7 @@ func rayCoveragePixels(t *testing.T, s *stage, hardware bool) {
 	// reflection in the mirror can show both, including the opacity edit.
 	p.Sun = gfx.DirectionalLight{}
 	w := white.Vec3()
-	p.Environment.Sky = gfx.Sky{Horizon: w, Zenith: w, Ground: w}
+	p.Environment.Sky = weather.Sky{Horizon: w, Zenith: w, Ground: w}
 	mirror := material(gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}})
 	p.Instances = []gfx.Instance{
 		{Mesh: wall, Material: mirror, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},

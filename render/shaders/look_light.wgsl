@@ -10,8 +10,6 @@ fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     return fullscreen(i, 0.0);
 }
 
-const LUMA: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
-
 // exposed is the scene at uv as the tone curve gets it, without vignette.
 fn exposed(uv: vec2<f32>) -> vec3<f32> {
     var c = textureSampleLevel(light_scene, light_sampler, target_uv(uv * frame.viewport.xy), 0.0).rgb;
@@ -34,7 +32,7 @@ fn fs_small(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     for (var i = 0; i < 4; i = i + 1) {
         let at = pos.xy + vec2<f32>(f32(i & 1), f32(i >> 1)) * 0.5 - 0.25;
         let c = min(exposed(at * look.small_size.xy), vec3<f32>(4000.0));
-        let y = dot(c, LUMA);
+        let y = dot(c, scene_luma());
         // A wide glare veils the picture evenly, a point makes ghosts. So the
         // light just past the threshold counts for less than its brightness.
         let over = clamp(y - look.flare.y, 0.0, 1000.0);

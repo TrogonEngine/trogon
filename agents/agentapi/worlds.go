@@ -258,6 +258,9 @@ func (p *Plugin) worldCreate(ctx context.Context, c *conn, params json.RawMessag
 	}
 	res := &agent.WorldResult{}
 	err = p.do(ctx, func() error {
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
+		}
 		if _, ok := p.app.World(prm.World); ok {
 			return errorf(core.CodeConflict, "a world named %q already exists", prm.World)
 		}
@@ -310,6 +313,9 @@ func (p *Plugin) worldDestroy(ctx context.Context, c *conn, params json.RawMessa
 		}
 		if ws.owner != s.id {
 			return errorf(core.CodeDenied, "world %q was not created by this session", prm.World)
+		}
+		if err := p.writeCheck(s, prm.World); err != nil {
+			return err
 		}
 		res.World = p.info(w, ws)
 		if err := p.app.DestroyWorld(w); err != nil {
@@ -518,5 +524,24 @@ func (p *Plugin) worldDiff(ctx context.Context, c *conn, params json.RawMessage)
 		}
 		return nil
 	})
-	return res, err
+	if err != nil {
+		return nil, err
+	}
+	// Leave room for the envelope under the response cap.
+	budget, start := p.limits.MaxResponseBytes-4096, 0
+	for i, ch := range res.Changes {
+		if ch.Revision != res.Changes[start].Revision {
+			start = i
+		}
+		raw, err := json.Marshal(ch)
+		if err != nil {
+			return nil, errorf(core.CodeInternal, "encoding a change failed: %v", err)
+		}
+		if budget -= len(raw) + 1; budget < 0 {
+			// A first revision that never fits is as good as compacted.
+			res.Changes, res.Truncated, res.ResyncRequired = res.Changes[:start], start > 0, start == 0
+			break
+		}
+	}
+	return res, nil
 }

@@ -33,7 +33,11 @@ func importBytes(t testing.TB, path string, src []byte, files map[string][]byte)
 		return nil, os.ErrNotExist
 	}
 	in := bake.NewImportContext(path, testGUID, src, nil, assets.Limits{}, read)
-	return in, bake.GLTFImporter{}.Import(context.Background(), in)
+	err := bake.GLTFImporter{}.Import(context.Background(), in)
+	if err == nil {
+		bake.CheckListing(t, bake.GLTFImporter{}, in)
+	}
+	return in, err
 }
 
 // decoded returns the import's outputs decoded, by sub-asset name.
@@ -170,7 +174,8 @@ func vertexFloats(m *assets.Mesh, v int) []float32 {
 
 // checkTangentFrames checks every vertex has a unit normal, a unit tangent
 // perpendicular to it with w = ±1, and that the frame follows the UVs: the
-// tangent points along +U and cross(n, t)*w along +V on every triangle.
+// tangent points along +U and cross(n, t)*w against +V, up the image, on every
+// triangle.
 func checkTangentFrames(t *testing.T, m *assets.Mesh) {
 	t.Helper()
 	type v3 = [3]float64
@@ -207,7 +212,7 @@ func checkTangentFrames(t *testing.T, m *assets.Mesh) {
 		for j := range bit {
 			bit[j] *= a.w
 		}
-		if dot(a.t, dpdu) <= 0 || dot(bit, dpdv) <= 0 {
+		if dot(a.t, dpdu) <= 0 || dot(bit, dpdv) >= 0 {
 			t.Fatalf("triangle %d: tangent %v w %v against dP/du %v dP/dv %v", k/3, a.t, a.w, dpdu, dpdv)
 		}
 		// Counter-clockwise front faces: the face normal agrees with the

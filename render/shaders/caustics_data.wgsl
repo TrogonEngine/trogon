@@ -1,20 +1,24 @@
 // The working memory of caustics (caustics.go). Includers define
 // caustic_word, which reads it.
 //
-//	0-3    size of this picture and of the last one
+//	0-3    size of this picture and of the last one (offline, 0 is spectral band offset)
 //	4      frame, 5 whether there is history, 6 which half holds the last one
 //	7      photons, 8 pairs of a light and a caster, 9 words before the pixels
 //	10     allocated width, 11 frames to keep, 12 splat scale, 13 strength
 //	14     0/1: real time without/with dispersion, 15 pixels of one half
 //	       2/3: offline RGB/spectral, 15 whether to use scene light records
 //	16-31  last clip space, by rows, 32-35 the row of its view distance
-//	36     pairs, 8 words each
+//	36     pairs, 16 words each: launch range, light and caster, sphere,
+//	       lower bound and patch number, upper bound and padding
 //
 // Photons follow the pairs, 8 words each: position, light, normal, radius
 // (offline, receiver slot + 1 instead of radius). Zero means no landing.
 // Then two halves of history, 3 words a pixel: light, frames, distance.
 const CAUSTIC_PAIRS: u32 = 36u;
-const CAUSTIC_PHOTONS: u32 = 1024u;
+// Current and previous beam centres, incident directions, and up to
+// eight moving receiver boxes. Last word before photons is the source table.
+const CAUSTIC_MOTION: u32 = 1984u;
+const CAUSTIC_PHOTONS: u32 = 2112u;
 
 fn caustic_float(i: u32) -> f32 { return bitcast<f32>(caustic_word(i)); }
 fn caustic_row(i: u32) -> vec4<f32> {

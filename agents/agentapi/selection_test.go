@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 const selWorld = "edit:room1"
@@ -41,7 +41,7 @@ func selectedIDs(es []agent.SelectedEntity) []uuid.UUID {
 // selectionRoom has three unit cubes in a row and a session to pick them.
 func selectionRoom(t *testing.T, cfg agentapi.Config, extra ...core.Plugin) (*harness, *client) {
 	t.Helper()
-	h := newHarness(t, cfg, append(extra, store.New())...)
+	h := newHarness(t, cfg, append(extra, store.NewPlugin())...)
 	c := h.session("a", tokenA)
 	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: selWorld}, nil)
 	one := [3]float32{1, 1, 1}
@@ -323,7 +323,7 @@ func TestPresence(t *testing.T) {
 
 // Merges and undos into the human's document are shown as edits too.
 func TestPresenceOfMerge(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	openDoc(t, h)
 	c := h.session("a", tokenA)
 	const doc = "edit:room.scene"

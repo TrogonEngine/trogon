@@ -22,9 +22,8 @@ fn fs_main(in: LitOut) ->
 
     var ambient = textureSampleLevel(env_irradiance,clamp_sampler,n,0,0.0).rgb*frame.env.x;
     if (frame.gi_min.w > 0.5) {
-        let out = max(max(frame.gi_min.xyz-in.world,in.world-frame.gi_max.xyz),vec3<f32>(0.0));
-        let inside = clamp(1.0-length(out)*2.0,0.0,1.0);
-        if (inside > 0.0) { ambient = mix(ambient,gi_irradiance(in.world,n),inside); }
+        let gi = gi_irradiance(in.world, n);
+        ambient = mix(ambient, gi.rgb, gi.w);
     }
     var color = ambient*pigment;
 #ifndef NO_DIRECT

@@ -222,7 +222,7 @@ func (c *Parent) DecodeState(src []byte, classes core.ClassMask) error {
 func (GlobalTransform) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 3, Name: "world.global_transform", Version: 1,
-		Doc: "GlobalTransform is an entity's placement in world space, recomputed from the Transform chain by transform propagation. It is derived data: never stored, never hashed, never set by commands.",
+		Doc: "GlobalTransform is an entity's placement in world space, recomputed from the Transform chain by transform propagation. It is derived data: never stored, never hashed, never set by commands. Between a tick's propagation and the next it can be behind the Transforms. A resource checkpoint keeps it as it is; loading a world brings it up to date.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "position", Kind: core.KindVec3, Class: core.Derived, Unit: "m"},
 			{ID: 2, Name: "rotation", Kind: core.KindQuat, Class: core.Derived},
@@ -317,8 +317,8 @@ func (EditorInfo) Schema() core.ComponentSchema {
 		ID: 4, Name: "world.editor_info", Version: 1,
 		Doc: "EditorInfo is editor-only data about an entity: kept in scene files, stripped at bake, never in saves or snapshots.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "folder", Kind: core.KindUint, Class: core.Editor, Doc: "Folder groups entities in the hierarchy panel; 0 is none."},
-			{ID: 2, Name: "label", Kind: core.KindUint, Class: core.Editor, Doc: "Label is a colour label index; 0 is none."},
+			{ID: 1, Name: "folder", Kind: core.KindUint, Class: core.Editor, Bits: 32, Doc: "Folder groups entities in the hierarchy panel; 0 is none."},
+			{ID: 2, Name: "label", Kind: core.KindUint, Class: core.Editor, Bits: 8, Doc: "Label is a colour label index; 0 is none."},
 			{ID: 3, Name: "locked", Kind: core.KindBool, Class: core.Editor},
 			{ID: 4, Name: "hidden", Kind: core.KindBool, Class: core.Editor},
 		},

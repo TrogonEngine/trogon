@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 )
 
@@ -101,23 +102,39 @@ func (h *redactHandler) attr(a slog.Attr, secret bool) slog.Attr {
 		return slog.String(a.Key, Redact(v.String(), h.secrets...))
 	}
 	// KindAny: errors, Stringers, structs, byte slices.
-	var s string
-	switch x := v.Any().(type) {
-	case nil:
+	if v.Any() == nil {
 		return slog.Attr{Key: a.Key, Value: v}
-	case error:
-		s = x.Error()
-	case fmt.Stringer:
-		s = x.String()
-	case []byte:
-		s = string(x)
-	default:
-		s = fmt.Sprintf("%+v", x)
+	}
+	s, ok := anyText(v.Any())
+	if !ok {
+		return slog.String(a.Key, Redact(s, h.secrets...))
 	}
 	if red := Redact(s, h.secrets...); red != s {
 		return slog.String(a.Key, red)
 	}
 	return slog.Attr{Key: a.Key, Value: v}
+}
+
+// anyText formats x for a log. If its own method panics, as many do on a nil
+// pointer, ok is false and the text says so, as the handlers of slog do.
+func anyText(x any) (s string, ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			s, ok = fmt.Sprintf("!PANIC: %v", r), false
+			if v := reflect.ValueOf(x); v.Kind() == reflect.Pointer && v.IsNil() {
+				s = "<nil>"
+			}
+		}
+	}()
+	switch x := x.(type) {
+	case error:
+		return x.Error(), true
+	case fmt.Stringer:
+		return x.String(), true
+	case []byte:
+		return string(x), true
+	}
+	return fmt.Sprintf("%+v", x), true
 }
 
 // Redact returns s with its secrets replaced by [Redacted]: the exact
@@ -126,7 +143,12 @@ func (h *redactHandler) attr(a slog.Attr, secret bool) slog.Attr {
 //   - the credential after "Bearer " or "Basic ";
 //   - the value after a key that names a secret and a ":" or "=", as in
 //     token=..., "api_key": "...", Authorization: ... or
-//     X-Session-Token: ... (see NewRedactHandler for the key names);
+//     X-Session-Token: ... (see NewRedactHandler for the key names); a value
+//     in quotes up to the quote that closes it, also where the quotes are
+//     escaped, as in JSON inside a string; a list or an object up to the
+//     bracket that closes it, or to the end of the line if none does; of an
+//     Authorization or a Cookie header all of it, whatever its scheme and
+//     however many cookies;
 //   - a run of 32 or more hex digits (a 128-bit key; this also masks
 //     SHA-256 digests, so log short prefixes of those), though not UUIDs,
 //     whose groups are shorter;
@@ -206,28 +228,40 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 		return 0, 0, false
 	}
 	k := j
-	if k < len(s) && (s[k] == '"' || s[k] == '\'') {
-		k++
+	if at, ok := openQuote(s, k); ok {
+		k = at + 1
 	}
 	k = skipSpace(s, k)
 	if k >= len(s) || (s[k] != ':' && s[k] != '=') {
 		return 0, 0, false
 	}
+	sep := s[k]
 	k = skipSpace(s, k+1)
-	if k < len(s) && (s[k] == '"' || s[k] == '\'') {
-		k++
+	if n := normalKey(key); strings.Contains(n, "authorization") || strings.Contains(n, "cookie") {
+		return headerValue(s, k, sep, strings.Contains(n, "cookie"))
+	}
+	if at, ok := openQuote(s, k); ok {
+		e := quoteEnd(s, at, at-k)
+		return at + 1, e, e > at+1
 	}
 	if strings.HasPrefix(s[k:], Redacted) { // a named secret, masked already
 		return k, k + len(Redacted), true
 	}
 	e := k
-	for e < len(s) && !valueStop(s[e]) {
+	if e+1 < len(s) && s[e] == '&' && openBracket(s[e+1]) { // a printed pointer
 		e++
 	}
-	if e == k {
+	for e < len(s) && !valueStop(s[e]) {
+		if openBracket(s[e]) {
+			e, _ = bracketEnd(s, e)
+		} else {
+			e++
+		}
+	}
+	if e == k || s[k:e] == "[]" || s[k:e] == "{}" {
 		return 0, 0, false
 	}
-	// "Authorization: Bearer v": the credential follows the scheme.
+	// "token: Bearer v": the credential follows the scheme.
 	if authScheme(s[k:e]) {
 		if c := skipSpace(s, e); c > e {
 			e = credentialEnd(s, c)
@@ -236,22 +270,173 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 	return k, e, true
 }
 
+// headerValue finds the value of an Authorization or Cookie header, which has
+// spaces, commas and semicolons in it: "Token v", "Digest username=\"u\",
+// response=\"v\"" or "a=v; b=w". In quotes or in the brackets of a printed
+// http.Header it ends with them, and bare where its grammar does. sep is what
+// stands before it, ':' or '='.
+func headerValue(s string, k int, sep byte, cookie bool) (keep, end int, ok bool) {
+	if k < len(s) && s[k] == '[' && !strings.HasPrefix(s[k:], Redacted) {
+		list, closed := bracketEnd(s, k)
+		k++
+		if at, ok := openQuote(s, k); ok {
+			// Of strings in quotes, all from the first quote to the last.
+			if !closed {
+				return at + 1, list, list > at+1
+			}
+			last := len(strings.TrimRight(s[:list-1], " \t\r\n")) - 1 - (at - k)
+			if last > at && s[last+at-k] == s[at] {
+				return at + 1, last, last > at+1
+			}
+			return k, list - 1, true
+		}
+		e := k
+		for e < len(s) && s[e] != ']' && s[e] != '\n' {
+			if strings.HasPrefix(s[e:], Redacted) {
+				e += len(Redacted)
+			} else {
+				e++
+			}
+		}
+		return k, e, e > k
+	}
+	if at, ok := openQuote(s, k); ok {
+		e := quoteEnd(s, at, at-k)
+		return at + 1, e, e > at+1
+	}
+	e := headerWord(s, k)
+	if e == k {
+		return 0, 0, false
+	}
+	if !cookie && s[k:e] != Redacted {
+		// The credential follows its scheme. After "authorization=v" the
+		// next key=value is a field of its own.
+		if c := skipSpace(s, e); c > e && (sep == ':' || !startsPair(s, c)) {
+			e = headerWord(s, c)
+		}
+	}
+	for e < len(s) && (s[e] == ',' || s[e] == ';') {
+		c := skipSpace(s, e+1)
+		if !startsPair(s, c) && !(cookie && s[e] == ';') {
+			break
+		}
+		next := headerWord(s, c)
+		if next == c {
+			break
+		}
+		e = next
+	}
+	return k, e, true
+}
+
+// headerWord returns the end of the part of a header's value at i. It may
+// have a string in quotes after a '=', and a ';' that no space follows, as in
+// SignedHeaders=host;date.
+func headerWord(s string, i int) int {
+	start := i
+	for i < len(s) {
+		switch c := s[i]; {
+		case strings.HasPrefix(s[i:], Redacted):
+			i += len(Redacted)
+		case c == '\\' && i+1 < len(s) && s[i+1] != '\n':
+			i += 2
+		case c == '"' && i > start && s[i-1] == '=':
+			i = quoteEnd(s, i, 0)
+			if i < len(s) && s[i] == '"' {
+				i++
+			}
+		case c == ';' && i+1 < len(s) && !valueStop(s[i+1]):
+			i++
+		case valueStop(c):
+			return i
+		default:
+			i++
+		}
+	}
+	return i
+}
+
+// openQuote finds the quote that starts a string at i. Backslashes stand
+// before it when the string is inside another one, as in JSON printed with %q.
+func openQuote(s string, i int) (at int, ok bool) {
+	for i < len(s) && s[i] == '\\' {
+		i++
+	}
+	return i, i < len(s) && (s[i] == '"' || s[i] == '\'')
+}
+
+// openBracket reports whether c opens a list, an object or a tuple.
+func openBracket(c byte) bool { return c == '[' || c == '{' || c == '(' }
+
+// bracketEnd returns the place behind the bracket that closes the one at i, and
+// whether there is one. Without it the end is that of the line, or of the
+// string around the bracket.
+func bracketEnd(s string, i int) (end int, closed bool) {
+	line := len(s)
+	if n := strings.IndexByte(s[i:], '\n'); n >= 0 {
+		line = i + n
+	}
+	depth := 0
+	for j := i; j < len(s); j++ {
+		switch c := s[j]; {
+		case openBracket(c):
+			depth++
+		case c == ']' || c == '}' || c == ')':
+			if depth--; depth == 0 {
+				return j + 1, true
+			}
+		case (c == '\\' || c == '"' || c == '\'') && !isIdentByte(s[j-1]): // not as in don't
+			at, ok := openQuote(s, j)
+			if !ok {
+				continue
+			}
+			e := quoteEnd(s, at, at-j)
+			last, ok := openQuote(s, e)
+			if !ok || last-e != at-j {
+				return min(e, line), false
+			}
+			j = last
+		}
+	}
+	return line, false
+}
+
+// quoteEnd returns where the string that the quote at i opens ends: at the
+// quote that closes it, with the backslashes that belong to that, or at the
+// end of the line. escapes is how many backslashes stand before the quote at i.
+func quoteEnd(s string, i, escapes int) int {
+	quote := s[i]
+	run := 0 // backslashes before s[i]
+	for i++; i < len(s) && s[i] != '\n'; i++ {
+		switch {
+		case s[i] == '\\':
+			run++
+			continue
+		case s[i] == quote && run < escapes: // the end of the string around it
+			return i - run
+		case s[i] == quote && run%(2*(escapes+1)) == escapes:
+			return i - escapes
+		}
+		run = 0
+	}
+	return i
+}
+
+// startsPair reports whether s at i starts with a name, a '=' and a value.
+func startsPair(s string, i int) bool {
+	j := i
+	for j < len(s) && isIdentByte(s[j]) {
+		j++
+	}
+	return j > i && j+1 < len(s) && s[j] == '=' && s[j+1] != '=' && s[j+1] != ' '
+}
+
 // secretKey reports whether an attribute or field name names a secret:
 // it contains token, secret, password, passwd, apikey, authorization,
 // cookie, credential or privatekey once case and the characters other
 // than letters and digits are dropped, or it is auth, pwd or bearer.
 func secretKey(key string) bool {
-	var b strings.Builder
-	for i := 0; i < len(key); i++ {
-		c := key[i]
-		switch {
-		case c >= 'A' && c <= 'Z':
-			b.WriteByte(c + 'a' - 'A')
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
-			b.WriteByte(c)
-		}
-	}
-	k := b.String()
+	k := normalKey(key)
 	switch k {
 	case "auth", "pwd", "bearer":
 		return true
@@ -262,6 +447,21 @@ func secretKey(key string) bool {
 		}
 	}
 	return false
+}
+
+// normalKey drops the case of key and all but its letters and digits.
+func normalKey(key string) string {
+	var b strings.Builder
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+			b.WriteByte(c + 'a' - 'A')
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 func authScheme(w string) bool {

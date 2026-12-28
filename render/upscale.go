@@ -19,12 +19,10 @@ func (c *Config) validateUpscaler() error {
 	switch c.Upscaler {
 	case "", UpscaleBilinear:
 	case UpscaleFSR1:
-		switch c.ResolutionScale {
-		case 0:
+		if c.ResolutionScale == 0 {
 			c.ResolutionScale = .75
-		case .5, .75:
-		default:
-			return fmt.Errorf("render: fsr1 requires 0.5 or 0.75 scene resolution scale")
+		} else if !sceneFraction(c.ResolutionScale) || c.ResolutionScale >= 1 {
+			return fmt.Errorf("render: fsr1 requires a scene scale of 8–15 sixteenths")
 		}
 	default:
 		return fmt.Errorf("render: unknown upscaler %q (bilinear or fsr1)", c.Upscaler)

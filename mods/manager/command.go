@@ -251,11 +251,14 @@ func (o Options) SetEnabled(id string, enabled bool) error {
 func (o Options) SetOrder(ids []string) error { return o.change("order", ids) }
 
 func (o Options) change(action string, ids []string) error {
-	m, err := Open(o)
+	m := &Manager{}
+	root, err := m.discover(o, nil)
 	if err != nil {
 		return err
 	}
-	defer m.Close()
+	if root != nil {
+		defer root.Close()
+	}
 	return m.change(action, ids)
 }
 

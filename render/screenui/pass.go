@@ -25,6 +25,7 @@
 package screenui
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/binary"
 	"errors"
@@ -40,23 +41,40 @@ import (
 const (
 	CopyShader  = "trogon.screenui.copy"
 	FitShader   = "trogon.screenui.fit"
+	HDRShader   = "trogon.screenui.hdr"
 	GlassShader = "trogon.screenui.glass"
 )
 
 //go:embed screenui.wgsl
 var shaderWGSL string
 
+//go:embed hdr.wgsl
+var hdrWGSL string
+
 // UniformSize is the most bytes that the uniforms of a [Pane] can have.
 const UniformSize = 256
 
 const (
-	// screenFormat has sRGB values that are blended as they are, which is how
-	// a UI library draws its pictures.
-	screenFormat = gfx.FormatRGBA8Unorm
-	maxLevel     = 5 // of the smaller copies: 1/32
-	encodeOut    = 1 // ENCODE
-	decodeOut    = 2 // DECODE
+	pictureFormat = gfx.FormatRGBA8Unorm // of a layer
+	maxLevel      = 5                    // of the smaller copies: 1/32
+	encodeOut     = 1                    // ENCODE
+	decodeOut     = 2                    // DECODE
 )
+
+// screenFormat is the format in which the layers of a view are put together. It
+// has sRGB values that are blended as they are, which is how a UI library draws
+// its pictures. For an HDR view 1 is the UI luminance of the display, and what
+// is brighter in the frame goes above it.
+func screenFormat(out gfx.TextureFormat) gfx.TextureFormat {
+	if isHDR(out) {
+		return gfx.FormatRGBA16Float
+	}
+	return gfx.FormatRGBA8Unorm
+}
+
+func isHDR(out gfx.TextureFormat) bool {
+	return out == gfx.FormatRGBA16Float || out == gfx.FormatRGB10A2Unorm
+}
 
 // Layer is a screen over the frame.
 type Layer struct {
@@ -115,12 +133,16 @@ type Pass struct {
 	size int          // slots that fit
 	data []byte
 
-	screen gfx.TextureID   // the frame with the layers so far
-	copies []gfx.TextureID // of it, each half as large as the one before
+	format gfx.TextureFormat // of the next two, see screenFormat
+	screen gfx.TextureID     // the frame with the layers so far
+	copies []gfx.TextureID   // of it, each half as large as the one before
 	w, h   uint32
 
 	frame  uint64
 	groups map[binding]group
+
+	edits uint64
+	seen  int // View at the last ViewRevision
 }
 
 // Stats describes the screen targets and resources currently retained by a pass.
@@ -141,7 +163,24 @@ type layer struct {
 	bounds  image.Rectangle
 	first   *byte // identifies a replaced pixel slice even when Image is reused
 	opacity float32
-	panes   []Pane
+	panes   []Pane // with their own copies of the uniforms
+}
+
+// setPanes copies the panes and reports whether they are others than before.
+func (l *layer) setPanes(panes []Pane) bool {
+	changed := len(panes) != len(l.panes)
+	for len(l.panes) < len(panes) {
+		l.panes = append(l.panes, Pane{})
+	}
+	l.panes = l.panes[:len(panes)]
+	for i := range panes {
+		to, from := &l.panes[i], &panes[i]
+		if to.Blur != from.Blur || !bytes.Equal(to.Uniforms, from.Uniforms) {
+			to.Blur, to.Uniforms = from.Blur, append(to.Uniforms[:0], from.Uniforms...)
+			changed = true
+		}
+	}
+	return changed
 }
 
 type binding struct {
@@ -199,6 +238,13 @@ func (p *Pass) register(glass string) error {
 			return err
 		}
 	}
+	err = p.r.RegisterShader(&gfx.ShaderProgram{
+		Name: HDRShader, WGSL: hdrWGSL, Features: []string{"OUT"}, VertexEntry: "vs_main", FragmentEntry: "fs_main",
+		BindGroupLayouts: []gfx.BindGroupLayoutID{p.r.FrameLayout(), p.layout},
+	})
+	if err != nil {
+		return err
+	}
 	return p.r.RegisterPass(gfx.PassUI, p)
 }
 
@@ -206,37 +252,51 @@ func copyKey(features uint32, out gfx.TextureFormat) gfx.PipelineKey {
 	return gfx.PipelineKey{Shader: CopyShader, Features: features, Topology: gfx.TriangleList, Cull: gfx.CullNone, Blend: gfx.BlendOpaque, ColorFormat: out}
 }
 
+func hdrKey(features uint32, out gfx.TextureFormat) gfx.PipelineKey {
+	k := copyKey(features, out)
+	k.Shader = HDRShader
+	return k
+}
+
 func inKey(from gfx.TextureFormat) gfx.PipelineKey {
-	if from.IsSRGB() {
-		return copyKey(encodeOut, screenFormat) // it is read as linear values
+	switch {
+	case isHDR(from):
+		return hdrKey(0, screenFormat(from))
+	case from.IsSRGB():
+		return copyKey(encodeOut, screenFormat(from)) // it is read as linear values
 	}
-	return copyKey(0, screenFormat)
+	return copyKey(0, screenFormat(from))
 }
 
 func outKey(out gfx.TextureFormat) gfx.PipelineKey {
-	if out.IsSRGB() {
+	switch {
+	case isHDR(out):
+		return hdrKey(1, out)
+	case out.IsSRGB():
 		return copyKey(decodeOut, out)
 	}
 	return copyKey(0, out)
 }
 
-func fitKey(blend gfx.BlendMode) gfx.PipelineKey {
-	return gfx.PipelineKey{Shader: FitShader, Topology: gfx.TriangleList, Cull: gfx.CullNone, Blend: blend, ColorFormat: screenFormat}
+func fitKey(blend gfx.BlendMode, screen gfx.TextureFormat) gfx.PipelineKey {
+	return gfx.PipelineKey{Shader: FitShader, Topology: gfx.TriangleList, Cull: gfx.CullNone, Blend: blend, ColorFormat: screen}
 }
 
-func glassKey() gfx.PipelineKey {
-	return gfx.PipelineKey{Shader: GlassShader, Topology: gfx.TriangleStrip, Cull: gfx.CullNone, Blend: gfx.BlendPremultiplied, ColorFormat: screenFormat}
+func glassKey(screen gfx.TextureFormat) gfx.PipelineKey {
+	return gfx.PipelineKey{Shader: GlassShader, Topology: gfx.TriangleStrip, Cull: gfx.CullNone, Blend: gfx.BlendPremultiplied, ColorFormat: screen}
 }
 
 // Prewarm builds the pipelines for views of these formats, such as that of
 // the window. Without it the first frame with a screen does it.
 func (p *Pass) Prewarm(outputs ...gfx.TextureFormat) error {
-	keys := []gfx.PipelineKey{copyKey(0, screenFormat), fitKey(gfx.BlendOpaque), fitKey(gfx.BlendPremultiplied)}
-	if p.glass {
-		keys = append(keys, glassKey())
-	}
+	var keys []gfx.PipelineKey
 	for _, f := range outputs {
-		for _, k := range []gfx.PipelineKey{inKey(f), outKey(f)} {
+		screen := screenFormat(f)
+		need := []gfx.PipelineKey{copyKey(0, screen), fitKey(gfx.BlendOpaque, screen), fitKey(gfx.BlendPremultiplied, screen), inKey(f), outKey(f)}
+		if p.glass {
+			need = append(need, glassKey(screen))
+		}
+		for _, k := range need {
 			if !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
@@ -291,11 +351,17 @@ func (p *Pass) Show(layers []Layer) (err error) {
 	}
 	for i := range layers {
 		l := &p.layers[i]
+		before := l.opacity
 		l.opacity = min(max(layers[i].Opacity, 0), 1)
 		if l.image == nil || layers[i].Opacity != layers[i].Opacity {
 			l.opacity = 0
 		}
-		l.panes = append(l.panes[:0], layers[i].Panes...)
+		if l.setPanes(layers[i].Panes) || l.opacity != before {
+			p.edits++
+		}
+	}
+	if len(layers) != p.shown {
+		p.edits++
 	}
 	for i := len(layers); i < len(p.layers); i++ { // a closed menu frees its texture
 		p.r.Defer(p.layers[i].texture.Resource())
@@ -318,6 +384,7 @@ func (p *Pass) upload(l *layer, from *Layer) error {
 		} else if from.Dirty != img.Rect {
 			if writer, ok := p.r.Device().(regionWriter); ok {
 				r := from.Dirty.Sub(img.Rect.Min)
+				p.edits++
 				return writer.WriteTextureRegion(l.texture, uint32(r.Min.X), uint32(r.Min.Y), uint32(r.Dx()), uint32(r.Dy()), p.pack(img, from.Dirty))
 			}
 		}
@@ -325,7 +392,7 @@ func (p *Pass) upload(l *layer, from *Layer) error {
 	dev, size := p.r.Device(), img.Rect.Size()
 	if l.texture == 0 || l.bounds.Size() != size {
 		t, err := dev.CreateTexture(&gfx.TextureDesc{Label: "screenui.layer", Width: uint32(size.X), Height: uint32(size.Y),
-			Format: screenFormat, Usage: gfx.TextureSampled | gfx.TextureCopyDst, Tag: gfx.MemTexture})
+			Format: pictureFormat, Usage: gfx.TextureSampled | gfx.TextureCopyDst, Tag: gfx.MemTexture})
 		if err != nil {
 			return err
 		}
@@ -334,6 +401,7 @@ func (p *Pass) upload(l *layer, from *Layer) error {
 		}
 		l.texture, l.bounds = t, img.Rect
 	}
+	p.edits++
 	if err := dev.WriteTexture(l.texture, 0, 0, img.Pix[:img.Stride*size.Y]); err != nil {
 		return err
 	}
@@ -368,6 +436,7 @@ func (p *Pass) Close() {
 		p.r.Defer(p.layers[i].texture.Resource())
 	}
 	p.layers, p.shown, p.packed = nil, 0, nil
+	p.edits++
 	p.freeScreens()
 	for k, g := range p.groups {
 		p.r.Defer(g.id.Resource())
@@ -385,6 +454,17 @@ func (p *Pass) freeScreens() {
 		p.r.Defer(t.Resource())
 	}
 	p.screen, p.copies = 0, p.copies[:0]
+}
+
+// ViewRevision tells a renderer that reuses unchanged views to draw again
+// when [Pass.Show] brings other pictures, panes or opacities, or View is
+// another. The same layers in each frame let it rest.
+func (p *Pass) ViewRevision() uint64 {
+	if p.seen != p.View {
+		p.seen = p.View
+		p.edits++
+	}
+	return p.edits
 }
 
 // Name implements [gfx.Pass].
@@ -415,13 +495,16 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 			delete(p.groups, k)
 		}
 	}
-	if err := errors.Join(p.targets(ctx.Width, ctx.Height, levels), p.uniforms()); err != nil {
+	if err := errors.Join(p.targets(ctx.Width, ctx.Height, levels, screenFormat(ctx.ColorFormat)), p.uniforms()); err != nil {
 		return err
 	}
 	if ctx.ColorLoad == gfx.LoadClear { // nothing has drawn
-		ctx.Cmds.BeginPass(gfx.RenderPassDesc{Label: "screenui.clear", Color: gfx.ColorAttachment{Target: p.screen, Load: gfx.LoadClear, Clear: ctx.ClearColor}})
+		// The clear colour is a value of the output, not one of the screen.
+		ctx.Cmds.BeginPass(gfx.RenderPassDesc{Label: "screenui.clear", Color: gfx.ColorAttachment{Target: ctx.Color, Load: gfx.LoadClear, Clear: ctx.ClearColor}})
 		ctx.Cmds.EndPass()
-	} else if err := p.copy(ctx, "screenui.frame", p.screen, ctx.Width, ctx.Height, inKey(ctx.ColorFormat), ctx.Color); err != nil {
+		ctx.ColorLoad = gfx.LoadKeep
+	}
+	if err := p.copy(ctx, "screenui.frame", p.screen, ctx.Width, ctx.Height, inKey(ctx.ColorFormat), ctx.Color); err != nil {
 		return err
 	}
 	slot := p.shown
@@ -446,19 +529,19 @@ func (p *Pass) layer(ctx *gfx.PassContext, l *layer, index, slot int) error {
 	for i := range l.panes {
 		levels = max(levels, l.panes[i].level()+1)
 	}
-	from, key := p.screen, copyKey(0, screenFormat)
+	from, key := p.screen, copyKey(0, p.format)
 	for i := range levels {
 		w, h := levelSize(p.w, i), levelSize(p.h, i)
 		if err := p.copy(ctx, "screenui.behind", p.copies[i], w, h, key, from); err != nil {
 			return err
 		}
-		from, key = p.copies[i], fitKey(gfx.BlendOpaque)
+		from, key = p.copies[i], fitKey(gfx.BlendOpaque, p.format)
 	}
 	c := ctx.Cmds
 	c.BeginPass(gfx.RenderPassDesc{Label: "screenui.layer", Color: gfx.ColorAttachment{Target: p.screen, Load: gfx.LoadKeep}, Width: p.w, Height: p.h})
 	defer c.EndPass()
 	if len(l.panes) > 0 {
-		if err := p.use(ctx, glassKey()); err != nil {
+		if err := p.use(ctx, glassKey(p.format)); err != nil {
 			return err
 		}
 		for i := range l.panes {
@@ -477,7 +560,7 @@ func (p *Pass) layer(ctx *gfx.PassContext, l *layer, index, slot int) error {
 	if err != nil {
 		return err
 	}
-	if err := p.use(ctx, fitKey(gfx.BlendPremultiplied)); err != nil {
+	if err := p.use(ctx, fitKey(gfx.BlendPremultiplied, p.format)); err != nil {
 		return err
 	}
 	c.SetBindGroup(0, g)
@@ -506,7 +589,12 @@ func (p *Pass) copy(ctx *gfx.PassContext, label string, to gfx.TextureID, w, h u
 	if err := p.use(ctx, key); err != nil {
 		return err
 	}
-	c.SetBindGroup(0, g)
+	at := uint32(0)
+	if key.Shader == HDRShader { // it reads the luminance of the display
+		c.SetBindGroup(0, ctx.FrameGroup)
+		at = 1
+	}
+	c.SetBindGroup(at, g)
 	c.Draw(3, 1, 0, 0)
 	return nil
 }
@@ -515,14 +603,14 @@ func levelSize(v uint32, level int) uint32 { return max(1, (v+1<<level-1)>>level
 
 // targets makes the textures for a view of this size, and as many copies as
 // the blurs need.
-func (p *Pass) targets(w, h uint32, levels int) error {
-	if p.w != w || p.h != h {
+func (p *Pass) targets(w, h uint32, levels int, format gfx.TextureFormat) error {
+	if p.w != w || p.h != h || p.format != format {
 		p.freeScreens()
-		p.w, p.h = w, h
+		p.w, p.h, p.format = w, h, format
 	}
 	create := func(label string, level int) (gfx.TextureID, error) {
 		return p.r.Device().CreateTexture(&gfx.TextureDesc{Label: label, Width: levelSize(w, level), Height: levelSize(h, level),
-			Format: screenFormat, Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemRenderTarget})
+			Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemRenderTarget})
 	}
 	if p.screen == 0 {
 		var err error

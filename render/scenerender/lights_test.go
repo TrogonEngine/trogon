@@ -15,7 +15,7 @@ import (
 // A rectangle light reaches the packet with its size, its sides and the
 // entity's orientation: facing -Z, its height along +Y.
 func TestExtractAreaLight(t *testing.T) {
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log = emptyRegistry{}, p.cfg.Log
 	p.viewRect, p.alpha = image.Rect(0, 0, 64, 36), 1
 	s := &entities{types: world.NewTypes()}

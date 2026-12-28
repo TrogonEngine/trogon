@@ -70,7 +70,7 @@ Definitions are data.
 
 Simulation code may report progress but must not read it, because it differs between players.
 
-Progress is written to the `achievements` folder beside the saves within a few seconds and when the game ends. It is sent at once and then at most once a minute. Offline it waits, also over a restart. What the player reached on another computer arrives without a message.
+Progress is written to the `achievements` folder beside the saves within a few seconds and when the game ends. It is sent at once and then at most once a minute. Offline it waits, also over a restart. What the player reached on another computer arrives without a message. A value that is at the goal in the service, without the achievement unlocked there, unlocks it here with a message and is sent back.
 
 ## Connect a store
 
@@ -84,5 +84,6 @@ Write a package of its own that implements `SaveCloud`, `AchievementService` or 
 - Wrap `online.ErrFull` when the save does not fit into the player's quota. It appears in `Report.Failed`, and the other slots go on. Also set `saves.Config.MaxPayload` below the store's limit for one file.
 - Switch off any feature of the store that copies the folder of the saves by itself. Two syncs of the same files would work against each other.
 - `Report` gets totals as whole numbers, never differences. Convert them if the store counts with smaller integers or floats, and count in small units, such as metres, where fractions matter. Map IDs in the package if the store's names differ. General statistics that belong to no achievement are not part of this interface. A store that only knows locked and unlocked sends those with `Unlocked` set.
+- If `Report` cannot take some achievements, return an error together with the list of what the service knows of the others. Those missing from the list stay queued.
 
 Run the tests in [online_test.go](online_test.go) with the new service in place of `Local`.

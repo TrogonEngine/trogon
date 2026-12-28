@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func playbackClip(t testing.TB) *PoseClip {
@@ -158,7 +158,7 @@ func TestMetalPosePlayback(t *testing.T)  { checkPosePlayback(t, gfx.BackendMeta
 func checkPosePlayback(t *testing.T, backend gfx.Backend) {
 	s, d := newPoseStage(t, backend, 256, 128, Config{AntiAliasing: AAOff, GPUInstances: true, GPUShadowCulling: true, GPUShadowInvalidation: true, NoBackgroundPrewarm: true})
 	p := s.p
-	m := testscene.CubeMesh()
+	m := shapes.CubeMesh()
 	m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
 	for j := range m.Skin {
 		m.Skin[j].Weights[0] = 1
@@ -270,9 +270,9 @@ func checkPosePlaybackShadow(t *testing.T, backend gfx.Backend) {
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 8, 0}, Direction: mgl32.Vec3{0, -1, 0}, Outer: .19, Range: 16, Color: white.Vec3(), Intensity: 80, Radius: -1, Shadows: true}}
-	floor := s.mesh(testscene.CubeMesh())
+	floor := s.mesh(shapes.CubeMesh())
 	p.Instances = []gfx.Instance{{Mesh: floor, Color: white, Transform: mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(3, .1, 3))}}
-	skin := testscene.CubeMesh()
+	skin := shapes.CubeMesh()
 	skin.Skin = make([]gfx.Influence, len(skin.Vertices)/skin.Format.Floats())
 	for j := range skin.Skin {
 		skin.Skin[j].Weights[0] = 1
@@ -337,7 +337,7 @@ func BenchmarkVulkanPosePlayback(b *testing.B) {
 			s := newStage(b, 256, 128, Config{AntiAliasing: AAOff, GPUInstances: true, NoBackgroundPrewarm: true})
 			p := s.p
 			const actors, joints = 512, 64
-			m := testscene.CubeMesh()
+			m := shapes.CubeMesh()
 			m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
 			for i := range m.Skin {
 				m.Skin[i].Weights[0] = 1

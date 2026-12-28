@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
-	"strconv"
 	"time"
 
 	"github.com/trogonengine/trogon/assets/bake/ktx2"
@@ -19,13 +18,98 @@ import (
 //go:embed codecs/*.js codecs/*.cjs codecs/*.wasm
 var codecFiles embed.FS
 
-// runCodec isolates each decode in a short-lived Node process, without
-// writing project data to disk or interpolating any input into JS source.
-func runCodec(ctx context.Context, kind string, options any, data []byte, size int) ([]byte, error) {
+// codecs decodes the compressed data of one import in one Node process,
+// which starts with the first request and ends with close. It writes no
+// project data to disk and interpolates no input into JS source. The zero
+// value is ready to use, by one goroutine at a time.
+type codecs struct {
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	out    io.ReadCloser
+	stderr stderrHead
+	sent   map[string]bool // decoders the process has
+}
+
+// stderrHead keeps the start of what a process writes.
+type stderrHead struct{ text []byte }
+
+func (h *stderrHead) Write(b []byte) (int, error) {
+	h.text = append(h.text, b[:min(len(b), 1024-len(h.text))]...)
+	return len(b), nil
+}
+
+// start runs node, if it does not run yet.
+func (c *codecs) start(kind string) error {
+	if c.cmd != nil {
+		return nil
+	}
 	script, err := codecFiles.ReadFile("codecs/decode.cjs")
 	if err != nil {
+		return err
+	}
+	cmd := exec.Command("node", "-e", string(script))
+	if cmd.Err != nil {
+		return fmt.Errorf("%w: %s decoding needs Node.js: %v", assets.ErrUnsupported, kind, cmd.Err)
+	}
+	c.stderr = stderrHead{}
+	cmd.Stderr = &c.stderr
+	if c.in, err = cmd.StdinPipe(); err != nil {
+		return err
+	}
+	if c.out, err = cmd.StdoutPipe(); err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("%s decoder: %w", kind, err)
+	}
+	c.cmd, c.sent = cmd, map[string]bool{}
+	return nil
+}
+
+// close ends the process. A later request starts another one.
+func (c *codecs) close() {
+	if c.cmd == nil {
+		return
+	}
+	_ = c.in.Close()
+	_ = c.cmd.Process.Kill()
+	_ = c.cmd.Wait()
+	c.cmd = nil
+}
+
+// run decodes data. A size that is not negative is the size the result must
+// have.
+func (c *codecs) run(ctx context.Context, kind string, options any, data []byte, size int) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if err := c.start(kind); err != nil {
+		return nil, err
+	}
+	node := c.cmd.Process
+	stop := context.AfterFunc(ctx, func() { _ = node.Kill() })
+	status, out, err := c.request(kind, options, data, size)
+	if !stop() {
+		c.close()
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		c.close() // what it still sends belongs to no request
+		return nil, corrupt("%s decoder: %v %.256s", kind, err, c.stderr.text)
+	}
+	if status != 0 {
+		if bytes.Contains(out, []byte("Basis size limit")) {
+			return nil, assets.ErrLimit
+		}
+		return nil, corrupt("%s decoder: %.256s", kind, out)
+	}
+	return out, nil
+}
+
+// request sends one request and reads its answer; see decode.cjs.
+func (c *codecs) request(kind string, options any, data []byte, size int) (status uint32, out []byte, err error) {
 	js, wasm := "meshopt_decoder.js", ""
 	switch kind {
 	case "basis", "basis-file":
@@ -33,52 +117,54 @@ func runCodec(ctx context.Context, kind string, options any, data []byte, size i
 	case "draco":
 		js, wasm = "draco_decoder_nodejs.js", "draco_decoder.wasm"
 	}
-	code, err := codecFiles.ReadFile("codecs/" + js)
-	if err != nil {
-		return nil, err
-	}
-	var module []byte
-	if wasm != "" {
-		module, err = codecFiles.ReadFile("codecs/" + wasm)
-		if err != nil {
-			return nil, err
+	var code, module []byte
+	if !c.sent[js] {
+		if code, err = codecFiles.ReadFile("codecs/" + js); err != nil {
+			return 0, nil, err
 		}
-	}
-	opt, err := json.Marshal(options)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "-e", string(script), kind, strconv.Itoa(len(code)), strconv.Itoa(len(module)), string(opt))
-	if cmd.Err != nil {
-		return nil, fmt.Errorf("%w: %s decoding needs Node.js: %v", assets.ErrUnsupported, kind, cmd.Err)
-	}
-	cmd.Stdin = io.MultiReader(bytes.NewReader(code), bytes.NewReader(module), bytes.NewReader(data))
-	out, err := cmd.Output()
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if err != nil {
-		if e, ok := err.(*exec.ExitError); ok {
-			if bytes.Contains(e.Stderr, []byte("Basis size limit")) {
-				return nil, assets.ErrLimit
+		if wasm != "" {
+			if module, err = codecFiles.ReadFile("codecs/" + wasm); err != nil {
+				return 0, nil, err
 			}
-			return nil, corrupt("%s decoder: %.256s", kind, e.Stderr)
 		}
-		return nil, fmt.Errorf("%s decoder: %w", kind, err)
 	}
-	if size >= 0 && len(out) != size {
-		return nil, corrupt("%s returned %d bytes, expected %d", kind, len(out), size)
+	head, err := json.Marshal(struct {
+		Lib     string `json:"lib"`
+		Kind    string `json:"kind"`
+		Options any    `json:"options"`
+		Code    int    `json:"code"`
+		WASM    int    `json:"wasm"`
+		Data    int    `json:"data"`
+	}{js, kind, options, len(code), len(module), len(data)})
+	if err != nil {
+		return 0, nil, err
 	}
-	return out, nil
+	le := binary.LittleEndian
+	for _, part := range [][]byte{le.AppendUint32(nil, uint32(len(head))), head, code, module, data} {
+		if _, err := c.in.Write(part); err != nil {
+			return 0, nil, err
+		}
+	}
+	c.sent[js] = true
+	var answer [8]byte
+	if _, err := io.ReadFull(c.out, answer[:]); err != nil {
+		return 0, nil, err
+	}
+	status = le.Uint32(answer[:])
+	n := int(le.Uint32(answer[4:]))
+	if status == 0 && size >= 0 && n != size {
+		return 0, nil, corrupt("%d bytes, expected %d", n, size)
+	}
+	out = make([]byte, n)
+	_, err = io.ReadFull(c.out, out)
+	return status, out, err
 }
 
 func isBasis(b []byte) bool {
 	return len(b) >= 80 && bytes.HasPrefix(b, ktx2.Identifier[:]) && binary.LittleEndian.Uint32(b[12:]) == 0
 }
 
-func decodeBasis(ctx context.Context, data []byte, lim assets.Limits) ([]byte, int, int, error) {
+func decodeBasis(ctx context.Context, c *codecs, data []byte, lim assets.Limits) ([]byte, int, int, error) {
 	if !isBasis(data) {
 		return nil, 0, 0, corrupt("expected a Basis KTX2 image")
 	}
@@ -93,16 +179,16 @@ func decodeBasis(ctx context.Context, data []byte, lim assets.Limits) ([]byte, i
 	if u(28) != 0 || u(32) > 1 || u(36) != 1 || u(40) > 32 {
 		return nil, 0, 0, fmt.Errorf("%w: Basis expects a single 2D image", assets.ErrUnsupported)
 	}
-	buf, err := runCodec(ctx, "basis", struct{ Width, Height int }{w, h}, data, w*h*4)
+	buf, err := c.run(ctx, "basis", struct{ Width, Height int }{w, h}, data, w*h*4)
 	return buf, w, h, err
 }
 
-func decodeBasisFile(ctx context.Context, data []byte, lim assets.Limits) ([]byte, int, int, error) {
+func decodeBasisFile(ctx context.Context, c *codecs, data []byte, lim assets.Limits) ([]byte, int, int, error) {
 	if int64(len(data)) > lim.MaxFileBytes {
 		return nil, 0, 0, assets.ErrLimit
 	}
 	opts := struct{ MaxSide, MaxBytes int64 }{2 * int64(lim.MaxTextureSize), lim.MaxFileBytes}
-	buf, err := runCodec(ctx, "basis-file", opts, data, -1)
+	buf, err := c.run(ctx, "basis-file", opts, data, -1)
 	if err != nil {
 		return nil, 0, 0, err
 	}

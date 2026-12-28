@@ -24,6 +24,9 @@ const (
 )
 
 func (s glowStep) key(out gfx.TextureFormat) gfx.PipelineKey {
+	if s == glowOut && isHDR(out) {
+		out = canvasFormat // the view's glow goes on the canvas
+	}
 	k := gfx.PipelineKey{Shader: string(s), Topology: gfx.TriangleList, Cull: gfx.CullNone, Blend: gfx.BlendAdditive, ColorFormat: out}
 	if s == glowDown {
 		k.Blend = gfx.BlendOpaque

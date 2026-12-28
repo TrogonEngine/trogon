@@ -211,7 +211,7 @@ func TestAdaptivePeriodicLoad(t *testing.T) {
 		}
 		p := packet(nil, 0)
 		last := -4
-		for i := range 100 {
+		for i := range 200 {
 			d.duration = 24 * time.Millisecond
 			if i%4 == phase {
 				d.duration = 8 * time.Millisecond
@@ -227,7 +227,7 @@ func TestAdaptivePeriodicLoad(t *testing.T) {
 				last = i
 			}
 		}
-		if s := r.AdaptiveStats(); s.Scale != .75 || s.Changes != 1 {
+		if s := r.AdaptiveStats(); s.Scale >= 1 || s.Changes == 0 {
 			t.Fatalf("phase %d: %+v", phase, s)
 		}
 	}

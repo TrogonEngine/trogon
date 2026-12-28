@@ -9,7 +9,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // post is an upright cylinder of 24 points, half on each of two joints.
@@ -36,8 +36,8 @@ func TestCapsuleShadowComponent(t *testing.T) {
 			cfg.Skin = func(uuid.UUID) []gfx.Influence { return skin }
 			cfg.Pose = func(uuid.UUID) []mgl32.Mat4 { return pose }
 		}
-		p := New(cfg)
-		p.reg, p.log, p.alpha = &meshes{mesh: testscene.MeshAsset(&data), rev: 1}, p.cfg.Log, 1
+		p := NewPlugin(cfg)
+		p.reg, p.log, p.alpha = &meshes{mesh: shapes.MeshAsset(&data), rev: 1}, p.cfg.Log, 1
 		s := &entities{types: world.NewTypes()}
 		for _, c := range []world.ComponentType{world.Define[gfx.MeshInstance](gfx.MeshInstance{}), world.Define[gfx.CapsuleShadow](gfx.DefaultCapsuleShadow()), world.Define[gfx.SceneClipPlay](gfx.DefaultSceneClipPlay()), world.Define[gfx.SceneCloth](gfx.DefaultSceneCloth()), world.Define[gfx.SceneClothCollider](gfx.DefaultSceneClothCollider()), world.Define[gfx.SceneTracks](gfx.DefaultSceneTracks()), world.Define[gfx.SceneTrackSource](gfx.DefaultSceneTrackSource()), world.Define[gfx.SceneGrass](gfx.DefaultSceneGrass()), world.Define[gfx.SceneGrassPusher](gfx.DefaultSceneGrassPusher()), world.Define[gfx.SceneHairVolume](gfx.DefaultSceneHairVolume()), world.Define[gfx.ScenePortal](gfx.DefaultScenePortal()), world.Define[gfx.SceneScreen](gfx.DefaultSceneScreen()), world.Define[gfx.SceneVideo](gfx.DefaultSceneVideo()), world.Define[gfx.SceneVolume](gfx.DefaultSceneVolume()),
 			world.Define[gfx.SceneLight](gfx.SceneLight{}), world.Define[gfx.Camera](gfx.Camera{}), world.Define[gfx.Sun](gfx.Sun{}), world.Define[gfx.SceneFog](gfx.SceneFog{}),

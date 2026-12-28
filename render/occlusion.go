@@ -296,7 +296,12 @@ func (r *Renderer) MeshletVisibility(i int, v gfx.View) (MeshletVisibility, erro
 		return out, err
 	}
 	vp := v.Proj.Mul4(v.View)
-	eye := v.View.Inv().Col(3).Vec3()
+	// The eye of a parallel view is a direction, the same from every point.
+	eye := v.View.Inv().Col(3)
+	parallel := v.Proj[15] != 0
+	if parallel {
+		eye = v.View.Row(2).Vec3().Vec4(0)
+	}
 	var planes [5]mgl32.Vec4
 	for k, p := range [5][2]int{{3, 0}, {3, 0}, {3, 1}, {3, 1}, {3, 2}} {
 		a, b := vp.Row(p[0]), vp.Row(p[1])
@@ -310,6 +315,9 @@ func (r *Renderer) MeshletVisibility(i int, v gfx.View) (MeshletVisibility, erro
 		base := int(c.instBase[pi])
 		xf := c.jobXform[k]
 		s := maxScale(xf)
+		// The cones hold in the mesh's own space, as in cull.wgsl.
+		solid := xf.Det() != 0
+		local := xf.Inv().Mul4x1(eye).Vec3()
 		for m, ml := range c.jobLevel[k].meshlets {
 			out.Meshlets++
 			if binary.LittleEndian.Uint32(words[4*(base+m):]) != 0 {
@@ -325,10 +333,12 @@ func (r *Renderer) MeshletVisibility(i int, v gfx.View) (MeshletVisibility, erro
 					break
 				}
 			}
-			if !outside && ml.ConeCutoff < 1 {
-				apex := xf.Mul4x1(ml.ConeApex.Vec4(1)).Vec3()
-				axis := xf.Mul4x1(ml.ConeAxis.Vec4(0)).Vec3().Normalize()
-				if apex.Sub(eye).Normalize().Dot(axis) >= ml.ConeCutoff {
+			if !outside && ml.ConeCutoff < 1 && solid {
+				look := ml.ConeApex.Sub(local)
+				if parallel {
+					look = local.Mul(-1)
+				}
+				if look.Normalize().Dot(ml.ConeAxis) >= ml.ConeCutoff {
 					outside = true
 					out.Backfacing++
 				}

@@ -17,7 +17,8 @@ import (
 // library (§11): cmd/assetbake and the editor call the same importers
 // in-process. An importer must be deterministic: the same source,
 // settings and dependencies give the same bytes on every machine (bake
-// with scalar code only, rule W9), so a CI double-bake can compare bytes.
+// with scalar code only, rule W9), so a CI double-bake can compare bytes. A
+// [Baker] imports several sources at the same time.
 type Importer interface {
 	// Name identifies the importer in .meta files and the bake cache key.
 	Name() string
@@ -57,7 +58,7 @@ type ImportContext struct {
 	read     func(p string) ([]byte, error)
 	source   func(g assets.GUID) (string, bool) // GUID -> source path; set by the Baker
 	outputs  []Output
-	deps     map[string]string // path -> sha256 hex
+	deps     map[string]string // path -> sha256 hex, "" when it could not be read
 	warnings []Warning
 }
 
@@ -83,7 +84,8 @@ func (c *ImportContext) Outputs() []Output { return c.outputs }
 // Warnings returns the warnings recorded so far.
 func (c *ImportContext) Warnings() []string { return warningMessages(c.warnings) }
 
-// Deps returns the asset-root paths read so far, sorted.
+// Deps returns the asset-root paths read so far, sorted, with those that
+// could not be read.
 func (c *ImportContext) Deps() []string { return sortedKeys(c.deps) }
 
 // DecodeSettings decodes Settings into v, which holds the defaults. An
@@ -121,10 +123,12 @@ func resolvePath(from, ref string) (string, error) {
 
 // ReadFile reads another file under the asset root (an include, an
 // external glTF buffer or image) and records it as a dependency: when it
-// changes, this source re-bakes. p is an asset-root path; see Resolve.
+// changes, or appears if it is missing, this source re-bakes. p is an
+// asset-root path; see Resolve.
 func (c *ImportContext) ReadFile(p string) ([]byte, error) {
 	b, err := c.read(p)
 	if err != nil {
+		c.deps[p] = ""
 		return nil, err
 	}
 	sum := sha256.Sum256(b)
@@ -134,7 +138,8 @@ func (c *ImportContext) ReadFile(p string) ([]byte, error) {
 
 // ReadSource reads the source file whose GUID is g (a prefab a scene
 // instances) and records it and its .meta as dependencies, so a change to
-// either re-bakes this source. Outside a [Baker] every GUID is unknown.
+// either re-bakes this source, and so does a new source with an unknown
+// GUID. Outside a [Baker] every GUID is unknown.
 func (c *ImportContext) ReadSource(g assets.GUID) (string, []byte, error) {
 	var p string
 	ok := false
@@ -142,6 +147,7 @@ func (c *ImportContext) ReadSource(g assets.GUID) (string, []byte, error) {
 		p, ok = c.source(g)
 	}
 	if !ok {
+		c.deps[guidDep(g)] = ""
 		return "", nil, assets.NotFound(g)
 	}
 	if _, err := c.ReadFile(p + MetaExt); err != nil {
@@ -153,6 +159,10 @@ func (c *ImportContext) ReadSource(g assets.GUID) (string, []byte, error) {
 	}
 	return p, b, nil
 }
+
+// guidDep is the dependency on a GUID that no source has. No asset-root
+// path starts with a slash.
+func guidDep(g assets.GUID) string { return "/" + g.String() }
 
 // GUIDOf returns the GUID that Emit gives the sub-asset of kind and name;
 // "" names the source's own asset.

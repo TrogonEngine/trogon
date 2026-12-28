@@ -88,7 +88,7 @@ func (u *MeshUpload) Step(budget int) (gfx.MeshID, error) {
 				u.indices = nil
 				continue
 			}
-			id, err := u.publish(true)
+			id, err := u.publish(true, nil)
 			delete(u.owner.pendingMeshes, u)
 			*u = MeshUpload{}
 			return id, err

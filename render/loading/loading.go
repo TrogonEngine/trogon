@@ -82,8 +82,8 @@ type Plugin struct {
 	failed     bool // Show, once in the log
 }
 
-// New returns the plugin.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the plugin.
+func NewPlugin(cfg Config) *Plugin {
 	if cfg.Longest <= 0 {
 		cfg.Longest = time.Minute
 	}

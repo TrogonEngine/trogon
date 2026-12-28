@@ -47,8 +47,14 @@ func TestPageArchive(t *testing.T) {
 			t.Fatal(err)
 		}
 		ref, _ := h.Load(i)
-		if actual.Format != ref.Format || !slices.Equal(actual.Vertices, ref.Vertices) || !slices.Equal(actual.Indices, ref.Indices) {
+		if actual.Format != ref.Format || len(actual.Vertices) != len(ref.Vertices) || !slices.Equal(actual.Indices, ref.Indices) {
 			t.Fatal("geometry changed", i)
+		}
+		for j, v := range actual.Vertices {
+			delta := v - ref.Vertices[j]
+			if j%12 >= 3 && delta != 0 || delta > 4.0/131070+1e-7 || delta < -(4.0/131070+1e-7) {
+				t.Fatal("quantization error", i, j, delta)
+			}
 		}
 	}
 	for _, length := range []int{1, 23, 30, a.Len() - 1} {
@@ -180,15 +186,26 @@ func checkArchiveStreaming(t *testing.T, backend gfx.Backend) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := start(t, r, a.Config(len(a.Pages), .1, 2))
+	cfg := a.Config(len(a.Pages), .1, 3)
+	cfg.TransitionFrames = 5
+	cfg.ParallelReads = 3
+	s := start(t, r, cfg)
+	transitions := 0
 	pixels := make([]byte, size*size*4)
-	for frame := range 128 {
+	begin := time.Now()
+	for frame := 0; time.Since(begin) < 10*time.Second; frame++ {
 		p := camera(0, 0)
 		st, err := s.Append(p, 1536)
 		if err != nil || st.UploadedBytes > 1536 || st.Resident > len(a.Pages) {
 			t.Fatal(st, err)
 		}
-		if err = r.Render(p); err != nil {
+		if frame%128 == 127 {
+			t.Log("stream status", frame, st, r.Settled(0))
+		}
+		if st.Transitioning && len(p.Morphs) > 0 {
+			transitions++
+		}
+		if err = r.PrewarmFrame(p); err != nil {
 			t.Fatal(err)
 		}
 		if err = r.ReadView(0, pixels); err != nil {
@@ -201,11 +218,14 @@ func checkArchiveStreaming(t *testing.T, backend gfx.Backend) {
 				}
 			}
 		}
-		if st.Pending == 0 {
+		if st.Pending == 0 && !st.Transitioning {
+			if transitions < 10 {
+				t.Fatal("transition skipped", transitions)
+			}
 			if frame < 2 || st.Drawn != 4 || st.Resident != 7 {
 				t.Fatal("expected detail transition", st)
 			}
-			t.Logf("all four leaves visible after %d frames", frame+1)
+			t.Logf("all four leaves visible after %d frames in %v, %d morph frames", frame+1, time.Since(begin), transitions)
 			return
 		}
 	}

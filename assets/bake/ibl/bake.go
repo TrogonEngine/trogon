@@ -16,6 +16,7 @@ type vec = mgl64.Vec3
 // Bake converts a 2:1 RGBE panorama (flat or scanline RLE) to six WebGPU
 // faces, a GGX mip chain, cosine-weighted irradiance divided by pi, and
 // the renderer's BRDF table. Size is the edge of the finest specular mip.
+// Lights of any size keep their share of the light in every texture.
 // The input is limited to 128 MiB and 8192 by 4096 pixels. The centre
 // looks along +X, longitude increases toward +Z, and +Y is up.
 func Bake(data []byte, size uint32) (*env.Map, error) {
@@ -28,96 +29,81 @@ func Bake(data []byte, size uint32) (*env.Map, error) {
 	}
 	mips := env.Mips(size)
 	out := &env.Map{Size: size, Specular: make([][6][]byte, mips), BRDF: env.BRDFTable(env.BRDFSize)}
-	for m := range mips {
-		var samples []tap
-		if m != 0 {
-			samples = kernel(128, float64(m)/float64(mips-1), false)
-		}
-		out.Specular[m] = p.cube(int(size>>m), samples)
+	// Every texel gathers the light of the whole panorama. Point samples
+	// would miss a light smaller than the gap between them, such as the sun,
+	// or count it far too much.
+	chain := []*cube{p.cube(max(int(size), finestSize))}
+	for last := chain[0]; last.size > 1; {
+		last = last.half()
+		chain = append(chain, last)
 	}
-	out.Irradiance = p.cube(env.IrradianceSize, kernel(512, 0, true))
+	out.Specular[0] = chain[len(chain)-bits.Len32(size)].encode()
+	for m := 1; m < len(out.Specular); m++ {
+		roughness := float64(m) / float64(mips-1)
+		out.Specular[m] = render(int(size>>m), func(n vec) vec { return gather(chain, n, roughness) }).encode()
+	}
+	// The lobe of a fully rough mirror is the cosine of a diffuse surface.
+	out.Irradiance = render(env.IrradianceSize, func(n vec) vec { return gather(chain, n, 1) }).encode()
 	if err := out.Validate(); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// Match face_dir in env.wgsl. Both coordinates run from -1 to 1 and
+// finestSize is the least edge of the cube that light is gathered from. Its
+// texels are 1.4 degrees wide.
+const finestSize = 64
+
+// direction matches face_dir in env.wgsl. Both coordinates run from -1 to 1 and
 // t increases down the image.
 func direction(face int, s, t float64) vec {
 	return [...]vec{{1, -t, -s}, {-1, -t, s}, {s, 1, t}, {s, -1, -t}, {s, -t, 1}, {-s, -t, -1}}[face].Normalize()
 }
 
-type tap struct {
-	l      vec
-	weight float64
+// gather returns the average of the light around n that a mirror of some
+// roughness, seen head on, reflects. The shader samples the same lobe: the
+// GGX density of the half vector times the cosine. Chain holds the light as
+// cubes from the finest to a single texel a face.
+func gather(chain []*cube, n vec, roughness float64) vec {
+	g := gatherer{chain: chain, n: n, a2: math.Pow(roughness, 4)}
+	// Rough lobes have few texels to fill, so they can afford finer steps.
+	g.step2 = math.Pow(.08/roughness, 2)
+	for face := range 6 {
+		g.visit(len(chain)-1, face, 0, 0)
+	}
+	return g.sum.Mul(1 / g.total)
 }
 
-// Precompute the shader's Hammersley samples in tangent space once per
-// level. The GGX half vector h gives l = 2(n.h)h - n with n = (0,0,1).
-// Diffuse uses a cosine-distributed hemisphere, so its weights are equal.
-func kernel(count int, roughness float64, diffuse bool) []tap {
-	taps := make([]tap, 0, count)
-	a := roughness * roughness
-	var total float64
-	for i := range count {
-		y := float64(bits.Reverse32(uint32(i))) / 0x1p32
-		sn, cs := math.Sincos(2 * math.Pi * float64(i) / float64(count))
-		s, c, w := math.Sqrt(y), math.Sqrt(1-y), 1.0
-		if !diffuse {
-			z := (1 - y) / (1 + (a*a-1)*y)
-			c = 2*z - 1
-			if c <= 0 {
-				continue
-			}
-			s = 2 * math.Sqrt(z*(1-z))
-			w = c
+type gatherer struct {
+	chain     []*cube
+	n         vec
+	a2, step2 float64
+	sum       vec
+	total     float64
+}
+
+// visit adds the light of one texel, or of the four below it where the lobe
+// changes too much across it.
+func (g *gatherer) visit(level, face, x, y int) {
+	c := g.chain[level]
+	i := y*c.size + x
+	cos := g.n.Dot(c.dirs[face][i])
+	if cos < -c.width {
+		return // behind the surface
+	}
+	half := (1 + cos) / 2 // the squared cosine to the half vector
+	// Off the axis the lobe changes over an angle of about its distance.
+	if level > 0 && c.width*c.width > g.step2*(g.a2+1-half) {
+		for k := range 4 {
+			g.visit(level-1, face, 2*x+k&1, 2*y+k>>1)
 		}
-		taps = append(taps, tap{l: vec{s * cs, s * sn, c}, weight: w})
-		total += w
+		return
 	}
-	for i := range taps {
-		taps[i].weight /= total
+	d := 1 + (g.a2-1)*half
+	w := max(cos, 0) * c.areas[i] / (d * d)
+	l := &c.faces[face][i]
+	for k := range g.sum {
+		g.sum[k] += w * l[k]
 	}
-	return taps
-}
-
-func (p *panorama) filter(n vec, taps []tap) vec {
-	if len(taps) == 0 {
-		return p.sample(n)
-	}
-	up := vec{0, 1, 0}
-	if math.Abs(n[1]) > .999 {
-		up = vec{1, 0, 0}
-	}
-	t := up.Cross(n).Normalize()
-	b := n.Cross(t)
-	var sum vec
-	for _, tap := range taps {
-		d := t.Mul(tap.l[0]).Add(b.Mul(tap.l[1])).Add(n.Mul(tap.l[2]))
-		sum = sum.Add(p.sample(d).Mul(tap.weight))
-	}
-	return sum
-}
-
-func (p *panorama) cube(size int, taps []tap) [6][]byte {
-	var faces [6][]byte
-	step := 2 / float64(size)
-	for face := range faces {
-		dst := make([]byte, size*size*8)
-		faces[face] = dst
-		for y := range size {
-			for x := range size {
-				n := direction(face, (float64(x)+.5)*step-1, (float64(y)+.5)*step-1)
-				for i, c := range p.filter(n, taps) {
-					// Keep the full RGBE dynamic range through convolution,
-					// saturating only at the largest finite half float.
-					env.PutF16(dst[2*i:], float32(min(c, 65504)))
-				}
-				env.PutF16(dst[6:], 1)
-				dst = dst[8:]
-			}
-		}
-	}
-	return faces
+	g.total += w
 }

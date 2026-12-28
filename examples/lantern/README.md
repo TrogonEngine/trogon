@@ -15,7 +15,7 @@ CGO_ENABLED=0 go run ./examples/lantern
 
 With the lantern covered you walk slowly and see little, but a shade notices you only from two metres instead of seven. Oil burns only while the lantern shines. When it runs out you go on in the dark.
 
-Progress and best times are saved after each level. `-saves-dir DIR` keeps them elsewhere, `-level 3` starts at a level and `-mute` starts without sound.
+Progress and best times are saved after each level. `-saves-dir DIR` keeps them elsewhere, `-level 3` starts at a level, `-seconds 60` ends the game after a minute and `-mute` starts without sound.
 
 ## What to look at
 

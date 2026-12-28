@@ -69,8 +69,8 @@ fn surface_step(px: vec2<i32>, d: vec2<i32>, here: vec4<f32>) -> vec3<f32> {
     return here.xyz - last.xyz;
 }
 
-fn decal_sample(tex:texture_2d<f32>,bit:u32,uv:vec2<f32>,ux:vec2<f32>,uy:vec2<f32>)->vec4<f32>{
-    if (material.uv_sets.w&bit)!=0u {return neural_grad(tex,uv,ux,uy);}
+fn decal_sample(tex:texture_2d<f32>,bit:u32,base:u32,uv:vec2<f32>,ux:vec2<f32>,uy:vec2<f32>)->vec4<f32>{
+    if (material.uv_sets.w&bit)!=0u {return neural_grad(tex,base,uv,ux,uy);}
     return textureSampleGrad(tex,material_sampler,uv,ux,uy);
 }
 
@@ -109,11 +109,16 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
     let uy = vec2<f32>(dot(in.inv0.xyz, dy), -dot(in.inv1.xyz, dy));
     // Materials repeat their textures: stay half a texel of the mip in use
     // inside, or the opposite edge would show.
-    let texel = 1.0 / vec2<f32>(textureDimensions(base_color_tex));
+    var size = textureDimensions(base_color_tex);
+    if ((material.uv_sets.w & 32u) != 0u) {
+        // The binding holds the words of the model, whose header has the size.
+        size = vec2<u32>(packed_word(base_color_tex, material.uv_sets.y + 1u), packed_word(base_color_tex, material.uv_sets.y + 2u));
+    }
+    let texel = 1.0 / vec2<f32>(size);
     let inset = min(0.5 * max(texel, max(abs(ux), abs(uy))), vec2<f32>(0.5));
     let uv = clamp(vec2<f32>(local.x + 0.5, 0.5 - local.y), inset, 1.0 - inset);
     let channels = u32(in.params.w);
-    let sampled = material.base_color * in.color * decal_sample(base_color_tex,32u,uv,ux,uy);
+    let sampled = material.base_color * in.color * decal_sample(base_color_tex,32u,material.uv_sets.y,uv,ux,uy);
     let base = vec4<f32>(select(in.color.rgb, sampled.rgb, (channels & 1u) != 0u), sampled.a);
     let opacity = clamp(base.a, 0.0, 1.0) * fade;
     if (opacity <= 0.0) {
@@ -122,12 +127,12 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
 #ifdef UNLIT
     return vec4<f32>(base.rgb, opacity);
 #else
-    let mr = decal_sample(metal_rough_tex,64u,uv,ux,uy);
-    let emissive = decal_sample(emissive_tex,512u,uv,ux,uy).rgb;
-    let occ_tex = decal_sample(occlusion_tex,256u,uv,ux,uy).r;
+    let mr = decal_sample(metal_rough_tex,64u,material.neural.x,uv,ux,uy);
+    let emissive = decal_sample(emissive_tex,512u,material.neural.w,uv,ux,uy).rgb;
+    let occ_tex = decal_sample(occlusion_tex,256u,material.neural.z,uv,ux,uy).r;
     let geometric = n;
 #ifdef NORMAL_MAP
-    var tn = decal_sample(normal_tex,128u,uv,ux,uy).xyz * 2.0 - vec3<f32>(1.0);
+    var tn = decal_sample(normal_tex,128u,material.neural.y,uv,ux,uy).xyz * 2.0 - vec3<f32>(1.0);
     if (material.alpha.y > 0.5) {
         tn.z = sqrt(max(0.0, 1.0 - dot(tn.xy, tn.xy)));
     }
@@ -159,11 +164,8 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
     let sky = textureSampleLevel(env_irradiance, clamp_sampler, n, layer, 0.0).rgb * intensity;
     var ambient = sky * screen.x;
     if (frame.gi_min.w > 0.5) {
-        let outside = max(max(frame.gi_min.xyz - world, world - frame.gi_max.xyz), vec3<f32>(0.0));
-        let inside = clamp(1.0 - length(outside) * 2.0, 0.0, 1.0);
-        if (inside > 0.0) {
-            ambient = mix(ambient, gi_irradiance(world, n) * gi_occlusion(screen.x), inside);
-        }
+        let gi = gi_irradiance(world, n);
+        ambient = mix(ambient, gi.rgb * gi_occlusion(screen.x), gi.w);
     }
     var ambient_light = ambient * own;
     var openness = 1.0;
@@ -185,7 +187,7 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
     let sun_l = -frame.sun_dir.xyz;
     if (dot(n, sun_l) > 0.0) {
         let sun_vis = sun_shadow(world, geometric, view_dist, spin) * screen.y;
-        color = color + shade(n, v, sun_l, frame.sun_color.rgb * sun_vis, diffuse, f0, rough, layers.recovered);
+        color = color + shade(n, v, sun_l, frame.sun_color.rgb * glass_shadow(world, 0u) * sun_vis, diffuse, f0, rough, layers.recovered);
     }
     let cl = clusters[cluster_of(in.clip.xy, view_dist)];
     var left=select(1024u,frame.pixel_lights,frame.pixel_lights>0u);

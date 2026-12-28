@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/weather"
 	"github.com/trogonengine/trogon/editor/character"
 )
 
@@ -157,10 +158,10 @@ var sceneries = func() []scenery {
 	out := []scenery{
 		{name: "Studio", set: 0x969ba1, key: 7, rim: 11, keyC: vec{1, .95, .88}, rimC: vec{.82, .91, 1},
 			sun: gfx.DirectionalLight{Direction: vec{-.45, -1, -.75}, Color: vec{1.15, 1.1, 1.03}, Angle: .09},
-			env: gfx.Environment{Sky: gfx.Sky{Zenith: vec{.40, .415, .44}, Horizon: vec{.27, .28, .30}, Ground: vec{.14, .137, .134}}, Exposure: .85}},
+			env: gfx.Environment{Sky: weather.Sky{Zenith: vec{.40, .415, .44}, Horizon: vec{.27, .28, .30}, Ground: vec{.14, .137, .134}}, Exposure: .85}},
 		{name: "Dark studio", set: 0x25282d, key: 10, rim: 34, keyC: vec{1, .92, .82}, rimC: vec{.5, .72, 1},
 			sun: gfx.DirectionalLight{Direction: vec{-.6, -1, -.5}, Color: vec{.8, .76, .7}, Angle: .09},
-			env: gfx.Environment{Sky: gfx.Sky{Zenith: vec{.10, .11, .13}, Horizon: vec{.06, .065, .075}, Ground: vec{.03, .03, .03}}, Exposure: 1.1}},
+			env: gfx.Environment{Sky: weather.Sky{Zenith: vec{.10, .11, .13}, Horizon: vec{.06, .065, .075}, Ground: vec{.03, .03, .03}}, Exposure: 1.1}},
 	}
 	for _, l := range stageLooks {
 		out = append(out, scenery{name: l.Name, set: 0x77756c, outdoor: true, sun: l.Sun, env: l.Environment})
@@ -192,7 +193,7 @@ func (st *stage) scene(e *studio, front figureActor, panel image.Rectangle) *fig
 	front.weights, front.colors = st.weights(cast, st.pose), st.colors(cast)
 	s := &figureScene{actors: []figureActor{front}, sun: set.sun, env: set.env}
 	if mate := st.partner(e); mate != nil {
-		mesh := st.mesh(mate.Assembly)
+		mesh := st.mesh(e, mate.Assembly)
 		if mesh.prepare(e.root, mate.Assembly) {
 			side := st.spread(e)
 			s.actors[0].at[0] = -side
@@ -225,7 +226,7 @@ func (st *stage) scene(e *studio, front figureActor, panel image.Rectangle) *fig
 	} else {
 		// Light without a sky, so that nothing but the character shows.
 		sky := s.env.Sky
-		s.env.Sky = gfx.Sky{}
+		s.env.Sky = weather.Sky{}
 		mean := sky.Zenith.Add(sky.Horizon).Add(sky.Ground).Mul(1. / 3)
 		bright := max(.01, (s.sun.Color[0]+s.sun.Color[1]+s.sun.Color[2])/3)
 		s.sun.Ambient = (mean[0] + mean[1] + mean[2]) / 3 / bright
@@ -265,8 +266,11 @@ func (st *stage) scene(e *studio, front figureActor, panel image.Rectangle) *fig
 	return s
 }
 
-// mesh is the drawn form of a character that is not open.
-func (st *stage) mesh(asm *character.Assembly) *characterMesh {
+// mesh is the drawn form of a character.
+func (st *stage) mesh(e *studio, asm *character.Assembly) *characterMesh {
+	if asm == e.char.ed.Assembly() {
+		return &e.char.mesh
+	}
 	if st.meshes == nil {
 		st.meshes = map[*character.Assembly]*characterMesh{}
 	}
@@ -310,16 +314,10 @@ func (st *stage) request(e *studio) {
 // sitting has the character of a roster picture pose far below the stage,
 // where only the picture's own camera sees it.
 func (st *stage) sitting(e *studio, s *figureScene) {
-	c := st.casts[st.sitter]
-	var err error
-	if c == nil {
-		if c, err = character.LoadCast(e.root, st.sitter); err == nil {
-			st.casts[st.sitter] = c
-		}
-	}
+	c, err := st.cast(e, st.sitter)
 	var m *characterMesh
 	if err == nil {
-		m = st.mesh(c.Assembly)
+		m = st.mesh(e, c.Assembly)
 		if !m.prepare(e.root, c.Assembly) {
 			err = fmt.Errorf("%s: %w", st.sitter, m.problem())
 		}

@@ -3,15 +3,76 @@ package window
 import (
 	"fmt"
 	"image"
-	"time"
+	"slices"
 
 	"github.com/gogpu/gpucontext"
 	gogpu "github.com/trogonengine/platform"
 )
 
+// layer is the texture of one panel or overlay. img is the image it holds, or
+// nil when that image has changed since.
+type layer struct {
+	tex *gogpu.Texture
+	img *image.RGBA
+}
+
+// beginDraw starts a draw half on dc. Layers the last one did not draw go.
+func (p *Plugin) beginDraw(dc *gogpu.Context) {
+	p.dc, p.asked, p.gotImage = dc, false, false
+	p.freeLayers(p.drawn)
+}
+
+// freeLayers frees all layers but the first keep, and counts none as drawn.
+func (p *Plugin) freeLayers(keep int) {
+	for _, l := range p.layers[keep:] {
+		l.tex.Destroy()
+	}
+	clear(p.layers[keep:])
+	p.layers, p.drawn = p.layers[:keep], 0
+}
+
+// layerOf returns the index of the layer that holds img, or -1.
+func (p *Plugin) layerOf(img *image.RGBA) int {
+	return slices.IndexFunc(p.layers, func(l layer) bool { return l.img == img })
+}
+
+// uploadLayer returns the index of a layer that holds img, uploading it if
+// none does. An upload reaches the GPU before all draws of the frame, so it
+// never goes to a layer the frame has drawn already.
+func (p *Plugin) uploadLayer(img *image.RGBA) (int, error) {
+	if i := p.layerOf(img); i >= 0 {
+		return i, nil
+	}
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	if img.Stride != 4*w || w <= 0 || h <= 0 {
+		return -1, fmt.Errorf("window: invalid panel size")
+	}
+	for i := p.drawn; i < len(p.layers); i++ {
+		if l := &p.layers[i]; l.tex.Width() == w && l.tex.Height() == h {
+			if err := l.tex.UpdateData(img.Pix); err != nil {
+				return -1, err
+			}
+			l.img = img
+			return i, nil
+		}
+	}
+	made, err := p.dc.AsTextureDrawer().TextureCreator().NewTextureFromRGBA(w, h, img.Pix)
+	if err != nil {
+		return -1, err
+	}
+	tex := made.(*gogpu.Texture)
+	tex.SetPremultiplied(true)
+	p.panelScratch = nil
+	p.layers = append(p.layers, layer{tex, img})
+	return len(p.layers) - 1, nil
+}
+
 // DrawPanel composites the UI after the 3D pass. The caller supplies a
 // packed, immutable RGBA image and reuses it until the panel changes.
-// Call only in the draw half. A nil image hides the panel.
+// Call only in the draw half. A nil image hides the panel. A frame may draw
+// several panels, prompts and overlays, each over the ones before it. Like
+// [Plugin.DrawFrame] it draws nothing and returns nil when the frame has no
+// image, and in a frame without a scene it draws over black.
 func (p *Plugin) DrawPanel(img *image.RGBA) error {
 	return p.drawSurface(img, false, false, 0)
 }
@@ -38,49 +99,39 @@ func (p *Plugin) drawSurface(img *image.RGBA, full, bottom bool, dpi float32) er
 	if w == 0 || h == 0 {
 		return nil
 	}
-	if p.panelImage != img {
-		iw, ih := img.Rect.Dx(), img.Rect.Dy()
-		if img.Stride != 4*iw || iw <= 0 || ih <= 0 {
-			return fmt.Errorf("window: invalid panel size")
-		}
-		if p.panel != nil && p.panel.Width() == iw && p.panel.Height() == ih {
-			if err := p.panel.UpdateData(img.Pix); err != nil {
-				return err
-			}
-		} else {
-			tex, err := p.dc.AsTextureDrawer().TextureCreator().NewTextureFromRGBA(iw, ih, img.Pix)
-			if err != nil {
-				return err
-			}
-			if p.panel != nil {
-				p.panel.Destroy()
-			}
-			p.panel = tex.(*gogpu.Texture)
-			p.panelScratch = nil
-			p.panel.SetPremultiplied(true)
-		}
-		p.panelImage = img
+	at, err := p.uploadLayer(img)
+	if err != nil {
+		return err
 	}
+	tex := p.layers[at].tex
 	if dpi <= 0 {
 		dpi = float32(p.dc.ScaleFactor())
 	}
 	ox, oy, scale := panelBounds(int(w), int(h), dpi, img)
-	width, height := float32(p.panel.Width())*scale, float32(p.panel.Height())*scale
+	width, height := float32(tex.Width())*scale, float32(tex.Height())*scale
 	if bottom {
 		oy = max(0, float32(h)-height-34*scale)
 	}
 	if full {
 		ox, oy, width, height = 0, 0, float32(w), float32(h)
 	}
-	p.dc.MarkPreserveContent()
-	err := p.dc.DrawTextureScaled(p.panel, ox, oy, width, height)
-	if err == nil {
-		if !p.gotImage {
-			p.acquired.Store(time.Now().UnixNano())
-		}
-		p.asked, p.gotImage = true, true
+	if at >= p.drawn {
+		// Each layer keeps the place of its call, so an image that changes
+		// takes the texture it had and not one that is still to be drawn.
+		p.layers[p.drawn], p.layers[at] = p.layers[at], p.layers[p.drawn]
+		p.drawn++
 	}
-	return err
+	if !p.gotImage {
+		if p.asked {
+			return nil // the scene got no image: do not present one without it
+		}
+		if _, _, _, ok := p.Frame(); !ok {
+			return nil
+		}
+		p.dc.Clear(0, 0, 0, 1) // the contents of a new image are undefined
+	}
+	p.dc.MarkPreserveContent()
+	return p.dc.DrawTextureScaled(tex, ox, oy, width, height)
 }
 
 // PanelPoint converts physical framebuffer coordinates back to UI pixels.
@@ -113,15 +164,20 @@ func panelBounds(w, h int, dpi float32, img *image.RGBA) (x, y, scale float32) {
 // DrawOverlayRegion refreshes a changed rectangle in a retained overlay.
 // When the surface has no matching cached texture drawSurface uploads it.
 func (p *Plugin) DrawOverlayRegion(img *image.RGBA, region image.Rectangle) error {
-	if img != nil && img == p.panelImage && p.panel != nil && !region.Empty() {
+	if at := p.layerOf(img); img != nil && at >= 0 && !region.Empty() {
 		if p.dc == nil || !region.In(img.Rect) {
 			return fmt.Errorf("window: invalid overlay update")
+		}
+		if at < p.drawn {
+			// The frame shows this texture as it is: the new picture needs another.
+			p.layers[at].img = nil
+			return p.DrawOverlay(img)
 		}
 		data, layout, err := p.overlayData(img, region)
 		if err != nil {
 			return err
 		}
-		if err := p.panel.UpdateRegion(region, data, layout); err != nil {
+		if err := p.layers[at].tex.UpdateRegion(region, data, layout); err != nil {
 			return err
 		}
 	}

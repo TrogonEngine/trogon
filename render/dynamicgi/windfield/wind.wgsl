@@ -12,6 +12,27 @@ fn wind_position(world: vec4<f32>, height: f32, tip: f32, bend: vec4<f32>) -> ve
         velocity += flow.xy*(1.0-smoothstep(0.0,1.0,dot(gap,gap)*flow.w));
     }
     let time = frame.wind_phase.z;
+    if frame.wind_phase.w>1.0 && dot(velocity,velocity)>1e-6 {
+        let speed=length(velocity);
+        let along=velocity/speed;
+        let across=vec2<f32>(-along.y,along.x);
+        for(var j=0u;j<u32(frame.wind_phase.w)-1u;j++){
+            let c=frame.wind_boxes[j*2u];
+            let h=frame.wind_boxes[j*2u+1u].xyz;
+            let r=world.xz-c.xz;
+            let x=dot(r,along)-dot(abs(along),h.xz);
+            let y=dot(r,across);
+            let reach=max(1.0,12.0*h.y);
+            if x<0.0 || x>reach {continue;}
+            let width=dot(abs(across),h.xz)+x*0.07;
+            let edge=max(0.05,min(0.25*width,0.2*h.y)+0.04*x);
+            let side=smoothstep(0.0,2.0*edge,width+edge-abs(y));
+            let up=smoothstep(0.0,max(0.01,0.3*h.y),h.y*1.15-abs(world.y-c.y));
+            let lee=c.w*side*up*(1.0-smoothstep(0.0,reach,x));
+            let swirl=sin(2.2*y+3.1*time-x*0.85)*(0.08+0.18*(1.0-side));
+            velocity=velocity*(1.0-0.87*lee)+across*(lee*speed*swirl);
+        }
+    }
     let p = (world.xz+frame.wind_phase.xy)*(6.2831853/1024.0);
     // Advect the broad front with the prevailing wind. The smaller
     // eddies travel obliquely through it, including inside channels.

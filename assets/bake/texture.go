@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
 	_ "image/jpeg" // registers the JPEG decoder for image.Decode
 	_ "image/png"  // registers the PNG decoder for image.Decode
@@ -29,7 +30,8 @@ type TextureSettings struct {
 	// RG11 for normal maps and ASTC 4x4 otherwise, or ETC2 on an "-etc2"
 	// target. A format of the other family is baked as its counterpart
 	// (bc1 and etc2, bc4 and eac-r11, bc5 and eac-rg11, bc7 and ASTC), so
-	// one setting serves every target.
+	// one setting serves every target. BC1 is for opaque images: one with
+	// alpha is baked as BC7.
 	Compression string `json:"compression,omitempty"`
 	// NormalMap marks a tangent-space normal map: linear, and with auto
 	// compression stored as BC5 with Z reconstructed by the shader.
@@ -72,7 +74,7 @@ type TextureImporter struct{}
 func (TextureImporter) Name() string { return "texture" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (TextureImporter) Version() int { return 2 }
+func (TextureImporter) Version() int { return 3 }
 
 // Extensions implements [Importer].
 func (TextureImporter) Extensions() []string {
@@ -86,7 +88,9 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 		return err
 	}
 	s.Target = in.Target
-	rgba, w, h, err := decodeImage(ctx, in.Source, in.Limits)
+	var c codecs
+	defer c.close()
+	rgba, w, h, err := decodeImage(ctx, &c, in.Source, in.Limits)
 	if err != nil {
 		return err
 	}
@@ -105,15 +109,17 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 // image into tightly packed, non-premultiplied RGBA8. It checks the
 // dimensions against the limits before decoding the pixels (§15.15).
 func DecodeImage(data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
-	return decodeImage(context.Background(), data, lim)
+	var c codecs
+	defer c.close()
+	return decodeImage(context.Background(), &c, data, lim)
 }
 
-func decodeImage(ctx context.Context, data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
+func decodeImage(ctx context.Context, c *codecs, data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
 	if bytes.HasPrefix(data, []byte("sB")) {
-		return decodeBasisFile(ctx, data, lim)
+		return decodeBasisFile(ctx, c, data, lim)
 	}
 	if isBasis(data) {
-		return decodeBasis(ctx, data, lim)
+		return decodeBasis(ctx, c, data, lim)
 	}
 	decode := paintFormat(data)
 	if decode == nil {
@@ -145,8 +151,31 @@ func decodeStandard(data []byte, lim assets.Limits) (*image.NRGBA, error) {
 	}
 	b := img.Bounds()
 	n, ok := img.(*image.NRGBA)
-	if !ok || n.Stride != 4*b.Dx() || b.Min != (image.Point{}) {
-		n = image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	if ok && n.Stride == 4*b.Dx() && b.Min == (image.Point{}) {
+		return n, nil
+	}
+	n = image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	// Package draw multiplies by alpha, which loses the colour under
+	// transparent texels. Mips and filtering need it.
+	switch img := img.(type) {
+	case *image.NRGBA64:
+		for y := range b.Dy() {
+			row := n.Pix[y*n.Stride:][:n.Stride]
+			for i := range row {
+				row[i] = img.Pix[y*img.Stride+2*i] // the high byte
+			}
+		}
+	case *image.Paletted:
+		palette := make([]color.NRGBA, len(img.Palette))
+		for i, c := range img.Palette {
+			palette[i] = color.NRGBAModel.Convert(c).(color.NRGBA)
+		}
+		for y := range b.Dy() {
+			for x := range b.Dx() {
+				n.SetNRGBA(x, y, palette[img.Pix[y*img.Stride+x]])
+			}
+		}
+	default:
 		draw.Draw(n, n.Bounds(), img, b.Min, draw.Src)
 	}
 	return n, nil
@@ -190,6 +219,8 @@ func BakeTexture(name string, rgba []byte, w, h int, s TextureSettings, lim asse
 		}
 		warn = append(warn, fmt.Sprintf("%dx%d is not a multiple of %d; %s", w, h, b, stored))
 		format = fallback
+	} else if s.Compression == "bc1" && (format == assets.TexBC7 || format == assets.TexBC7SRGB) {
+		warn = append(warn, "bc1 would lose the alpha; stored as "+format.String())
 	}
 	t := &assets.Texture{Name: name, Format: format, Width: uint32(w), Height: uint32(h)}
 	if (format == assets.TexBC5 || format == assets.TexEACRG11) && s.NormalMap {
@@ -221,7 +252,7 @@ func BakeTexture(name string, rgba []byte, w, h int, s TextureSettings, lim asse
 }
 
 // pickFormat returns the format the settings ask for on their target. An
-// opaque image takes ETC2 without alpha.
+// opaque image takes ETC2 without alpha, and only an opaque one BC1.
 func pickFormat(s TextureSettings, srgb, opaque bool) (assets.TextureFormat, error) {
 	pick := func(linear, color assets.TextureFormat) assets.TextureFormat {
 		if srgb {
@@ -229,8 +260,9 @@ func pickFormat(s TextureSettings, srgb, opaque bool) (assets.TextureFormat, err
 		}
 		return linear
 	}
-	etc2 := pick(assets.TexETC2RGBA8, assets.TexETC2RGBA8SRGB)
+	etc2, bc1 := pick(assets.TexETC2RGBA8, assets.TexETC2RGBA8SRGB), pick(assets.TexBC7, assets.TexBC7SRGB)
 	if opaque {
+		bc1 = pick(assets.TexBC1, assets.TexBC1SRGB)
 		etc2 = pick(assets.TexETC2RGB8, assets.TexETC2RGB8SRGB)
 	}
 	mobile := MobileTarget(s.Target)
@@ -250,7 +282,7 @@ func pickFormat(s TextureSettings, srgb, opaque bool) (assets.TextureFormat, err
 		desktop = pick(assets.TexRGBA8, assets.TexRGBA8SRGB)
 		phone = desktop
 	case "bc1", "etc2":
-		desktop, phone = pick(assets.TexBC1, assets.TexBC1SRGB), etc2
+		desktop, phone = bc1, etc2
 	case "bc4", "eac-r11":
 		desktop, phone = assets.TexBC4, assets.TexEACR11
 	case "bc5", "eac-rg11":

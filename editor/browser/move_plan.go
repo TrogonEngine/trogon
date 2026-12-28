@@ -2,10 +2,12 @@ package browser
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json/v2"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -47,14 +49,48 @@ type moveWork struct {
 
 // ReviewMove never writes to the project. Discarding a plan cancels it.
 func ReviewMove(ctx context.Context, root *os.Root, from, to string) (MovePlan, error) {
-	work, err := planMove(ctx, root, from, to)
+	work, err := planMove(ctx, root, new(inspector), from, to)
 	if err != nil {
+		return MovePlan{}, err
+	}
+	if err := apart(work.Links, []Moved{{from, to}}); err != nil {
 		return MovePlan{}, err
 	}
 	return work.MovePlan, nil
 }
 
-func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, error) {
+// apart refuses moves that part a screen from a picture it shows, or from a
+// screen it uses as a widget, or a volume from the later frames of its sequence.
+// A screen opens only pictures in its own folder and
+// those below it, and finds widgets by their names beside it.
+func apart(links []Binding, moves []Moved) error {
+	to := map[string]string{}
+	for _, m := range moves {
+		to[m.From] = m.To
+	}
+	reaches := func(screen, file string) bool {
+		dir := path.Dir(screen)
+		return dir == "." || strings.HasPrefix(file, dir+"/")
+	}
+	for _, l := range links {
+		if !strings.EqualFold(path.Ext(l.From), ".screen") && !l.form || !reaches(l.From, l.Target) {
+			continue
+		}
+		from, target := cmp.Or(to[l.From], l.From), cmp.Or(to[l.Target], l.Target)
+		if l.form {
+			if target != path.Join(path.Dir(from), path.Base(l.Target)) {
+				return fmt.Errorf("%s uses %s by its name, from the same folder. Keep the name and move them together", l.From, path.Base(l.Target))
+			}
+			continue
+		}
+		if !reaches(from, target) {
+			return fmt.Errorf("%s shows %s, and a screen finds pictures only in its own folder. Move them together", l.From, path.Base(l.Target))
+		}
+	}
+	return nil
+}
+
+func planMove(ctx context.Context, root *os.Root, c *inspector, from, to string) (*moveWork, error) {
 	if !valid(from) || !valid(to) || from == "." || to == "." || from == to || from == projectcfg.SettingsFile || to == projectcfg.SettingsFile ||
 		!strings.EqualFold(path.Ext(from), path.Ext(to)) || strings.ContainsAny(to, "#\x00\r\n:") {
 		return nil, fmt.Errorf("choose a different project path with the same extension: %w", fs.ErrInvalid)
@@ -75,7 +111,7 @@ func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, e
 	if err := checkDestination(root, from, to); err != nil {
 		return nil, err
 	}
-	g, err := Inspect(ctx, root)
+	g, err := c.inspect(ctx, root)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +136,7 @@ func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, e
 		}
 		w.Links = append(w.Links, l)
 		docs[l.From] = true
-		if !l.GUID.IsZero() {
+		if !l.GUID.IsZero() || l.form {
 			continue
 		}
 		newFrom, newTarget := l.From, l.Target
@@ -155,6 +191,15 @@ func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, e
 		if _, err = pathLinks(dst, after); err != nil {
 			return nil, err
 		}
+		if dst == projectcfg.SettingsFile {
+			// Settings refuse some names that a file may have, such as one
+			// with a comma.
+			if _, err := projectcfg.ParseSettings(data); err == nil {
+				if _, err = projectcfg.ParseSettings(after); err != nil {
+					return nil, fmt.Errorf("the project settings name this file and cannot hold the new name: %w", err)
+				}
+			}
+		}
 		w.edits = append(w.edits, rewrite{dst, data, after})
 		w.Rewrites = append(w.Rewrites, dst)
 		fmt.Fprintf(hash, "%q %x\n", dst, sha256.Sum256(after))
@@ -193,6 +238,12 @@ func replaceLinks(name string, data []byte, changes []replacement) ([]byte, erro
 		out.Write(body[pos:change.start])
 		if strings.EqualFold(path.Ext(name), ".wgsl") {
 			out.WriteString(strconv.Quote(change.value))
+		} else if strings.EqualFold(path.Ext(name), ".mtlx") {
+			out.WriteByte('"')
+			if err := xml.EscapeText(&out, []byte(change.value)); err != nil {
+				return nil, err
+			}
+			out.WriteByte('"')
 		} else {
 			encoded, err := json.Marshal(change.value)
 			if err != nil {
@@ -220,8 +271,11 @@ func replaceLinks(name string, data []byte, changes []replacement) ([]byte, erro
 // sidecar, consumers or their membership invalidate an earlier review.
 // Callers serialize publication with other edits and the asset watcher.
 func ConfirmMove(ctx context.Context, root *os.Root, from, to, token string) error {
-	w, err := planMove(ctx, root, from, to)
+	w, err := planMove(ctx, root, new(inspector), from, to)
 	if err != nil {
+		return err
+	}
+	if err := apart(w.Links, []Moved{{from, to}}); err != nil {
 		return err
 	}
 	if w.Token != token {

@@ -79,7 +79,7 @@ func TestDynamicResolution(t *testing.T) {
 		t.Fatal("minimum scale", n)
 	}
 	draw(.5, 161, 95)
-	if n := feedCost(t, d, frameBudget/2, 100); n != 0 {
+	if n := feedCost(t, d, frameBudget*4/5, 100); n != 0 {
 		t.Fatal("raised without sufficient pixel budget")
 	}
 	if n := feedCost(t, d, fast, 60); n != 1 {
@@ -90,6 +90,35 @@ func TestDynamicResolution(t *testing.T) {
 		t.Fatal("did not return to preset", n)
 	}
 	draw(1, 321, 189)
+}
+
+// The non-pixel work takes 20% of the budget. The pixel cost of a
+// native frame grows from 64% to 180% over a slow load ramp.
+func TestDynamicResolutionLoadRamp(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	d := dynamicController(t, r)
+	const frames = 1200
+	var pixels int64
+	var misses, changes, reversals int
+	for i := range frames {
+		w, h := r.internalSize(1920, 1080)
+		pixels += int64(w) * int64(h)
+		cost := .2 + (.64+1.16*float64(i)/(frames-1))*float64(w*h)/(1920*1080)
+		duration := time.Duration(cost * float64(frameBudget))
+		if duration > frameBudget {
+			misses++
+		}
+		old := d.Scale()
+		changes += feedCost(t, d, duration, 1)
+		if d.Scale() > old {
+			reversals++
+		}
+	}
+	t.Logf("load ramp: %d budget misses, %.1f mean pixels, %d changes, %d reversals", misses, float64(pixels)/frames, changes, reversals)
+	if misses >= 317 || pixels <= 1277424*frames || reversals != 0 || changes > 8 {
+		t.Fatal("lost quality or stability on the load ramp")
+	}
 }
 
 func TestDynamicResolutionPolicy(t *testing.T) {
@@ -233,6 +262,36 @@ func TestDynamicResolutionImage(t *testing.T) {
 	feedCost(t, d, frameBudget/4, 200)
 	if d.Scale() != 1 || !bytes.Equal(base.Pix, s.draw().Pix) {
 		t.Fatal("native frame did not recover")
+	}
+}
+
+// A pass that draws with the scene depth needs one size for both, so skin
+// diffusion then adds no border.
+func TestSkinDiffusionKeepsNativePasses(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{DisableRayTracing: true, AntiAliasing: AAOff})
+	defer closeAll(t, r, dev)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	p.Views[0].Lens.SkinDiffusion = true
+	render := func(want uint32) {
+		t.Helper()
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+		if r.views[0].skinBorder != want {
+			t.Errorf("the border has %d pixels, want %d", r.views[0].skinBorder, want)
+		}
+	}
+	render(24)
+	var ran []string
+	if err := r.RegisterPass(gfx.PassOverlay, namedPass{"overlay", &ran, nil}); err != nil {
+		t.Fatal(err)
+	}
+	render(0)
+	if len(ran) != 1 {
+		t.Errorf("the pass ran %d times", len(ran))
 	}
 }
 

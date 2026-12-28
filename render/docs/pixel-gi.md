@@ -45,23 +45,39 @@ In that room the converged light is within 2% of the path-traced reference,
 averaged over blocks of 8 x 8 pixels. The first frame after a camera cut is
 within 14%.
 
+## Moving receivers
+
+Set a unique, stable `Instance.MotionID` on each moving opaque or masked
+part. The renderer draws previous positions from the motion stream before
+tracing, including skinning, morph targets and streamed deformation. This
+also works with temporal antialiasing off. The velocity target costs eight
+bytes per allocated pixel if the view did not already need it.
+
+Previous depth, normal and owner must match at the projected position.
+Large jumps discard accumulated lighting. A secondary hit without reliable
+motion continues its path. The opaque velocity field holds 2,047 distinct
+owners across adjacent frames. Additional owners skip history. Untagged
+geometry follows the camera.
+
 ## Transparent receivers
 
-Up to two alpha-blended PBR surfaces ahead of opaque geometry or sky
-get separate depth and history. The receiver samples the nearest matching
-depth. Each layer costs eight bytes of history and an RGBA16F band per
-full-resolution pixel. If device limits prevent two layers, the renderer
-tries one and then opaque GI alone. Materials sampling a separate
-refraction snapshot keep ambient light.
+Up to four alpha-blended PBR surfaces in front of opaque geometry or the
+sky get independent paths, depths and histories. Each cell searches up to
+24 intersections in depth order. The material samples the closest matching
+depth. Transparent history uses camera motion and checks depth and normal.
+
+Each layer costs eight bytes of history and an RGBA16F band per pixel.
+The count is limited by blended instance count, storage, texture height
+and compute dispatch limits. When it changes, the accumulated light is
+kept. Layers nothing needs any more go after 120 frames. When memory is
+tight the front layers take priority. Extra layers and materials sampling a
+separate refraction snapshot keep their ambient light.
 
 ## Limits
 
 - A change in bounced light beyond a lamp's range can take several frames
   to settle. Very narrow specular paths can be noisy.
-- Tracked opaque parts reuse history at their previous pixel and view
-  depth. Enable temporal AA and assign unique, stable motion IDs. Without
-  motion data the filter follows the camera.
-- Deeper transparent layers, particles, plumage and materials with baked
+- Particles, plumage and materials with baked
   lightmaps keep their own ambient light.
 - Custom shaders that compute ambient light themselves need
   `pixel_indirect` from `pixel_gi_sample.wgsl` to use the traced light.

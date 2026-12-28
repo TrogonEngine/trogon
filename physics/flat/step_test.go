@@ -84,6 +84,46 @@ func TestFastTriggers(t *testing.T) {
 	run("")
 }
 
+// Two that are both on their way meet as well, though neither is where the
+// other went.
+func TestCrossingTriggers(t *testing.T) {
+	for _, kind := range []string{"body", "character", "collider"} {
+		for k := range 50 {
+			const v = 100
+			from := float32(k)/50*v/60 - 2
+			s := space(t, with(1, Circle(.1), v2{0, from}, trigger, kinematic))
+			var chars []*Character
+			switch kind {
+			case "body":
+				if err := s.AddBody(crate(2, v2{from, 0}, shaped(Circle(.1)), going(v2{v, 0}), undamped)); err != nil {
+					t.Fatal(err)
+				}
+			case "character":
+				c := hero(v2{from, 0})
+				c.ID, c.TopDown, c.Shape, c.Velocity = id(2), true, Circle(.1), v2{v, 0}
+				chars = append(chars, &c)
+			case "collider":
+				if err := s.Add(with(2, Circle(.1), v2{from, 0}, kinematic)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := ""
+			for i := range 4 {
+				at := from + float32(i+1)*v/60
+				move(t, s, 1, v2{0, at}, 0)
+				if kind == "collider" {
+					move(t, s, 2, v2{at, 0}, 0)
+				}
+				step(t, s, chars...)
+				got += events(s)
+			}
+			if got != "1-2 enter;1-2 exit;" {
+				t.Errorf("%s from %v: %q", kind, from, got)
+			}
+		}
+	}
+}
+
 // route is map2d's route with this package: run right and jump on landing
 // until the goal.
 func route(t testing.TB, s *Space, c *Character) (ticks int, reached bool) {

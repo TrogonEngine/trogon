@@ -11,7 +11,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestLiquidConfig(t *testing.T) {
@@ -27,13 +27,31 @@ func TestLiquidConfig(t *testing.T) {
 		"spacing":    func(c *LiquidConfig) { c.Spacing = float32(math.NaN()) },
 		"particles":  func(c *LiquidConfig) { c.Particles = 1 << 20 },
 		"viscosity":  func(c *LiquidConfig) { c.Viscosity = 2 },
+		"bubbles":    func(c *LiquidConfig) { c.Bubbles = 1 << 19 },
+		"capillary":  func(c *LiquidConfig) { c.CapillaryLength = -1 },
+		"angle":      func(c *LiquidConfig) { c.ContactAngle = 181 },
 		"look":       func(c *LiquidConfig) { c.Look.Scatter = -1 },
+		"samples":    func(c *LiquidConfig) { c.Look.ReflectionSamples = 3 },
 		"field size": func(c *LiquidConfig) { c.Field = &LiquidField{Cell: 1, Size: [3]int{2, 2, 2}} },
 	} {
 		c := box
 		change(&c)
 		if _, err := r.NewLiquid(c); err == nil || errors.Is(err, gfx.ErrUnsupported) {
 			t.Error(name, err)
+		}
+	}
+}
+
+func TestLiquidReflectionSamples(t *testing.T) {
+	for _, samples := range []int{-2, gfx.AdaptiveReflectionSamples, 0, 1, 2, 4, 7, 8, 9} {
+		v := gfx.Liquid{ReflectionSamples: samples}
+		want := samples
+		if want == 0 {
+			want = 1
+		}
+		valid := want == gfx.AdaptiveReflectionSamples || want == 1 || want == 4 || want == 8
+		if err := liquidLookOf(&v); (err == nil) != valid || valid && v.ReflectionSamples != want {
+			t.Errorf("%d samples became %d, error %v", samples, v.ReflectionSamples, err)
 		}
 	}
 }
@@ -275,7 +293,7 @@ func TestVulkanLiquidDrawn(t *testing.T) {
 	for _, aa := range []AntiAliasing{AAOff, AAMSAA4x, AATemporal} {
 		s := liquidStage(t, Config{AntiAliasing: aa})
 		s.p.Environment.Intensity = .00001
-		cube := s.mesh(testscene.CubeMesh())
+		cube := s.mesh(shapes.CubeMesh())
 		white := s.unlit(mgl32.Vec4{1, 1, 1, 1})
 		put := func(m gfx.MaterialID, z, half float32) gfx.Instance {
 			return gfx.Instance{Mesh: cube, Material: m, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.Scale3D(half, half, .05))}
@@ -331,7 +349,7 @@ func TestVulkanLiquidInMirror(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
 	white := s.unlit(mgl32.Vec4{1, 1, 1, 1})
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: white, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, 9).Mul4(mgl32.Scale3D(30, 30, .1))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: white, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, 9).Mul4(mgl32.Scale3D(30, 30, .1))}}
 	s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 0, -3), Size: mgl32.Vec2{4, 4}}}
 	clear := s.settle(3)[32*64+32]
 	l := s.liquid(LiquidConfig{Min: mgl32.Vec3{-1, -1, 2}, Max: mgl32.Vec3{1, 1, 3}, Particles: 40000, Look: gfx.Liquid{Absorption: mgl32.Vec3{3, .01, .01}}})
@@ -371,7 +389,7 @@ func TestVulkanLiquidBudget(t *testing.T) {
 func TestVulkanUnderwaterCamera(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
 	cfg := LiquidConfig{Min: mgl32.Vec3{-1, -1, -2}, Max: mgl32.Vec3{1, 1, 0}, Particles: 80000, Spacing: .05, Look: gfx.Liquid{Absorption: mgl32.Vec3{2, .6, .02}}}
 	l := s.liquid(cfg)
 	defer l.Close()
@@ -392,7 +410,7 @@ func TestVulkanLiquidShadow(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.looksDown(5)
 	s.p.Environment.Intensity = .00001
-	s.put(testscene.CubeMesh(), matte(.9), mgl32.Vec3{0, -.05, 0}, mgl32.Vec3{10, .05, 10})
+	s.put(shapes.CubeMesh(), matte(.9), mgl32.Vec3{0, -.05, 0}, mgl32.Vec3{10, .05, 10})
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{1, -1, 0}, Color: mgl32.Vec3{3, 3, 3}, Shadows: true}
 	cfg := LiquidConfig{Min: mgl32.Vec3{-1, 1, -1}, Max: mgl32.Vec3{1, 2, 1}, Particles: 20000, Spacing: .04, Look: gfx.Liquid{Absorption: mgl32.Vec3{3, .25, .01}}}
 	l := s.liquid(cfg)
@@ -419,7 +437,7 @@ func TestVulkanLiquidReflection(t *testing.T) {
 	defer l.Close()
 	s.run(l, LiquidStep{Reset: true, Blocks: []LiquidBlock{{Min: cfg.Min, Max: mgl32.Vec3{1.5, 0, -.2}}}}, LiquidStep{}, 3)
 	l.Append(s.p)
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 0, 0, 1})}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{8, 0, 0, 1})}}
 	measure := func(x float32) (int, int) {
 		s.p.Instances[0].Transform = mgl32.Translate3D(x, .75, -3.5).Mul4(mgl32.Scale3D(.65, .52, .05))
 		img := s.settle(2)
@@ -442,23 +460,34 @@ func TestVulkanLiquidReflection(t *testing.T) {
 	}
 }
 
-// One volume has two separated columns of fire and a dark centre. The
-// centroid lamp alone would put a single highlight inside the gap.
-func TestVulkanLiquidFireReflection(t *testing.T) {
+func liquidFireStage(t *testing.T) *stage {
+	s, _ := liquidFireHistoryStage(t, 0)
+	return s
+}
+
+func liquidFireHistoryStage(t *testing.T, history float32) (*stage, *Liquid) {
+	t.Helper()
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("requires Vulkan")
 	}
-	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, LiquidReflectionHistory: history})
 	s.look(mgl32.Vec3{0, 1.35, 1.3}, mgl32.Vec3{0, 0, -2})
 	s.p.Environment.Intensity = .00001
 	cfg := LiquidConfig{Min: mgl32.Vec3{-1.5, -.24, -3.8}, Max: mgl32.Vec3{1.5, .6, -.2}, Particles: 50000, Spacing: .05,
 		Look: gfx.Liquid{Absorption: mgl32.Vec3{.05, .05, .05}}}
 	l := s.liquid(cfg)
-	defer l.Close()
+	t.Cleanup(func() { _ = l.Close() })
 	if err := l.Step(LiquidStep{Seconds: 1. / 60, Reset: true, Blocks: []LiquidBlock{{Min: cfg.Min, Max: mgl32.Vec3{1.5, 0, -.2}}}}); err != nil {
 		t.Fatal(err)
 	}
 	l.Append(s.p)
+	return s, l
+}
+
+// One volume has two separated columns of fire and a dark centre. The
+// centroid lamp alone would put a single highlight inside the gap.
+func TestVulkanLiquidFireReflection(t *testing.T) {
+	s := liquidFireStage(t)
 	grid, err := gfx.NewVolumeData("split fire", [3]uint32{4, 1, 1}, mgl32.Vec3{-1.2, -.5, -.18}, mgl32.Vec3{1.2, .5, .18},
 		func(b [3]uint32, pts *[gfx.VolumeBrickPoints]gfx.VolumePoint) bool {
 			for k := range pts {
@@ -491,19 +520,136 @@ func TestVulkanLiquidFireReflection(t *testing.T) {
 		}
 		return
 	}
-	before := measure()
-	s.p.Volumes = []gfx.Volume{{Volume: s.volume(grid), Transform: mgl32.Translate3D(0, 1.25, -3.5), Emission: mgl32.Vec3{18, 0, 0}}}
-	open := measure()
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
-		Transform: mgl32.Translate3D(-.72, .9, -2.95).Mul4(mgl32.Scale3D(.55, 1, .04))}}
-	blocked := measure()
-	s.p.Instances = nil
-	s.p.Volumes = nil
-	after := measure()
-	t.Log("left / gap / right before, lit, blocked, extinguished", before, open, blocked, after)
-	if before != [3]int{} || after != before || min(open[0], open[2], blocked[2]) < 8 ||
-		open[1] > min(open[0], open[2])/2 || blocked[0] > open[0]/5 {
-		t.Fatal("missing, misplaced or occluded fire in the liquid reflection")
+	fire := gfx.Volume{Volume: s.volume(grid), Transform: mgl32.Translate3D(0, 1.25, -3.5), Emission: mgl32.Vec3{18, 0, 0}}
+	wall := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{0, 0, 0, 1}), Color: mgl32.Vec4{1, 1, 1, 1},
+		Transform: mgl32.Translate3D(-.72, .9, -2.95).Mul4(mgl32.Scale3D(.55, 1, .04))}
+	screen := board(s.mesh(boardMesh()), s.mirrorPattern(true), 0)
+	screen.Transform = mgl32.Translate3D(0, .9, -2.95).Mul4(mgl32.Scale3D(1.4, 1, 1))
+	for _, samples := range []int{1, 4, 8, gfx.AdaptiveReflectionSamples} {
+		s.p.Liquids[0].ReflectionSamples = samples
+		before := measure()
+		s.p.Volumes = []gfx.Volume{fire}
+		open := measure()
+		s.p.Instances = []gfx.Instance{wall}
+		blocked := measure()
+		s.p.Instances = []gfx.Instance{screen}
+		cutout := measure()
+		s.p.Instances[0].Transform[0] *= -1
+		moved := measure()
+		t.Log("masked fire and flipped mask", cutout, moved)
+		if cutout[0] > open[0]/5 || moved[2] > open[2]/5 || cutout[2] < open[2]*4/5 || moved[0] < open[0]*4/5 {
+			t.Error("flame occlusion does not follow cutout")
+		}
+		s.p.Instances = nil
+		s.p.Volumes = nil
+		after := measure()
+		t.Log(samples, "rays, left / gap / right before, lit, blocked, extinguished", before, open, blocked, after)
+		if before != [3]int{} || after != before || min(open[0], open[2], blocked[2]) < 8 ||
+			open[1] > min(open[0], open[2])/2 || blocked[0] > open[0]/5 {
+			t.Fatal("missing, misplaced or occluded fire in the liquid reflection")
+		}
+	}
+}
+
+// Slide a thin luminous ribbon through one projected pixel on still water.
+// Integrating the pixel should reduce flicker without losing the reflection.
+func TestVulkanLiquidFireSubpixel(t *testing.T) {
+	s := liquidFireStage(t)
+	grid, err := gfx.NewVolumeData("ribbon", [3]uint32{1, 1, 1}, mgl32.Vec3{-.017, -.4, -.025}, mgl32.Vec3{.017, .4, .025},
+		func(_ [3]uint32, pts *[gfx.VolumeBrickPoints]gfx.VolumePoint) bool {
+			for i := range pts {
+				pts[i].Emission = 1
+			}
+			return true
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := s.p.Views[0]
+	clip := v.Proj.Mul4(v.View).Mul4x1(mgl32.Vec4{0, -1.25, -3.5, 1})
+	width := clip.W() / (32 * v.Proj[0])
+	s.p.Volumes = []gfx.Volume{{Volume: s.volume(grid), Transform: mgl32.Translate3D(0, 1.25, -3.5), Emission: mgl32.Vec3{80, 0, 0}}}
+	s.settle(2)
+	measure := func(samples int) (mean, rms float64) {
+		s.p.Liquids[0].ReflectionSamples = samples
+		const frames = 16
+		for i := range frames {
+			s.p.Volumes[0].Transform[12] = width * (float32(i) + .5) / frames
+			img := s.settle(1)
+			var energy float64
+			for y := 31; y < 51; y++ {
+				for x := 28; x < 37; x++ {
+					p := img[y*64+x]
+					energy += float64(max(0, p[0]-p[2]))
+				}
+			}
+			mean += energy / frames
+			rms += energy * energy / frames
+		}
+		return mean, math.Sqrt(max(0, rms-mean*mean))
+	}
+	base, noise := measure(1)
+	var eight float64
+	for _, samples := range []int{4, 8} {
+		mean, rms := measure(samples)
+		t.Logf("%d rays: mean %.4f -> %.4f, RMS %.4f -> %.4f", samples, base, mean, noise, rms)
+		if !(base > 0 && math.Abs(mean/base-1) < .2 && rms < .6*noise) {
+			t.Fatalf("%d rays lost light or failed to suppress subpixel flicker", samples)
+		}
+		eight = mean
+	}
+	mean, rms := measure(gfx.AdaptiveReflectionSamples)
+	t.Logf("adaptive mean %.4f (eight %.4f), RMS %.4f", mean, eight, rms)
+	if !(math.Abs(mean/eight-1) < .1 && rms < .16) {
+		t.Fatal("adaptive reflection missed the thin source")
+	}
+}
+
+// Put single-cell peaks at brick boundaries and in their interiors,
+// separated by empty space. Move them in depth to vary the march phase.
+func TestVulkanLiquidFireAdaptiveDepth(t *testing.T) {
+	s := liquidFireStage(t)
+	grid, err := gfx.NewVolumeData("flame tips", [3]uint32{4, 2, 16}, mgl32.Vec3{-1, -.45, -.5}, mgl32.Vec3{1, .45, .5},
+		func(b [3]uint32, pts *[gfx.VolumeBrickPoints]gfx.VolumePoint) bool {
+			for i := range pts {
+				x, y, z := int(b[0])*8+i%9, int(b[1])*8+i/9%9, int(b[2])*8+i/81
+				if (z == 32 || z == 69 || z == 119) && y <= 16-(x%8) {
+					pts[i].Emission = 1
+				}
+			}
+			return true
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.p.Volumes = []gfx.Volume{{Volume: s.volume(grid), Transform: mgl32.Translate3D(0, 1.25, -3.5), Emission: mgl32.Vec3{120, 0, 0}}}
+	s.settle(2)
+	var dense, adaptive, diff, power float64
+	var tips, missing int
+	for frame := range 8 {
+		s.p.Volumes[0].Transform[14] = -3.5 + float32(frame)/512
+		s.p.Liquids[0].ReflectionSamples = 8
+		ref := s.settle(1)
+		s.p.Liquids[0].ReflectionSamples = gfx.AdaptiveReflectionSamples
+		got := s.settle(1)
+		for i := 31 * 64; i < 51*64; i++ {
+			a := float64(max(0, ref[i][0]-ref[i][2]))
+			b := float64(max(0, got[i][0]-got[i][2]))
+			if a > .04 {
+				tips++
+				if b < .25*a {
+					missing++
+				}
+			}
+			dense += a
+			adaptive += b
+			diff += (a - b) * (a - b)
+			power += a * a
+		}
+	}
+	t.Logf("adaptive/dense energy %.4f, relative RMS %.4f, missing tips %d/%d", adaptive/dense, math.Sqrt(diff/power), missing, tips)
+	if !(tips >= 64 && missing == 0 && math.Abs(adaptive/dense-1) < .05 && diff < .04*power) {
+		t.Fatal("adaptive march lost a flame peak or biased its energy")
 	}
 }
 
@@ -511,7 +657,7 @@ func TestVulkanLiquidFireReflection(t *testing.T) {
 func TestVulkanLiquidSheet(t *testing.T) {
 	s := liquidStage(t, Config{AntiAliasing: AAOff})
 	s.p.Environment.Intensity = .00001
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 1, 1, 1}), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(10, 10, .05))}}
 	for _, spacing := range []float32{.04, .065} {
 		cfg := LiquidConfig{Min: mgl32.Vec3{-1, -1, -1}, Max: mgl32.Vec3{1, 1, 0}, Particles: 2048, Spacing: spacing, Look: gfx.Liquid{Absorption: mgl32.Vec3{16, 2, .1}}}
 		l := s.liquid(cfg)
@@ -565,7 +711,7 @@ func TestVulkanLiquidOffscreen(t *testing.T) {
 	if err := l.Step(LiquidStep{Seconds: 1. / 60, Reset: true, Blocks: []LiquidBlock{{Min: cfg.Min, Max: mgl32.Vec3{1.5, 0, -.2}}}}); err != nil {
 		t.Fatal(err)
 	}
-	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{16, 0, 0, 1})}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{16, 0, 0, 1})}}
 	measure := func(x float32) [2]int {
 		s.p.Instances[0].Transform = mgl32.Translate3D(x, 2.65, -3.5).Mul4(mgl32.Scale3D(.72, .55, .05))
 		img := s.settle(3)
@@ -580,13 +726,13 @@ func TestVulkanLiquidOffscreen(t *testing.T) {
 	hidden := measure(-.9)
 	l.Append(s.p)
 	a, b := measure(-.9), measure(.9)
-	t.Log("opaque, reflected left, right", hidden, a, b, len(s.r.worldTrace.faces))
+	t.Log("opaque, reflected left, right", hidden, a, b, s.r.WorldTraceStats())
 	if hidden != [2]int{} || a[0] < a[1]+3 || b[1] < b[0]+3 {
 		t.Fatal("missing offscreen object")
 	}
 	// Animate the same reflector with a joint, leaving the instance
 	// transform untouched. A masked material must remain in the table.
-	skinned := testscene.CubeMesh()
+	skinned := shapes.CubeMesh()
 	skinned.Skin = make([]gfx.Influence, len(skinned.Vertices)/skinned.Format.Floats())
 	for i := range skinned.Skin {
 		skinned.Skin[i].Weights[0] = 1
@@ -611,5 +757,4 @@ func TestVulkanLiquidOffscreen(t *testing.T) {
 	if covered := measure(0); covered != [2]int{} || s.r.WorldTraceStats().Faces != 0 {
 		t.Fatal("rejected cutout still reflected", covered, s.r.WorldTraceStats())
 	}
-
 }

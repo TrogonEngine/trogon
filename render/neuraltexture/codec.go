@@ -77,10 +77,14 @@ func (w *weights) decode(z code) (y patch) {
 	return
 }
 
+// A specialized loss may override the normalized colour error using
+// per-block centres and scales. The default remains squared error.
+type trainingLoss func(residual, target *patch, stats *[8]byte)
+
 // Initialize with the horizontal and vertical slopes of each channel,
 // then minimize reconstruction error by backpropagation through tanh.
 // Training work is bounded independently of texture dimensions.
-func train(t *gfx.TextureData) (encoder, decoder weights) {
+func fit(samples []patch, metadata [][8]byte, loss trainingLoss) (encoder, decoder weights) {
 	for j := range inputs {
 		pixel, c := j/channels, j%channels
 		for axis, i := range [2]int{pixel % side, pixel / side} {
@@ -88,13 +92,6 @@ func train(t *gfx.TextureData) (encoder, decoder weights) {
 			encoder[2*c+axis][j] = d * .2
 			decoder[2*c+axis][j] = d * 5
 		}
-	}
-	n := blocks(t.Width, t.Height)
-	samples := make([]patch, min(n, 384))
-	var buf [blockBytes]byte
-	for i := range samples {
-		index := int((uint64(i)*2 + 1) * uint64(n) / (2 * uint64(len(samples))))
-		samples[i] = extract(t.Mips[0], int(t.Width), int(t.Height), index, buf[:])
 	}
 	for epoch := range 24 {
 		rate := .012 / float32(1+epoch/4)
@@ -104,6 +101,9 @@ func train(t *gfx.TextureData) (encoder, decoder weights) {
 			residual := decoder.decode(z)
 			for j := range residual {
 				residual[j] -= x[j]
+			}
+			if loss != nil {
+				loss(&residual, x, &metadata[i])
 			}
 			for k, a := range z {
 				var delta float32
@@ -139,18 +139,44 @@ func quantize(v float32) byte { return byte(int8(math.Round(float64(min(1, max(-
 // Compress encodes linear or sRGB RGBA8. Payloads contain one 512-byte
 // decoder, a 20-byte header and 16 bytes per 4x4 block, including edges.
 func Compress(t *gfx.TextureData) ([]byte, error) {
+	return compress(t, nil)
+}
+
+func validate(t *gfx.TextureData) (int, error) {
 	if t == nil || (t.Format != gfx.FormatRGBA8Unorm && t.Format != gfx.FormatRGBA8UnormSRGB) {
-		return nil, fmt.Errorf("neuraltexture: expected RGBA8 or RGBA8 sRGB")
+		return 0, fmt.Errorf("neuraltexture: expected RGBA8 or RGBA8 sRGB")
 	}
 	length, err := size(t.Width, t.Height, uint32(len(t.Mips)))
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	for i, p := range t.Mips {
 		if uint64(len(p)) != gfx.LevelBytes(t.Format, t.Width, t.Height, uint32(i)) {
-			return nil, fmt.Errorf("neuraltexture: invalid mip %d", i)
+			return 0, fmt.Errorf("neuraltexture: invalid mip %d", i)
 		}
 	}
+
+	return length, nil
+}
+
+func compress(t *gfx.TextureData, loss trainingLoss) ([]byte, error) {
+	length, err := validate(t)
+	if err != nil {
+		return nil, err
+	}
+	n := blocks(t.Width, t.Height)
+	samples := make([]patch, min(n, 384))
+	metadata := make([][8]byte, len(samples))
+	for i := range samples {
+		index := int((uint64(i)*2 + 1) * uint64(n) / (2 * uint64(len(samples))))
+		samples[i] = extract(t.Mips[0], int(t.Width), int(t.Height), index, metadata[i][:])
+	}
+
+	encoder, decoder := fit(samples, metadata, loss)
+	return encode(t, length, &encoder, &decoder), nil
+}
+
+func encode(t *gfx.TextureData, length int, encoder, decoder *weights) []byte {
 	out := make([]byte, length)
 	copy(out, magic)
 	binary.LittleEndian.PutUint32(out[4:], t.Width)
@@ -160,7 +186,6 @@ func Compress(t *gfx.TextureData) ([]byte, error) {
 	if t.Format.IsSRGB() {
 		out[17] = 1
 	}
-	encoder, decoder := train(t)
 	pos := headerBytes
 	for _, row := range decoder {
 		for _, v := range row {
@@ -179,34 +204,38 @@ func Compress(t *gfx.TextureData) ([]byte, error) {
 			pos += blockBytes
 		}
 	}
-	return out, nil
+	return out
 }
 
 // Decoder reads arbitrary texels from a compressed chain. The caller keeps
 // the original payload immutable for its lifetime.
 type Decoder struct {
-	encoded []byte
-	info    gfx.TextureData
-	model   [hidden][inputs]int8
+	variable bool
+	encoded  []byte
+	info     gfx.TextureData
+	model    [hidden][inputs]int8
 }
 
 // Open validates the entire payload and loads only the shared network.
 func Open(src []byte) (*Decoder, error) {
-	if len(src) < headerBytes || string(src[:4]) != magic || src[17] > 1 || src[18] != 0 || src[19] != 0 {
+	if len(src) < headerBytes || string(src[:4]) != magic || src[17] > 1 || src[18] != 0 && src[18] != variableFlag || src[19] > 16 || src[19] != 0 && (src[17] != 0 || src[18] != 0) {
 		return nil, fmt.Errorf("neuraltexture: invalid header")
 	}
 	w, h := binary.LittleEndian.Uint32(src[4:]), binary.LittleEndian.Uint32(src[8:])
 	length, err := size(w, h, uint32(src[16]))
-	if err != nil || len(src) != length {
+	variable := src[18] == variableFlag
+	if err != nil || !variable && len(src) != length || variable && !validDirectory(src, (length-jointHeader)/blockBytes) {
 		return nil, fmt.Errorf("neuraltexture: invalid dimensions or payload length")
 	}
-	d := &Decoder{encoded: src}
+	d := &Decoder{encoded: src, variable: variable}
 	t := &d.info
 	t.Width, t.Height, t.Format = w, h, gfx.FormatRGBA8Unorm
 	t.OmittedMips = binary.LittleEndian.Uint32(src[12:])
 	t.Mips = make([][]byte, src[16])
 	if src[17] != 0 {
 		t.Format = gfx.FormatRGBA8UnormSRGB
+	} else if src[19] != 0 {
+		t.Format = gfx.FormatRGBA16Float
 	}
 	pos := headerBytes
 	for k := range d.model {
@@ -215,9 +244,13 @@ func Open(src []byte) (*Decoder, error) {
 			pos++
 		}
 	}
+	stride := blockBytes
+	if variable {
+		stride = 4
+	}
 	for i := range d.info.Mips {
 		mw, mh := gfx.MipSize(w, h, uint32(i))
-		end := pos + blocks(mw, mh)*blockBytes
+		end := pos + blocks(mw, mh)*stride
 		d.info.Mips[i] = src[pos:end:end]
 		pos = end
 	}
@@ -252,6 +285,19 @@ func (d *Decoder) PackedTail(first int) (prefix, data []byte, err error) {
 	for _, mip := range d.info.Mips[:first] {
 		pos += len(mip)
 	}
+	if d.variable {
+		tableEnd := pos
+		for _, m := range d.info.Mips[first:] {
+			tableEnd += len(m)
+		}
+		bodyStart := directoryOffset(d.encoded[pos:])
+		prefix = append(prefix, d.encoded[pos:tableEnd]...)
+		delta := uint32((bodyStart - len(prefix)) / 4)
+		for at := start; at < len(prefix); at += 4 {
+			binary.LittleEndian.PutUint32(prefix[at:], binary.LittleEndian.Uint32(prefix[at:])-delta)
+		}
+		return prefix, d.encoded[bodyStart:], nil
+	}
 	return prefix, d.encoded[pos:], nil
 }
 
@@ -259,6 +305,12 @@ func (d *Decoder) PackedTail(first int) (prefix, data []byte, err error) {
 // integral through rounding so CPU pages and the GPU agree on cutouts.
 func (d *Decoder) value(block []byte, j int) byte {
 	c := j % channels
+	if len(block) == 4 {
+		return block[c]
+	}
+	if len(block) == inputs {
+		return block[j]
+	}
 	center, scale := int(block[c]), int(block[channels+c])
 	if scale == 0 {
 		return byte(center)
@@ -276,8 +328,8 @@ func (d *Decoder) value(block []byte, j int) byte {
 // so a streaming budget can skip large levels without decoding them.
 func (d *Decoder) LastAlphaLevel() int {
 	for i := d.Levels() - 1; i >= 0; i-- {
-		for b := d.info.Mips[i]; len(b) > 0; b = b[blockBytes:] {
-			if b[3] != 255 || b[7] != 0 {
+		for b := d.info.Mips[i]; len(b) > 0; b = b[d.stride():] {
+			if !opaqueBlock(d.block(b, 0)) {
 				return i
 			}
 		}
@@ -297,9 +349,9 @@ func (d *Decoder) AlphaPlane(level int) ([]byte, error) {
 	src := d.info.Mips[level]
 	for y := 0; y < h; y += side {
 		for x := 0; x < w; x += side {
-			b := src[:blockBytes]
-			src = src[blockBytes:]
-			if b[3] == 255 && b[7] == 0 {
+			b := d.block(src, 0)
+			src = src[d.stride():]
+			if opaqueBlock(b) {
 				continue
 			}
 			for dy := range min(side, h-y) {
@@ -324,6 +376,8 @@ func (d *Decoder) AlphaPlane(level int) ([]byte, error) {
 
 // SampleGrid decodes just the blocks selected by the destination-to-source
 // coordinates. Adjacent scanlines in the same block row share inference.
+// For emissive HDR data the 8-bit destination contains square-root codes.
+// DecodeLevel returns scene-linear RGBA16F.
 func (d *Decoder) SampleGrid(level int, dst *image.NRGBA, xAt, yAt func(int) int) error {
 	if level < 0 || level >= d.Levels() || dst == nil || xAt == nil || yAt == nil {
 		return fmt.Errorf("neuraltexture: invalid mip or destination")
@@ -352,9 +406,9 @@ func (d *Decoder) SampleGrid(level int, dst *image.NRGBA, xAt, yAt func(int) int
 			if uint(x) >= uint(w) {
 				return fmt.Errorf("neuraltexture: sample outside mip")
 			}
-			off := (rows[0]/side*cols + x/side) * blockBytes
-			block := src[off : off+blockBytes]
+			off := rows[0]/side*cols + x/side
 			if off != last {
+				block := d.block(src, off)
 				for j := range result {
 					result[j] = d.value(block, j)
 				}
@@ -382,6 +436,9 @@ func (d *Decoder) DecodeLevel(i int) ([]byte, error) {
 	identity := func(x int) int { return x }
 	if err := d.SampleGrid(i, dst, identity, identity); err != nil {
 		return nil, err
+	}
+	if d.Format() == gfx.FormatRGBA16Float {
+		return d.emissivePixels(dst.Pix), nil
 	}
 	return dst.Pix, nil
 }

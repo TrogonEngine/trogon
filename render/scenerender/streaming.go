@@ -2,6 +2,7 @@ package scenerender
 
 import (
 	"image"
+	"math"
 	"time"
 
 	"github.com/trogonengine/trogon/core/contracts/assets"
@@ -12,6 +13,7 @@ import (
 )
 
 type streamedMesh struct {
+	transfer  streamDemand
 	stream    *geometrypages.Stream
 	parts     []*streamedMesh
 	unbounded bool
@@ -31,15 +33,19 @@ type GeometryStats struct {
 func (p *Plugin) GeometryStats() GeometryStats { return p.geometryStats }
 
 type streamedColor struct {
-	binding     *virtualtexture.Binding
-	cache       *virtualtexture.Cache
-	guid        assets.GUID
-	rev         uint32
-	extent      int
-	regions     []image.Rectangle
-	uv1, bothUV bool
-	detail      detailKey
-	queries     map[*uvBlock]*uvQuery
+	fragments    *render.TileFeedback
+	visibleTiles []virtualtexture.Page
+	tileQuery    bool
+	transfer     streamDemand
+	binding      *virtualtexture.Binding
+	cache        *virtualtexture.Cache
+	guid         assets.GUID
+	rev          uint32
+	extent       int
+	regions      []image.Rectangle
+	uv1, bothUV  bool
+	detail       detailKey
+	queries      map[*uvBlock]*uvQuery
 }
 
 func (p *Plugin) refreshPolicy() bool {
@@ -93,6 +99,9 @@ func (p *Plugin) pageMesh(data *gfx.MeshData) *streamedMesh {
 		cfg.GPURequests = r.Caps().Backend.DesktopCompute() && len(h.Pages) > h.Roots
 		cfg.UploadTime = 2 * time.Millisecond
 		cfg.MotionRadius = p.cfg.MotionRadius
+		if len(data.Skin)+len(data.Morphs) == 0 {
+			cfg.TransitionFrames = p.cfg.GeometryTransitionFrames
+		}
 		stream, err := geometrypages.New(r, cfg)
 		if err != nil && cfg.GPURequests {
 			cfg.GPURequests = false
@@ -166,6 +175,14 @@ func (p *Plugin) flushMeshes() {
 	for i := range p.streams {
 		s := p.streams[(p.geometryTurn+i)%len(p.streams)]
 		budget := min(remaining, 256<<10)
+		if p.joint.active {
+			budget = min(budget, s.transfer.allowance)
+		}
+		if p.capture == nil {
+			_ = s.stream.SetUpcomingViews(p.upcoming...)
+		} else {
+			_ = s.stream.SetUpcomingViews()
+		}
 		var st geometrypages.Stats
 		var err error
 		if len(s.packet.Views) == 0 || s.unbounded {
@@ -173,6 +190,9 @@ func (p *Plugin) flushMeshes() {
 		} else {
 			st, err = s.stream.AppendBoundedInstances(&s.packet, s.instances, s.radii, budget)
 		}
+		s.transfer.errorPixels = st.PeakError
+		s.transfer.pending = st.Pending
+		s.transfer.known = true
 		remaining -= st.UploadedBytes
 		uploaded += st.UploadedBytes
 		if err != nil {
@@ -182,7 +202,7 @@ func (p *Plugin) flushMeshes() {
 		pages.Evicted += st.Evicted
 		pages.Resident += st.Resident
 		pages.Denied += st.Denied
-		if st.Pending > 0 || st.FeedbackPending {
+		if st.Pending > 0 || st.FeedbackPending || st.Transitioning {
 			p.pending++
 			p.streaming = true
 		}
@@ -203,11 +223,17 @@ func (p *Plugin) flushMeshes() {
 			pages.Resident -= n
 			pages.Evicted += n
 		}
+		base := uint32(len(p.packet.Morphs))
+		p.packet.Morphs = append(p.packet.Morphs, s.packet.Morphs...)
 		for _, in := range s.packet.Instances {
+			if len(s.packet.Morphs) > 0 && in.Morphs.Count > 0 {
+				in.Morphs.First += base
+			}
 			p.appendInstance(in)
 		}
 		s.packet.Views = s.packet.Views[:0]
 		s.packet.Instances = s.packet.Instances[:0]
+		s.packet.Morphs = s.packet.Morphs[:0]
 		s.instances = s.instances[:0]
 		s.radii = s.radii[:0]
 		s.unbounded = false
@@ -237,6 +263,9 @@ func (p *Plugin) freeMesh(e *meshEntry) {
 }
 func (p *Plugin) freeMaterial(e *materialEntry) {
 	if e.pages != nil {
+		if e.pages.fragments != nil {
+			_ = e.pages.fragments.Close()
+		}
 		for _, q := range e.pages.queries {
 			q.close()
 		}
@@ -249,14 +278,18 @@ func (p *Plugin) freeMaterial(e *materialEntry) {
 
 func (p *Plugin) virtualBase(m *assets.Material) (gfx.TextureData, uint32) {
 	g := m.Textures[assets.SlotBaseColor].Texture
-	if !p.virtual || g.IsZero() || m.Shader != assets.ShaderPBR || m.AlphaMode == assets.AlphaBlend || (m.Surface != nil && (m.Surface.Triplanar || m.Surface.Stochastic || m.Surface.Parallax > 0 || m.Surface.UVScale != 0 && m.Surface.UVScale != 1)) {
+	if !p.virtual || g.IsZero() || m.Shader != assets.ShaderPBR {
+		return gfx.TextureData{}, 0
+	}
+	p.desc = m.MaterialDesc(nil)
+	if !virtualtexture.Pageable(&p.desc) {
 		return gfx.TextureData{}, 0
 	}
 	e := p.requestTexture(g)
 	if e.h != 0 && p.reg.Status(e.h).State == assets.StateReady {
 		if t, ok := p.reg.Texture(e.h); ok {
 			d := t.TextureData()
-			if max(d.Width, d.Height) >= 1024 && virtualtexture.Extent(d.Width, d.Height, 128) > 0 && d.Format.IsSRGB() {
+			if uint64(d.Width)*uint64(d.Height) >= 1024*1024 && virtualtexture.Extent(d.Width, d.Height, 128) > 0 && d.Format.IsSRGB() {
 				return d, p.reg.Status(e.h).Revision
 			}
 		}
@@ -275,9 +308,10 @@ func (p *Plugin) bindMaps(g assets.GUID, data *gfx.TextureData, rev uint32, deta
 	// Keep small sources below the cost of an ordinary upload, including
 	// on devices that sample compressed blocks directly.
 	extent := virtualtexture.Extent(data.Width, data.Height, 128)
-	side := min(9, extent/256)
+	width := int(math.Sqrt(float64(data.Width) * float64(data.Height)))
+	side := min(9, width/256)
 	if data.Format == gfx.FormatBC1RGBAUnormSRGB {
-		side = min(side, extent/384)
+		side = min(side, width/384)
 	}
 	// Reserve the atlas and page table as a pair. A smaller atlas
 	// coarsens the desired mip while keeping the root available.
@@ -299,23 +333,29 @@ func (p *Plugin) bindMaps(g assets.GUID, data *gfx.TextureData, rev uint32, deta
 	if err != nil {
 		return nil, err
 	}
+	c.SetFiltering(p.cfg.VirtualAnisotropy, p.cfg.VirtualFadeFrames)
 	b, err := c.BindPBR(r, p.desc)
 	if err != nil {
 		return nil, err
 	}
-	uv := p.desc.Textures.UV1
-	both := false
-	for k, flag := range []gfx.TextureSet{gfx.TexNormal, gfx.TexMetallicRoughness} {
-		if detail.data[k] != nil && (uv&gfx.TexBaseColor != 0) != (uv&flag != 0) {
-			both = true
+	var feedback *render.TileFeedback
+	if p.cfg.VirtualFeedback && p.capture == nil {
+		feedback, err = r.NewTileFeedback(b.Material(), extent/128)
+		if err != nil {
+			feedback = nil
 		}
 	}
-	return &streamedColor{binding: b, bothUV: both, detail: detail.key, cache: c, guid: g, rev: rev, extent: extent, uv1: p.desc.Textures.UV1&gfx.TexBaseColor != 0}, nil
+	s := &streamedColor{fragments: feedback, binding: b, detail: detail.key, cache: c, guid: g, rev: rev, extent: extent, uv1: p.desc.Textures.UV1&gfx.TexBaseColor != 0}
+	for i, flag := range [...]gfx.TextureSet{gfx.TexNormal, gfx.TexMetallicRoughness} {
+		s.bothUV = s.bothUV || detail.data[i] != nil && s.uv1 != (p.desc.Textures.UV1&flag != 0)
+	}
+	return s, nil
 }
 
 // Resolve once per material after all instances and views have contributed.
 // A frame with no visible triangles leaves the previous residency intact.
 func (p *Plugin) flushColors() {
+	defer func() { p.joint.active = false }()
 	var pages render.Residency
 	if r, ok := p.r.(*render.Renderer); ok && p.virtual {
 		if finish := r.BeginStreamingProfile("Texture streaming"); finish != nil {
@@ -327,10 +367,10 @@ func (p *Plugin) flushColors() {
 	}
 	for _, e := range p.materials {
 		s := e.pages
-		if s != nil {
+		if s != nil && !p.joint.active {
 			p.resolveUV(s)
 		}
-		if s == nil || len(s.regions) == 0 {
+		if s == nil || len(s.regions)+len(s.visibleTiles) == 0 {
 			continue
 		}
 		regions := s.regions
@@ -338,7 +378,13 @@ func (p *Plugin) flushColors() {
 		if e.retry.wait(e.rev) {
 			continue
 		}
-		st, err := s.cache.UpdatePyramid(regions, 0, 4)
+		budget := 4
+		if p.joint.active {
+			budget = s.transfer.allowance / s.cache.TileBytes()
+		}
+		st, err := s.cache.UpdateFeedback(s.visibleTiles, regions, budget)
+		s.transfer.pending = st.Pending
+		p.joint.tiles += st.Loaded * s.cache.TileBytes()
 		if err == nil {
 			err = s.binding.Sync()
 		}
@@ -354,7 +400,7 @@ func (p *Plugin) flushColors() {
 		pages.Pending += st.Pending
 		pages.Evicted += st.Evicted
 		pages.Resident += st.Resident
-		if err != nil || st.Pending > 0 {
+		if err != nil || st.Pending > 0 || st.Fading > 0 {
 			p.pending++
 			p.streaming = true
 		}
@@ -388,12 +434,16 @@ func (s *streamedColor) owns(slot assets.TextureSlot, g assets.GUID) bool {
 	return false
 }
 
-// Each map addresses the shared pyramid with its own UV selector.
-func (p *Plugin) virtualDetail(m *assets.Material, _ uint32) (d detailMaps, ok bool) {
+// Each detail map covers the pages of the base with its own size and UV set.
+// One with more texels than the pages would lose detail, so it stays whole.
+func (p *Plugin) virtualDetail(m *assets.Material, extent int) (d detailMaps, ok bool) {
 	for i, slot := range []assets.TextureSlot{assets.SlotNormal, assets.SlotMetallicRoughness} {
 		ref := m.Textures[slot]
 		if ref.Texture.IsZero() {
 			continue
+		}
+		if m.Surface != nil && m.Surface.Detail > 0 {
+			return d, false // it repeats the whole normal map
 		}
 		e := p.requestTexture(ref.Texture)
 		if e.h == 0 {
@@ -413,7 +463,7 @@ func (p *Plugin) virtualDetail(m *assets.Material, _ uint32) (d detailMaps, ok b
 			return d, false
 		}
 		t := src.TextureData()
-		if min(t.Width, t.Height) == 0 || t.Format.IsSRGB() {
+		if min(t.Width, t.Height) == 0 || int(max(t.Width, t.Height)) > extent || t.Format.IsSRGB() {
 			return d, false
 		}
 		d.key.guid[i], d.key.rev[i], d.data[i] = ref.Texture, st.Revision, &t

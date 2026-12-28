@@ -109,6 +109,7 @@ func maxScale(t mgl32.Mat4) float32 {
 type lodView struct {
 	eye   mgl32.Vec3
 	scale float32 // pixels per unit of size at distance 1
+	flat  bool    // a parallel view: scale holds at every distance
 }
 
 // lodViews picks levels for every view of a packet. An instance gets the
@@ -134,7 +135,7 @@ func (l *lodViews) reset(p *gfx.FramePacket, drawn []viewTargets) {
 		if h == 0 || (v.Target != gfx.TargetSurface && v.Width == 0) {
 			continue
 		}
-		l.views = append(l.views, lodView{eye: v.View.Inv().Col(3).Vec3(), scale: v.Proj[5] * float32(h) / 2})
+		l.views = append(l.views, lodView{eye: v.View.Inv().Col(3).Vec3(), scale: v.Proj[5] * float32(h) / 2, flat: v.Proj[11] == 0})
 	}
 }
 
@@ -149,6 +150,9 @@ func (l *lodViews) level(m *mesh, c mgl32.Vec3, s float32, shape morphed, stretc
 	pick := uint8(len(m.levels) - 1)
 	for _, lv := range l.views {
 		d := max(c.Sub(lv.eye).Len()-(m.radius+shape.grow)*s, 0.01)
+		if lv.flat {
+			d = 1
+		}
 		k := uint8(0)
 		for n := 1; n < int(pick)+1; n++ {
 			if (m.levels[n].err+shape.spread)*stretch*s/d*lv.scale > lodPixels {

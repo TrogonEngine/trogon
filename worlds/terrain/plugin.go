@@ -84,15 +84,16 @@ type Config struct {
 	// prop spacing.
 	Roads worlds.RoadConfig
 	// Edits is the saved placement layer for each generated network.
-	// New takes a copy. Read Network.Conflicts after generation.
+	// NewPlugin takes a copy. Read Network.Conflicts after generation.
 	Edits worlds.Edits
 	// Landscape applies ordered sculpting, road, river and planting strokes after generation.
 	Landscape []worlds.Stroke
 	// Crossings cut passages into the height field and add finite roofs
-	// and bridges. New copies the layer and all cover intervals.
+	// and bridges. NewPlugin copies the layer and all cover intervals.
 	Crossings []worlds.Crossing
 	// StreamProps projects only the props within PhysicsDistance of active
-	// foci. An evicted prop is recreated from the edited network on return.
+	// foci. They stay until every focus is one patch further away. An evicted
+	// prop is recreated from the edited network on return.
 	// Keep this off for props with mutable, unsaved gameplay state.
 	StreamProps bool
 	// Props maps the asset name of a road prop ("tree") to what stands for
@@ -203,8 +204,8 @@ type Plugin struct {
 	visitFocus func(world.Entity) bool
 }
 
-// New returns the plugin. Build reports what is wrong with cfg.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the plugin. Build reports what is wrong with cfg.
+func NewPlugin(cfg Config) *Plugin {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
@@ -322,7 +323,7 @@ func (p *Plugin) Init(app *core.App) error {
 }
 
 // Uploads returns how many patches were uploaded so far, each counted again
-// when its detail changes. A window that draws on demand, such as an
+// when its detail changes or new tracks are painted on it. A window that draws on demand, such as an
 // editor's, draws once more whenever it moved. Use it on the goroutine that
 // drives the App.
 func (p *Plugin) Uploads() uint64 { return p.draw.uploads }

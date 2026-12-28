@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 // Station is a shared resource for scheduled activities. Each slot is one
@@ -174,7 +175,9 @@ func (t *Town) assignStations(roadsChanged bool) {
 			continue
 		}
 		p := req.worker
-		var best []procedural.Cell
+		// One search from the worker measures the way to every free slot.
+		var near *worlds.Distances
+		var best procedural.Cell
 		var selected *Station
 		var bestCost uint64
 		consider := func(id string, penalty uint16) {
@@ -183,13 +186,16 @@ func (t *Town) assignStations(roadsChanged bool) {
 				if used[c] || t.RoadBlocked(c) {
 					continue
 				}
-				path := t.residentPath(p.At, c)
-				if len(path) == 0 {
+				if near == nil {
+					near = t.distances(walkKey{to: p.At})
+				}
+				steps, ok := near.Steps(c)
+				if !ok {
 					continue
 				}
-				cost := uint64(len(path)-1) + uint64(penalty)
-				if best == nil || cost < bestCost {
-					best, bestCost, selected = path, cost, s
+				cost := uint64(steps) + uint64(penalty)
+				if selected == nil || cost < bestCost {
+					best, bestCost, selected = c, cost, s
 				}
 			}
 		}
@@ -200,9 +206,9 @@ func (t *Town) assignStations(roadsChanged bool) {
 		if selected == nil {
 			continue
 		}
-		p.route = best[1:]
+		p.route = t.residentPath(p.At, best)[1:]
 		p.Booking.Station = selected.ID
-		p.Booking.Slot = best[len(best)-1]
+		p.Booking.Slot = best
 		p.Booking.Until = deadline(now, len(p.route), selected.UseSeconds)
 		used[p.Booking.Slot] = true
 	}

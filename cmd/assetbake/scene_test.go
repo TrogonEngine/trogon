@@ -21,7 +21,7 @@ import (
 	"github.com/trogonengine/trogon/assets/pak"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 )
 
 func TestScenePackage(t *testing.T) {
@@ -170,14 +170,14 @@ func TestScenePackage(t *testing.T) {
 		if !ok {
 			t.Fatal("missing scene or prefab", guid)
 		}
-		store := world.NewStore(types)
-		if err := world.LoadScene(store, scene); err != nil {
+		st := store.NewStore(types)
+		if err := store.LoadScene(st, scene); err != nil {
 			t.Fatal(err)
 		}
-		if store.Len() != 1 {
-			t.Fatal("missing instantiated prefab", store.Len())
+		if st.Len() != 1 {
+			t.Fatal("missing instantiated prefab", st.Len())
 		}
-		instance, ok := store.Get(store.At(0), gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
+		instance, ok := st.Get(st.At(0), gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
 		if !ok || instance.Mesh != mesh.UUID() || instance.Material != id(3).UUID() {
 			t.Fatal("scene references changed", instance)
 		}
@@ -193,4 +193,37 @@ func TestScenePackage(t *testing.T) {
 		t.Fatal("missing texture")
 	}
 	t.Logf("loaded both scenes and decoded %d entries with only game.pak installed", len(decoded))
+}
+
+// The check before the bake reads only the structure of a model. What is
+// wrong inside it must still stop the pack, with and without entries.
+func TestDamagedModelStopsThePack(t *testing.T) {
+	root := t.TempDir()
+	model := assets.NewGUID()
+	put := func(name, importer string, id assets.GUID, data string) {
+		t.Helper()
+		meta, err := (&bake.Meta{SchemaVersion: bake.MetaSchemaVersion, GUID: id, Importer: importer}).Marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, b := range map[string][]byte{name: []byte(data), name + bake.MetaExt: meta} {
+			if err := os.WriteFile(filepath.Join(root, path), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	put("sign.gltf", "gltf", model, `{"asset":{"version":"2.0"},"nodes":[{}],"images":[{"uri":"data:image/png;base64,AAAA"}],"textures":[{"source":0}],
+		"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}]}`)
+	put("wall.material", "material", assets.NewGUID(), fmt.Sprintf(`{"schema_version":1,"textures":{"base_color":{"texture":"%s"}}}`,
+		assets.DeriveGUID(model, assets.KindTexture, "image/0/srgb")))
+	for _, entry := range [][]string{nil, {"-entry", "wall.material"}} {
+		out := filepath.Join(t.TempDir(), "game.pak")
+		err := run(append([]string{"pak", "-root", root, "-out", out}, entry...), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "sign.gltf") || !strings.Contains(err.Error(), "image 0") {
+			t.Errorf("entry %v: %v", entry, err)
+		}
+		if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("entry %v: a pack was written: %v", entry, err)
+		}
+	}
 }

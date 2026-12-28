@@ -15,7 +15,7 @@ struct ParticleOut {
     @location(2) @interpolate(flat) params: vec4<f32>,
     @location(3) @interpolate(flat) life: vec4<f32>,  // age, seconds, seed, card
     @location(4) @interpolate(flat) frame: vec3<f32>, // the right axis in pixels; height
-    @location(5) @interpolate(flat) look: vec4<f32>,  // light, scatter, round; 1 to add (premultiplied is 0)
+    @location(5) @interpolate(flat) look: vec4<f32>,  // light, scatter, round; 1 to add (premultiplied is 0), 2 to add and leave the output's alpha
     // The texture's frames, as in particle_3d.wgsl: the top-left of this
     // one and the next, a frame's size and how much of the next shows, the
     // mip level and 1 when the look has a texture.
@@ -75,5 +75,5 @@ fn fs_main(in: ParticleOut) -> @location(0) vec4<f32> {
     color = color * mix(vec3<f32>(1.0), l2_lit(vec3<f32>(in.clip.xy, in.frame.z), n, in.look.y, 0.0).rgb, in.look.x);
 #endif
     // Adding ignores the output's alpha.
-    return vec4<f32>(l2_shown((color + s.glow) * mix(1.0, s.color.a, in.look.w)), s.color.a);
+    return vec4<f32>(l2_shown((color + s.glow) * mix(1.0, s.color.a, min(in.look.w, 1.0))), select(s.color.a, 0.0, in.look.w > 1.0));
 }

@@ -70,6 +70,71 @@ func (s *stage) rates() []byte {
 	return rates
 }
 
+func TestVulkanShadingMotion(t *testing.T) {
+	// Two-pixel stripes travel onto tiles classified from a plain backdrop.
+	// Compare both modes with the same frame at full fragment rate.
+	centres := []int{35, 81, 127, 173, 219}
+	var reference []*image.NRGBA
+	var errors, work [3]float64
+	for mode, threshold := range []float32{0, .07, .07} {
+		s, plain, stripes := rateStage(t, Config{AdaptiveShading: threshold, AntiAliasing: AAOff})
+		wall := s.mesh(boardMesh())
+		shape := boardMesh()
+		for i := 6; i < len(shape.Vertices); i += 12 {
+			shape.Vertices[i] *= .25
+		}
+		mover := board(s.mesh(shape), stripes, 0)
+		if mode == 2 {
+			mover.MotionID = 57
+		}
+		s.p.Instances = []gfx.Instance{board(wall, plain, -.5), board(wall, plain, .5), mover}
+		move := func(x int) *image.NRGBA {
+			if x < 0 {
+				s.p.Instances = s.p.Instances[:2]
+			} else {
+				s.p.Instances[2].Transform = mgl32.Translate3D(float32(x-128)/256, 0, -.5).Mul4(mgl32.Scale3D(16./256, 29./256, 1))
+			}
+			s.p.Frame++
+			s.p.Revision++
+			return s.draw()
+		}
+		for range rateRefresh + 2 {
+			move(centres[0])
+		}
+		for j, x := range append(centres[1:], -1) {
+			img := move(x)
+			if mode == 0 {
+				reference = append(reference, img)
+				continue
+			}
+			rates := s.rates()
+			for i, rate := range rates {
+				work[mode] += 1 / float64(uint(1)<<((rate>>2)+(rate&3))) / float64(len(rates)*len(centres))
+				if mode == 2 && rate != 0 && i/16 >= 2 && i/16 <= 5 {
+					left := i % 16 * 16
+					for _, cx := range []int{x, centres[j]} {
+						if cx >= 0 && left < cx+16 && left+16 > cx-16 {
+							t.Fatalf("frame %d tile %d rate %d at mover %d", j, i, rate, cx)
+						}
+					}
+				}
+			}
+			if x >= 0 {
+				for y := 35; y < 93; y++ {
+					for px := x - 16; px < x+16; px++ {
+						k := img.PixOffset(px, y)
+						errors[mode] += math.Abs(float64(img.Pix[k])-float64(reference[j].Pix[k])) / float64(32*58*(len(centres)-1))
+					}
+				}
+			}
+		}
+	}
+	t.Logf("camera vs motion MAE %.3f -> %.3f, nominal fragment fractions %.3f -> %.3f", errors[1], errors[2], work[1], work[2])
+	if errors[2] > 1 || errors[1] < 2 || work[2] > .65 {
+		t.Fatal("motion failed to preserve fine detail with coarse shading on the wall")
+	}
+}
+
 func TestVulkanAdaptiveShading(t *testing.T) {
 	for _, aa := range []AntiAliasing{AAOff, AAMSAA4x, AATemporal} {
 		t.Run(string(aa), func(t *testing.T) {

@@ -18,12 +18,15 @@ import (
 // world.parent and world.name. The adapter maps one onto the other and
 // hides those two components from [storeEntities.Components], and the API
 // refuses to add, remove or set them directly (see [propertyComponent]):
-// a direct write to world.parent would skip the cycle check, and despawn's
-// undo restores parent and name through Spawn.
+// a direct write to world.parent would skip the cycle check.
 //
 // The store is the world's command target already (the world plugin sets
 // it), so field writes from the command bus and from this adapter land in
 // the same place.
+//
+// Undo keeps the two components as they are stored ([properties]), since
+// the parent and name of the API do not tell a link to an entity that is
+// gone, or an empty name, from none.
 type storeEntities struct {
 	s      world.Store
 	target core.CommandTarget
@@ -179,17 +182,12 @@ func (a *storeEntities) undoSpawn(e world.Entity, err error) error {
 	return err
 }
 
-// Despawn removes one entity, which must have no children: no entity may
-// link to it as its parent.
+// Despawn removes one entity. A link to it stays, as it does when a game
+// destroys an entity: undoing a spawn must bring back exactly that.
 func (a *storeEntities) Despawn(id uuid.UUID) error {
 	e, err := a.entity(id)
 	if err != nil {
 		return err
-	}
-	for i := range a.s.Len() {
-		if a.parentLink(a.s.ID(a.s.At(i))) == id {
-			return core.Codef(core.CodeInvalid, "entity %s still has children", id)
-		}
 	}
 	return a.s.Destroy(e)
 }
@@ -245,6 +243,62 @@ func (a *storeEntities) SetParent(id, parent uuid.UUID) error {
 	return nil
 }
 
+// properties are an entity's property components as the store holds them;
+// nil for one it does not have.
+type properties struct {
+	parent *world.Parent
+	name   *world.Name
+}
+
+func (a *storeEntities) properties(id uuid.UUID) properties {
+	var out properties
+	if e, ok := a.s.Lookup(id); ok {
+		if p, _ := a.s.Get(e, world.ParentComponentID).(*world.Parent); p != nil {
+			out.parent = new(*p)
+		}
+		if n, _ := a.s.Get(e, world.NameComponentID).(*world.Name); n != nil {
+			out.name = new(*n)
+		}
+	}
+	return out
+}
+
+// restoreProperties puts back what properties returned. It does not check
+// that the parent exists.
+func (a *storeEntities) restoreProperties(id uuid.UUID, was properties) error {
+	e, err := a.entity(id)
+	if err != nil {
+		return err
+	}
+	put := func(c core.ComponentID, had bool) (any, error) {
+		switch {
+		case !had && a.s.Has(e, c):
+			return nil, a.s.Remove(e, c)
+		case !had:
+			return nil, nil
+		case !a.s.Has(e, c):
+			return a.s.Add(e, c)
+		}
+		return a.s.Get(e, c), nil
+	}
+	p, err := put(world.ParentComponentID, was.parent != nil)
+	if err != nil {
+		return err
+	}
+	if was.parent != nil {
+		*p.(*world.Parent) = *was.parent
+	}
+	a.s.HierarchyChanged()
+	n, err := put(world.NameComponentID, was.name != nil)
+	if err != nil {
+		return err
+	}
+	if was.name != nil {
+		*n.(*world.Name) = *was.name
+	}
+	return nil
+}
+
 // ReadField implements [core.CommandTarget].
 func (a *storeEntities) ReadField(ref core.FieldRef) (core.Value, error) {
 	return a.target.ReadField(ref)
@@ -252,6 +306,14 @@ func (a *storeEntities) ReadField(ref core.FieldRef) (core.Value, error) {
 
 // WriteField implements [core.CommandTarget].
 func (a *storeEntities) WriteField(ref core.FieldRef, v core.Value) error {
+	return a.target.WriteField(ref, v)
+}
+
+// RestoreField implements [core.FieldRestorer].
+func (a *storeEntities) RestoreField(ref core.FieldRef, v core.Value) error {
+	if r, ok := a.target.(core.FieldRestorer); ok {
+		return r.RestoreField(ref, v)
+	}
 	return a.target.WriteField(ref, v)
 }
 

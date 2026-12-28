@@ -7,7 +7,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds/life"
 )
@@ -31,7 +31,7 @@ func TestStreamedShelterRoundTrip(t *testing.T) {
 		AbandonedLifetime: distance + 1,
 		ItemSpawnBudget:   1,
 	}
-	app := engine(t, world.NewSimulation(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), life.NewPlugin(cfg))
 	w := create(t, app, "evacuation", core.WorldPlay)
 	a, _ := life.Of(w)
 	store, _ := cw.StoreOf(w)

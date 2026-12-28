@@ -47,7 +47,7 @@ const (
 	MaxSide   = 1024    // cells along X or Y
 	MaxCells  = 1 << 20 // cells in one layer
 	MaxLayers = 16
-	MaxTile   = 1<<16 - 1 // the highest tile index
+	MaxTile   = 1<<24 - 1 // the highest tile index: a tileset of 4096 by 4096 tiles
 	MaxPixels = 1024      // a tile's width or height, margin or spacing in pixels
 	MaxCell   = 64        // a cell's side in metres
 )
@@ -274,7 +274,8 @@ func (m *Tilemap) At(l int, p Point) Tile {
 }
 
 // Set puts tile t in cell p of layer l and returns how many cells changed:
-// 0 outside the map or where t already is, else 1.
+// 0 outside the map or where t already is, else 1. A map with a tile that is
+// neither Empty nor 0 to MaxTile cannot be written.
 func (m *Tilemap) Set(l int, p Point, t Tile) int {
 	if l < 0 || l >= len(m.Layers) || !m.Contains(p) {
 		return 0

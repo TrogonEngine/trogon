@@ -62,14 +62,18 @@ var (
 	ErrAhead = errors.New("rollback: tick too far ahead")
 )
 
-// Config describes a [Session]. All but App, World, Local, MaxAhead and
-// Predict must be the same for every player.
+// Config describes a [Session]. All but App, World, Local, Guest,
+// MaxAhead and Predict must be the same for every player.
 type Config struct {
 	App   *core.App
 	World *core.World
 
 	Players int // how many, this one included
 	Local   int // which one is here, from 0, which is the host
+
+	// Guest lets player 0 start as a guest too: it comes back to a match in
+	// which another one was promoted.
+	Guest bool
 
 	// Delay is how many ticks after it was given a command takes effect. Each
 	// tick of it hides a tick of the network without any prediction.
@@ -103,12 +107,13 @@ type Session struct {
 	clock *core.Clock
 	leads bool // this one decides: the host
 
-	known []uint64  // by player: commands are decided up to this tick
-	told  uint64    // NextTick has returned the ticks up to this one
-	ring  [][]entry // by player, then by tick modulo the length
-	saved []checkpoint
-	spare []*core.ResourceCheckpoint // of dropped checkpoints, to take again
-	wrong uint64                     // the first tick simulated with a wrong command, or 0
+	known  []uint64            // by player: commands are decided up to this tick
+	told   uint64              // NextTick has returned the ticks up to this one
+	ring   [][]entry           // by player, then by tick modulo the length
+	untold map[uint64][][]byte // only commands displaced before NextTick read them
+	saved  []checkpoint
+	spare  []*core.ResourceCheckpoint // of dropped checkpoints, to take again
+	wrong  uint64                     // the first tick simulated with a wrong command, or 0
 
 	confirmedState
 	replaying bool
@@ -158,8 +163,9 @@ type Stats struct {
 // the same for every player. From here on only the session may run ticks:
 // install a [core.TickDriver] that calls it.
 func New(cfg Config) (*Session, error) {
+	leads := cfg.Local == 0 && !cfg.Guest
 	if cfg.MaxAhead == 0 {
-		if cfg.MaxAhead = DefaultMaxAhead; cfg.Local == 0 {
+		if cfg.MaxAhead = DefaultMaxAhead; leads {
 			cfg.MaxAhead = DefaultPatience
 		}
 	}
@@ -189,7 +195,7 @@ func New(cfg Config) (*Session, error) {
 			return nil, fmt.Errorf("rollback: the world %q ticks on the same clock", w.Name())
 		}
 	}
-	s := &Session{cfg: cfg, clock: cfg.App.Clock(), leads: cfg.Local == 0}
+	s := &Session{cfg: cfg, clock: cfg.App.Clock(), leads: leads}
 	now := s.clock.Tick()
 	// Reserve history back to the oldest checkpoint and space for future
 	// commands. A guest can predict further ahead than the host does, and
@@ -214,7 +220,7 @@ func New(cfg Config) (*Session, error) {
 func (s *Session) Players() int { return s.cfg.Players }
 
 // Local returns this session's player index. The host is player zero, until
-// a guest is promoted.
+// a guest is promoted; see [Config].Guest.
 func (s *Session) Local() int { return s.cfg.Local }
 
 // Leads reports whether this session decides the commands: whether it is
@@ -285,13 +291,24 @@ func (s *Session) reach() uint64 {
 // order, until ok is false. The first is the one after the Delay ticks at the
 // start, in which nobody has a command. The commands, by player, are for all guests to
 // [Session.Confirm] and good until the next call of any method.
+// Drain regularly. The host retains unread commands past the simulation
+// window until consumed.
 func (s *Session) NextTick(dst [][]byte) (tick uint64, commands [][]byte, ok bool) {
 	if !s.host() || s.told >= s.Confirmed() {
 		return 0, dst, false
 	}
 	s.told++
 	for p := range s.ring {
-		dst = append(dst, s.at(p, s.told).cmd)
+		e := s.at(p, s.told)
+		if e.tick == s.told {
+			dst = append(dst, e.cmd)
+		} else {
+			dst = append(dst, s.untold[s.told][p])
+		}
+	}
+	delete(s.untold, s.told)
+	if len(s.untold) == 0 {
+		s.untold = nil
 	}
 	return s.told, dst, true
 }
@@ -473,9 +490,27 @@ func (s *Session) at(player int, tick uint64) *entry {
 	return &r[tick%uint64(len(r))]
 }
 
+// writable preserves a host command if the simulation or a new guest
+// input overtakes NextTick. Transfer ownership so append cannot reuse
+// the published bytes. The usual drain-per-step path never spills.
+func (s *Session) writable(player int, tick uint64) *entry {
+	e := s.at(player, tick)
+	if s.leads && e.tick != tick && e.has && e.tick > s.told {
+		if s.untold == nil {
+			s.untold = make(map[uint64][][]byte)
+		}
+		if s.untold[e.tick] == nil {
+			s.untold[e.tick] = make([][]byte, len(s.ring))
+		}
+		s.untold[e.tick][player] = e.cmd
+		e.cmd = nil
+	}
+	return e
+}
+
 // learn records what a player's next command was decided to be.
 func (s *Session) learn(player int, tick uint64, cmd []byte) {
-	e := s.at(player, tick)
+	e := s.writable(player, tick)
 	e.tick, e.has, e.cmd = tick, true, append(e.cmd[:0], cmd...)
 	s.known[player] = tick
 	if tick <= s.clock.Tick() && !bytes.Equal(e.used, cmd) && (s.wrong == 0 || tick < s.wrong) {
@@ -486,7 +521,7 @@ func (s *Session) learn(player int, tick uint64, cmd []byte) {
 // prepare decides which commands a tick is simulated with.
 func (s *Session) prepare(tick uint64) {
 	for p := range s.ring {
-		e := s.at(p, tick)
+		e := s.writable(p, tick)
 		if e.tick != tick {
 			e.tick, e.has = tick, false
 		}

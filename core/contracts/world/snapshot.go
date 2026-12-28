@@ -107,7 +107,10 @@ func AppendWorld(dst []byte, s Store, m core.ClassMask) []byte {
 // empty, checking that it was written with mask m. Known field values and
 // reference types are checked before the first spawn. Entities are spawned in
 // stable-ID order, components added with their defaults and then decoded,
-// and the hierarchy is propagated. Unknown components, a component at
+// and the hierarchy is propagated. A mask with runtime fields is for a world
+// that ran: systems write fields unchecked, and rounding alone takes a unit
+// quaternion past 1, so its numbers may be out of the schema's bounds, but not
+// NaN or infinite. Unknown components, a component at
 // another schema version, a field of a class m does not store, an unsorted
 // or duplicate ID, or truncated data fail with [ErrSnapshot] (wrapping
 // the field error where there is one), and s may then hold part of the
@@ -116,30 +119,11 @@ func LoadWorld(s Store, data []byte, m core.ClassMask) error {
 	if s.Len() != 0 {
 		return fmt.Errorf("%w: LoadWorld needs an empty store", ErrSnapshot)
 	}
-	r := reader{b: data}
-	if len(data) < len(binaryMagic) || string(data[:len(binaryMagic)]) != binaryMagic {
-		return fmt.Errorf("%w: not world data", ErrSnapshot)
-	}
-	r.off = len(binaryMagic)
-	if v := r.uvarint(); v != BinaryFormat {
-		return r.errf("format %d; this build reads %d", v, BinaryFormat)
-	}
-	if got := core.ClassMask(r.byte()); r.err == nil && got != m {
-		return r.errf("written with class mask %#x, loading as %#x", got, m)
-	}
-	spawns := r.uvarint()
-	n := r.uvarint()
-	if n > MaxEntities {
-		return r.errf("%d entities; the limit is %d", n, MaxEntities)
-	}
-	// The generated DecodeState checks storage and class, but cannot
-	// resolve references or see the current enum and flag descriptions.
-	// Validate one consistent catalog snapshot, including forward links.
-	check := newSnapshotCheck(s.Types(), m)
-	if err := r.entities(s, n, m, &check); err != nil {
+	r, n, spawns, err := checkWorld(s.Types(), data, m)
+	if err != nil {
 		return err
 	}
-	if err := r.entities(s, n, m, nil); err != nil {
+	if err := r.entities(s, s.Types(), n, m, nil); err != nil {
 		return err
 	}
 	s.SetSpawnCounter(spawns)
@@ -148,10 +132,45 @@ func LoadWorld(s Store, data []byte, m core.ClassMask) error {
 	return nil
 }
 
+// CheckWorld reports what would stop [LoadWorld] from loading data into a
+// store with these types, without loading it. A system can write a NaN, or an
+// enum value or flag bit without a name, and [AppendWorld] writes it too:
+// check a save before it replaces the last good one.
+func CheckWorld(types *Types, data []byte, m core.ClassMask) error {
+	_, _, _, err := checkWorld(types, data, m)
+	return err
+}
+
+// checkWorld returns a reader at the first entity, the number of entities and
+// the spawn counter.
+func checkWorld(types *Types, data []byte, m core.ClassMask) (r reader, n, spawns uint64, err error) {
+	r.b = data
+	if len(data) < len(binaryMagic) || string(data[:len(binaryMagic)]) != binaryMagic {
+		return r, 0, 0, fmt.Errorf("%w: not world data", ErrSnapshot)
+	}
+	r.off = len(binaryMagic)
+	if v := r.uvarint(); v != BinaryFormat {
+		return r, 0, 0, r.errf("format %d; this build reads %d", v, BinaryFormat)
+	}
+	if got := core.ClassMask(r.byte()); r.err == nil && got != m {
+		return r, 0, 0, r.errf("written with class mask %#x, loading as %#x", got, m)
+	}
+	spawns = r.uvarint()
+	n = r.uvarint()
+	if n > MaxEntities {
+		return r, 0, 0, r.errf("%d entities; the limit is %d", n, MaxEntities)
+	}
+	// The generated DecodeState checks storage and class, but cannot
+	// resolve references or see the current enum and flag descriptions.
+	// Validate one consistent catalog snapshot, including forward links.
+	check := newSnapshotCheck(types, m)
+	return r, n, spawns, r.entities(nil, types, n, m, &check)
+}
+
 // entities walks the same bounded encoding twice. The receiver is a copy,
 // so checking fields and installing components begin at the same offset.
-func (r reader) entities(s Store, n uint64, m core.ClassMask, check *snapshotCheck) error {
-	types := s.Types()
+// With check it leaves s alone.
+func (r reader) entities(s Store, types *Types, n uint64, m core.ClassMask, check *snapshotCheck) error {
 	var prev uuid.UUID
 	for i := uint64(0); i < n && r.err == nil; i++ {
 		var id uuid.UUID
@@ -254,6 +273,9 @@ func newSnapshotCheck(types *Types, m core.ClassMask) snapshotCheck {
 
 func (c *snapshotCheck) component(ct *ComponentType, src []byte, m core.ClassMask) error {
 	d := core.NewSchemaFieldDecoder(src, ct.Schema())
+	if m.Has(core.Runtime) {
+		d = core.NewSchemaFieldDecoder(src, &ct.state)
+	}
 	for d.Next() {
 		f, ok := ct.Schema().Field(d.Field())
 		if !ok {

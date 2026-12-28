@@ -206,6 +206,24 @@ func TestSimRunUntilAndQuery(t *testing.T) {
 	c.fail(agent.MethodSimQuery, agent.QueryParams{World: w, IDs: []uuid.UUID{id(77)}}, core.CodeNotFound)
 }
 
+// A number that the API returned is equal to the field it came from, although
+// a float32 holds something next to it.
+func TestPredicateRoundsToTheField(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}).session("a", tokenA)
+	const w = "ws:q"
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: w}, nil)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: w, Commands: []agent.BatchCommand{box(6, "lamp", [3]float32{0.7, 0.1, 0}, [3]float32{1, 1, 1}, uuid.UUID{})}}, nil)
+	for i, x := range []float64{0.7, 0.1} { // float32 rounds one down and the other up
+		for op, want := range map[string]bool{agent.PredEq: true, agent.PredNe: false, agent.PredLt: false, agent.PredLe: true, agent.PredGt: false, agent.PredGe: true} {
+			var r agent.SimResult
+			c.ok(agent.MethodSimRunUntil, agent.RunUntilParams{World: w, MaxTicks: 1, Until: agent.Predicate{Op: op, Entity: id(6), Component: "test.transform", Field: "position", Index: &i, Value: raw(x)}}, &r)
+			if r.Met != want {
+				t.Errorf("position[%d] %s %g: %v, want %v", i, op, x, r.Met, want)
+			}
+		}
+	}
+}
+
 func ptr[T any](v T) *T { return &v }
 
 // TestSimRestoreOwnTick: a workspace is step-only and counts its own
@@ -228,4 +246,89 @@ func TestSimRestoreOwnTick(t *testing.T) {
 	if two.Tick != 4 || after.Tick != 4 || after.StateHash != two.StateHash {
 		t.Errorf("ws:two moved: stepped to %d (%s), now %d (%s)", two.Tick, two.StateHash, after.Tick, after.StateHash)
 	}
+}
+
+// bell rings in tick 2 of a play world, which counts what it hears.
+type bell struct{ core.BasePlugin }
+
+type (
+	ring  struct{}
+	rings struct{ n int }
+)
+
+func (bell) ID() string { return "test.bell" }
+
+func (bell) Build(app *core.App) error {
+	if err := app.AddWorldHooks(core.WorldHooks{Owner: "test.bell", Create: func(w *core.World) error {
+		heard := &rings{}
+		w.SetCheckpointResource[*rings](heard, func() (func() error, error) {
+			saved := *heard
+			return func() error { *heard = saved; return nil }, nil
+		})
+		return w.AddStateHashSource("test.bell", func(h *core.StateHasher) { h.Int64(int64(heard.n)) })
+	}}); err != nil {
+		return err
+	}
+	events := core.Types(core.T[ring]())
+	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.bell", Alone: true, Emits: events, Consumes: events, Run: func(ctx *core.SystemCtx) {
+		for _, w := range app.Worlds() {
+			if !w.Ticking() {
+				continue
+			}
+			ctx.SetWorld(w)
+			w.MustResource[*rings]().n += len(ctx.Events[ring]())
+			if w.Tick() == 2 {
+				ctx.Emit(ring{})
+			}
+		}
+		ctx.SetWorld(nil)
+	}})
+}
+
+// TestSimRestoreEvents: an event on its way to the next tick is part of a
+// checkpoint, and one from after the checkpoint does not reach the past.
+func TestSimRestoreEvents(t *testing.T) {
+	for _, w := range []string{"pie", "ws:bell"} {
+		t.Run(w, func(t *testing.T) { restoreEvents(t, w) })
+	}
+}
+
+func restoreEvents(t *testing.T, w string) {
+	c := newHarness(t, agentapi.Config{}, bell{}).session("a", tokenA)
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: w}, nil)
+	stepTo := func() string {
+		t.Helper()
+		var r agent.SimResult
+		c.ok(agent.MethodSimStep, agent.StepParams{World: w, Ticks: 1}, &r)
+		return r.StateHash
+	}
+	snapshot := func() string {
+		t.Helper()
+		var r agent.SimResult
+		c.ok(agent.MethodSimSnapshot, agent.SnapshotParams{World: w}, &r)
+		return r.Snapshot
+	}
+	hashes := []string{stepTo()}
+	one := snapshot()
+	hashes = append(hashes, stepTo())
+	two := snapshot()
+	hashes = append(hashes, stepTo(), stepTo())
+	check := func(what string, from, to int) {
+		t.Helper()
+		for i := from; i < to; i++ {
+			if got := stepTo(); got != hashes[i] {
+				t.Errorf("%s: tick %d has hash %s, want %s", what, i+1, got, hashes[i])
+			}
+		}
+	}
+	for range 2 {
+		c.ok(agent.MethodSimRestore, agent.RestoreParams{World: w, Snapshot: two}, nil)
+		check("restored to tick 2", 2, 4)
+	}
+	for range 2 { // the second time with the ring of tick 2 under way
+		c.ok(agent.MethodSimRestore, agent.RestoreParams{World: w, Snapshot: one}, nil)
+		check("restored to tick 1", 1, 2)
+	}
+	c.ok(agent.MethodSimReset, agent.ResetParams{World: w}, nil)
+	check("reset", 0, 4)
 }

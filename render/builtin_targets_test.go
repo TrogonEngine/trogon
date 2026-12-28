@@ -30,7 +30,7 @@ import (
 // the renderer does, keeping reproducible names for failures.
 func builtinTargetSources(t *testing.T) map[string]string {
 	t.Helper()
-	r, dev := newRenderer(t, null.Config{}, Config{})
+	r, dev := newRenderer(t, null.Config{Features: gfx.FeatureSubgroupOperations}, Config{})
 	defer closeAll(t, r, dev)
 	if err := r.registerImpostor(); err != nil {
 		t.Fatal(err)
@@ -82,11 +82,12 @@ func builtinTargetSources(t *testing.T) map[string]string {
 	}
 	src[deformationShader+streamEffect(new(int)).WGSL] = "mesh.deformation"
 	for _, file := range []string{
-		"cull.wgsl", "hzb.wgsl", "page_request.wgsl", "rt.wgsl", "effect_compute.wgsl",
+		"cull.wgsl", "hzb.wgsl", "page_request.wgsl", "tile_feedback_compute.wgsl", "rt.wgsl", "effect_compute.wgsl",
 		"cluster_compute.wgsl", "light_rank_compute.wgsl", "reference.wgsl", "smoke_compute.wgsl", "neural_decode.wgsl",
-		"camera_lod.wgsl", "camera_sort_compute.wgsl", "caster_compute.wgsl",
-		"pose_compute.wgsl", "motion_snapshot_compute.wgsl", "pixel_gi.wgsl", "pixel_gi_filter.wgsl", "caustics_trace.wgsl",
-		"path_trace.wgsl", "plume_light.wgsl", "liquid_shade.wgsl",
+		"camera_lod.wgsl", "splat_sort_compute.wgsl", "camera_sort_compute.wgsl", "caster_compute.wgsl",
+		"pose_compute.wgsl", "motion_snapshot_compute.wgsl", "pixel_gi.wgsl", "pixel_gi_filter.wgsl", "pixel_gi_carry_compute.wgsl", "caustics_trace.wgsl",
+		"path_trace.wgsl", "plume_light.wgsl", "liquid_shade.wgsl", "displace_refit.wgsl",
+		"liquid_sim.wgsl", "plume_smoke.wgsl", "caustics_filter.wgsl", "caustic_grid_compute.wgsl",
 	} {
 		text, _ := builtinFile(file)
 		s, err := expand(file, text, nil)
@@ -98,8 +99,22 @@ func builtinTargetSources(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		src[text] = file
+		if file == "reference.wgsl" {
+			code, err := preprocess(s.text, func(name string) bool { return name == "REFERENCE_CONNECT" || name == lightSwitch })
+			if err != nil {
+				t.Fatal(err)
+			}
+			src[code] = file + ".connect"
+			code, err = preprocess(s.text, func(name string) bool { return name == "REFERENCE_SKIN" || name == lightSwitch })
+			if err != nil {
+				t.Fatal(err)
+			}
+			src[code] = file + ".skin"
+		}
 		if file == "rt.wgsl" || file == "reference.wgsl" {
-			code, err := preprocess(s.text, func(name string) bool { return name == "RAY_VOLUMES" || name == lightSwitch })
+			code, err := preprocess(s.text, func(name string) bool {
+				return file == "reference.wgsl" && name == "REFERENCE_DEEP" || name == "RAY_VOLUMES" || name == lightSwitch
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -134,8 +149,22 @@ func TestBuiltinShaderTargets(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := valid.Validate(original, valid.Options{}); err != nil {
+				var options valid.Options
+				if strings.Contains(text, "enable subgroups;") {
+					options.Capabilities = valid.CapSubgroup
+				}
+				if _, err := valid.Validate(original, options); err != nil {
 					t.Fatal(err)
+				}
+				if options.Capabilities == valid.CapSubgroup {
+					// Only Vulkan advertises fragment quad operations. Its HAL
+					// consumes the binary directly. The cross-backend reader
+					// cannot import GroupNonUniformQuad.
+					words, err := builtinshader.Compile(gfx.BackendVulkan, false, text)
+					if err != nil || len(words) < 5 || words[1] != 0x10300 {
+						t.Fatal("Vulkan subgroup module", err)
+					}
+					return
 				}
 				code, err := builtinshader.Compile(gfx.BackendDX12, true, text)
 				if err != nil {

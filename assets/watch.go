@@ -62,6 +62,7 @@ type WatchConfig struct {
 type Watcher struct {
 	addWatch func(*fsnotify.Watcher, string) error
 	root     string
+	dir      string // root without symbolic links, which a walk would not follow
 	cfg      WatchConfig
 	onBatch  func(ctx context.Context, paths []string)
 	log      *slog.Logger
@@ -88,7 +89,7 @@ func NewWatcher(root string, cfg WatchConfig, onBatch func(ctx context.Context, 
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Watcher{addWatch: (*fsnotify.Watcher).Add, root: root, cfg: cfg, onBatch: onBatch, log: log, ready: make(chan struct{})}
+	return &Watcher{addWatch: (*fsnotify.Watcher).Add, root: root, dir: root, cfg: cfg, onBatch: onBatch, log: log, ready: make(chan struct{})}
 }
 
 // Batches returns the number of batches delivered.
@@ -121,6 +122,10 @@ func (w *Watcher) Run(ctx context.Context) error {
 	}
 	defer w.running.Store(false)
 	w.polling.Store(false)
+	w.dir = w.root
+	if dir, err := filepath.EvalSymlinks(w.root); err == nil {
+		w.dir = dir
+	}
 	if w.cfg.Mode != WatchPoll {
 		// Buffer bursts so a delayed consumer can see companion renames
 		// already received by the OS reader at a debounce boundary.
@@ -151,7 +156,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 }
 
 func (w *Watcher) rel(abs string) (string, bool) {
-	r, err := filepath.Rel(w.root, abs)
+	r, err := filepath.Rel(w.dir, abs)
 	if err != nil || r == "." || strings.HasPrefix(r, "..") {
 		return "", false
 	}
@@ -161,7 +166,7 @@ func (w *Watcher) rel(abs string) (string, bool) {
 
 // addTree adds dir (relative) and its subdirectories to fw.
 func (w *Watcher) addTree(fw *fsnotify.Watcher, dir string) error {
-	return filepath.WalkDir(filepath.Join(w.root, dir), func(p string, d fs.DirEntry, err error) error {
+	return filepath.WalkDir(filepath.Join(w.dir, dir), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return nil
@@ -293,6 +298,16 @@ func (w *Watcher) collect(fw *fsnotify.Watcher, known map[string]fileStamp, d *d
 		return nil
 	}
 	now := time.Now()
+	if ev.Has(fsnotify.Rename) {
+		// The folders inside a renamed one keep their watches, and inotify
+		// would hand them back under the old names when they are added again.
+		inside := filepath.Clean(ev.Name) + string(filepath.Separator)
+		for _, p := range fw.WatchList() {
+			if strings.HasPrefix(p+string(filepath.Separator), inside) {
+				_ = fw.Remove(p) // it may be gone already
+			}
+		}
+	}
 	if ev.Has(fsnotify.Create) {
 		if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
 			// A new directory: watch it, and report what it
@@ -330,7 +345,7 @@ type fileStamp struct {
 
 func (w *Watcher) scan() map[string]fileStamp {
 	out := map[string]fileStamp{}
-	_ = filepath.WalkDir(w.root, func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(w.dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}

@@ -50,12 +50,13 @@ func (p *Plugin) planGate(ws *worldState, comp *compiled, prm *agent.BatchParams
 	if prm.PlanToken == "" {
 		return errorf(core.CodeInvalid, "the batch deletes %d entities, more than %d: send it with dry_run first, then again with the plan_token it returns", deleted, document.PlanDeleteLimit)
 	}
-	return apiErr(p.plans().Redeem(prm.PlanToken, digest, ws.ents))
+	return apiErr(p.plans().Redeem(prm.PlanToken, digest, reads, ws.ents))
 }
 
-// planReads counts the entities the batch deletes, each despawn with its
-// subtree, and returns its read set: those entities and the existing ones
-// it writes.
+// planReads counts the entities the batch deletes and returns its read set:
+// those entities and the existing ones it writes. It follows the parents
+// through the batch's own commands, because a despawn takes what an earlier
+// reparent put below it.
 func planReads(ws *worldState, comp *compiled) (int, []uuid.UUID) {
 	seen := make(map[uuid.UUID]bool)
 	var out []uuid.UUID
@@ -68,10 +69,39 @@ func planReads(ws *worldState, comp *compiled) (int, []uuid.UUID) {
 			out = append(out, id)
 		}
 	}
-	for _, op := range comp.structural {
-		if op.op == agent.OpDespawn && ws.ents.Has(op.entity) {
-			for _, id := range ws.subtree(op.entity) {
-				add(id)
+	if comp.despawned > 0 {
+		parents := make(map[uuid.UUID]uuid.UUID)
+		children := make(map[uuid.UUID]map[uuid.UUID]bool)
+		hang := func(id, parent uuid.UUID) {
+			delete(children[parents[id]], id)
+			parents[id] = parent
+			if children[parent] == nil {
+				children[parent] = make(map[uuid.UUID]bool)
+			}
+			children[parent][id] = true
+		}
+		ws.ents.Each(func(id uuid.UUID) bool {
+			hang(id, parentLink(ws.ents, id))
+			return true
+		})
+		for _, op := range comp.structural {
+			switch op.op {
+			case agent.OpSpawn, agent.OpReparent:
+				hang(op.entity, op.parent)
+			case agent.OpDespawn:
+				gone := []uuid.UUID{op.entity}
+				for i := 0; i < len(gone); i++ {
+					below := children[gone[i]]
+					delete(children, gone[i]) // ends a parent cycle too
+					for id := range below {
+						gone = append(gone, id)
+					}
+				}
+				for _, id := range gone {
+					delete(children[parents[id]], id)
+					delete(parents, id)
+					add(id)
+				}
 			}
 		}
 	}

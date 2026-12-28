@@ -39,9 +39,16 @@ type LiquidConfig struct {
 	Viscosity float32
 	// Cohesion holds drops together, from 0 to 1.
 	Cohesion float32
+	// CapillaryLength is the meniscus scale in metres. Zero disables
+	// wall adhesion. ContactAngle is measured through the liquid in
+	// degrees, from zero (wetting) through 90 (neutral) to 180.
+	CapillaryLength, ContactAngle float32
 	// Foam is how easily fast water turns white, 1 by default. A negative
 	// value is never.
 	Foam float32
+	// Bubbles is the capacity for entrained air particles. Zero disables
+	// them. They follow the liquid, rise, and leave foam on surfacing.
+	Bubbles int
 	// Gravity is {0, -9.81, 0} for the zero vector.
 	Gravity mgl32.Vec3
 	// Field is solid ground of any shape, from its signed distances.
@@ -159,46 +166,49 @@ type LiquidStep struct {
 	Reset   bool // starts empty
 }
 
-// Liquid is a GPU simulation. RequestSurface samples its upper envelope.
-// Two runs may differ in small drops.
+// Liquid is a simulated liquid. It lives on the GPU: RequestSurface reads its
+// surface back a little late, and two runs may differ in small drops.
 type Liquid struct {
-	r               *Renderer
-	id              gfx.LiquidID
-	cfg             LiquidConfig
-	cells           [3]uint32
-	used            uint32    // slots that may hold a particle
-	carry           []float32 // distance that each source has poured
-	kernel          mgl32.Vec4
-	size            uint64
-	place           gfx.BufferID
-	buffers         [8]gfx.BufferID // all, the place first
-	group           gfx.BindGroupID
-	look            gfx.BufferID
-	params          gfx.BufferID
-	lookGroup       gfx.BindGroupID
-	lastLook        []byte
-	seed            uint32
-	added           []byte
-	data            [gpuLiquidSize]byte
-	cmd             gfx.CommandList
-	async           liquidAsync
-	probe           liquidQuery
-	surface         liquidMesh
-	revision, epoch uint64
+	r         *Renderer
+	id        gfx.LiquidID
+	cfg       LiquidConfig
+	cells     [3]uint32
+	used      uint32 // slots that may hold a particle
+	timing    liquidTiming
+	carry     []float32 // distance that each source has poured
+	kernel    mgl32.Vec4
+	size      uint64
+	place     gfx.BufferID
+	buffers   [8]gfx.BufferID // all, the place first
+	group     gfx.BindGroupID
+	look      gfx.BufferID
+	params    gfx.BufferID
+	lookGroup gfx.BindGroupID
+	lastLook  []byte
+	seed      uint32
+	added     []byte
+	data      [gpuLiquidSize]byte
+	cmd       gfx.CommandList
+	async     liquidAsync
+	probe     liquidQuery
+	surface   liquidMesh // see liquid_mesh.go
+	steps     uint64
+	resets    uint64
 }
 
 type liquidPrograms struct {
 	layout                                                                       gfx.BindGroupLayoutID
 	clear, add, count, scan, sums, starts, sort, live, press, part, keep, finish gfx.PipelineID
-	sample                                                                       gfx.PipelineID
+	clearAir, rise, sample                                                       gfx.PipelineID
 	showLayout                                                                   gfx.BindGroupLayoutID
 	show                                                                         gfx.PipelineID // see liquid_async.go
 }
 
 func (s *liquidPrograms) all() map[string]*gfx.PipelineID {
-	return map[string]*gfx.PipelineID{"cs_liquid_surface": &s.sample, "cs_liquid_clear": &s.clear, "cs_liquid_add": &s.add, "cs_liquid_count": &s.count,
+	return map[string]*gfx.PipelineID{"cs_liquid_clear": &s.clear, "cs_liquid_add": &s.add, "cs_liquid_count": &s.count,
 		"cs_liquid_scan": &s.scan, "cs_liquid_sums": &s.sums, "cs_liquid_starts": &s.starts, "cs_liquid_sort": &s.sort, "cs_liquid_live": &s.live,
-		"cs_liquid_press": &s.press, "cs_liquid_part": &s.part, "cs_liquid_keep": &s.keep, "cs_liquid_finish": &s.finish}
+		"cs_liquid_press": &s.press, "cs_liquid_part": &s.part, "cs_liquid_keep": &s.keep, "cs_liquid_finish": &s.finish,
+		"cs_liquid_clear_air": &s.clearAir, "cs_liquid_rise": &s.rise, "cs_liquid_surface": &s.sample}
 }
 
 func (s *liquidPrograms) build(r *Renderer) (err error) {
@@ -272,7 +282,11 @@ func (r *Renderer) NewLiquid(cfg LiquidConfig) (_ *Liquid, err error) {
 	if cfg.Gravity == (mgl32.Vec3{}) {
 		cfg.Gravity = mgl32.Vec3{0, -9.81, 0}
 	}
+	if !(cfg.CapillaryLength >= 0 && cfg.ContactAngle >= 0 && cfg.ContactAngle <= 180) || !finite(cfg.CapillaryLength) {
+		return nil, fmt.Errorf("render: invalid capillary length or contact angle")
+	}
 	if !(cfg.Spacing >= .001 && cfg.Spacing <= 10) || cfg.Particles < 64 || cfg.Particles > 1<<18 || cfg.Substeps < 1 || cfg.Substeps > 8 ||
+		cfg.Bubbles < 0 || cfg.Bubbles > cfg.Particles ||
 		cfg.Iterations < 1 || cfg.Iterations > 16 || !(cfg.Viscosity <= 1 && cfg.Cohesion >= 0 && cfg.Cohesion <= 1 && cfg.Foam <= 10 && cfg.Gravity.Len() <= 1000) {
 		return nil, fmt.Errorf("render: a liquid's spacing, particles, steps or material are out of range")
 	}
@@ -302,15 +316,25 @@ func (r *Renderer) NewLiquid(cfg LiquidConfig) (_ *Liquid, err error) {
 	l.cfg.Field = nil // the GPU keeps it
 	lim := &r.limits
 	n, words := uint64(cfg.Particles), 3+3*uint64(cells)+uint64(cells)/256+1
+	air := uint64(cfg.Bubbles)
+	if air != 0 {
+		words += 2 + air + n // free and used counts, free slots, burst flags
+	}
 	if !r.builtins || !r.dev.Caps().Backend.DesktopCompute() || lim.MaxStorageBuffersPerShaderStage < 7 || lim.MaxUniformBufferBindingSize < gpuLiquidSize ||
 		max(n*32, words*4, uint64(len(field))*4) > r.cullLimit() || lim.MaxComputeWorkgroupsPerDimension < 2*maxLiquidCells/64+1 || r.checkWorkgroup("liquid", 256, 1) != nil {
 		return nil, fmt.Errorf("render: liquids need desktop compute: %w", gfx.ErrUnsupported)
 	}
-	l.size = n*112 + words*4 + uint64(len(field))*4
+	l.size = n*112 + air*32 + words*4 + uint64(len(field))*4
 	l.async.dev = r.asyncDevice()
 	async := l.async.dev != nil
 	if async {
-		l.size += 2 * n * 16
+		l.size += 2 * (n + air) * 16
+		if r.cfg.LiquidReflectionHistory > 0 {
+			if (2*n+air)*16 > r.cullLimit() {
+				return nil, fmt.Errorf("render: liquid motion copy too large: %w", gfx.ErrUnsupported)
+			}
+			l.size += 2 * n * 16
+		}
 	}
 	if used := r.plumes.simulated + uint64(r.plumes.words)*4; used+l.size > r.volumeMemory() {
 		return nil, fmt.Errorf("render: another liquid needs %d MB, more than Config.VolumeMemory has left", l.size>>20)
@@ -334,7 +358,7 @@ func (r *Renderer) NewLiquid(cfg LiquidConfig) (_ *Liquid, err error) {
 		name  string
 		size  uint64
 		usage gfx.BufferUsage
-	}{{"place", n * 16, store | gfx.BufferVertex}, {"speed", n * 16, store}, {"old_place", n * 16, store}, {"old_speed", n * 16, store}, {"guess", n * 16, store | gfx.BufferCopySrc},
+	}{{"place", (n + air) * 16, store | gfx.BufferVertex}, {"speed", (n + air) * 16, store}, {"old_place", n * 16, store}, {"old_speed", n * 16, store}, {"guess", n * 16, store | gfx.BufferCopySrc},
 		{"cells", words * 4, store | write}, {"added", n * 32, store | write}, {"field", uint64(len(field)) * 4, store | write}} {
 		if l.buffers[i], err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "liquid." + b.name, Size: b.size, Usage: b.usage, Tag: gfx.MemMesh, Async: async}); err != nil {
 			return nil, err
@@ -384,6 +408,12 @@ func liquidLookOf(v *gfx.Liquid) error {
 		v.Color = mgl32.Vec3{.35, .55, .6}
 	}
 	v.Roughness = cmp.Or(v.Roughness, .06)
+	v.ReflectionSamples = cmp.Or(v.ReflectionSamples, 1)
+	switch v.ReflectionSamples {
+	case gfx.AdaptiveReflectionSamples, 1, 4, 8:
+	default:
+		return fmt.Errorf("render: liquid reflection samples must be adaptive (-1), 1, 4 or 8")
+	}
 	if !finite(append(v.Absorption[:], v.Color[0], v.Color[1], v.Color[2], v.Scatter, v.Roughness)...) ||
 		min(v.Absorption[0], v.Absorption[1], v.Absorption[2], v.Color[0], v.Color[1], v.Color[2], v.Scatter, v.Roughness) < 0 || v.Roughness > 1 {
 		return fmt.Errorf("render: a liquid's look has a negative or infinite value")
@@ -410,11 +440,22 @@ func (l *Liquid) Step(step LiquidStep) error {
 		Kernel: l.kernel, Step: mgl32.Vec4{dt, cfg.Viscosity, cfg.Cohesion * .1},
 		// Nothing passes through a whole cell in one substep.
 		Gravity: cfg.Gravity.Vec4(l.kernel[0] / dt), Froth: mgl32.Vec4{cfg.Foam}}
+	if cfg.CapillaryLength > 0 {
+		// Surface tension divided by density is g times the square of
+		// the capillary length. Limit the resolved scale to the kernel.
+		length := min(l.kernel[0], cfg.CapillaryLength) / s
+		u.Froth[1] = cfg.Gravity.Len() * length * length
+		u.Froth[2] = float32(math.Cos(float64(cfg.ContactAngle) * math.Pi / 180))
+	}
 	if cfg.Open {
 		u.Hi[3] = 1
 	}
 	if f := cfg.Field; f != nil {
 		u.Field, u.FieldSize = f.Min.Vec4(1/f.Cell), [4]uint32{uint32(f.Size[0]), uint32(f.Size[1]), uint32(f.Size[2])}
+	}
+	if cfg.Bubbles > 0 {
+		u.Froth[3] = float32(cfg.Bubbles)
+		u.FieldSize[3] = 4 + 3*u.Grid[3] + u.Grid[3]/256
 	}
 	for i := range step.Shapes {
 		g, err := liquidShapeOf(&step.Shapes[i])
@@ -438,13 +479,14 @@ func (l *Liquid) Step(step LiquidStep) error {
 	// A liquid that was never stepped has nothing to draw. Its slots past
 	// used are never read.
 	l.async.begin(r)
-	if err := l.write(&u, fresh, step.Reset || l.used == 0); err != nil {
+	empty := step.Reset || l.used == 0
+	if err := l.write(&u, fresh, empty); err != nil {
 		return err
 	}
 	l.used = used
-	l.revision++
+	l.steps++
 	if step.Reset {
-		l.epoch++
+		l.resets++
 	}
 	if used == 0 {
 		l.async.used[l.async.last] = 0
@@ -461,6 +503,10 @@ func (l *Liquid) Step(step LiquidStep) error {
 	}
 	per := func(items, group uint32) uint32 { return (items + group - 1) / group }
 	cells, all := u.Grid[3], per(used, 64)
+	air := per(uint32(cfg.Bubbles), 64)
+	if empty && air != 0 {
+		run(p.clearAir, air)
+	}
 	if fresh > 0 {
 		run(p.add, per(fresh, 64))
 	}
@@ -477,11 +523,19 @@ func (l *Liquid) Step(step LiquidStep) error {
 			run(p.part, all)
 			run(p.keep, all)
 		}
+		if air != 0 {
+			run(p.rise, air)
+		}
 		run(p.finish, all)
 	}
 	if err := l.submitStep(c, used); err != nil {
 		return err
 	}
+	if empty {
+		l.timing.reset++
+	}
+	l.timing.time += float64(step.Seconds)
+	l.async.timing[l.async.last] = l.timing
 	r.viewCache.valid = false
 	return nil
 }
@@ -627,12 +681,7 @@ func (l *Liquid) Close() error {
 	if r == nil || r.closed {
 		return nil
 	}
-	if l.surface.mesh != 0 {
-		_ = r.DestroyMesh(l.surface.mesh)
-	}
-	if l.surface.mat != 0 {
-		_ = r.DestroyMaterial(l.surface.mat)
-	}
+	l.surface.free(r)
 	r.liquids.liquids.Remove(liquidHandle(l.id))
 	r.liquids.bytes -= l.size
 	l.drop(r)
@@ -642,16 +691,8 @@ func (l *Liquid) Close() error {
 
 func (l *Liquid) drop(r *Renderer) {
 	l.r = nil
-	if q := &l.probe; q.poll != nil {
-		_ = r.dev.Wait(q.idx)
-		_, _ = q.poll(nil)
-	}
-	l.probe = liquidQuery{}
-	if q := &l.surface.query; q.poll != nil {
-		_ = r.dev.Wait(q.idx)
-		_, _ = q.poll(nil)
-	}
-	l.surface = liquidMesh{}
+	l.probe.drop(r)
+	l.surface.query.drop(r)
 	l.async.drop(r)
 	r.Defer(l.group.Resource())
 	r.Defer(l.lookGroup.Resource())
@@ -685,10 +726,13 @@ func (r *Renderer) prepareLiquids(p *gfx.FramePacket) {
 		}
 		l := *at
 		c := &l.cfg
+		if r.reduced(budgetLiquid) {
+			v.ReflectionSamples = 1
+		}
 		u := gpuLiquidLook{Lo: c.Min.Vec4(0), Hi: c.Max.Vec4(0), Absorb: v.Absorption.Vec4(v.Scatter), Body: v.Color.Vec4(0),
 			// The chords through all the spheres along a ray add up to more
 			// than the liquid holds, as they overlap.
-			Look: mgl32.Vec4{c.Spacing * liquidRadius, float32(1 / (4. / 3 * math.Pi * math.Pow(liquidRadius*1.15, 3))), v.Roughness}}
+			Look: mgl32.Vec4{c.Spacing * liquidRadius, float32(1 / (4. / 3 * math.Pi * math.Pow(liquidRadius*1.15, 3))), v.Roughness, float32(v.ReflectionSamples)}}
 		var data [gpuLiquidLookSize]byte
 		u.Encode(data[:])
 		if !bytes.Equal(l.lastLook, data[:]) {

@@ -86,7 +86,7 @@ type ReplayHeader struct {
 // NewReplayHeader fills a header for recording world w of app now: the
 // build from [runtime/debug.ReadBuildInfo], the system-set and schema
 // hashes, the plugins, the tick rate, and w's seed and hash interval, with
-// StartTick at the current tick. Call it after Start. PakHash is left zero
+// StartTick at w's current tick. Call it after Start. PakHash is left zero
 // for the asset plugin to fill.
 func NewReplayHeader(app *App, w *World) ReplayHeader {
 	h := ReplayHeader{
@@ -97,7 +97,7 @@ func NewReplayHeader(app *App, w *World) ReplayHeader {
 		Plugins:           app.Order(),
 		TickRate:          uint32(app.Clock().TickRate()),
 		Seed:              w.Seed(),
-		StartTick:         app.Clock().Tick(),
+		StartTick:         w.Tick(),
 		StateHashInterval: uint32(w.StateHashInterval()),
 	}
 	h.EngineVersion, h.BuildID, h.ArchLevel = buildIdentity()

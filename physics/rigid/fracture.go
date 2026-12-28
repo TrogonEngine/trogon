@@ -30,7 +30,7 @@ func BreakBox(store world.Store, e world.Entity, impacts []physics.ContactEvent,
 	parts := make([]pieceSpec, len(ids))
 	for i, id := range ids {
 		var offset vec
-		offset[axis] = step*(float32(i)+.5) - extent
+		offset[axis] = float32(step*(float32(i)+.5)) - extent
 		parts[i] = pieceSpec{id, collider, offset, parent.Motion.Mass / count}
 	}
 	return spawnPieces(store, e, parent, parts)
@@ -95,7 +95,7 @@ func (f pieceSpec) debris(parent Body) Debris {
 	motion := parent.Motion
 	motion.Sleeping = false
 	motion.Mass = f.mass
-	transform.Position, motion.LinearVelocity = parent.Point(parent.Center.Add(f.offset))
+	transform.Position, motion.LinearVelocity = parent.Point(add(parent.Center, f.offset))
 	return Debris{Transform: transform, Motion: motion, Collider: f.collider, Fragment: Fragment{ID: f.id}}
 }
 

@@ -10,13 +10,13 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
 // A frictionless crate slides downhill on the sloping face of a wedge.
 func ExampleSetCompound() {
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func ExampleSetCompound() {
 
 // Check where a pair of wedge-shaped runners can be placed on terrain.
 func ExampleCompound_Overlap() {
-	app := core.NewApp(worldplugin.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

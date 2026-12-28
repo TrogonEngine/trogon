@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"math/bits"
 	"uuid"
 
@@ -20,7 +19,7 @@ const (
 	DefaultSnap = 10
 
 	maxSamples = 32
-	maxDrift   = 30 // ticks, before the clock jumps
+	maxDrift   = 30 // ticks, before the clock jumps, or two Sends if that is more
 )
 
 // ViewConfig describes a [View].
@@ -52,8 +51,11 @@ type View struct {
 	owesAnswer   bool
 	tick         uint64 // of the newest state
 	interval     uint64
+	still        uint64 // up to this tick, what did not come did not change or was late
+	gap          bool   // a state of the newest tick may be lost
 	applied      uint64
 	clock        float64 // the tick shown now
+	news         bool    // a newer tick came since the last Step
 
 	remotes map[uint64]*remote // by the server's number
 	byID    map[uuid.UUID]*remote
@@ -66,6 +68,7 @@ type remote struct {
 	e       world.Entity
 	made    bool // by the View, not by the scene
 	owned   bool
+	secrets bool // it was the player's own, now or before
 	samples []sample
 }
 
@@ -143,7 +146,9 @@ func (v *View) receive(b []byte) error {
 	}
 	v.have |= 1
 	first := v.newest == 0
+	v.follow(seq, tick, max(interval, 1))
 	v.newest, v.owesAnswer = seq, true
+	v.news = v.news || tick > v.tick
 	v.tick, v.interval = max(v.tick, tick), max(interval, 1)
 	if applied > 0 {
 		v.applied = applied
@@ -159,9 +164,24 @@ func (v *View) receive(b []byte) error {
 	return nil
 }
 
+// follow keeps still up to date for a state that arrived after newest. A Send
+// may take several states, all with its tick.
+func (v *View) follow(seq, tick, interval uint64) {
+	lost := v.newest > 0 && seq != v.newest+1
+	if tick <= v.tick {
+		v.gap = v.gap || lost
+		return
+	}
+	if !lost && !v.gap {
+		v.still = v.tick
+	}
+	// Without a whole Send missing, the lost one is of this or the last.
+	v.gap = lost && tick <= v.tick+interval
+}
+
 func (v *View) record(r *reader) error {
 	head := r.number()
-	number, kind := head>>2, head&3
+	number, late, kind := head>>3, head&4 != 0, head&3
 	it := v.remotes[number]
 	if kind != recordUpdate {
 		var id uuid.UUID
@@ -181,7 +201,7 @@ func (v *View) record(r *reader) error {
 			}
 		}
 		if it.owned = owned[0] != 0; it.owned {
-			it.samples = nil
+			it.samples, it.secrets = nil, true
 		}
 	}
 	mask := r.number()
@@ -201,7 +221,7 @@ func (v *View) record(r *reader) error {
 		if r.bad {
 			return ErrMalformed
 		}
-		if err := v.value(it, bits.TrailingZeros64(mask), size > 0, b); err != nil {
+		if err := v.value(it, bits.TrailingZeros64(mask), size > 0, late, b); err != nil {
 			return err
 		}
 	}
@@ -280,13 +300,30 @@ func (v *View) drop(number uint64, id uuid.UUID, gone bool) {
 		return // a newer one has taken its place
 	}
 	delete(v.byID, id)
-	if (gone || it.made) && s.Alive(it.e) {
-		_ = s.Destroy(it.e)
+	if gone || it.made {
+		if s.Alive(it.e) {
+			_ = s.Destroy(it.e)
+		}
+		return
+	}
+	v.strip(it)
+}
+
+// strip takes from an entity of the scene what only its owner has. Nobody will
+// say when that changes or who owns it by then.
+func (v *View) strip(it *remote) {
+	if !it.secrets {
+		return
+	}
+	for i, ct := range v.cfg.Layout.types {
+		if v.cfg.Layout.ownerOnly[i] && v.cfg.Store.Has(it.e, ct.ID()) {
+			_ = v.cfg.Store.Remove(it.e, ct.ID())
+		}
 	}
 }
 
 // value takes one component of an entity.
-func (v *View) value(it *remote, i int, present bool, b []byte) error {
+func (v *View) value(it *remote, i int, present, late bool, b []byte) error {
 	s, ct := v.cfg.Store, v.cfg.Layout.types[i]
 	if v.byID[it.id] != it || !s.Alive(it.e) {
 		return nil // the game destroyed it
@@ -309,7 +346,7 @@ func (v *View) value(it *remote, i int, present bool, b []byte) error {
 	}
 	fresh := !s.Has(it.e, ct.ID())
 	if t, ok := v.values[i].(*world.Transform); ok && !it.owned && !fresh {
-		v.sample(it, *t)
+		v.sample(it, *t, late)
 		return nil
 	}
 	p := s.Get(it.e, ct.ID())
@@ -337,16 +374,28 @@ func drop(s []sample, all bool) []sample {
 	return s
 }
 
-// sample queues a place to move to.
-func (v *View) sample(it *remote, t world.Transform) {
+// sample queues a place to move to. With late set it may have moved for longer
+// than since the last Send.
+func (v *View) sample(it *remote, t world.Transform, late bool) {
 	if n := len(it.samples); n == 0 {
 		// The scene's own place is as good a start as any.
 		if p, ok := v.cfg.Store.Get(it.e, v.cfg.Layout.types[v.cfg.Layout.transform].ID()).(*world.Transform); ok && p != nil {
 			it.samples = append(it.samples, sample{v.tick - min(v.interval, v.tick), *p})
 		}
-	} else if last := it.samples[n-1]; last.tick+v.interval < v.tick {
-		// Nothing came since then because it stood still.
-		it.samples = append(it.samples, sample{v.tick - v.interval, last.t})
+	} else {
+		// Nothing came up to still because it stood still, unless the server
+		// had no room for it. What came after was lost. In both cases it moves
+		// on from where it is shown.
+		last, from := it.samples[n-1], v.still
+		if late {
+			from = 0
+		}
+		if from+v.interval < v.tick {
+			from = min(max(from, uint64(max(v.clock, 0))), v.tick-1)
+		}
+		if last.tick < from {
+			it.samples = append(it.samples, sample{from, last.t})
+		}
 	}
 	if n := len(it.samples); n > 0 && it.samples[n-1].tick == v.tick {
 		it.samples[n-1].t = t
@@ -373,13 +422,16 @@ func (v *View) Step() {
 		return
 	}
 	// The clock runs with the player's own ticks, a little faster or slower
-	// to stay the delay behind the server's.
+	// to stay the delay behind the server's. It drifts by up to a Send between
+	// two states, and is not wrong only because the next has not come.
 	v.clock++
-	if drift := v.target() - v.clock; math.Abs(drift) > maxDrift {
+	drift, most := v.target()-v.clock, max(maxDrift, 2*float64(v.interval))
+	if drift > most || v.news && drift < -most {
 		v.clock = v.target()
 	} else {
 		v.clock += max(-.1, min(drift*.02, .1))
 	}
+	v.news = false
 	s := v.cfg.Store
 	i := v.cfg.Layout.transform
 	if i < 0 {
@@ -440,11 +492,14 @@ func (v *View) Send() {
 }
 
 // Clear removes all that the server showed, for when the session has ended.
-// Entities of the scene stay.
+// Entities of the scene stay, without the OwnerOnly components of the player's
+// own.
 func (v *View) Clear() {
 	for id, it := range v.byID {
 		if it.made && v.cfg.Store.Alive(it.e) {
 			_ = v.cfg.Store.Destroy(it.e)
+		} else if !it.made {
+			v.strip(it)
 		}
 		delete(v.byID, id)
 	}

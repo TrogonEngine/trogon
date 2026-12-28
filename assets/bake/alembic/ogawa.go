@@ -26,12 +26,15 @@ const (
 	keyBytes  = 16      // a sample starts with its hash
 	maxDepth  = 128
 	maxGroups = 1 << 20
+	maxPaths  = 1 << 28 // bytes, since each object and property repeats the names above it
 )
 
 // file is the container: groups of offsets, and blocks of data.
 type file struct {
 	b      []byte
 	groups int
+	heads  int // bytes of the lists of objects and properties read so far
+	paths  int // bytes of their paths
 }
 
 func corrupt(format string, args ...any) error {
@@ -93,6 +96,28 @@ func (g group) data(i int) ([]byte, error) {
 		return nil, corrupt("%d bytes of data at %#x", n, at)
 	}
 	return g.f.b[at+8:][:n], nil
+}
+
+// head reads the last child of a group: the list of what the others are. A
+// writer gives each group its own list, so they fit into the file together.
+// Small files that share one many times would take gigabytes.
+func (g group) head() ([]byte, error) {
+	b, err := g.data(g.len() - 1)
+	if err != nil {
+		return nil, err
+	}
+	if g.f.heads += len(b); g.f.heads > len(g.f.b) {
+		return nil, corrupt("lists of objects and properties that are longer than the file")
+	}
+	return b, nil
+}
+
+// path is that of an object or property below dir.
+func (f *file) path(dir, name string) (string, error) {
+	if f.paths += len(dir) + 1 + len(name); f.paths > maxPaths {
+		return "", corrupt("paths of more than %d bytes", maxPaths)
+	}
+	return dir + "/" + name, nil
 }
 
 // Archive is an open cache. It keeps the file's bytes.
@@ -333,13 +358,15 @@ func (o *Object) read(g group, depth int) error {
 	if !g.isData(n - 1) {
 		return nil
 	}
-	b, err := g.data(n - 1)
+	b, err := g.head()
 	if err != nil || len(b) <= 32 {
 		return err // two hashes and no child
 	}
 	for r := (reader{b: b[:len(b)-32]}); len(r.b) > 0; {
 		c := &Object{Name: string(r.take(uint64(r.u32()))), archive: o.archive}
-		c.Path = o.Path + "/" + c.Name
+		if c.Path, err = g.f.path(o.Path, c.Name); err != nil {
+			return err
+		}
 		if index := r.sized(0); index == 0xff {
 			c.Metadata = parseMetadata(string(r.take(uint64(r.u32()))))
 		} else if c.Metadata, err = o.archive.shared(index); err != nil {
@@ -412,7 +439,7 @@ func (a *Archive) properties(g group, path string, depth int) ([]*Property, erro
 	if n == 0 || !g.isData(n-1) {
 		return nil, nil
 	}
-	b, err := g.data(n - 1)
+	b, err := g.head()
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +470,9 @@ func (a *Archive) properties(g group, path string, depth int) ([]*Property, erro
 			p.Samples, p.Sampling = int(next), &a.sampling[sampling]
 		}
 		p.Name = string(r.take(uint64(r.sized(hint))))
-		p.path = path + "/" + p.Name
+		if p.path, err = g.f.path(path, p.Name); err != nil {
+			return nil, err
+		}
 		if index := info >> 20 & 0xff; index == 0xff {
 			p.Metadata = parseMetadata(string(r.take(uint64(r.sized(hint)))))
 		} else if p.Metadata, err = a.shared(index); err != nil {

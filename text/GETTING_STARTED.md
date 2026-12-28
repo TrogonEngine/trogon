@@ -43,7 +43,7 @@ p := shaper.Paragraph(dialogue, shape.Options{
 img := p.Render(320, int(p.Height), 0, 0, color.White)
 ```
 
-`"\n"` starts a new paragraph, each with its own direction unless `Options.Direction` sets one. A word wider than the box breaks between graphemes. `Width` and `Height` measure the result, and each line has its position and its byte range in the text. The shaper keeps recent paragraphs: laying out unchanged text again returns the same `*Paragraph` without allocating, so a UI can call it every frame.
+`"\n"` starts a new paragraph, each with its own direction unless `Options.Direction` sets one. A tab is as wide as a space. A word wider than the box breaks between graphemes. `Width` and `Height` measure the result, and each line has its position and its byte range in the text. The shaper keeps recent paragraphs: laying out unchanged text again returns the same `*Paragraph` without allocating, so a UI can call it every frame.
 
 ## Translate
 
@@ -51,7 +51,9 @@ The root package reads JSON catalogs. Import `github.com/trogonengine/trogon/tex
 
 ## Fonts
 
-Inter Regular and Bold, Noto Sans Arabic, Noto Sans Hebrew and Noto Sans Devanagari are embedded in [fonts](fonts/README.md). Include their [SIL Open Font License and copyright notices](fonts/OFL.txt) when redistributing the fonts. CJK fallback uses a system font. It may be a collection (`.ttc`) or a variable font, and bold text uses its weight axis. The system's preferred sans-serif font comes first, then every font `fc-list` knows. Set `TROGON_CJK_FONT` to a font file to use that one instead.
+Inter Regular and Bold, Noto Sans Arabic, Noto Sans Hebrew and Noto Sans Devanagari are embedded in [fonts](fonts/README.md). Include their [SIL Open Font License and copyright notices](fonts/OFL.txt) when redistributing the fonts. CJK fallback uses a system font. It may be a collection (`.ttc`) or a variable font, and bold text uses its weight axis. Set `TROGON_CJK_FONT` to try a font file first. The shaper then checks fontconfig and common system and user font paths on Windows and macOS.
+
+Studio calls `shape.WarmSystemFonts()` in a background task at startup. Games can call it during loading to avoid discovering CJK and emoji fonts on the first frame that uses them. Set any font overrides before calling it.
 
 A game registers its own fonts by family name, from bytes or from its assets:
 
@@ -65,11 +67,11 @@ shaper := shape.Shaper{Fonts: fonts}
 line := shaper.LayoutFont("Ahoy", 24, shape.Font{Family: "Harbour", Weight: 700})
 ```
 
-Weight and style come from the font unless given. A request takes the same style first, then the closest weight; a variable font is drawn at the requested weight. Characters the family lacks fall back to the embedded fonts, then to the system CJK and emoji fonts. Registering the same family, weight and style again replaces the face, so a reloaded asset shows at the next layout. `SetDefault` makes a family the one for text without a family, the UI's included. Bad data returns an error wrapping `shape.ErrFont`. `Fonts` is safe for concurrent use.
+Weight and style come from the font unless given. A request takes the same style first, then the closest weight; a variable font is drawn at the requested weight. When several fonts can draw that weight, the one registered for the closest weight is used, so a bold font still serves 700 beside a variable one. Characters the family lacks fall back to the embedded fonts, then to the system CJK and emoji fonts. Registering the same family, weight and style again replaces the face, so a reloaded asset shows at the next layout. `SetDefault` makes a family the one for text without a family, the UI's included. Bad data returns an error wrapping `shape.ErrFont`. `Fonts` is safe for concurrent use.
 
 Hosts that take the engine's contracts get the same shaper as a `contracts/ui.FontShaper` from `shaper.FontShaper()`: `LayoutFont` and `Paragraph` with the contract's `TextFont` and `TextOptions`. `*shape.Fonts` is a `contracts/ui.TextFonts`, so a game can register its fonts through the contract too.
 
-For joined emoji, install an outline font such as Noto Emoji. Set `TROGON_EMOJI_FONT` to its TTF or OTF path before the shaper first sees a supplementary pictograph. The shaper tries this file first, then fonts listed by fontconfig. It checks for a drawable 👨‍👩‍👧 ligature and skips files over 32 MiB. Bitmap and colour layers are not rendered. Without a suitable font, missing glyphs can still appear, but a joined family remains one editing cluster.
+For joined emoji, install an outline font such as Noto Emoji. Set `TROGON_EMOJI_FONT` to its TTF or OTF path before the shaper first sees a supplementary pictograph. The shaper tries this file first, then fontconfig and common outline font paths on Windows and macOS. It checks for a drawable 👨‍👩‍👧 ligature and skips files over 32 MiB. Bitmap and colour layers are not rendered. Without a suitable font, missing glyphs can still appear, but a joined family remains one editing cluster.
 
 ## Test
 

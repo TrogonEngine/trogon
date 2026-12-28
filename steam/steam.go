@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -303,25 +304,36 @@ func (s *Session) callback(id int32, data []byte) {
 		f(result, err)
 		return
 	}
-	for i, e := range s.expected {
-		if e.id == id && e.take(data) {
-			s.expected = append(s.expected[:i:i], s.expected[i+1:]...)
-			break
+	taken := false
+	s.expected = slices.DeleteFunc(s.expected, func(e *expectation) bool {
+		if e.id != id || taken && !e.shared || !e.take(data) {
+			return false
 		}
-	}
+		taken = true
+		return true
+	})
 	s.event(id, data)
 }
 
 // expectation is somebody who waits for a callback. take reports whether it
-// was the right one.
+// was the right one. The answer to a call goes to one of those who wait for
+// it, but news that is shared goes to all.
 type expectation struct {
-	id   int32
-	take func(data []byte) bool
+	id     int32
+	shared bool
+	take   func(data []byte) bool
 }
 
 // call starts an asynchronous call and waits for its result. then, if not nil,
 // runs on the thread once the result is there.
 func call[T any](ctx context.Context, s *Session, start func() uint64, then func(T) error) (result T, err error) {
+	return callLate(ctx, s, start, then, nil)
+}
+
+// callLate is call for something that has to be undone if nobody hears of it:
+// late, if not nil, runs on the thread with a result that comes after ctx has
+// ended.
+func callLate[T any](ctx context.Context, s *Session, start func() uint64, then func(T) error, late func(T)) (result T, err error) {
 	done := make(chan error, 1)
 	var handle uint64
 	err = s.do(func() {
@@ -341,7 +353,24 @@ func call[T any](ctx context.Context, s *Session, start func() uint64, then func
 		}
 	})
 	if err == nil {
-		err = s.wait(ctx, done, func() { delete(s.results, handle) })
+		err = s.wait(ctx, done, func() {
+			_, waits := s.results[handle]
+			delete(s.results, handle)
+			switch {
+			case late == nil:
+			case waits:
+				s.results[handle] = func(data []byte, err error) {
+					if err != nil {
+						return
+					}
+					if v, err := steamlib.Decode[T](data); err == nil {
+						late(v)
+					}
+				}
+			case <-done == nil: // it came in the same moment
+				late(result)
+			}
+		})
 	}
 	if err != nil {
 		var zero T
@@ -353,7 +382,7 @@ func call[T any](ctx context.Context, s *Session, start func() uint64, then func
 // expect runs start on the thread and waits for a callback that match accepts.
 func expect[T any](ctx context.Context, s *Session, id int32, start func() error, match func(T) bool) (result T, err error) {
 	done := make(chan error, 1)
-	e := &expectation{id: id, take: func(data []byte) bool {
+	e := &expectation{id: id, shared: id == steamlib.IDServersConnected, take: func(data []byte) bool {
 		v, err := steamlib.Decode[T](data)
 		if err != nil || !match(v) {
 			return false

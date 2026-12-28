@@ -408,6 +408,51 @@ func TestBulkStopsWhenNobodyReads(t *testing.T) {
 	}
 }
 
+// TestBulkSlowFrames: the bulk channel finds the speed of the link even if the
+// program that sends runs slowly, and makes no long queue there either.
+func TestBulkSlowFrames(t *testing.T) {
+	const size = 3 << 20
+	data, buf := make([]byte, size), make([]byte, 64<<10)
+	for _, test := range []struct {
+		name string
+		link Link
+		slow time.Duration // the most that 3 MiB may take, for frames of 100 ms
+	}{
+		{"good", Link{Delay: 20 * time.Millisecond}, 7 * time.Second},
+		{"jitter", Link{Delay: 40 * time.Millisecond, Jitter: 30 * time.Millisecond}, 8 * time.Second},
+		{"narrow", Link{Delay: 20 * time.Millisecond, Bandwidth: 500_000, Queue: time.Second}, 12 * time.Second},
+	} {
+		for _, every := range []time.Duration{16, 50, 80, 100, 200} {
+			p := newPair(t, 3, test.link, nil).connect()
+			start, sent, got := p.now, 0, 0
+			most := test.slow * max(100, every) / 100
+			for ms := time.Duration(1); got < size && p.now-start < 2*most; ms++ {
+				p.now += time.Millisecond
+				if ms%every == 0 {
+					p.ea.Poll(p.now)
+					sent += p.a.SendBulk(data[sent:])
+					p.ea.Flush(p.now)
+				}
+				if ms%16 == 0 {
+					p.eb.Poll(p.now)
+					for n := p.b.RecvBulk(buf); n > 0; n = p.b.RecvBulk(buf) {
+						got += n
+					}
+					p.eb.Flush(p.now)
+				}
+			}
+			took := p.now - start
+			t.Logf("%s, frames of %d ms: %v, %+v", test.name, every, took, p.a.Stats())
+			if got < size || took > most {
+				t.Errorf("%s, frames of %d ms: %d bytes in %v, want %d in %v", test.name, every, got, took, size, most)
+			}
+			if rtt := p.a.Stats().RTT; rtt > 250*time.Millisecond+2*every*time.Millisecond {
+				t.Errorf("%s, frames of %d ms: a round trip of %v", test.name, every, rtt)
+			}
+		}
+	}
+}
+
 // TestSlowBulkRate: a rate far below a byte for each Flush still adds up.
 func TestSlowBulkRate(t *testing.T) {
 	const rate, size = 500, 8000

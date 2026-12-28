@@ -2,6 +2,7 @@ package voice
 
 import (
 	"bytes"
+	"encoding/binary"
 	"math"
 	"math/rand/v2"
 	"net/netip"
@@ -176,6 +177,154 @@ func TestTalkerLoss(t *testing.T) {
 	v.Close()
 	if _, _, done := v.Next(Rate); !done {
 		t.Error("Close does not end the sound")
+	}
+}
+
+// A player who falls silent and speaks again at once has sent the start of the
+// second speech before the end of the first is played.
+func TestTalkerShortPause(t *testing.T) {
+	const first, second = 20, 30
+	for _, pause := range []int{1, 2, 3, 4, 9} {
+		samples := speech(first*Frame, 0)
+		samples = append(samples, make([]float32, (hang+pause)*Frame)...)
+		start := len(samples) / Frame
+		samples = append(samples, speech(second*Frame, 0)...)
+
+		e, v := &Encoder{}, NewTalker(DefaultDelay)
+		var out []float32
+		speeches := 0
+		for i := range start + second {
+			for _, p := range pieces(e, samples[i*Frame:(i+1)*Frame]) {
+				if p[1]&flagLast != 0 {
+					speeches++
+				}
+				if err := v.Push(p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out = append(out, play(v, Frame, Rate)...)
+		}
+		if speeches != 1 {
+			t.Fatalf("a pause of %d pieces ends %d speeches", pause, speeches)
+		}
+		// The interpolation adds a few samples to the delay.
+		for i := start + DefaultDelay + 1; i < start+second; i++ {
+			if l := level(out[i*Frame : (i+1)*Frame]); l < .1 {
+				t.Errorf("a pause of %d pieces: piece %d of the second speech has level %g", pause, i-start-DefaultDelay, l)
+			}
+		}
+		if v.Lost() != 0 {
+			t.Errorf("a pause of %d pieces: %d pieces made up", pause, v.Lost())
+		}
+	}
+}
+
+// A new session counts its pieces from 1 again. The one who listens keeps the
+// talker, whether the same player comes back or another gets the number.
+func TestTalkerNewSession(t *testing.T) {
+	const pause = given + DefaultDelay + 5
+	for _, spoken := range []int{1, 20, 500} {
+		for _, quiet := range []int{0, 4, pause} {
+			v := NewTalker(DefaultDelay)
+			if spoken > 1 { // the numbers start again from 0 on the way
+				v.next.Store(math.MaxUint32 - 10)
+				v.newest.Store(math.MaxUint32 - 11)
+			}
+			e := &Encoder{Gate: -1}
+			for i := range spoken {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					v.Push(p)
+				}
+				play(v, Frame, Rate)
+			}
+			play(v, quiet*Frame, Rate) // the session broke off: no last piece
+			e = &Encoder{Gate: -1}
+			for i := range 30 {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					v.Push(p)
+				}
+				if l := level(play(v, Frame, Rate)); i > DefaultDelay && l < .1 {
+					t.Errorf("%d pieces before, %d of silence: piece %d of the new session has level %g", spoken, quiet, i, l)
+					break
+				}
+			}
+		}
+	}
+}
+
+// However many pieces are lost, what comes after them is heard, and the lost
+// ones take as long as they would have.
+func TestTalkerGap(t *testing.T) {
+	const before, after = 30, 6
+	for _, delay := range []int{1, DefaultDelay, 8, 32} {
+		for lost := range 25 {
+			e, v := &Encoder{Gate: -1}, NewTalker(delay)
+			var out []float32
+			for i := range before + lost + after {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					if i < before || i >= before+lost {
+						v.Push(p)
+					}
+				}
+				out = append(out, play(v, Frame, Rate)...)
+			}
+			e.Stop(func(p []byte) { v.Push(p) })
+			out = append(out, play(v, (delay+3)*Frame, Rate)...)
+
+			heard, last := 0, 0
+			for i := before + delay; i < len(out)/Frame; i++ {
+				if level(out[i*Frame:(i+1)*Frame]) > .1 {
+					heard, last = heard+1, i
+				}
+			}
+			if heard != after {
+				t.Errorf("delay %d, %d lost: %d loud pieces after them, want %d", delay, lost, heard, after)
+			}
+			if want := before + lost + after + delay - 1; last != want {
+				t.Errorf("delay %d, %d lost: the end is played at %d, want %d", delay, lost, last, want)
+			}
+			if v.Talking() {
+				t.Errorf("delay %d, %d lost: it does not end", delay, lost)
+			}
+		}
+	}
+}
+
+// While the mixer is paused nobody reads the voice. After that the player hears
+// what is said then, not what was said before the pause.
+func TestTalkerPaused(t *testing.T) {
+	for _, pause := range []int{window + 1, 100, 1000} {
+		v := NewTalker(DefaultDelay)
+		v.next.Store(math.MaxUint32 - 80) // the numbers start again on the way
+		v.newest.Store(math.MaxUint32 - 81)
+		said := 0
+		push := func() {
+			said++
+			b := make([]byte, pieceSize)
+			binary.BigEndian.PutUint32(b[2:], uint32(said))
+			binary.BigEndian.PutUint16(b[6:], uint16(said*8)) // its level says when
+			if err := v.Push(b); err != nil {
+				t.Fatal(err)
+			}
+		}
+		heard := func() int { return int(math.Round(float64(play(v, Frame, Rate)[Frame-1]) * 32768 / 8)) }
+		for range 50 {
+			push()
+			heard()
+		}
+		for range pause {
+			push()
+		}
+		for i := range 60 {
+			push()
+			old := said - heard()
+			if old != said && old > DefaultDelay+2 || i > DefaultDelay+2 && old == said {
+				t.Fatalf("pause of %d pieces: %d after it, the player hears number %d of %d", pause, i, said-old, said)
+			}
+		}
+		if v.Lost() != 0 {
+			t.Errorf("pause of %d pieces: %d were made up", pause, v.Lost())
+		}
 	}
 }
 

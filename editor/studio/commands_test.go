@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -243,6 +244,48 @@ func TestChangeShortcut(t *testing.T) {
 	}
 }
 
+// A command for every view takes its key from the command of each view.
+func TestShortcutTakenInEveryView(t *testing.T) {
+	e := hierarchyStudio(t)
+	writable(e)
+	list := e.commandList()
+	ctrlN := chord{key: platform.KeyN, ctrl: true}
+	owners := func() (ids []string) {
+		for i := range list {
+			if e.keyOf(&list[i]) == ctrlN {
+				ids = append(ids, list[i].id)
+			}
+		}
+		return ids
+	}
+	before := owners()
+	if len(before) < 3 {
+		t.Fatalf("Ctrl+N belongs to %v; the test needs a key of several views", before)
+	}
+	press := func(key platform.Key, ctrl bool) {
+		e.sheetKey(key, ctrl)
+		e.paint(testSize)
+	}
+	e.openShortcuts()
+	typeSheet(e, "problems")
+	press(platform.KeyEnter, false)
+	press(platform.KeyN, true)
+	if want := fmt.Sprintf(" and %d more have Ctrl+N", len(before)-1); !strings.Contains(e.sheet.problem, want) || e.prefs.Shortcuts != "" {
+		t.Fatalf("asked %q, stored %q", e.sheet.problem, e.prefs.Shortcuts)
+	}
+	press(platform.KeyN, true)
+	if got := owners(); !slices.Equal(got, []string{"view.problems"}) {
+		t.Fatalf("Ctrl+N belongs to %v", got)
+	}
+	// The other way round only Problems has to give it back.
+	if msg := e.resetShortcut(list, findCommand(list, "add.tile")); msg != "" {
+		t.Fatal(msg)
+	}
+	if got := owners(); !slices.Equal(got, []string{"add.tile"}) {
+		t.Fatalf("after a reset Ctrl+N belongs to %v", got)
+	}
+}
+
 func TestShortcutsStayOutOfText(t *testing.T) {
 	e := hierarchyStudio(t)
 	writable(e)
@@ -266,17 +309,17 @@ func TestFunctionKeysShareOneList(t *testing.T) {
 	list := e.commandList()
 	play, dup := findCommand(list, "play.toggle"), findCommand(list, "edit.duplicate")
 	f := func(n int) chord { return chord{key: platform.KeyF1 + platform.Key(n-1)} }
-	if e.keyHolder(list, dup, f(5)) != play {
+	if !slices.Equal(e.keyHolders(list, dup, f(5)), []*command{play}) {
 		t.Fatal("F5 belongs to Play")
 	}
-	if msg := e.setShortcut(play, f(8), nil); msg != "" || e.prefs.PlayKey != 8 || e.prefs.Shortcuts != "" {
+	if msg := e.setShortcut(play, f(8)); msg != "" || e.prefs.PlayKey != 8 || e.prefs.Shortcuts != "" {
 		t.Fatal(msg, e.prefs.PlayKey)
 	}
-	if msg := e.setShortcut(dup, f(8), nil); msg == "" {
+	if msg := e.setShortcut(dup, f(8)); msg == "" {
 		t.Fatal("one key with two meanings was stored")
 	}
 	e.prefsFailed = false
-	if msg := e.setShortcut(dup, f(5), nil); msg != "" {
+	if msg := e.setShortcut(dup, f(5)); msg != "" {
 		t.Fatal(msg)
 	}
 	n := len(e.nodes)
@@ -311,5 +354,90 @@ func TestIconTips(t *testing.T) {
 	e.stepTip(now.Add(2*time.Second), false)
 	if e.tips.shown {
 		t.Fatal("the tip stays")
+	}
+}
+
+// A function key with a modifier is a shortcut of its own, whatever the key
+// alone does.
+func TestFunctionKeyWithModifier(t *testing.T) {
+	e := hierarchyStudio(t)
+	writable(e)
+	duplicate := findCommand(e.commandList(), "edit.duplicate")
+	for _, key := range []chord{{key: keyPlay, ctrl: true}, {key: keyPlay, shift: true}, {key: keyPlay, alt: true}} {
+		if msg := e.setShortcut(duplicate, key); msg != "" {
+			t.Fatal(msg)
+		}
+		n := len(e.nodes)
+		selectObjects(t, e, 4)
+		e.ctrl, e.access.shift, e.alt = key.ctrl, key.shift, key.alt
+		e.functionShortcut(key.key)
+		if len(e.nodes) != n+1 || e.play != nil {
+			t.Fatalf("%s: %d objects, want %d; playing %v; %s", key, len(e.nodes), n+1, e.play != nil, e.status)
+		}
+	}
+	e.dropModifiers()
+	e.functionShortcut(keyPlay)
+	if e.play == nil {
+		t.Fatal("the key alone", e.status)
+	}
+	e.functionShortcut(keyPlay)
+}
+
+// The arrows on the Shortcuts page pass over the keys of commands.
+func TestFunctionKeyArrowsSkipCommands(t *testing.T) {
+	e := hierarchyStudio(t)
+	writable(e)
+	if msg := e.useKeyPreset(keyPresets[1]); msg != "" { // F3 finds a command
+		t.Fatal(msg)
+	}
+	e.toggleSettings()
+	e.page = 6
+	for _, want := range []int{1, 4, 6} { // F2 renames, F5 plays
+		clickField(t, e, "settings/save-key/add")
+		if e.prefs.SaveKey != want {
+			t.Fatalf("F%d, want F%d: %s", e.prefs.SaveKey, want, e.prefsMessage)
+		}
+	}
+	for _, want := range []int{4, 1, 0} {
+		clickField(t, e, "settings/save-key/minus")
+		if e.prefs.SaveKey != want {
+			t.Fatalf("back to F%d, want F%d: %s", e.prefs.SaveKey, want, e.prefsMessage)
+		}
+	}
+}
+
+// Text and the key after it can come in one frame, before the list is painted
+// again.
+func TestSearchKeyInTheFrameOfTheText(t *testing.T) {
+	e := hierarchyStudio(t)
+	ran := ""
+	for _, id := range []string{"near", "far"} {
+		if err := e.commands.Register(extension.Command{ID: "test." + id, Label: "Zebra " + id, Run: func(extension.Context) error { ran = id; return nil }}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, down := range []bool{false, true} {
+		e.openCommands()
+		e.paint(testSize)
+		for _, r := range "zebra" {
+			e.sheetText(r)
+		}
+		if down {
+			e.sheetKey(platform.KeyDown, false)
+		}
+		ran = ""
+		e.sheetKey(platform.KeyEnter, false)
+		first := ran
+		e.openCommands()
+		e.paint(testSize)
+		typeSheet(e, "zebra")
+		if down {
+			e.sheetKey(platform.KeyDown, false)
+			e.paint(testSize)
+		}
+		ran = ""
+		if e.sheetKey(platform.KeyEnter, false); ran == "" || first != ran {
+			t.Fatalf("ran %q without a paint and %q with one", first, ran)
+		}
 	}
 }

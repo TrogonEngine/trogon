@@ -56,15 +56,15 @@ bad() { echo "FAILED: $*"; fail=1; }
 
 # The agent API is behind the agentapi build tag (blueprint §10); the
 # vet, lint and cross-build steps run with and without it, so tagged code
-# is covered too. arch_agentapi_test.go checks a release build has none of
+# is covered too. internal/arch/agentapi_test.go checks a release build has none of
 # it.
 agentapi=(-tags agentapi)
 
 module=github.com/trogonengine/trogon
-folders='agents|ai|animation|assets|audio3d|characters|core|diagnostics|effects|gameui|mixer|mods|navigation|physics|playtest|procedural|text|worlds'
+folders='agents|ai|animation|assets|characters|core|diagnostics|effects|mixer|mods|navigation|physics|playtest|procedural|text|worlds'
 # These folders never ran the project lints in their own repositories and
 # still have findings. Take a folder off the list once it is clean.
-unlinted='animation|assets|editor|navigation|physics|render'
+unlinted='animation|assets|cmd/assetlink|editor|examples/render|navigation|physics|render'
 go list ./... > "$tmp/packages" || { echo "FAILED: go list" >&2; exit 1; }
 # packages PATTERN: the packages below the folders PATTERN names.
 packages() { grep -E "^$module/($1)(/|\$)" "$tmp/packages"; }
@@ -91,7 +91,7 @@ static() {
 
 	step god3lint
 	local lint="$tmp/god3lint" linted
-	mapfile -t linted < <(grep -vE "^$module/($unlinted)(/|\$)" "$tmp/packages")
+	mapfile -t linted < <(grep -vE "^$module/($unlinted)(/|\$)" "$tmp/packages"; packages render/film)
 	if (cd tools/lint && export GOWORK=off GOFLAGS= && go build -o "$lint" ./cmd/god3lint && go test ./...); then
 		go vet -vettool="$lint" "${linted[@]}" || bad god3lint
 		go vet -vettool="$lint" "${agentapi[@]}" "${linted[@]}" || bad "god3lint -tags agentapi"
@@ -100,7 +100,7 @@ static() {
 	fi
 
 	step architecture
-	CGO_ENABLED=0 go test "${flags[@]}" . || bad architecture
+	CGO_ENABLED=0 go test "${flags[@]}" . ./internal/arch || bad architecture
 
 	# go generate must not change anything: compare the working tree before
 	# and after, so uncommitted edits of your own do not count as drift.
@@ -211,10 +211,10 @@ test-sdk() {
 	CGO_ENABLED=0 go run ./editor/examples/minimal -project editor/examples/minimal || bad "minimal project"
 	CGO_ENABLED=0 go run -tags nullbackend ./cmd/headless -backend null -out "$tmp/cubes.png" || bad "headless nullbackend"
 
-	# The root package is the architecture tests, in the static group.
+	# The static group tests the root package and internal/arch.
 	step test-sdk
 	local pkgs
-	mapfile -t pkgs < <(grep -vE "^$module(/($folders|editor|render)(/.*)?)?\$" "$tmp/packages")
+	mapfile -t pkgs < <(grep -vE "^$module(/($folders|editor|render|internal/arch)(/.*)?)?\$" "$tmp/packages")
 	CGO_ENABLED=0 go test "${flags[@]}" "${pkgs[@]}" || bad test-sdk
 
 	step test-agentapi

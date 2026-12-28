@@ -2,12 +2,16 @@ package diagnostics
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strings"
+
+	"github.com/trogonengine/trogon/core"
 )
 
 // DefaultKeepBundles is how many crash bundles [Config.Bundles] keeps
@@ -118,7 +122,7 @@ func bundleTime(name string) string {
 }
 
 // pruneBundles removes the oldest bundles past [Config.KeepBundles],
-// never the one just written.
+// never keep, the one just written. An empty keep means that none was.
 func (p *Plugin) pruneBundles(keep string) {
 	all := p.Bundles()
 	limit := cmp.Or(p.cfg.KeepBundles, DefaultKeepBundles)
@@ -126,7 +130,10 @@ func (p *Plugin) pruneBundles(keep string) {
 		limit = 1
 	}
 	// Reserve space for the new bundle even on a clock rollback or a timestamp tie.
-	remaining := limit - 1
+	remaining := limit
+	if keep != "" {
+		remaining--
+	}
 	for _, dir := range all {
 		if filepath.Base(dir) == keep {
 			continue
@@ -145,12 +152,53 @@ func (p *Plugin) pruneBundles(keep string) {
 func (p *Plugin) ConsentNeeded() bool { return p.cfg.Upload != nil }
 
 // Upload sends the bundle folder dir through [Config.Upload]. Call it
-// only after the player agreed. Without a hook it does nothing.
+// only after the player agreed. Without a hook it does nothing. A bundle
+// that cannot be redacted is not sent.
 func (p *Plugin) Upload(dir string) error {
 	if p.cfg.Upload == nil {
 		return nil
 	}
+	if err := p.redactOutput(dir); err != nil {
+		return err
+	}
 	return p.cfg.Upload(dir)
+}
+
+// redactOutput redacts what the runtime wrote into the bundle folder dir. The
+// runtime writes while the process dies, so a later run has to do it. A bundle
+// of a game that still runs holds nothing to redact yet and stays untouched.
+func (p *Plugin) redactOutput(dir string) error {
+	if !p.cfg.Redact {
+		return nil
+	}
+	path := filepath.Join(dir, BundleFatalOutput)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		if text := p.redact(string(data)); text != string(data) {
+			err = core.WriteFileAtomic(path, []byte(text))
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("diag: redact a crash bundle: %w", err)
+	}
+	return nil
+}
+
+// tidyBundles redacts the bundles of earlier runs and drops the oldest past
+// the cap: a run that died of a fatal error could do neither.
+func (p *Plugin) tidyBundles() {
+	if !p.cfg.Bundles {
+		return
+	}
+	p.pruneBundles("")
+	for _, dir := range p.Bundles() {
+		if err := p.redactOutput(dir); err != nil {
+			fmt.Fprintln(p.cfg.Stderr, err)
+		}
+	}
 }
 
 // redact removes personal data from bundle text when [Config.Redact] is
@@ -178,12 +226,19 @@ func userName(home string) string {
 
 // RedactPersonal replaces the home directory in s (as given and with
 // symlinks resolved) with "~", and the user name, where it stands as a
-// word of its own, with "<user>". Names shorter than three characters are
-// left alone: they would match too much.
+// word of its own, with "<user>". A Windows directory is also found with
+// slashes, as in a Go stack, and with doubled backslashes, as in a log.
+// Names shorter than three characters are left alone: they would match too
+// much.
 func RedactPersonal(s, home, user string) string {
 	homes := []string{home}
 	if real, err := filepath.EvalSymlinks(home); err == nil && real != home {
 		homes = append(homes, real)
+	}
+	for _, h := range homes {
+		if strings.Contains(h, `\`) {
+			homes = append(homes, strings.ReplaceAll(h, `\`, "/"), strings.ReplaceAll(h, `\`, `\\`))
+		}
 	}
 	slices.SortFunc(homes, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
 	for _, h := range homes {
@@ -203,7 +258,9 @@ func RedactPersonal(s, home, user string) string {
 			return b.String()
 		}
 		end := i + len(user)
-		if (i == 0 || !wordByte(s[i-1])) && (end == len(s) || !wordByte(s[end])) {
+		// A user who is called "user" stands in the mark itself.
+		marked := i > 0 && s[i-1] == '<' && strings.HasPrefix(s[i:], "user>")
+		if !marked && (i == 0 || !wordByte(s[i-1])) && (end == len(s) || !wordByte(s[end])) {
 			b.WriteString(s[:i] + "<user>")
 		} else {
 			b.WriteString(s[:end])

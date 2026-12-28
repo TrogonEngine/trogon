@@ -241,6 +241,42 @@ func TestInputSources(t *testing.T) {
 	}
 }
 
+// TestInputWhileMasked checks that what a source sent while it was masked
+// does not act once it is accepted again, even if no tick ran meanwhile.
+func TestInputWhileMasked(t *testing.T) {
+	for _, tick := range []bool{true, false} {
+		r := newPadRig(t)
+		in := r.app.Input()
+		r.step(connect(1, core.PadXbox), press(core.DeviceKeyboard, keyW))
+		in.SetAccepted(core.Sources(core.SourceAgent))
+		for _, ev := range []core.InputEvent{
+			press(core.DeviceKeyboard, keyA), release(core.DeviceKeyboard, keyA), press(core.DeviceMouse, 0),
+			{Kind: core.InputText, X: 'a'}, {Kind: core.InputScroll, Device: core.DeviceMouse, Y: 1},
+			padStick(1, 0, 1), unplug(1), connect(2, core.PadSwitch),
+		} {
+			in.Push(ev)
+		}
+		if tick {
+			r.step()
+		}
+		in.SetAccepted(core.AllSources)
+		s := r.step(press(core.DeviceKeyboard, keyB))
+		if s.Pressed(core.DeviceKeyboard, keyA) || s.AnyDown(core.DeviceMouse) || s.Down(core.DeviceKeyboard, keyW) {
+			t.Errorf("tick %v: a press from behind the mask acts: %+v", tick, s.Events())
+		}
+		if _, y := s.Scroll(); y != 0 || s.Axis(0) != 0 || slices.ContainsFunc(s.Events(), func(ev core.InputEvent) bool { return ev.Kind == core.InputText }) {
+			t.Errorf("tick %v: input from behind the mask acts: %+v", tick, s.Events())
+		}
+		_, one := s.PadConnected(1)
+		if _, two := s.PadConnected(2); one || !two {
+			t.Errorf("tick %v: controller 1 connected %v, controller 2 %v", tick, one, two)
+		}
+		if !s.Pressed(core.DeviceKeyboard, keyB) {
+			t.Errorf("tick %v: the first press after the mask is lost", tick)
+		}
+	}
+}
+
 // TestInputMaskedControllers checks that a controller that comes or goes while
 // its source is masked, as in the photo mode, is known once the source is
 // accepted again.
@@ -275,6 +311,80 @@ func TestInputMaskedControllers(t *testing.T) {
 	if s = r.step(); len(s.Events()) != 0 || s.PadLost() {
 		t.Errorf("the next tick applied it again: %+v", s.Events())
 	}
+}
+
+// TestInputMaskedFocus checks that the simulation knows whether the window has
+// the focus once the hardware is accepted again, whatever happened to the
+// focus while an agent played.
+func TestInputMaskedFocus(t *testing.T) {
+	focus := func(src core.InputSource, on bool) core.InputEvent {
+		ev := core.InputEvent{Kind: core.InputFocus, Source: src}
+		if on {
+			ev.X = 1
+		}
+		return ev
+	}
+	for _, c := range []struct {
+		name                  string
+		before, agent, during []bool
+		tick                  bool // a tick runs while the agent plays
+		want                  bool
+	}{
+		{name: "the window loses it", agent: []bool{true}, during: []bool{false}, tick: true},
+		{name: "the window gets it back", before: []bool{false}, during: []bool{true}, tick: true, want: true},
+		{name: "the agent said otherwise", before: []bool{false}, agent: []bool{true}, tick: true},
+		{name: "no tick meanwhile", before: []bool{false}, agent: []bool{true}},
+		{name: "the window never spoke", agent: []bool{false}, tick: true, want: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			app, _ := inputApp(t)
+			in := app.Input()
+			push := func(src core.InputSource, all []bool) {
+				for _, on := range all {
+					in.Push(focus(src, on))
+				}
+			}
+			push(core.SourceHardware, c.before)
+			step(t, app)
+			in.SetAccepted(core.Sources(core.SourceAgent))
+			push(core.SourceAgent, c.agent)
+			push(core.SourceHardware, c.during)
+			if c.tick {
+				step(t, app)
+			}
+			in.SetAccepted(core.AllSources)
+			step(t, app)
+			if got := in.Snapshot().Focused(); got != c.want {
+				t.Errorf("focused is %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestInputResetMotion checks that the snapshot forgets the motion before a
+// reset or a lost focus, as the action map does.
+func TestInputResetMotion(t *testing.T) {
+	app, _ := inputApp(t)
+	in := app.Input()
+	move := func(x float32) { in.Push(core.InputEvent{Kind: core.InputMotion, X: x}) }
+	want := func(x float32, when string) {
+		t.Helper()
+		step(t, app)
+		if got, _ := in.Snapshot().Motion(); got != x {
+			t.Errorf("%s: motion %v, want %v", when, got, x)
+		}
+	}
+	// The mouse moves while it is masked, and no tick runs meanwhile.
+	in.SetAccepted(core.Sources(core.SourceAgent))
+	move(5)
+	in.SetAccepted(core.AllSources)
+	move(2)
+	want(2, "a reset")
+	move(5)
+	in.Push(core.InputEvent{Kind: core.InputFocus, X: 0})
+	in.Push(core.InputEvent{Kind: core.InputFocus, X: 1})
+	move(3)
+	want(3, "a lost focus")
 }
 
 // TestInputDropped checks that invalid events and a full queue are counted.
@@ -442,5 +552,27 @@ func TestReplayAxisNeutralEdge(t *testing.T) {
 	events := in.Snapshot().Events()
 	if len(events) != 2 || events[0].X != 0 || events[1].X != 1 {
 		t.Fatalf("neutral edge lost: %v", events)
+	}
+}
+
+// Events of a paused clock can be looked at, and the tick still gets them.
+func TestInputAppendPending(t *testing.T) {
+	app, seen := inputApp(t)
+	in := app.Input()
+	press := core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: 4}
+	in.Push(press)
+	masked := press
+	masked.Source = core.SourceAgent
+	in.SetAccepted(core.Sources(core.SourceHardware))
+	in.Push(masked)
+	for range 2 {
+		got := in.AppendPending(nil)
+		if len(got) != 2 || got[0] != press || got[1].Kind != core.InputReset {
+			t.Fatalf("pending %+v", got)
+		}
+	}
+	step(t, app)
+	if v := last(seen); v.Pressed == "[]" || len(in.AppendPending(nil)) != 0 {
+		t.Fatalf("after the tick: %+v, %v", v, in.AppendPending(nil))
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func streamEffect(calls *int) Deformation {
@@ -267,7 +267,7 @@ func checkDeformationStream(t *testing.T, backend gfx.Backend) {
 	r, p := s.r, s.p
 	r.dev = inspectStreamBuffer{dev}
 	var calls int
-	d, err := r.NewDeformationStream(testscene.CubeMesh(), streamEffect(&calls))
+	d, err := r.NewDeformationStream(shapes.CubeMesh(), streamEffect(&calls))
 	r.dev = dev
 	if err != nil {
 		t.Fatal(err)

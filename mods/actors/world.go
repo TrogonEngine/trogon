@@ -111,7 +111,7 @@ func (w World) compile(c *records.Catalog) (*Simulation, error) {
 		floors[floor.Y] = i
 		p.surfaces = append(p.surfaces, nav.LevelID{Region: "patrol", Level: strconv.Itoa(i)})
 	}
-	for _, e := range c.List("location") {
+	for e := range c.Walk("location") {
 		x, okX := e.Fields["x"].(float64)
 		y, okY := e.Fields["y"].(float64)
 		z, okZ := e.Fields["z"].(float64)
@@ -124,7 +124,7 @@ func (w World) compile(c *records.Catalog) (*Simulation, error) {
 			p.stops[e.ID] = landing{i, p.planes[i].local(x, z)}
 		}
 	}
-	if err := p.addDoors(c.List("door")); err != nil {
+	if err := p.addDoors(slices.Collect(c.Walk("door"))); err != nil {
 		return nil, err
 	}
 	crowd, err := nav.NewCrowd(nav.CrowdConfig{})
@@ -133,7 +133,7 @@ func (w World) compile(c *records.Catalog) (*Simulation, error) {
 	}
 	s := &Simulation{planes: p.planes, crowd: crowd, index: make(map[string]int)}
 	remaining := MaxLegs
-	for _, e := range c.List("npc") {
+	for e := range c.Walk("npc") {
 		shift, err := readShift(e)
 		if err != nil {
 			return nil, err
@@ -151,7 +151,7 @@ func (w World) compile(c *records.Catalog) (*Simulation, error) {
 			return nil, fmt.Errorf("actors: %s home: %w", e.ID, err)
 		}
 		if route[len(route)-1] != home {
-			route = append(route, home)
+			route = append(slices.Clone(route), home)
 		}
 		remaining -= len(route)
 		if remaining < 0 {
@@ -185,6 +185,7 @@ func (w World) compile(c *records.Catalog) (*Simulation, error) {
 		s.patrols = append(s.patrols, r)
 	}
 	s.scratch = make([]nav.Agent, len(s.bodies))
+	s.spots = make([]nav.Point, len(s.bodies))
 	s.order = make([]int, len(s.bodies))
 	return s, nil
 }
@@ -255,7 +256,7 @@ func (p *planner) plan(from, to landing) ([]segment, error) {
 		return nil, errors.New("patrol search budget exhausted")
 	}
 	// The baker owns clearance. The unit height here permits all authored doors.
-	query := nav.LevelQuery{Start: p.point(from), Goal: p.point(to), HeightCM: 1, Limit: min(nav.MaxExpansions, p.budget)}
+	query := nav.LevelQuery{Start: p.point(from), Goal: p.point(to), HeightCM: 1, Limit: p.budget}
 	plan, err := nav.NewLevelPlan(query, p.links)
 	if err != nil {
 		return nil, err

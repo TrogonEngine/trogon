@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // Compare corresponding pixels on consecutive frames during a constant
@@ -77,7 +77,7 @@ func TestVulkanTemporalFineDetails(t *testing.T) {
 		add(line, pose(x, 48, .7, 24))
 		p.Decals = append(p.Decals, gfx.Decal{Material: line, Color: white, Transform: pose(x, 112, 1.2, 24)})
 	}
-	sphere := s.mesh(testscene.SphereMesh(12, 20))
+	sphere := s.mesh(shapes.SphereMesh(12, 20))
 	d := defaultMaterialDesc()
 	d.Params.Metallic, d.Params.Roughness = 1, .06
 	metal, err := r.CreateMaterial(&d)

@@ -1,11 +1,12 @@
 package render
 
 import (
+	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // plate is a level square of side 1 around the origin that faces up and
@@ -146,7 +147,7 @@ func mirrorStage(t *testing.T) (*stage, func() [3]byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	p.Instances = []gfx.Instance{
 		{Mesh: cube, Material: mirror, Transform: mgl32.Translate3D(0, 0, -3).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},
 		{Mesh: cube, Transform: mgl32.Translate3D(0, 0, 7).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},
@@ -192,5 +193,22 @@ func TestRayLightVariant(t *testing.T) {
 	p.Lights[0].Channels = 0
 	if got := at(); got != plain || r.lightExtras.on {
 		t.Errorf("back in every channel %v, want %v", got, plain)
+	}
+}
+
+func TestWideSpotPatternPixels(t *testing.T) {
+	s := newIndirectStage(t, 96, 96, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, DisableRayTracing: true})
+	p := s.p
+	p.Environment.Intensity = .00001
+	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 0, 3}, mgl32.Vec3{}, mgl32.Vec3{0, 1, 0})
+	s.put(shapes.CubeMesh(), matte(.8), mgl32.Vec3{0, 0, -.1}, mgl32.Vec3{4, 4, .1})
+	for _, pattern := range []uint32{0x3333, 0xcccc} {
+		p.Lights = []gfx.Light{{Type: gfx.LightSpot, Position: mgl32.Vec3{0, 0, 1}, Direction: mgl32.Vec3{0, 0, -1}, Inner: .1, Outer: math.Pi / 2,
+			Pattern: pattern, Color: mgl32.Vec3{1, 1, 1}, Intensity: 3, Range: 20}}
+		px := s.settle(2)
+		a, b := around(px, 48*96+24, 96, 3)[0], around(px, 48*96+72, 96, 3)[0]
+		if (pattern == 0x3333) != (a > b) || max(a, b) < .1 || min(a, b) > .01 {
+			t.Errorf("pattern %x: left %.3f, right %.3f", pattern, a, b)
+		}
 	}
 }

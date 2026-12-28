@@ -16,6 +16,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 var (
@@ -148,6 +150,31 @@ func TestAVI(t *testing.T) {
 
 // Each frame of a GIF draws over the one before, which its disposal keeps,
 // clears or restores.
+// A program that stops in the middle of a recording leaves lengths of 0, which
+// it would have filled in at the end.
+func TestAVICutOff(t *testing.T) {
+	data := aviFile(32, 16, 25, "MJPG", jpg(t, red, 32, 16), jpg(t, green, 32, 16), jpg(t, blue, 32, 16), jpg(t, yellow, 32, 16))
+	data = data[:bytes.Index(data, []byte("idx1"))]
+	movi := bytes.Index(data, []byte("movi"))
+	last := bytes.LastIndex(data, []byte("rec "))
+	for _, at := range []int{4, movi - 4, last - 4} {
+		clear(data[at : at+4])
+	}
+	d, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Frames() != 2 {
+		t.Fatalf("%d frames, want 2", d.Frames())
+	}
+	shows(t, d, 0, image.Pt(16, 8), red)
+	shows(t, d, 1, image.Pt(16, 8), green)
+	// The last frame is not complete.
+	if d, err = Open(bytes.NewReader(data), int64(len(data)-9)); err != nil || d.Frames() != 1 {
+		t.Fatalf("with half a frame: %v, %v", d, err)
+	}
+}
+
 func TestGIF(t *testing.T) {
 	pal := color.Palette{color.Transparent, red, green, blue}
 	part := func(r image.Rectangle, i uint8) *image.Paletted {
@@ -177,9 +204,14 @@ func TestGIF(t *testing.T) {
 		shows(t, d, i, r, red)
 	}
 	// The third frame drew on what was there before the second.
+	whole := b.Bytes()
 	b.Truncate(b.Len() / 2)
 	if d, err := OpenGIF(bytes.NewReader(b.Bytes()), int64(b.Len())); err != nil || d.Frames() != 1 {
 		t.Errorf("a cut GIF: %v", err)
+	}
+	// One that lacks only the byte that ends it has all its frames.
+	if d, err := OpenGIF(bytes.NewReader(whole), int64(len(whole)-1)); err != nil || d.Frames() != 4 {
+		t.Errorf("a GIF without its end: %v", err)
 	}
 }
 
@@ -366,6 +398,81 @@ func TestPlayerLate(t *testing.T) {
 	at(t, p, 0)
 }
 
+// gated decodes each frame only once the test lets it.
+type gated struct {
+	*count
+	gates []chan struct{}
+}
+
+func (g gated) Parallel() {}
+func (g gated) Decode(i int, dst *image.NRGBA) error {
+	<-g.gates[i]
+	return g.count.Decode(i, dst)
+}
+
+// After a jump in a loop, a frame that lies ahead can be decoded before the one
+// to show. The picture from before the jump stays until that one is there.
+func TestPlayerLoopJump(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(6)) // for three frames at once
+	const n = 40
+	g := gated{&count{n: n, bad: -1}, make([]chan struct{}, n)}
+	for i := range g.gates {
+		g.gates[i] = make(chan struct{})
+	}
+	p, err := NewPlayer(g, Options{Loop: true, Ahead: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	decoded := func(i int) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+			done := false
+			p.mu.Lock()
+			for k := range p.slots { // not by value: a busy one is written to
+				s := &p.slots[k]
+				done = done || s.Index == i && s.jump == p.jump && !s.busy
+			}
+			p.mu.Unlock()
+			if done {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("frame %d is not decoded", i)
+			}
+		}
+	}
+	open := func(i int) {
+		t.Helper()
+		close(g.gates[i])
+		decoded(i)
+	}
+	for i := range 4 {
+		open(i)
+	}
+	at(t, p, 0)
+	// The last jump has frame 0 ahead of it, which its number does not show.
+	for _, to := range []int{10, 20, 30, n - 1} {
+		was := p.Picture().Index
+		p.Seek(time.Duration(to) * 100 * time.Millisecond)
+		if to == n-1 {
+			decoded(0) // its gate is open since the start
+		} else {
+			open(to + 1)
+		}
+		for range 2 {
+			if got := p.Picture().Index; got != was {
+				t.Errorf("before frame %d is decoded, frame %d shows, not %d", to, got, was)
+			}
+		}
+		open(to)
+		at(t, p, to)
+		for i := to + 2; i < min(to+4, n); i++ {
+			open(i)
+		}
+	}
+}
+
 func TestShrink(t *testing.T) {
 	im := image.NewNRGBA(image.Rect(0, 0, 64, 32))
 	draw.Draw(im, image.Rect(0, 0, 32, 32), image.NewUniform(color.RGBA{255, 0, 0, 255}), image.Point{}, draw.Src)
@@ -396,5 +503,93 @@ func BenchmarkAVI1080p(b *testing.B) {
 		if err := d.Decode(0, dst); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A damaged frame does not keep back those after it.
+func TestGIFDamaged(t *testing.T) {
+	pal := color.Palette{color.Transparent, red, green, blue}
+	g := &gif.GIF{Config: image.Config{Width: 20, Height: 10, ColorModel: pal}}
+	for i := range 4 {
+		im := image.NewPaletted(image.Rect(0, 0, 20-5*i, 10), pal)
+		for k := range im.Pix {
+			im.Pix[k] = []uint8{1, 2, 3, 2}[i]
+		}
+		g.Image, g.Delay, g.Disposal = append(g.Image, im), append(g.Delay, 10), append(g.Disposal, gif.DisposalPrevious)
+	}
+	g.Disposal[0] = gif.DisposalNone
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, g); err != nil {
+		t.Fatal(err)
+	}
+	d, err := OpenGIF(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Codes that nothing has defined yet.
+	f := d.(*gifFilm).frames[1]
+	for k := f.end - 6; k < f.end-1; k++ {
+		b.Bytes()[k] = 0xff
+	}
+	still := image.NewNRGBA(image.Rect(0, 0, 20, 10))
+	for range 2 {
+		for range 2 {
+			if d.Decode(1, still) == nil {
+				t.Error("the damaged frame gives no error")
+			}
+		}
+		shows(t, d, 2, image.Pt(5, 5), blue)
+		shows(t, d, 2, image.Pt(15, 5), red)
+		shows(t, d, 3, image.Pt(4, 5), green)
+		shows(t, d, 3, image.Pt(8, 5), red)
+	}
+}
+
+// lamp is a renderer that keeps the last picture and the last light.
+type lamp struct {
+	gfx.Renderer
+	picture byte
+	light   float32
+}
+
+func (*lamp) CreateDynamicTexture(string, uint32, uint32) (gfx.TextureID, error) { return 1, nil }
+func (l *lamp) WriteDynamicTexture(_ gfx.TextureID, pix []byte) error {
+	l.picture = pix[0]
+	return nil
+}
+func (l *lamp) UpdateLightImage(_, _ int, rgb []float32) error { l.light = rgb[0]; return nil }
+func (*lamp) LightImageSize(int) int                           { return 2 }
+
+// A light that was off shows the picture of now, not one from before.
+func TestScreenLightAgain(t *testing.T) {
+	c := &count{n: 200, bad: -1}
+	p := play(t, c, Options{})
+	l := &lamp{}
+	s, err := NewScreen(l, "tv", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := func(n int) {
+		t.Helper()
+		for range n {
+			p.Advance(100 * time.Millisecond)
+			p.Wait()
+			if err := s.Update(0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, part := range []struct{ image, frames int }{{1, 20}, {0, 40}, {1, 0}} {
+		if err := s.Light(part.image); err != nil {
+			t.Fatal(err)
+		}
+		step(part.frames)
+	}
+	if err := s.Update(0); err != nil {
+		t.Fatal(err)
+	}
+	im := &image.NRGBA{Pix: []byte{60, 60, 60, 60}, Stride: 4, Rect: image.Rect(0, 0, 1, 1)}
+	if want := shrink(nil, im, 1)[0]; l.picture != 60 || l.light != want {
+		t.Errorf("picture %d gives a light of %v, want %v", l.picture, l.light, want)
 	}
 }

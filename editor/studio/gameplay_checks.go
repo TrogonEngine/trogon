@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay/code"
 	"github.com/trogonengine/trogon/core/gameplay/scenario"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

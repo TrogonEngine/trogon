@@ -17,10 +17,10 @@ See the [physical GPU tests](cmd/qualify/README.md) for device checks.
 
 ## Try it
 
-From the `render` folder, run the [sprite demo](cmd/scene2d) and drag a tile over the 3D scene with the left mouse button.
+From the `render` folder, run the [sprite demo](../examples/render/scene2d) and drag a tile over the 3D scene with the left mouse button.
 
 ```sh
-go run ./cmd/scene2d -integer -3d
+go run ./examples/render/scene2d -integer -3d
 ```
 
 See the [graphics workflow](docs/graphics.md) for materials, lighting, characters and 2D sprites. The [local simulation guide](docs/simulation.md) covers storm cells, water flow, caustics and GPU fire and smoke. [Volumes](docs/volumes.md) draws OpenVDB files and your own grids. [Liquids](docs/liquids.md) splash, pour and fill pools. See [mirror sampling](docs/lighting.md#sampling-lights-in-mirrors) for many-light reflections. [Physical sky and weather](docs/sky.md) covers the atmosphere of a planet and what happens in it. [Crowds, cloth, tracks and grass](docs/ground.md) covers what moves with characters and the wind. [Many materials in one draw](docs/material-table.md) speeds up scenes with hundreds of materials. [Shading rates](docs/shading-rate.md) shade less where nobody can see it.

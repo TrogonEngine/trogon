@@ -133,6 +133,36 @@ func TestPlay(t *testing.T) {
 	p.leave()
 }
 
+// A key held from walking does not move the choice of a menu that opens.
+func TestMenuOpensWhileWalking(t *testing.T) {
+	p := sit(t, t.TempDir())
+	defer p.leave()
+	p.tap(platform.KeyEnter)
+	for _, k := range []platform.Key{platform.KeyS, platform.KeyW} {
+		p.key(k, true)
+		p.ticks(5)
+		p.key(platform.KeyEscape, true)
+		p.ticks(5)
+		p.key(platform.KeyEscape, false)
+		if p.screen != paused || p.chosen != 0 {
+			t.Errorf("key %d: screen %v, line %d", k, p.screen, p.chosen)
+		}
+		p.key(k, false)
+		p.ticks(1)
+		p.tap(platform.KeyS) // a new push moves it
+		if p.chosen != 1 {
+			t.Errorf("key %d: a push chose line %d", k, p.chosen)
+		}
+		p.tap(platform.KeyEscape)
+	}
+	p.play.Flies, p.play.Keeper = p.play.Flies[:0], p.play.Gate
+	p.key(platform.KeyS, true)
+	p.ticks(5)
+	if p.screen != cleared || p.chosen != 0 {
+		t.Errorf("after the gate: screen %v, line %d", p.screen, p.chosen)
+	}
+}
+
 func TestLastLevel(t *testing.T) {
 	p := sit(t, t.TempDir())
 	defer p.leave()

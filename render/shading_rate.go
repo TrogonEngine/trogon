@@ -37,6 +37,7 @@ type rateState struct {
 
 // rateTargets are the rates of a view.
 type rateTargets struct {
+	motion  rateMotion
 	gaze    gfx.Foveation
 	texture gfx.TextureID
 	on      bool // this frame uses it
@@ -107,7 +108,7 @@ func (r *Renderer) requestRates(m *material) {
 }
 
 // prepareRates readies the rates of a view for the frame.
-func (r *Renderer) prepareRates(v *gfx.View, t *viewTargets) error {
+func (r *Renderer) prepareRates(p *gfx.FramePacket, v *gfx.View, t *viewTargets) error {
 	s := &t.rates
 	g := v.Foveation
 	if !finite(g.Center[0], g.Center[1], g.Radius, g.Transition) || g.Radius < 0 || g.Transition < 0 || g.Radius > 0 && (g.Center[0] < 0 || g.Center[0] > 1 || g.Center[1] < 0 || g.Center[1] > 1) {
@@ -133,8 +134,9 @@ func (r *Renderer) prepareRates(v *gfx.View, t *viewTargets) error {
 		}
 	}
 	if s.kept == 0 {
-		if s.kept, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "shading-rates", Size: uint64(w) * uint64(h) * 8,
-			Usage: gfx.BufferStorage, Tag: gfx.MemRenderTarget}); err != nil {
+		count := uint64(w) * uint64(h)
+		if s.kept, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "shading-rates", Size: count*8 + 4*((count+31)/32),
+			Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemRenderTarget}); err != nil {
 			return err
 		}
 	}
@@ -177,6 +179,13 @@ func (r *Renderer) prepareRates(v *gfx.View, t *viewTargets) error {
 		scale := min(size[0], size[1])
 		u.Gaze = mgl32.Vec4{g.Center[0] * size[0], g.Center[1] * size[1], g.Radius * scale, width * scale}
 		u.Prior = mgl32.Vec4{prior[0] * size[0], prior[1] * size[1]}
+	}
+	if s.motion.mark(r, p, v, s.history, s.valid, u.Tile, w, h) {
+		offset := 2 * w * h
+		if err := r.dev.WriteBuffer(s.kept, uint64(offset)*4, s.motion.mask); err != nil {
+			return err
+		}
+		u.Info[3] = float32(offset)
 	}
 	s.gaze = g
 	*last = lensHistory{frame, v.View, v.Proj, v.Lens.Origin, size, v.Target}

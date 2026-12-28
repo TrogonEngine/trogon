@@ -255,9 +255,7 @@ func geometry(a, b *Surface, corner bool) (w [2]float32) {
 	} else {
 		flat *= .5
 	}
-	if !a.Glass {
-		w[0] = flat * pow(facing, 32)
-	}
+	w[0] = flat * pow(facing, 32)
 	w[1] = flat * pow(facing, 256+(32-256)*min(1, 2*a.Rough)) * max(0, 1-8*float32(math.Abs(float64(b.Rough-a.Rough))))
 	return w
 }

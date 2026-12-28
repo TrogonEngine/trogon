@@ -23,7 +23,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
-	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/extension"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -33,6 +33,7 @@ import (
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/text/shape"
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
@@ -232,8 +233,10 @@ type studio struct {
 	flow                 flowState
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
+	wheel                float32 // part of a step that a fine wheel has turned
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
+	clipSeen             string                    // what the desktop's clipboard held when clip was set
 	alt                  bool                      // held
 	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
@@ -278,18 +281,18 @@ func (e *studio) run(ctx context.Context) error {
 		}
 	}
 	e.log = slog.New(core.NewRedactHandler(e.out.log.handler(slog.NewTextHandler(os.Stderr, nil))))
-	e.win = window.New(e.windowConfig(e.log))
+	e.win = window.NewPlugin(e.windowConfig(e.log))
 	var err error
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	renderer := scenerender.NewPlugin(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
 		e.land = land
 	}
-	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
+	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.NewPlugin(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
 	plugins := e.required
 	if len(e.optional) > 0 {
 		plugins, err = e.composePlugins(e.shared.Values.DisabledPlugins)
@@ -324,7 +327,7 @@ func (e *studio) run(ctx context.Context) error {
 // the text that is typed, not only the keys.
 func (e *studio) windowConfig(log *slog.Logger) window.Config {
 	opts := e.options()
-	width, height := e.openSize()
+	width, height := e.startSize()
 	return window.Config{
 		Title: e.windowTitle(), Width: width, Height: height, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
@@ -360,7 +363,16 @@ func (e *studio) Init(a *core.App) error {
 		pk.AddChangeSource(e.machineChanged)
 	}
 	if e.win != nil {
-		var err error
+		fonts, err := a.NewTaskGroup("studio.fonts", nil)
+		if err != nil {
+			return err
+		}
+		if err := fonts.Go("fallback", func(context.Context) error {
+			shape.WarmSystemFonts()
+			return nil
+		}); err != nil {
+			return err
+		}
 		if e.gpu, err = newGPU(e.win.Host()); err != nil {
 			e.log.Warn("studio: the GPU cannot draw the UI, painting it with the CPU", "err", err)
 		}
@@ -529,6 +541,18 @@ func (e *studio) Build(a *core.App) error {
 		}
 		moved := false
 		for i, ev := range events {
+			if ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0 {
+				post(func() { // also under a dialog
+					e.releaseOver(ev)
+					if e.sim != nil {
+						e.sim.keys = 0
+					}
+				})
+			}
+			// A key can come up while a sheet or a question has the input.
+			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && flyKeys[ev.Code]|walkKeys[ev.Code] != 0 {
+				post(func() { e.flyRelease(ev.Code); e.walkRelease(ev.Code) })
+			}
 			post := e.numberFirst(post, ev)
 			if ev.Kind == core.InputPointer {
 				e.pointerX, e.pointerY = ev.X, ev.Y
@@ -567,11 +591,6 @@ func (e *studio) Build(a *core.App) error {
 			}
 			blur := ev.Kind == core.InputFocus && ev.X == 0
 			if blur || ev.Kind == core.InputReset {
-				post(func() {
-					if e.sim != nil {
-						e.sim.keys = 0
-					}
-				})
 				post(func() { e.access.shift, e.alt = false, false; e.access.returns = nil; e.leaveControls() })
 			}
 			if e.design.on && !e.panelOpen {
@@ -682,12 +701,6 @@ func (e *studio) Build(a *core.App) error {
 			if ev.Device == core.DeviceKeyboard && (ev.Code == platform.KeyLeftAlt || ev.Code == platform.KeyRightAlt) {
 				post(func() { e.alt = ev.Kind == core.InputPress })
 				continue
-			}
-			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && flyKeys[ev.Code] != 0 {
-				post(func() { e.flyRelease(ev.Code) })
-			}
-			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && walkKeys[ev.Code] != 0 {
-				post(func() { e.walkRelease(ev.Code) })
 			}
 			if ev.Kind != core.InputPress || ev.Device != core.DeviceKeyboard && (ev.Device != core.DeviceMouse || ev.Code != platform.MouseLeft) {
 				continue
@@ -1073,6 +1086,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyS:
 		e.save()
 		id = e.current().id
+	case ctrl && key == platform.KeyZ && e.filesNext():
+		e.undoAfterFiles()
+		return
 	case ctrl && key == platform.KeyZ && e.filesLast():
 		e.undoFiles()
 		return
@@ -1207,7 +1223,7 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
-	if e.held || e.logic.paused && e.logicOpen() {
+	if e.held {
 		return
 	}
 	if r := e.play.Graphs; r != nil {
@@ -1223,13 +1239,16 @@ func (e *studio) advance(ticks int) {
 		ticks = min(ticks, len(rec.samples))
 		defer func() { rec.samples = rec.samples[:0] }()
 	}
+	quiet := true // only the simulation changes the copy
 	for i := range ticks {
+		quiet = quiet && e.sim != nil && e.quiet(e.play.Store())
 		if rec != nil && (e.route.Done() || !rec.capture(rec.samples[i])) {
 			break
 		}
 		if err := e.play.Step(); err != nil {
 			_ = e.char.closeSpeech()
 			e.play, e.drag, e.char.aud = nil, nil, nil
+			e.closeOver()
 			e.recording = nil
 			fmt.Fprintln(os.Stderr, err)
 			cause, _, _ := strings.Cut(err.Error(), "\n")
@@ -1241,6 +1260,8 @@ func (e *studio) advance(ticks int) {
 			e.redraw()
 			return
 		}
+		e.ticked()
+		quiet = quiet && e.sim.seen != playMark{}
 	}
 	if e.route != nil {
 		e.status = "Playing a copy    /    Route " + e.route.Result().String()
@@ -1262,10 +1283,27 @@ func (e *studio) advance(ticks int) {
 		e.status = e.auditionStatus()
 	}
 	e.follow()
+	if quiet && e.showMoved() {
+		e.ticked()
+		return
+	}
 	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}
+	e.ticked()
+}
+
+// showMoved is refresh and redraw after ticks that only moved objects. It
+// reports whether that was enough.
+func (e *studio) showMoved() bool {
+	moved, ok := e.refreshMoved(e.view.moved[:0])
+	e.view.moved = moved
+	if !ok || !e.view.move(&e.session, moved) {
+		return false
+	}
+	e.painted = image.Point{}
+	return true
 }
 
 // fail shows an error in the status line.

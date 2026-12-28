@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"math"
 
 	"github.com/trogonengine/trogon/assets/bake/bc"
 	"github.com/trogonengine/trogon/assets/bake/ktx2"
@@ -14,7 +15,9 @@ import (
 // KTX2Importer imports KTX 2.0 files (package ktx2) as [assets.Texture].
 // A file whose format the target samples (BC on a desktop target, ETC2,
 // EAC or ASTC on a mobile one, RGBA8 anywhere) keeps its levels as they
-// are when the settings leave compression on "auto". Otherwise its top
+// are when the settings leave compression on "auto", its size fits max_size
+// and is whole blocks, which the GPU needs. Otherwise, and when the file
+// asks for its mip levels to be generated (a level count of 0), its top
 // level is decoded and baked under the settings like a .png, so a file
 // made for one platform still serves another. Its settings are
 // [TextureSettings]; the colour space comes from the file.
@@ -24,7 +27,7 @@ type KTX2Importer struct{}
 func (KTX2Importer) Name() string { return "ktx2" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (KTX2Importer) Version() int { return 2 }
+func (KTX2Importer) Version() int { return 4 }
 
 // Extensions implements [Importer].
 func (KTX2Importer) Extensions() []string { return []string{".ktx2"} }
@@ -56,7 +59,9 @@ func ImportKTX2(name string, data []byte, s TextureSettings, lim assets.Limits) 
 
 func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings, lim assets.Limits) (*assets.Texture, []string, error) {
 	if isBasis(data) {
-		rgba, w, h, err := decodeBasis(ctx, data, lim)
+		var c codecs
+		defer c.close()
+		rgba, w, h, err := decodeBasis(ctx, &c, data, lim)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -73,7 +78,14 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 	if err != nil {
 		return nil, nil, err
 	}
-	if keep(t.Format, s) && len(t.Mips) <= lim.MaxMips && t.Width <= lim.MaxTextureSize && t.Height <= lim.MaxTextureSize {
+	maxSize, block := lim.MaxTextureSize, t.Format.BlockSize()
+	if s.MaxSize > 0 {
+		maxSize = min(maxSize, s.MaxSize)
+	}
+	fits := len(t.Mips) <= lim.MaxMips && max(t.Width, t.Height) <= maxSize && t.Width%block == 0 && t.Height%block == 0
+	suits := keep(t.Format, s)
+	generate := binary.LittleEndian.Uint32(data[40:]) == 0 && !s.NoMips
+	if suits && fits && !generate {
 		if s.NormalMap && (t.Format == assets.TexBC5 || t.Format == assets.TexEACRG11) {
 			t.Flags |= assets.TexNormalXY
 		}
@@ -87,6 +99,9 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 	if err != nil {
 		return nil, nil, err
 	}
+	if s.NormalMap && (t.Format == assets.TexBC5 || t.Format == assets.TexEACRG11) {
+		fillNormalZ(rgba)
+	}
 	if s.ColorSpace == "" && !t.Format.SRGB() {
 		s.ColorSpace = "linear"
 	}
@@ -95,10 +110,22 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 		s.Compression = compressionOf(t.Format)
 	}
 	out, warn, err := BakeTexture(name, rgba, int(t.Width), int(t.Height), s, lim)
-	if err == nil && t.Format.Compressed() {
+	if err == nil && t.Format.Compressed() && suits {
+		warn = append(warn, fmt.Sprintf("%s of %dx%d decoded and stored as %s of %dx%d", t.Format, t.Width, t.Height, out.Format, out.Width, out.Height))
+	} else if err == nil && t.Format.Compressed() {
 		warn = append(warn, fmt.Sprintf("%s does not suit target %q; decoded and re-encoded", t.Format, s.Target))
 	}
 	return out, warn, err
+}
+
+// fillNormalZ works out the blue channel of a normal map that was stored as
+// X and Y only.
+func fillNormalZ(rgba []byte) {
+	for i := 0; i+3 < len(rgba); i += 4 {
+		x, y := float64(rgba[i])/127.5-1, float64(rgba[i+1])/127.5-1
+		z := math.Sqrt(max(0, 1-float64(x*x)-float64(y*y)))
+		rgba[i+2] = uint8(math.Round(float64(127.5*z) + 127.5))
+	}
 }
 
 // compressionOf names the setting that bakes as f or its counterpart.

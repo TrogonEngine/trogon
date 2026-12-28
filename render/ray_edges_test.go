@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 // A floor lies in the shadow of a roof. The wall and the boxes on it turn
@@ -18,7 +18,7 @@ func TestTracedSunStopsAtEdges(t *testing.T) {
 	p.Environment = gfx.Environment{RayTracing: true, Intensity: .001, Exposure: 1, NoBloom: true}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, .3}, Color: mgl32.Vec3{4, 4, 4}, Shadows: true}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	cube := s.mesh(testscene.CubeMesh())
+	cube := s.mesh(shapes.CubeMesh())
 	box := func(at, size mgl32.Vec3) {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Color: white,
 			Transform: mgl32.Translate3D(at.Elem()).Mul4(mgl32.Scale3D(size.Elem()))})
