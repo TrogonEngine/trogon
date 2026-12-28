@@ -27,7 +27,7 @@ Use `JoinCatchments(tiles...)` for a square of equal terrain grids in row-major 
 
 For reflective wet surfaces, `FramePacket.PuddleRegions` gives the centres and XZ half-extents of horizontal receivers. If omitted the renderer checks shallow local pools and falls back to the climate water level. Each view groups heights in 5 cm bands and ranks their projected bounds for three planar captures. Mark reflected objects with `ReflectInWater`.
 
-Use `NewRainFilm(size,width,height)` for persistent drops on a pane. Bind its `NormalTexture` to the material normal slot. Add drops in UV and millilitres. Each tick call `Step` with the current world U and V unit vectors, roughness and evaporation in mm/s. Upload once before drawing. The linear texture stores tangent-space normals, so streaks follow the panel when the camera moves.
+Use `NewRainFilm(size,width,height)` for persistent drops on a pane. Bind its `NormalTexture` to the material normal slot. Add drops in UV and millilitres. Each tick call `Step` with the current world U and V unit vectors, roughness and evaporation in mm/s. Upload once before drawing. The linear texture stores tangent-space normals with +Y against V, so streaks follow the panel when the camera moves.
 
 This example gives the terrain a one percent slope. The minimum XZ point is the **centre of the first sample**. Supply the same terrain heights used by the scene.
 

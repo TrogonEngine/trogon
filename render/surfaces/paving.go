@@ -75,7 +75,7 @@ func Paving(label string, stones []Paver) (*gfx.MeshData, error) {
 			uv := p.Add(s.UVOffset)
 			c := s.Color.Mul(shade)
 			m.Vertices = append(m.Vertices, p[0], y, p[1], n[0], n[1], n[2], uv[0], uv[1],
-				t[0], t[1], t[2], -1, 0, 0, c[0], c[1], c[2], 1)
+				t[0], t[1], t[2], 1, 0, 0, c[0], c[1], c[2], 1)
 		}
 		slope := min(1.6, s.Rise/s.Bevel)
 		for _, p := range face {

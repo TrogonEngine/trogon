@@ -332,9 +332,11 @@ type mesh struct {
 	ripples     *rippleField
 	sea         *oceanSea
 	storage     bool
-	dynamic     bool // vertex buffer can change after upload
-	cut         bool // a relief, whose triangles change (displace.go)
-	extra       bool // the vertices have a second UV set and colors (extraLayout)
+	dynamic     bool         // vertex buffer can change after upload
+	cut         bool         // a relief, whose triangles change (displace.go)
+	prior       gfx.BufferID // where a cut had its vertices in the frame before, if elsewhere
+	priorLost   bool         // they were elsewhere, but nothing says where
+	extra       bool         // the vertices have a second UV set and colors (extraLayout)
 	joints      uint32
 	morphs      *meshMorphs // nil without morph targets
 	vbuf, ibuf  gfx.BufferID

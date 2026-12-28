@@ -27,7 +27,7 @@ func TestTubeFrames(t *testing.T) {
 			for j := range tube.Sides + 1 {
 				v := vertex(i*11 + j)
 				p, n, u := vec(v[:3]), vec(v[3:6]), vec(v[8:11])
-				if !(mgl32.Abs(n.Len()-1) < 1e-5 && mgl32.Abs(u.Len()-1) < 1e-5 && mgl32.Abs(n.Dot(u)) < 1e-5 && v[11] == -1 && p.Sub(path[i%len(path)]).Sub(n.Mul(tube.Radius)).Len() < 1e-5) {
+				if !(mgl32.Abs(n.Len()-1) < 1e-5 && mgl32.Abs(u.Len()-1) < 1e-5 && mgl32.Abs(n.Dot(u)) < 1e-5 && v[11] == 1 && p.Sub(path[i%len(path)]).Sub(n.Mul(tube.Radius)).Len() < 1e-5) {
 					t.Fatal(i, j, "bad frame", v)
 				}
 				if vec(v[14:17]) != tube.Color || v[17] != 1 {

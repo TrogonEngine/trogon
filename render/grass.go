@@ -59,7 +59,8 @@ type grassField struct {
 	last             map[uint64]grassStep
 	frame            uint64
 	data             []byte
-	lo, hi           mgl32.Vec2 // around the active cells, in the packet's coordinates
+	lo, hi           mgl32.Vec2 // around what leans now or leant in the last frame, in the packet's coordinates
+	wasLo, wasHi     [2]float64 // around the active cells of the last frame, in the world
 }
 
 type grassStep struct {
@@ -111,6 +112,7 @@ func (g *grassField) grow(r *Renderer) error {
 		return nil
 	}
 	g.side = side
+	g.wasLo, g.wasHi = [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 	g.cells, g.live, g.data = make([]grassCell, side*side), make([]bool, side*side), make([]byte, side*side*16)
 	for i := range r.views {
 		r.freeTargets(&r.views[i], false)
@@ -424,8 +426,10 @@ func (g *grassField) bend(i int32, dir [2]float32, much float32, y float64, radi
 
 // show writes how the plants lean now, beside how they leant.
 func (g *grassField) show() {
-	inf := float32(math.Inf(1))
-	g.lo, g.hi = mgl32.Vec2{inf, inf}, mgl32.Vec2{-inf, -inf}
+	// What stands again must be drawn again too, so the box holds the cells
+	// that were let go since the last frame.
+	inf := math.Inf(1)
+	lo, hi := [2]float64{inf, inf}, [2]float64{-inf, -inf}
 	cell, n := g.cell(), int64(g.side)
 	for _, i := range g.active {
 		b := g.data[8*i:][:8]
@@ -439,10 +443,15 @@ func (g *grassField) show() {
 		binary.LittleEndian.PutUint16(b[2:], halfBits(g.cells[i].lean[1]))
 		g.moved = g.moved || !slices.Equal(b[:4], b[4:])
 		for k, at := range [2]int64{int64(i) % n, int64(i) / n} {
-			x := float32(float64(g.first[k]+(at-g.first[k])&(n-1))*cell - g.origin[2*k])
-			g.lo[k], g.hi[k] = min(g.lo[k], x-float32(cell)), max(g.hi[k], x+2*float32(cell))
+			x := float64(g.first[k]+(at-g.first[k])&(n-1)) * cell
+			lo[k], hi[k] = min(lo[k], x-cell), max(hi[k], x+2*cell)
 		}
 	}
+	for k := range 2 {
+		g.lo[k] = float32(min(lo[k], g.wasLo[k]) - g.origin[2*k])
+		g.hi[k] = float32(max(hi[k], g.wasHi[k]) - g.origin[2*k])
+	}
+	g.wasLo, g.wasHi = lo, hi
 }
 
 // halfBits rounds a small number to half precision.

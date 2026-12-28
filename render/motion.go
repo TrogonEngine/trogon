@@ -140,6 +140,7 @@ func (s *motionStream) add(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, lo
 		}
 		valid = valid && s.snapshots.meshes[in.Mesh].ready
 	}
+	valid = valid && !m.priorLost
 	if !valid {
 		prev = motionPose{}
 	}
@@ -347,8 +348,11 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 				continue
 			}
 			key := motionKey()
-			snapshot := r.motion.snapshots.meshes[b.mesh]
-			if snapshot != nil && snapshot.ready {
+			prior := m.prior
+			if snapshot := r.motion.snapshots.meshes[b.mesh]; snapshot != nil && snapshot.ready {
+				prior = snapshot.buf
+			}
+			if prior != 0 {
 				key = streamMotionKey()
 			}
 			if mat.blend {
@@ -385,8 +389,8 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 			}
 			c.SetVertexBuffer(0, m.vbuf, 0)
 			c.SetVertexBuffer(1, r.motion.buf, uint64(b.first)*motionStride)
-			if snapshot != nil && snapshot.ready {
-				c.SetVertexBuffer(2, snapshot.buf, 0)
+			if prior != 0 {
+				c.SetVertexBuffer(2, prior, 0)
 			}
 			c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
 			s := batchRange(b, m)

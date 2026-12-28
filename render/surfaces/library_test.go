@@ -1,6 +1,7 @@
 package surfaces
 
 import (
+	"math"
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -39,6 +40,43 @@ func TestLightmap(t *testing.T) {
 	m.Indices = append(m.Indices, 0, 1, 2)
 	if _, err = BakeLightmap(&m, 16, fn); err == nil {
 		t.Fatal("overlap accepted")
+	}
+}
+
+// Under even light a filtered read is even up to the corners and the slanted
+// edges of a chart, wherever they lie between the texels.
+func TestLightmapGutter(t *testing.T) {
+	const n = 32
+	for _, lo := range []float32{8, 8.25, 8.5, 8.75} {
+		for _, index := range [][]uint32{{0, 1, 2, 0, 2, 3}, {0, 1, 2}} {
+			m := gfx.MeshData{Format: gfx.MeshPosNormalUVTangentUV1Color, Indices: index}
+			for _, c := range []uv{{0, 0}, {1, 0}, {1, 1}, {0, 1}} {
+				q := c.Mul(12).Add(uv{lo, lo}).Mul(1. / n)
+				m.Vertices = append(m.Vertices, c[0], c[1], 0, 0, 0, 1, c[0], c[1], 1, 0, 0, 1, q[0], q[1], 1, 1, 1, 1)
+			}
+			l, err := BakeLightmap(&m, n, func(_, _ vec) (vec, vec) { return vec{1, 1, 1}, vec{0, 0, 1} })
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := func(pix []byte, x, y float64, c int) float64 {
+				i, j := int(x), int(y)
+				f, g := x-float64(i), y-float64(j)
+				p := func(i, j int) float64 { return float64(pix[4*(j*n+i)+c]) / 255 }
+				return (1-g)*((1-f)*p(i, j)+f*p(i+1, j)) + g*((1-f)*p(i, j+1)+f*p(i+1, j+1))
+			}
+			for a := range 97 {
+				for b := range 97 {
+					if len(index) == 3 && b > a {
+						continue
+					}
+					x, y := float64(lo)+float64(a)/8-.5, float64(lo)+float64(b)/8-.5
+					light := read(l.Energy.Mips[0], x, y, 0) * read(l.Energy.Mips[0], x, y, 3) * 8
+					if up := read(l.Direction.Mips[0], x, y, 2); math.Abs(light-1) > .02 || up < .98 {
+						t.Fatalf("chart from %v with %d corners: light %.3f and direction %.3f at %v, %v", lo, len(index), light, up, x, y)
+					}
+				}
+			}
+		}
 	}
 }
 

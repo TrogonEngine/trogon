@@ -2,7 +2,7 @@
 
 ## Materials
 
-`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals. Destroy materials before their textures.
+`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals with +Y against V, as glTF has them. `RoundedBlock`, `Tube` and `Paving` follow the same convention. Destroy materials before their textures.
 
 ```go
 set, err := surfaces.Generate(surfaces.Cobble, 512)
@@ -104,7 +104,7 @@ mesh, err := r.CreateMesh(&raised)
 if err != nil { return err }
 ```
 
-Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
+Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals, which stay smooth across UV seams, and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
 
 ## Seasonal foliage
 

@@ -190,7 +190,8 @@ type liveTexture struct {
 	age   float32 // seconds since its picture was due
 	drawn bool
 
-	stale bool // the levels are older than level 0
+	stale   bool   // the levels are older than level 0
+	version uint64 // counts the pictures, once their levels are made
 }
 
 type liveTextures struct {
@@ -300,6 +301,8 @@ func (l *liveTextures) prepare(r *Renderer) error {
 		if t.stale {
 			l.stale[n] = id
 			n++
+		} else {
+			t.version++
 		}
 	}
 	l.stale = l.stale[:n]
@@ -343,5 +346,8 @@ func (r *Renderer) showView(v *gfx.View, t *viewTargets) error {
 	}
 	done, err := l.chain.draw(r, t.out, t.nativeW, t.nativeH, t.nativeBW, t.nativeBH)
 	l.drawn = l.drawn || done
+	if done {
+		l.version++
+	}
 	return err
 }

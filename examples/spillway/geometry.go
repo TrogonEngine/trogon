@@ -58,7 +58,7 @@ func paving() (*gfx.MeshData, surfaces.Set, error) {
 	for j := range side {
 		for i := range side {
 			x, z := float32(i-40)*spacing, float32(j-40)*spacing
-			m.Vertices = append(m.Vertices, x, 0, z, 0, 1, 0, x*.5, z*.5, 1, 0, 0, -1)
+			m.Vertices = append(m.Vertices, x, 0, z, 0, 1, 0, x*.5, z*.5, 1, 0, 0, 1)
 			if i > 0 && j > 0 {
 				k := uint32(j*side + i)
 				m.Indices = append(m.Indices, k-side-1, k-1, k, k-side-1, k, k-side)

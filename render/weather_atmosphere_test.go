@@ -3,6 +3,8 @@ package render
 import (
 	"bytes"
 	"errors"
+	"math"
+	"math/rand/v2"
 	"os"
 	"testing"
 
@@ -354,6 +356,54 @@ func TestCutoutMips(t *testing.T) {
 	tex.Mips[1] = tex.Mips[1][:2]
 	if err := PreserveAlphaCoverage(tex, .39); err == nil {
 		t.Fatal("accepted malformed mip chain")
+	}
+}
+
+// Leaves cover the same share of each level, at whichever cutoff.
+func TestCutoutMipsKeepCoverage(t *testing.T) {
+	const n = 256
+	for _, cutoff := range []float32{.1, .2, .3, .5, .7, .9} {
+		rng := rand.New(rand.NewPCG(1, 2))
+		mips := [][]byte{make([]byte, n*n*4)}
+		for range 700 {
+			cx, cy := rng.IntN(n), rng.IntN(n)
+			for y := -3; y <= 3; y++ {
+				for x := -3; x <= 3; x++ {
+					if x*x+y*y <= 9 {
+						mips[0][4*(((cy+y)&(n-1))*n+(cx+x)&(n-1))+3] = 255
+					}
+				}
+			}
+		}
+		for w := n / 2; w >= 1; w /= 2 {
+			prev, m := mips[len(mips)-1], make([]byte, w*w*4)
+			for i := range w * w {
+				sum := 2
+				for k := range 4 {
+					sum += int(prev[4*((2*(i/w)+k/2)*2*w+2*(i%w)+k%2)+3])
+				}
+				m[4*i+3] = byte(sum / 4)
+			}
+			mips = append(mips, m)
+		}
+		if err := PreserveAlphaCoverage(&gfx.TextureData{Width: n, Height: n, Format: gfx.FormatRGBA8Unorm, Mips: mips}, cutoff); err != nil {
+			t.Fatal(err)
+		}
+		var want float64
+		for level, m := range mips[:6] {
+			visible := 0
+			for i := 3; i < len(m); i += 4 {
+				if float32(m[i])/255 >= cutoff {
+					visible++
+				}
+			}
+			got := float64(4*visible) / float64(len(m))
+			if level == 0 {
+				want = got
+			} else if math.Abs(got-want) > .04 {
+				t.Errorf("cutoff %v: level %d covers %.3f, the picture %.3f", cutoff, level, got, want)
+			}
+		}
 	}
 }
 
