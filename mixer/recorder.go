@@ -305,7 +305,6 @@ func (r *Recorder) Recording() *audioscan.Recording {
 type tap struct {
 	before [blockFrames * 2]float32
 	ch, at int
-	gain   float32 // ducking of the music at the start of the block
 	voices [MaxVoices]tapped
 }
 
@@ -335,18 +334,13 @@ func (t *tap) take(slot int, out []float32, bus a.Bus) {
 }
 
 // end applies the levels that come after the buses are summed.
-func (t *tap) end(m *Mixer, duck []bool) {
+func (t *tap) end(m *Mixer, duck []float32) {
 	n := len(duck) * t.ch
 	var music, master [blockFrames]float32
-	g, level := t.gain, m.master
-	for j, speaking := range duck {
-		if speaking {
-			g = .501187
-		} else {
-			g = min(1, g+.498813/(.2*float32(m.format.Rate)))
-		}
-		master[j] = float32(level.next())
-		music[j] = g * master[j]
+	level, pause := m.master, m.pauseGain
+	for j, gain := range duck {
+		master[j] = float32(level.next()) * float32(pause.next())
+		music[j] = gain * master[j]
 	}
 	for i := range t.voices {
 		v := &t.voices[i]

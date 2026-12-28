@@ -192,7 +192,7 @@ func TestVoiceDucksMusic(t *testing.T) {
 	c.Sound.Pose.Position[0] = 1
 	m.Submit(c)
 	m.Render(b)
-	if db := 20 * math.Log10(rms(b, 0)/base); math.Abs(db+6) > .01 {
+	if db := 20 * math.Log10(rms(b[512:], 0)/base); math.Abs(db+6) > .01 {
 		t.Fatal(db)
 	}
 	m.Submit(a.Command{Kind: a.Stop, ID: 2})

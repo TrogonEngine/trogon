@@ -90,6 +90,7 @@ func (m *Mixer) SetRate(rate int) error {
 	m.format.Rate = rate
 	m.alpha, m.fade = rateConstants(rate)
 	m.nextSteal = m.frames
+	m.pauseGain.stretch(float64(rate) / float64(old))
 	for i := range m.voices {
 		v := &m.voices[i]
 		v.swellStep *= float64(old) / float64(rate)

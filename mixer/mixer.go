@@ -61,6 +61,7 @@ type Mixer struct {
 	now, nowAt            uint64 // the tick of the latest command that has one, and its frame
 	graph                 graph
 	gains                 [a.Buses]float32
+	pauseGain             ramp   // final fade before freezing playback
 	master                ramp   // the level of the master bus on its way to gains
 	hush                  uint64 // frames since the mix last had a sound in it
 	voices                [MaxVoices]voice
@@ -77,6 +78,7 @@ func New(f a.Format, limit int) *Mixer {
 	m := &Mixer{format: f, limit: limit, duck: 1, doppler: a.Doppler{Factor: 1, TickRate: 60}}
 	m.alpha, m.fade = rateConstants(f.Rate)
 	m.master.aim(1, 0)
+	m.pauseGain.aim(1, 0)
 	m.hush = 1 << 40
 	for i := range m.gains {
 		m.gains[i] = 1
@@ -165,7 +167,23 @@ func (m *Mixer) apply(c *a.Command, k *kit) {
 	}
 	switch c.Kind {
 	case a.Pause:
+		if c.Paused == m.paused {
+			return
+		}
 		m.paused = c.Paused
+		if !m.paused {
+			m.pauseGain.aim(1, fadeFrames(m.format.Rate))
+			return
+		}
+		// With no playing voice, freeze immediately. In particular, keep
+		// any delayed headphone samples for the first frame after resume.
+		for i := range m.voices {
+			if m.voices[i].envelope > 0 {
+				m.pauseGain.aim(0, fadeFrames(m.format.Rate))
+				return
+			}
+		}
+		m.pauseGain.aim(1, 0)
 	case a.SetDoppler:
 		if !m.setDoppler(c.Doppler) {
 			m.dropped.Add(1)
@@ -286,7 +304,20 @@ func (m *Mixer) start(c *a.Command) bool {
 		free = ending
 	}
 	if free < 0 {
-		return false
+		// With every slot occupied, reclaim only a silent virtual voice.
+		// At equal priority an existing sound keeps its cursor.
+		for i := range m.voices {
+			v := &m.voices[i]
+			if v.active || v.envelope > 0 || v.Priority >= s.Priority {
+				continue
+			}
+			if free < 0 || better(&m.voices[free], v) {
+				free = i
+			}
+		}
+		if free < 0 {
+			return false
+		}
 	}
 	if old >= 0 && old != free {
 		// The sound that had the ID fades out beside the new one.
@@ -506,11 +537,14 @@ func (m *Mixer) drain() {
 func (m *Mixer) Render(dst []float32) {
 	clear(dst)
 	m.drain()
+	channels := m.format.Channels
 	if m.paused {
-		return
+		if m.pauseGain.left == 0 {
+			return
+		}
+		dst = dst[:min(len(dst), m.pauseGain.left*channels)]
 	}
 	m.selectVoices()
-	channels := m.format.Channels
 	for len(dst) >= channels {
 		n := min(blockFrames, len(dst)/channels) * channels
 		m.renderBlock(dst[:n])
