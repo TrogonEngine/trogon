@@ -296,6 +296,62 @@ func TestScopeKeepsPlaceForAllSizes(t *testing.T) {
 	}
 }
 
+// Esc takes back only what the drag changed, which can be nothing.
+func TestEscKeepsEarlierEdit(t *testing.T) {
+	b := setup(t, "Stack {\n    Button { id: a; text: \"Aaaa\"; x: 400; y: 304 }\n    Button { id: b; text: \"Aaaa\"; x: 400; y: 480 }\n}\n")
+	b.Select(screen.Path{1})
+	if err := b.Set("y", screen.NumberValue(560)); err != nil {
+		t.Fatal(err)
+	}
+	edited := b.ed.Text()
+	b.Select(screen.Path{0})
+	at := b.middle("a")
+	b.hold(at, at.Add(geometry.Pt(4.2, 0)), 0) // it snaps to where it was
+	if g := b.stage.g; g == nil || g.kind != moving || b.ed.Text() != edited {
+		t.Fatal("no drag without a change:\n", b.ed.Text())
+	}
+	b.key(event.KeyEscape, 0)
+	if b.stage.g != nil || b.ed.Text() != edited {
+		t.Fatal("Esc took an earlier edit back:\n", b.ed.Text())
+	}
+	// It is taken back also if the drag ends where it began.
+	b.hold(at, at.Add(geometry.Pt(90, 0)), 0)
+	b.mouse(event.MouseMove, at.Add(geometry.Pt(1, 0)), 0)
+	b.key(event.KeyEscape, 0)
+	if b.ed.Text() != edited {
+		t.Error("after a longer drag:\n", b.ed.Text())
+	}
+}
+
+// A copy stands beside its own widgets by name.
+func TestDuplicateKeepsTargets(t *testing.T) {
+	b := setup(t, `Column {
+    Relative { id: r; width: 300; height: 100
+        Text { id: name; text: "Name" }
+        Text { id: value; text: "7"; xTarget: name; xAlign: rightOf; when width < 600 { yTarget: name; yAlign: below } }
+    }
+}
+`)
+	was := b.ed.Text()
+	b.Select(screen.Path{0})
+	if err := b.Duplicate(); err != nil {
+		t.Fatal(err)
+	}
+	b.frame()
+	if b.order() != "r name value name_2" {
+		t.Error(b.order())
+	}
+	if strings.Count(b.ed.Text(), "Target: name_2") != 2 || strings.Count(b.ed.Text(), "Target: name") != 4 {
+		t.Error(b.ed.Text())
+	}
+	b.undone(was)
+	// Beside a sibling that is not copied it stays.
+	b.Select(screen.Path{0, 1})
+	if err := b.Duplicate(); err != nil || strings.Count(b.ed.Text(), "Target: name") != 4 || strings.Contains(b.ed.Text(), "name_2") {
+		t.Error(err, b.ed.Text())
+	}
+}
+
 // Studio calls Undo itself, also with the button of the mouse down.
 func TestUndoWaitsForDrag(t *testing.T) {
 	for _, text := range []string{harbor, "Column {\n    Button { id: a; text: \"A\" }\n    Button { id: stay; text: \"B\" }\n}\n"} {

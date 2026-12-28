@@ -184,6 +184,23 @@ func freeIDs(f *screen.File, n *screen.Node) {
 	relink(n, names)
 }
 
+// targetsIn are the ids that a widget and what is in it stand relative to.
+func targetsIn(n *screen.Node) map[string]bool {
+	all := map[string]bool{}
+	n.Walk(func(x *screen.Node) bool {
+		for _, p := range []string{"xTarget", "yTarget"} {
+			all[x.Get(p).Text] = true
+			for _, it := range x.Items {
+				if it.When != nil {
+					all[it.When.Values.Get(p).Text] = true
+				}
+			}
+		}
+		return true
+	})
+	return all
+}
+
 // relink follows new names in what stands relative to a widget.
 func relink(n *screen.Node, names map[string]string) {
 	n.Walk(func(x *screen.Node) bool {

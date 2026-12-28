@@ -97,7 +97,8 @@ func (d *Desk) Paste() error {
 	return d.insert(all, nil, "paste")
 }
 
-// Duplicate adds copies after the selected widgets, without their ids.
+// Duplicate adds copies after the selected widgets, without their ids. Only
+// what others in the copy stand relative to gets a new one.
 func (d *Desk) Duplicate() error {
 	if n := d.ed.Selected(); n != nil && d.isEffect(n) {
 		return d.ed.Duplicate()
@@ -110,7 +111,14 @@ func (d *Desk) Duplicate() error {
 				continue
 			}
 			c := n.Clone()
-			c.Walk(func(x *screen.Node) bool { x.Unset("id"); return true })
+			targets := targetsIn(c)
+			c.Walk(func(x *screen.Node) bool {
+				if !targets[x.Get("id").Text] {
+					x.Unset("id")
+				}
+				return true
+			})
+			freeIDs(f, c)
 			if freeIn(parent.Type) {
 				d.nudgeCopy(f, n, c)
 			}

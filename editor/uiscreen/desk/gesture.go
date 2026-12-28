@@ -183,6 +183,7 @@ func (d *Desk) slide(g *gesture, by geometry.Point, loose bool) {
 	if ay == 1 {
 		stepY = -stepY
 	}
+	before := d.ed.Text()
 	if d.change(g.merge, func(f *screen.File) []*screen.Node {
 		all := pick(f, g.paths)
 		for i, n := range all {
@@ -201,7 +202,8 @@ func (d *Desk) slide(g *gesture, by geometry.Point, loose bool) {
 	}) != nil {
 		return
 	}
-	g.live = true
+	// Without a change there is no step for Esc to take back.
+	g.live = g.live || d.ed.Text() != before
 	d.measure(g, around)
 	g.clash = d.clashes(g.paths, geometry.Point{})
 }
