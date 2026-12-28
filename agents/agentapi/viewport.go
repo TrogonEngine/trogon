@@ -548,6 +548,7 @@ func (p *Plugin) drawScreen(ctx context.Context, path string, w, h int) (*image.
 func (p *Plugin) captureOnce(ctx context.Context, s *session, prm *agent.ViewportParams, cam agent.Camera, w, h int) (*agent.CaptureResult, []byte, error) {
 	res := &agent.CaptureResult{Width: w, Height: h, Camera: cam}
 	var pix []byte
+	var ids *gfx.IDBuffer
 	err := p.do(ctx, func() error {
 		wd, ws, err := p.world(prm.World)
 		if err != nil {
@@ -583,11 +584,10 @@ func (p *Plugin) captureOnce(ctx context.Context, s *session, prm *agent.Viewpor
 		if prm.WithIDs {
 			res.Boxes, _ = p.describe(wd, ws, cam, w, h)
 			if reader, ok := r.(gfx.IDReader); ok && res.Backend != string(gfx.BackendNull) && settled && res.PendingLoads == 0 && len(pk.Instances) > 0 {
-				ids, err := reader.ReadIDs(&pk)
-				if err != nil {
+				if ids, err = reader.ReadIDs(&pk); err != nil {
 					return errorf(core.CodeInternal, "reading capture IDs failed: %v", err)
 				}
-				p.groundBoxes(wd, res.Boxes, ids)
+				p.rootBoxes(wd, res.Boxes)
 			}
 		}
 		if settled && res.PendingLoads == 0 {
@@ -595,6 +595,9 @@ func (p *Plugin) captureOnce(ctx context.Context, s *session, prm *agent.Viewpor
 		}
 		return nil
 	})
+	if err == nil && ids != nil {
+		groundBoxes(res.Boxes, ids) // not on the App goroutine: it reads every pixel
+	}
 	return res, pix, err
 }
 
@@ -663,37 +666,6 @@ func (p *Plugin) renderSettled(r gfx.Renderer, pk *gfx.FramePacket, pix []byte) 
 		}
 		if st.PendingPipelines > 0 {
 			time.Sleep(time.Millisecond)
-		}
-	}
-}
-
-// Match the editor picking pass without changing the projected boxes or
-// occlusion estimates returned by viewport.describe.
-func visibleBounds(boxes []agent.ScreenBox, ids *gfx.IDBuffer) {
-	byID := make(map[uuid.UUID]*agent.ScreenBox, len(boxes))
-	for i := range boxes {
-		byID[boxes[i].Entity] = &boxes[i]
-	}
-	for _, id := range ids.Entities {
-		if b := byID[id]; id != (uuid.UUID{}) && b != nil && b.Visible == nil {
-			b.Visible = &agent.Rect{}
-		}
-	}
-	for y := range ids.Height {
-		for x := range ids.Width {
-			b := byID[ids.At(x, y)]
-			if b == nil || b.Visible == nil {
-				continue
-			}
-			r := b.Visible
-			if r.W == 0 {
-				*r = agent.Rect{X: x, Y: y, W: 1, H: 1}
-				continue
-			}
-			right := max(r.X+r.W, x+1)
-			r.X = min(r.X, x)
-			r.W = right - r.X
-			r.H = y + 1 - r.Y
 		}
 	}
 }
