@@ -119,6 +119,11 @@ func (c *Cache) bind(r gfx.Renderer, d gfx.MaterialDesc) (*Binding, error) {
 			return nil, errors.Join(err, b.Close())
 		}
 		d.VirtualDetail = true
+		if c.flat {
+			// A byte cannot store a flat normal exactly, and the error moves
+			// sharp highlights. Zero would mean the default scale.
+			d.Params.NormalScale = 1e-6
+		}
 		d.Textures.Normal = b.detail
 	}
 	d.VirtualRepeat, d.VirtualAnisotropy = c.repeat, c.anisotropic
