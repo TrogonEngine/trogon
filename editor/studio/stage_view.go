@@ -192,7 +192,7 @@ func (st *stage) scene(e *studio, front figureActor, panel image.Rectangle) *fig
 	front.weights, front.colors = st.weights(cast, st.pose), st.colors(cast)
 	s := &figureScene{actors: []figureActor{front}, sun: set.sun, env: set.env}
 	if mate := st.partner(e); mate != nil {
-		mesh := st.mesh(mate.Assembly)
+		mesh := st.mesh(e, mate.Assembly)
 		if mesh.prepare(e.root, mate.Assembly) {
 			side := st.spread(e)
 			s.actors[0].at[0] = -side
@@ -265,8 +265,11 @@ func (st *stage) scene(e *studio, front figureActor, panel image.Rectangle) *fig
 	return s
 }
 
-// mesh is the drawn form of a character that is not open.
-func (st *stage) mesh(asm *character.Assembly) *characterMesh {
+// mesh is the drawn form of a character.
+func (st *stage) mesh(e *studio, asm *character.Assembly) *characterMesh {
+	if asm == e.char.ed.Assembly() {
+		return &e.char.mesh
+	}
 	if st.meshes == nil {
 		st.meshes = map[*character.Assembly]*characterMesh{}
 	}
@@ -310,16 +313,10 @@ func (st *stage) request(e *studio) {
 // sitting has the character of a roster picture pose far below the stage,
 // where only the picture's own camera sees it.
 func (st *stage) sitting(e *studio, s *figureScene) {
-	c := st.casts[st.sitter]
-	var err error
-	if c == nil {
-		if c, err = character.LoadCast(e.root, st.sitter); err == nil {
-			st.casts[st.sitter] = c
-		}
-	}
+	c, err := st.cast(e, st.sitter)
 	var m *characterMesh
 	if err == nil {
-		m = st.mesh(c.Assembly)
+		m = st.mesh(e, c.Assembly)
 		if !m.prepare(e.root, c.Assembly) {
 			err = fmt.Errorf("%s: %w", st.sitter, m.problem())
 		}

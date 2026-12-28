@@ -30,7 +30,7 @@ type drag struct {
 	from      vec // local position when picked
 	pose      vec // world position when picked
 	anchor    vec // where the pointer met the marker's plane
-	to        vec // snapped local position
+	to        vec // local position of the snapped place
 }
 
 func (e *studio) snap(v float32) float32 {
@@ -126,14 +126,23 @@ func (e *studio) dragTo(pt, size image.Point) {
 	if !ok {
 		return
 	}
-	to := d.from.Add(at.Sub(d.anchor))
+	place := d.pose.Add(at.Sub(d.anchor))
 	plane := ""
 	if e.flat {
-		to[0], to[1], to[2] = e.snap(to[0]), e.snap(to[1]), d.from[2]
-		plane = fmt.Sprintf("X %.2f   Y %.2f", to[0], to[1])
+		place[0], place[1], place[2] = e.snap(place[0]), e.snap(place[1]), d.pose[2]
+		plane = fmt.Sprintf("X %.2f   Y %.2f", place[0], place[1])
 	} else {
-		to[0], to[1], to[2] = e.snap(to[0]), d.from[1], e.snap(to[2])
-		plane = fmt.Sprintf("X %.2f   Z %.2f", to[0], to[2])
+		place[0], place[1], place[2] = e.snap(place[0]), d.pose[1], e.snap(place[2])
+		plane = fmt.Sprintf("X %.2f   Z %.2f", place[0], place[2])
+	}
+	to := d.from
+	if place != d.pose {
+		var err error
+		if to, err = e.localAt(d.id, place); err != nil {
+			e.status = err.Error()
+			e.redraw()
+			return
+		}
 	}
 	if to == d.to {
 		return
@@ -142,10 +151,9 @@ func (e *studio) dragTo(pt, size image.Point) {
 	for i := range e.nodes {
 		if n := &e.nodes[i]; n.id == d.id {
 			n.local = to
-			pose := d.pose.Add(to.Sub(d.from))
-			dx, dy := pose[0]-n.pose.Position[0], pose[1]-n.pose.Position[1]
+			dx, dy := place[0]-n.pose.Position[0], place[1]-n.pose.Position[1]
 			n.box.MinX, n.box.MaxX, n.box.MinY, n.box.MaxY = n.box.MinX+dx, n.box.MaxX+dx, n.box.MinY+dy, n.box.MaxY+dy
-			n.pose.Position = pose
+			n.pose.Position = place
 		}
 	}
 	note := "Free move"
@@ -228,10 +236,7 @@ func (e *studio) release() {
 		err = e.endStroke(d.tiles)
 	} else if d.to != d.from {
 		err = e.place(d.id, d.to)
-		e.status = fmt.Sprintf("Moved    /    X %.2f   Z %.2f", d.to[0], d.to[2])
-		if e.flat {
-			e.status = fmt.Sprintf("Moved    /    X %.2f   Y %.2f", d.to[0], d.to[1])
-		}
+		e.status = "Moved    /    " + d.note
 	}
 	if err != nil {
 		e.fail(err)

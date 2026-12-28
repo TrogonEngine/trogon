@@ -334,3 +334,93 @@ func TestTransformEdgeOn(t *testing.T) {
 		t.Fatal("returning to start committed")
 	}
 }
+
+// A child of a turned and scaled object lands under the pointer, in the 2D
+// view and in the 3D view during Play.
+func TestDragChild(t *testing.T) {
+	root := t.TempDir()
+	id := worldtest.ID
+	scene := fmt.Sprintf(`{"schema_version":1,"entities":[
+	{"id":"%s","components":{"world.transform":{"rotation":[0,0,0.70710677,0.70710677],"scale":[2,2,2]}}},
+	{"id":"%s","components":{"world.parent":{"entity":"%s"},"world.transform":{"position":[1,0,0.5]}}}
+	]}`, id(1), id(2), id(1))
+	if err := os.WriteFile(filepath.Join(root, "marker.scene"), []byte(scene), 0600); err != nil {
+		t.Fatal(err)
+	}
+	copyFile(t, "../examples/minimal/scenes/marker.scene.meta", filepath.Join(root, "marker.scene.meta"))
+	s, err := screenStudio(t, root, "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.show(1)
+	s.paint(testSize)
+	selectObjects(t, s, 2)
+	checkPosition(t, s, 2, vec{0, 2, 1})
+	c := s.camera2D(s.viewRect(testSize))
+	pt := image.Pt(int(c.OffsetX), int(c.OffsetY-2*c.Scale))
+	s.hit(pt, testSize, false)
+	s.dragTo(pt.Add(image.Pt(int(2*c.Scale), 0)), testSize)
+	checkPosition(t, s, 2, vec{2, 2, 1})
+	s.release()
+	checkPosition(t, s, 2, vec{2, 2, 1})
+	if n := s.current(); n.local.Sub(vec{1, -1, .5}).Len() > .0001 {
+		t.Fatal("local", n.local, s.status)
+	}
+	s.execute(platform.KeyZ, true)
+	checkPosition(t, s, 2, vec{0, 2, 1})
+
+	s.show(0)
+	s.view.focus, s.view.yaw, s.view.distance = vec{}, 0, 12
+	s.execute(keyPlay, false)
+	s.paint(testSize)
+	selectObjects(t, s, 2)
+	s.grab(at(s, vec{0, 2, 1}), testSize)
+	s.dragTo(at(s, vec{2, 2, 2}), testSize)
+	checkPosition(t, s, 2, vec{2, 2, 2})
+	s.release()
+	checkPosition(t, s, 2, vec{2, 2, 2})
+	if s.play == nil || s.scene.Document.Dirty() {
+		t.Fatal("not in Play", s.status)
+	}
+}
+
+// Keeping a uniform scale to one axis goes on from the size under the pointer:
+// that drag starts on the pivot, where nothing can be measured against.
+func TestStretchFromUniform(t *testing.T) {
+	half := vec{.5, .5, .5}
+	s := cubeStudio(t, cubeAt{at: vec{.3, .2, .1}, half: half})
+	opts := DefaultSettings()
+	opts.GridSnap = false
+	s.prefs = &opts
+	s.view.yaw = .5
+	s.redraw()
+	s.paint(testSize)
+	selectObjects(t, s, 1)
+	g, pt := selectHandle(t, s, scaleHandle, uniformHandle, 0)
+	s.mouse = pt.Add(image.Pt(20, 0))
+	s.dragTo(s.mouse, testSize)
+	s.execute(platform.KeyX, false)
+	for _, move := range []float32{.25, 1, -.5} {
+		s.dragTo(g.project(g.pivot.Add(g.axes[0].Mul(g.radius*move))), testSize)
+		if got := s.current().size; got.Sub(vec{1 + move, 1, 1}).Len() > .03 {
+			t.Fatalf("%v of the handle's length: size %v (%s)", move, got, s.status)
+		}
+	}
+}
+
+// Ctrl turns corner snapping on in the middle of a drag as it does before one.
+func TestCornerSnapMidDrag(t *testing.T) {
+	half := vec{.5, .5, .5}
+	for _, late := range []bool{false, true} {
+		s := cubeStudio(t, cubeAt{half: half}, cubeAt{at: vec{3.3, 0, 0}, half: half})
+		selectObjects(t, s, 1)
+		g, pt := selectHandle(t, s, moveHandles, axisHandle, 0)
+		s.mouse = pt.Add(g.project(vec{2.23, 0, 0}).Sub(g.project(vec{})))
+		s.ctrl = !late
+		s.dragTo(s.mouse, testSize)
+		s.ctrl = true
+		s.redrag()
+		s.release()
+		checkPosition(t, s, 1, vec{2.3, 0, 0})
+	}
+}

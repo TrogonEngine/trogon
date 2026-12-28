@@ -273,17 +273,29 @@ func (st *stage) partner(e *studio) *character.Cast {
 	if st.pair == pairOff || st.compare == "" {
 		return nil
 	}
-	c := st.casts[st.compare]
-	if c == nil {
-		var err error
-		if c, err = character.LoadCast(e.root, st.compare); err != nil {
-			e.fail(err)
-			st.pair = pairOff
-			return nil
-		}
-		st.casts[st.compare] = c
+	c, err := st.cast(e, st.compare)
+	if err != nil {
+		e.fail(err)
+		st.pair = pairOff
+		return nil
 	}
 	return c
+}
+
+// cast is a character of the project: the open one as it is edited, another
+// one as its file has it.
+func (st *stage) cast(e *studio, name string) (*character.Cast, error) {
+	if name == filepath.ToSlash(e.char.ed.Path()) {
+		return e.char.ed.Cast(), nil
+	}
+	if c := st.casts[name]; c != nil {
+		return c, nil
+	}
+	c, err := character.LoadCast(e.root, name)
+	if err == nil {
+		st.casts[name] = c
+	}
+	return c, err
 }
 
 // duration is how long the performance lasts before it stops or starts over.
@@ -304,21 +316,30 @@ func (st *stage) duration() time.Duration {
 func (st *stage) seek(at time.Duration) {
 	d := st.duration()
 	st.at = max(0, min(at, d))
+	at = st.at
+	if d > 0 && at == d {
+		at-- // a motion starts over at its end: show the last pose, not the first
+	}
 	for _, a := range []*character.Audition{st.pose, st.mate} {
 		if a == nil {
 			continue
 		}
-		t := st.at
+		t := at
 		if st.line == "" {
 			if d == 0 {
 				d = a.Line().Length // standing still: only the eyes blink
 			}
-			t = (time.Duration(st.cycle)*d + st.at) % a.Line().Length
+			t = (time.Duration(st.cycle)*d + at) % a.Line().Length
 		}
-		a.Seek(t)
-		a.Face.Eyes.Yaw += float64(st.glance) * .42
+		st.show(a, t)
 	}
 	st.changed()
+}
+
+// show poses a character for a time, with the chosen glance.
+func (st *stage) show(a *character.Audition, at time.Duration) {
+	a.Seek(at)
+	a.Face.Eyes.Yaw += float64(st.glance) * .42
 }
 
 // tick is one step of the simulation clock.
@@ -346,9 +367,9 @@ func (st *stage) tick(e *studio, ticks int) {
 		// The base pose has no clip; let the blinks go on.
 		const lap = time.Minute
 		st.cycle = 0
-		st.pose.Seek((st.pose.Cursor() + step) % lap)
+		st.show(st.pose, (st.pose.Cursor()+step)%lap)
 		if st.mate != nil {
-			st.mate.Seek(st.pose.Cursor())
+			st.show(st.mate, st.pose.Cursor())
 		}
 		st.changed()
 		return
@@ -519,12 +540,19 @@ func (st *stage) wear(name, group, look string) {
 	st.changed()
 }
 
-// reset makes room for the preset called name. The light, the scenery and the
-// other choices about the stage itself stay.
-func (st *stage) reset(name string) {
+// reset makes room for the preset that was just opened. The light, the scenery
+// and the other choices about the stage itself stay.
+func (st *stage) reset(e *studio) {
 	st.closeVoice()
-	if st.compare == name {
+	name := filepath.ToSlash(e.char.ed.Path())
+	version := slices.ContainsFunc(st.versions(e.char.ed.Preset().ID), func(en character.Entry) bool { return en.Path == st.compare })
+	if st.compare == name || st.pair == pairVersions && !version {
 		st.pair = pairOff
+	}
+	// It can be edited from now on, so read it again once another one is open.
+	if c := st.casts[name]; c != nil {
+		delete(st.meshes, c.Assembly)
+		delete(st.casts, name)
 	}
 	st.asm, st.set, st.page, st.framed = nil, 0, 0, false
 	st.clip, st.face = -1, ""
@@ -554,7 +582,7 @@ func (e *studio) openCast(name string) {
 	}
 	*c = characterView{ed: ed, pick: map[string]int{}, on: true, stage: st}
 	e.charPath = ed.Path()
-	st.reset(name)
+	st.reset(e)
 	st.sync(e)
 	e.status = "Character    /    " + ed.Path()
 	e.remember()

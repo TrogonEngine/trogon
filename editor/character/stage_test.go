@@ -195,3 +195,14 @@ func TestExport(t *testing.T) {
 		}
 	}
 }
+
+func TestPresetName(t *testing.T) {
+	for id, want := range map[string]string{"ana_maria": "Ana maria", "ângela": "Ângela", "élan-vital": "Élan vital", "": ""} {
+		if got := (&Preset{ID: id}).Name(); got != want {
+			t.Errorf("%q: %q, want %q", id, got, want)
+		}
+	}
+	if got := (&Preset{ID: "ana", Title: "Ana V"}).Name(); got != "Ana V" {
+		t.Error(got)
+	}
+}

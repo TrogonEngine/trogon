@@ -178,10 +178,13 @@ func (e *studio) openCharacterFile(name string) error {
 		if st == nil && e.staged {
 			st = newStage()
 		}
+		if c.ed != nil && st != nil {
+			delete(st.thumbs, filepath.ToSlash(c.ed.Path())) // Build may have changed it
+		}
 		*c = characterView{ed: ed, pick: map[string]int{}, on: c.on, stage: st}
 		e.charPath = name
 		if st != nil {
-			st.reset(name)
+			st.reset(e)
 			if c.on {
 				e.enterStage() // the file may be new to the roster
 			}
