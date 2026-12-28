@@ -2,11 +2,15 @@ package diagnostics
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/trogonengine/trogon/core/contracts/perf"
@@ -100,7 +104,38 @@ func (p *Plugin) writeHitch(job hitchJob) (report, tracePath string, err error) 
 	if err := writeFile(report, data); err != nil {
 		return "", "", err
 	}
+	p.pruneHitches(base)
 	return report, tracePath, nil
+}
+
+// pruneHitches removes the oldest hitch reports past [Config.MaxHitchReports]
+// with their traces, never keep, the one just written.
+func (p *Plugin) pruneHitches(keep string) {
+	entries, err := os.ReadDir(p.cfg.Dir)
+	if err != nil || p.cfg.MaxHitchReports < 1 {
+		return
+	}
+	files := map[string][]string{} // by report
+	for _, e := range entries {
+		ext := filepath.Ext(e.Name())
+		base := strings.TrimSuffix(e.Name(), ext)
+		if e.Type().IsRegular() && (ext == ".json" || ext == ".trace") && strings.HasPrefix(base, "hitch-") && bundleTime(base) != "" {
+			files[base] = append(files[base], e.Name())
+		}
+	}
+	limit := p.cfg.MaxHitchReports
+	if _, ok := files[keep]; ok { // also when the clock went back
+		delete(files, keep)
+		limit--
+	}
+	newest := slices.SortedFunc(maps.Keys(files), func(a, b string) int {
+		return cmp.Or(cmp.Compare(bundleTime(b), bundleTime(a)), cmp.Compare(b, a))
+	})
+	for _, base := range newest[min(limit, len(newest)):] {
+		for _, name := range files[base] {
+			_ = os.Remove(filepath.Join(p.cfg.Dir, name))
+		}
+	}
 }
 
 // writeFlightTrace saves the flight recorder's window as base.trace in the

@@ -182,17 +182,12 @@ func (a *storeEntities) undoSpawn(e world.Entity, err error) error {
 	return err
 }
 
-// Despawn removes one entity, which must have no children: no entity may
-// link to it as its parent.
+// Despawn removes one entity. A link to it stays, as it does when a game
+// destroys an entity: undoing a spawn must bring back exactly that.
 func (a *storeEntities) Despawn(id uuid.UUID) error {
 	e, err := a.entity(id)
 	if err != nil {
 		return err
-	}
-	for i := range a.s.Len() {
-		if a.parentLink(a.s.ID(a.s.At(i))) == id {
-			return core.Codef(core.CodeInvalid, "entity %s still has children", id)
-		}
 	}
 	return a.s.Destroy(e)
 }

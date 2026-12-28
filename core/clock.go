@@ -183,6 +183,12 @@ func (c *Clock) RequestTicks(n int) {
 	c.requested += int64(n)
 }
 
+// CancelTicks takes n of the requested ticks that have not run back, or all
+// of them if there are fewer. n <= 0 does nothing.
+func (c *Clock) CancelTicks(n int) {
+	c.requested -= min(c.requested, int64(max(n, 0)))
+}
+
 // RequestedTicks returns how many requested ticks remain in the clock's queue.
 func (c *Clock) RequestedTicks() int {
 	return int(min(c.requested, math.MaxInt))

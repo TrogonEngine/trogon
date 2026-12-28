@@ -218,10 +218,14 @@ func (p *Plugin) releaseGame(id uint32) {
 	p.app.Clock().SetPaused(c.paused)
 }
 
-// retirePlayer is releaseGame at the next safe point, for a session that ended.
+// retirePlayer gives the game and its input back at the next safe point, for a
+// session that ended.
 func (p *Plugin) retirePlayer(id uint32) {
 	if p.app != nil {
-		p.post("release the game", func() { p.releaseGame(id) })
+		p.post("release the game", func() {
+			p.releaseGame(id)
+			p.unmaskHardware(func(h inputHold) bool { return h.session == id })
+		})
 	}
 }
 

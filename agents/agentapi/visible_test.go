@@ -19,7 +19,7 @@ func TestVisibleMeshBounds(t *testing.T) {
 	ids.Pixels[4*11] = 2
 	ids.Pixels[4*11+2] = 1
 	boxes := []agent.ScreenBox{{Entity: a}, {Entity: b}, {Entity: c}}
-	visibleBounds(boxes, &ids)
+	groundBoxes(boxes, &ids)
 	if r := boxes[0].Visible; r == nil || *r != (agent.Rect{X: 1, Y: 0, W: 4, H: 3}) {
 		t.Fatal("disjoint bounds", r)
 	}

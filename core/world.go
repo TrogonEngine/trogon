@@ -200,6 +200,10 @@ func (w *World) RequestTicks(n int) error {
 	return nil
 }
 
+// CancelTicks takes n of the pending ticks of a step-only world back, or all
+// of them if there are fewer. n <= 0 does nothing.
+func (w *World) CancelTicks(n int) { w.pending -= min(w.pending, max(n, 0)) }
+
 // stepsAsked returns the most ticks that a step-only world still waits for.
 func (a *App) stepsAsked() int {
 	n := 0

@@ -50,6 +50,7 @@ type assetMeta struct {
 func (p *Plugin) assetsDuplicate(ctx context.Context, _ *conn, params json.RawMessage) (any, error) {
 	p.assetFiles.Lock()
 	defer p.assetFiles.Unlock()
+	p.assetPages = assetPages{}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -72,7 +73,7 @@ func (p *Plugin) assetsDuplicate(ctx context.Context, _ *conn, params json.RawMe
 		return nil, errorf(core.CodeInternal, "opening the asset root failed: %v", err)
 	}
 	defer root.Close()
-	guids, err := indexAssets(root.FS())
+	guids, err := p.indexAssets(root)
 	if err != nil {
 		return nil, err
 	}
@@ -155,8 +156,11 @@ func assetPath(p string) (string, error) {
 
 // indexAssets maps the GUID of every .meta in the asset root to its
 // source path. Hidden directories (.engine, .git) are skipped, as the
-// bake library skips them.
-func indexAssets(fsys fs.FS) (map[uuid.UUID]string, error) {
+// bake library skips them. It reads only the files that changed since the
+// last call. The caller holds assetFiles.
+func (p *Plugin) indexAssets(root *os.Root) (map[uuid.UUID]string, error) {
+	fsys, guids := root.FS(), &p.assetGUIDs
+	guids.Next()
 	out := map[uuid.UUID]string{}
 	n := 0
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
@@ -175,15 +179,23 @@ func indexAssets(fsys fs.FS) (map[uuid.UUID]string, error) {
 		if d.IsDir() || !strings.HasSuffix(p, metaExt) {
 			return nil
 		}
-		b, err := fs.ReadFile(fsys, p)
+		id, err := guids.Get(root, p, func() (uuid.UUID, error) {
+			b, err := fs.ReadFile(fsys, p)
+			if err != nil {
+				return uuid.UUID{}, err
+			}
+			var m assetMeta
+			if json.Unmarshal(b, &m) != nil {
+				return uuid.UUID{}, nil // assetcheck reports it
+			}
+			return m.GUID, nil
+		})
 		if err != nil {
 			return err
 		}
-		var m assetMeta
-		if json.Unmarshal(b, &m) != nil || m.GUID == (uuid.UUID{}) {
-			return nil // assetcheck reports it
+		if id != (uuid.UUID{}) {
+			out[id] = strings.TrimSuffix(p, metaExt)
 		}
-		out[m.GUID] = strings.TrimSuffix(p, metaExt)
 		return nil
 	})
 	if err != nil {

@@ -81,7 +81,7 @@ func planReads(ws *worldState, comp *compiled) (int, []uuid.UUID) {
 			children[parent][id] = true
 		}
 		ws.ents.Each(func(id uuid.UUID) bool {
-			hang(id, ws.ents.Parent(id))
+			hang(id, parentLink(ws.ents, id))
 			return true
 		})
 		for _, op := range comp.structural {

@@ -92,8 +92,9 @@ type Config struct {
 	// in between are counted but not saved. Zero means
 	// [DefaultHitchCooldown].
 	HitchCooldown time.Duration
-	// MaxHitchReports caps the hitch reports of one run. Zero means
-	// [DefaultMaxHitchReports].
+	// MaxHitchReports caps the hitch reports of one run, and how many the
+	// report directory keeps: a new one takes the place of the oldest of
+	// earlier runs. Zero means [DefaultMaxHitchReports].
 	MaxHitchReports int
 	// RingFrames is how many recent frames are kept. Zero means
 	// [DefaultRingFrames].
