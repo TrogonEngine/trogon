@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/shapes"
 )
 
 func TestGlassDepths(t *testing.T) {
@@ -120,6 +121,147 @@ func TestGlassSelfShadow(t *testing.T) {
 			if mean[0] < .05 || mgl32.Abs(mean[1]-mean[0]) > .01*mean[0] {
 				t.Errorf("moon %v tilt %.1f: the pane shades itself, %.4f without shadows and %.4f with", moon, tilt, mean[0], mean[1])
 			}
+		}
+	}
+}
+
+func TestGlassLampSelfShadow(t *testing.T) {
+	const n = 128
+	s := newStage(t, n, n, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, DisableRayTracing: true, TransparentShadows: true})
+	p := s.p
+	s.looksDown(3)
+	p.Environment = gfx.Environment{NoAO: true, NoContactShadows: true, NoBloom: true, Intensity: .00001}
+	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{.3, .6, .3, 1}, Roughness: .9, GlassIOR: 1.5, Thickness: .01}
+	glass.Optics.Transmission = .3
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(plate()), Material: s.surface(glass), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}}
+	for _, tilt := range []float64{0, .5, 1, 1.3} {
+		var px [2][]mgl32.Vec3
+		for k := range px {
+			p.Lights = []gfx.Light{{Position: mgl32.Vec3{float32(-4 * math.Sin(tilt)), float32(4 * math.Cos(tilt)), .5}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 60, Range: 20, Shadows: k == 1, Radius: -1}}
+			px[k] = s.settle(1)
+		}
+		if s.r.frame.GlassLamps[0] == ([4]uint32{}) {
+			t.Fatal("the pane has no tile")
+		}
+		for y := 44; y < 84; y++ {
+			for x := 44; x < 84; x++ {
+				if a, b := px[0][y*n+x][1], px[1][y*n+x][1]; a < .02 || mgl32.Abs(a-b) > .01*a {
+					t.Fatalf("tilt %.1f: the pane shades itself at %d,%d, %.4f without shadows and %.4f with", tilt, x, y, a, b)
+				}
+			}
+		}
+	}
+}
+
+// Panes colour the light of a lamp by its order along the ray, not by the
+// order in the packet, and only up to their edges.
+func TestVulkanGlassShadows(t *testing.T) {
+	const n = 96
+	white := mgl32.Vec4{1, 1, 1, 1}
+	for _, kind := range []gfx.LightType{gfx.LightSpot, gfx.LightPoint} {
+		for _, paged := range []bool{false, true} {
+			s := newStage(t, n, n, Config{VirtualShadows: paged, TransparentShadows: true, AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+			s.looksDown(5)
+			p := s.p
+			p.Environment.Intensity = .00001
+			p.Lights = []gfx.Light{{Type: kind, Position: mgl32.Vec3{0, 8, 0}, Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 80, Range: 16, Shadows: true, Radius: -1}}
+			floor := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Transform: mgl32.Scale3D(4, 1, 4), Color: white}
+			low := gfx.Instance{Mesh: floor.Mesh, Transform: mgl32.Translate3D(.6, 2, 0).Mul4(mgl32.Scale3D(.3, 1, .3)), Color: white}
+			pane := func(x, y, size float32, a mgl32.Vec3) gfx.Instance {
+				mat := s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: 1, Absorption: a, Roughness: .1})
+				return gfx.Instance{Mesh: floor.Mesh, Material: mat, Transform: mgl32.Translate3D(x, y, 0).Mul4(mgl32.HomogRotate3DY(.4)).Mul4(mgl32.Scale3D(size, 1, size)), Color: white}
+			}
+			var px []mgl32.Vec3
+			read := func(panes ...gfx.Instance) mgl32.Vec3 {
+				p.Instances = append([]gfx.Instance{floor}, panes...)
+				px = s.settle(3)
+				return around(px, s.floorPixel(0, 0), n, 3)
+			}
+			red, blue := pane(0, 6, .5, mgl32.Vec3{0, 3, 3}), pane(0, 7, .5, mgl32.Vec3{3, 3, 0})
+			clear, far := read(), px[s.floorPixel(1.8, 0)]
+			a, b := read(red), read(blue)
+			both := read(red, blue)
+			swapped := read(blue, red)
+			small := red
+			small.Transform = mgl32.Translate3D(0, 6, 0).Mul4(mgl32.Scale3D(.25, 1, .25))
+			under, beside := read(small), px[s.floorPixel(1.8, 0)]
+			// A fifth pane sends the whole stack back to coverage.
+			read(red, red, red, red, red)
+			stack := s.r.frame.GlassLamps[0]
+			again := read(red)
+			// A receiver between two panes sees the upper one only.
+			under2 := pane(.6, 1, .5, mgl32.Vec3{3, 0, 3})
+			p.Instances = []gfx.Instance{floor, low, blue, under2}
+			between := s.settle(3)
+			c := p.Views[0].Proj.Mul4(p.Views[0].View).Mul4x1(mgl32.Vec4{.6, 2, 0, 1})
+			at := int((.5-.5*c[1]/c[3])*n)*n + int((.5+.5*c[0]/c[3])*n)
+			p.Instances = []gfx.Instance{floor, low}
+			open := s.settle(3)
+			t.Logf("%v paged %v: clear %.3v red %.3v blue %.3v both %.3v swapped %.3v small %.3v beside %.3v of %.3v again %.3v between %.3v of %.3v", kind, paged, clear, a, b, both, swapped, under, beside, far, again, between[at], open[at])
+			if clear[0] < .05 || a[0] < .7*clear[0] || a[2] > .3*a[0] || b[2] < .7*clear[2] || b[0] > .3*b[2] || both[0] > .3*a[0] || both[2] > .3*b[2] {
+				t.Error("transmission")
+			}
+			if both.Sub(swapped).Len() > .003 || under.Sub(a).Len() > .003 || again.Sub(a).Len() > .003 {
+				t.Error("the order, the size or an earlier frame changes a colour")
+			}
+			if beside.Sub(far).Len() > .003 {
+				t.Error("a shadow outside the pane")
+			}
+			if stack != [4]uint32{} {
+				t.Error("part of a stack has tiles", stack)
+			}
+			if got, want := between[at], open[at]; got[2] < .7*want[2] || got[0] > .3*want[0] {
+				t.Error("the pane below shades the receiver above")
+			}
+		}
+	}
+}
+
+// The depth of a sheet is the same all over its tile, however the lamp sees
+// it, and everything behind the sheet is farther.
+func TestLampSheet(t *testing.T) {
+	m := &mesh{half: mgl32.Vec3{2, 0, 1}, center: mgl32.Vec3{.5, 0, 0}}
+	model := mgl32.Translate3D(40, 3, -7).Mul4(mgl32.HomogRotate3D(.8, mgl32.Vec3{1, 2, 3}.Normalize())).Mul4(mgl32.Scale3D(1, 1, 3))
+	lamp := mgl32.Vec3{42, 7, -3}
+	vp, toward, bias, ok := lampSheet(lamp, m, &model, 128)
+	if !ok || bias > .0001 {
+		t.Fatal("no view", bias)
+	}
+	middle := lamp.Add(toward)
+	for _, x := range []float32{-1.5, 2.5} {
+		for _, z := range []float32{-1, 1} {
+			at := model.Mul4x1(mgl32.Vec4{x, 0, z, 1})
+			c := vp.Mul4x1(at)
+			if d := c[2]/c[3] - .5; c[3] <= 0 || mgl32.Abs(d) > bias {
+				t.Error("corner depth", c[2]/c[3])
+			}
+			if a := mgl32.Abs(c[0] / c[3]); a > 1 || a < .9 {
+				t.Error("corner across", a)
+			}
+			if a := mgl32.Abs(c[1] / c[3]); a > 1 || a < .9 {
+				t.Error("corner up", a)
+			}
+			// On along the ray the place stays and the depth falls.
+			on := at.Vec3().Add(at.Vec3().Sub(lamp).Mul(.01))
+			d := vp.Mul4x1(on.Vec4(1))
+			if mgl32.Abs(d[0]/d[3]-c[0]/c[3]) > .001 || d[2]/d[3] > .5-.004 {
+				t.Error("behind the corner", d)
+			}
+		}
+	}
+	if _, _, _, ok := lampSheet(middle.Add(model.Col(0).Vec3().Mul(5)), m, &model, 128); ok {
+		t.Error("a view of the sheet's edge")
+	}
+}
+
+func TestInCone(t *testing.T) {
+	l := &gfx.Light{Type: gfx.LightSpot, Direction: mgl32.Vec3{0, -1, 0}, Outer: .5}
+	for _, c := range []struct {
+		at   mgl32.Vec4
+		want bool
+	}{{mgl32.Vec4{0, -3, 0, .1}, true}, {mgl32.Vec4{3, -3, 0, .1}, false}, {mgl32.Vec4{3, -3, 0, 2}, true}, {mgl32.Vec4{0, 3, 0, .1}, false}} {
+		if inCone(l, c.at) != c.want {
+			t.Error(c.at, "in the cone", !c.want)
 		}
 	}
 }

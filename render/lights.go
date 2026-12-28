@@ -273,6 +273,9 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 
 	lb := &t.lb
 	n, order := r.prepareLights(p, v, t, fogSources)
+	if err := r.fitLampGlass(t, p); err != nil {
+		r.log.Warn("render: using coverage for transparent shadows of lamps", "err", err)
+	}
 	f.Cluster, f.ClusterZ = clusterGrid()
 	if r.cfg.VirtualShadows {
 		r.mapShadowPages(t)
@@ -371,6 +374,7 @@ func (r *Renderer) prepareLights(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	near := projNear(v.Proj)
 	lb := &t.lb
 	clear(t.waterShadows)
+	t.glass.lamps = t.glass.lamps[:0]
 	f.FireSlots = [4][4]uint32{}
 	// Radiant plumes append lights that are absent from the authored packet.
 	eligible := !t.rtOn && !r.cfg.VirtualShadows && !r.plumes.radiant && len(p.Lights) >= 16 && len(p.Lights) <= MaxLights &&
@@ -455,6 +459,9 @@ func (r *Renderer) prepareLights(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 				if slot < 0 && t.rtOn {
 					slot = rayShadowSlot
 				}
+			}
+			if slot >= 0 && r.cfg.TransparentShadows && r.cfg.ShadowSize >= 64 && (l.Type == gfx.LightPoint || l.Type == gfx.LightSpot) {
+				t.glass.lamps = append(t.glass.lamps, glassLamp{i, int(slot)})
 			}
 			if slot >= 0 && (r.oceanRegistered || f.WaterLight[2] > 0) {
 				if t.waterShadows == nil {
@@ -792,6 +799,7 @@ func (r *Renderer) lightSlots(l *gfx.Light, t *viewTargets, pair bool) {
 		t.shadowVP[r.cascades()+t.slots] = vp
 		t.shadowReach[r.cascades()+t.slots] = l.Position.Vec4(lightReach(l))
 		t.shadowSkip[r.cascades()+t.slots] = unshared(l.Channels)
+		t.shadowGlass[r.cascades()+t.slots] = false
 		r.frame.Slots[t.slots] = vp
 		r.frame.SlotParams[t.slots] = params
 		t.slots++

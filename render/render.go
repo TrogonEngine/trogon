@@ -253,7 +253,8 @@ type Config struct {
 	// share LocalShadowLayers with surface lighting.
 	VolumetricLights int
 	// TransparentShadows uses depth-resolved colour for up to four flat
-	// glass sheets per directional light, and stable alpha coverage elsewhere.
+	// glass sheets per light, eight in all, and stable alpha coverage
+	// elsewhere. Area lights always use coverage.
 	TransparentShadows bool
 	// OrderIndependentTransparency accumulates optical depths of overlapping
 	// built-in surfaces and particles in a fixed-size HDR target per view.
