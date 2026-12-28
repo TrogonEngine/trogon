@@ -39,7 +39,7 @@ func (r *retryRenderer) CreateMaterial(*gfx.MaterialDesc) (gfx.MaterialID, error
 }
 
 func TestRetryFailedUploadsAtSameRevision(t *testing.T) {
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	r := &retryRenderer{fail: true}
 	p.log, p.reg, p.r = p.cfg.Log, &retryAssets{meshes{mesh: face(t, nil, nil), rev: 2}}, r
 	m, tx, mat := &meshEntry{h: 1}, &textureEntry{h: 2}, &materialEntry{h: 3}

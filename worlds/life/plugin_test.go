@@ -45,7 +45,7 @@ func TestPluginOptIn(t *testing.T) {
 		t.Fatal("installed disabled plugin")
 	}
 	cfg := life.Config{Network: network(t, 42), Options: life.Options{Roaming: true}, WorldName: "active", Residents: residents()}
-	app := engine(t, store.New(), life.NewPlugin(cfg))
+	app := engine(t, store.NewPlugin(), life.NewPlugin(cfg))
 	for _, w := range []*core.World{create(t, app, "edit", core.WorldEdit), create(t, app, "other", core.WorldPlay)} {
 		if _, ok := life.Of(w); ok {
 			t.Fatal("installed on unrelated world")

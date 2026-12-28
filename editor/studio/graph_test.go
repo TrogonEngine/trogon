@@ -65,7 +65,7 @@ func (g grove) write(f *procgraph.File) {
 // open starts Studio without a window on a copy of the grove scene.
 func (g grove) open() *studio {
 	g.t.Helper()
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		g.t.Fatal(err)
 	}

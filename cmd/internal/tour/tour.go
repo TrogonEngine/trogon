@@ -70,8 +70,8 @@ type Config struct {
 	Done func(core.StateHashRecord)
 }
 
-// New returns the game.
-func New(cfg Config) *Plugin { return &Plugin{cfg: cfg} }
+// NewPlugin returns the game.
+func NewPlugin(cfg Config) *Plugin { return &Plugin{cfg: cfg} }
 
 // Terrain returns the configuration of the terrain plugin the game needs:
 // its trees are solid. They are drawn with [Assets].

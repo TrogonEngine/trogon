@@ -107,7 +107,7 @@ func TestTimingSystemsSitAtTheStageEdges(t *testing.T) {
 		core.Render:     {sys("render.draw")},
 		core.PostRender: {sys("render.end")},
 	}}
-	app := start(t, New(quietConfig(t)), others)
+	app := start(t, NewPlugin(quietConfig(t)), others)
 	for _, e := range edges() {
 		order := app.SystemOrder(e.stage)
 		at := len(order) - 1
@@ -127,7 +127,7 @@ func TestInitRejectsASystemThatSortsPastTheEdge(t *testing.T) {
 	others := &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.PreUpdate: {{Name: " early", Run: func(*core.SystemCtx) {}}},
 	}}
-	app := core.NewApp(New(quietConfig(t)), others)
+	app := core.NewApp(NewPlugin(quietConfig(t)), others)
 	err := app.Start()
 	if err == nil || !strings.Contains(err.Error(), "must run first in PreUpdate") {
 		t.Fatalf("Start = %v, want an error about the PreUpdate edge", err)
@@ -150,7 +150,7 @@ func TestStatsWithAFakeClock(t *testing.T) {
 		core.PostRender:  {adv("t.postrender", 6*time.Millisecond)},
 	}}
 	fr := &fakeRenderer{}
-	d := New(quietConfig(t))
+	d := NewPlugin(quietConfig(t))
 	d.now = func() time.Duration { return now }
 	app := start(t, d, others, &rendererPlugin{r: fr})
 
@@ -231,7 +231,7 @@ func TestFirstFrameIncludesEveryDraw(t *testing.T) {
 	others := &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.Render: {{Name: "test.draw", Run: draw}},
 	}}
-	d := New(quietConfig(t))
+	d := NewPlugin(quietConfig(t))
 	app := start(t, d, others, &rendererPlugin{r: fr})
 	driver := core.ManualDriver{}
 	if err := driver.Step(app); err != nil {
@@ -251,7 +251,7 @@ func TestFirstFrameIncludesEveryDraw(t *testing.T) {
 }
 
 func TestDroppedTimeAndSettling(t *testing.T) {
-	d := New(quietConfig(t))
+	d := NewPlugin(quietConfig(t))
 	var now time.Duration
 	d.now = func() time.Duration { return now }
 	app := start(t, d)
@@ -285,7 +285,7 @@ func TestDroppedTimeAndSettling(t *testing.T) {
 func TestRingKeepsTheLastFrames(t *testing.T) {
 	cfg := quietConfig(t)
 	cfg.RingFrames = 4
-	d := New(cfg)
+	d := NewPlugin(cfg)
 	app := start(t, d)
 	if err := (core.ManualDriver{Frames: 11}).Drive(t.Context(), app); err != nil {
 		t.Fatal(err)
@@ -305,7 +305,7 @@ func TestSteadyStateCollectionDoesNotAllocate(t *testing.T) {
 	cfg := quietConfig(t)
 	cfg.HitchThreshold = time.Hour // hitch detection on, never firing
 	cfg.HangLimit = time.Hour      // watchdog running
-	d := New(cfg)
+	d := NewPlugin(cfg)
 	app := start(t, d, &rendererPlugin{r: &fakeRenderer{}})
 	drv := core.ManualDriver{}
 	for range 10 {
@@ -335,7 +335,7 @@ func TestExactAllocCounts(t *testing.T) {
 	const want, noise = 1000, 64
 	cfg := quietConfig(t)
 	cfg.ExactAllocs = true
-	d := New(cfg)
+	d := NewPlugin(cfg)
 	var sink [][]byte
 	others := &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.Update: {{Name: "t.alloc", Run: func(c *core.SystemCtx) {
@@ -393,7 +393,7 @@ func TestRegionsReachTheTrace(t *testing.T) {
 	if trace.IsEnabled() {
 		t.Skip("a trace is recording")
 	}
-	d := New(quietConfig(t))
+	d := NewPlugin(quietConfig(t))
 	app := start(t, d)
 	var buf bytes.Buffer
 	if err := trace.Start(&buf); err != nil {
@@ -428,14 +428,14 @@ func BenchmarkFrame(b *testing.B) {
 	}
 	b.Run("bare", func(b *testing.B) { run(b) })
 	b.Run("diag", func(b *testing.B) {
-		run(b, New(Config{Dir: b.TempDir(), HangLimit: time.Hour, Stderr: io.Discard}))
+		run(b, NewPlugin(Config{Dir: b.TempDir(), HangLimit: time.Hour, Stderr: io.Discard}))
 	})
 	b.Run("diag+trace", func(b *testing.B) {
 		if err := trace.Start(io.Discard); err != nil {
 			b.Skip(err)
 		}
 		defer trace.Stop()
-		run(b, New(Config{Dir: b.TempDir(), HangLimit: time.Hour, Stderr: io.Discard}))
+		run(b, NewPlugin(Config{Dir: b.TempDir(), HangLimit: time.Hour, Stderr: io.Discard}))
 	})
 }
 
@@ -455,7 +455,7 @@ func TestHitchReportForASlowFrame(t *testing.T) {
 	cfg := quietConfig(t)
 	cfg.HitchThreshold = 60 * time.Millisecond
 	cfg.FlightTrace = true
-	d := New(cfg)
+	d := NewPlugin(cfg)
 	others := &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.Update: {{Name: "t.slow", Run: func(c *core.SystemCtx) {
 			if c.Time().Frame == 5 {
@@ -509,7 +509,7 @@ func TestHitchReportForASlowFrame(t *testing.T) {
 func TestHitchRecorderIsOffWhileOccluded(t *testing.T) {
 	cfg := quietConfig(t)
 	cfg.HitchThreshold = 20 * time.Millisecond
-	d := New(cfg)
+	d := NewPlugin(cfg)
 	others := &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.Update: {{Name: "t.slow", Run: func(c *core.SystemCtx) {
 			if c.Time().Frame == 3 {
@@ -536,7 +536,7 @@ func TestSystemRegionsAndLabels(t *testing.T) {
 	if trace.IsEnabled() {
 		t.Skip("a trace is recording")
 	}
-	d := New(quietConfig(t))
+	d := NewPlugin(quietConfig(t))
 	app := start(t, d, &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.Update: {{Name: "game.think", Run: func(*core.SystemCtx) {}}},
 	}})
@@ -596,7 +596,7 @@ func TestSystemWatchParallel(t *testing.T) {
 	for i, id := range []core.TypeID{core.T[*r0](), core.T[*r1](), core.T[*r2](), core.T[*r3]()} {
 		systems = append(systems, core.System{Name: fmt.Sprintf("game.part%d", i), WritesRes: core.Types(id), Run: busy})
 	}
-	d := New(quietConfig(t))
+	d := NewPlugin(quietConfig(t))
 	app := core.NewApp(d, &systemsPlugin{systems: map[core.Stage][]core.System{core.Update: systems}})
 	if err := app.SetSystemWorkers(4); err != nil {
 		t.Fatal(err)
@@ -648,7 +648,7 @@ func findWatch(t *testing.T, d *Plugin) *systemWatch {
 }
 
 func TestInputPresentPercentile(t *testing.T) {
-	d := New(quietConfig(t))
+	d := NewPlugin(quietConfig(t))
 	app := start(t, d)
 	sink, ok := app.Resource[perf.InputPresenter]()
 	if !ok {
@@ -673,7 +673,7 @@ func TestUIAllocationSamples(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		cfg := quietConfig(t)
 		cfg.MeasureUI = enabled
-		p := New(cfg)
+		p := NewPlugin(cfg)
 		var held [][]byte
 		section := func(*core.SystemCtx) { p.MeasureUI(func() { held = append(held, make([]byte, 512)) }) }
 		app := start(t, p, &systemsPlugin{systems: map[core.Stage][]core.System{

@@ -44,7 +44,7 @@ func TestTerrain(t *testing.T) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	plugin, _ := landPlugin(nil, log)
-	a := core.NewApp(store.New(), previewTypes{}, plugin)
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, plugin)
 	must(a.Start())
 	defer func() { must(a.Shutdown()) }()
 	s := &studio{root: t.TempDir(), path: "marker.scene", log: log}
@@ -179,7 +179,7 @@ func TestTerrain(t *testing.T) {
 
 // A game that brings its own terrain plugin gets its look in the viewport.
 func TestTerrainOfTheGame(t *testing.T) {
-	own := terrain.New(terrain.DefaultConfig())
+	own := terrain.NewPlugin(terrain.DefaultConfig())
 	if p, ours := landPlugin([]core.Plugin{own}, nil); p != own || ours {
 		t.Error("a second terrain plugin")
 	}

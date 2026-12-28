@@ -81,7 +81,7 @@ func (p *tally) Build(app *core.App) error {
 // NewGame starts the game of one slot: the server's, or a player's.
 func NewGame(slots, local int) (*core.App, *rollback.Session, *tally, error) {
 	t := &tally{}
-	app := core.NewApp(store.New(), t)
+	app := core.NewApp(store.NewPlugin(), t)
 	if err := app.Start(); err != nil {
 		return nil, nil, nil, err
 	}

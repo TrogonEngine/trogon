@@ -18,7 +18,7 @@ func TestSimulationRegistry(t *testing.T) {
 		}
 	}
 	for _, simulation := range []bool{true, false} {
-		p := store.New()
+		p := store.NewPlugin()
 		if simulation {
 			p = store.NewSimulation()
 		}

@@ -51,7 +51,7 @@ func snappedPlay(t *testing.T, exit string) {
 		}
 	}
 	app := func() *core.App {
-		a := core.NewApp(store.New(), previewTypes{})
+		a := core.NewApp(store.NewPlugin(), previewTypes{})
 		must(a.Start())
 		t.Cleanup(func() { _ = a.Shutdown() })
 		return a
@@ -235,7 +235,7 @@ func snappedPlay(t *testing.T, exit string) {
 // TestDragCancel ends drags without edits: Esc, a key and a release where
 // the marker started.
 func TestDragCancel(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

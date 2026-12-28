@@ -25,7 +25,7 @@ func TestPhotoMode(t *testing.T) {
 		dir, device, settle = keep, wgpu.NewPlugin(wgpu.Config{Backend: gfx.BackendVulkan}), 5*time.Second
 	}
 	var got []photo.Result
-	pics := photo.New(photo.Config{Name: "Walk", Dir: dir, Saved: func(r photo.Result) { got = append(got, r) }})
+	pics := photo.NewPlugin(photo.Config{Name: "Walk", Dir: dir, Saved: func(r photo.Result) { got = append(got, r) }})
 	g := startWalk(t, device, 640, 360, pics)
 	g.key(platform.KeyW, true)
 	g.tick(30)

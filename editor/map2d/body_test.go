@@ -25,7 +25,7 @@ func TestBodyPersistence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := core.NewApp(store.New(), Plugin{})
+	a := core.NewApp(store.NewPlugin(), Plugin{})
 	check(a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()

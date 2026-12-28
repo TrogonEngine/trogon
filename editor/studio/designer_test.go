@@ -142,7 +142,7 @@ func designStudio(t *testing.T, root string, recover bool) (layoutAuthor, *core.
 	for _, suffix := range []string{"", ".meta"} {
 		copyFile(t, "../examples/minimal/scenes/marker.scene"+suffix, filepath.Join(root, "marker.scene"+suffix))
 	}
-	app := core.NewApp(store.New(), previewTypes{})
+	app := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

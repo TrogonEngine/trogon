@@ -152,8 +152,8 @@ type charRef struct {
 	at int32 // a rigid body's collider in space.colliders
 }
 
-// New returns the plugin.
-func New() *Plugin {
+// NewPlugin returns the plugin.
+func NewPlugin() *Plugin {
 	p := &Plugin{
 		withColliders: []core.ComponentID{physics.ColliderComponentID, world.GlobalTransformComponentID},
 		withChars:     []core.ComponentID{physics.CharacterBodyComponentID, world.TransformComponentID},

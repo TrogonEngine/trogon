@@ -92,7 +92,7 @@ func newFaller(t testing.TB) *faller {
 	}
 	state := g.Start()
 	f := &faller{t: t, p: params, l: anim.Layer{Graph: g, State: &state, Weight: 1, Inertia: &anim.Inertia{}}}
-	f.app = core.NewApp(store.New(), physicsplugin.New(), f, ragdoll.New(ragdoll.Config{
+	f.app = core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin(), f, ragdoll.NewPlugin(ragdoll.Config{
 		Dolls:  map[string]ragdoll.Doll{"guard": d},
 		Joints: func(_ *core.World, _ uuid.UUID, dst []world.Entity) []world.Entity { return f.find(dst) },
 		After:  []string{"test.animate"},

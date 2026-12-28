@@ -32,13 +32,13 @@ func runWindow(limit time.Duration) error {
 			return err
 		}
 	}
-	win := window.New(window.Config{Title: windowTitle, Width: 960, Height: 540})
+	win := window.NewPlugin(window.Config{Title: windowTitle, Width: 960, Height: 540})
 	stops, plugins := gameplay()
 	st := &stage{stops: stops}
 	app := core.NewApp(append([]core.Plugin{
 		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{AntiAliasing: render.AAAuto}),
-		store.New(), assets.NewPlugin(assets.Config{Source: src}),
-		scenerender.New(scenerender.Config{Surface: true, World: worldName}), st,
+		store.NewPlugin(), assets.NewPlugin(assets.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{Surface: true, World: worldName}), st,
 	}, plugins...)...)
 	if limit > 0 {
 		time.AfterFunc(limit, app.RequestQuit)

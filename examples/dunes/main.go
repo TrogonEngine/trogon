@@ -135,7 +135,7 @@ func run() error {
 	if o.out != "" {
 		return o.capture()
 	}
-	win := window.New(window.Config{Width: o.width, Height: o.width * 9 / 16, Title: "Dunes   /   Arrows move   /   C glide   /   W wind   /   G rays   /   P sand   /   Space pause"})
+	win := window.NewPlugin(window.Config{Width: o.width, Height: o.width * 9 / 16, Title: "Dunes   /   Arrows move   /   C glide   /   W wind   /   G rays   /   P sand   /   Space pause"})
 	draw := render.NewPlugin(settings())
 	player := &player{options: o}
 	app := core.NewApp(win, wgpu.NewPlugin(wgpu.Config{}), draw, player)

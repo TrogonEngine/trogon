@@ -54,7 +54,7 @@ func (ownedGame) Build(a *core.App) error {
 }
 
 func TestComponentOwnershipLocks(t *testing.T) {
-	app := core.NewApp(store.New(), ownedGame{})
+	app := core.NewApp(store.NewPlugin(), ownedGame{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

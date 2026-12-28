@@ -27,7 +27,7 @@ func Example() {
 	cfg.Scripts = map[string]characters.Script{"greet": {Expression: []characters.Track{
 		{Morph: "smile", Keys: []characters.Key{{At: 0}, {At: time.Second, Value: 1}}}}}}
 
-	app := core.NewApp(store.New(), presence.New(cfg))
+	app := core.NewApp(store.NewPlugin(), presence.NewPlugin(cfg))
 	if err := app.Start(); err != nil {
 		panic(err)
 	}

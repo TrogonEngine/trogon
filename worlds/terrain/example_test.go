@@ -15,7 +15,7 @@ import (
 // hub of the roads. This one is headless; with physics and a renderer in
 // the App the same code has ground to stand on and to see.
 func Example() {
-	app := core.NewApp(store.New(), terrain.New(terrain.DefaultConfig()))
+	app := core.NewApp(store.NewPlugin(), terrain.NewPlugin(terrain.DefaultConfig()))
 	if err := app.Start(); err != nil {
 		panic(err)
 	}

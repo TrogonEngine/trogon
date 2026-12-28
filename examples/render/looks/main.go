@@ -271,7 +271,7 @@ func run() error {
 		}
 		return capture(*out, cfg)
 	}
-	win := window.New(window.Config{
+	win := window.NewPlugin(window.Config{
 		ScRGB: *hdr, HDR10: *pq, NoFocus: *duration > 0,
 		Title: "Trogon   /   Left and Right move   /   Space compares", Width: 1120, Height: 630,
 	})

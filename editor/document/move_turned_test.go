@@ -19,7 +19,7 @@ import (
 // its parent turns can round past 1, which a scene does not hold. The child
 // moves to another room all the same.
 func TestMoveTurnedChild(t *testing.T) {
-	a := core.NewApp(store.New(), arraysPlugin{})
+	a := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, a.Start())
 	defer func() { must(t, a.Shutdown()) }()
 	parent, child, other := worldtest.ID(1), worldtest.ID(2), worldtest.ID(3)

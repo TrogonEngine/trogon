@@ -113,8 +113,8 @@ func (p *Plugin) Game() (*Game, bool) {
 	return g, ok && g.Session != nil
 }
 
-// New returns the simulation. It waits for [Plugin.Join].
-func New(cfg Config) *Plugin { return &Plugin{cfg: cfg} }
+// NewPlugin returns the simulation. It waits for [Plugin.Join].
+func NewPlugin(cfg Config) *Plugin { return &Plugin{cfg: cfg} }
 
 // Terrain returns the configuration of the terrain plugin the game needs.
 func Terrain() terrain.Config {

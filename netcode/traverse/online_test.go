@@ -62,7 +62,7 @@ func TestOnlineThroughNATs(t *testing.T) {
 	}
 	for i, p := range players {
 		toy := &toy{}
-		p.app = core.NewApp(store.New(), toy)
+		p.app = core.NewApp(store.NewPlugin(), toy)
 		if err := p.app.Start(); err != nil {
 			t.Fatal(err)
 		}

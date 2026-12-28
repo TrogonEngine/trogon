@@ -45,7 +45,7 @@ func startSim(t *testing.T) *agentapi.Plugin {
 	t.Helper()
 	api := agentapi.NewPlugin(agentapi.Config{StepOnly: true, Tokens: []agentapi.Token{
 		{AgentID: "a", Token: token, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim}}}})
-	app := core.NewApp(store.New(), fallPlugin{}, api)
+	app := core.NewApp(store.NewPlugin(), fallPlugin{}, api)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

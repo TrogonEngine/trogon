@@ -21,7 +21,7 @@ func TestEditorCrashRecovery(t *testing.T) {
 		t.Skip("requires POSIX process kill status")
 	}
 	if root := os.Getenv("GOD3_TEST_CRASH_PROJECT"); root != "" {
-		a := core.NewApp(store.New())
+		a := core.NewApp(store.NewPlugin())
 		must(t, a.Start())
 		kill := func() {
 			p, err := os.FindProcess(os.Getpid())

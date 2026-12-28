@@ -198,7 +198,7 @@ func TestMeshSourceLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Reopen from disk so Studio reads the new digest and decodes the real file.
-	app := core.NewApp(store.New(), previewTypes{})
+	app := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err = app.Start(); err != nil {
 		t.Fatal(err)
 	}

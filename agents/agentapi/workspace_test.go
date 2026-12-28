@@ -68,7 +68,7 @@ func setDoor(x float32) agent.BatchCommand {
 }
 
 func TestWorkspaceForkMergeUndo(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	d := openDoc(t, h)
 	c := h.session("a", tokenA)
 
@@ -190,7 +190,7 @@ func TestPlanTokenForLargeDelete(t *testing.T) {
 // restarts the run from the new authored state; discarding the fork
 // destroys the copy.
 func TestSimOnFork(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	d := openDoc(t, h)
 	c := h.session("a", tokenA)
 	c.ok(agent.MethodWorkspaceFork, agent.ForkParams{World: "edit:room.scene", Workspace: "ws:1"}, nil)
@@ -248,7 +248,7 @@ func TestSimOnFork(t *testing.T) {
 func TestBatchOnForeignWorkspace(t *testing.T) {
 	h := newHarness(t, agentapi.Config{Tokens: []agentapi.Token{
 		{AgentID: "a", Token: tokenA, Scopes: allScopes()},
-		{AgentID: "b", Token: tokenB, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim}}}}, store.New())
+		{AgentID: "b", Token: tokenB, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim}}}}, store.NewPlugin())
 	d := openDoc(t, h)
 	a, b := h.session("a", tokenA), h.session("b", tokenB)
 	a.ok(agent.MethodWorkspaceFork, agent.ForkParams{World: "edit:room.scene", Workspace: "ws:1"}, nil)
@@ -267,7 +267,7 @@ func TestBatchOnForeignWorkspace(t *testing.T) {
 // takes when it runs, also for children that the batch itself, or somebody
 // else since the dry run, put below the deleted entity.
 func TestPlanTokenCoversMovedChildren(t *testing.T) {
-	h := newHarness(t, agentapi.Config{}, store.New())
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
 	d := openDoc(t, h)
 	c := h.session("a", tokenA)
 	const doc = "edit:room.scene"

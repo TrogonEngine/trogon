@@ -295,8 +295,8 @@ type lastFrame struct {
 	seconds        float64 // skies.seconds
 }
 
-// New returns the plugin.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the plugin.
+func NewPlugin(cfg Config) *Plugin {
 	p := &Plugin{
 		cfg:             cfg,
 		bound:           map[gfx.TextureID]bool{},

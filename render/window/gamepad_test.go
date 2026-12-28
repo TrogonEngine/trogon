@@ -250,7 +250,7 @@ func TestPadUpAfterPause(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = app.Shutdown() }()
-	in, p := app.Input(), New(Config{})
+	in, p := app.Input(), NewPlugin(Config{})
 	p.bindGamepads(in)
 	frame := func() (down bool, x float32) {
 		t.Helper()
@@ -280,7 +280,7 @@ func TestPadUpAfterPause(t *testing.T) {
 }
 
 func TestGamepadsList(t *testing.T) {
-	p := New(Config{Vibration: true})
+	p := NewPlugin(Config{Vibration: true})
 	in := new(core.Input)
 	p.bindGamepads(in)
 	if p.Gamepads() != nil || p.motor.host == nil {

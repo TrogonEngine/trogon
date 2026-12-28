@@ -437,7 +437,7 @@ func TestFrameEverything(t *testing.T) {
 func openViews(t *testing.T, root, scenes string) (*studio, *core.App) {
 	t.Helper()
 	s := &studio{root: root, path: scenes}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

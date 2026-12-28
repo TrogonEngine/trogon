@@ -20,7 +20,7 @@ import (
 
 func codeStudio(t *testing.T, s *code.Scene) *studio {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{})
 	logicCheck(t, a.Start())
 	t.Cleanup(func() { logicCheck(t, a.Shutdown()) })
 	p, err := buildCode(s)

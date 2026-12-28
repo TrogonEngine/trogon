@@ -64,8 +64,8 @@ func TestCollectRoomUploads(t *testing.T) {
 	reg.mat.Features = reg.mat.DerivedFeatures()
 	dev := null.NewPlugin(null.Config{Lag: 2})
 	rp := render.NewPlugin(render.Config{NoBackgroundPrewarm: true})
-	p := scenerender.New(scenerender.Config{Width: 64, Height: 36})
-	app := core.NewApp(dev, rp, reg, store.New(), p)
+	p := scenerender.NewPlugin(scenerender.Config{Width: 64, Height: 36})
+	app := core.NewApp(dev, rp, reg, store.NewPlugin(), p)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

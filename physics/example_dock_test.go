@@ -22,7 +22,7 @@ func Example_dock() {
 			panic(err)
 		}
 	}
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	must(app.Start())
 	defer app.Shutdown()
 	app.Clock().SetPaused(true)

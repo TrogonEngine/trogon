@@ -54,7 +54,7 @@ func (g *game) Build(app *core.App) error {
 
 func startApp(t *testing.T, build func(app *core.App) error) *core.App {
 	t.Helper()
-	app := core.NewApp(store.New(), &game{build: build})
+	app := core.NewApp(store.NewPlugin(), &game{build: build})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestFlushOrdering(t *testing.T) {
 			})
 		}
 	}
-	bad := core.NewApp(store.New(), &game{build: queue(false)})
+	bad := core.NewApp(store.NewPlugin(), &game{build: queue(false)})
 	if err := bad.Start(); err == nil || !strings.Contains(err.Error(), "world.flush") {
 		if err == nil {
 			_ = bad.Shutdown()

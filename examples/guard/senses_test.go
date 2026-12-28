@@ -17,7 +17,7 @@ import (
 // In a real level nothing hides a thing from those in the same room: not the
 // floor it lies on, and not its own collider. Walls do.
 func TestThingsOnSurfaces(t *testing.T) {
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

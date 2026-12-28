@@ -129,7 +129,7 @@ func newPuppets(t testing.TB, doll ragdoll.Doll, with ...ragdoll.Config) *puppet
 		cfg = with[0]
 	}
 	cfg.Dolls, cfg.After = map[string]ragdoll.Doll{"person": doll}, []string{"test.animate"}
-	p.scene = newScene(t, ragdoll.New(cfg), &animator{run: func() {
+	p.scene = newScene(t, ragdoll.NewPlugin(cfg), &animator{run: func() {
 		for n := range p.count {
 			if e, ok := p.s.Lookup(rootID(n)); ok && p.animate != nil {
 				p.animate(e, p.joints(n, nil))
@@ -734,7 +734,7 @@ func TestFallWaitsForAMesh(t *testing.T) {
 	m.Hold(true)
 	doll := humanoid(t)
 	p := &puppets{doll: doll}
-	p.scene = newScene(t, m, ragdoll.New(ragdoll.Config{
+	p.scene = newScene(t, m, ragdoll.NewPlugin(ragdoll.Config{
 		Dolls: map[string]ragdoll.Doll{"person": doll},
 		Joints: func(_ *core.World, root uuid.UUID, dst []world.Entity) []world.Entity {
 			return p.joints(p.number(root), dst)
@@ -1444,7 +1444,7 @@ func TestRagdollConfig(t *testing.T) {
 		{ragdoll.Config{Joints: joints, Dolls: map[string]ragdoll.Doll{"guard": good, "thief": bad}}, `doll "thief": joint 0 "hips": the bone's Radius`},
 		{ragdoll.Config{Joints: joints, Dolls: map[string]ragdoll.Doll{strings.Repeat("x", 1000): good}}, `doll "xxx`},
 	} {
-		app := core.NewApp(store.New(), physicsplugin.New(), ragdoll.New(c.cfg))
+		app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin(), ragdoll.NewPlugin(c.cfg))
 		if err := app.Start(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v, want %q", err, c.want)
 		}

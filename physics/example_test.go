@@ -17,7 +17,7 @@ import (
 
 // A crate, an entity with a Collider and a RigidBody, falls on a floor.
 func Example() {
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

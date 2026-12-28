@@ -36,7 +36,7 @@ func TestStandaloneEditor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	must(a.Start())
 	defer func() { must(a.Shutdown()) }()
 	s := &studio{root: t.TempDir(), path: "marker.scene"}

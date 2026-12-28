@@ -49,7 +49,7 @@ func TestStreamedCrossings(t *testing.T) {
 				cfg := DefaultConfig()
 				cfg.Crossings = []worlds.Crossing{crossing(alongX)}
 				cfg.Workers = 2
-				app := core.NewApp(store.New(), physicsplugin.New(), New(cfg))
+				app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin(), NewPlugin(cfg))
 				cfg.Crossings[0].Covers[0].End = 0 // the plugin owns a deep copy
 				cfg.Crossings[0].FloorCM = 800
 				must := func(err error) {

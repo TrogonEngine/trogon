@@ -19,7 +19,7 @@ import (
 // A motor opens a door to its stop, and a lamp hangs from a chain until it
 // gets too heavy.
 func Example_joints() {
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

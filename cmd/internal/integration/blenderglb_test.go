@@ -67,8 +67,8 @@ func TestBlenderGLBLitAndShadowed(t *testing.T) {
 
 	const width, height = 320, 180
 	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{Backend: gfx.BackendSoftware}), render.NewPlugin(render.Config{}),
-		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{Width: width, Height: height}))
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{Width: width, Height: height}))
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no software adapter: %v", err)

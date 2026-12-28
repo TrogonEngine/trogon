@@ -12,7 +12,7 @@ Needs Go 1.27 or later.
 
 ## 3D
 
-Add `physics.New()` to a Core app. An entity with a `physics.collider` (box, sphere, capsule, or a mesh's `hull` or `compound` of hulls) and a `physics.body` is dynamic: it falls, slides, bounces, stacks and sleeps. Static, kinematic and mesh colliders and characters block it. A world's `physics.Space` has its gravity, impulses, contact events and `Refused`, the bodies it could not simulate and why. Nothing resists rolling, so raise `angular_damping` on balls that should come to rest and sleep soon.
+Add `physics.NewPlugin()` to a Core app. An entity with a `physics.collider` (box, sphere, capsule, or a mesh's `hull` or `compound` of hulls) and a `physics.body` is dynamic: it falls, slides, bounces, stacks and sleeps. Static, kinematic and mesh colliders and characters block it. A world's `physics.Space` has its gravity, impulses, contact events and `Refused`, the bodies it could not simulate and why. Nothing resists rolling, so raise `angular_damping` on balls that should come to rest and sleep soon.
 
 ### Convex hulls and compounds
 
@@ -145,7 +145,7 @@ Package [ragdoll](ragdoll) lets a character fall like a person: it hands its pos
 
 ```go
 person, err := ragdoll.Humanoid(joints) // or ragdoll.Doll{...}
-plugin := ragdoll.New(ragdoll.Config{
+plugin := ragdoll.NewPlugin(ragdoll.Config{
 	Dolls:  map[string]ragdoll.Doll{"person": person},
 	Joints: jointsOf,                    // the entities, in the order of the doll
 	After:  []string{"characters.perform"}, // what writes their transforms

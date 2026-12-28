@@ -28,7 +28,7 @@ func (componentHost) Build(app *core.App) error   { return scenerender.RegisterC
 // Every component the default plugins register has to be here, or a release
 // refuses the scenes that use it.
 func TestSceneTypesMatchPlugins(t *testing.T) {
-	app := core.NewApp(store.New(), physics.New(), componentHost{})
+	app := core.NewApp(store.NewPlugin(), physics.NewPlugin(), componentHost{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

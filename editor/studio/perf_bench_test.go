@@ -43,7 +43,7 @@ func benchStudio(b *testing.B, n int) *studio {
 	if err != nil {
 		b.Fatal(err)
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		b.Fatal(err)
 	}

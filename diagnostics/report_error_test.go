@@ -15,7 +15,7 @@ import (
 func TestReportError(t *testing.T) {
 	dir := t.TempDir()
 	var stderr bytes.Buffer
-	d := New(Config{Dir: dir, Stderr: &stderr, HitchThreshold: -1})
+	d := NewPlugin(Config{Dir: dir, Stderr: &stderr, HitchThreshold: -1})
 
 	lost := errors.New("gogpu: GPU device lost")
 	err := fmt.Errorf("gfx: GPU device lost: %w", fmt.Errorf("%w: %w", lost, errors.New("vkQueueSubmit: VK_ERROR_DEVICE_LOST")))

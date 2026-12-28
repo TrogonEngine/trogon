@@ -168,7 +168,7 @@ func (s *Sim) level() error {
 		Ground: &act.Grid{Grid: grid, Size: cell}, Rate: rate,
 		Locate: func(id uuid.UUID) (mgl32.Vec3, bool) { return playerAt(s.Now), id == playerID() },
 	}
-	s.app = core.NewApp(store.New(), physicsplugin.New())
+	s.app = core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := s.app.Start(); err != nil {
 		return err
 	}

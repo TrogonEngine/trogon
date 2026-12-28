@@ -52,7 +52,7 @@ func TestExtensionCommands(t *testing.T) {
 		}
 	}
 	tool := &lift{}
-	a := core.NewApp(store.New(), previewTypes{}, tool)
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, tool)
 	must(a.Start())
 	defer func() { must(a.Shutdown()) }()
 	s := &studio{root: t.TempDir(), path: "marker.scene"}

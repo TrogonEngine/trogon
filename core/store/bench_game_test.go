@@ -107,7 +107,7 @@ func newGameWorld(tb testing.TB, n int) *gameWorld {
 		}
 	}
 	g := &gameWorld{}
-	g.app = core.NewApp(store.New(), &game{build: func(app *core.App) error {
+	g.app = core.NewApp(store.NewPlugin(), &game{build: func(app *core.App) error {
 		if err := cw.Register(app, gameTypes()...); err != nil {
 			return err
 		}

@@ -30,7 +30,7 @@ func platformMap(t *testing.T) string {
 
 func openPlatform(t *testing.T, root string) author {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

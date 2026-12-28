@@ -74,7 +74,7 @@ func TestClickAfterRefocus(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			var es clicks
 			app := core.NewApp()
-			New(Config{}).bindEvents(&es, app.Input())
+			NewPlugin(Config{}).bindEvents(&es, app.Input())
 			es.focus(true)
 			es.focus(false)
 			es.focus(true)
@@ -103,7 +103,7 @@ func TestRefocusClickSwallowed(t *testing.T) {
 
 // A browser grants the lock after the request has returned. The game asks once.
 func TestLateLockTurnsTheView(t *testing.T) {
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	app, w := core.NewApp(), &events{}
 	p.bindEvents(w, app.Input())
 	c := cursorStub{decline: true}
@@ -147,7 +147,7 @@ func TestOpensWithoutFocus(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = app.Shutdown() }()
-			w := New(Config{}).bindEvents(es, app.Input())
+			w := NewPlugin(Config{}).bindEvents(es, app.Input())
 			for _, on := range c.events {
 				es.focus(on)
 			}

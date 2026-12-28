@@ -22,7 +22,7 @@ import (
 // startMeshPhysics is startPhysics with an asset registry serving src.
 func startMeshPhysics(t *testing.T, src *assetsplugin.MemSource) *physicsWorld {
 	t.Helper()
-	app := core.NewApp(store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

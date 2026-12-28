@@ -442,7 +442,7 @@ func TestConfigErrors(t *testing.T) {
 	} {
 		cfg := testConfig(t)
 		change(&cfg)
-		app := core.NewApp(store.New(), New(cfg))
+		app := core.NewApp(store.NewPlugin(), NewPlugin(cfg))
 		err := app.Start()
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v does not say %s", err, want)

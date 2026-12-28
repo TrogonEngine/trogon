@@ -303,8 +303,8 @@ func newTestRig(t testing.TB, cfg Config, w plugins) *testRig {
 	g := &testRig{t: t, log: &bytes.Buffer{}, a: &fakeAssets{have: library(), state: assets.StateReady, revision: 1}, r: newRenderer()}
 	g.scene = &scenePlugin{have: library(), draws: w == screen}
 	cfg.Log = slog.New(slog.NewTextHandler(io.MultiWriter(g.log), nil))
-	g.p = New(cfg)
-	list := []core.Plugin{store.New(), g.p}
+	g.p = NewPlugin(cfg)
+	list := []core.Plugin{store.NewPlugin(), g.p}
 	if w >= scene {
 		list = append(list, g.scene)
 	}

@@ -455,7 +455,7 @@ func pressPart1(t *testing.T, s *studio, field string) {
 }
 
 func TestPrefabOverrides(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +533,7 @@ func TestNotes(t *testing.T) {
 		t.Fatal("not saved", err, s.status)
 	}
 	// A game does not know the component and leaves it out.
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

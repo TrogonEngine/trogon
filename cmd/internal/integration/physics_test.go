@@ -28,7 +28,7 @@ type physicsWorld struct {
 
 func startPhysics(t *testing.T) *physicsWorld {
 	t.Helper()
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

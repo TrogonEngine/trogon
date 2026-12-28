@@ -76,11 +76,11 @@ func (p *party) turnOn(player int) *machine {
 			p.t.Fatal(err)
 		}
 	}
-	m := &machine{game: together.New(together.Config{Seed: p.seed, Players: len(p.all)}), hashes: map[uint64]uint64{}}
+	m := &machine{game: together.NewPlugin(together.Config{Seed: p.seed, Players: len(p.all)}), hashes: map[uint64]uint64{}}
 	m.app = core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}),
-		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: together.WorldName, Width: 64, Height: 36, Camera: together.Person(player).Camera}),
-		physicsplugin.New(), terrain.New(together.Terrain()), m.game)
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{World: together.WorldName, Width: 64, Height: 36, Camera: together.Person(player).Camera}),
+		physicsplugin.NewPlugin(), terrain.NewPlugin(together.Terrain()), m.game)
 	if err := m.app.Start(); err != nil {
 		p.t.Fatal(err)
 	}

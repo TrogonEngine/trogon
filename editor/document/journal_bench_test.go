@@ -16,7 +16,7 @@ import (
 func BenchmarkJournalAppend(b *testing.B) {
 	for _, mode := range []string{"sync", "group"} {
 		b.Run(mode, func(b *testing.B) {
-			a := core.NewApp(store.New())
+			a := core.NewApp(store.NewPlugin())
 			if err := a.Start(); err != nil {
 				b.Fatal(err)
 			}

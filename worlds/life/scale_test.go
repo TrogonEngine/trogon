@@ -99,7 +99,7 @@ func BenchmarkResidentFrame(b *testing.B) {
 				}
 				cfg.Residents = append(cfg.Residents, r)
 			}
-			_, _, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+			_, _, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.NewPlugin())
 			b.ReportAllocs()
 			for b.Loop() {
 				tick()
@@ -122,7 +122,7 @@ func BenchmarkIdleTownFrame(b *testing.B) {
 	cfg.OnSpawn = func(buf *cw.CommandBuffer, ref cw.Ref, _ life.Spawn) {
 		buf.Add(ref, cp.ColliderComponentID)
 	}
-	_, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	_, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.NewPlugin())
 	s, _ := cw.StoreOf(w)
 	tick()
 	rev := s.Changes()
@@ -142,7 +142,7 @@ func BenchmarkUnloadedResidents(b *testing.B) {
 	for i := range 1024 {
 		cfg.Residents = append(cfg.Residents, life.Resident{ID: fmt.Sprintf("resident-%05d", i), Home: "hub", RestSeconds: 3})
 	}
-	town, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	town, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.NewPlugin())
 	town.SetRegion(procedural.Region{})
 	tick()
 	tick()
@@ -170,7 +170,7 @@ func BenchmarkPartialTownFrame(b *testing.B) {
 			Shifts: []life.Shift{{Activity: "home", Place: home}},
 		})
 	}
-	town, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	town, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.NewPlugin())
 	cell := cfg.Network.Landmarks[0].Cell
 	town.SetRegion(procedural.Region{MinX: cell.X, MaxX: cell.X + 1, MinZ: cell.Z, MaxZ: cell.Z + 1})
 	tick()
@@ -307,7 +307,7 @@ func BenchmarkAppendGroundItems(b *testing.B) {
 // The standard SDK simulation also installs the physics plugin.
 func BenchmarkDenseWithPhysics(b *testing.B) {
 	cfg := objectConfig(b, 4096)
-	_, _, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	_, _, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.NewPlugin())
 	for b.Loop() {
 		tick()
 	}
@@ -318,7 +318,7 @@ func BenchmarkDenseColliders(b *testing.B) {
 	cfg.OnSpawn = func(buf *cw.CommandBuffer, ref cw.Ref, _ life.Spawn) {
 		buf.Add(ref, cp.ColliderComponentID)
 	}
-	_, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	_, w, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.NewPlugin())
 	s, _ := cw.StoreOf(w)
 	sp, _ := cp.SpaceOf(w)
 	id := life.ItemEntity(cfg.Items[0].ID)
@@ -336,7 +336,7 @@ func BenchmarkDenseColliders(b *testing.B) {
 // Exercise the update path for a moving subset of a dense scene.
 func BenchmarkDenseMoving(b *testing.B) {
 	cfg := objectConfig(b, 4096)
-	t, _, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.New())
+	t, _, tick := benchmarkWorld(b, cfg, cfg.Network.Region, physics.NewPlugin())
 	for b.Loop() {
 		for i := 0; i < len(cfg.Items); i += 32 {
 			it := &cfg.Items[i]

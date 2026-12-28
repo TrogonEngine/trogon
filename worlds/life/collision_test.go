@@ -16,7 +16,7 @@ func TestThrowLandsOnPhysicsSurface(t *testing.T) {
 	cfg := buildings(t)
 	cfg.Items = []life.Item{carried("tool")}
 	cfg.ThrowMask = 4
-	app := engine(t, store.NewSimulation(), physics.New(), life.NewPlugin(cfg))
+	app := engine(t, store.NewSimulation(), physics.NewPlugin(), life.NewPlugin(cfg))
 	w := create(t, app, "physics", core.WorldPlay)
 	town, _ := life.Of(w)
 	c := cfg.Network.Landmarks[0].Cell

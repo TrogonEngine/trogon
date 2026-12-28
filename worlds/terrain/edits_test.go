@@ -51,7 +51,7 @@ func TestStreamedEdits(t *testing.T) {
 		}
 		c.Edits = edits
 		g := newRig(t, c, parts{physics: true, render: true})
-		clear(edits) // New owns its layer
+		clear(edits) // NewPlugin owns its layer
 		return g
 	}
 	g := start(1)

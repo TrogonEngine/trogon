@@ -83,7 +83,7 @@ type body struct {
 
 func newBody(t testing.TB, inertia *anim.Inertia) *body {
 	t.Helper()
-	app := core.NewApp(store.New(), components{})
+	app := core.NewApp(store.NewPlugin(), components{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

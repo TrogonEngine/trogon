@@ -57,7 +57,7 @@ func benchID(n int) uuid.UUID {
 
 func newBenchScene(tb testing.TB, z sceneSize) *benchScene {
 	tb.Helper()
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		tb.Fatal(err)
 	}

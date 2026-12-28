@@ -92,10 +92,10 @@ func TestVibrationErrors(t *testing.T) {
 // Without the setting nothing vibrates, and a game that reads the controllers
 // itself can still use the motors.
 func TestVibrationIsOptIn(t *testing.T) {
-	if New(Config{NoGamepads: true}).gc.Gamepads || !New(Config{NoGamepads: true, Vibration: true}).gc.Gamepads || !New(Config{}).gc.Gamepads {
+	if NewPlugin(Config{NoGamepads: true}).gc.Gamepads || !NewPlugin(Config{NoGamepads: true, Vibration: true}).gc.Gamepads || !NewPlugin(Config{}).gc.Gamepads {
 		t.Fatal("the settings do not decide whether controllers are read")
 	}
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.bindGamepads(new(core.Input))
 	if p.motor.host != nil {
 		t.Fatal("the motors are on")

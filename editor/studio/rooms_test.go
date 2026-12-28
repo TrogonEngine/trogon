@@ -53,7 +53,7 @@ func interruptStudio(t *testing.T, mode string) {
 		}
 	}
 	app := func() *core.App {
-		a := core.NewApp(store.New(), previewTypes{})
+		a := core.NewApp(store.NewPlugin(), previewTypes{})
 		must(a.Start())
 		t.Cleanup(func() { _ = a.Shutdown() })
 		return a

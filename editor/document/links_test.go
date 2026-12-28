@@ -20,7 +20,7 @@ import (
 // link to an entity that became local, and survives undo, redo, journal
 // replay, save and reopen.
 func TestMoveLinks(t *testing.T) {
-	a := core.NewApp(store.New(), arraysPlugin{})
+	a := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()
@@ -131,7 +131,7 @@ func TestMoveLinks(t *testing.T) {
 // it from the index, marks the room dirty without an undo step, and is
 // saved; a second Relink finds nothing to change.
 func TestRelinkOpenReferrer(t *testing.T) {
-	a := core.NewApp(store.New(), arraysPlugin{})
+	a := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()
@@ -217,7 +217,7 @@ func TestRelinkOpenReferrer(t *testing.T) {
 // UUID; Relink qualifies it from the index, and the link follows the field
 // through undo, redo, journal replay, save and reopen.
 func TestCrossSceneReferenceEdit(t *testing.T) {
-	a := core.NewApp(store.New(), arraysPlugin{})
+	a := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()

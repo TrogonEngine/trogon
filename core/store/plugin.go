@@ -52,14 +52,14 @@ type Plugin struct {
 	simulation bool
 }
 
-// New returns the world plugin.
-func New() *Plugin { return &Plugin{scenes: &SceneImporter{}} }
+// NewPlugin returns the world plugin.
+func NewPlugin() *Plugin { return &Plugin{scenes: &SceneImporter{}} }
 
 // NewSimulation builds a play-only plugin without the authoring order
 // column. Preserve the original play registry (including names and editor
 // info) so editing child order does not change the replay schema.
 func NewSimulation() *Plugin {
-	p := New()
+	p := NewPlugin()
 	p.simulation = true
 	return p
 }

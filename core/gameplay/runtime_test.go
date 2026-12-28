@@ -31,7 +31,7 @@ func must(t testing.TB, err error) {
 }
 func app(t testing.TB) (*core.App, world.Store) {
 	t.Helper()
-	a := core.NewApp(store.New(), lights{}, gameplay.Plugin{})
+	a := core.NewApp(store.NewPlugin(), lights{}, gameplay.Plugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	w, err := a.CreateWorld(core.WorldConfig{Name: "play", Mode: core.WorldPlay})

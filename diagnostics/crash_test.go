@@ -22,7 +22,7 @@ func TestCrashChild(t *testing.T) {
 	if dir == "" {
 		t.Skip("runs only as the child of TestCrashReport")
 	}
-	d := New(Config{Dir: dir, FatalOutput: true, HitchThreshold: -1})
+	d := NewPlugin(Config{Dir: dir, FatalOutput: true, HitchThreshold: -1})
 	others := &systemsPlugin{systems: map[core.Stage][]core.System{
 		core.Update: {{Name: "game.boom", Run: func(c *core.SystemCtx) {
 			if c.Time().Frame == 4 {
@@ -103,7 +103,7 @@ func TestCrashReport(t *testing.T) {
 func TestFatalOutputIsRemovedOnCleanShutdown(t *testing.T) {
 	cfg := quietConfig(t)
 	cfg.FatalOutput = true
-	d := New(cfg)
+	d := NewPlugin(cfg)
 	app := core.NewApp(d)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)

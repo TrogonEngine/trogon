@@ -80,7 +80,7 @@ func TestTouchBeforeFocus(t *testing.T) {
 	}
 	defer func() { _ = app.Shutdown() }()
 	w := &events{}
-	New(Config{}).bindEvents(w, app.Input())
+	NewPlugin(Config{}).bindEvents(w, app.Input())
 	touch := func(kind gpucontext.PointerEventType, id int) {
 		w.pointer(gpucontext.PointerEvent{Type: kind, PointerID: id, X: 10, Y: 20, PointerType: gpucontext.PointerTypeTouch})
 	}

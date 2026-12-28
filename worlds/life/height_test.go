@@ -16,7 +16,7 @@ import (
 // What the campaign puts outdoors stands on the ground that is drawn and
 // that characters stand on, not on the height of its cell's corner.
 func TestStandsOnTheGround(t *testing.T) {
-	ground := engine(t, store.New(), terrain.New(terrain.DefaultConfig()))
+	ground := engine(t, store.NewPlugin(), terrain.NewPlugin(terrain.DefaultConfig()))
 	gw := create(t, ground, "ground", core.WorldPlay)
 	gs, _ := cw.StoreOf(gw)
 	e, err := gs.Spawn(uuid.UUID{1})

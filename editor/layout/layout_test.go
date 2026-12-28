@@ -35,7 +35,7 @@ func must(t *testing.T, err error) {
 // open returns an empty scene in a new project.
 func open(t *testing.T) *project.Scene {
 	t.Helper()
-	a := core.NewApp(store.New(), map2d.Plugin{})
+	a := core.NewApp(store.NewPlugin(), map2d.Plugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { _ = a.Shutdown() })
 	root := t.TempDir()

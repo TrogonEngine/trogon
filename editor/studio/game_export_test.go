@@ -61,7 +61,7 @@ func TestGameExportButton(t *testing.T) {
 		}
 		return "demo.zip", nil
 	}
-	app := core.NewApp(store.New(), previewTypes{}, exportHost{editor: e})
+	app := core.NewApp(store.NewPlugin(), previewTypes{}, exportHost{editor: e})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

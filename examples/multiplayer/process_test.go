@@ -195,7 +195,7 @@ func playUDP(t *testing.T, socket *netcode.UDP, host netip.AddrPort, local int, 
 	}
 	defer end.Close()
 	r := &race{}
-	app := core.NewApp(store.New(), r)
+	app := core.NewApp(store.NewPlugin(), r)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

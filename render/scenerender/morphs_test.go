@@ -55,7 +55,7 @@ func morphScene(t testing.TB, m *assets.Mesh) (*meshes, func() *gfx.FramePacket,
 	t.Helper()
 	reg := &meshes{mesh: m, rev: 1}
 	r := &uploads{}
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log, p.alpha = reg, p.cfg.Log, 1
 	s := &entities{types: world.NewTypes()}
 	for _, c := range append(skyComponents(), []world.ComponentType{world.Define[gfx.MeshInstance](gfx.MeshInstance{}), world.Define[gfx.SceneLight](gfx.DefaultSceneLight()),

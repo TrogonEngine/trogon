@@ -272,8 +272,8 @@ func powerPreference(lowPower bool, env gputypes.PowerPreference) gputypes.Power
 	return gputypes.PowerPreferenceHighPerformance
 }
 
-// New returns a window plugin. The window opens when Drive runs.
-func New(cfg Config) *Plugin {
+// NewPlugin returns a window plugin. The window opens when Drive runs.
+func NewPlugin(cfg Config) *Plugin {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		cfg.Width, cfg.Height = 960, 540
 	}

@@ -30,7 +30,7 @@ func TestSnapUnderCapAndVRR(t *testing.T) {
 		{"59.94 Hz, no cap", 0, []float64{59.94}, 59.94},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			p := New(Config{MaxFPS: tt.cap})
+			p := NewPlugin(Config{MaxFPS: tt.cap})
 			var list []gogpu.Monitor
 			for _, hz := range tt.monitors {
 				list = append(list, gogpu.Monitor{Name: "m", RefreshRate: hz})
@@ -132,7 +132,7 @@ func (f *fakeDisplay) SetFullscreenOn(name string) error {
 // TestWindowPlacementClamp covers the display a player saved: there, moved to
 // while fullscreen, and unplugged since (§15.11).
 func TestWindowPlacementClamp(t *testing.T) {
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	d := &fakeDisplay{names: []string{"DP-1", "DP-2"}}
 	p.display = d
 
@@ -156,7 +156,7 @@ func TestWindowPlacementClamp(t *testing.T) {
 }
 
 func TestMonitorOrder(t *testing.T) {
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	if p.Monitors() != nil || len(p.MonitorNames()) != 0 {
 		t.Error("displays listed before any were read")
 	}

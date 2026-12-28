@@ -16,7 +16,7 @@ import (
 
 // A frictionless crate slides downhill on the sloping face of a wedge.
 func ExampleSetCompound() {
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func ExampleSetCompound() {
 
 // Check where a pair of wedge-shaped runners can be placed on terrain.
 func ExampleCompound_Overlap() {
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

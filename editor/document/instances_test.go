@@ -36,7 +36,7 @@ const (
 // the bulb, and a door that nothing refers to.
 func makeRoom(t *testing.T) (*core.App, string) {
 	t.Helper()
-	a := core.NewApp(store.New(), arrayPlugin{})
+	a := core.NewApp(store.NewPlugin(), arrayPlugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	root := t.TempDir()

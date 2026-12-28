@@ -279,18 +279,18 @@ func (e *studio) run(ctx context.Context) error {
 		}
 	}
 	e.log = slog.New(core.NewRedactHandler(e.out.log.handler(slog.NewTextHandler(os.Stderr, nil))))
-	e.win = window.New(e.windowConfig(e.log))
+	e.win = window.NewPlugin(e.windowConfig(e.log))
 	var err error
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	renderer := scenerender.NewPlugin(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
 		e.land = land
 	}
-	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
+	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.NewPlugin(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
 	plugins := e.required
 	if len(e.optional) > 0 {
 		plugins, err = e.composePlugins(e.shared.Values.DisabledPlugins)

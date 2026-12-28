@@ -154,7 +154,7 @@ func newTickScene(tb testing.TB, entities, workers int, setup func(*core.App) er
 		}
 		return nil
 	}
-	sc.app = core.NewApp(store.New(), &game{build: build})
+	sc.app = core.NewApp(store.NewPlugin(), &game{build: build})
 	if err := sc.app.SetSystemWorkers(workers); err != nil {
 		tb.Fatal(err)
 	}

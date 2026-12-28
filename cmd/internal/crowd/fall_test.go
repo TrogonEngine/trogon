@@ -67,10 +67,10 @@ func newStage(t testing.TB, people *person.People, device core.Plugin, width, he
 		chars.AnimateAfter = []string{terrain.SystemGround}
 		chars.DrawAfter = append(chars.DrawAfter, terrain.SystemDraw)
 	}
-	st.app = core.NewApp(append(more, device, render.NewPlugin(render.Config{}), store.New(), physicsplugin.New(),
+	st.app = core.NewApp(append(more, device, render.NewPlugin(render.Config{}), store.NewPlugin(), physicsplugin.NewPlugin(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: "play", Width: width, Height: height}),
-		presence.New(chars), ragdoll.New(ragdoll.Config{
+		scenerender.NewPlugin(scenerender.Config{World: "play", Width: width, Height: height}),
+		presence.NewPlugin(chars), ragdoll.NewPlugin(ragdoll.Config{
 			Dolls: map[string]ragdoll.Doll{"person": doll},
 			Joints: func(w *core.World, root uuid.UUID, dst []world.Entity) []world.Entity {
 				cast, _ := presence.Of(w)
@@ -256,7 +256,7 @@ func TestAnimatedFalls(t *testing.T) {
 		idle.Joints = append(idle.Joints, anim.Joint{Parent: j.Parent, Bind: l, InverseBind: j.InverseBind})
 	}
 	people.Rig.Motion = idle
-	st := newStage(t, &people, null.NewPlugin(null.Config{}), 960, 540, terrain.New(terrain.DefaultConfig()))
+	st := newStage(t, &people, null.NewPlugin(null.Config{}), 960, 540, terrain.NewPlugin(terrain.DefaultConfig()))
 	for range 5 {
 		st.tick()
 	}

@@ -103,7 +103,7 @@ func run(level int, mute bool, dir, agents string, limit time.Duration) error {
 		return err
 	}
 	g.quiet = mute
-	win := window.New(window.Config{Title: "Lantern", Width: 1280, Height: 720})
+	win := window.NewPlugin(window.Config{Title: "Lantern", Width: 1280, Height: 720})
 	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
 		saves.NewPlugin(saveConfig(dir)), g, &view{game: g, win: win}, &sounds{game: g, device: speakers()}}
 	if agents != "" {

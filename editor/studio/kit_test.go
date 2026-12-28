@@ -192,7 +192,7 @@ func screenStudio(t testing.TB, root, name, src string, recover bool) (*studio, 
 	if src != "" {
 		copyFile(t, src, filepath.Join(root, name))
 	}
-	app := core.NewApp(store.New(), previewTypes{})
+	app := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

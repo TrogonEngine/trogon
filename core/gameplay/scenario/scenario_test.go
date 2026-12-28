@@ -22,7 +22,7 @@ func must(t *testing.T, err error) {
 
 func sandbox(t *testing.T) world.Store {
 	t.Helper()
-	a := core.NewApp(store.New(), gameplay.Plugin{})
+	a := core.NewApp(store.NewPlugin(), gameplay.Plugin{})
 	must(t, a.Start())
 	t.Cleanup(func() { must(t, a.Shutdown()) })
 	w, err := a.CreateWorld(core.WorldConfig{Name: "test", Mode: core.WorldPlay})

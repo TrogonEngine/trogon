@@ -42,7 +42,7 @@ func TestExtractCloth(t *testing.T) {
 		}
 	}
 	reg, _, s := morphScene(t, testscene.MeshAsset(sheet))
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log, p.alpha, p.play = reg, p.cfg.Log, 1, true
 	defer p.Shutdown(nil)
 	out := &gfx.FramePacket{}
@@ -136,7 +136,7 @@ func TestClothFollowsEdits(t *testing.T) {
 	defer r.Close()
 	reg, _, s := morphScene(t, testscene.MeshAsset(&gfx.MeshData{Label: "sheet", Indices: []uint32{0, 2, 3, 0, 3, 1},
 		Vertices: []float32{0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0}}))
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log, p.alpha = reg, p.cfg.Log, 1
 	defer p.Shutdown(nil)
 	mi := gfx.DefaultMeshInstance()

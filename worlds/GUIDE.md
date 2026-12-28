@@ -78,7 +78,7 @@ The [`terrain`](terrain) plugin puts the ground, roads and props in a running Tr
 
 ```go
 cfg := terrain.DefaultConfig()
-app := core.NewApp(store.New(), terrain.New(cfg))
+app := core.NewApp(store.NewPlugin(), terrain.NewPlugin(cfg))
 ```
 
 For a game, include your physics, render and scene renderer plugins in `core.NewApp`. To add trees, set `cfg.Props` before calling `terrain.New`, using your own mesh, material and collider.

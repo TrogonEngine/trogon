@@ -51,7 +51,7 @@ func Hashes(t *testing.T, dir string) map[string][32]byte {
 
 func open(t *testing.T, root string) *Editor {
 	t.Helper()
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	must(t, a.Start())
 	t.Cleanup(func() { _ = a.Shutdown() })
 	e, err := Open(a, root, "guide.character", document.Recovery{})

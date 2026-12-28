@@ -19,7 +19,7 @@ import (
 // Two grounds side by side make a slope, and a character walks up it from
 // one to the other.
 func Example_terrain() {
-	app := core.NewApp(store.New(), physicsplugin.New())
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())
 	if err := app.Start(); err != nil {
 		log.Fatal(err)
 	}

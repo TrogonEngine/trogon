@@ -50,7 +50,7 @@ func run(source string) (err error) {
 		}
 	}
 
-	app := core.NewApp(store.New())
+	app := core.NewApp(store.NewPlugin())
 	if err := app.Start(); err != nil {
 		return err
 	}

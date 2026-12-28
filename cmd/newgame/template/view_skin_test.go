@@ -83,8 +83,8 @@ func TestSkinAfterExtraction(t *testing.T) {
 	g := new(game.Game)
 	v := &view{game: g, follow: true}
 	r := render.NewPlugin(render.Config{ShadowSize: 64, ProbeSize: 16})
-	app := core.NewApp(null.NewPlugin(null.Config{}), r, store.New(), assets.NewPlugin(assets.Config{Source: source}), physics.New(),
-		scenerender.New(scenerender.Config{World: game.WorldName, Width: 256, Height: 144}), g, v, modruntime.NewPlugin(o))
+	app := core.NewApp(null.NewPlugin(null.Config{}), r, store.NewPlugin(), assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(),
+		scenerender.NewPlugin(scenerender.Config{World: game.WorldName, Width: 256, Height: 144}), g, v, modruntime.NewPlugin(o))
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

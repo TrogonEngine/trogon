@@ -47,11 +47,11 @@ func startWalk(t *testing.T, device core.Plugin, width, height uint32, more ...c
 			t.Fatal(err)
 		}
 	}
-	game := walk.New()
+	game := walk.NewPlugin()
 	app := core.NewApp(append(more, device, render.NewPlugin(render.Config{}),
-		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: walk.WorldName, Width: width, Height: height}),
-		physicsplugin.New(), game)...)
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{World: walk.WorldName, Width: width, Height: height}),
+		physicsplugin.NewPlugin(), game)...)
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no adapter: %v", err)

@@ -104,7 +104,7 @@ func TestBatchSchemaSemantics(t *testing.T) {
 // TestDryRunKnowsIntegerWidth: a dry run refuses a number that the component's
 // Go field cannot hold, as the batch itself does.
 func TestDryRunKnowsIntegerWidth(t *testing.T) {
-	c := newHarness(t, agentapi.Config{}, store.New()).session("a", tokenA)
+	c := newHarness(t, agentapi.Config{}, store.NewPlugin()).session("a", tokenA)
 	const world = "edit:width"
 	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: world}, nil)
 	spawn := func(label int) agent.BatchParams {

@@ -53,7 +53,7 @@ func (s *entities) at(pos mgl32.Vec3, id core.ComponentID, c any) map[core.Compo
 // Fog, decals and the camera's lens reach the packet where their entities
 // are.
 func TestExtractAtmosphere(t *testing.T) {
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log = emptyRegistry{}, p.cfg.Log
 	p.viewRect, p.alpha = image.Rect(0, 0, 64, 36), 1
 	s := &entities{types: world.NewTypes()}
@@ -107,7 +107,7 @@ func TestExtractAtmosphere(t *testing.T) {
 
 // With several cameras in a world, the configuration says which one draws.
 func TestWhichCamera(t *testing.T) {
-	p := New(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Width: 64, Height: 36, Log: slog.New(slog.DiscardHandler)})
 	p.reg, p.log = emptyRegistry{}, p.cfg.Log
 	p.viewRect, p.alpha = image.Rect(0, 0, 64, 36), 1
 	s := &entities{types: world.NewTypes()}

@@ -44,7 +44,7 @@ func Example_ragdoll() {
 
 	// The joints of a character, here by IDs that go on from its own.
 	jointID := func(root uuid.UUID, i int) uuid.UUID { root[15] = byte(i + 1); return root }
-	app := core.NewApp(store.New(), physicsplugin.New(), ragdoll.New(ragdoll.Config{
+	app := core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin(), ragdoll.NewPlugin(ragdoll.Config{
 		Dolls: map[string]ragdoll.Doll{"person": person},
 		Joints: func(w *core.World, root uuid.UUID, dst []world.Entity) []world.Entity {
 			store, _ := world.StoreOf(w)

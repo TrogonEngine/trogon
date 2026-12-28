@@ -90,8 +90,8 @@ type Plugin struct {
 	looking          bool // mouse look is on (Tab)
 }
 
-// New returns the game.
-func New() *Plugin {
+// NewPlugin returns the game.
+func NewPlugin() *Plugin {
 	return &Plugin{view: camera.Follow{Offset: mgl32.Vec3{0, 1.5, 0}, Radius: 0.25, Layers: physics.AllLayers &^ charLayer},
 		yaw: -math.Pi / 2, pitch: 0.35, dist: 6, facing: math.Pi / 2, sinceFloor: graceTicks + 1, sinceJump: graceTicks + 1}
 }

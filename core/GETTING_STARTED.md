@@ -46,7 +46,7 @@ func (b *Bell) Build(app *core.App) error {
 }
 
 func main() {
-	app := core.NewApp(store.New(), &Bell{})
+	app := core.NewApp(store.NewPlugin(), &Bell{})
 	if err := app.Start(); err != nil {
 		panic(err)
 	}
@@ -201,7 +201,7 @@ For a game that plays with a controller, [`render/touchpad`](../render/touchpad/
 
 ```go
 pad := touchpad.New(touchpad.Default()) // or your own list of controls
-win := window.New(window.Config{Title: "My game", TouchPad: pad})
+win := window.NewPlugin(window.Config{Title: "My game", TouchPad: pad})
 
 // In a Render system, after render.SystemDraw:
 w, h := win.FramebufferSize()
@@ -217,8 +217,8 @@ Pens count as fingers, without their pressure. No run on a real touch screen is 
 Open the window with `Vibration: true` and add the plugin of [`render/window/vibration`](../render/window/vibration/vibration.go).
 
 ```go
-win := window.New(window.Config{Vibration: true})
-pads := vibration.New(vibration.Config{})
+win := window.NewPlugin(window.Config{Vibration: true})
+pads := vibration.NewPlugin(vibration.Config{})
 app := core.NewApp(win, pads)
 
 pads.Play(vibration.Effect{Strong: 0.8, Weak: 0.3, Duration: 200 * time.Millisecond})

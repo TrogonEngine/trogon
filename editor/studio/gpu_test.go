@@ -56,7 +56,7 @@ func eachView(t *testing.T, check func(t *testing.T, s *studio, open bool)) {
 	if err := os.CopyFS(root, os.DirFS("../character/testdata")); err != nil {
 		t.Fatal(err)
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

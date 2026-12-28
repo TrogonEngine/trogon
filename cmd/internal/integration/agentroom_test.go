@@ -179,7 +179,7 @@ func startRenderApp(t *testing.T) *agentapi.Plugin {
 	api := agentapi.NewPlugin(agentapi.Config{Tokens: []agentapi.Token{{AgentID: "a", Token: token,
 		Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim, agent.ScopeEditAll, agent.ScopeCapture}}}})
 	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{Backend: gfx.BackendSoftware}), render.NewPlugin(render.Config{}),
-		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.New(scenerender.Config{}), api)
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.NewPlugin(scenerender.Config{}), api)
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no software adapter: %v", err)

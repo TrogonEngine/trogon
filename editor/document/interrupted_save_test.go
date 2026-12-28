@@ -64,7 +64,7 @@ func openRooms(t *testing.T, app *core.App, root, name string, recoverEdits bool
 
 func startApp(t *testing.T) *core.App {
 	t.Helper()
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	must(t, a.Start())
 	t.Cleanup(func() { _ = a.Shutdown() })
 	return a

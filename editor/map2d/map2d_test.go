@@ -26,7 +26,7 @@ type piece struct {
 
 func build(t *testing.T, pieces ...piece) world.Store {
 	t.Helper()
-	a := core.NewApp(store.New(), Plugin{})
+	a := core.NewApp(store.NewPlugin(), Plugin{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

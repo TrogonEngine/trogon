@@ -80,7 +80,7 @@ func TestAgentPrefabDiagnosticsAndDuplicate(t *testing.T) {
 	write("materials/wood.material", mat, matGUID, "material")
 
 	quiet := slog.New(slog.DiscardHandler)
-	wp := store.New()
+	wp := store.NewPlugin()
 	b, err := bake.Open(bake.Config{Root: root, Importers: append(bake.DefaultImporters(), bake.Adapt(wp.SceneImporter())), Log: quiet})
 	if err != nil {
 		t.Fatal(err)

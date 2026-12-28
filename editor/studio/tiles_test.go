@@ -30,7 +30,7 @@ type tiles struct{ author }
 
 func openTiles(t *testing.T, root string) tiles {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func BenchmarkTileStroke(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	if err := a.Start(); err != nil {
 		b.Fatal(err)
 	}

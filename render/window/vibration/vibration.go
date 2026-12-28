@@ -3,8 +3,8 @@
 // Vibration is output only. Nothing here can be read back by the simulation,
 // is part of a state hash or goes into a replay, and it runs on real time.
 //
-//	win := window.New(window.Config{Vibration: true})
-//	pads := vibration.New(vibration.Config{})
+//	win := window.NewPlugin(window.Config{Vibration: true})
+//	pads := vibration.NewPlugin(vibration.Config{})
 //	app := core.NewApp(win, pads)
 //	...
 //	pads.Play(vibration.Effect{Strong: .8, Weak: .4, Duration: 200 * time.Millisecond})
@@ -74,8 +74,8 @@ type playing struct {
 	fresh bool // no frame has seen it yet
 }
 
-// New returns the plugin, at full strength.
-func New(cfg Config) *Plugin { return &Plugin{out: cfg.Vibrator, strength: 1} }
+// NewPlugin returns the plugin, at full strength.
+func NewPlugin(cfg Config) *Plugin { return &Plugin{out: cfg.Vibrator, strength: 1} }
 
 // ID implements [core.Plugin].
 func (*Plugin) ID() string { return "vibration" }

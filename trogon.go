@@ -13,7 +13,7 @@ import (
 // owns Start and Shutdown. No graphics, audio or agent host is registered.
 // Independent systems run at the same time (see [ParallelSystems]).
 func NewSimulation(extra ...core.Plugin) *core.App {
-	app := core.NewApp(append([]core.Plugin{store.NewSimulation(), physics.New()}, extra...)...)
+	app := core.NewApp(append([]core.Plugin{store.NewSimulation(), physics.NewPlugin()}, extra...)...)
 	if err := ParallelSystems(app, 0); err != nil {
 		panic(err) // a new App always accepts it
 	}

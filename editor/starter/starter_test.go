@@ -42,7 +42,7 @@ func TestFirstPersonTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &game{root: root, scene: project.FirstScene}
-	a := core.NewApp(store.New(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.New(), g)
+	a := core.NewApp(store.NewPlugin(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.NewPlugin(), g)
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

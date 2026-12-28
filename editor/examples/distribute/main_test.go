@@ -66,7 +66,7 @@ func open(t *testing.T) (*Distribute, *document.Document) {
 			t.Fatal(err)
 		}
 	}
-	app := core.NewApp(store.New(), &Distribute{})
+	app := core.NewApp(store.NewPlugin(), &Distribute{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

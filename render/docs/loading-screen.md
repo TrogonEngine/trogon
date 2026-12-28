@@ -4,7 +4,7 @@ Package [`render/loading`](../loading/loading.go) holds the game still until its
 
 ```go
 bar := &loading.Bar{}
-screen := loading.New(loading.Config{Show: func(s loading.Status) error {
+screen := loading.NewPlugin(loading.Config{Show: func(s loading.Status) error {
 	w, h := win.FramebufferSize()
 	return win.DrawOverlay(bar.Image(w, h, s.Fraction))
 }})

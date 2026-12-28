@@ -28,7 +28,7 @@ func startStudio(t *testing.T) (e *studio, home string) {
 
 func testApp(t *testing.T) *core.App {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{}, partTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{}, partTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

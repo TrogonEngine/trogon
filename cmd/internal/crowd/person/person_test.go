@@ -63,8 +63,8 @@ func studio(t *testing.T, file string, scripts map[string]characters.Script, eye
 	}
 	cfg := p.Config()
 	cfg.Scripts = scripts
-	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), store.New(),
-		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.New(scenerender.Config{Width: width, Height: height}), presence.New(cfg))
+	app := core.NewApp(wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), store.NewPlugin(),
+		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.NewPlugin(scenerender.Config{Width: width, Height: height}), presence.NewPlugin(cfg))
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skip(err)

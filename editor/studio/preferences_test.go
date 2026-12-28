@@ -117,7 +117,7 @@ func TestSettingsErrors(t *testing.T) {
 
 func settingsProject(t *testing.T, root, path string, opts Settings) *studio {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, &lift{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, &lift{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

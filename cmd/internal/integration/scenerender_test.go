@@ -58,8 +58,8 @@ func startSceneSized(t *testing.T, src *assetsplugin.MemSource, name string, mod
 	t.Helper()
 	dev := null.NewPlugin(null.Config{})
 	rp := render.NewPlugin(render.Config{})
-	sr := scenerender.New(scenerender.Config{Width: width, Height: height})
-	app := core.NewApp(dev, rp, store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), sr)
+	sr := scenerender.NewPlugin(scenerender.Config{Width: width, Height: height})
+	app := core.NewApp(dev, rp, store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), sr)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

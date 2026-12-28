@@ -46,11 +46,11 @@ A game compiles only the packages it imports. The terrain plugin of Worlds and t
 | --- | --- |
 | `github.com/trogonengine/trogon/procedural` | `Compile` and `Graph.Walk` for fields, `CompileLayout` and `Plan.Run` for placements |
 | `github.com/trogonengine/trogon/worlds` | `New(DefaultConfig())`, then `Terrain.Walk` |
-| `github.com/trogonengine/trogon/worlds/terrain` | `terrain.New(terrain.DefaultConfig())` in a Core app |
+| `github.com/trogonengine/trogon/worlds/terrain` | `terrain.NewPlugin(terrain.DefaultConfig())` in a Core app |
 | `github.com/trogonengine/trogon/mods/runtime` | `NewPlugin` for headless or graphical games. The optional `mods/menu` package adds the F1 overlay. |
 | `github.com/trogonengine/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |
 | `github.com/trogonengine/trogon/characters` | `Assemble`, then `Character.Compile` and `Clip.Sample` |
-| `github.com/trogonengine/trogon/characters/presence` | Configure rigs, parts and presets, then call `presence.New(cfg)` |
+| `github.com/trogonengine/trogon/characters/presence` | Configure rigs, parts and presets, then call `presence.NewPlugin(cfg)` |
 
 ### Shared Studio styles
 

@@ -128,7 +128,7 @@ func newSceneRig(t *testing.T, mode assetsplugin.WatchMode) *sceneRig {
 		writeSceneFile(t, root, p+bake.MetaExt, string(meta))
 	}
 	quiet := slog.New(slog.DiscardHandler)
-	wp := store.New()
+	wp := store.NewPlugin()
 	b, err := bake.Open(bake.Config{
 		Root:      root,
 		Importers: append(bake.DefaultImporters(), bake.Adapt(wp.SceneImporter())),

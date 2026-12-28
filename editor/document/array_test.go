@@ -33,7 +33,7 @@ func arrayCommand(t *testing.T, values ...uint64) core.Command {
 }
 
 func TestArrayJournal(t *testing.T) {
-	a := core.NewApp(store.New(), arraysPlugin{})
+	a := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, a.Start())
 	defer a.Shutdown()
 	root := t.TempDir()

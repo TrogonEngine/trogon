@@ -18,7 +18,7 @@ import (
 // by the human's Ctrl+Z.
 func TestBatchOnOpenDocument(t *testing.T) {
 	tokens := []agentapi.Token{{AgentID: "a", Token: tokenA, Scopes: append(allScopes(), agent.ScopeFiles)}}
-	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.NewPlugin())
 	d := openDoc(t, h)
 	c := h.session("a", tokenA)
 	const doc = "edit:room.scene"
@@ -62,7 +62,7 @@ func TestBatchOnOpenDocument(t *testing.T) {
 // Once a batch is taken back and the document saved, the file has the bytes
 // it had, and a reload has nothing to lose.
 func TestReloadAfterUndo(t *testing.T) {
-	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.NewPlugin())
 	d := openDoc(t, h)
 	path := ""
 	onApp(t, h, func() { path = d.Source().Path })

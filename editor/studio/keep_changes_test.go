@@ -225,7 +225,7 @@ func TestKeepChangesSelectsNamedObjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	copyFile(t, "../examples/minimal/scenes/marker.scene.meta", filepath.Join(root, "marker.scene.meta"))
-	app := core.NewApp(store.New(), previewTypes{}, portalTypes{})
+	app := core.NewApp(store.NewPlugin(), previewTypes{}, portalTypes{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

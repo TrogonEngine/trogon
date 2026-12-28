@@ -42,7 +42,7 @@ func (d *displays) DestroyMaterial(id gfx.MaterialID) error { delete(d.materials
 func portalScene(t *testing.T) (*Plugin, *displays, *entities) {
 	t.Helper()
 	data, _ := post()
-	p := New(Config{Log: slog.New(slog.DiscardHandler)})
+	p := NewPlugin(Config{Log: slog.New(slog.DiscardHandler)})
 	d := &displays{textures: map[gfx.TextureID][2]uint32{}, materials: map[gfx.MaterialID]gfx.MaterialDesc{}}
 	p.r, p.reg, p.log, p.alpha, p.viewRect = d, &meshes{mesh: testscene.MeshAsset(&data), rev: 1}, p.cfg.Log, 1, image.Rect(0, 0, 64, 36)
 	s := &entities{types: world.NewTypes()}

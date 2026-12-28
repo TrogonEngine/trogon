@@ -76,7 +76,7 @@ func (s *simulation) solid(n byte, p vec, half vec) (world.Entity, error) {
 
 // Use one fixed-step physics world for both interactive and offline playback.
 func newSimulation(saved []byte) (*simulation, error) {
-	s := &simulation{app: core.NewApp(store.New(), physicsplugin.New())}
+	s := &simulation{app: core.NewApp(store.NewPlugin(), physicsplugin.NewPlugin())}
 	if err := s.app.Start(); err != nil {
 		return nil, err
 	}

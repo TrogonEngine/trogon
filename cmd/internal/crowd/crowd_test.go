@@ -109,11 +109,11 @@ func start(t testing.TB, c setup) *game {
 		scene.Camera = freeCamera
 	}
 	g := &game{TB: t}
-	g.crowd = crowd.New(crowd.Config{Seed: c.seed, Count: c.count, Workers: c.workers, People: people, Done: func(core.StateHashRecord) { g.done++ }})
-	g.app = core.NewApp(c.device, render.NewPlugin(render.Config{}), store.New(),
+	g.crowd = crowd.NewPlugin(crowd.Config{Seed: c.seed, Count: c.count, Workers: c.workers, People: people, Done: func(core.StateHashRecord) { g.done++ }})
+	g.app = core.NewApp(c.device, render.NewPlugin(render.Config{}), store.NewPlugin(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scene),
-		terrain.New(ground), presence.New(chars), g.crowd)
+		scenerender.NewPlugin(scene),
+		terrain.NewPlugin(ground), presence.NewPlugin(chars), g.crowd)
 	if err := g.app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no adapter: %v", err)
@@ -316,8 +316,8 @@ func TestCrowdSeeds(t *testing.T) {
 
 // A crowd without people, or without a world store, says so.
 func TestCrowdRefuses(t *testing.T) {
-	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), store.New(),
-		terrain.New(crowd.Terrain()), crowd.New(crowd.Config{}))
+	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}), store.NewPlugin(),
+		terrain.NewPlugin(crowd.Terrain()), crowd.NewPlugin(crowd.Config{}))
 	if err := app.Start(); err == nil {
 		t.Error("it starts without people")
 		_ = app.Shutdown()

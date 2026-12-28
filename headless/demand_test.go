@@ -22,8 +22,8 @@ func TestOnDemand(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	scene := scenerender.New(scenerender.Config{OnDemand: true, Width: 320, Height: 180})
-	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{NoBackgroundPrewarm: true}), store.New(), assets.NewPlugin(assets.Config{Source: src}), scene)
+	scene := scenerender.NewPlugin(scenerender.Config{OnDemand: true, Width: 320, Height: 180})
+	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{NoBackgroundPrewarm: true}), store.NewPlugin(), assets.NewPlugin(assets.Config{Source: src}), scene)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ import (
 
 func openForUpdate(t *testing.T, root string, r *Resume) *studio {
 	t.Helper()
-	a := core.NewApp(store.New(), previewTypes{}, &lift{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, &lift{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

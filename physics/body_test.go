@@ -37,7 +37,7 @@ type scene struct {
 
 func newScene(t testing.TB, extra ...core.Plugin) *scene {
 	t.Helper()
-	app := core.NewApp(append([]core.Plugin{store.New(), physicsplugin.New()}, extra...)...)
+	app := core.NewApp(append([]core.Plugin{store.NewPlugin(), physicsplugin.NewPlugin()}, extra...)...)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

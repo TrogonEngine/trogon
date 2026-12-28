@@ -442,7 +442,7 @@ func TestHierarchyGroupFlat(t *testing.T) {
 
 // What a prefab places cannot be moved or locked, but it can be hidden.
 func TestHierarchyPrefab(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	treeMust(t, a.Start())
 	defer func() { treeMust(t, a.Shutdown()) }()
 	s := &studio{root: t.TempDir(), path: "lamps.scene"}

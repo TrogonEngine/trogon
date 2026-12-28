@@ -131,8 +131,8 @@ type Plugin struct {
 	draw drawer
 }
 
-// New returns the plugin. Build reports what is wrong with cfg.
-func New(cfg Config) *Plugin {
+// NewPlugin returns the plugin. Build reports what is wrong with cfg.
+func NewPlugin(cfg Config) *Plugin {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}

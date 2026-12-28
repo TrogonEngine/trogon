@@ -10,7 +10,7 @@ import (
 )
 
 func TestSceneRebuildDiscardsBufferedDeletesOnlyOnSuccess(t *testing.T) {
-	app := core.NewApp(New())
+	app := core.NewApp(NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestSceneRebuildDiscardsBufferedDeletesOnlyOnSuccess(t *testing.T) {
 // TestSceneRebuildKeepsCheckpoints: a world that shows a baked scene can
 // be checkpointed and restored like any other.
 func TestSceneRebuildKeepsCheckpoints(t *testing.T) {
-	app := core.NewApp(New())
+	app := core.NewApp(NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

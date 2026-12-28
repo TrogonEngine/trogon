@@ -67,7 +67,7 @@ func (*dragHost) ScaleFactor() float64 { return 2 }
 
 // The places of a drag are in the units of the mouse pointer.
 func TestFileDropsAreInPhysicalPixels(t *testing.T) {
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	h := &dragHost{App: p.gp}
 	p.bindDrops(h)
 	h.enter([]string{"/a"}, 10, 20)

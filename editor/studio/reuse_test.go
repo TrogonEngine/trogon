@@ -40,7 +40,7 @@ func TestCharacterReuse(t *testing.T) {
 	}
 	hashes := sources(t)
 	open := func(t *testing.T) author {
-		app := core.NewApp(store.New(), previewTypes{})
+		app := core.NewApp(store.NewPlugin(), previewTypes{})
 		check(t, app.Start())
 		t.Cleanup(func() { check(t, app.Shutdown()) })
 		s := &studio{root: root, path: "level.scene", charPath: "guide.character"}

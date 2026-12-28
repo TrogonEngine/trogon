@@ -119,15 +119,15 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 	if !noMods {
 		title += "   |   F1  Mods"
 	}
-	win := window.New(window.Config{Title: title, Width: 1280, Height: 720})
+	win := window.NewPlugin(window.Config{Title: title, Width: 1280, Height: 720})
 	plugins := []core.Plugin{
 		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
-		store.New(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
-		physics.New(), scenerender.New(scenerender.Config{Surface: true, World: game.WorldName}),
+		store.NewPlugin(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
+		physics.NewPlugin(), scenerender.NewPlugin(scenerender.Config{Surface: true, World: game.WorldName}),
 		g, &view{game: g, follow: follow},
 	}
 	bar := &loading.Bar{}
-	plugins = append(plugins, loading.New(loading.Config{Show: func(s loading.Status) error {
+	plugins = append(plugins, loading.NewPlugin(loading.Config{Show: func(s loading.Status) error {
 		w, h := win.FramebufferSize()
 		return win.DrawOverlay(bar.Image(w, h, s.Fraction))
 	}}))

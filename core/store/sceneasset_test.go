@@ -349,7 +349,7 @@ func TestLoadSceneChecks(t *testing.T) {
 // version (part of the bake cache key) changes with the types. Binding a
 // world to a scene needs the asset registry.
 func TestPluginSceneImporter(t *testing.T) {
-	p := store.New()
+	p := store.NewPlugin()
 	imp := p.SceneImporter()
 	if err := imp.Import(context.Background(), newInput(t, cushionJSON(1), nil)); err == nil {
 		t.Fatal("imported before the App started")

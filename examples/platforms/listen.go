@@ -72,7 +72,7 @@ func simulate(ctx context.Context, sc Scenario, rec *mixer.Recorder, c *playtest
 		}
 	}
 	stops := &Stops{}
-	app := core.NewApp(store.New(), &Platforms{Tracks: tracks()}, stops, &Sounds{Out: rec, Clips: clips}, &witness{rec: rec})
+	app := core.NewApp(store.NewPlugin(), &Platforms{Tracks: tracks()}, stops, &Sounds{Out: rec, Clips: clips}, &witness{rec: rec})
 	if err := app.Start(); err != nil {
 		return err
 	}

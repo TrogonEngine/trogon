@@ -56,7 +56,7 @@ func TestNewWindowSizeWins(t *testing.T) {
 	o.WindowWidth, o.WindowHeight = 1280, 800
 	s.prefs = &o
 	w, h := s.startSize()
-	s.win = window.New(window.Config{Width: w, Height: h})
+	s.win = window.NewPlugin(window.Config{Width: w, Height: h})
 	again := func(w, h int) {
 		t.Helper()
 		if err := s.keepDesktop(); err != nil {
@@ -71,7 +71,7 @@ func TestNewWindowSizeWins(t *testing.T) {
 	again(1920, 1080)
 	// The window of that size, made smaller by hand, stays so.
 	s.startSize()
-	s.win = window.New(window.Config{Width: 1500, Height: 820})
+	s.win = window.NewPlugin(window.Config{Width: 1500, Height: 820})
 	again(1500, 820)
 }
 

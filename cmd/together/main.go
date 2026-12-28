@@ -134,7 +134,7 @@ func run() error {
 		return err
 	}
 
-	game := together.New(together.Config{Seed: me.seed, Players: len(me.keys)})
+	game := together.NewPlugin(together.Config{Seed: me.seed, Players: len(me.keys)})
 	src := assets.NewMemSource()
 	for _, b := range tour.Assets() {
 		if err := src.Put(b); err != nil {
@@ -142,21 +142,21 @@ func run() error {
 		}
 	}
 	scene := scenerender.Config{World: together.WorldName, Camera: together.Person(me.player).Camera, Log: log}
-	plugins := []core.Plugin{render.NewPlugin(render.Config{Logger: log}), store.New(),
-		assets.NewPlugin(assets.Config{Source: src, Log: log}), physics.New(), terrain.New(together.Terrain()), game}
+	plugins := []core.Plugin{render.NewPlugin(render.Config{Logger: log}), store.NewPlugin(),
+		assets.NewPlugin(assets.Config{Source: src, Log: log}), physics.NewPlugin(), terrain.NewPlugin(together.Terrain()), game}
 	p := &play{last: *ticks, start: time.Now(), game: game, auto: *auto || *headless, seat: together.Seat{Endpoint: end, Keys: me.keys, Local: me.player, Host: me.host}}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if *headless {
 		scene.Width, scene.Height = 64, 36
-		p.app = core.NewApp(append(plugins, null.NewPlugin(null.Config{}), scenerender.New(scene), p)...)
+		p.app = core.NewApp(append(plugins, null.NewPlugin(null.Config{}), scenerender.NewPlugin(scene), p)...)
 		if err = trogon.ParallelSystems(p.app, *workers); err == nil {
 			err = p.headless(ctx)
 		}
 	} else {
 		scene.Surface = true
-		win := window.New(window.Config{Title: fmt.Sprintf("Together: player %d of %d", me.player+1, len(me.keys)), Width: 960, Height: 540, Logger: log})
-		p.app = core.NewApp(append(plugins, win, wgpu.NewPlugin(wgpu.Config{}), scenerender.New(scene), p)...)
+		win := window.NewPlugin(window.Config{Title: fmt.Sprintf("Together: player %d of %d", me.player+1, len(me.keys)), Width: 960, Height: 540, Logger: log})
+		p.app = core.NewApp(append(plugins, win, wgpu.NewPlugin(wgpu.Config{}), scenerender.NewPlugin(scene), p)...)
 		if err = trogon.ParallelSystems(p.app, *workers); err == nil {
 			err = win.Drive(ctx, p.app)
 		}

@@ -166,7 +166,7 @@ func TestCodeInPlayWorld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := core.NewApp(store.New(), gameplay.Plugin{})
+	app := core.NewApp(store.NewPlugin(), gameplay.Plugin{})
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

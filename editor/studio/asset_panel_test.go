@@ -27,7 +27,7 @@ type assetStudio struct {
 func newAssetStudio(t *testing.T) *assetStudio {
 	t.Helper()
 	s := &assetStudio{studio: &studio{root: t.TempDir(), path: "level.scene"}, t: t, size: image.Pt(1280, 800)}
-	a := core.NewApp(store.New(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{})
 	s.must(a.Start())
 	s.must(os.CopyFS(s.root, os.DirFS("../character/testdata")))
 	s.must(os.WriteFile(filepath.Join(s.root, "friend.character"), s.read("guide.character"), 0o600))

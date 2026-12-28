@@ -81,7 +81,7 @@ func TestScrollInLines(t *testing.T) {
 	}
 	defer func() { _ = app.Shutdown() }()
 	es := &wheel{}
-	New(Config{}).bindEvents(es, app.Input())
+	NewPlugin(Config{}).bindEvents(es, app.Input())
 	for _, c := range []struct {
 		dx, dy       float64
 		mode         gpucontext.ScrollDeltaMode

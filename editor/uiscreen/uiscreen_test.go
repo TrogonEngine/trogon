@@ -16,7 +16,7 @@ import (
 
 func start(t *testing.T) *core.App {
 	t.Helper()
-	a := core.NewApp(store.New())
+	a := core.NewApp(store.NewPlugin())
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

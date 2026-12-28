@@ -51,7 +51,7 @@ func makeSnapshotScene(t testing.TB, n int) *snapshotScene {
 	for i := range n {
 		s.at(mgl32.Vec3{float32(i), 0, -2}, gfx.MeshInstanceComponentID, &mi)
 	}
-	p := New(Config{})
+	p := NewPlugin(Config{})
 	p.viewRect = image.Rect(0, 0, 128, 64)
 	p.reg, p.log, p.alpha = reg, slog.New(slog.DiscardHandler), 1
 	return &snapshotScene{p: p, r: &snapshotRenderer{enabled: true}, w: &core.World{}, s: s, reg: reg}

@@ -28,7 +28,7 @@ func must(t *testing.T, err error) {
 
 func fixture(t *testing.T) (*core.App, string, assets.GUID) {
 	t.Helper()
-	app := core.NewApp(store.New())
+	app := core.NewApp(store.NewPlugin())
 	must(t, app.Start())
 	t.Cleanup(func() { must(t, app.Shutdown()) })
 	root := t.TempDir()

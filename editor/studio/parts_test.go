@@ -60,7 +60,7 @@ func partStudio(t *testing.T) *studio {
 		t.Fatal(err)
 	}
 	copyFile(t, "../examples/minimal/scenes/marker.scene.meta", filepath.Join(root, "marker.scene.meta"))
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{}, partTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{}, partTypes{})
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}

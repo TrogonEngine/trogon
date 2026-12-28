@@ -26,7 +26,7 @@ func TestTwoAgentsTwoSubScenes(t *testing.T) {
 		{AgentID: "a", Token: tokenA, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim, agent.EditScope("room7.scene")}},
 		{AgentID: "b", Token: tokenB, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim, agent.EditScope("room8.scene")}},
 	}
-	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.NewPlugin())
 	root := t.TempDir()
 	docs := map[string]*document.Document{}
 	for _, name := range []string{"room7.scene", "room8.scene"} {

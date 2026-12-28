@@ -14,7 +14,7 @@ import (
 )
 
 func TestDeleteLeaf(t *testing.T) {
-	app := core.NewApp(store.New(), arraysPlugin{})
+	app := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, app.Start())
 	defer app.Shutdown()
 	root := t.TempDir()
@@ -42,7 +42,7 @@ func TestDeleteLeaf(t *testing.T) {
 }
 
 func TestDeleteWithDescendants(t *testing.T) {
-	app := core.NewApp(store.New(), arraysPlugin{})
+	app := core.NewApp(store.NewPlugin(), arraysPlugin{})
 	must(t, app.Start())
 	defer app.Shutdown()
 	root := t.TempDir()

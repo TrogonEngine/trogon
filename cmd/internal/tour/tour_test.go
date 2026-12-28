@@ -61,11 +61,11 @@ func startGame(t testing.TB, device core.Plugin, width, height uint32, seed uint
 		}
 	}
 	g := &game{t: t, crossing: crossing}
-	g.tour = tour.New(tour.Config{Seed: seed, Crossing: crossing, Done: func(core.StateHashRecord) { g.done++ }})
+	g.tour = tour.NewPlugin(tour.Config{Seed: seed, Crossing: crossing, Done: func(core.StateHashRecord) { g.done++ }})
 	g.app = core.NewApp(device, render.NewPlugin(render.Config{}),
-		store.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: tour.WorldName, Width: width, Height: height}),
-		physicsplugin.New(), terrain.New(cfg), g.tour)
+		store.NewPlugin(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
+		scenerender.NewPlugin(scenerender.Config{World: tour.WorldName, Width: width, Height: height}),
+		physicsplugin.NewPlugin(), terrain.NewPlugin(cfg), g.tour)
 	if err := g.app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no adapter: %v", err)

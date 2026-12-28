@@ -12,7 +12,7 @@ cfg.Stream = terrain.StreamBudget{
     MaxSampleBytes: 8 << 20,
     MaxRequests:    4096,
 }
-ground := terrain.New(cfg)
+ground := terrain.NewPlugin(cfg)
 ```
 
 After installing the plugin and creating a terrain, submit requests between ticks on the app goroutine. A simulation system can also submit them with read access to the terrain component and explicit ordering before `terrain.SystemGround`. Serialize access to the map.

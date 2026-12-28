@@ -208,7 +208,7 @@ func TestGameplaySignalLampPreview(t *testing.T) {
 }
 
 func TestGameplaySignalExample(t *testing.T) {
-	a := core.NewApp(store.New(), previewTypes{}, logicTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{})
 	logicCheck(t, a.Start())
 	t.Cleanup(func() { logicCheck(t, a.Shutdown()) })
 	e := &studio{root: t.TempDir(), path: "lift.scene"}

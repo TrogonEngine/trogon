@@ -38,9 +38,9 @@ func WorldPlugins(o Options) ([]core.Plugin, error) {
 		return nil, err
 	}
 	return []core.Plugin{
-		store.New(),
+		store.NewPlugin(),
 		assets.NewPlugin(assets.Config{Source: src}),
-		scenerender.New(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}),
+		scenerender.NewPlugin(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}),
 	}, nil
 }
 

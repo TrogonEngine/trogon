@@ -158,7 +158,7 @@ func TestIdleWorkspaceExpires(t *testing.T) {
 // first fork succeeds and the second gets quota, and no ws:2 world is
 // created; discarding the first frees its share.
 func TestForkRefusedBeforeAllocating(t *testing.T) {
-	h := newHarness(t, agentapi.Config{Tokens: []agentapi.Token{{AgentID: "a", Token: tokenA, Scopes: allScopes()}}, Limits: agent.Limits{MaxWorkspaces: 4}}, store.New())
+	h := newHarness(t, agentapi.Config{Tokens: []agentapi.Token{{AgentID: "a", Token: tokenA, Scopes: allScopes()}}, Limits: agent.Limits{MaxWorkspaces: 4}}, store.NewPlugin())
 	openDoc(t, h)
 	h.p.SetWorkspaceQuota(3 << 10) // the one-entity room forks at 2 KiB
 	a := h.session("a", tokenA)
@@ -180,7 +180,7 @@ func TestForkRefusedBeforeAllocating(t *testing.T) {
 }
 
 func TestDuplicateForkKeepsOriginal(t *testing.T) {
-	h := newHarness(t, agentapi.Config{Limits: agent.Limits{MaxWorkspaces: 2}}, store.New())
+	h := newHarness(t, agentapi.Config{Limits: agent.Limits{MaxWorkspaces: 2}}, store.NewPlugin())
 	openDoc(t, h)
 	a := h.session("a", tokenA)
 	prm := agent.ForkParams{World: "edit:room.scene", Workspace: "ws:original"}

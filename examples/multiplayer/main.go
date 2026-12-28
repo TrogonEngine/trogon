@@ -88,7 +88,7 @@ func run() (rollback.Hash, error) {
 	var hashes [2]rollback.Hash
 	var races [2]race
 	for i := range apps {
-		app := core.NewApp(store.New(), &races[i])
+		app := core.NewApp(store.NewPlugin(), &races[i])
 		apps[i] = app
 		if err := app.Start(); err != nil {
 			return rollback.Hash{}, err

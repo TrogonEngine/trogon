@@ -97,7 +97,7 @@ func (e *studio) simulation() project.Step {
 }
 
 func newSim3D(src assets.Source, log *slog.Logger) (*sim3D, error) {
-	plugins := []core.Plugin{store.NewSimulation(), sim.New()}
+	plugins := []core.Plugin{store.NewSimulation(), sim.NewPlugin()}
 	if src != nil {
 		plugins = append(plugins, assets.NewPlugin(assets.Config{Source: src, DisableMods: true, Log: log}))
 	}

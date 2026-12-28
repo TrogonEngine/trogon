@@ -204,8 +204,8 @@ func TestFramesKeepComingDuringLoads(t *testing.T) {
 		return nil
 	}})
 	probes := &probesPlugin{}
-	app := core.NewApp(dev, render.NewPlugin(render.Config{}), store.New(),
-		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.New(scenerender.Config{Width: 64, Height: 36}), probes)
+	app := core.NewApp(dev, render.NewPlugin(render.Config{}), store.NewPlugin(),
+		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}), scenerender.NewPlugin(scenerender.Config{Width: 64, Height: 36}), probes)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

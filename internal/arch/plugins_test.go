@@ -17,7 +17,7 @@ import (
 
 // Check the actual versions selected by Go together in one headless host.
 func TestPluginSet(t *testing.T) {
-	app := trogon.NewSimulation(diagnostics.New(diagnostics.Config{}))
+	app := trogon.NewSimulation(diagnostics.NewPlugin(diagnostics.Config{}))
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,7 @@ type walkers struct {
 }
 
 func (g *walkers) build() (server.WorldGame, error) {
-	app := core.NewApp(store.New())
+	app := core.NewApp(store.NewPlugin())
 	if err := app.Start(); err != nil {
 		return server.WorldGame{}, err
 	}
@@ -102,7 +102,7 @@ type visitor struct {
 
 func visit(t *testing.T, address netip.AddrPort, key netcode.PublicKey) *visitor {
 	t.Helper()
-	app := core.NewApp(store.New())
+	app := core.NewApp(store.NewPlugin())
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}

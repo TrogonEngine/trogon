@@ -145,7 +145,7 @@ func run(source string) (result string, err error) {
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(root)) }()
 
-	app := core.NewApp(store.New(), &Distribute{})
+	app := core.NewApp(store.NewPlugin(), &Distribute{})
 	if err := app.Start(); err != nil {
 		return "", err
 	}
