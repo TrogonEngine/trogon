@@ -682,7 +682,7 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
         if (dot(sn, v) > 0.0) {
             sn = -sn;
         }
-        let paint = ray_paint(primary,eye+v*primary.t,sn,-v,maps);
+        let paint = ray_paint(primary,eye+v*primary.t,hit_normal(primary),sn,-v,maps);
         rough = paint.rough;
         sn = paint.normal;
     }

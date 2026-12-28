@@ -111,17 +111,17 @@ fn decal_texel(header:u32,field:u32,uv:vec2<f32>,region:vec4<f32>)->vec4<f32>{
 }
 
 // The same blend as in lit.wgsl, from the boxes rayCoverage.packDecals
-// wrote. n is the shading normal at p, on the side of v, which points to
-// where the ray comes from. maps needs the channels that the caller uses.
-fn ray_paint(hit:Hit,p:vec3<f32>,n:vec3<f32>,v:vec3<f32>,maps:RayMaps)->RayPaint{
+// wrote. mesh is hit_normal at p, on either side. n is the shading normal, on
+// the side of v, which points to where the ray comes from. maps needs the
+// channels that the caller uses.
+fn ray_paint(hit:Hit,p:vec3<f32>,mesh:vec3<f32>,n:vec3<f32>,v:vec3<f32>,maps:RayMaps)->RayPaint{
     let m=rt_instances[hit.inst];
     var out=RayPaint(m.albedo.rgb*surface_color(hit).rgb*maps.base,clamp(m.emission.w*maps.mr.b,0.0,1.0),
         m.emission.rgb*maps.glow,take_surface(m.albedo.w)*maps.mr.g,n,maps.occlusion);
     if frame.ray_decals==0u || m.offsets.w==0u {return out;}
     let receiver=(rt_coverage[m.offsets.w+6u]>>8u)&3u;
     if receiver==0u {return out;}
-    var side=hit_normal(hit);
-    if dot(side,n)<0.0 {side=-side;}
+    let side=select(mesh,-mesh,dot(mesh,n)<0.0);
     let at=vec4<f32>(p,1.0);
     let count=rt_coverage[frame.ray_decals];
     // The rows of the box: region, factors, glow, the three rows of its

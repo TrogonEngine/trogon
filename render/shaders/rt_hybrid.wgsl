@@ -110,7 +110,7 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
     let maps=ray_maps(hit,31u);
     var hn = mapped_hit_normal(hit,maps.normal_xy);
     if (dot(hn, rd) > 0.0) { hn = -hn; }
-    let paint = ray_paint(hit,hp,hn,-rd,maps);
+    let paint = ray_paint(hit,hp,hit_normal(hit),hn,-rd,maps);
     hn = paint.normal;
     let albedo = paint.base;
     let to_sun = -frame.sun_dir.xyz;

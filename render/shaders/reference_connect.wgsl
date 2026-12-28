@@ -38,6 +38,29 @@ fn ref_segment(x: vec3<f32>, y: vec3<f32>) -> bool {
     return r > 0.002 && r < RT_FAR && !raw_trace(x, d/r, r-max(0.0001,r*0.00001), true).hit;
 }
 
+// local_target for the point and spot lamps that ref_connect takes. Its area
+// shapes are most of an inlined program, whose size some targets limit.
+fn ref_point_target(k: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+#ifdef TROGON_LIGHT_EXTRAS
+    if (!hit_shares(shadow_mask(k))) { return vec3<f32>(0.0); }
+#endif
+    let at = rt_lights[k].position_range;
+    let delta = at.xyz - p;
+    let d2 = max(dot(delta, delta), 0.0001);
+    let dir = delta * inverseSqrt(d2);
+    let f = d2 / (at.w * at.w);
+    var factor = dot(n, dir) / d2;
+    let shape = rt_lights[k].direction_type;
+    if (shape.w > 0.5) {
+        let cone = rt_lights[k].cone.xy;
+        let spot = clamp((dot(-dir, shape.xyz) - cone.x) * cone.y, 0.0, 1.0);
+        factor *= spot * spot;
+    }
+    if (f >= 1.0 || factor <= 0.0) { return vec3<f32>(0.0); }
+    let fade = 1.0 - f*f;
+    return rt_lights[k].color_shadow.rgb * (factor * fade * fade) * ray_projection(k,p);
+}
+
 fn ref_connect(k: u32, x: vec3<f32>, n: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) -> vec3<f32> {
     let lamp = rt_lights[k].position_range.xyz;
     let z = 2.0*u.x - 1.0;
@@ -51,9 +74,10 @@ fn ref_connect(k: u32, x: vec3<f32>, n: vec3<f32>, u: vec2<f32>, nm: f32, basis:
     let mask = hit_coverage(h);
     if (mask.y < 0.0 || mask.x <= 0.0 || !ref_segment(x,y)) { return vec3<f32>(0.0); }
     let normal = hit_normal(h);
-    let paint = ray_paint(h,y,select(normal,-normal,dot(normal,y-x)>0.0),normalize(x-y),ray_maps(h,3u));
+    let side = select(normal,-normal,dot(normal,y-x)>0.0);
+    let paint = ray_paint(h,y,side,side,normalize(x-y),ray_maps(h,3u));
     let ny = paint.normal;
-    let incident = local_target(k,y,ny,normalize(x-y));
+    let incident = ref_point_target(k,y,ny);
     if (!any(incident>vec3<f32>(0.0))) { return vec3<f32>(0.0); }
     let diffuse = ref_spectrum(paint.base,basis)*ref_curve(m.offsets.w,0u,nm,1.0)*(1.0-paint.metal);
     // Dividing by the light density and applying its balance weight

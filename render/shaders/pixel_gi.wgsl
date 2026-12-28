@@ -182,7 +182,7 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
         var n = hit_normal(hit);
         if (dot(n, d) > 0.0) { n = -n; }
         o = p + n * (0.001 + 0.0001 * hit.t);
-        let paint=ray_paint(hit,p,n,-d,ray_maps(hit,19u));
+        let paint=ray_paint(hit,p,n,n,-d,ray_maps(hit,19u));
         n = paint.normal;
         let albedo = clamp(paint.base, vec3<f32>(0.0), vec3<f32>(1.0));
         sum += beta * paint.glow;

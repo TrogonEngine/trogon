@@ -201,7 +201,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         rt_out[at+28u]=first.tri-mat.offsets.y;
         rt_out[at+29u]=bitcast<u32>(first.uv.x);
         rt_out[at+30u]=bitcast<u32>(first.uv.y);
-        let paint=ray_paint(first,p,n,-guide.leg.direction,ray_maps(first,3u));
+        let paint=ray_paint(first,p,n,n,-guide.leg.direction,ray_maps(first,3u));
         let base=paint.base;
         let rough=paint.rough;
         n=paint.normal;
@@ -541,7 +541,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             let mr=maps.mr;
             // The mesh's side, which offsets and photons keep.
             var side=n;
-            let paint=ray_paint(h,pos,n,-d,maps);
+            let paint=ray_paint(h,pos,n,n,-d,maps);
             n=paint.normal;
             let hit_rough=paint.rough;
             let metal=paint.metal;

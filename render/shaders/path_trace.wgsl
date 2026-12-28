@@ -324,7 +324,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
         let mr = maps.mr;
         // The mesh's side, which offsets and photons keep.
         let side = n;
-        let paint = ray_paint(h,pos,n,-d,maps);
+        let paint = ray_paint(h,pos,n,n,-d,maps);
         n = paint.normal;
         let albedo = clamp(paint.base, vec3<f32>(0.0), vec3<f32>(1.0));
         let g = ref_glass(h);
