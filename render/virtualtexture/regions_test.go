@@ -66,7 +66,7 @@ func TestPageTableMatchesAncestors(t *testing.T) {
 				want := [4]byte{0, 0, byte(c.root), 255}
 				for mip := s.Mip; mip < c.root; mip++ {
 					if e := c.live[Page{x >> mip, y >> mip, mip}]; e != nil {
-						i := e.Value.(slot).index
+						i := e.Value.(*slot).index
 						want = [4]byte{byte(i % c.cfg.Side), byte(i / c.cfg.Side), byte(mip), 255}
 						break
 					}

@@ -459,7 +459,7 @@ func (l *pathLights) prepare(r *Renderer, p *gfx.FramePacket) error {
 			binary.LittleEndian.PutUint32(at, binary.LittleEndian.Uint32(at)|1<<31)
 		}
 	}
-	l.changed = lightChange(l.last, p.Lights[:n], [...][2]mgl32.Vec3{{l.sun.Color, p.Sun.Color}, {l.moon.Color, p.Moon.Color}})
+	l.changed = lightChange(l.last, p.Lights[:n], [2]*gfx.DirectionalLight{&l.sun, &p.Sun}, [2]*gfx.DirectionalLight{&l.moon, &p.Moon})
 	l.last, l.sun, l.moon = append(l.last[:0], p.Lights[:n]...), p.Sun, p.Moon
 	l.split = unshared(p.Sun.Channels) != 0 || unshared(p.Moon.Channels) != 0 ||
 		slices.ContainsFunc(p.Lights[:n], func(l gfx.Light) bool { return unshared(l.Channels) != 0 })
@@ -537,7 +537,7 @@ func sameLight(a, b *gfx.Light) bool {
 
 // lightChange is how much of the lamps', the sun's or the moon's light is not what it
 // was. History older than a lamp switch is of little use then.
-func lightChange(last, now []gfx.Light, sky [2][2]mgl32.Vec3) float32 {
+func lightChange(last, now []gfx.Light, sky ...[2]*gfx.DirectionalLight) float32 {
 	share := func(gap, sum float32) float32 {
 		if !(sum > 0) || !finite(gap) || !finite(sum) {
 			return 0
@@ -563,7 +563,24 @@ func lightChange(last, now []gfx.Light, sky [2][2]mgl32.Vec3) float32 {
 		g, m := compare(a, b)
 		gap, sum = gap+g, sum+m
 	}
-	return max(share(gap, sum), share(compare(sky[0][0], sky[0][1])), share(compare(sky[1][0], sky[1][1])))
+	change := share(gap, sum)
+	for _, l := range sky {
+		old, now := l[0], l[1]
+		change = max(change, share(compare(old.Color, now.Color)))
+		// The same radiance from a new direction can move every shadow.
+		// Use the chord length of the unit directions so slow motion decays
+		// gently, and a large turn immediately limits the history.
+		if old.Direction != now.Direction && now.Color.LenSqr() > 0 {
+			if old.Direction.LenSqr() == 0 || now.Direction.LenSqr() == 0 {
+				return 1
+			}
+			turn := old.Direction.Normalize().Sub(now.Direction.Normalize()).Len()
+			if finite(turn) {
+				change = max(change, min(1, turn))
+			}
+		}
+	}
+	return change
 }
 
 // alias fills the table that draws light i with probability power[i] from

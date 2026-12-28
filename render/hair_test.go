@@ -3,12 +3,14 @@ package render
 import (
 	"encoding/binary"
 	"errors"
+	"hash/maphash"
 	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 // lockMesh is a lock of upright strands on a grid that fills a box.
@@ -268,6 +270,63 @@ func TestHairCrowd(t *testing.T) {
 			if !(depth[0] > .1) {
 				t.Fatalf("head %d/%d missing density: %v", i, n, depth)
 			}
+		}
+	}
+}
+
+func TestHairShadowIndexRange(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, d)
+	data := cube()
+	data.Indices = append(data.Indices[:3], 2, 1, 0)
+	data.Submeshes = []gfx.IndexRange{{Count: 3}, {First: 3, Count: 3}}
+	id, err := r.CreateMesh(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Inject two already-loaded ranges without GPU allocation or readback.
+	h := hairVolumes{seed: maphash.MakeSeed(), side: 16, meshes: map[hairPart]hairMesh{{id, 0}: {corners: 1}, {id, 3}: {corners: 2}}}
+	p := packet([]gfx.MeshID{id}, 1)
+	p.Instances[0].Color = mgl32.Vec4{1, 1, 1, 1}
+	p.Instances[0].Transform = mgl32.Ident4()
+	cells := mgl32.Ident4()
+	var hashes [2]uint64
+	for i := range 2 {
+		p.Instances[0].Submesh = uint32(i)
+		bodies, sum, still, err := h.bodies(r, p, &gfx.HairVolume{Radius: 10}, &cells)
+		if err != nil || !still || len(bodies) != 1 || uint64(bodies[0].buffers.corners) != uint64(i+1) {
+			t.Fatalf("fixture %d: %v %v %d", i, err, still, len(bodies))
+		}
+		hashes[i] = sum
+	}
+	if hashes[0] == hashes[1] {
+		t.Error("distinct index ranges have identical static hair shadow keys")
+	}
+}
+
+func TestHairSubmeshVolume(t *testing.T) {
+	s := newStage(t, 64, 64, Config{DisableRayTracing: true})
+	needsCompute(t, s.r)
+	// Each half of the index buffer covers a different side of z=0.
+	m := lockMesh(mgl32.Vec3{.06, .08, .06}, 40, 40, .0005)
+	half := uint32(len(m.Indices) / 2)
+	m.Submeshes = []gfx.IndexRange{{Count: half}, {First: half, Count: half}}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(m), Material: hairMaterial(t, s, mgl32.Vec3{.3, .2, .1}, 1), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-1, 0, 0}, Color: mgl32.Vec3{1, 1, 1}}
+	s.p.HairVolumes = []gfx.HairVolume{{Radius: .15, Rotation: mgl32.QuatIdent()}}
+	if err := s.r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []uint32{0, 1, 0} {
+		s.p.Instances[0].Submesh = part
+		s.finish()
+		var shadow [2]float32
+		for i, z := range []float32{-.03, .03} {
+			shadow[i] = hairAt(t, s.r, mgl32.Vec3{0, 0, z})[0]
+		}
+		t.Logf("submesh %d: %v", part, shadow)
+		if shadow[part] < 1 || shadow[1-part] > .1 {
+			t.Fatalf("submesh %d did not move shadow: %v", part, shadow)
 		}
 	}
 }

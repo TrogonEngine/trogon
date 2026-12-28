@@ -44,11 +44,11 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 		return r.drawOptical(ctx)
 	}
 	// In the ordered pass a slab can also refract a thinner surface
-	// or a billboard drawn behind it. Keep those draws in CPU order.
+	// or a billboard or volume behind it. Keep those draws in CPU order.
 	// Cables read the snapshot but never need a refresh between draws.
-	multiple := len(r.blended) > 1 || len(ctx.Packet.Billboards) > 0 || len(r.blended) == 1 && r.blended[0].count > 1
-	layered := multiple && r.cur.transparentGroup != r.cur.litGroup && r.hasRefractivePanes()
 	volumes := len(r.cur.plumes.draws) > 0
+	multiple := volumes || len(r.blended) > 1 || len(ctx.Packet.Billboards) > 0 || len(r.blended) == 1 && r.blended[0].count > 1
+	layered := multiple && r.cur.transparentGroup != r.cur.litGroup && r.hasRefractivePanes()
 	if !layered && !traced && !volumes && !r.cur.taa.layers.split {
 		if ok, err := r.cur.mixed.replay(r, ctx); ok || err != nil {
 			return err

@@ -120,12 +120,14 @@ fn fs_main(in: LitOut) ->
     }
 #else
     var base_tex = textureSample(base_color_tex, material_sampler, lit_uv(in, 0u));
+#ifndef BASIC_PBR
     let iris_depth = f32(material.uv_sets.w >> 16u) / 65535.0;
     if iris_depth > 0.0 {
         let uv = lit_uv(in,0u);
         let eye = iris_uv(uv,in.normal,in.tangent,in.world,iris_depth);
         base_tex = textureSampleGrad(base_color_tex,material_sampler,eye,dpdx(uv),dpdy(uv));
     }
+#endif
 #endif
 #ifdef NEURAL_BASE_COLOR
     var mr_tex: vec4<f32>;
@@ -176,11 +178,15 @@ fn fs_main(in: LitOut) ->
     // Use the eye vector so mirrored captures and negative scales agree.
     let side = select(1.0, -1.0, material.uv_sets.z != 0u && dot(in.normal, frame.camera_pos.xyz-in.world) < 0.0);
     let geometric = normalize(in.normal)*side;
+#ifndef BASIC_PBR
     let strand = (material.uv_sets.w & 4u) != 0u;
     var fibre_axis = vec3<f32>(0.0);
     if strand {
         fibre_axis = strand_axis(in.world,in.uv,in.tangent.xyz);
     }
+#else
+    let strand = false;
+#endif
     let nx = dpdx(geometric);
     let ny = dpdy(geometric);
     var variance = (dot(nx, nx) + dot(ny, ny)) / 12.0;
@@ -310,6 +316,7 @@ fn fs_main(in: LitOut) ->
     if (game_filters() && variance > 0.0) {
         rough = sqrt(sqrt(min(1.0, alpha * alpha + min(variance, 0.18))));
     }
+#ifndef BASIC_PBR
     if strand {
         layers.axis = fibre_axis;
     } else if (layers.finish.y != 0.0) {
@@ -337,20 +344,22 @@ fn fs_main(in: LitOut) ->
         let depth = width / max(material.subsurface.rgb, vec3<f32>(1e-9));
         layers.transmission = 0.25 * exp(-depth) + 0.75 * exp(-depth / 3.0);
     }
+#endif
     rough = mix(rough, min(rough, 0.12), layers.finish.x);
     var cover_color=albedo;
     var cover_metal=metallic;
+    var sun_focus = 1.0;
+    var standing_water=0.0;
+#ifndef TROGON_DRY_SURFACE
     let local_ground = sample_ground(in.world.xz);
     var coverage_weather = frame.climate.xyz;
     var rain_rate = max(frame.water_light.y,storm_at(in.world.xz).y);
-    var sun_focus = 1.0;
     if local_ground.water.y>=0.0 && abs(local_ground.water.x-in.world.y)<0.18 {
         let pool = smoothstep(0.0004,0.006,local_ground.water.y);
         coverage_weather = vec3<f32>(local_ground.film.xy,pool);
         rain_rate *= local_ground.film.w;
         sun_focus = mix(1.0,clamp(local_ground.water.z,0.0,5.0),smoothstep(0.002,0.025,local_ground.water.y));
     }
-    var standing_water=0.0;
     if (weather_exposure>0.0 && any(coverage_weather.xyz>vec3<f32>(0.0)) && material.alpha.z>=0.0) {
         let slope=smoothstep(0.12,0.94,geometric.y);
         let drift=in.world.xz+frame.wind_phase.xy;
@@ -397,11 +406,14 @@ fn fs_main(in: LitOut) ->
         rough=mix(rough,0.82,snow);
         rough=mix(rough,mix(min(rough,0.19),0.075,pooling),layers.finish.x);
     }
+#endif
     let diffuse = cover_color * ((1.0 - cover_metal) * (1.0 - 0.45 * layers.finish.x));
     var f0 = mix(dielectric_f0, cover_color, cover_metal);
+#ifndef BASIC_PBR
     if (material.film.x > 0.0) {
         f0 = film_f0(min(1.0, abs(dot(n, normalize(frame.camera_pos.xyz - in.world)))), f0, material.film);
     }
+#endif
     let screen = select(screen_shadows(in.clip.xy), vec3<f32>(1.0), material.alpha.z < 0.0);
     let occ = occlusion * screen.x;
     var indirect_n=n;
@@ -589,6 +601,7 @@ fn fs_main(in: LitOut) ->
     color = local.rgb;
     diffuse_energy = local.w;
 #endif
+#ifndef BASIC_PBR
     // Thin dielectric. Sample the same environment as the specular lobe,
     // using Snell's law and a Schlick split at the front interface.
     let ior = material.alpha.w;
@@ -668,6 +681,7 @@ fn fs_main(in: LitOut) ->
         color = mix(color, coat, weight);
         diffuse_energy *= 1.0-weight;
     }
+#endif
     // @surface_style
     color = surface_fog(color, in.world);
 #ifdef CABLE
@@ -687,11 +701,13 @@ fn fs_main(in: LitOut) ->
         let optical = optical_weight(color, opacity);
         return material_color(optical.rgb, optical.a, mask);
     }
+#ifndef BASIC_PBR
     // Blended surfaces retain ordinary coverage. Tag opaque fragments
     // with their per-channel distances and the diffuse share of lighting.
     if frame.grade.w>0.5 && material.subsurface.w>0.0 && material.alpha.z>=0.0 && frame.camera_pos.w<0.5 {
         return material_color(color,skin_tag(material.subsurface.rgb,diffuse_energy,color),mask);
     }
+#endif
     // Positive values above one carry a film mask in the main HDR target.
     // Preserve the normal alpha convention for probes and transparency.
     if frame.water_light.z>0.0 && standing_water>0.0 && frame.camera_pos.w<0.5 && frame.soft.w<0.5 {

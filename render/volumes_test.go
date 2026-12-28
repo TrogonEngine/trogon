@@ -653,3 +653,31 @@ func TestVulkanVolumeSkippedFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestVulkanSmokeThroughGlass(t *testing.T) {
+	s := volumeStage(t, Config{AntiAliasing: AAOff})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	wall := gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: s.unlit(white), Color: white, Transform: mgl32.Translate3D(0, 0, -12).Mul4(mgl32.Scale3D(30, 30, .1))}
+	glass := gfx.Instance{Mesh: s.mesh(shapes.QuadMesh()), Material: s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: .1}), Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4))}
+	s.p.Instances = []gfx.Instance{wall, glass}
+	id := s.volume(block(t, 3, gfx.VolumePoint{Density: .5}))
+	clear := s.settle(3)[32*64+32][0]
+	for _, z := range []float32{-8, -2} {
+		s.p.Volumes = []gfx.Volume{{Volume: id, Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Transform: mgl32.Translate3D(0, 0, z)}}
+		red := s.settle(3)[32*64+32][0]
+		copies := 0
+		for _, pass := range s.r.cmds.Passes {
+			if pass.Label == "refraction" {
+				copies++
+			}
+		}
+		t.Logf("smoke z=%g, copies=%d, red=%g (clear %g)", z, copies, red, clear)
+		want := 1
+		if z < -5 {
+			want = 2
+		}
+		if copies != want || red >= .6*clear || red <= .2*clear {
+			t.Error("wrong smoke transmission")
+		}
+	}
+}

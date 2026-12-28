@@ -526,3 +526,67 @@ func TestPoseProgramLimits(t *testing.T) {
 		t.Fatal("accepted oversized sample table")
 	}
 }
+
+func TestFastPoseLoop(t *testing.T) {
+	var frames []mgl32.Mat4
+	for i := range 5 {
+		frames = append(frames, mgl32.Translate3D(float32(i), 0, 0))
+	}
+	clip, err := NewPoseClip(1, frames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ rate, alpha, want float32 }{
+		{41943068, 0, 3}, {-41943068, 0, 2}, {41943068, .5, 2}, {-41943068, .5, 3},
+	} {
+		p := &gfx.FramePacket{Tick: 1, Alpha: tc.alpha}
+		track := PoseTrack{FramesPerTick: tc.rate}
+		var out [1]mgl32.Mat4
+		clip.sampleActor(p, track, out[:])
+		phase, velocity := clip.phase(track, 0, p)
+		if out[0][12] != tc.want || phase != tc.want || velocity != 0 {
+			t.Fatalf("%+v: CPU %g, GPU inputs %g %g", tc, out[0][12], phase, velocity)
+		}
+	}
+}
+
+func TestVulkanFastPoseLoop(t *testing.T) {
+	s, d := newPoseStage(t, gfx.BackendVulkan, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	var frames []mgl32.Mat4
+	for i := range 5 {
+		frames = append(frames, mgl32.Translate3D(float32(i), 0, 0))
+	}
+	clip, err := NewPoseClip(1, frames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force a new joint buffer through the readback device.
+	tracks := make([]PoseTrack, int(s.r.shared.jointCap)+3)
+	tracks[0].FramesPerTick = 41943068
+	tracks[1].FramesPerTick = -41943068
+	tracks[2].FramesPerTick = .25
+	for range tracks {
+		s.p.AddPalette(1)
+	}
+	if err := s.r.SetPosePlayback(clip, tracks); err != nil {
+		t.Fatal(err)
+	}
+	ref := posePlayback{clip: clip, tracks: tracks}
+	got := make([]mgl32.Mat4, len(tracks))
+	for _, step := range []struct {
+		tick  uint64
+		alpha float32
+	}{{1, 0}, {1, .5}, {2, 0}, {256, .25}} {
+		s.p.Tick, s.p.Alpha = step.tick, step.alpha
+		s.finish()
+		d.checkDispatches(t, s.r, false)
+		if err := d.ReadBuffer(s.r.shared.joints, 0, uploadBytes(got)); err != nil {
+			t.Fatal(err)
+		}
+		ref.sample(s.p)
+		if !slices.Equal(got, ref.scratch) {
+			t.Fatalf("tick %d alpha %v: GPU %v, CPU %v", step.tick, step.alpha, got[:3], ref.scratch[:3])
+		}
+		t.Logf("tick %d alpha %v, forward %g, reverse %g", step.tick, step.alpha, got[0][12], got[1][12])
+	}
+}

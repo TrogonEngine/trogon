@@ -410,3 +410,32 @@ func TestPlacementMotionRadii(t *testing.T) {
 		t.Fatal("configured radius did not resume", st, err)
 	}
 }
+
+func TestAlternatingViewsFinishVisibleGroup(t *testing.T) {
+	for _, budget := range []int{patchBytes / 2, patchBytes} {
+		s := start(t, device(t, null.New(null.Config{})), fixture())
+		if st, err := s.Append(camera(0, 0), 2*patchBytes); err != nil || st.Drawn != 2 {
+			t.Fatal(st, err)
+		}
+		frames := 2 * patchBytes / budget
+		for i := range frames {
+			x := float32(-3 + 6*(i%2))
+			p := camera(x, 0)
+			second := camera(-x, 0).Views[0]
+			second.Width, second.Height = 32, 32
+			p.Views = append(p.Views, second)
+			st, err := s.Append(p, budget)
+			want := 2
+			if i == frames-1 {
+				want = 3
+			}
+			if err != nil || st.Drawn != want || st.UploadedBytes != budget || st.Resident > 5 || st.Evicted != 0 {
+				t.Fatalf("budget %d, frame %d: %+v %v", budget, i, st, err)
+			}
+		}
+		// A completed group yields the slots when priorities change.
+		if st, err := s.Append(camera(3, 0), 2*patchBytes); err != nil || st.Drawn != 3 || st.Evicted != 2 {
+			t.Fatal(st, err)
+		}
+	}
+}

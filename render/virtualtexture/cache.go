@@ -104,7 +104,7 @@ func (c *Cache) advance() {
 			c.fading[p] = age + 1
 		}
 		if p.Mip >= c.selected {
-			c.paint(p, c.live[p].Value.(slot))
+			c.paint(p, *c.live[p].Value.(*slot))
 		}
 	}
 }
@@ -162,7 +162,7 @@ func (c *Cache) hide(p Page) {
 	for mip := max(c.selected, p.Mip+1); mip < c.root; mip++ {
 		parent := Page{p.X >> (mip - p.Mip), p.Y >> (mip - p.Mip), mip}
 		if e := c.live[parent]; e != nil {
-			c.paint(p, e.Value.(slot))
+			c.paint(p, *e.Value.(*slot))
 			return
 		}
 	}
@@ -184,7 +184,7 @@ func (c *Cache) selectMip(mip int) {
 	for level := old - 1; level >= mip; level-- {
 		for p, e := range c.live {
 			if p.Mip == level {
-				c.paint(p, e.Value.(slot))
+				c.paint(p, *e.Value.(*slot))
 			}
 		}
 	}
@@ -294,24 +294,30 @@ func (c *Cache) publish(mip, budget int, pyramid bool) (s Stats, err error) {
 			continue
 		}
 		delete(c.failed, p)
-		i := len(c.live) + 1
-		if i > capacity {
-			victim := c.lru.Remove(c.lru.Back()).(slot)
-			i = victim.index
+		// Read succeeded. Reuse the victim's node and its physical slot
+		// together, keeping the LRU allocation-free once the atlas is full.
+		var e *list.Element
+		if len(c.live) == capacity {
+			e = c.lru.Back()
+			victim := e.Value.(*slot)
 			delete(c.live, victim.page)
 			delete(c.fading, victim.page)
 			if victim.page.Mip >= mip {
 				c.hide(victim.page)
 			}
+			c.lru.MoveToFront(e)
 			s.Evicted++
+		} else {
+			e = c.lru.PushFront(&slot{index: len(c.live) + 1})
 		}
-		c.store(i)
-		page := slot{p, i}
-		c.live[p] = c.lru.PushFront(page)
+		page := e.Value.(*slot)
+		page.page = p
+		c.store(page.index)
+		c.live[p] = e
 		if c.fadeFrames != 0 {
 			c.fading[p] = 0
 		}
-		c.paint(p, page)
+		c.paint(p, *page)
 		s.Loaded++
 		s.Pending--
 	}

@@ -106,8 +106,14 @@ func (p *ReferencePreview) Beauty(denoise bool) []mgl32.Vec3 {
 	var variance []float32
 	if denoise && p.count > 1 {
 		variance = make([]float32, len(p.pixels))
+		noisy := false
 		for i := range variance {
 			variance[i] = max(0, p.pixels[i].scatter) / (float32(p.count) * float32(p.count-1))
+			noisy = noisy || variance[i] > 0
+		}
+		// Without a noisy pixel, no neighbour can supply a missing estimate.
+		if !noisy {
+			variance = nil
 		}
 	}
 	return p.beauty(variance)
@@ -176,6 +182,14 @@ func (p *ReferencePreview) filterOutliers(src, dst []mgl32.Vec3, variance []floa
 			}
 			mean := sum.Mul(1 / count)
 			spread := max(0, squares/count-mean.LenSqr())
+			// Subtracting shared photon flux can leave roundoff in the
+			// path variance. Even a black pixel can inherit it from nearby
+			// hits. Below one float32 spacing at the scale of the proposed
+			// change there is no evidence of noise to correct.
+			const epsilon = 0x1p-23
+			if variance[i] <= epsilon*epsilon*mean.LenSqr() {
+				continue
+			}
 			// Preserve bright pinpoints with a well-resolved signal.
 			if closest > spread && !(mean.Dot(src[i]) < 0 && mean.LenSqr() > 16*variance[i]) {
 				dst[i] = src[i].Add(mean.Mul(1 - spread/closest))

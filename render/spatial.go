@@ -21,15 +21,15 @@ func (e *edgeTargets) release(r *Renderer) {
 }
 
 func (r *Renderer) edgeInputKey() gfx.PipelineKey {
-	if r.fsr() || r.fidelity != nil || r.adapter.SceneLinear {
-		f := uint32(4 | 32) // EDGE_INPUT and FSR_INPUT
-		if r.aa == AAFXAA {
-			f |= 2
-		}
-		return r.scenePostKey(f, hdrFormat)
-	}
+	return r.edgeInputFor(r.aa)
+}
+
+func (r *Renderer) edgeInputFor(aa AntiAliasing) gfx.PipelineKey {
 	f := uint32(4) // EDGE_INPUT
-	if r.aa == AAFXAA {
+	if r.fsr() || r.fidelity != nil || r.adapter.SceneLinear {
+		f |= 32 // FSR_INPUT
+	}
+	if aa == AAFXAA {
 		f |= 2 // before a style (camera_style.go)
 	}
 	return r.scenePostKey(f, hdrFormat)

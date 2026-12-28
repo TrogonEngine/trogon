@@ -18,6 +18,7 @@ type probe struct {
 	slot        uint32 // cube index in the environment arrays, 1..MaxProbes
 	pending     bool   // to be captured at the next frame that places it
 	captured    bool
+	explicit    bool        // requested by CaptureProbe, ahead of sky invalidations
 	lastCapture uint64      // successful submission number
 	sky         weather.Sky // procedural lighting used by this capture
 	label       string
@@ -45,7 +46,7 @@ func (r *Renderer) CaptureProbe(id gfx.ProbeID) error {
 	if !ok {
 		return fmt.Errorf("%w: probe %x", gfx.ErrInvalidHandle, uint64(id))
 	}
-	p.pending = true
+	p.pending, p.explicit = true, true
 	return nil
 }
 
@@ -103,6 +104,7 @@ func (c environmentCaptures) finish(r *Renderer, err error) {
 	if c.room != 0 {
 		if err == nil {
 			if pr, ok := r.probes.Get(probeHandle(c.room)); ok {
+				pr.explicit = false
 				pr.lastCapture = r.stats.Frames
 				pr.sky = r.shared.envSky
 			}
@@ -116,7 +118,7 @@ func (c environmentCaptures) finish(r *Renderer, err error) {
 // prepareEnvironment records the captures this frame needs before its
 // views: the sky when it changed, and one placed probe that is pending. A
 // probe capture draws the scene six times and filters the cube, so the
-// pending probes are spread over frames, one a frame, in placement order
+// pending probes are spread over frames, with placement order breaking ties
 // (§15.18: a level that places eight probes must not stall one frame with
 // 48 scene draws); the renderer is not settled until all are captured. A
 // capture whose pipelines are still being built waits for a later frame.
@@ -175,25 +177,25 @@ func (r *Renderer) prepareEnvironment(p *gfx.FramePacket, captures *environmentC
 	// Explicit requests have priority. Otherwise refresh the most overdue
 	// room so that a fast probe cannot starve later placements.
 	selected, stale, live := -1, -1, -1
-	var overdue uint64
+	var oldest, overdue uint64
 	for i := range min(len(p.Probes), MaxProbes) {
 		pl := &p.Probes[i]
 		pr, ok := r.probes.Get(probeHandle(pl.Probe))
 		if !ok {
 			continue
 		}
-		if pr.pending {
-			if selected < 0 {
-				selected = i
-			}
-			continue
-		}
-		// Mark every stale manual probe, including those beyond this
-		// frame's capture budget. Existing requests get first choice.
+		// A sky change may dirty even the room we just captured.
+		// Prefer first captures, then the oldest successful submission.
 		if pr.captured && pr.sky != s.envSky && (!animated || pl.RefreshFrames == 0) {
 			pr.pending = true
-			if stale < 0 {
-				stale = i
+		}
+		if pr.pending {
+			if pr.explicit {
+				if selected < 0 {
+					selected = i
+				}
+			} else if stale < 0 || pr.lastCapture < oldest {
+				stale, oldest = i, pr.lastCapture
 			}
 			continue
 		}

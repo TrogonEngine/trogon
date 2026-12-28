@@ -212,3 +212,28 @@ func TestSphereBounceAndShadow(t *testing.T) {
 		t.Fatal("return path passed through opaque sphere")
 	}
 }
+
+func TestCloseProbeBlocker(t *testing.T) {
+	light := Surface{Center: vec{0, 0, 1}, U: vec{1, 0, 0}, V: vec{0, 1, 0}, Emission: vec{1, 1, 1}}
+	for _, gap := range []float32{0, 5e-6, 2e-5} {
+		for _, wall := range []Surface{
+			{Center: vec{0, 0, gap}, U: light.U, V: light.V},
+			{Center: vec{0, 0, gap + .125}, Radius: .125},
+		} {
+			faces, _, err := prepare([]Surface{light, wall}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := vec{}
+			if gap == 0 {
+				want = light.Emission
+			}
+			if got := radiance(vec{}, vec{0, 0, 1}, faces, nil); got != want {
+				t.Errorf("gap %g, radius %g: got %v, want %v", gap, wall.Radius, got, want)
+			}
+			if i, _ := intersect(vec{}, vec{0, 0, 1}, 2, faces, 1, 0); i != 0 {
+				t.Error("secondary ray hit its source")
+			}
+		}
+	}
+}

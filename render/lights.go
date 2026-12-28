@@ -32,6 +32,12 @@ type lightSelection struct {
 	scores []float32
 }
 
+// Each view remembers only candidates eligible for a bonus.
+type selectedLight struct {
+	index int32
+	light gfx.Light
+}
+
 // effectiveRange returns a light's range: Range, or where its intensity
 // falls to 1% of a unit light.
 func effectiveRange(l *gfx.Light) float32 {
@@ -393,6 +399,16 @@ func (r *Renderer) prepareLights(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 			}
 			preferred = t.favored
 		}
+		// Packet indices can change owners. As on the GPU, only the same
+		// light at the same index inherits its bonus.
+		for j := range t.previousLights {
+			prev := &t.previousLights[j]
+			if i := prev.index; int(i) < len(p.Lights) && !sameOwner(&prev.light, &p.Lights[i]) {
+				preferred[i] = 0
+			}
+		}
+		t.previousLights = t.previousLights[:0]
+		priority := priorityCount(r.cfg)
 		before := r.stats.Lights.Overflow
 		order = r.selectLights(p.Lights, f.CameraPos.Vec3(), preferred, t.frames)
 		lb.plan.visible = lb.plan.visible[:0]
@@ -413,6 +429,9 @@ func (r *Renderer) prepareLights(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 			// A newly preferred light can change the order on the next frame.
 			if (r.cfg.PixelLights == 0 || n <= r.cfg.PixelLights) && preferred[i] != t.frames-1 {
 				eligible = false
+			}
+			if n <= priority {
+				t.previousLights = append(t.previousLights, selectedLight{i, *l})
 			}
 			t.picked[i] = t.frames
 			if n <= r.cfg.PixelLights {

@@ -105,7 +105,7 @@ fn fs_mask(in: ShadowOut) {
 #endif
         if (material.alpha.z < 0.0) {
             let phase = fract(in.clip.z * 241.0);
-            let r = fract(52.9829189 * fract(dot(floor(in.clip.xy),vec2<f32>(0.06711056,0.00583715))) + phase);
+            let r = fract(52.9829189 * fract(dot(floor(in.clip.xy - shadow.tile.xy),vec2<f32>(0.06711056,0.00583715))) + phase);
             if (a <= r) { discard; }
         } else if (a < material.alpha.x) { discard; }
     }

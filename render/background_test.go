@@ -1,7 +1,10 @@
 package render
 
 import (
+	"errors"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -280,5 +283,82 @@ func TestDisableRayTracingSkipsMeshBuild(t *testing.T) {
 	}
 	if r.rt.on || r.rt.bvh.pending() != 0 || len(r.rt.meshes) != 0 {
 		t.Fatal("ray tracing or mesh construction active on raster-only renderer")
+	}
+}
+
+type pipelineCountingDevice struct {
+	*null.Device
+	builds atomic.Int64
+}
+
+func (d *pipelineCountingDevice) CreatePipeline(desc *gfx.PipelineDesc) (gfx.PipelineID, error) {
+	d.builds.Add(1)
+	return d.Device.CreatePipeline(desc)
+}
+
+func TestGetClaimsQueuedPipeline(t *testing.T) {
+	d := &pipelineCountingDevice{Device: null.New(null.Config{})}
+	r, err := New(d, Config{NoBackgroundPrewarm: true, Logger: quietLogger()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, d.Device)
+	k := r.defMat.lit
+	d.builds.Store(0)
+	gate := make(chan struct{})
+	r.cache.gate = gate
+	r.cache.Request(k)
+	if _, err = r.cache.Get(k); err != nil {
+		close(gate)
+		t.Fatal(err)
+	}
+	close(gate)
+	// Wait for the next distinct job to finish on the same serial worker.
+	r.cache.Request(depthKey(false))
+	waitSettled(t, r.Pipelines())
+	if n := d.builds.Load(); n != 2 {
+		t.Errorf("two distinct keys caused %d builds", n)
+	}
+}
+
+func TestActivePipelineShared(t *testing.T) {
+	for _, failure := range []error{nil, errors.New("driver error")} {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			var calls atomic.Int32
+			dev := null.New(null.Config{RejectShader: func(string) error {
+				calls.Add(1)
+				<-release
+				return failure
+			}})
+			c := newPipelineCache(dev, quietLogger(), 0, nil)
+			defer func() {
+				if err := errors.Join(c.close(), dev.Close()); err != nil {
+					t.Error(err)
+				}
+			}()
+			k := gfx.PipelineKey{Shader: "shared"}
+			if err := c.register(&gfx.ShaderProgram{Name: k.Shader, WGSL: "@vertex fn main() {}"}); err != nil {
+				t.Fatal(err)
+			}
+			c.Request(k)
+			synctest.Wait()
+			var id gfx.PipelineID
+			var getErr, prewarmErr error
+			go func() { id, getErr = c.Get(k) }()
+			go func() { prewarmErr = c.Prewarm(k) }()
+			synctest.Wait()
+			if c.Settled() || calls.Load() != 1 {
+				t.Errorf("expected one pending build: %d attempts", calls.Load())
+			}
+			close(release)
+			synctest.Wait()
+			if calls.Load() != 1 || !c.Settled() || !errors.Is(prewarmErr, getErr) || (getErr != nil) != (failure != nil) {
+				t.Fatalf("attempts %d, get %v, prewarm %v", calls.Load(), getErr, prewarmErr)
+			}
+			if got, ok := c.Lookup(k); got != id || ok != (failure == nil) {
+				t.Fatal("inconsistent cached result", got, id, ok)
+			}
+		})
 	}
 }

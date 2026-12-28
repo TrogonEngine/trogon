@@ -393,3 +393,33 @@ func BenchmarkVulkanLightBudget(b *testing.B) {
 		}
 	}
 }
+
+func TestLightPriorityAfterReorder(t *testing.T) {
+	for _, pixels := range []int{0, 1} {
+		r, d := newRenderer(t, null.Config{}, Config{LocalLights: 1, PixelLights: pixels})
+		defer closeAll(t, r, d)
+		p := packet(nil, 0)
+		a := gfx.Light{Position: mgl32.Vec3{0, 0, -3}, Color: mgl32.Vec3{1, 0, 0}, Intensity: 1, Range: 5}
+		b := a
+		b.Color, b.Intensity = mgl32.Vec3{0, 0, 1}, .95
+		p.Lights = []gfx.Light{a, b}
+		check := func(index int) {
+			t.Helper()
+			p.Frame++
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+			v := &r.views[0]
+			if v.picked[index] != v.frames {
+				t.Errorf("pixel budget %d, frame %d: expected %d, got %v", pixels, p.Frame, index, v.picked)
+			}
+		}
+		check(0)
+		p.Lights[0], p.Lights[1] = p.Lights[1], p.Lights[0]
+		check(1)
+		p.Lights[0].Intensity = 1.1
+		check(1) // the unchanged winner keeps its own bonus
+		p.Lights[0].Intensity = 1.3
+		check(0)
+	}
+}

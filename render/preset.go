@@ -125,7 +125,11 @@ func (r *Renderer) setQuality(name string, mode AntiAliasing) error {
 	wasInput := r.edgeInputKey()
 	r.aa, r.stats.Preset = aa, name
 	if r.temporal() && !wasTemporal {
-		r.cache.Request(temporalKey(), motionKey())
+		keys := r.temporalKeys()
+		if r.morphs.registered {
+			keys = append(keys, r.morphKeys(motionKey())...)
+		}
+		r.cache.Request(keys...)
 	}
 	if wasTemporal != r.temporal() {
 		r.motion.release(r)
@@ -212,6 +216,10 @@ func (r *Renderer) msaa() bool {
 	return r.aa == AAMSAA4x || r.aa == AAQuality || r.aa == AATemporal4x
 }
 
+func (r *Renderer) temporalKeys() []gfx.PipelineKey {
+	return []gfx.PipelineKey{temporalKey(), particleMotionKey(), motionKey(), streamMotionKey(), r.skinKey(motionKey())}
+}
+
 func (r *Renderer) temporal() bool { return r.aa == AATemporal || r.aa == AATemporal4x }
 
 func (r *Renderer) spatial() bool {
@@ -270,10 +278,20 @@ func (r *Renderer) sceneKey(k gfx.PipelineKey, write bool) gfx.PipelineKey {
 	return k
 }
 func (r *Renderer) msKeys() []gfx.PipelineKey {
-	return []gfx.PipelineKey{
+	keys := []gfx.PipelineKey{
 		multisampled(r.defMat.lit, true), multisampled(r.skinKey(r.defMat.lit), true),
 		multisampled(errorKey(false), true), multisampled(skyKey(), false), multisampled(quadKey(), false),
 	}
+	if r.drySurfaces {
+		dry := multisampled(r.defMat.lit, true)
+		dry.Lighting = dryLighting
+		keys = append(keys, dry, r.skinKey(dry))
+	}
+	if r.msDepthPrepass {
+		depth := depthKey(false)
+		keys = append(keys, multisampled(depth, true), multisampled(r.skinKey(depth), true))
+	}
+	return keys
 }
 func (r *Renderer) requestSamples(k gfx.PipelineKey) {
 	r.cache.Request(multisampled(k, true))

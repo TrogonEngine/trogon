@@ -9,7 +9,8 @@ import (
 )
 
 // PassSample records render-thread CPU time and recorded commands for one
-// pass in one view. Encode includes synchronous waits and excludes frame submission.
+// pass or capture stage. View is -1 for frame-wide work.
+// Encode includes synchronous waits and excludes frame submission.
 // A draw or dispatch counts once, even when indirect.
 type PassSample struct {
 	Name                        string
@@ -88,7 +89,10 @@ type frameProfile struct {
 }
 
 // ProfileFrame renders one frame and returns CPU and, on devices with
-// timestamp queries, GPU samples. Native query readback blocks. Use at a
+// timestamp queries, GPU samples. Like CaptureNextFrame, it includes
+// frame and view setup, environment, output and finalization. GPU
+// intervals measure the recorded passes, not wall-clock frame time.
+// Native query readback blocks. Use at a
 // capture boundary, not in a continuous render loop. A readback error may
 // accompany valid CPU samples for an already submitted frame.
 func (r *Renderer) ProfileFrame(p *gfx.FramePacket) ([]PassSample, error) {
@@ -119,8 +123,8 @@ func (r *Renderer) submitFrame() (gfx.SubmissionIndex, error) {
 	if !ok {
 		return r.dev.Submit(&r.cmds)
 	}
-	// Include pre-view probe captures and trailing blits in the query order,
-	// but only attribute subpasses inside each registered pass to its sample.
+	// Match GPU intervals to the command ranges recorded for each stage,
+	// including pre-view probe captures and trailing blits.
 	var starts []int
 	for i, c := range r.cmds.Cmds {
 		if c.Op == gfx.OpBeginPass || c.Op == gfx.OpBeginCompute {

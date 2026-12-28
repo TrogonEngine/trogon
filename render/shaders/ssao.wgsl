@@ -87,6 +87,22 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 const CONTACT_STEPS: i32 = 12;
 const CONTACT_THICKNESS: f32 = 0.15;
 
+// A projected ray sample carries its view-space depth alongside UV and W.
+fn contact_sample(p: vec3<f32>, l: vec3<f32>, step: f32, jitter: f32, i: i32) -> vec4<f32> {
+    let s = p + l * (step * (f32(i) + jitter + 0.5));
+    return vec4<f32>(image_uv(s), s.z);
+}
+
+fn contact_outside(q: vec4<f32>) -> bool {
+    return q.z <= 0.0 || q.x < 0.0 || q.y < 0.0 || q.x >= 1.0 || q.y >= 1.0;
+}
+
+// A blocker lies in front of the ray, within the thickness of the surface.
+fn contact_hit(q: vec4<f32>, bias: f32) -> bool {
+    let gap = view_z(vec2<i32>(q.xy * frame.viewport.xy)) - q.w;
+    return gap > bias && gap < CONTACT_THICKNESS;
+}
+
 fn contact_ray(px: vec2<i32>, p: vec3<f32>, l:vec3<f32>) -> f32 {
     let step = frame.soft.y / f32(CONTACT_STEPS);
     // Start a little off the surface, jittered per pixel.
@@ -95,22 +111,22 @@ fn contact_ray(px: vec2<i32>, p: vec3<f32>, l:vec3<f32>) -> f32 {
     let bias = 0.002 * -p.z + 0.01;
     // Once the bias reaches the thickness no sample can pass both tests.
     if (bias >= CONTACT_THICKNESS) { return 1.0; }
-    for (var i = 0; i < CONTACT_STEPS; i = i + 1) {
-        let s = p + l * (step * (f32(i) + jitter + 0.5));
-        let uv = image_uv(s);
-        if (uv.z <= 0.0) {
-            return 1.0;
-        }
-        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
-            return 1.0;
-        }
-        // In front of the ray (nearer the camera), but not by so much that
-        // it is a separate object far in front.
-        let gap = view_z(vec2<i32>(uv.xy * frame.viewport.xy)) - s.z;
-        if (gap > bias && gap < CONTACT_THICKNESS) {
-            // Fade out towards the ray's end so the shadow has no hard tip.
-            return f32(i) / f32(CONTACT_STEPS);
-        }
+    // March four steps per iteration. Keep the tests in ray order so an
+    // exit or a nearby blocker avoids the remaining depth reads. Fade out
+    // towards the ray's end so the shadow has no hard tip.
+    for (var i = 0; i < CONTACT_STEPS; i += 4) {
+        let q0 = contact_sample(p, l, step, jitter, i);
+        if (contact_outside(q0)) { return 1.0; }
+        if (contact_hit(q0, bias)) { return f32(i) / f32(CONTACT_STEPS); }
+        let q1 = contact_sample(p, l, step, jitter, i + 1);
+        if (contact_outside(q1)) { return 1.0; }
+        if (contact_hit(q1, bias)) { return f32(i + 1) / f32(CONTACT_STEPS); }
+        let q2 = contact_sample(p, l, step, jitter, i + 2);
+        if (contact_outside(q2)) { return 1.0; }
+        if (contact_hit(q2, bias)) { return f32(i + 2) / f32(CONTACT_STEPS); }
+        let q3 = contact_sample(p, l, step, jitter, i + 3);
+        if (contact_outside(q3)) { return 1.0; }
+        if (contact_hit(q3, bias)) { return f32(i + 3) / f32(CONTACT_STEPS); }
     }
     return 1.0;
 }
@@ -132,6 +148,7 @@ fn contact_shadow(px: vec2<i32>, p: vec3<f32>, direction:vec3<f32>, diameter:f32
     return mix(center,0.2*(center+rim),smoothstep(0.35,1.0,pixels));
 }
 
+#ifdef HORIZON_AO
 // Integrate cosine-weighted visibility between the two horizons of
 // each view-aligned slice. The BA channels encode the bent view XY.
 fn horizon_ao(px:vec2<i32>,p:vec3<f32>,n:vec3<f32>)->vec3<f32>{
@@ -174,6 +191,31 @@ fn horizon_ao(px:vec2<i32>,p:vec3<f32>,n:vec3<f32>)->vec3<f32>{
     return vec3<f32>(ao,normalize(bent).xy*0.5+0.5);
 }
 
+#else
+fn ao_tap(p: vec3<f32>, n: vec3<f32>, t: vec3<f32>, b: vec3<f32>, k: vec3<f32>, inv_radius: f32) -> f32 {
+    let s = p + (t * k.x + b * k.y + n * k.z) * frame.ao_settings.x;
+    let uv = image_uv(s);
+    if (uv.z <= 0.0) { return 0.0; }
+    let outside = any(uv.xy < vec2<f32>(0.0)) || any(uv.xy >= vec2<f32>(1.0));
+    if (frame.ao_settings.w < 0.5 && outside) {
+        return 0.0;
+    }
+    let z = view_z(vec2<i32>(uv.xy * frame.viewport.xy));
+    if (!game_filters()) {
+        if (z >= s.z + frame.ao_settings.z) {
+            return clamp(frame.ao_settings.x / max(abs(p.z - z), 1e-4), 0.0, 1.0);
+        }
+        return 0.0;
+    }
+    // Fade across the receiver bias and the outer reach rather
+    // than exposing the outline of every tap on broad planar walls.
+    let separation = abs(p.z - z) * inv_radius;
+    let range = inverseSqrt(1.0 + separation * separation);
+    let penetration = (z - s.z - frame.ao_settings.z) * inv_radius;
+    return range * smoothstep(0.0, 0.08, penetration);
+}
+#endif
+
 fn occlusion(px: vec2<i32>, p: vec3<f32>) -> vec3<f32> {
     // Prefer the closer depth at a silhouette. A clamped neighbour can
     // reconstruct a slightly different position even at the same pixel.
@@ -197,10 +239,12 @@ fn occlusion(px: vec2<i32>, p: vec3<f32>) -> vec3<f32> {
     if (dot(n, -p) < 0.0) {
         n = -n;
     }
-    if frame.soft.z>1.5 {return horizon_ao(px,p,n);}
+#ifdef HORIZON_AO
+    return horizon_ao(px,p,n);
+#else
     // The four reference taps each see a full hemisphere kernel.
     // Game filters combine all 16 rotation phases and need only 8 samples.
-    var kernel = array<vec3<f32>, 12>(
+    let kernel = array<vec3<f32>, 12>(
         vec3<f32>(0.53, 0.18, 0.29), vec3<f32>(-0.41, 0.33, 0.21), vec3<f32>(0.10, -0.62, 0.35),
         vec3<f32>(-0.23, -0.30, 0.64), vec3<f32>(0.71, -0.22, 0.46), vec3<f32>(-0.66, -0.12, 0.52),
         vec3<f32>(0.15, 0.80, 0.41), vec3<f32>(-0.05, 0.12, 0.95), vec3<f32>(0.32, 0.41, 0.72),
@@ -226,30 +270,24 @@ fn occlusion(px: vec2<i32>, p: vec3<f32>) -> vec3<f32> {
     }
     let b = cross(n, t);
     let inv_radius = 1.0 / frame.ao_settings.x;
+    // Constant indices keep the kernel out of dynamically indexed local
+    // memory. Both modes accumulate the first eight taps in the same order.
     var occluded = 0.0;
-    for (var i = 0; i < taps; i = i + 1) {
-        let k = kernel[i];
-        let s = p + (t * k.x + b * k.y + n * k.z) * frame.ao_settings.x;
-        let uv = image_uv(s);
-        if (uv.z <= 0.0) { continue; }
-        let outside = any(uv.xy < vec2<f32>(0.0)) || any(uv.xy >= vec2<f32>(1.0));
-        if (frame.ao_settings.w < 0.5 && outside) {
-            continue;
-        }
-        let z = view_z(vec2<i32>(uv.xy * frame.viewport.xy));
-        if (!game_filters()) {
-            if (z >= s.z + frame.ao_settings.z) {
-                occluded += clamp(frame.ao_settings.x / max(abs(p.z - z), 1e-4), 0.0, 1.0);
-            }
-            continue;
-        }
-        // Fade across the receiver bias and the outer reach rather
-        // than exposing the outline of every tap on broad planar walls.
-        let separation = abs(p.z - z) * inv_radius;
-        let range = inverseSqrt(1.0 + separation * separation);
-        let penetration = (z - s.z - frame.ao_settings.z) * inv_radius;
-        occluded += range * smoothstep(0.0, 0.08, penetration);
+    occluded += ao_tap(p, n, t, b, kernel[0], inv_radius);
+    occluded += ao_tap(p, n, t, b, kernel[1], inv_radius);
+    occluded += ao_tap(p, n, t, b, kernel[2], inv_radius);
+    occluded += ao_tap(p, n, t, b, kernel[3], inv_radius);
+    occluded += ao_tap(p, n, t, b, kernel[4], inv_radius);
+    occluded += ao_tap(p, n, t, b, kernel[5], inv_radius);
+    occluded += ao_tap(p, n, t, b, kernel[6], inv_radius);
+    occluded += ao_tap(p, n, t, b, kernel[7], inv_radius);
+    if (taps > 8) {
+        occluded += ao_tap(p, n, t, b, kernel[8], inv_radius);
+        occluded += ao_tap(p, n, t, b, kernel[9], inv_radius);
+        occluded += ao_tap(p, n, t, b, kernel[10], inv_radius);
+        occluded += ao_tap(p, n, t, b, kernel[11], inv_radius);
     }
     let ao = 1.0 - occluded / f32(taps);
     return vec3<f32>(clamp(1.0 - (1.0 - ao * ao) * frame.ao_settings.y, 0.0, 1.0),0.5,0.5);
+#endif
 }

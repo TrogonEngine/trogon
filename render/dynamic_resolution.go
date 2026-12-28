@@ -21,6 +21,7 @@ type DynamicResolution struct {
 	preset               string
 	cost                 float64 // smoothed fraction of the frame budget
 	slow, fast, cooldown int
+	width, height        uint32
 }
 
 // NewDynamicResolution starts at the renderer's current scale. An explicit
@@ -95,6 +96,13 @@ func (d *DynamicResolution) Update(elapsed time.Duration) (bool, error) {
 		if d.Scale() >= d.maxScale() && d.applied != d.ceiling {
 			return d.apply(d.maxScale())
 		}
+	}
+	// A resize changes the pixel workload. Preserve the scale policy
+	// and cooldown, but discard timing history from the old output.
+	w, h := d.r.stats.OutputWidth, d.r.stats.OutputHeight
+	if w != d.width || h != d.height {
+		d.width, d.height = w, h
+		d.cost, d.slow, d.fast = 1, 0, 0
 	}
 	if d.cooldown > 0 {
 		d.cooldown--

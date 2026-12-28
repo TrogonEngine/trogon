@@ -81,3 +81,40 @@ func TestRepeatingBorder(t *testing.T) {
 		t.Fatal("texture seams do not wrap")
 	}
 }
+
+func TestFilteredLinearMip(t *testing.T) {
+	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA8Unorm, gfx.FormatBC3RGBAUnorm} {
+		for invert := range 2 {
+			data := make([]byte, 8*8*4)
+			for y := range 8 {
+				for x := range 8 {
+					data[(y*8+x)*4+1] = byte(((x + y + invert) % 2) * 255)
+					data[(y*8+x)*4+3] = 255
+				}
+			}
+			if format.IsCompressed() {
+				var err error
+				data, err = bc.Encode(format, 8, 8, data)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			tex := &gfx.TextureData{Width: 8, Height: 8, Format: format, Mips: [][]byte{data}}
+			for _, repeat := range []bool{true, false} {
+				read, err := textureSource(tex, 4, repeat, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				dst := image.NewNRGBA(image.Rect(-1, -1, 5, 5))
+				if err = read(Page{Mip: 1}, dst); err != nil {
+					t.Fatal(err)
+				}
+				for i := 1; i < len(dst.Pix); i += 4 {
+					if g := dst.Pix[i]; g < 127 || g > 128 {
+						t.Fatalf("format %v, inverted %d, repeat %t: roughness %d at %d", format, invert, repeat, g, i/4)
+					}
+				}
+			}
+		}
+	}
+}

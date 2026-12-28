@@ -152,3 +152,43 @@ func TestVulkanGIProxyBurst(t *testing.T) {
 		t.Fatal("ignored explicit model", st)
 	}
 }
+
+func TestGIBurstEqualEnergy(t *testing.T) {
+	c := GIConfig{ProbeBudget: 4, BurstProbeBudget: 32}
+	var g giLighting
+	p := packet(nil, 0)
+	a := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Intensity: 10, Range: 5}
+	b := a
+	b.Position[0], b.Intensity = 40, 0
+	p.Lights = []gfx.Light{a, b}
+	g.schedule(c, p, 256)
+	p.Lights[0].Intensity, p.Lights[1].Intensity = 0, 10
+	if n := g.schedule(c, p, 256); n < 32 {
+		t.Errorf("light moved between rooms, probe budget=%d", n)
+	}
+
+	for range 8 {
+		g.schedule(c, p, 256)
+	}
+	p.Lights[1].Position[0] += 10
+	if n := g.schedule(c, p, 256); n != 32 {
+		t.Fatal("same power in another room", n)
+	}
+}
+
+func TestGIBurstLocalSwitchWithMoon(t *testing.T) {
+	for _, moon := range []bool{false, true} {
+		c := GIConfig{ProbeBudget: 4, BurstProbeBudget: 32}
+		var g giLighting
+		p := packet(nil, 0)
+		p.Lights = []gfx.Light{{Color: mgl32.Vec3{1, 1, 1}, Range: 5}}
+		if moon {
+			p.Lights = append(p.Lights, gfx.Light{Color: mgl32.Vec3{.1, .1, .1}, Intensity: 1e6, Range: 1e6, Position: mgl32.Vec3{0, 1000, 0}})
+		}
+		g.schedule(c, p, 256)
+		p.Lights[0].Intensity = 100
+		if n := g.schedule(c, p, 256); n != 32 {
+			t.Errorf("moon=%t budget=%d want 32", moon, n)
+		}
+	}
+}

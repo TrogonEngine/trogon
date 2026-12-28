@@ -103,3 +103,21 @@ func TestPrewarmSettingsOnSoftware(t *testing.T) {
 		}
 	}
 }
+
+func TestTemporalKeysBeforeFirstSwitch(t *testing.T) {
+	for _, all := range []bool{true, false} {
+		r, d := newRenderer(t, null.Config{}, Config{AntiAliasing: AAOff})
+		defer closeAll(t, r, d)
+		if all {
+			r.PrewarmSettings()
+		} else if err := r.SetAntiAliasing(AATemporal); err != nil {
+			t.Fatal(err)
+		}
+		waitPipelines(t, r)
+		for _, k := range []gfx.PipelineKey{temporalKey(), particleMotionKey(), motionKey(), streamMotionKey(), r.skinKey(motionKey())} {
+			if _, ok := r.cache.peek(k); !ok {
+				t.Errorf("all settings %t: missing %+v", all, k)
+			}
+		}
+	}
+}
