@@ -60,6 +60,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/document"
 )
 
@@ -285,6 +286,9 @@ func withDefaults(l agent.Limits) agent.Limits {
 // present.
 type Plugin struct {
 	assetFiles sync.Mutex
+	assetItems browser.Lister          // for catalog, under assetFiles
+	assetPages assetPages              // for assets.list, under assetFiles
+	assetGUIDs browser.Memo[uuid.UUID] // for indexAssets, under assetFiles
 	core.BasePlugin
 	roots       prefabRoots // viewport_grounded.go
 	cfg         Config
