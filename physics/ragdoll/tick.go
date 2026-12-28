@@ -34,6 +34,7 @@ type runner struct {
 	bodies []pose                  // and its bodies
 	pairs  [][2]int
 	asked  []world.Entity
+	held   bool // the bodies wait for a mesh, which is not rest
 
 	withRoot, withPart   []core.ComponentID
 	visitRoot, visitPart func(world.Entity) bool
@@ -189,12 +190,7 @@ func (t *runner) pose(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		// What the animation writes meanwhile is kept for when it gets up.
 		for k := range l.spec.bones {
 			e := l.joints[l.spec.bones[k].joint]
-			tr, link := t.locals.Get(e), t.links.Get(e)
-			from := pose{link.FromAt, link.FromTurn}
-			if now := poseOf(tr); from.rot != (quat{}) && now != from {
-				link.ToAt, link.ToTurn = now.at, now.rot
-				tr.Position, tr.Rotation = from.at, from.rot
-			}
+			t.links.Get(e).hold(t.locals.Get(e))
 		}
 	}
 	t.end()
@@ -207,6 +203,21 @@ func ease(k, n uint32) float32 {
 	}
 	x := float32(k) / float32(n)
 	return float32(float32(x*x) * (3 - float32(2*x)))
+}
+
+// Share is how much of the pose of a joint is the animation's after
+// [SystemPose]: all of it, 1, while the character is up, nothing while bodies
+// have it, and more by the tick as it gets up. An animation that writes a
+// world.global_transform after world.propagate leaves the rest to the
+// world.transform of the joint. A joint without a Link has nil.
+func (r *Ragdoll) Share(l *Link) float32 {
+	switch {
+	case r.State == Up || l == nil || l.FromTurn == quat{}:
+		return 1
+	case r.State == Rising || r.State == Falling && r.Length > 0:
+		return ease(r.Ticks, r.Length)
+	}
+	return 0
 }
 
 // blend moves a doll that gets up on by a tick.
@@ -239,13 +250,28 @@ func (t *runner) blend(l *live, rd *Ragdoll) {
 
 // handOver ends a rise of no more than a tick without a blend: the joints
 // stay as the animation, or the fall, left them. It is the tick in which an
-// animation that blends by itself starts from the pose in the links.
+// animation that blends by itself starts from the pose in the links. One that
+// falls again in it does so from where it lay.
 func (t *runner) handOver(l *live, rd *Ragdoll) {
 	for _, e := range l.joints {
-		t.links.Get(e).forget()
+		if link := t.links.Get(e); rd.State == Falling {
+			link.hold(t.locals.Get(e))
+		} else {
+			link.forget()
+		}
 	}
 	if rd.Ticks, rd.Length = 0, 0; rd.State == Rising {
 		rd.State = Up
+	}
+}
+
+// hold keeps what the animation wrote to a joint for later, and gives the
+// joint back the pose that it had from the bodies, if it had one.
+func (l *Link) hold(tr *world.Transform) {
+	from := pose{l.FromAt, l.FromTurn}
+	if now := poseOf(tr); from.rot != (quat{}) && now != from {
+		l.ToAt, l.ToTurn = now.at, now.rot
+		tr.Position, tr.Rotation = from.at, from.rot
 	}
 }
 
@@ -268,6 +294,8 @@ func (t *runner) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	t.locals, t.globals = world.Write[world.Transform](ctx, s), world.Write[world.GlobalTransform](ctx, s)
 	t.parents, t.parts = world.Read[world.Parent](ctx, s), world.Read[Part](ctx, s)
 	t.chars, t.rigid = world.Write[physics.CharacterBody](ctx, s), world.Write[physics.RigidBody](ctx, s)
+	sp, _ := physics.SpaceOf(w)
+	t.held = sp.Loading() > 0
 	dt := float32(1) / float32(max(ctx.Time().TickRate, 1))
 	for i := range c.list {
 		l := &c.list[i]
@@ -339,7 +367,9 @@ func (t *runner) step(l *live, rd *Ragdoll, dt float32) error {
 		t.bodies = append(t.bodies, poseOf(t.locals.Get(e)))
 	}
 	if rd.State == Down {
-		t.calm(l, rd, root.Scale[0])
+		if !t.held {
+			t.calm(l, rd, root.Scale[0])
+		}
 		return t.lay(l, rd, root, nil)
 	}
 	if err := t.lay(l, rd, root, &pose{rd.Spot, rd.Heading}); err != nil {

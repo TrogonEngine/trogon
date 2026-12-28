@@ -9,13 +9,15 @@ import (
 	anim "github.com/trogonengine/trogon/animation"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/physics/ragdoll"
 )
 
 // SystemAnimate is the FixedUpdate system that puts the joints of every
 // character whose rig has clips into the pose of the tick, after
 // world.propagate. It writes where they are in the world, and where the
 // parts attached to them are, and nothing else: that is not state, and
-// each tick has it anew from the components. It is there only when a rig
+// each tick has it anew from the components. What a [ragdoll.Ragdoll] has of
+// a joint it leaves to it. It is there only when a rig
 // has Motion and the Config is not Still.
 const SystemAnimate = "characters.animate"
 
@@ -218,10 +220,19 @@ func (m *motion) done(ch *Character) bool {
 	return !ch.Again && ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
 }
 
+// unknown returns the motion a character asks for if there is none of that
+// name, and else 0.
+func (m *motion) unknown(ch *Character) core.Text {
+	if _, ok := m.clips[ch.Motion]; ok {
+		return 0
+	}
+	return ch.Motion
+}
+
 // err says what is wrong with the motion a character asks for.
 func (m *motion) err(ch *Character) error {
-	if _, ok := m.clips[ch.Motion]; ch.Motion != 0 && !ok {
-		return fmt.Errorf("unknown motion %q", ch.Motion)
+	if name := m.unknown(ch); name != 0 {
+		return fmt.Errorf("unknown motion %q", name)
 	}
 	return nil
 }
@@ -270,6 +281,9 @@ type animator struct {
 	chars    world.View[Character, *Character]                         //god3:borrowed
 	local    world.View[world.Transform, *world.Transform]             //god3:borrowed
 	global   world.View[world.GlobalTransform, *world.GlobalTransform] //god3:borrowed
+	dolls    world.View[ragdoll.Ragdoll, *ragdoll.Ragdoll]             //god3:borrowed
+	links    world.View[ragdoll.Link, *ragdoll.Link]                   //god3:borrowed
+	falls    bool                                                      // the world has dolls and links
 	withChar []core.ComponentID
 	visit    func(world.Entity) bool
 }
@@ -296,6 +310,9 @@ func (a *animator) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	a.tick++
 	a.store, a.chars = s, world.Read[Character](ctx, s)
 	a.local, a.global = world.Read[world.Transform](ctx, s), world.Write[world.GlobalTransform](ctx, s)
+	if _, a.falls = ragdoll.Of(w); a.falls {
+		a.dolls, a.links = world.Read[ragdoll.Ragdoll](ctx, s), world.Read[ragdoll.Link](ctx, s)
+	}
 	s.Each(a.withChar, a.visit)
 	if len(a.known) > 64 {
 		for id, k := range a.known {
@@ -306,6 +323,7 @@ func (a *animator) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	}
 	a.store, a.chars = nil, world.View[Character, *Character]{}
 	a.local, a.global = world.View[world.Transform, *world.Transform]{}, world.View[world.GlobalTransform, *world.GlobalTransform]{}
+	a.dolls, a.links = world.View[ragdoll.Ragdoll, *ragdoll.Ragdoll]{}, world.View[ragdoll.Link, *ragdoll.Link]{}
 }
 
 // animate poses one character.
@@ -333,16 +351,26 @@ func (a *animator) animate(e world.Entity) bool {
 		a.known[id] = k
 	}
 	k.seen = a.tick
+	var doll *ragdoll.Ragdoll // if the character is not up
+	if a.falls {
+		if doll = a.dolls.Get(e); doll != nil && doll.State == ragdoll.Up {
+			doll = nil
+		}
+	}
 	for i := range pre.rig.joints {
 		j := &pre.rig.joints[i]
 		up := *place
 		if j.parent >= 0 {
 			up = at[j.parent]
 		}
+		there := a.find(&k.joints[i], pieceID(JointPiece, id, j.seed))
+		if doll != nil && there {
+			a.leave(doll, k.joints[i], pose[i:i+1], a.other[i:i+1])
+		}
 		l := &pose[i]
 		at[i] = world.Compose(up, world.Transform{Position: l.Position, Rotation: l.Rotation, Scale: l.Scale})
-		if g := a.find(&k.joints[i], pieceID(JointPiece, id, j.seed)); g != nil {
-			*g = at[i]
+		if there {
+			a.store.Place(k.joints[i], at[i])
 		}
 	}
 	for i := range pre.parts {
@@ -350,22 +378,35 @@ func (a *animator) animate(e world.Entity) bool {
 		if m.attach < 0 {
 			continue
 		}
-		g := a.find(&k.part[i], pieceID(PartPiece, id, m.seed))
-		if l := a.local.Get(k.part[i]); g != nil && l != nil {
-			*g = world.Compose(at[m.attach], *l)
+		if !a.find(&k.part[i], pieceID(PartPiece, id, m.seed)) {
+			continue
+		}
+		if l := a.local.Get(k.part[i]); l != nil {
+			a.store.Place(k.part[i], world.Compose(at[m.attach], *l))
 		}
 	}
 	return true
 }
 
-// find returns where a piece is in the world, to write, nil for a piece
-// that is gone. It looks the piece up again when its handle is stale.
-func (a *animator) find(e *world.Entity, id uuid.UUID) *world.GlobalTransform {
-	if !a.store.Alive(*e) || a.store.ID(*e) != id {
-		var ok bool
-		if *e, ok = a.store.Lookup(id); !ok {
-			return nil
-		}
+// leave gives the pose of one joint what a ragdoll has of it, with other as
+// scratch.
+func (a *animator) leave(doll *ragdoll.Ragdoll, joint world.Entity, pose, other anim.Pose) {
+	share, tr := doll.Share(a.links.Get(joint)), a.local.Get(joint)
+	if share == 1 || tr == nil {
+		return
 	}
-	return a.global.Get(*e)
+	other[0] = pose[0]
+	pose[0] = anim.Local{Position: tr.Position, Rotation: tr.Rotation, Scale: tr.Scale}
+	pose.Blend(other, share, nil)
+}
+
+// find looks a piece up again when its handle is stale, and reports whether
+// it is there.
+func (a *animator) find(e *world.Entity, id uuid.UUID) bool {
+	if a.store.Alive(*e) && a.store.ID(*e) == id {
+		return true
+	}
+	var ok bool
+	*e, ok = a.store.Lookup(id)
+	return ok
 }

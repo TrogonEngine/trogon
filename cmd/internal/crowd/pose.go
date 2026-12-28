@@ -42,7 +42,6 @@ func (p *Plugin) draw(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		*known = joints{epoch: w.Epoch(), of: make([][]world.Entity, len(at.Walkers))}
 	}
 	local, chars := world.Read[world.Transform](ctx, s), world.Read[presence.Character](ctx, s)
-	global := world.Write[world.GlobalTransform](ctx, s)
 	for i := range at.Walkers {
 		e, ok := s.Lookup(PersonID(i))
 		if !ok {
@@ -59,9 +58,7 @@ func (p *Plugin) draw(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		m := p.moment(at, ground, i, chars.Get(e), ctx.Time().TickRate)
 		p.poser.Pose(p.pose, *local.Get(e), i%len(p.cfg.People.Presets), &m)
 		for k, j := range of {
-			if g := global.Get(j); g != nil {
-				*g = p.pose[k]
-			}
+			s.Place(j, p.pose[k])
 		}
 	}
 }

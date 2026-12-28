@@ -611,6 +611,21 @@ func (s *Store) Previous(e world.Entity) (world.GlobalTransform, bool) {
 	return s.hier.previous(a)
 }
 
+// Place implements world.Store. It does not allocate.
+func (s *Store) Place(e world.Entity, at world.GlobalTransform) {
+	a, ok := s.ark(e)
+	if !ok || !s.hier.gx.Has(a) {
+		return
+	}
+	*s.hier.gx.GetUnchecked(a) = at
+	s.markTransform(e)
+	if i := int(a.ID()); i < len(s.hier.interp) {
+		if st := &s.hier.interp[i]; st.e == a && st.fresh == s.hier.passes {
+			st.prev = at
+		}
+	}
+}
+
 // Teleport implements world.Store. It does not allocate.
 func (s *Store) Teleport(e world.Entity) error {
 	a, ok := s.ark(e)
@@ -885,6 +900,7 @@ type hierarchy struct {
 	// Render interpolation (blueprint §3): each entity's pose at the last
 	// two propagates, indexed by Ark entity ID.
 	interp []interpState
+	passes uint64 // counts propagates
 }
 
 // interpState is one entity's interpolation state. e names the entity it
@@ -894,6 +910,7 @@ type interpState struct {
 	e, parent  ecs.Entity // parent: the resolved parent at the last propagate
 	prev, curr world.GlobalTransform
 	teleport   bool
+	fresh      uint64 // the last propagate that skipped the blend, 0 for none
 }
 
 // node is a sweep node while a rebuild orders them.
@@ -1303,6 +1320,7 @@ func (h *hierarchy) rebuild(s *Store) {
 // (archetype moves do not change an Ark entity).
 func (h *hierarchy) propagate(s *Store) {
 	h.update(s)
+	h.passes++
 	all := h.all
 	h.all = false
 	for k := range h.sweep {
@@ -1356,7 +1374,7 @@ func (h *hierarchy) propagate(s *Store) {
 		}
 		skip := st.e != n.e || st.parent != pe || st.teleport || (n.parent >= 0 && h.flags[n.parent]&outSkip != 0)
 		if skip {
-			st.prev = g
+			st.prev, st.fresh = g, h.passes
 		} else {
 			st.prev = last
 		}

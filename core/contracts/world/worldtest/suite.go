@@ -922,6 +922,23 @@ func testInterpolation(t *testing.T, h *harness) {
 	if pa := prevX(a); pa != 50 {
 		t.Fatalf("a queued teleport did not skip the blend: previous x = %v", pa)
 	}
+	// A system that places it after a propagate sets the pose to blend from
+	// only where that propagate had none.
+	place := func(e world.Entity, x float32) {
+		p := world.IdentityGlobal()
+		p.Position[0] = x
+		s.Place(e, p)
+	}
+	place(a, 60)
+	if x := s.Get(a, world.GlobalTransformComponentID).(*world.GlobalTransform).Position[0]; x != 60 || prevX(a) != 60 {
+		t.Fatalf("placed at 60 after a teleport: x = %v, previous x = %v", x, prevX(a))
+	}
+	s.Propagate()
+	place(a, 61)
+	if pa := prevX(a); pa != 60 {
+		t.Fatalf("placed at 61 a tick later: previous x = %v, want 60", pa)
+	}
+	place(world.Entity{}, 1)
 	// Reparent: the global pose jumps, so the blend is skipped.
 	b := at(3, 1000)
 	s.Propagate()
@@ -1289,6 +1306,7 @@ func testZeroAllocs(t *testing.T, h *harness) {
 		"Each":      func() { s.Each(with, count) },
 		"Propagate": func() { s.Propagate() },
 		"Previous":  func() { _, _ = s.Previous(e) },
+		"Place":     func() { s.Place(e, world.IdentityGlobal()) },
 		"FlushTeleport": func() {
 			buf.Teleport(world.RefID(ID(3)))
 			buf.Flush(s, 1)

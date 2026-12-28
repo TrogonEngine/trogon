@@ -3,12 +3,14 @@ package crowd_test
 import (
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 
+	anim "github.com/trogonengine/trogon/animation"
 	assetsplugin "github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
@@ -25,6 +27,7 @@ import (
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // stage is a floor with one of the people on it, who can fall: characters
@@ -39,7 +42,7 @@ type stage struct {
 
 var victim = uuid.UUID{0xaa}
 
-func newStage(t testing.TB, people *person.People, device core.Plugin, width, height uint32) *stage {
+func newStage(t testing.TB, people *person.People, device core.Plugin, width, height uint32, more ...core.Plugin) *stage {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
 	for _, b := range append(testscene.Assets(), people.Assets...) {
@@ -60,7 +63,11 @@ func newStage(t testing.TB, people *person.People, device core.Plugin, width, he
 	}
 	chars := people.Config()
 	chars.World = "play"
-	st.app = core.NewApp(device, render.NewPlugin(render.Config{}), worldplugin.New(), physicsplugin.New(),
+	if len(more) > 0 {
+		chars.AnimateAfter = []string{terrain.SystemGround}
+		chars.DrawAfter = append(chars.DrawAfter, terrain.SystemDraw)
+	}
+	st.app = core.NewApp(append(more, device, render.NewPlugin(render.Config{}), worldplugin.New(), physicsplugin.New(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scenerender.Config{World: "play", Width: width, Height: height}),
 		presence.New(chars), ragdoll.New(ragdoll.Config{
@@ -70,7 +77,7 @@ func newStage(t testing.TB, people *person.People, device core.Plugin, width, he
 				return cast.Joints(root, dst)
 			},
 			After: []string{presence.SystemPerform},
-		}))
+		}))...)
 	if err := st.app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -217,6 +224,107 @@ func TestSomebodyFalls(t *testing.T) {
 		}
 	}
 	t.Logf("still after %d ticks, on its %s; stands at %.2f", down, lie, root.Position)
+}
+
+// One whose joints presence animates falls as well, and gets up into the
+// pose of its clip without a jump. What is attached to a joint goes along.
+// The ground of a world is made in the same part of the tick.
+func TestAnimatedFalls(t *testing.T) {
+	all, err := everyone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	people := *all
+	people.Rig.Slots = slices.Clone(people.Rig.Slots)
+	for i := range people.Rig.Slots {
+		if s := &people.Rig.Slots[i]; s.ID == "hair" {
+			s.Attach = "head"
+		}
+	}
+	people.Parts = slices.Clone(people.Parts)
+	for i := range people.Parts {
+		if p := &people.Parts[i]; p.Slot == "hair" {
+			p.Skin = uuid.UUID{} // stiff, like a hat
+		}
+	}
+	idle := &anim.Rig{Clips: []anim.Clip{{Name: "idle", Duration: 60, Loop: true}}, Tracks: [][]anim.Track{make([]anim.Track, len(people.Rig.Joints))}}
+	for _, j := range people.Rig.Joints {
+		l := anim.Local{Position: j.Rest.Position, Rotation: j.Rest.Rotation, Scale: j.Rest.Scale}
+		if j.Name == "arm.l" {
+			l.Rotation = l.Rotation.Mul(mgl32.QuatRotate(1, mgl32.Vec3{0, 0, 1}))
+		}
+		idle.Joints = append(idle.Joints, anim.Joint{Parent: j.Parent, Bind: l, InverseBind: j.InverseBind})
+	}
+	people.Rig.Motion = idle
+	st := newStage(t, &people, null.NewPlugin(null.Config{}), 960, 540, terrain.New(terrain.DefaultConfig()))
+	for range 5 {
+		st.tick()
+	}
+	where := func() []mgl32.Vec3 {
+		var at []mgl32.Vec3
+		for _, n := range st.names {
+			at = append(at, st.joint(n).Position)
+		}
+		return at
+	}
+	stood := where()
+	last := stood
+	// step is a tick in which no joint may go further than most.
+	step := func(most float32) {
+		t.Helper()
+		st.tick()
+		now := where()
+		for i := range now {
+			if d := now[i].Sub(last[i]).Len(); d > most {
+				t.Errorf("%s goes %.2f m in a tick", st.names[i], d)
+			}
+		}
+		last = now
+	}
+	if err := st.dolls.Fall(victim, ragdoll.Blow{Impulse: mgl32.Vec3{0, 0, -70}, Point: mgl32.Vec3{0, 1.3, .1}}); err != nil {
+		t.Fatal(err)
+	}
+	for k := 0; !st.dolls.Asleep(victim); k++ {
+		if step(.2); k > 600 {
+			t.Fatal("it does not come to rest")
+		}
+	}
+	head := st.joint("head").Position
+	if head[1] > .5 {
+		t.Errorf("the head is at %.2f m after the fall", head[1])
+	}
+	hair, _ := st.s.Get(must(st.s.Lookup(presence.PartID(victim, person.RigID, "hair.ana"))), world.GlobalTransformComponentID).(*world.GlobalTransform)
+	if d := hair.Position.Sub(head).Len(); d > .01 {
+		t.Errorf("the hair is %.2f m from the head", d)
+	}
+	if _, err := st.dolls.Rise(victim, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for range 70 {
+		step(.1)
+	}
+	root := st.s.Get(must(st.s.Lookup(victim)), world.GlobalTransformComponentID).(*world.GlobalTransform)
+	for i, n := range st.names {
+		want := root.Position.Add(root.Rotation.Rotate(stood[i]))
+		if d := last[i].Sub(want).Len(); d > .002 {
+			t.Errorf("%s is %.3f m from where its clip has it", n, d)
+		}
+	}
+	// And at once, in no time.
+	if err := st.dolls.Fall(victim, ragdoll.Blow{}); err != nil {
+		t.Fatal(err)
+	}
+	for range 60 {
+		step(.2)
+	}
+	if _, err := st.dolls.Rise(victim, 0); err != nil {
+		t.Fatal(err)
+	}
+	st.tick()
+	st.tick()
+	if y := st.joint("head").Position[1]; y < stood[slices.Index(st.names, "head")][1]-.05 {
+		t.Errorf("the head is at %.2f m once it is up", y)
+	}
 }
 
 func must[T any](v T, ok bool) T {

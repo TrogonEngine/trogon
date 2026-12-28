@@ -5,6 +5,8 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
+
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // Chain is a run of joints, each below the one before, whose last joint
@@ -13,7 +15,9 @@ import (
 // rotation. A solver makes at most Iterations passes, and stops sooner once
 // the last joint is within Tolerance of the target, in model units. A
 // target out of reach has the chain point straight at it, as far as the
-// limits let it.
+// limits let it. With limits the chain ends in the pose of all passes that
+// had the last joint nearest: a chain of several hinges side by side may
+// stop short of a target that it could reach.
 //
 // The chain solvers give the same bits on every processor.
 type Chain struct {
@@ -49,6 +53,7 @@ type chainJoint struct {
 	bone   vec3    // to the next joint, in this one's space
 	length float64 // of that bone
 	goal   vec3    // where FABRIK takes the joint
+	best   quat    // the local rotation that had the end nearest, with limits
 }
 
 // Limit bounds how far a joint of a chain turns from its bind rotation. A
@@ -80,7 +85,7 @@ type CCD struct {
 
 // FABRIK solves a chain by moving its joints forwards and backwards along
 // the bones, then turning them to match. It spreads a bend more evenly than
-// CCD, as a spine or a neck.
+// CCD, as a spine or a neck. With limits each pass ends with one of CCD.
 type FABRIK struct {
 	Chain
 	Target mgl32.Vec3
@@ -146,29 +151,45 @@ func (c CCD) Apply(r *Rig, p Pose) {
 	if s == nil {
 		return
 	}
-	target, n := toVec(c.Target), len(s)
+	target := toVec(c.Target)
+	least := c.limit(r, s, target)
 	if c.stretch(r, s, target) {
+		c.keep(s, target, least)
 		c.finish(p, s, c.Weight)
 		return
 	}
 	c.bend(r, s, target)
+	least = c.keep(s, target, least)
 	for range c.Iterations {
 		if c.reached(s, target) {
 			break
 		}
-		for i := n - 2; i >= 0; i-- {
-			at := s[i].at.pos
-			from := s[n-1].at.pos.minus(at).direction(vec3{})
-			to := target.minus(at).direction(vec3{})
-			if from != (vec3{}) && to != (vec3{}) {
-				c.turn(r, s, i, turnBetween(from, to))
-			}
-		}
+		c.sweep(r, s, target)
 		if c.Pole != (mgl32.Vec3{}) {
 			c.swing(r, s, target)
 		}
+		least = c.keep(s, target, least)
 	}
 	c.finish(p, s, c.Weight)
+}
+
+// sweep turns each joint, from the last inwards, so that the end points at
+// the target.
+func (c Chain) sweep(r *Rig, s []chainJoint, target vec3) {
+	n := len(s)
+	for i := n - 2; i >= 0; i-- {
+		at := s[i].at.pos
+		from := s[n-1].at.pos.minus(at).direction(vec3{})
+		to := target.minus(at).direction(vec3{})
+		if from == (vec3{}) || to == (vec3{}) {
+			continue
+		}
+		if by, ok := c.roll(r, s, i, from, to); ok {
+			c.turn(r, s, i-1, by)
+			from = s[n-1].at.pos.minus(at).direction(from)
+		}
+		c.turn(r, s, i, turnBetween(from, to))
+	}
 }
 
 func (f FABRIK) Apply(r *Rig, p Pose) {
@@ -177,11 +198,14 @@ func (f FABRIK) Apply(r *Rig, p Pose) {
 		return
 	}
 	target, n := toVec(f.Target), len(s)
+	least := f.limit(r, s, target)
 	if f.stretch(r, s, target) {
+		f.keep(s, target, least)
 		f.finish(p, s, f.Weight)
 		return
 	}
 	f.bend(r, s, target)
+	least = f.keep(s, target, least)
 	root := s[0].at.pos
 	for i := range s {
 		s[i].goal = s[i].at.pos
@@ -206,11 +230,13 @@ func (f FABRIK) Apply(r *Rig, p Pose) {
 		}
 		if f.Limits != nil {
 			// Limits act on turns, so each pass starts from where they leave
-			// the joints.
+			// the joints, once those have made up for what they were denied.
 			f.aim(r, s)
+			f.sweep(r, s, target)
 			for i := range s {
 				s[i].goal = s[i].at.pos
 			}
+			least = f.keep(s, target, least)
 		}
 	}
 	if f.Limits == nil {
@@ -256,6 +282,37 @@ func (c Chain) start(r *Rig, p Pose, target mgl32.Vec3, weight float32) []chainJ
 	}
 	s[n-1].held = s[n-1].at.rot
 	return s
+}
+
+// limit brings the pose within the limits, for a solve to start from. It
+// returns how far that leaves the end from the target, for keep.
+func (c Chain) limit(r *Rig, s []chainJoint, target vec3) float64 {
+	if c.Limits == nil {
+		return 0
+	}
+	for i := range len(s) - 1 {
+		c.set(r, s, i, quat{1, 0, 0, 0})
+		place(s, i, i+1)
+	}
+	return c.keep(s, target, math.Inf(1))
+}
+
+// keep remembers the pose for finish if its end is nearer to the target than
+// least, and returns the lesser of the two. Limits can take the end away
+// from the target again; without them every pass brings it nearer.
+func (c Chain) keep(s []chainJoint, target vec3, least float64) float64 {
+	n := len(s)
+	if c.Limits == nil {
+		return least
+	}
+	off := s[n-1].at.pos.minus(target).length()
+	if !(off < least) {
+		return least
+	}
+	for i := range n - 1 {
+		s[i].best = s[i].local.rot
+	}
+	return off
 }
 
 func (c Chain) reached(s []chainJoint, target vec3) bool {
@@ -359,11 +416,98 @@ func (c Chain) aim(r *Rig, s []chainJoint) {
 		at := s[i].at.pos
 		from := s[i+1].at.pos.minus(at).direction(vec3{})
 		to := s[i+1].goal.minus(at).direction(vec3{})
-		if from != (vec3{}) && to != (vec3{}) {
-			c.set(r, s, i, turnBetween(from, to))
-			place(s, i, min(i+2, n-1))
+		if from == (vec3{}) || to == (vec3{}) {
+			continue
+		}
+		c.set(r, s, i, turnBetween(from, to))
+		place(s, i, min(i+2, n-1))
+	}
+}
+
+// hinge returns the axis of joint i in model space and the angle it has
+// about it, if its limit is a hinge.
+func (c Chain) hinge(r *Rig, s []chainJoint, i int) (axis vec3, angle float64, ok bool) {
+	if c.Limits == nil || c.Limits[i].Hinge == (mgl32.Vec3{}) {
+		return vec3{}, 0, false
+	}
+	bind := toQuat(r.Joints[s[i].joint].Bind.Rotation).unit()
+	axis = toVec(c.Limits[i].Hinge).direction(vec3{0, 1, 0})
+	angle = bind.conj().mul(s[i].local.rot).unit().angleAbout(axis)
+	return s[i].parent.rot.mul(bind).rotate(axis), angle, true
+}
+
+// angleBetween is how far to turn about a unit axis to bring from nearest to
+// to, from -π to π.
+func angleBetween(from, to, axis vec3) float64 {
+	from, to = from.across(axis), to.across(axis)
+	y, x := axis.dot(from.cross(to)), from.dot(to)
+	if math.Abs(x)+math.Abs(y) < 1e-12 {
+		return 0
+	}
+	return exact.Atan2(y, x)
+}
+
+// roll is the turn of the joint before a hinge about its own bone that lets
+// the hinge take one direction nearest to another. A knee bends in one plane
+// and to one side, which only the hip can turn to the target. It reports
+// false when no turn within the limits helps.
+func (c Chain) roll(r *Rig, s []chainJoint, i int, from, to vec3) (quat, bool) {
+	axis, angle, ok := c.hinge(r, s, i)
+	if !ok || i == 0 {
+		return quat{}, false
+	}
+	bone := s[i].at.pos.minus(s[i-1].at.pos).direction(vec3{})
+	if bone == (vec3{}) {
+		return quat{}, false
+	}
+	limit := c.Limits[i]
+	// near is the cosine of what is left between the directions once the
+	// hinge has turned as far as it can, after a turn of the joint before.
+	near := func(by quat) float64 {
+		axis, from := by.rotate(axis), by.rotate(from)
+		want := turnedBy(angle, angleBetween(from, to, axis))
+		return about(axis, within(want, float64(limit.Min), float64(limit.Max))-angle).rotate(from).dot(to)
+	}
+	// Turning keeps the part of from along the axis, so the axis has to have
+	// the same part of to along it. It has at two angles about the bone, or
+	// comes nearest at one.
+	side, off := axis.across(bone), to.across(bone)
+	x, y := side.dot(off), bone.cross(side).dot(off)
+	size := math.Sqrt(float64(x*x) + float64(y*y))
+	if size < 1e-9 {
+		return quat{}, false
+	}
+	mid := exact.Atan2(y, x)
+	part := max(-1, min(1, (axis.dot(from)-float64(axis.dot(bone)*to.dot(bone)))/size))
+	half := exact.Atan2(math.Sqrt(1-float64(part*part)), part)
+	best, most, helps := quat{}, near(quat{1, 0, 0, 0})+1e-9, false
+	first, second := turnedBy(mid, half), turnedBy(mid, -half)
+	if math.Abs(second) < math.Abs(first) {
+		first, second = second, first
+	}
+	for _, a := range [2]float64{first, second} {
+		up := &s[i-1]
+		by := up.parent.rot.mul(c.limited(r, s, i-1, about(bone, a))).mul(up.at.rot.conj()).unit()
+		if by.rotate(bone).dot(bone) < 1-1e-9 {
+			continue // a hinge there that is not along the bone
+		}
+		if n := near(by); n > most {
+			best, most, helps = by, n+1e-9, true
 		}
 	}
+	return best, helps
+}
+
+// turnedBy adds two angles from -π to π, as one.
+func turnedBy(a, b float64) float64 {
+	a += b
+	switch {
+	case a > math.Pi:
+		return a - 2*math.Pi
+	case a < -math.Pi:
+		return a + 2*math.Pi
+	}
+	return a
 }
 
 // turn adds a model-space turn to joint i, within its limit, and turns the
@@ -385,11 +529,17 @@ func (c Chain) turn(r *Rig, s []chainJoint, i int, by quat) {
 // set adds a model-space turn to the local rotation of joint i, within its
 // limit.
 func (c Chain) set(r *Rig, s []chainJoint, i int, by quat) {
+	s[i].local.rot = c.limited(r, s, i, by)
+}
+
+// limited is the local rotation of joint i after a model-space turn, within
+// its limit.
+func (c Chain) limited(r *Rig, s []chainJoint, i int, by quat) quat {
 	local := s[i].parent.rot.conj().mul(by.mul(s[i].at.rot)).unit()
 	if c.Limits != nil {
 		local = c.Limits[i].clamp(toQuat(r.Joints[s[i].joint].Bind.Rotation).unit(), local, s[i].bone)
 	}
-	s[i].local.rot = local
+	return local
 }
 
 // place finds joints first to last in model space, from the parent of the
@@ -404,9 +554,15 @@ func place(s []chainJoint, first, last int) {
 }
 
 // finish blends the solved rotations with the pose's by weight and writes
-// them. The end joint keeps its model-space rotation.
+// them: with limits, those that brought the end nearest. The end joint keeps
+// its model-space rotation.
 func (c Chain) finish(p Pose, s []chainJoint, weight float32) {
 	n := len(s)
+	if c.Limits != nil {
+		for i := range n - 1 {
+			s[i].local.rot = s[i].best
+		}
+	}
 	if w := float64(min(weight, 1)); w < 1 {
 		for i := range n - 1 {
 			s[i].local.rot = s[i].start.slerp(s[i].local.rot, w)

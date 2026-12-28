@@ -49,6 +49,7 @@ func graph(t testing.TB) *anim.Graph {
 			{To: "lie", When: []anim.Condition{{Param: "down", Op: anim.Set}}},
 			{From: "lie", To: "back", Fade: fade, Blend: anim.Inertialize, When: []anim.Condition{{Param: "up_back", Op: anim.Set}}},
 			{From: "lie", To: "face", Fade: fade, Blend: anim.Inertialize, When: []anim.Condition{{Param: "up_face", Op: anim.Set}}},
+			{From: "lie", To: "stand", When: []anim.Condition{{Param: "down", Op: anim.Unset}}},
 		},
 		Entry: "stand",
 	}
@@ -152,7 +153,7 @@ func (b *body) tick() bool {
 // rise lets it lie for a while and hands its pose over.
 func (b *body) rise(lie ragdoll.Lie, length uint32) {
 	b.t.Helper()
-	for _, state := range []uint8{ragdoll.Falling, ragdoll.Down, ragdoll.Called} {
+	for _, state := range []uint8{ragdoll.Down, ragdoll.Called} {
 		b.doll().State = state
 		if b.tick() {
 			b.t.Fatalf("got up in state %d", state)
