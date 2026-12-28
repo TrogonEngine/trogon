@@ -132,6 +132,15 @@ func (d *Document) SetFilm(strength, ior, thickness float32) error {
 	return d.edit("Thin film", f)
 }
 
+// Surface returns the surface settings that the file holds itself. Those of
+// Values also have the nodes that the graph compiles to.
+func (d *Document) Surface() gfx.SurfaceGraph {
+	if s := d.history[d.cursor].Surface; s != nil {
+		return *s
+	}
+	return gfx.SurfaceGraph{}
+}
+
 func (d *Document) SetSurface(s *gfx.SurfaceGraph) error {
 	f := d.history[d.cursor]
 	f.Surface = s

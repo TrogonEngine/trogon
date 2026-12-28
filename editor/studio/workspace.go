@@ -175,19 +175,21 @@ func (e *studio) functionShortcut(code platform.Key) {
 	if e.char.draft != nil || e.char.reimport != nil || e.char.machine != nil {
 		return
 	}
-	n := int(code-platform.KeyF1) + 1
+	// The keys of the settings are those without modifiers.
+	n := e.pressed(code, e.ctrl).function()
 	s := e.options()
-	if n == s.SettingsKey {
+	if n > 0 && n == s.SettingsKey {
 		e.toggleSettings()
 		return
 	}
 	if e.panelOpen {
 		return
 	}
-	if own := n == s.PlayKey || n == s.SaveKey || n == s.UndoKey || n == s.RedoKey; !own && e.pressKey(code, e.ctrl) {
+	if own := n > 0 && (n == s.PlayKey || n == s.SaveKey || n == s.UndoKey || n == s.RedoKey); !own && e.pressKey(code, e.ctrl) {
 		return
 	}
 	switch n {
+	case 0:
 	case s.PlayKey:
 		e.execute(keyPlay, false)
 	case s.SaveKey:

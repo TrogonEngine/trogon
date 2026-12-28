@@ -49,7 +49,7 @@ const (
 	groupNew     = "New objects"
 	groupRemoved = "Removed objects"
 
-	maxKept = 2000
+	maxKept = 2000 // that the user did not make
 )
 
 // notePlay remembers what the user, and not the game, changed in the copy.
@@ -75,7 +75,8 @@ func (e *studio) comparePlay() *playResult {
 	res := &playResult{scene: e.scene}
 	var yours, games, fresh, gone []playChange
 	for i := range was.Len() {
-		if len(yours)+len(games)+len(gone) >= maxKept {
+		full := len(games)+len(gone) >= maxKept
+		if full && len(yours) == len(e.byHand) {
 			break
 		}
 		obj := was.At(i)
@@ -83,6 +84,9 @@ func (e *studio) comparePlay() *playResult {
 		name := storeName(was, obj)
 		copied, ok := now.Lookup(id)
 		if !ok {
+			if full {
+				continue
+			}
 			c := playChange{group: groupRemoved, label: name, removed: id, removedRevision: was.Revision(obj)}
 			switch n, _ := e.find(id); {
 			case n.locked:
@@ -102,6 +106,10 @@ func (e *studio) comparePlay() *playResult {
 				if f.Class != core.Authored || f.Kind == core.KindArray {
 					continue
 				}
+				mine := e.byHand[core.FieldRef{Entity: id, Component: ct.ID(), Field: f.ID}]
+				if full && !mine {
+					continue
+				}
 				a, ok1 := ct.GetField(was.Get(obj, ct.ID()), f.ID)
 				b, ok2 := ct.GetField(now.Get(copied, ct.ID()), f.ID)
 				if !ok1 || !ok2 || sameValue(a, b) {
@@ -112,7 +120,7 @@ func (e *studio) comparePlay() *playResult {
 				if err := doc.CanKeep(cmd.Field, b); err != nil {
 					c.off = sentence(err)
 				}
-				if e.byHand[cmd.Field] {
+				if mine {
 					c.group, c.on = groupYours, c.off == ""
 					yours = append(yours, c)
 				} else {

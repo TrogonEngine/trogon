@@ -356,3 +356,52 @@ func TestIconTips(t *testing.T) {
 		t.Fatal("the tip stays")
 	}
 }
+
+// A function key with a modifier is a shortcut of its own, whatever the key
+// alone does.
+func TestFunctionKeyWithModifier(t *testing.T) {
+	e := hierarchyStudio(t)
+	writable(e)
+	duplicate := findCommand(e.commandList(), "edit.duplicate")
+	for _, key := range []chord{{key: keyPlay, ctrl: true}, {key: keyPlay, shift: true}, {key: keyPlay, alt: true}} {
+		if msg := e.setShortcut(duplicate, key); msg != "" {
+			t.Fatal(msg)
+		}
+		n := len(e.nodes)
+		selectObjects(t, e, 4)
+		e.ctrl, e.access.shift, e.alt = key.ctrl, key.shift, key.alt
+		e.functionShortcut(key.key)
+		if len(e.nodes) != n+1 || e.play != nil {
+			t.Fatalf("%s: %d objects, want %d; playing %v; %s", key, len(e.nodes), n+1, e.play != nil, e.status)
+		}
+	}
+	e.dropModifiers()
+	e.functionShortcut(keyPlay)
+	if e.play == nil {
+		t.Fatal("the key alone", e.status)
+	}
+	e.functionShortcut(keyPlay)
+}
+
+// The arrows on the Shortcuts page pass over the keys of commands.
+func TestFunctionKeyArrowsSkipCommands(t *testing.T) {
+	e := hierarchyStudio(t)
+	writable(e)
+	if msg := e.useKeyPreset(keyPresets[1]); msg != "" { // F3 finds a command
+		t.Fatal(msg)
+	}
+	e.toggleSettings()
+	e.page = 6
+	for _, want := range []int{1, 4, 6} { // F2 renames, F5 plays
+		clickField(t, e, "settings/save-key/add")
+		if e.prefs.SaveKey != want {
+			t.Fatalf("F%d, want F%d: %s", e.prefs.SaveKey, want, e.prefsMessage)
+		}
+	}
+	for _, want := range []int{4, 1, 0} {
+		clickField(t, e, "settings/save-key/minus")
+		if e.prefs.SaveKey != want {
+			t.Fatalf("back to F%d, want F%d: %s", e.prefs.SaveKey, want, e.prefsMessage)
+		}
+	}
+}

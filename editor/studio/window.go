@@ -18,6 +18,7 @@ type windowState struct {
 	closing      *closePrompt
 	quitApproved bool
 	maximized    bool
+	sizeSet      [2]int // the size in the settings when the window opened
 }
 
 type closePrompt struct {
@@ -63,7 +64,8 @@ func (e *studio) finishClose() bool {
 		e.quitApproved = true
 		return true
 	}
-	e.ctrl, e.design.mods, e.design.held = false, 0, 0
+	e.dropModifiers() // the question takes their release
+	e.design.held = 0
 	e.closing = &closePrompt{}
 	e.buttons, e.painted = e.buttons[:0], image.Point{}
 	return false

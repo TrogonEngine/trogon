@@ -172,7 +172,7 @@ func (e *studio) paintPeer(p painter, x, z, y int, peers []signalPeer, at int, n
 			for j := range e.nodes {
 				if e.nodes[j].id == peer.id {
 					e.pick(j, false)
-					*ui = logicPanel{doc: doc, id: peer.id, selected: peer.index, paused: ui.paused}
+					*ui = logicPanel{doc: doc, id: peer.id, selected: peer.index}
 					e.focusPicked()
 					e.remember()
 					return

@@ -311,6 +311,7 @@ func (e *studio) openAssets(a *core.App) error {
 			e.library.items, e.library.sourceNames = cards, names
 			e.library.models = models
 			e.assetsChanged()
+			e.out.stale.Store(true) // the baker may have another answer
 			e.library.page = min(e.library.page, max(0, len(models)-1)/modelRows*modelRows)
 			e.out.reports++
 			switch {

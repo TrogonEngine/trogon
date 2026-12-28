@@ -27,6 +27,13 @@ type logBuffer struct {
 	tee  io.Writer // also gets everything; nil for none
 }
 
+func newLog(open func() io.Writer) (b logBuffer) {
+	if open != nil {
+		b.tee = open()
+	}
+	return b
+}
+
 func (b *logBuffer) Write(p []byte) (int, error) {
 	if b.tee != nil {
 		_, _ = b.tee.Write(p)
@@ -72,7 +79,7 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	if err != nil {
 		return nil, nil, status, err
 	}
-	g := &game{dir: dir, log: logBuffer{tee: cfg.GameLog}, stop: make(chan struct{}), recycle: make(chan *image.RGBA, 1)}
+	g := &game{dir: dir, log: newLog(cfg.GameLog), stop: make(chan struct{}), recycle: make(chan *image.RGBA, 1)}
 	defer func() {
 		if status.PID == 0 {
 			g.close()
@@ -94,7 +101,7 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	// A build that is stopped leaves its working files behind. Here they go
 	// with the rest.
 	build.Env = append(build.Environ(), "GOTMPDIR="+dir)
-	output := logBuffer{tee: cfg.BuildLog}
+	output := newLog(cfg.BuildLog)
 	build.Stderr = &output
 	build.WaitDelay = time.Second
 	if err := build.Run(); err != nil {
