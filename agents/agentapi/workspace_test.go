@@ -262,3 +262,58 @@ func TestBatchOnForeignWorkspace(t *testing.T) {
 	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:2"}, nil)
 	b.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:2", Commands: []agent.BatchCommand{{Op: agent.OpSpawn, Entity: id(1)}}}, nil)
 }
+
+// TestPlanTokenCoversMovedChildren: a large delete needs a plan for what it
+// takes when it runs, also for children that the batch itself, or somebody
+// else since the dry run, put below the deleted entity.
+func TestPlanTokenCoversMovedChildren(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, store.New())
+	d := openDoc(t, h)
+	c := h.session("a", tokenA)
+	const doc = "edit:room.scene"
+	spawn := []agent.BatchCommand{{Op: agent.OpSpawn, Entity: id(1)}}
+	var gather []agent.BatchCommand
+	for n := 2; n <= 61; n++ {
+		spawn = append(spawn, agent.BatchCommand{Op: agent.OpSpawn, Entity: id(n)})
+		gather = append(gather, agent.BatchCommand{Op: agent.OpReparent, Entity: id(n), Parent: id(1)})
+	}
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: spawn}, nil)
+	entities := func() int {
+		var tree agent.TreeResult
+		c.ok(agent.MethodWorldTree, agent.TreeParams{World: doc}, &tree)
+		return tree.Total
+	}
+	remove := agent.BatchParams{World: doc, Commands: append(gather, agent.BatchCommand{Op: agent.OpDespawn, Entity: id(1)})}
+	plan := func() string {
+		t.Helper()
+		dry := remove
+		dry.DryRun, dry.PlanToken = true, ""
+		var res agent.BatchResult
+		c.ok(agent.MethodCmdBatch, dry, &res)
+		if res.PlanToken == "" {
+			t.Fatal("the dry run gave no token")
+		}
+		return res.PlanToken
+	}
+	c.fail(agent.MethodCmdBatch, remove, core.CodeInvalid)
+	remove.PlanToken = plan()
+	onApp(t, h, func() {
+		if _, err := d.Reparent([]uuid.UUID{uuid.MustParse(wsDoor)}, id(1)); err != nil {
+			t.Error(err)
+		}
+	})
+	c.fail(agent.MethodCmdBatch, remove, core.CodeConflict)
+	if n := entities(); n != 62 {
+		t.Fatal(n, "entities left")
+	}
+	// Children that leave before the despawn are not deleted.
+	var scatter []agent.BatchCommand
+	for n := 1; n <= 61; n++ {
+		scatter = append(scatter, agent.BatchCommand{Op: agent.OpReparent, Entity: id(n)})
+	}
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: gather}, nil)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: append(scatter, agent.BatchCommand{Op: agent.OpDespawn, Entity: id(1)})}, nil)
+	if n := entities(); n != 60 { // the door went with the group
+		t.Fatal(n, "entities left")
+	}
+}

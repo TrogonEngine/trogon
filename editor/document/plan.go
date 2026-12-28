@@ -14,7 +14,8 @@ import (
 // of such a batch mints a token bound to the request's digest and to the
 // revisions of what it read; the real batch must carry the token, and it
 // is refused when the token expired, was already used, names a different
-// request, or anything in its read set was written since the dry run.
+// request, reads anything the dry run did not, or anything in its read set
+// was written since the dry run.
 
 const (
 	// PlanTTL is how long a plan token stays valid.
@@ -93,9 +94,11 @@ func (p *Plans) Mint(digest [32]byte, reads []uuid.UUID, rev Revisions) (string,
 	return token, nil
 }
 
-// Redeem consumes token for a request with digest. The token is used up
-// whatever the outcome, so a refused batch needs a new dry run.
-func (p *Plans) Redeem(token string, digest [32]byte, rev Revisions) error {
+// Redeem consumes token for a request with digest that reads, writes or
+// deletes reads now: the same request deletes more once something new hangs
+// from what it deletes. The token is used up whatever the outcome, so a
+// refused batch needs a new dry run.
+func (p *Plans) Redeem(token string, digest [32]byte, reads []uuid.UUID, rev Revisions) error {
 	p.mu.Lock()
 	pl, ok := p.plans[token]
 	if ok {
@@ -119,6 +122,11 @@ func (p *Plans) Redeem(token string, digest [32]byte, rev Revisions) error {
 	for id, want := range pl.reads {
 		if got, err := rev.EntityRevision(id); err != nil || got != want {
 			return core.Codef(core.CodeConflict, "entity %s changed since the dry run: run it again", id)
+		}
+	}
+	for _, id := range reads {
+		if _, ok := pl.reads[id]; !ok {
+			return core.Codef(core.CodeConflict, "the dry run did not cover entity %s: run it again", id)
 		}
 	}
 	return nil
