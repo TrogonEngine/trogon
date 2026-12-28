@@ -478,7 +478,8 @@ func TestBrowserClient(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	run := exec.Command(filepath.Join(runtime.GOROOT(), "lib", "wasm", "go_js_wasm_exec"), file, "-test.v", "-test.run=TestBrowser$")
-	run.Env = append(os.Environ(), "WEBSOCKET_TEST_URL="+h.url(), "WEBSOCKET_TEST_KEY="+h.key.Public().String())
+	// The JS runtime has one thread, even when the host sets GOMAXPROCS higher.
+	run.Env = append(os.Environ(), "GOMAXPROCS=1", "WEBSOCKET_TEST_URL="+h.url(), "WEBSOCKET_TEST_KEY="+h.key.Public().String())
 	var out bytes.Buffer
 	run.Stdout, run.Stderr = &out, &out
 	if err := run.Start(); err != nil {
