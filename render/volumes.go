@@ -78,6 +78,7 @@ type smokeLighting struct {
 	tick uint64
 }
 
+// commitLighting keeps what the light pass of a submitted frame made.
 func (s *plumeState) commitLighting() {
 	if s.relit {
 		s.unlit = false
@@ -922,7 +923,7 @@ func (r *Renderer) drawPlume(ctx *gfx.PassContext, slot int) error {
 	c.BeginPass(r.colorPass(ctx, "volumes"))
 	c.SetPipeline(pipe)
 	c.SetBindGroup(0, ctx.FrameGroup)
-	c.SetBindGroup(1, r.cur.litGroup)
+	c.SetBindGroup(1, r.blendedGroup(r.cur, r.cur.litGroup))
 	c.SetBindGroup(2, r.cur.plumes.group)
 	c.SetVertexBuffer(0, r.cur.plumes.slabs, uint64(slot)*32)
 	c.Draw(6, 1, 0, 0)

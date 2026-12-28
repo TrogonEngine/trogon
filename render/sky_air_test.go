@@ -101,7 +101,7 @@ func TestSkyAirSunDisc(t *testing.T) {
 }
 
 // Far things fade into the sky behind them and near ones do not, whether
-// they are opaque, blended or particles.
+// they are opaque, blended, particles or smoke.
 func TestSkyAirVeilsDistance(t *testing.T) {
 	s := airStage(t, 50)
 	s.look(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 2.6, -10})
@@ -113,12 +113,22 @@ func TestSkyAirVeilsDistance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	kinds := []string{"opaque", "blended", "particle"}
+	var glowing gfx.VolumeID
+	if os.Getenv("GOD3_GFX_BACKEND") == "vulkan" {
+		glowing = s.volume(block(t, 1, gfx.VolumePoint{Density: 1, Emission: 1}))
+		kinds = append(kinds, "volume")
+	}
 	red8 := func(d float32, kind string) int {
-		s.p.Instances, s.p.Billboards = nil, nil
+		s.p.Instances, s.p.Billboards, s.p.Volumes = nil, nil, nil
 		at := mgl32.Vec3{0, 2 + .06*d, -d}
 		switch kind {
 		case "particle":
 			s.p.Billboards = []gfx.Billboard{{Position: at, HalfSize: mgl32.Vec2{d, d}, Color: red}}
+		case "volume":
+			// So dense that it hides the sky and shows red.
+			s.p.Volumes = []gfx.Volume{{Volume: glowing, Density: 300 / d, Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Emission: red.Vec3().Mul(300 / d),
+				Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.Scale3D(d/4, d/4, d/100))}}
 		default:
 			m := opaque
 			if kind == "blended" {
@@ -132,7 +142,7 @@ func TestSkyAirVeilsDistance(t *testing.T) {
 	}
 	clear := int(shown(.5)) - int(shown(.02))
 	behind := int(sky.R) - int(sky.B)
-	for _, kind := range []string{"opaque", "blended", "particle"} {
+	for _, kind := range kinds {
 		near, mid, far := red8(20, kind), red8(20000, kind), red8(400000, kind)
 		if near < clear-6 {
 			t.Errorf("%s 20 m away has lost its colour: %d of %d", kind, near, clear)

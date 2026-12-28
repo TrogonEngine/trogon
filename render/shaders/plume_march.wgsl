@@ -85,6 +85,7 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
     var thru = 1.0;
     var color = vec3<f32>(0.0);
     var reach = 0.0; // distance, weighted by what is seen there
+    var flame = 0.0; // what is seen without hiding anything
 #ifdef EFFECT_GUIDE
     var prior=vec4<f32>(0.0);
 #endif
@@ -106,6 +107,7 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
         let p = origin + dir * at;
         var extinction = 0.0;
         var light = vec3<f32>(0.0);
+        var given = vec3<f32>(0.0);
         var skip = 1e6;
         for (var k = 0u; k < count; k++) {
             if (at < spans[k].x || at > spans[k].y) { continue; }
@@ -126,6 +128,7 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
             extinction += e;
             let glow=plume_glow(i,v.value);
             light += glow;
+            given += glow;
 #ifdef EFFECT_GUIDE
             // Pure emission can be visible even at zero extinction.
             let importance=thru*stride*(e+dot(glow,scene_luma()));
@@ -160,16 +163,21 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
         // What thin flames give off counts in full, though they hide nothing.
         let seen = thru * select(stride, (1.0 - through) / max(extinction, 1e-6), extinction * stride > 1e-3);
         color += seen * light;
-        reach += thru * (1.0 - through) * at;
+        let bright = seen * dot(given, scene_luma());
+        reach += (thru * (1.0 - through) + bright) * at;
+        flame += bright;
         thru *= through;
         t += stride;
     }
     let cover = 1.0 - thru;
     if (cover <= 0.0 && all(color <= vec3<f32>(0.0))) { discard; }
+    // The air in front of it, as far as its middle.
+    let away = reach / max(cover + flame, 1e-4);
+    color = in_air(color, cover, origin + dir * away);
     if (frame.fog.x > 0.0) {
-        let mist = fog_cover(dir, reach / max(cover, 1e-4));
-        color = mix(color, fog_light(dir) * cover, mist);
+        color = mix(color, fog_light(dir) * cover, fog_cover(dir, away));
     }
+    color = in_volumes(color, cover, origin + dir * away);
 #ifdef EFFECT_GUIDE
     let energy=max(dot(color,scene_luma()),0.0);
     let weight=max(cover,energy/(1.0+energy));
