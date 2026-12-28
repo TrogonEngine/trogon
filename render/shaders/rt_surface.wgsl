@@ -29,7 +29,13 @@ fn ray_map(h: Hit, field: u32, mask: u32) -> vec3<f32> {
     let start = rt_coverage[header+field];
     if (start == 0u) { return vec3<f32>(1.0); }
     let uv = surface_uv(h, header, mask);
-    return ray_texture(start,uv,field==7u && (rt_coverage[header+6u]&0x80000000u)!=0u).rgb;
+    // The packed detail atlas holds normal XY and roughness in RGB and metal,
+    // which has no square root, in alpha. Each map keeps its own UV set.
+    let flags = rt_coverage[header+6u];
+    let packed_detail = (flags&1024u)!=0u && (field==9u || field==10u);
+    let color = ray_texture(start,uv,(field==7u || packed_detail) && (flags&0x80000000u)!=0u);
+    if packed_detail && field==9u { return vec3<f32>(1.0,color.zw); }
+    return color.rgb;
 }
 
 // Share the inference call site across channels. Some shader targets

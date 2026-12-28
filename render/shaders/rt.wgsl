@@ -298,7 +298,10 @@ fn hit_coverage(h: Hit) -> vec2<f32> {
     if (start != 0u) {
         let uv = surface_uv(h, header, 1u);
         let size = vec2<i32>(i32(rt_coverage[header + 3u]), i32(rt_coverage[header + 4u]));
-        let st = fract(uv) * vec2<f32>(size) - vec2<f32>(0.5);
+        var st = fract(uv) * vec2<f32>(size) - vec2<f32>(0.5);
+        if (rt_coverage[header + 6u] & 0x80000000u) != 0u {
+            st = clamp(uv * vec2<f32>(size) - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(size) - vec2<f32>(1.0));
+        }
         let p = vec2<i32>(floor(st));
         let f = fract(st);
         // A single call site keeps model inference bounded on targets

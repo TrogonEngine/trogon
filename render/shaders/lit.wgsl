@@ -98,17 +98,6 @@ fn fs_main(in: LitOut) ->
     let emissive_tex_c=picture_sample(emissive_tex,in.picture_a,in.picture_b,in.picture_mix);
 #else
     // Every implicit-LOD sample comes first, in uniform control flow.
-#ifdef VIRTUAL_BASE_COLOR
-    let base_tex = virtual_base_color(lit_uv(in, 0u));
-#ifdef VIRTUAL_DETAIL
-    let detail_sample = virtual_sample(normal_tex,lit_uv(in,0u));
-    let detail_xy = detail_sample.xy * 2.0 - vec2<f32>(1.0);
-    let normal_texel = vec4<f32>(detail_sample.xy, 0.5+0.5*sqrt(max(0.0,1.0-dot(detail_xy,detail_xy))),1.0);
-    let mr_tex = vec4<f32>(1.0,detail_sample.zw,1.0);
-#else
-    let mr_tex = vec4<f32>(1.0);
-#endif
-#else
 #ifdef NEURAL_BASE_COLOR
     let base_uv = lit_uv(in, 0u);
     let modes = material.uv_sets.w;
@@ -118,29 +107,12 @@ fn fs_main(in: LitOut) ->
     } else {
         base_tex = textureSample(base_color_tex,material_sampler,base_uv);
     }
-#else
-    var base_tex = textureSample(base_color_tex, material_sampler, lit_uv(in, 0u));
-#ifndef BASIC_PBR
-    let iris_depth = f32(material.uv_sets.w >> 16u) / 65535.0;
-    if iris_depth > 0.0 {
-        let uv = lit_uv(in,0u);
-        let eye = iris_uv(uv,in.normal,in.tangent,in.world,iris_depth);
-        base_tex = textureSampleGrad(base_color_tex,material_sampler,eye,dpdx(uv),dpdy(uv));
-    }
-#endif
-#endif
-#ifdef NEURAL_BASE_COLOR
     var mr_tex: vec4<f32>;
     if (modes & 64u) != 0u {
         mr_tex = neural_channel(metal_rough_tex,material.neural.x,lit_uv(in,1u));
     } else {
         mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
     }
-#else
-    let mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
-#endif
-#endif
-#ifdef NEURAL_BASE_COLOR
     var normal_texel: vec4<f32>;
     if (modes & 128u) != 0u {
         normal_texel = neural_channel(normal_tex,material.neural.y,lit_uv(in,2u));
@@ -160,8 +132,39 @@ fn fs_main(in: LitOut) ->
         emissive_tex_c = textureSample(emissive_tex,material_sampler,lit_uv(in,4u));
     }
 #else
-#ifndef VIRTUAL_DETAIL
+#ifdef BASIC_PBR
+    let base_tex = textureSample(base_color_tex, material_sampler, lit_uv(in, 0u));
+    let mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
     let normal_texel = textureSample(normal_tex, material_sampler, lit_uv(in, 2u));
+#else
+    var base_tex: vec4<f32>;
+    var mr_tex = vec4<f32>(1.0);
+    var normal_texel: vec4<f32>;
+    if material.uv_sets.y != 0u {
+        // The metallic-roughness slot holds the page table of these.
+        base_tex = virtual_base_color(lit_uv(in, 0u));
+        if virtual_mode(2048u) {
+            let detail = virtual_sample(normal_tex, lit_uv(in, 2u));
+            let xy = detail.xy * 2.0 - vec2<f32>(1.0);
+            normal_texel = vec4<f32>(detail.xy, 0.5 + 0.5*sqrt(max(0.0, 1.0-dot(xy,xy))), 1.0);
+            mr_tex = vec4<f32>(1.0, detail.zw, 1.0);
+            if (((material.uv_sets.x >> 1u) ^ (material.uv_sets.x >> 2u)) & 1u) != 0u {
+                mr_tex = vec4<f32>(1.0, virtual_sample(normal_tex, lit_uv(in, 1u)).zw, 1.0);
+            }
+        } else {
+            normal_texel = textureSample(normal_tex, material_sampler, lit_uv(in, 2u));
+        }
+    } else {
+        base_tex = textureSample(base_color_tex, material_sampler, lit_uv(in, 0u));
+        let iris_depth = f32(material.uv_sets.w >> 16u) / 65535.0;
+        if iris_depth > 0.0 {
+            let uv = lit_uv(in,0u);
+            let eye = iris_uv(uv,in.normal,in.tangent,in.world,iris_depth);
+            base_tex = textureSampleGrad(base_color_tex,material_sampler,eye,dpdx(uv),dpdy(uv));
+        }
+        mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
+        normal_texel = textureSample(normal_tex, material_sampler, lit_uv(in, 2u));
+    }
 #endif
     let occ_tex = textureSample(occlusion_tex, material_sampler, lit_uv(in, 3u));
     let emissive_tex_c = textureSample(emissive_tex, material_sampler, lit_uv(in, 4u));

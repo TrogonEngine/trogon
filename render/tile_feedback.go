@@ -59,6 +59,12 @@ func (r *Renderer) NewTileFeedback(id gfx.MaterialID, pages int) (*TileFeedback,
 	if !ok || !m.virtualBase || pages < 2 || pages&(pages-1) != 0 || s.subscriptions[id] != nil {
 		return nil, fmt.Errorf("render: invalid virtual material or page grid")
 	}
+	// A lit material does not need the program that draws the requests.
+	if !r.cache.has(virtualtexture.Shader) {
+		if err := r.RegisterVirtualTextures(); err != nil {
+			return nil, err
+		}
+	}
 	if s.pipe == 0 {
 		d := layoutTileFeedbackCompute()
 		var err error
@@ -123,8 +129,9 @@ func (f *TileFeedback) encode(ctx *gfx.PassContext) error {
 		if !ok {
 			continue
 		}
-		k := r.materialShape(m, mat.lit, b)
-		k.Features |= virtualtexture.Feedback
+		k := mat.lit
+		k.Shader, k.Features = virtualtexture.Shader, virtualtexture.Feedback
+		k = r.materialShape(m, k, b)
 		pipe, ready, failed := r.readyFor(k, b.mirrored)
 		if failed {
 			return errBuiltinFailed

@@ -212,6 +212,21 @@ func (g *automaticGI) material(id gfx.MaterialID, d *gfx.MaterialDesc) {
 		// deep-water body color when tracing indirect light.
 		m.Params.BaseColor = mgl32.Vec4{.0015, .023, .062, 1}
 	}
+	if d.VirtualTile != 0 {
+		// The page table is not a map, and other pages of the atlas come and
+		// go. Keep the first page, which shows the whole image.
+		delete(g.src.Textures, d.Textures.MetallicRoughness)
+		m.Textures.MetallicRoughness = 0
+		g.firstPage(d.Textures.BaseColor, int(d.VirtualTile))
+		if d.VirtualDetail {
+			m.Textures.MetallicRoughness = d.Textures.Normal
+			if page := g.firstPage(d.Textures.Normal, int(d.VirtualTile)); page != nil {
+				for i := 0; i+3 < len(page); i += 4 {
+					page[i+1], page[i+2] = page[i+2], page[i+3]
+				}
+			}
+		}
+	}
 	// Custom formats may have no CPU sampler. Use the material factors.
 	for _, tex := range []*gfx.TextureID{&m.Textures.BaseColor, &m.Textures.Emissive, &m.Textures.MetallicRoughness} {
 		if g.src.Textures[*tex] == nil {
@@ -238,6 +253,22 @@ func (g *automaticGI) texture(id gfx.TextureID, f gfx.TextureFormat, w, h uint32
 		t.Mips[0] = slices.Clone(t.Mips[0])
 	}
 	g.src.Textures[id] = t
+}
+
+// firstPage replaces an atlas with its first page, without the border, and
+// returns the new pixels. It returns nil when the page is already there.
+func (g *automaticGI) firstPage(id gfx.TextureID, tile int) []byte {
+	t := g.src.Textures[id]
+	if t == nil || int(t.Width) < tile+2 || int(t.Height) < tile+2 {
+		return nil
+	}
+	page := make([]byte, 0, 4*tile*tile)
+	for y := range tile {
+		at := 4 * ((y+1)*int(t.Width) + 1)
+		page = append(page, t.Mips[0][at:at+4*tile]...)
+	}
+	g.src.Textures[id] = &gfx.TextureData{Width: uint32(tile), Height: uint32(tile), Format: t.Format, Mips: [][]byte{page}}
+	return page
 }
 
 // giSpan is the width in metres of the grid around a camera, twice its height.

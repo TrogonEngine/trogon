@@ -223,6 +223,19 @@ type MaterialDesc struct {
 	// smooth surfaces. The outline of the object stays sharp, but what an alpha
 	// mask cuts out does not.
 	ShadingRate ShadingRate
+	// VirtualTile is the tile size, in texels without the border, of a base
+	// color that comes in pages: BaseColor is then the atlas of the pages and
+	// MetallicRoughness their table. Zero is an ordinary material. Package
+	// render/virtualtexture makes these materials.
+	VirtualTile uint32
+	// VirtualRepeat wraps the texture coordinates of a paged material.
+	VirtualRepeat bool
+	// VirtualAnisotropy samples a paged material up to four times along a
+	// stretched footprint.
+	VirtualAnisotropy bool
+	// VirtualDetail says that Normal is a second atlas on the same pages, with
+	// the normal's X and Y, the roughness and the metalness in its channels.
+	VirtualDetail bool
 }
 
 // TextureData is a texture to upload: a 2D image with its mip chain, as
