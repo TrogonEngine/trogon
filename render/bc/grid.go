@@ -11,11 +11,16 @@ import (
 // SampleGrid decodes a Cartesian grid of texels from one square compressed
 // mip. Coordinates map destination pixel indices to source texels.
 func SampleGrid(f gfx.TextureFormat, size int, src []byte, dst *image.NRGBA, xAt, yAt func(int) int) error {
-	if size <= 0 || size > 1<<26 || !f.IsCompressed() || uint64(len(src)) != gfx.LevelBytes(f, uint32(size), uint32(size), 0) {
+	return SampleRectangle(f, size, size, src, dst, xAt, yAt)
+}
+
+// SampleRectangle is SampleGrid for a mip of any width and height.
+func SampleRectangle(f gfx.TextureFormat, width, height int, src []byte, dst *image.NRGBA, xAt, yAt func(int) int) error {
+	if width <= 0 || height <= 0 || max(width, height) > 1<<26 || !f.IsCompressed() || uint64(len(src)) != gfx.LevelBytes(f, uint32(width), uint32(height), 0) {
 		return fmt.Errorf("bc: invalid compressed mip")
 	}
 	if !f.IsBC() {
-		return sampleDecoded(f, size, src, dst, xAt, yAt)
+		return sampleDecoded(f, width, height, src, dst, xAt, yAt)
 	}
 	var block [16][4]byte
 	last := -1
@@ -23,10 +28,10 @@ func SampleGrid(f gfx.TextureFormat, size int, src []byte, dst *image.NRGBA, xAt
 		y := yAt(j)
 		for i := dst.Rect.Min.X; i < dst.Rect.Max.X; i++ {
 			x := xAt(i)
-			if uint(x) >= uint(size) || uint(y) >= uint(size) {
+			if uint(x) >= uint(width) || uint(y) >= uint(height) {
 				return fmt.Errorf("bc: sample outside mip")
 			}
-			off := ((y/4)*((size+3)/4) + x/4) * f.BlockBytes()
+			off := ((y/4)*((width+3)/4) + x/4) * f.BlockBytes()
 			if off != last {
 				if err := decodeBlock(f, src[off:off+f.BlockBytes()], &block); err != nil {
 					return err
@@ -81,8 +86,8 @@ func AlphaPlane(f gfx.TextureFormat, w, h uint32, src []byte) ([]byte, error) {
 
 // sampleDecoded is SampleGrid for the formats texcodec decodes: it
 // decodes the whole level once.
-func sampleDecoded(f gfx.TextureFormat, size int, src []byte, dst *image.NRGBA, xAt, yAt func(int) int) error {
-	pix, err := texcodec.Decode(f, size, size, src)
+func sampleDecoded(f gfx.TextureFormat, width, height int, src []byte, dst *image.NRGBA, xAt, yAt func(int) int) error {
+	pix, err := texcodec.Decode(f, width, height, src)
 	if err != nil {
 		return err
 	}
@@ -90,10 +95,10 @@ func sampleDecoded(f gfx.TextureFormat, size int, src []byte, dst *image.NRGBA, 
 		y := yAt(j)
 		for i := dst.Rect.Min.X; i < dst.Rect.Max.X; i++ {
 			x := xAt(i)
-			if uint(x) >= uint(size) || uint(y) >= uint(size) {
+			if uint(x) >= uint(width) || uint(y) >= uint(height) {
 				return fmt.Errorf("bc: sample outside mip")
 			}
-			copy(dst.Pix[dst.PixOffset(i, j):], pix[4*(y*size+x):][:4])
+			copy(dst.Pix[dst.PixOffset(i, j):], pix[4*(y*width+x):][:4])
 		}
 	}
 	return nil
