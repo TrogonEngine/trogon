@@ -190,6 +190,7 @@ struct Frame {
     reflected_air: vec4<f32>, // incident sky RGB, reflected volume count
     fog_plane: vec4<f32>, // planar reflection start, unit normal and height
     water_profile: vec4<f32>, // local XZ slopes and quadratic height coefficients
+    view_clip: vec4<f32>, // View.Clip: only where dot(xyz, p) + w >= 0 is drawn. Zero draws all.
 };
 
 // A material's parameters: bind group 2.

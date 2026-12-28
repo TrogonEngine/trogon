@@ -134,6 +134,9 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	vp := proj.Mul4(v.View)
 	t.frustum = cameraFrustum(vp, false)
 	fogSources := r.fillCamera(p, v.View, proj, t.w, t.h, t.bw, t.bh)
+	if finite(v.Clip[:]...) {
+		f.ViewClip = v.Clip
+	}
 	if r.stereo.on && view == 0 {
 		right := &p.Views[1]
 		f.StereoProj = clippedProj(right).Mul4(right.View)
