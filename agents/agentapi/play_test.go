@@ -651,6 +651,90 @@ func TestPlaySaveKeepsTheMouse(t *testing.T) {
 	}
 }
 
+// A game that pauses behind another window does so in the saved run too, also
+// when it was there before the agent came. The sticks work again after that.
+func TestPlaySaveKeepsTheFocus(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{PlaysDir: t.TempDir()}, &drifter{})
+	c := h.session("a", tokenA)
+	var s struct{ Awake, Asleep, Went int }
+	call := func(method string, params any) {
+		t.Helper()
+		var r agent.PlayResult
+		c.ok(method, params, &r)
+		if err := json.Unmarshal(r.State, &s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sleep := func() {
+		t.Helper()
+		for from, end := s.Asleep, time.Now().Add(10*time.Second); s.Asleep < from+3; time.Sleep(time.Millisecond) {
+			if call(agent.MethodPlayLook, map[string]any{}); time.Now().After(end) {
+				t.Fatal("the game does not pause")
+			}
+		}
+	}
+	h.app.Input().Push(core.InputEvent{Kind: core.InputFocus, X: 0}) // the person is at the agent's terminal
+	sleep()
+	walk := steps(agent.PlayStep{Move: &[2]float32{0, 1}, Ticks: 3})
+	call(agent.MethodPlayDo, walk)
+	call(agent.MethodPlayRelease, map[string]any{})
+	sleep()
+	call(agent.MethodPlayDo, walk)
+	// Behind another window for a moment, which the agent takes back.
+	var m agent.PlayResult
+	c.ok(agent.MethodPlayMark, map[string]any{}, &m)
+	call(agent.MethodPlayDo, steps(agent.PlayStep{Away: true, Ticks: 2}))
+	call(agent.MethodPlayBack, agent.PlayBackParams{Mark: m.Mark})
+	call(agent.MethodPlayDo, walk)
+	if s.Went != 9 {
+		t.Errorf("it went %d steps, want 9", s.Went)
+	}
+
+	var saved agent.PlaySaveResult
+	c.ok(agent.MethodPlaySave, agent.PlaySaveParams{Name: "away", Expect: []agent.PlayTest{*until("/Awake", "eq", fmt.Sprint(s.Awake)), *until("/Asleep", "eq", fmt.Sprint(s.Asleep)), *until("/Went", "eq", "9")}}, &saved)
+	rec, err := plays.Load(saved.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(&drifter{})
+	if err := errors.Join(app.Start(), rec.Play(app), app.Shutdown()); err != nil {
+		t.Error(err)
+	}
+}
+
+// drifter walks with the stick and sleeps while its window has no focus.
+type drifter struct {
+	core.BasePlugin
+	state struct{ Awake, Asleep, Went int }
+}
+
+func (*drifter) ID() string { return "test.drifter" }
+
+func (g *drifter) Build(app *core.App) error {
+	controls, err := core.ParseActionMap([]byte(`{"move_axes": [0, 1], "contexts": [{"name": "play", "enabled": true}]}`))
+	if err != nil {
+		return err
+	}
+	app.SetResource(&agent.Playable{About: "Drift.", Controls: controls, See: func() any { return g.state },
+		Mark: func() (func() error, error) {
+			was := g.state
+			return func() error { g.state = was; return nil }, nil
+		}})
+	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.drifter", ReadsRes: core.Types(core.T[*core.InputSnapshot]()),
+		Run: func(ctx *core.SystemCtx) {
+			in := ctx.MustResource[*core.InputSnapshot]()
+			a := controls.Step(in, core.InputCapture{})
+			if !in.Focused() {
+				g.state.Asleep++
+				return
+			}
+			g.state.Awake++
+			if a.MoveY > 0 {
+				g.state.Went++
+			}
+		}})
+}
+
 // The game comes back from a try even if the host ends the session or takes
 // its rights meanwhile.
 func TestPlayTryComesBack(t *testing.T) {

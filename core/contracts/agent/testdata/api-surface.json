@@ -745,6 +745,7 @@
       "steps": "int"
     },
     "PlayStep": {
+      "away": "bool,omitempty",
       "hold": "[]string,omitempty",
       "look": "*[2]float32,omitempty",
       "move": "*[2]float32,omitempty",

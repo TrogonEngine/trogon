@@ -116,14 +116,19 @@ func (c *playControl) catchUp(tick uint64) {
 }
 
 // watchPlayer notes when a person plays, since a run then has more in it than
-// the agent did. Only the mouse can be written down: it may have turned the
-// view that the agent plays on from.
+// the agent did. Only the mouse and the focus can be written down: the mouse
+// may have turned the view that the agent plays on from, and a game may pause
+// while its window is behind another one.
 func (p *Plugin) watchPlayer(ctx *core.SystemCtx) {
 	c := &p.play
 	if c.owner != 0 || c.spoiled != "" {
 		return
 	}
 	in := ctx.MustResource[*core.InputSnapshot]()
+	if away := !in.Focused(); away != c.last.Away {
+		c.catchUp(in.Tick() - 1)
+		c.last.Away = away
+	}
 	for _, ev := range in.Events() {
 		switch ev.Kind {
 		case core.InputPress, core.InputAxis, core.InputScroll, core.InputText, core.InputTouch:
@@ -191,6 +196,7 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 	// The window may be behind another one. The game shall not mind.
 	in.Push(core.InputEvent{Kind: core.InputFocus, Source: core.SourceAgent, X: 1})
 	c.catchUp(clk.Tick())
+	c.last = agent.PlayStep{}
 	return g, nil
 }
 
@@ -508,7 +514,7 @@ func (p *Plugin) press(g *agent.Playable, st *agent.PlayStep, first bool) error 
 	if err := c.hands.Press(p.app.Input(), g.Controls, core.SourceAgent, c.view, st, first); err != nil {
 		return errorf(core.CodeInvalid, "%v: play.look shows which actions are off", err)
 	}
-	c.last = agent.PlayStep{Hold: st.Hold, Move: st.Move, Look: st.Look, Turn: st.Turn}
+	c.last = agent.PlayStep{Hold: st.Hold, Move: st.Move, Look: st.Look, Turn: st.Turn, Away: st.Away}
 	return nil
 }
 
@@ -732,6 +738,7 @@ func (p *Plugin) rewind(ctx context.Context, m playMark) error {
 		}
 		// A person may have held something when the mark was made.
 		in.Push(core.InputEvent{Kind: core.InputReset, Source: core.SourceAgent})
+		in.Push(core.InputEvent{Kind: core.InputFocus, Source: core.SourceAgent, X: 1})
 		due = p.app.Clock().Tick() + 1
 		pc.run, pc.runTick = m.run, due
 		pc.wrote(agent.PlayStep{Ticks: 1})
