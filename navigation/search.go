@@ -55,21 +55,23 @@ type Failure struct {
 	HasRegion bool
 }
 
+// A grid is at most 4096 by 4096. The heuristic is at most 8190
+// steps at twice maxRate, so it and a 24-bit cell index fit in one word.
+// At equal total estimates a smaller heuristic means a higher cost so
+// far. The low bits then break ties in row-major order.
+const cellBits = 24
+
 type node struct {
-	estimate, cost int64
-	cell           int32
+	estimate int64
+	rank     int64
 }
 type queue []node
 
-// Cells compare by index, which is row-major order.
 func (a node) less(b node) bool {
 	if a.estimate != b.estimate {
 		return a.estimate < b.estimate
 	}
-	if a.cost != b.cost {
-		return a.cost > b.cost
-	}
-	return a.cell < b.cell
+	return a.rank < b.rank
 }
 
 // push and pop follow container/heap step for step without boxing each
@@ -481,7 +483,8 @@ func (s *search) relax(parent, i int32, c Cell, cost int64, edge int32) {
 		return
 	}
 	*v = visit{cost: cost, parent: parent, edge: edge, stamp: s.stamp}
-	s.open.push(node{cost + s.estimate(c), cost, i})
+	h := s.estimate(c)
+	s.open.push(node{cost + h, h<<cellBits | int64(i)})
 }
 
 // run expands at most n nodes. Stopping between calls changes nothing
@@ -490,13 +493,15 @@ func (s *search) run(n int) {
 	g := &s.g
 	n = min(n, s.q.Limit-s.count)
 	for n > 0 && !s.over && len(s.open) > 0 {
-		at := s.open.pop()
-		c := g.cell(at.cell)
+		item := s.open.pop()
+		at := int32(item.rank & (1<<cellBits - 1))
+		cost := item.estimate - (item.rank >> cellBits)
+		c := g.cell(at)
 		var v *visit
 		if s.tiled {
 			v = s.tileVisit(c)
 		} else {
-			v = &s.dense[at.cell]
+			v = &s.dense[at]
 		}
 		if v.done { // by an earlier node
 			continue
@@ -505,13 +510,13 @@ func (s *search) run(n int) {
 		s.count++
 		n--
 		if d := distance(c, s.end); d < s.bestDist {
-			s.best, s.bestDist = at.cell, d
+			s.best, s.bestDist = at, d
 		}
-		if at.cell == s.goal {
+		if at == s.goal {
 			s.finish()
 			return
 		}
-		here := int64(s.rates.at(g, int(at.cell)))
+		here := int64(s.rates.at(g, int(at)))
 		for _, delta := range [...]Cell{{0, -1}, {-1, 0}, {1, 0}, {0, 1}} {
 			to := Cell{c.X + delta.X, c.Z + delta.Z}
 			if !g.inside(to) {
@@ -525,15 +530,15 @@ func (s *search) run(n int) {
 			if rate < 0 {
 				continue
 			}
-			s.relax(at.cell, int32(i), to, at.cost+here+rate, -1)
+			s.relax(at, int32(i), to, cost+here+rate, -1)
 		}
 		if g.links == nil {
 			continue
 		}
-		for i := g.links.leaving(at.cell); i < len(g.links.edges) && g.links.edges[i].from == at.cell; i++ {
+		for i := g.links.leaving(at); i < len(g.links.edges) && g.links.edges[i].from == at; i++ {
 			e := &g.links.edges[i]
 			if s.usable[i] && s.rates.at(g, int(e.to)) >= 0 {
-				s.relax(at.cell, e.to, g.cell(e.to), at.cost+e.cost, int32(i))
+				s.relax(at, e.to, g.cell(e.to), cost+e.cost, int32(i))
 			}
 		}
 	}

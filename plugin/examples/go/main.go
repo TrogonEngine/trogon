@@ -5,7 +5,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -22,15 +21,16 @@ const (
 
 const (
 	unreachable = 255
-	far         = ^uint32(0)
+	wall        = 1 << 4
 	maxFields   = 64
 )
 
 var le = binary.LittleEndian
 
 type service struct {
-	width, height int
-	solid         []byte
+	width         uint32
+	exits         []byte // four bits of walkable neighbours, or wall
+	queue         []uint32
 	fields        map[uint32][]uint32 // distance to each goal, by cell
 	built, reused uint32
 }
@@ -64,7 +64,30 @@ func (s *service) load(p []byte) error {
 	if w == 0 || h == 0 || uint64(w)*uint64(h) != uint64(len(p)-8) {
 		return errors.New("bad level")
 	}
-	s.width, s.height, s.solid = int(w), int(h), bytes.Clone(p[8:])
+	// The level stays fixed across queries. Resolve row edges and walls once.
+	solid := p[8:]
+	s.width = w
+	s.exits = make([]byte, len(solid))
+	s.queue = make([]uint32, len(solid))
+	for i, b := range solid {
+		if b != 0 {
+			s.exits[i] = wall
+			continue
+		}
+		x := i % int(w)
+		if x+1 < int(w) && solid[i+1] == 0 {
+			s.exits[i] |= 1
+		}
+		if x > 0 && solid[i-1] == 0 {
+			s.exits[i] |= 2
+		}
+		if i+int(w) < len(solid) && solid[i+int(w)] == 0 {
+			s.exits[i] |= 4
+		}
+		if i >= int(w) && solid[i-int(w)] == 0 {
+			s.exits[i] |= 8
+		}
+	}
 	s.fields = map[uint32][]uint32{}
 	return nil
 }
@@ -72,7 +95,7 @@ func (s *service) load(p []byte) error {
 // steps answers one byte per agent: 0 arrived, 1 +x, 2 -x, 3 +z, 4 -z or
 // 255 when the goal cannot be reached from there.
 func (s *service) steps(p []byte) ([]byte, error) {
-	cells := uint32(len(s.solid))
+	cells := uint32(len(s.exits))
 	if cells == 0 {
 		return nil, errors.New("no level loaded")
 	}
@@ -80,7 +103,7 @@ func (s *service) steps(p []byte) ([]byte, error) {
 		return nil, errors.New("bad batch")
 	}
 	goal := le.Uint32(p)
-	if goal >= cells || s.solid[goal] != 0 {
+	if goal >= cells || s.exits[goal] == wall {
 		return nil, errors.New("bad goal")
 	}
 	field := s.field(goal)
@@ -90,21 +113,34 @@ func (s *service) steps(p []byte) ([]byte, error) {
 		if at >= cells {
 			return nil, errors.New("agent outside level")
 		}
-		out = append(out, s.step(field, int(at)))
+		out = append(out, s.step(field, at))
 	}
 	return out, nil
 }
 
-func (s *service) step(field []uint32, at int) byte {
-	if field[at] == far {
+// Zero means unreachable, one is the goal. The order breaks ties.
+func (s *service) step(field []uint32, at uint32) byte {
+	d := field[at]
+	if d == 0 {
 		return unreachable
 	}
-	for dir := 1; dir <= 4; dir++ {
-		if next := s.neighbour(at, dir); next >= 0 && field[next] < field[at] {
-			return byte(dir)
-		}
+	if d == 1 {
+		return 0
 	}
-	return 0
+	m := s.exits[at]
+	if m&1 != 0 && field[at+1] == d-1 {
+		return 1
+	}
+	if m&2 != 0 && field[at-1] == d-1 {
+		return 2
+	}
+	if m&4 != 0 && field[at+s.width] == d-1 {
+		return 3
+	}
+	if m&8 != 0 && field[at-s.width] == d-1 {
+		return 4
+	}
+	return unreachable
 }
 
 // field floods outward from the goal once, then serves every later batch.
@@ -116,39 +152,36 @@ func (s *service) field(goal uint32) []uint32 {
 	if len(s.fields) >= maxFields {
 		clear(s.fields)
 	}
-	dist := make([]uint32, len(s.solid))
-	for i := range dist {
-		dist[i] = far
-	}
-	dist[goal] = 0
-	for queue := []int{int(goal)}; len(queue) > 0; queue = queue[1:] {
-		at := queue[0]
-		for dir := 1; dir <= 4; dir++ {
-			if next := s.neighbour(at, dir); next >= 0 && s.solid[next] == 0 && dist[next] == far {
-				dist[next] = dist[at] + 1
-				queue = append(queue, next)
-			}
-		}
-	}
+	dist := make([]uint32, len(s.exits))
+	flood(s.width, s.exits, s.queue, dist, goal)
 	s.fields[goal] = dist
 	s.built++
 	return dist
 }
 
-func (s *service) neighbour(at, dir int) int {
-	x, z := at%s.width, at/s.width
-	switch dir {
-	case 1:
-		x++
-	case 2:
-		x--
-	case 3:
-		z++
-	case 4:
-		z--
+// Each cell enters the queue at most once. The caller supplies a zeroed
+// distance field and a reusable queue with room for every cell.
+func flood(width uint32, exits []byte, queue, dist []uint32, goal uint32) {
+	dist[goal], queue[0] = 1, goal
+	tail := 1
+	for head := 0; head < tail; head++ {
+		i := queue[head]
+		m, d := exits[i], dist[i]+1
+		if j := i + 1; m&1 != 0 && dist[j] == 0 {
+			dist[j], queue[tail] = d, j
+			tail++
+		}
+		if j := i - 1; m&2 != 0 && dist[j] == 0 {
+			dist[j], queue[tail] = d, j
+			tail++
+		}
+		if j := i + width; m&4 != 0 && dist[j] == 0 {
+			dist[j], queue[tail] = d, j
+			tail++
+		}
+		if j := i - width; m&8 != 0 && dist[j] == 0 {
+			dist[j], queue[tail] = d, j
+			tail++
+		}
 	}
-	if x < 0 || x >= s.width || z < 0 || z >= s.height {
-		return -1
-	}
-	return z*s.width + x
 }
