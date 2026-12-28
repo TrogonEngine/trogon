@@ -176,10 +176,16 @@ func Run(ctx context.Context, cfg Config) error {
 	done := 0
 	connected := make([]bool, len(keys))
 	players := 0
+	saver := newSaver()
+	defer saver.wait()
+	var saving uint64 // the tick of the save being written
 	for {
 		select {
 		case <-ctx.Done():
 			logf("server: shutting down")
+			if err := saver.wait(); err != nil {
+				return fmt.Errorf("server: save match at tick %d: %w", saving, err)
+			}
 			return nil
 		case <-timer.C:
 		}
@@ -200,12 +206,17 @@ func Run(ctx context.Context, cfg Config) error {
 			return err
 		}
 		if cfg.SaveFile != "" {
-			if snapshot, ok := g.HostSnapshotAfter(saved); ok {
-				if err := saveMatch(cfg.SaveFile, cfg.Protocol, rate, game, snapshot); err != nil {
-					return fmt.Errorf("server: save match at tick %d: %w", snapshot.Boundary.Tick, err)
-				}
-				saved = snapshot.Boundary.Tick
+			if finished, err := saver.poll(); err != nil {
+				return fmt.Errorf("server: save match at tick %d: %w", saving, err)
+			} else if finished {
+				saved = saving
 				logf("server: saved match at tick %d", saved)
+			}
+			if !saver.busy {
+				if snapshot, ok := g.HostSnapshotAfter(saved); ok {
+					saving = snapshot.Boundary.Tick
+					saver.start(func() error { return saveMatch(cfg.SaveFile, cfg.Protocol, rate, game, snapshot) })
+				}
 			}
 		}
 		for p := 1; p < len(keys); p++ {

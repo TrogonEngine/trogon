@@ -97,7 +97,7 @@ err := server.RunWorld(ctx, server.WorldConfig{
 ```
 
 - **Players** need not be known before. `Authorize` decides by the public key of each.
-- **Saves.** `SaveFile` keeps the components of all entities. It is read at the start, and written once a minute and when `ctx` ends. A crash loses what came after the last save. What the game keeps outside of components is not saved. A damaged save, or one of another protocol, stops the start and is left as it is.
+- **Saves.** `SaveFile` keeps the components of all entities. It is read at the start, and written once a minute and when `ctx` ends. The ticks do not wait for the disk. A crash loses what came after the last save. What the game keeps outside of components is not saved. A damaged save, or one of another protocol, stops the start and is left as it is.
 - **Going on.** After a restart `Start` gets `loaded` set. Look the entities up by their `StableID` and track them again.
 
 The lobby works with `rollback` only.

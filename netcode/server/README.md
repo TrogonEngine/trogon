@@ -62,8 +62,9 @@ data as private. Use one writer per file.
 A missing save starts a new game. A malformed file, mismatched roster,
 protocol, tick rate or match, or a failed load or state hash check stops
 startup before `Ready`. Each new confirmed snapshot replaces the file
-atomically on the server loop. A write failure stops the server and
-returns an error. Large snapshots or slow storage can delay a frame.
+atomically, beside the server loop, so slow storage delays no tick. A
+snapshot confirmed during a write is saved after it. A write failure
+stops the server and returns an error.
 
 A shutdown or crash loses the ticks after the last successful save.
 The server discards pending predictions. It never saves speculative
