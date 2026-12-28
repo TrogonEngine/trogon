@@ -42,9 +42,12 @@ func TestOrder(t *testing.T) {
 			}
 		}
 	}
-	last := catalogs[len(catalogs)-1]
+}
+
+func TestWalkAllocs(t *testing.T) {
+	c := walked(t)
 	if n := testing.AllocsPerRun(10, func() {
-		for e := range last.Walk("") {
+		for e := range c.Walk("") {
 			if e.ID == "" {
 				t.Error("no ID")
 			}
@@ -52,4 +55,32 @@ func TestOrder(t *testing.T) {
 	}); n != 0 {
 		t.Errorf("a walk allocates %v times", n)
 	}
+}
+
+func BenchmarkWalk(b *testing.B) {
+	c := walked(b)
+	b.ReportAllocs()
+	for b.Loop() {
+		n := 0
+		for range c.Walk("a") {
+			n++
+		}
+		if n != 1000 {
+			b.Fatal(n)
+		}
+	}
+}
+
+// walked is a catalog of 1000 records.
+func walked(tb testing.TB) *Catalog {
+	tb.Helper()
+	d := Definition{Schema: Schema{"a": {"n": {Type: Number, Max: 100}}}}
+	for i := range 1000 {
+		d.Base = append(d.Base, Record{ID: fmt.Sprintf("%s:r%d", Game, i), Kind: "a", Fields: map[string]any{"n": 1.0}})
+	}
+	c, err := New(d)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return c
 }
