@@ -262,12 +262,22 @@ func TestHostShaperIsolation(t *testing.T) {
 	}
 }
 
-// A single line shows all of its text, with a space for each line break.
-func TestLineBreaksInLine(t *testing.T) {
+// A single line shows all of its text, with a space for each tab and line
+// break.
+func TestTabsAndBreaksInLine(t *testing.T) {
 	want := Layout("Gold Silver", 20, false)
-	for _, sep := range []string{"\n", "\r", "\u0085", "\x1c", "\x1d", "\x1e", "\u2029"} {
+	for _, sep := range []string{"\n", "\r", "\u0085", "\x1c", "\x1d", "\x1e", "\u2029", "\t", "\v", "\f", "\x1f", "\u2028"} {
 		if l := Layout("Gold"+sep+"Silver", 20, false); l.Glyphs() != want.Glyphs() || !near(l.Width(), want.Width()) {
 			t.Errorf("%+q: %d glyphs, %g wide, want %d and %g", sep, l.Glyphs(), l.Width(), want.Glyphs(), want.Width())
+		}
+	}
+	for _, s := range []string{"\tfoo", "foo\t\tb", "אב\tגד", "\t"} {
+		for _, r := range Layout(s, 20, false).runs {
+			for _, g := range r.glyphs {
+				if g.GID == 0 {
+					t.Errorf("%q has a missing-glyph box", s)
+				}
+			}
 		}
 	}
 }

@@ -72,9 +72,9 @@ type ParagraphLine struct {
 }
 
 // Paragraph lays out text in lines. Hard breaks are "\n", "\r\n", "\r",
-// U+0085, U+001C to U+001E, U+2028 and U+2029. The result is
-// cached: laying out the same text with the same options again returns the
-// same paragraph without allocating.
+// U+0085, U+001C to U+001E, U+2028 and U+2029. A tab is as wide as a space.
+// The result is cached: laying out the same text with the same options again
+// returns the same paragraph without allocating.
 func (sh *Shaper) Paragraph(text string, o Options) *Paragraph {
 	if o.MaxWidth < 0 || o.MaxWidth != o.MaxWidth {
 		o.MaxWidth = 0

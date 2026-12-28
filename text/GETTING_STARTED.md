@@ -43,7 +43,7 @@ p := shaper.Paragraph(dialogue, shape.Options{
 img := p.Render(320, int(p.Height), 0, 0, color.White)
 ```
 
-`"\n"` starts a new paragraph, each with its own direction unless `Options.Direction` sets one. A word wider than the box breaks between graphemes. `Width` and `Height` measure the result, and each line has its position and its byte range in the text. The shaper keeps recent paragraphs: laying out unchanged text again returns the same `*Paragraph` without allocating, so a UI can call it every frame.
+`"\n"` starts a new paragraph, each with its own direction unless `Options.Direction` sets one. A tab is as wide as a space. A word wider than the box breaks between graphemes. `Width` and `Height` measure the result, and each line has its position and its byte range in the text. The shaper keeps recent paragraphs: laying out unchanged text again returns the same `*Paragraph` without allocating, so a UI can call it every frame.
 
 ## Translate
 

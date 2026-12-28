@@ -104,6 +104,18 @@ func separator(r rune) bool {
 	return false
 }
 
+// blankControls replaces the tabs and line breaks of a line by spaces: fonts
+// have no glyph for them, and the shaper would draw a missing-glyph box. The
+// bidi algorithm needs the tabs, so it goes first.
+func blankControls(line []rune) {
+	for i, r := range line {
+		switch r {
+		case '\t', '\v', '\f', 0x1f, 0x2028:
+			line[i] = ' '
+		}
+	}
+}
+
 func bidiClass(r rune) xbidi.Class {
 	p, _ := xbidi.LookupRune(r)
 	return p.Class()
