@@ -110,6 +110,54 @@ func TestReadFailureKeepsVictim(t *testing.T) {
 	}
 }
 
+// Tiles that cannot be read keep their coarse stand-in, but hold no other
+// tile back, even when there are more of them than one update may read.
+func TestFailedReadsHoldNothingBack(t *testing.T) {
+	reads := map[Page]int{}
+	damaged := errors.New("damaged tile")
+	broken := true
+	c, err := New(Config{Tile: 4, Pages: 8, Side: 9, Read: func(p Page, _ *image.NRGBA) error {
+		reads[p]++
+		if broken && p.Mip == 0 && p.Y == 0 {
+			return damaged
+		}
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := image.Rect(0, 0, 32, 32)
+	var st Stats
+	for range 40 {
+		before := 0
+		for _, n := range reads {
+			before += n
+		}
+		st, err = c.Update(all, 0, 3)
+		for _, n := range reads {
+			before -= n
+		}
+		if before < -3 {
+			t.Fatalf("%d reads in one update", -before)
+		}
+	}
+	if !errors.Is(err, damaged) || st.Resident != 1+56 || st.Pending != 8 {
+		t.Fatal(st, err)
+	}
+	for x := range 8 {
+		if reads[Page{X: x}] < 2 {
+			t.Errorf("tile %d was not tried again", x)
+		}
+	}
+	broken = false
+	for range 3 {
+		st, err = c.Update(all, 0, 3)
+	}
+	if err != nil || st.Pending != 0 || len(c.failed) != 0 {
+		t.Fatal(st, err)
+	}
+}
+
 func TestValidation(t *testing.T) {
 	c := fixture(t)
 	cfg := c.cfg

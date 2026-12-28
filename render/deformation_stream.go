@@ -23,6 +23,7 @@ func (v *liveGeometry) publish(r *Renderer, id gfx.MeshID, buf gfx.BufferID, ign
 	v.revision++
 	r.autoGI.positions(id, buf, v, ignoreTint)
 	r.viewCache.valid = false
+	r.feedback.depthRevision++ // the packet does not show that the depth changes
 }
 
 func (v *liveGeometry) host() []byte {

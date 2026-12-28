@@ -9,7 +9,8 @@ import (
 // prepareDepthBatches joins consecutive opaque submeshes for depth-only
 // shaders, of one instance or of several drawn alike (each part's batch
 // holding the same instances, in packet order). They read position, joint and
-// morph data, never material, picking ID or tint. Keep the original batches for colour, picking and
+// morph data, never picking ID or tint, and the material only where a vertex
+// material moves the part. Keep the original batches for colour, picking and
 // cluster culling. The same list serves every light and camera.
 func (r *Renderer) prepareDepthBatches(p *gfx.FramePacket) {
 	r.depthBatches = r.depthBatches[:0]
@@ -44,7 +45,7 @@ func (r *Renderer) joinDepth(p *gfx.FramePacket, prev *batch, b batch) bool {
 	}
 	mat, m, ok := r.batchObjects(b)
 	other, found := r.material(prev.material)
-	if !ok || !found || mat.blend || other.blend || mat.mask || other.mask || mat.lit.Cull != other.lit.Cull || mat.wind != other.wind || mat.noCast != other.noCast || len(m.levels) != 0 {
+	if !ok || !found || mat.blend || other.blend || mat.mask || other.mask || mat.lit.Cull != other.lit.Cull || mat.wind != other.wind || mat.noCast != other.noCast || mat.opacity != other.opacity || mat.customVertex && prev.material != b.material || len(m.levels) != 0 {
 		return false
 	}
 	first, next := m.submeshes[prev.submesh], m.submeshes[b.submesh]

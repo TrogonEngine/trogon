@@ -41,8 +41,12 @@ func TestVulkanCameraLOD(t *testing.T) {
 		}
 		_ = s.draw()
 		var frames [][]byte
-		for step := range 4 {
-			if step == 3 {
+		for step := range 5 {
+			if step == 4 {
+				// A parallel view, whose levels ignore the distance.
+				p.Views = p.Views[:1]
+				p.Views[0].Proj = parallelReverseZ(3, .1, 100)
+			} else if step == 3 {
 				p.Views = append(p.Views, p.Views[0])
 				p.Views[1].View[14] = float32(25)
 			} else {
@@ -61,6 +65,9 @@ func TestVulkanCameraLOD(t *testing.T) {
 				for i, j := range s.r.order {
 					record := data[i*casterDrawBytes:]
 					level, _ := s.r.InstanceLevel(int(j))
+					if step == 4 && level != 1 {
+						t.Fatalf("parallel view: instance %d at level %d, want 1", j, level)
+					}
 					count := []uint32{36, 18, 6}[level]
 					if binary.LittleEndian.Uint32(record) != count || binary.LittleEndian.Uint32(record[16:]) != uint32(i) {
 						t.Fatalf("step %d instance %d command %v want level %d", step, i, record[:20], level)
