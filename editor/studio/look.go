@@ -176,9 +176,19 @@ func (e *studio) frame() {
 			lo[k], hi[k] = min(lo[k], a[k]), max(hi[k], b[k])
 		}
 	}
-	size := hi.Sub(lo).Len()
-	e.view.focus = lo.Add(hi).Mul(.5)
-	e.view.distance = max(1, min(100, max(1.5, size*.75)/float32(math.Sin(float64(e.view.angle())/2))))
+	e.fitView(lo, hi, .75)
+}
+
+// fitView shows the whole box from lo to hi, from a distance for share of
+// its diagonal. Unlike the zoom, this has no limit: it is for finding what is
+// far.
+func (e *studio) fitView(lo, hi vec, share float32) {
+	v := &e.view
+	v.focus = lo.Add(hi).Mul(.5)
+	v.distance = max(1, max(1.5, hi.Sub(lo).Len()*share)/float32(math.Sin(float64(v.angle())/2)))
+	if r := e.viewRect(e.layerSize()); r.Dx() > 0 && r.Dx() < r.Dy() {
+		v.distance *= float32(r.Dy()) / float32(r.Dx())
+	}
 }
 
 // under reports whether node i belongs to the selected object.
