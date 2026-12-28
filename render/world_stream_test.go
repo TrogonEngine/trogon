@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"os"
 	"testing"
@@ -59,6 +60,97 @@ func TestWorldStreamLayers(t *testing.T) {
 	w.Close()
 	if len(src.loads) != 0 {
 		t.Fatal("leaked cell requests")
+	}
+}
+
+type damagedCells struct {
+	loads map[WorldKey]int
+	bad   map[WorldKey]bool
+}
+
+func (s *damagedCells) Acquire(k WorldKey) ([]gfx.Instance, bool, error) {
+	s.loads[k]++
+	if s.bad[k] {
+		return nil, false, errors.New("damaged cell")
+	}
+	return nil, true, nil
+}
+func (s *damagedCells) Release(WorldKey) {}
+
+// Cells that never load are tried again, but hold no other cell back.
+func TestWorldStreamDamagedCells(t *testing.T) {
+	for _, polls := range []int{1, 2, 64} {
+		r, dev := newRenderer(t, null.Config{}, Config{})
+		src := &damagedCells{map[WorldKey]int{}, map[WorldKey]bool{{}: true, {X: 1}: true, {Z: 1}: true}}
+		w, err := r.NewWorldStream(WorldStreamConfig{Size: 16, Capacity: 64, Polls: polls}, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := []WorldFocus{{Position: [3]float64{1, 0, 1}, Radius: 2}}
+		var st WorldStreamStats
+		for range 40 {
+			st, err = w.Update(f, 1)
+		}
+		if err == nil || st.Resident != 22 || st.Pending != 3 || st.Requested != 25 || st.Polled != min(polls, 3) {
+			t.Errorf("polls %d: %+v %v", polls, st, err)
+		}
+		for k := range src.bad {
+			if src.loads[k] < 2 {
+				t.Errorf("polls %d: cell %v was not tried again", polls, k)
+			}
+		}
+		// A repaired cell loads at once when the game says so.
+		clear(src.bad)
+		w.Invalidate(WorldKey{})
+		before := src.loads[WorldKey{}]
+		if _, err := w.Update(f, 1); err != nil || src.loads[WorldKey{}] != before+1 {
+			t.Errorf("polls %d: the repaired cell waits: %v", polls, err)
+		}
+		if _, err := w.Update(nil, 1); err != nil || len(w.attempted) != 0 {
+			t.Errorf("polls %d: %d cells left behind: %v", polls, len(w.attempted), err)
+		}
+		w.Close()
+		closeAll(t, r, dev)
+	}
+}
+
+// A far box is lit and mirrored like the parts it stands for, so only parts
+// alike in that share one.
+func TestWorldStreamProxyFlags(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{DisableRayTracing: true})
+	defer closeAll(t, r, dev)
+	mesh, err := r.CreateMesh(cube())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []gfx.Instance
+	for i, flags := range []gfx.Instance{{Channels: 2, ReflectInWater: true}, {Channels: 2}, {Channels: 4}} {
+		for j := range 2 {
+			flags.Mesh, flags.Color, flags.Transform = mesh, mgl32.Vec4{1, 1, 1, 1}, mgl32.Translate3D(float32(i+1), float32(j), 2)
+			items = append(items, flags)
+		}
+	}
+	src := &travelSource{loads: map[WorldKey]int{}, data: func(WorldKey) []gfx.Instance { return items }}
+	w, err := r.NewWorldStream(WorldStreamConfig{Size: 16, Capacity: 4, Polls: 4, Proxy: mesh, Near: 20, Far: 30, GroupSize: 8}, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if _, err := w.Update([]WorldFocus{{Position: [3]float64{1, 0, 1}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	p.Views[0].View = mgl32.Ident4()
+	if _, err := w.Append(p, [3]float64{2, 0, 60}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Instances) != 3 {
+		t.Fatalf("%d boxes, want 3", len(p.Instances))
+	}
+	for i, in := range p.Instances {
+		if want := items[2*i]; in.Channels != want.Channels || in.ReflectInWater != want.ReflectInWater {
+			t.Errorf("box %d: channels %d water %v, want %d %v", i, in.Channels, in.ReflectInWater, want.Channels, want.ReflectInWater)
+		}
 	}
 }
 

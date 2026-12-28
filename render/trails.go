@@ -43,6 +43,8 @@ type trailField struct {
 	serial        uint64
 	seconds       float64
 	aged          float64
+	falls         bool // snow or wind filled the tracks in the last frame
+	waits         bool // stamps are left for the next frame
 	origin        [3]float64
 	version       uint64       // counts the changes of the map
 	bounds        []trailBound // of the tracks in each block, at its place in the map
@@ -192,6 +194,19 @@ func checkTrails(p *gfx.FramePacket) error {
 	return nil
 }
 
+// clock is the time a frame depends on: that of the next step of the snow or
+// the wind, and none while they change nothing. The renderer reuses the
+// picture in between.
+func (t *trailField) clock(f *gfx.TrailField) float64 {
+	if !t.on || f.Fill == 0 && f.Level == 0 || t.lo[0] > t.hi[0] {
+		return 0
+	}
+	if dt := f.Seconds - t.aged; dt >= 0 && dt < trailTick {
+		return t.aged
+	}
+	return f.Seconds
+}
+
 // prepare brings the map to the packet, before anything reads it.
 func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	if err := checkTrails(p); err != nil {
@@ -201,8 +216,12 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 		return err
 	}
 	f := &p.Trails
+	t.waits = false
 	if t.side == 0 || f.Size == 0 {
-		t.on = false
+		if t.on {
+			t.on = false
+			t.version++
+		}
 		return nil
 	}
 	// Stamps that end below the last used one come from a new recorder. One
@@ -231,12 +250,16 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	if forget {
 		move = [2]int64{}
 	}
-	if forget || f.Seconds < t.aged {
+	// No frame may have been drawn since the snow began, so the time before
+	// does not count.
+	falls := f.Fill > 0 || f.Level > 0
+	if forget || f.Seconds < t.aged || falls && !t.falls {
 		t.aged = f.Seconds
 	}
+	t.falls = falls
 	var fill, keep float32 = 0, 1
 	if dt := f.Seconds - t.aged; dt >= trailTick {
-		if f.Fill > 0 || f.Level > 0 {
+		if falls {
 			fill, keep = f.Fill*float32(dt), float32(math.Exp(-float64(f.Level)*dt))
 		}
 		t.aged = f.Seconds
@@ -296,6 +319,7 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	index, err := r.dev.Submit(c)
 	if err != nil {
 		t.on = false // begin again
+		t.version++
 		return err
 	}
 	r.last = index
@@ -400,6 +424,7 @@ func (t *trailField) bin(stamps []gfx.TrailStamp) (tiles int, prints []gpuTrailP
 			continue
 		}
 		if len(prints) == trailWaiting || len(t.order) > trailTiles/2 {
+			t.waits = true
 			break
 		}
 		t.serial = s.Serial

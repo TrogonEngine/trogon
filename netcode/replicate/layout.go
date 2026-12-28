@@ -82,6 +82,16 @@ func NewLayout(types *world.Types, components ...Component) (*Layout, error) {
 	return l, nil
 }
 
+// placement has the bits of the components that say where an entity is.
+func (l *Layout) placement() (mask uint64) {
+	for _, i := range [2]int{l.transform, l.parent} {
+		if i >= 0 {
+			mask |= 1 << i
+		}
+	}
+	return mask
+}
+
 // The server's state:
 //
 //	print[4] seq tick interval applied {record}

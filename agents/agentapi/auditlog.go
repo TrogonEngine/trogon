@@ -32,9 +32,10 @@ type AuditLog struct {
 	segment int64
 	keep    int
 
-	mu   sync.Mutex
-	f    *os.File
-	size int64
+	mu     sync.Mutex
+	f      *os.File // nil when it could not be opened again, and once closed
+	size   int64
+	closed bool
 }
 
 // OpenAuditLog opens the audit log in dir, creating it 0700, with the
@@ -79,42 +80,67 @@ func (l *AuditLog) open() error {
 }
 
 // Write appends one line, rotating first when it would overflow the
-// current segment (a line longer than a segment gets a segment alone).
+// current segment (a line longer than a segment gets a segment alone). If the
+// rotation fails, the line goes to the current segment, Write returns the
+// error with the line's length, and the next Write tries again.
 func (l *AuditLog) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.f == nil {
+	if l.closed {
 		return 0, os.ErrClosed
 	}
-	if l.size > 0 && l.size+int64(len(p)) > l.segment {
-		if err := l.rotate(); err != nil {
+	if l.f == nil {
+		if err := l.open(); err != nil {
 			return 0, err
+		}
+	}
+	var failed error
+	if l.size > 0 && l.size+int64(len(p)) > l.segment {
+		failed = l.rotate()
+		if l.f == nil {
+			return 0, failed
 		}
 	}
 	n, err := l.f.Write(p)
 	l.size += int64(n)
-	return n, err
+	return n, errors.Join(failed, err)
 }
 
-// rotate drops the oldest segment and shifts the others up by one.
+// rotate shifts the segments up by one and opens a new current one, or the
+// old one again if the shift fails.
 func (l *AuditLog) rotate() error {
-	if err := l.f.Close(); err != nil {
+	err := l.f.Close() // first: Windows does not rename an open file
+	l.f = nil
+	return errors.Join(err, l.shift(), l.open())
+}
+
+// shift makes room for a new current segment. Segments move up only as far
+// as the first free place, so that a shift that failed halfway costs no more
+// segments when it is tried again. Without one the oldest is dropped.
+func (l *AuditLog) shift() error {
+	last := 0
+	for last < l.keep-1 {
+		if _, err := os.Lstat(l.name(last)); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		last++
+	}
+	if err := os.Remove(l.name(last)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	l.f = nil
-	_ = os.Remove(l.name(l.keep - 1))
-	for i := l.keep - 2; i >= 0; i-- {
-		if err := os.Rename(l.name(i), l.name(i+1)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	for i := last - 1; i >= 0; i-- {
+		if err := os.Rename(l.name(i), l.name(i+1)); err != nil {
 			return err
 		}
 	}
-	return l.open()
+	return nil
 }
 
-// Close closes the current segment.
+// Close closes the log for good.
 func (l *AuditLog) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.closed = true
 	if l.f == nil {
 		return nil
 	}

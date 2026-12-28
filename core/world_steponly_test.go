@@ -128,6 +128,37 @@ func TestStepOnlyRunsWhilePaused(t *testing.T) {
 	}
 }
 
+// TestStepOnlyRunsWhileHeld: they also run when something else keeps the
+// clock from ticking, or stops it after the request.
+func TestStepOnlyRunsWhileHeld(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		stop func(*core.App) error
+	}{
+		{"held by the app state", func(app *core.App) error { return app.SetAppState(core.AppSuspended) }},
+		{"paused", func(app *core.App) error { app.Clock().SetPaused(true); return nil }},
+		{"time scale 0", func(app *core.App) error { return app.Clock().SetTimeScale(0) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, ws := stepOnlyApp(t, newStore(entA))
+			if err := ws.RequestTicks(6); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.stop(app); err != nil {
+				t.Fatal(err)
+			}
+			for range 10 {
+				if err := app.Frame(16 * ms); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if ws.Tick() != 6 || ws.PendingTicks() != 0 || app.Clock().Tick() != 6 {
+				t.Errorf("the world is at tick %d with %d to come, the App at %d, want 6, 0 and 6", ws.Tick(), ws.PendingTicks(), app.Clock().Tick())
+			}
+		})
+	}
+}
+
 // TestStepOnlyRefused: only a play world can be step-only, and only a
 // step-only world takes tick requests and SetTick.
 func TestStepOnlyRefused(t *testing.T) {

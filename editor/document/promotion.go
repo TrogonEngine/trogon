@@ -32,8 +32,7 @@ func (d *Document) PrefabField(ref core.FieldRef) (PrefabField, bool) {
 	in := d.original.Instances[l.instance]
 	st, _ := world.StoreOf(d.w)
 	ct, _ := st.Types().ByID(ref.Component)
-	field, ok := ct.Schema().Field(ref.Field)
-	if !ok {
+	if _, ok := ct.Schema().Field(ref.Field); !ok {
 		return PrefabField{}, false
 	}
 	obj, ok := st.Lookup(ref.Entity)
@@ -45,17 +44,28 @@ func (d *Document) PrefabField(ref core.FieldRef) (PrefabField, bool) {
 		return PrefabField{}, false
 	}
 	a := PrefabField{Source: in.Prefab, Instance: in.ID, Member: l.base.ID, Base: base, Resolved: v, Editable: !prefabReference(base)}
-	if local, touched := d.touched[ref]; touched {
-		a.Overridden = local || v != base
-	} else {
-		a.Overridden = slices.ContainsFunc(in.Overrides, func(o world.Override) bool {
-			return o.Entity == l.base.ID && o.Component == ct.Name() && o.Field == field.Name
-		})
-	}
-	if a.Overridden {
+	if a.Overridden = d.overridden(ref, base, v); a.Overridden {
 		a.Local = v
 	}
 	return a, true
+}
+
+// overridden reports whether the scene has a value of its own for a field of
+// a prefab instance, which holds v where the prefab has base.
+func (d *Document) overridden(ref core.FieldRef, base, v core.Value) bool {
+	if local, touched := d.touched[ref]; touched {
+		return local || v != base
+	}
+	l := d.leaves[ref.Entity]
+	st, _ := world.StoreOf(d.w)
+	ct, ok := st.Types().ByID(ref.Component)
+	if !ok || l.base == nil {
+		return false
+	}
+	field, ok := ct.Schema().Field(ref.Field)
+	return ok && slices.ContainsFunc(d.original.Instances[l.instance].Overrides, func(o world.Override) bool {
+		return o.Entity == l.base.ID && o.Component == ct.Name() && o.Field == field.Name
+	})
 }
 
 // PrefabImpact is one use of the edited member, in scene coordinates.
@@ -317,6 +327,95 @@ func (d *Document) refreshInherited(label string, commands []core.Command) error
 	return d.apply(label, commands)
 }
 
+// refreshPrefabs gives every document its new prefab sources and the values
+// it inherits from them, or changes none.
+func refreshPrefabs(changes []refreshPrefab) error {
+	for i, b := range changes {
+		if len(b.apply) == 0 {
+			continue
+		}
+		if err := b.doc.refreshInherited("Refresh inherited prefab field", b.apply); err != nil {
+			for j := i - 1; j >= 0; j-- {
+				if len(changes[j].revert) > 0 {
+					err = errors.Join(err, changes[j].doc.refreshInherited("Restore inherited prefab field", changes[j].revert))
+				}
+			}
+			return err
+		}
+	}
+	for _, b := range changes {
+		b.doc.leaves, b.doc.prefabs, b.doc.files = b.leaves, b.files.source, b.files
+		b.doc.structural++
+	}
+	return nil
+}
+
+// showSources moves the other open documents that use one of the prefabs in
+// sources from its before bytes to its after bytes. Their own changes stay.
+func (d *Document) showSources(sources map[uuid.UUID]sceneWrite) error {
+	var changes []refreshPrefab
+	for _, peer := range d.projectDocuments() {
+		if peer == d || peer.files == nil {
+			continue
+		}
+		next := peer.files
+		for id, w := range sources {
+			if peer.files.parsed[id] != nil && bytes.Equal(peer.files.assets[id].after, w.before) {
+				next = next.with(id, w.after)
+			}
+		}
+		if next == peer.files {
+			continue
+		}
+		tmp := Document{w: peer.w, original: peer.original}
+		flat, err := tmp.expand(next.source, next.types)
+		if err != nil {
+			return errors.Join(err, next.err)
+		}
+		batch := refreshPrefab{doc: peer, leaves: tmp.leaves, files: next}
+		for _, e := range flat.Entities {
+			l := tmp.leaves[e.ID]
+			if l.base == nil {
+				continue
+			}
+			for _, c := range l.base.Components {
+				ct, ok := next.types.ByName(c.Name)
+				if !ok || !c.Known() {
+					continue
+				}
+				for _, f := range ct.Schema().Fields {
+					ref := core.FieldRef{Entity: e.ID, Component: ct.ID(), Field: f.ID}
+					v, _ := tmp.baseField(ref)
+					if was, ok := peer.baseField(ref); !ok || was == v {
+						continue
+					}
+					field, ok := peer.PrefabField(ref)
+					if !ok || field.Overridden || field.Resolved == v {
+						continue
+					}
+					batch.apply = append(batch.apply, core.Command{Field: ref, Value: v})
+					batch.revert = append(batch.revert, core.Command{Field: ref, Value: field.Resolved})
+				}
+			}
+		}
+		changes = append(changes, batch)
+	}
+	return refreshPrefabs(changes)
+}
+
+// withdrawPromotions takes the prefab changes that d has not saved out of
+// the other open documents, before d goes.
+func (d *Document) withdrawPromotions() error {
+	if len(d.prefabWrites) == 0 {
+		return nil
+	}
+	sources := make(map[uuid.UUID]sceneWrite, len(d.prefabWrites))
+	for id, w := range d.prefabWrites {
+		sources[id] = sceneWrite{path: w.path, before: w.after, after: w.before}
+	}
+	return d.showSources(sources)
+}
+
 func (d *Document) applyPromotion(change *promotionEdit, undo bool) error {
 	a, ok := d.PrefabField(change.Ref)
 	if !ok || !a.Editable || a.Source != change.Source || a.Member != change.Member || d.files == nil {
@@ -387,22 +486,8 @@ func (d *Document) applyPromotion(change *promotionEdit, undo bool) error {
 		}
 		changes = append(changes, batch)
 	}
-	for i, b := range changes {
-		if len(b.apply) == 0 {
-			continue
-		}
-		if err := b.doc.refreshInherited("Refresh inherited prefab field", b.apply); err != nil {
-			for j := i - 1; j >= 0; j-- {
-				if len(changes[j].revert) > 0 {
-					err = errors.Join(err, changes[j].doc.refreshInherited("Restore inherited prefab field", changes[j].revert))
-				}
-			}
-			return err
-		}
-	}
-	for _, b := range changes {
-		b.doc.leaves, b.doc.prefabs, b.doc.files = b.leaves, b.files.source, b.files
-		b.doc.structural++
+	if err := refreshPrefabs(changes); err != nil {
+		return err
 	}
 	d.touched[change.Ref] = undo
 	if d.prefabWrites == nil {

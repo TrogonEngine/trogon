@@ -228,25 +228,34 @@ func (fs *Fonts) Families() []string {
 // match returns the face of family that best fits weight and style, and
 // the weight to draw a variable face at: the style first, then the closest
 // weight, the heavier of two equally close ones from 500 up (CSS Fonts 4
-// §5.2, simplified).
+// §5.2, simplified). Of faces that draw the same weight, the one registered
+// for the closest weight wins, and a static one before a variable one.
 func (fs *Fonts) match(family string, weight int, italic bool) (best *fontEntry, at int) {
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
-	bestCost := math.MaxInt
+	// far is how badly a face of weight w fits.
+	far := func(w int) int {
+		cost := 2 * abs(w-weight)
+		if w != weight && (w > weight) != (weight >= 500) {
+			cost++ // the wrong side of the requested weight
+		}
+		return cost
+	}
+	bestCost, bestTie := math.MaxInt, 0
 	for _, e := range fs.families[family] {
 		w := e.weight
 		if e.variable {
 			w = min(max(weight, e.lo), e.hi)
 		}
-		cost := 2 * abs(w-weight)
-		if w != weight && (w > weight) != (weight >= 500) {
-			cost++ // the wrong side of the requested weight
+		cost, tie := far(w), 2*far(e.weight)
+		if e.variable {
+			tie++
 		}
 		if e.italic != italic {
 			cost += 1 << 20
 		}
-		if cost < bestCost {
-			best, at, bestCost = e, w, cost
+		if cost < bestCost || cost == bestCost && tie < bestTie {
+			best, at, bestCost, bestTie = e, w, cost, tie
 		}
 	}
 	return best, at
@@ -266,9 +275,9 @@ type fontState struct {
 	gen    uint64
 	chains map[Font]*family
 	faces  map[faceKey]*face
-	// faceCount is the length of the embedded chain the chains were built
-	// on. System fallback discovery lengthens it.
-	faceCount atomic.Int64
+	// found counts the discoveries of system CJK fonts, which lengthen the
+	// embedded chain.
+	found atomic.Uint64
 
 	paras paraCache
 }
@@ -285,23 +294,31 @@ func (sh *Shaper) fonts() *Fonts {
 	return DefaultFonts
 }
 
+// renew drops the lines and chains of older fonts. It alone reads the
+// generation, once and before the layout: fonts registered during a layout
+// are then new to the next one. Call it with sh.mu held.
+func (sh *Shaper) renew() {
+	st, fs := &sh.ext, sh.fonts()
+	gen := fs.gen.Load()
+	if st.src == fs && st.gen == gen {
+		return
+	}
+	st.src, st.gen = fs, gen
+	clear(st.chains)
+	clear(st.faces)
+	sh.lines.clear()
+}
+
 // chain returns the fallback chain for f: the registered face of its
 // family, then the embedded faces of the nearest embedded weight. Call it
-// with sh.mu held, after the system fonts were discovered.
+// with sh.mu held, after renew and the discovery of the system fonts.
 func (sh *Shaper) chain(f Font) *family {
 	base := sh.families[0]
 	if f.weight() >= 600 {
 		base = sh.families[1]
 	}
 	st := &sh.ext
-	st.faceCount.Store(int64(len(base.faces)))
 	fs := sh.fonts()
-	gen := fs.gen.Load()
-	if st.src != fs || st.gen != gen {
-		st.src, st.gen = fs, gen
-		clear(st.chains)
-		clear(st.faces)
-	}
 	name := f.Family
 	if name == "" {
 		if name = fs.Default(); name == "" {

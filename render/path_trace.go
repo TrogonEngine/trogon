@@ -44,6 +44,7 @@ const (
 	pathFlagLamps      = 256
 	pathFlagIndirect   = 512
 	pathFlagGuiding    = 1024
+	pathFlagChannels   = 2048
 
 	passPath        gfx.PassOrder = 192
 	passPathResolve gfx.PassOrder = 205
@@ -106,7 +107,9 @@ type pathLights struct {
 	table   []byte
 	last    []gfx.Light
 	sun     gfx.DirectionalLight // of the last frame
-	changed float32              // share of the light that changed since then, 0 to 1
+	moon    gfx.DirectionalLight
+	split   bool    // some light leaves objects out
+	changed float32 // share of the light that changed since then, 0 to 1
 	power   []float64
 	aliasScratch
 }
@@ -456,8 +459,10 @@ func (l *pathLights) prepare(r *Renderer, p *gfx.FramePacket) error {
 			binary.LittleEndian.PutUint32(at, binary.LittleEndian.Uint32(at)|1<<31)
 		}
 	}
-	l.changed = lightChange(l.last, p.Lights[:n], &l.sun, &p.Sun)
-	l.last, l.sun = append(l.last[:0], p.Lights[:n]...), p.Sun
+	l.changed = lightChange(l.last, p.Lights[:n], [...][2]mgl32.Vec3{{l.sun.Color, p.Sun.Color}, {l.moon.Color, p.Moon.Color}})
+	l.last, l.sun, l.moon = append(l.last[:0], p.Lights[:n]...), p.Sun, p.Moon
+	l.split = unshared(p.Sun.Channels) != 0 || unshared(p.Moon.Channels) != 0 ||
+		slices.ContainsFunc(p.Lights[:n], func(l gfx.Light) bool { return unshared(l.Channels) != 0 })
 	l.count = n
 	if l.buf == 0 || l.cap < max(n, 1) {
 		size := max(n, 1)
@@ -526,13 +531,13 @@ func (r *Renderer) sceneLights(lights []gfx.Light) (gfx.BufferID, error) {
 // describe it: it may move and change colour a little, but not become
 // another light, as when one before it left the packet.
 func sameLight(a, b *gfx.Light) bool {
-	step := .1 * max(.5, b.Range)
+	step := .1 * max(.5, effectiveRange(b))
 	return a.Type == b.Type && a.Shadows == b.Shadows && a.Position.Sub(b.Position).LenSqr() < step*step && a.Range == b.Range
 }
 
-// lightChange is how much of the lamps' or the sun's light is not what it
+// lightChange is how much of the lamps', the sun's or the moon's light is not what it
 // was. History older than a lamp switch is of little use then.
-func lightChange(last, now []gfx.Light, oldSun, sun *gfx.DirectionalLight) float32 {
+func lightChange(last, now []gfx.Light, sky [2][2]mgl32.Vec3) float32 {
 	share := func(gap, sum float32) float32 {
 		if !(sum > 0) || !finite(gap) || !finite(sum) {
 			return 0
@@ -558,7 +563,7 @@ func lightChange(last, now []gfx.Light, oldSun, sun *gfx.DirectionalLight) float
 		g, m := compare(a, b)
 		gap, sum = gap+g, sum+m
 	}
-	return max(share(gap, sum), share(compare(oldSun.Color, sun.Color)))
+	return max(share(gap, sum), share(compare(sky[0][0], sky[0][1])), share(compare(sky[1][0], sky[1][1])))
 }
 
 // alias fills the table that draws light i with probability power[i] from
@@ -670,6 +675,9 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 	kept := last.frame != 0 && last.frame+1 == frame && !v.Lens.Cut && last.parallel == g.next.parallel &&
 		last.mode.Mode == c.Mode && last.mode.NoReuse == c.NoReuse && last.mode.SplitGlass == c.SplitGlass &&
 		last.mode.VisibleLights == c.VisibleLights && last.caustics == g.next.caustics
+	if r.path.lights.split {
+		flags |= pathFlagChannels
+	}
 	if c.VisibleLights && g.mode == gfx.TracedFull {
 		flags |= pathFlagLamps
 	}
@@ -721,10 +729,8 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 	}
 	if cs := &t.caustics; cs.on && len(cs.casters) > 0 {
 		flags |= pathFlagCaustics
-		putU32(b[36*4:], uint32(len(cs.casters)))
-		if cs.sun {
-			putU32(b[37*4:], 1)
-		}
+		putU32(b[36*4:], uint32(cs.glass))
+		putU32(b[37*4:], cs.wide|uint32(len(cs.casters))<<8)
 		putU32(b[38*4:], uint32(len(cs.lamps)))
 		for i, k := range cs.lamps {
 			putU32(b[(40+i)*4:], k)

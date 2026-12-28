@@ -79,8 +79,10 @@ func (c *Cluster) RecoverStart(ctx context.Context, q Queue, id uint64, owner, s
 		return Roster{}, err
 	}
 	var data string
-	err = s.db.QueryRowContext(ctx, `SELECT roster FROM trogon_lobby_starts
-		WHERE pool=$1 AND room=$2 AND request=$3 AND expires>$4`, s.pool, strconv.FormatUint(id, 10), string(request), s.now().UnixMilli()).Scan(&data)
+	err = whenUnlocked(ctx, func() error {
+		return s.db.QueryRowContext(ctx, `SELECT roster FROM trogon_lobby_starts
+			WHERE pool=$1 AND room=$2 AND request=$3 AND expires>$4`, s.pool, strconv.FormatUint(id, 10), string(request), s.now().UnixMilli()).Scan(&data)
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return Roster{}, ErrNoRoom
 	}
@@ -125,6 +127,6 @@ func (c *Cluster) ConfirmStart(ctx context.Context, q Queue, id uint64, owner, s
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `DELETE FROM trogon_lobby_starts WHERE pool=$1 AND room=$2 AND request=$3`, s.pool, strconv.FormatUint(id, 10), string(request))
+	_, err = execute(ctx, s.db, `DELETE FROM trogon_lobby_starts WHERE pool=$1 AND room=$2 AND request=$3`, s.pool, strconv.FormatUint(id, 10), string(request))
 	return err
 }

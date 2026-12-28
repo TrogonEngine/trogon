@@ -85,7 +85,7 @@ func builtinTargetSources(t *testing.T) map[string]string {
 		"cull.wgsl", "hzb.wgsl", "page_request.wgsl", "tile_feedback_compute.wgsl", "rt.wgsl", "effect_compute.wgsl",
 		"cluster_compute.wgsl", "light_rank_compute.wgsl", "reference.wgsl", "smoke_compute.wgsl", "neural_decode.wgsl",
 		"camera_lod.wgsl", "splat_sort_compute.wgsl", "camera_sort_compute.wgsl", "caster_compute.wgsl",
-		"pose_compute.wgsl", "motion_snapshot_compute.wgsl", "pixel_gi.wgsl", "pixel_gi_filter.wgsl", "caustics_trace.wgsl",
+		"pose_compute.wgsl", "motion_snapshot_compute.wgsl", "pixel_gi.wgsl", "pixel_gi_filter.wgsl", "pixel_gi_carry_compute.wgsl", "caustics_trace.wgsl",
 		"path_trace.wgsl", "plume_light.wgsl", "liquid_shade.wgsl", "displace_refit.wgsl",
 		"liquid_sim.wgsl", "plume_smoke.wgsl", "caustics_filter.wgsl", "caustic_grid_compute.wgsl",
 	} {

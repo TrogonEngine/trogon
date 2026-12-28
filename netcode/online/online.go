@@ -120,7 +120,7 @@ type Game struct {
 
 	// Of a guest.
 	peer     *netcode.Peer
-	dialed   time.Duration
+	dialed   time.Duration // or last heard from, until it is welcomed
 	welcomed bool
 	backlog  uint64 // the bulk channel has the ticks up to this one
 	in       []byte // of the bulk channel, not used yet
@@ -131,6 +131,7 @@ type Game struct {
 	settle   time.Duration // when the last steps show at the host
 	steady   int           // frames after that until steps may change again
 
+	now      time.Duration // of this tick
 	commands [][]byte
 	buf      []byte
 
@@ -143,6 +144,7 @@ type Game struct {
 	waiting   bool            // a candidate told this guest to wait
 	pending   bool            // this guest waits for enough others to take over
 	pendingAt time.Duration   // since when
+	unhashed  bool            // the hashes of ticks it was handed are to come
 	out       []byte          // of a guest, for the bulk channel
 	quorate   bool            // the host had a quorum
 	lonely    time.Duration   // since when the host lacks one, or -1
@@ -161,10 +163,11 @@ type guest struct {
 
 	// Of a guest that waits for this one to become the host.
 	hello   hello
-	since   time.Duration // connected
+	since   time.Duration // dismissed
 	voted   bool          // its hello came, and it waits
 	pulling bool          // it sends the ticks this one lacks
 	pulled  []byte        // of them, not used yet
+	started bool          // to use them
 }
 
 // New joins a session to its endpoint. All commands of one tick have to fit a
@@ -185,6 +188,8 @@ func New(cfg Config) (*Game, error) {
 		return nil, fmt.Errorf("online: endpoint identity does not match player %d", cfg.Local)
 	case cfg.Local > 0 && (!cfg.Host.IsValid() || cfg.Host.Port() == 0):
 		return nil, errors.New("online: a guest needs the address of the host")
+	case cfg.Local == 0 && !cfg.Session.Leads() && cfg.Migrate == nil:
+		return nil, errors.New("online: without Migrate nobody but player 0 is the host")
 	}
 	for player, key := range cfg.Keys {
 		if key == (netcode.PublicKey{}) {
@@ -313,6 +318,7 @@ func (g *Game) tick(ticks core.Ticks, now time.Duration, command []byte, catchUp
 	if g.err != nil {
 		return 0, g.err
 	}
+	g.now = now
 	g.cfg.Endpoint.Poll(now)
 	defer g.cfg.Endpoint.Flush(now)
 	if g.host() {
@@ -327,7 +333,7 @@ func (g *Game) tick(ticks core.Ticks, now time.Duration, command []byte, catchUp
 func (g *Game) lead(ticks core.Ticks, now time.Duration, command []byte) error {
 	s := g.cfg.Session
 	for e, ok := g.cfg.Endpoint.NextEvent(); ok; e, ok = g.cfg.Endpoint.NextEvent() {
-		g.event(e, now)
+		g.event(e)
 	}
 	for p := range g.guests {
 		if q := &g.guests[p]; q.peer != nil {
@@ -361,7 +367,7 @@ func (g *Game) lead(ticks core.Ticks, now time.Duration, command []byte) error {
 
 // event takes a connection or its end, of a guest or of one who asks this
 // guest to become the host.
-func (g *Game) event(e netcode.Event, now time.Duration) {
+func (g *Game) event(e netcode.Event) {
 	p := g.player(e.Peer.Key())
 	if p < 0 || p == g.cfg.Local || g.guests == nil {
 		e.Peer.Close()
@@ -372,7 +378,7 @@ func (g *Game) event(e netcode.Event, now time.Duration) {
 		if q := &g.guests[p]; q.peer != nil && q.peer != e.Peer {
 			q.peer.Close()
 		}
-		g.guests[p] = guest{peer: e.Peer, since: now}
+		g.guests[p] = guest{peer: e.Peer}
 	case netcode.EventClosed:
 		if g.guests[p].peer == e.Peer {
 			g.guests[p] = guest{}
@@ -404,7 +410,7 @@ func (g *Game) receive(player int, q *guest) error {
 			return nil
 		}
 		g.welcome(player, q)
-		if q.rejected || g.err != nil {
+		if q.rejected {
 			return nil
 		}
 	}
@@ -462,7 +468,7 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte, catch
 	for e, ok := g.cfg.Endpoint.NextEvent(); ok; e, ok = g.cfg.Endpoint.NextEvent() {
 		if e.Peer != g.peer {
 			if g.cfg.Migrate != nil {
-				g.event(e, now)
+				g.event(e)
 			}
 			continue
 		}

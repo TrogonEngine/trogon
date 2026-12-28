@@ -155,7 +155,7 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 	c.gates = c.gates[:0]
 	for i, k := range c.order {
 		a, b := &agents[k], &c.bodies[i]
-		b.gate = -1
+		b.gate, b.line = -1, -1
 		if a.State != Moving && a.State != Stuck {
 			continue
 		}
@@ -181,6 +181,7 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 				c.gates = append(c.gates, gate{lo: lo, hi: hi, closed: !g.ClearLine(lo, hi), last: -1, heads: [2]int{-1, -1}})
 			}
 			line := &c.gates[n]
+			b.line = n
 			// Each direction has its own approach and exit. A closed
 			// turn must not reserve the passage ahead of the other queue.
 			b.gateClosed = line.closed || !g.ClearLine(row[0], row[1]) || !g.ClearLine(row[2], row[3])
@@ -202,17 +203,18 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 			break
 		}
 	}
-	for _, q := range c.gates {
+	for n, q := range c.gates {
 		if q.closed || q.blocked || q.batch >= batchLimit {
 			continue
 		}
 		side := q.direction()
 		if i := q.heads[side]; i >= 0 {
-			// A fixed or unqueued body may already occupy the throat.
+			// A fixed or unqueued body may already occupy the throat. Those
+			// at rest there make way once someone comes.
 			clear := true
 			for j := range c.bodies {
 				o := &c.bodies[j]
-				if i == j || !o.fixed && o.gate >= 0 {
+				if i == j || !o.fixed && (o.gate >= 0 || o.rests && o.speed > 0) {
 					continue
 				}
 				nearest := Point{min(max(o.at.X, q.lo.X), q.hi.X), min(max(o.at.Z, q.lo.Z), q.hi.Z)}
@@ -223,6 +225,11 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 			}
 			c.bodies[i].admit = clear
 			c.bodies[i].batch = q.batch + 1
+			for j := range c.bodies {
+				if b := &c.bodies[j]; !clear && b.line == n {
+					b.gateClosed = true
+				}
+			}
 		}
 	}
 }

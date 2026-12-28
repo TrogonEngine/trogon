@@ -45,6 +45,47 @@ func TestCloudMap(t *testing.T) {
 	}
 }
 
+// Rain falls only from clouds, as in the picture.
+func TestCloudClearSkyIsDry(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 8)) // transparent is wet
+	img.SetNRGBA(0, 0, color.NRGBA{200, 170, 255, 0})
+	m, err := CloudMapFromImage(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := CloudCover{Map: m, Size: mgl32.Vec2{8, 8}}
+	if got := c.At(2, 2); got != (CloudTexel{}) {
+		t.Errorf("under a clear sky: %+v", got)
+	}
+	if got := c.At(-3.5, -3.5); got.Rain != 1 || got.Coverage < .7 {
+		t.Errorf("under the cloud: %+v", got)
+	}
+}
+
+// A brush wider than the map paints each texel once, so it leaves no stripe.
+func TestCloudPaintAll(t *testing.T) {
+	for _, n := range [][2]int{{64, 65}, {65, 64}, {1, 2}} {
+		for _, at := range []float32{.5, .3, .99} {
+			m := NewCloudMap(n[0], n[1])
+			m.Paint(at, at, 1, CloudTexel{Coverage: 1}, 1)
+			for y := range m.Height {
+				for x := range m.Width {
+					// The nearest copy of the brush gives what it should be.
+					away := func(i, n int) float64 {
+						d := math.Abs((float64(i)+.5)/float64(n) - float64(at))
+						return min(d, 1-d)
+					}
+					d := math.Hypot(away(x, m.Width), away(y, m.Height))
+					want := 255 * (1 - d*d) * (1 - d*d)
+					if got := float64(m.Texels[4*(y*m.Width+x)]); math.Abs(got-want) > 1 {
+						t.Fatalf("%v at %v: texel %d,%d is %v, want %.0f", n, at, x, y, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestCloudMapFromImage(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(3, 3, 5, 4))
 	img.SetNRGBA(3, 3, color.NRGBA{200, 100, 50, 255})

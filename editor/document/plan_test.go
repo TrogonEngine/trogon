@@ -2,6 +2,7 @@ package document
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -37,22 +38,27 @@ func TestPlanTokens(t *testing.T) {
 	}
 
 	tok := mint()
-	must(t, p.Redeem(tok, digest, revs))
-	if err := p.Redeem(tok, digest, revs); core.CodeOf(err) != core.CodeInvalid {
+	must(t, p.Redeem(tok, digest, reads, revs))
+	if err := p.Redeem(tok, digest, reads, revs); core.CodeOf(err) != core.CodeInvalid {
 		t.Fatal("a token was used twice", err)
 	}
-	if err := p.Redeem(mint(), [32]byte{2}, revs); core.CodeOf(err) != core.CodeInvalid {
+	if err := p.Redeem(mint(), [32]byte{2}, reads, revs); core.CodeOf(err) != core.CodeInvalid {
 		t.Fatal("a token redeemed for another batch", err)
+	}
+
+	revs[worldtest.ID(3)] = 1
+	if err := p.Redeem(mint(), digest, append(slices.Clone(reads), worldtest.ID(3)), revs); core.CodeOf(err) != core.CodeConflict {
+		t.Fatal("a token covered an entity its dry run did not read", err)
 	}
 
 	tok = mint()
 	revs[worldtest.ID(2)]++
-	if err := p.Redeem(tok, digest, revs); core.CodeOf(err) != core.CodeConflict {
+	if err := p.Redeem(tok, digest, reads, revs); core.CodeOf(err) != core.CodeConflict {
 		t.Fatal("a write to the read set kept the token valid", err)
 	}
 	tok = mint()
 	delete(revs, worldtest.ID(1))
-	if err := p.Redeem(tok, digest, revs); core.CodeOf(err) != core.CodeConflict {
+	if err := p.Redeem(tok, digest, reads, revs); core.CodeOf(err) != core.CodeConflict {
 		t.Fatal("a deleted read kept the token valid", err)
 	}
 	if _, err := p.Mint(digest, reads, revs); err == nil {
@@ -62,10 +68,10 @@ func TestPlanTokens(t *testing.T) {
 	revs[worldtest.ID(1)] = 1
 	tok = mint()
 	now = now.Add(PlanTTL - time.Second)
-	must(t, p.Redeem(tok, digest, revs))
+	must(t, p.Redeem(tok, digest, reads, revs))
 	tok = mint()
 	now = now.Add(PlanTTL)
-	if err := p.Redeem(tok, digest, revs); core.CodeOf(err) != core.CodeConflict {
+	if err := p.Redeem(tok, digest, reads, revs); core.CodeOf(err) != core.CodeConflict {
 		t.Fatal("an expired token was accepted", err)
 	}
 

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -286,4 +287,177 @@ func TestPrefabInterruptedUndo(t *testing.T) {
 	assertLamp(t, d, refs[2], blueLamp, blueLamp, false)
 	must(t, d.Save())
 	must(t, d.Close())
+}
+
+// A promotion is saved even when the scene holds no prefab any more.
+func TestPromotionWithoutInstances(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d, err := Open(a, root, "hall.scene", false)
+	must(t, err)
+	room := openRoom(t, a, root, false)
+	docs := []*Document{d, room}
+	path := filepath.Join(root, "lamp.prefab")
+	initial := readPart(t, path)
+	must(t, d.Promote(editLamp(t, d, refs[3])))
+	promoted := d.prefabWrites[prefabID].after
+	_, err = d.Delete([]uuid.UUID{refs[3].Entity})
+	must(t, err)
+	must(t, SaveAll(docs))
+	if !bytes.Equal(readPart(t, path), promoted) {
+		t.Fatal("the promoted value was not written")
+	}
+	must(t, room.Edit("bright", core.SetField(refs[1].Entity, refs[1].Component, 3, core.Float32Value(9))))
+	must(t, SaveAll(docs))
+	for range 3 {
+		must(t, Navigate(docs, false))
+	}
+	must(t, SaveAll(docs))
+	if !bytes.Equal(readPart(t, path), initial) {
+		t.Fatal("undo did not restore the prefab")
+	}
+}
+
+// Closing a scene takes the promotion it did not save out of the others.
+func TestPromotionClosedUnsaved(t *testing.T) {
+	for _, discard := range []bool{true, false} {
+		t.Run(fmt.Sprint("discard=", discard), func(t *testing.T) {
+			a, root, refs := prefabRoom(t)
+			room := openRoom(t, a, root, false)
+			hall, err := Open(a, root, "hall.scene", false)
+			must(t, err)
+			must(t, room.Promote(editLamp(t, room, refs[0])))
+			bright := core.SetField(refs[3].Entity, refs[3].Component, 3, core.Float32Value(9))
+			must(t, hall.Edit("bright", bright))
+			assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+			if discard {
+				must(t, DiscardChanges(room))
+			}
+			must(t, room.Close())
+			assertLamp(t, hall, refs[3], redLamp, redLamp, false)
+			must(t, hall.CheckPrefabs())
+			must(t, SaveAll([]*Document{hall}))
+			if f, _ := hall.PrefabField(bright.Field); f.Resolved != bright.Value {
+				t.Fatal("lost the edit of the other scene", f.Resolved)
+			}
+			room = openRoom(t, a, root, true)
+			if discard {
+				assertLamp(t, room, refs[0], redLamp, redLamp, false)
+				return
+			}
+			assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+			must(t, SaveAll([]*Document{hall, room}))
+		})
+	}
+}
+
+// A save that stopped after writing the prefab is recovered in any order of
+// the scenes: one that opens first already holds the promoted value.
+func TestInterruptedPromotionOrder(t *testing.T) {
+	for published := 1; published < 3; published++ {
+		t.Run(fmt.Sprint(published), func(t *testing.T) {
+			a, root, refs := prefabRoom(t)
+			hall, err := Open(a, root, "hall.scene", false)
+			must(t, err)
+			room := openRoom(t, a, root, false)
+			must(t, hall.Promote(editLamp(t, hall, refs[3])))
+			stopSave(t, published, room, hall)
+
+			b := core.NewApp(store.New(), labPlugin{})
+			must(t, b.Start())
+			t.Cleanup(func() { must(t, b.Shutdown()) })
+			room = openRoom(t, b, root, true)
+			hall, err = Open(b, root, "hall.scene", true)
+			must(t, err)
+			assertLamp(t, room, refs[0], blueLamp, blueLamp, false)
+			assertLamp(t, room, refs[1], blueLamp, greenLamp, true)
+			assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+			docs := []*Document{room, hall}
+			must(t, SaveAll(docs))
+			must(t, Navigate(docs, false))
+			assertLamp(t, room, refs[0], redLamp, redLamp, false)
+			must(t, SaveAll(docs))
+		})
+	}
+}
+
+// Undo gives a field back as it was, overridden or inherited, also where the
+// override held the same value as the prefab.
+func TestUndoKeepsOverrides(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d := openRoom(t, a, root, false)
+	set := func(d *Document, r core.FieldRef, v ...core.Value) {
+		t.Helper()
+		var cmds []core.Command
+		for _, v := range v {
+			cmds = append(cmds, core.SetField(r.Entity, r.Component, r.Field, v))
+		}
+		must(t, d.Edit("color", cmds...))
+	}
+	states := [][]byte{snapshot(t, d)}
+	step := func() { states = append(states, snapshot(t, d)) }
+	set(d, refs[0], redLamp, greenLamp)
+	step()
+	p, err := d.ReviewPromotion(refs[0])
+	must(t, err)
+	must(t, d.Promote(p))
+	assertLamp(t, d, refs[1], greenLamp, greenLamp, true)
+	step()
+	set(d, refs[1], blueLamp, redLamp)
+	step()
+	must(t, d.Revert(refs[1]))
+	assertLamp(t, d, refs[1], greenLamp, greenLamp, false)
+	step()
+	walk := func(what string) {
+		t.Helper()
+		for i := len(states) - 2; i >= 0; i-- {
+			must(t, d.Undo())
+			if got := snapshot(t, d); !bytes.Equal(got, states[i]) {
+				t.Fatalf("%s: undo to step %d:\n%s\nwant\n%s", what, i, got, states[i])
+			}
+		}
+		if what == "live" && d.Dirty() {
+			t.Fatal("dirty at the start")
+		}
+		for i := 1; i < len(states); i++ {
+			must(t, d.Redo())
+			if got := snapshot(t, d); !bytes.Equal(got, states[i]) {
+				t.Fatalf("%s: redo to step %d:\n%s\nwant\n%s", what, i, got, states[i])
+			}
+		}
+	}
+	walk("live")
+	must(t, d.Close())
+	d = openRoom(t, a, root, true)
+	walk("recovered")
+	must(t, d.Save())
+	must(t, d.Close())
+	d = openRoom(t, a, root, false)
+	walk("saved")
+	must(t, d.Close())
+}
+
+// Replay keeps an override that a promotion of another scene matches by now,
+// and an undo gives a field what the prefab holds by now.
+func TestReplayedOverrideMatchesPromotion(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	hall, err := Open(a, root, "hall.scene", false)
+	must(t, err)
+	editLamp(t, hall, refs[3])
+	room := openRoom(t, a, root, false)
+	must(t, room.Promote(editLamp(t, room, refs[0])))
+	must(t, hall.Close())
+	hall, err = Open(a, root, "hall.scene", true)
+	must(t, err)
+	assertLamp(t, hall, refs[3], blueLamp, blueLamp, true)
+	must(t, hall.Undo())
+	assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+	must(t, hall.Redo())
+	assertLamp(t, hall, refs[3], blueLamp, blueLamp, true)
+	must(t, hall.Undo())
+	must(t, DiscardChanges(room))
+	must(t, room.Close())
+	assertLamp(t, hall, refs[3], redLamp, redLamp, false)
+	if hall.Dirty() {
+		t.Fatal("dirty after undoing everything")
+	}
 }

@@ -41,6 +41,8 @@ type compute struct {
 	dev                  gfx.Device
 	layout               gfx.BindGroupLayoutID
 	pipe                 gfx.PipelineID
+	carryLayout          gfx.BindGroupLayoutID // made when a grid first moves
+	carryPipe            gfx.PipelineID
 	group                gfx.BindGroupID
 	input                [6]gfx.BufferID
 	sizes                [6]uint64
@@ -116,7 +118,7 @@ func (c *compute) close() error {
 	if c.builder != nil {
 		err = errors.Join(c.skin.close(c.dev), c.builder.close(c.dev))
 	}
-	for _, r := range []gfx.Resource{c.group.Resource(), c.pipe.Resource(), c.layout.Resource()} {
+	for _, r := range []gfx.Resource{c.group.Resource(), c.pipe.Resource(), c.layout.Resource(), c.carryPipe.Resource(), c.carryLayout.Resource()} {
 		if r.ID != 0 {
 			err = errors.Join(err, c.dev.Release(r))
 		}

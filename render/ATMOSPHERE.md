@@ -28,7 +28,7 @@ weather.Apply(&p.Environment, render.AtmosphereFrame{
 })
 ```
 
-`Origin` is the world XZ coordinate of the packet origin. Use zero for a fixed world. The renderer computes drift from elapsed seconds and wraps both axes in double precision before uploading offsets. Wind moves the cloud layer at full speed and the mist at `FogDrift` times that speed. By default the fog base follows `GroundHeight`. Clouds stay at their authored world height.
+`Origin` is the world XZ coordinate of the packet origin. Use zero for a fixed world. The renderer computes drift from elapsed seconds and wraps both axes in double precision before uploading offsets. Wind moves the cloud layer at full speed and the mist at `FogDrift` times that speed. When the wind changes, add the distance that the old wind blew to `Travel` and count `Seconds` from the change, or the clouds jump. `WeatherCycle` does this by itself. By default the fog base follows `GroundHeight`. Clouds stay at their authored world height.
 
 For a shore, use `weather := render.CoastalAtmosphere(waterLevel, cloudBase)` with both elevations in world metres. This sets `WorldFogHeight` and places the mist base 1.6 metres above the water. Changes in ground height leave the layer in place. Distance haze begins at 68 metres. The coastal profile uses up to 18 mist samples per ray.
 
@@ -113,7 +113,7 @@ Use metres for displacements, metres per second for velocities and a gust amount
 
 Bend uses the square of local Y clamped to 0–1, so model the trunk with its base at zero and its top at one. Sway moves a separate crown with its trunk. Flutter uses UV.y, from zero at the attachment to one at the tip. Set the material fields before creation. All default to zero. Use the shared `world_position` and `clip_position` helpers in custom materials. Raster colour, depth, picking and shadow maps evaluate the same offsets. The renderer expands rigid bounds and skips meshlet culling for bending meshes. Ray-traced geometry and collision remain in their rest pose.
 
-For cutout foliage call `render.PreserveAlphaCoverage(texture, cutoff)` on the RGBA8 mip chain before uploading it. This adjusts the lower-resolution alpha values in place to keep leaves visible at distance. Use the same threshold in the masked material. To retain distance levels under shadow lighting, see [shadow-casting cells](OBJECTS.md#streamed-cells-and-distant-detail).
+For cutout foliage call `render.PreserveAlphaCoverage(texture, cutoff)` on the RGBA8 mip chain before uploading it. This adjusts the lower-resolution alpha values in place so that leaves neither vanish nor swell at distance. Use the same threshold in the masked material. To retain distance levels under shadow lighting, see [shadow-casting cells](OBJECTS.md#streamed-cells-and-distant-detail).
 
 Custom material programs can include `foliage.wgsl` after `screen_shadows.wgsl`. Pass the normalised world normal and pixel position to `canopy_visibility(world, normal, pixel)`. The returned pair holds ambient visibility and sunlight visibility with contact shadows. The sun filter blends across cascades and fades at the shadow limit. Pass this pair to `foliage_light(normal, toEye, visibility, ambient, transmission)` for two-sided leaf lighting. Add `foliage_sheen(normal, toEye, visibility)` for a sky reflection and a broad sunlight highlight on waxy leaves.
 

@@ -84,8 +84,9 @@ type WorldConfig struct {
 	// its state hash, its random numbers and its command batches use, so
 	// the same batches and inputs between the same steps give the same
 	// hash however the App's clock runs. It has its own input
-	// ([World.Input]), applied on its ticks only. An agent's workspace in
-	// the live editor is step-only (blueprint §10).
+	// ([World.Input]), applied on its ticks only, and its own events
+	// ([World.Events]). An agent's workspace in the live editor is
+	// step-only (blueprint §10).
 	StepOnly bool
 }
 
@@ -132,7 +133,8 @@ type hashSource struct {
 //
 // The App owns the simulation clock and event bus (see [App.Clock],
 // [App.Events]). Ordinary play worlds follow the App's tick. A step-only
-// world has its own counter and advances only on request ([World.RequestTicks]).
+// world has its own counter, input and events, and advances only on request
+// ([World.RequestTicks]).
 //
 // A World is not synchronized: use it on the goroutine that drives the
 // App. Other goroutines go through [World.Do] (or app.Do), apart from
@@ -167,6 +169,7 @@ type World struct {
 	pending  int    // requested ticks not yet run
 	stepping bool   // it takes part in the App's current tick
 	input    *Input // its own input (input_world.go)
+	events   *EventBus
 }
 
 // StepOnly reports whether the world ticks only when asked; see
@@ -183,8 +186,9 @@ func (w *World) Tick() uint64 {
 }
 
 // RequestTicks asks for n more ticks of a step-only world. They run one
-// per App tick, from the next one; while the App's clock is paused they
-// are requested from it too ([Clock.RequestTicks]), so they run anyway.
+// per App tick, from the next one. While the App's clock gives no ticks,
+// because it is paused, held by the [AppState] or at time scale 0, the App
+// runs ticks for them anyway, and its other play worlds tick with them.
 func (w *World) RequestTicks(n int) error {
 	if !w.stepOnly {
 		return Codef(CodeInvalid, "world %q is not step-only; request ticks from the App's clock", w.name)
@@ -193,10 +197,16 @@ func (w *World) RequestTicks(n int) error {
 		return Codef(CodeInvalid, "a negative tick request (%d)", n)
 	}
 	w.pending += n
-	if c := &w.app.frame.clock; c.paused {
-		c.RequestTicks(n)
-	}
 	return nil
+}
+
+// stepsAsked returns the most ticks that a step-only world still waits for.
+func (a *App) stepsAsked() int {
+	n := 0
+	for _, w := range a.sim.worlds {
+		n = max(n, w.pending)
+	}
+	return n
 }
 
 // PendingTicks returns the requested ticks of a step-only world that have
@@ -217,6 +227,17 @@ func (w *World) SetTick(tick uint64) error {
 // every play world does, except a step-only one with no tick requested.
 // FixedUpdate systems that run per world skip a world that is not.
 func (w *World) Ticking() bool { return w.mode == WorldPlay && (!w.stepOnly || w.stepping) }
+
+// Events returns the event bus that per-world systems use when they run on w:
+// its own for a step-only world, swapped on that world's ticks only, and the
+// App's otherwise. A type registered on the App's bus has the same limit on a
+// world's own.
+func (w *World) Events() *EventBus {
+	if w.events != nil {
+		return w.events
+	}
+	return &w.app.frame.events
+}
 
 // Name returns the world's name.
 func (w *World) Name() string { return w.name }
@@ -508,6 +529,7 @@ func (a *App) CreateWorld(cfg WorldConfig) (*World, error) {
 	w.bus.world = w
 	if cfg.StepOnly {
 		w.input = new(Input)
+		w.events = &EventBus{limits: &a.frame.events}
 	}
 	w.SetStateHashInterval(cfg.StateHashInterval)
 	a.sim.callbacks++
@@ -532,7 +554,9 @@ func (a *App) CreateWorld(cfg WorldConfig) (*World, error) {
 
 // DestroyWorld runs every world hook's Destroy on w in reverse order, even
 // if one fails, and removes the world. Batches still queued on its bus are
-// dropped and counted. All failures are joined.
+// dropped and counted. With the last play world that ticks with the App go the
+// events on the App's bus, so the next world does not hear them. All failures
+// are joined.
 func (a *App) DestroyWorld(w *World) error {
 	if err := a.worldCallAllowed("DestroyWorld"); err != nil {
 		return err
@@ -548,8 +572,15 @@ func (a *App) DestroyWorld(w *World) error {
 func (a *App) destroy(w *World) error {
 	w.alive = false
 	w.Restarted()
-	return a.runDestroyHooks(w, len(a.sim.hooks))
+	err := a.runDestroyHooks(w, len(a.sim.hooks))
+	if w.onAppClock() && !slices.ContainsFunc(a.sim.worlds, (*World).onAppClock) {
+		a.frame.events.Clear()
+	}
+	return err
 }
+
+// onAppClock reports whether w ticks with the App and shares its events.
+func (w *World) onAppClock() bool { return w.mode == WorldPlay && !w.stepOnly }
 
 // runDestroyHooks runs the Destroy hooks of hooks[:n] in reverse order.
 func (a *App) runDestroyHooks(w *World, n int) error {
@@ -627,6 +658,7 @@ func (a *App) tickBegin() {
 			}
 			w.pending--
 			w.tick++
+			w.events.Swap()
 			w.input.tick(w.tick)
 			w.bus.drain(w.tick, false)
 			continue

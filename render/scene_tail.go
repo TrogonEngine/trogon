@@ -75,7 +75,13 @@ func (a *sceneState) resizeTail(r *Renderer, p *gfx.FramePacket) (bool, error) {
 	// appended objects outside the previous projection.
 	r.shadowCache.invalidate()
 	if h := &r.shadowCache; h.enabled && len(h.batches) == len(r.depthBatches) {
-		h.batches[len(h.batches)-1].count = count
+		// Masked and wind casters keep one box each in the cache. Let it
+		// take a new snapshot rather than index past them.
+		if mat.texturedShadow() || mat.margin > 0 {
+			h.enabled = false
+		} else {
+			h.batches[len(h.batches)-1].count = count
+		}
 	}
 	return true, nil
 }

@@ -458,6 +458,41 @@ func TestBakeImpostorTextures(t *testing.T) {
 	}
 }
 
+// Vertex colours reach the pictures, and their alpha the cutout. A normal map
+// leans the same way on both sides of a leaf.
+func TestBakeImpostorVertices(t *testing.T) {
+	card := func(c mgl32.Vec4) *gfx.MeshData {
+		m := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangentUV1Color, Indices: []uint32{0, 1, 2, 0, 2, 3}}
+		for _, q := range [][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+			m.Vertices = append(m.Vertices, q[0], q[1], 0, 0, 0, 1, (q[0]+1)/2, (1-q[1])/2, 1, 0, 0, 1, 0, 0, c[0], c[1], c[2], c[3])
+		}
+		return m
+	}
+	bake := func(m *gfx.MeshData) *render.ImpostorData {
+		d, err := render.BakeImpostor([]render.ImpostorPart{{Mesh: m,
+			Material: gfx.MaterialDesc{DoubleSided: true, Alpha: gfx.AlphaMask, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}},
+			Textures: render.ImpostorTextures{Normal: &gfx.TextureData{Width: 1, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{128, 218, 218, 255}}}}}},
+			render.ImpostorConfig{Views: 3, Size: 32})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	// Picture (2, 0) looks along +Z, picture (0, 2) from behind.
+	texel := func(m *gfx.TextureData, cx, cy int) [4]byte { return [4]byte(m.Mips[0][((cy*32+16)*96+cx*32+16)*4:]) }
+	d := bake(card(mgl32.Vec4{1, 0, 2, 1}))
+	if c := texel(d.BaseColor, 2, 0); c != [4]byte{255, 0, 255, 255} {
+		t.Errorf("a purple vertex colour bakes as %v", c)
+	}
+	front, back := texel(d.Normal, 2, 0), texel(d.Normal, 0, 2)
+	if abs(int(front[1])-218) > 3 || abs(int(back[1])-218) > 3 {
+		t.Errorf("the up slope is %d in front and %d behind, want 218", front[1], back[1])
+	}
+	if c := texel(bake(card(mgl32.Vec4{1, 1, 1, .4})).BaseColor, 2, 0); c[3] != 0 {
+		t.Errorf("a vertex alpha below the cutoff leaves the cover %d", c[3])
+	}
+}
+
 func BenchmarkBakeImpostor(b *testing.B) {
 	crown, err := render.PalmCrown(3, 24, 40)
 	if err != nil {

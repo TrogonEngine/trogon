@@ -514,7 +514,7 @@ type Instance struct {
 	// [MeshData.Submeshes], 0 for a mesh without any. An instance of a
 	// submesh the mesh does not have is not drawn.
 	Submesh   uint32
-	Transform mgl32.Mat4 // model to world; uniform scale
+	Transform mgl32.Mat4 // model to world; the scale may be uneven or mirrored
 	Color     mgl32.Vec4 // linear RGBA, multiplies the base colour
 	// Morphs are the weights of the mesh's morph targets; those not in it
 	// are 0.

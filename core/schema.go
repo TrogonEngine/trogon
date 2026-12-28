@@ -129,9 +129,11 @@ type FieldSchema struct {
 	Class    PersistenceClass
 	// Min and Max bound every number in the value, inclusive, when HasMin
 	// or HasMax is set. Integer values are compared exactly against
-	// these float64 bounds, including above 2^53.
+	// these float64 bounds, including above 2^53. For float32 numbers a
+	// bound counts as the float32 nearest to it.
 	Min, Max       float64
 	HasMin, HasMax bool
+	Bits           uint8  // integers only: the width of the Go field, 8, 16 or 32; 0 means 64
 	Unit           string // such as "m" or "rad"; informational
 	Doc            string // one line, for the inspector and agents
 	// Semantics refine the existing storage kind without changing the wire
@@ -283,6 +285,9 @@ func (s *ComponentSchema) validate() []error {
 		}
 		if (f.HasMin || f.HasMax) && (f.Kind == KindBool || f.Kind == KindUUID || f.Kind == KindText) {
 			bad("field %q: a %s field cannot have a range", f.Name, f.Kind)
+		}
+		if f.Bits != 0 && (f.Kind != KindInt && f.Kind != KindUint || f.Bits != 8 && f.Bits != 16 && f.Bits != 32) {
+			bad("field %q: a %s field cannot be %d bits wide", f.Name, f.Kind, f.Bits)
 		}
 		if f.HasMin && f.HasMax && f.Min > f.Max {
 			bad("field %q: min %g is above max %g", f.Name, f.Min, f.Max)
@@ -471,7 +476,7 @@ func (r *SchemaRegistry) Hash() uint64 {
 	return h
 }
 
-// ValidateValue checks kind, finiteness, range, enum values and flag bits
+// ValidateValue checks kind, finiteness, width, range, enum values and flag bits
 // using the same rules as the command bus. Resolving a reference target
 // also requires the world or asset catalog.
 func (f *FieldSchema) ValidateValue(v Value) error {
@@ -492,6 +497,9 @@ func (f *FieldSchema) checkValue(v Value) string {
 	}
 	if !v.finite() {
 		return "NaN or infinite value"
+	}
+	if !v.fits(f.Bits) {
+		return fmt.Sprintf("value %s does not fit in %d bits", v, f.Bits)
 	}
 	if v.kind == KindUint {
 		if f.Enum != "" && v.Uint() > uint64(strings.Count(f.Enum, "|")) {
@@ -530,8 +538,13 @@ func (f *FieldSchema) inRange(v Value) bool {
 			return false
 		}
 	default:
+		lo, hi := f.Min, f.Max
+		if v.kind != KindFloat64 {
+			// The nearest float32 to a limit such as 0.01 may lie outside it.
+			lo, hi = float64(float32(lo)), float64(float32(hi))
+		}
 		return v.numbers(func(x float64) bool {
-			return (!f.HasMin || x >= f.Min) && (!f.HasMax || x <= f.Max)
+			return (!f.HasMin || x >= lo) && (!f.HasMax || x <= hi)
 		})
 	}
 	return true

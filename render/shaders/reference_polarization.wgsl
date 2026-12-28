@@ -57,5 +57,10 @@ fn polar_interface(d:vec3<f32>,outgoing:vec3<f32>,facet:GlassFacet,
     stokes=vec3<f32>(diff+q*sum,u*cross_gain,v*cross_gain)/max(1e-10,gain);
     stokes/=max(1.0,length(stokes));
     let pdf=select(1.0-facet.fresnel.x,facet.fresnel.x,reflected);
+    if pdf<=0.0 {
+        // Only a film reflects here. Coatings keep their scalar response.
+        stokes=vec3<f32>(0.0);
+        return 1.0;
+    }
     return gain/max(1e-10,pdf);
 }

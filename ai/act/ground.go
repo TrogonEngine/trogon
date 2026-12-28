@@ -38,15 +38,23 @@ func (g *Grid) World(p nav.Point) mgl32.Vec3 {
 	return mgl32.Vec3{float32(float64(g.Origin[0]) + float64(p.X*g.Size)), g.Origin[1], float32(float64(g.Origin[2]) + float64(p.Z*g.Size))}
 }
 
-// Route implements [Ground].
+// Route implements [Ground]. From the middle of a link, or from a cell that
+// closed on the body, it first leads straight back to open ground.
 func (g *Grid) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
 	a, b := g.Point(from), g.Point(to)
-	path := g.Grid.Query(nav.Query{Start: a.Cell(), Goal: b.Cell(), Profile: g.Profile, Closest: true, Limit: g.Limit})
+	start, ok := g.Grid.WayOut(a, g.Profile)
+	if !ok {
+		return dst, false, false
+	}
+	path := g.Grid.Query(nav.Query{Start: start, Goal: b.Cell(), Profile: g.Profile, Closest: true, Limit: g.Limit})
 	if len(path.Cells) == 0 {
 		return dst, false, false
 	}
 	if path.Partial {
 		b = path.Cells[len(path.Cells)-1].Center()
+	}
+	if start != a.Cell() {
+		dst, a = append(dst, from), start.Center()
 	}
 	trail, err := g.Grid.Smooth(path, g.Profile, a, b)
 	if err != nil {
@@ -56,6 +64,21 @@ func (g *Grid) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool,
 		dst = append(dst, g.World(p))
 	}
 	return dst, !path.Partial, true
+}
+
+// crossing reports whether b is on its way across a link, or out of a blocked
+// cell. It goes on to the far end first: a route from the cell of the near end
+// would lead back to the middle of that cell.
+func (g *Grid) crossing(b *Body) bool {
+	at := g.Point(b.At).Cell()
+	if !g.Grid.Open(at) {
+		return true
+	}
+	if b.Next == 0 || int(b.Next) >= len(b.Route) {
+		return false
+	}
+	from, to := g.Point(b.Route[b.Next-1]), g.Point(b.Route[b.Next])
+	return at == from.Cell() && !g.Grid.ClearLine(from, to)
 }
 
 // RecheckDoors stops a body if a newly closed cell lies on its remaining
@@ -81,9 +104,11 @@ func (g *Grid) RecheckDoors(before nav.Grid, b *Body) (nav.DoorBlock, bool) {
 // step the crowd, advance its agents, and call Follow for every body instead
 // of Body.Advance. Save the agents too.
 //
-// An agent keeps its top speed while b stands still: it needs one to step
-// aside for others and to walk out of a cell that closed on it.
+// Lead gives the agent the profile and the top speed of the walk. It keeps its
+// top speed while b stands still: it needs one to step aside for others and
+// to walk out of a cell that closed on it.
 func (g *Grid) Lead(b *Body, a *nav.Agent, now uint64) {
+	a.Profile = g.Profile
 	if b.Speed > 0 {
 		a.MaxSpeed = b.Speed / g.Size
 	} else if a.MaxSpeed == 0 {
@@ -149,16 +174,47 @@ type Mesh struct {
 	Query nav.MeshQuery
 }
 
-// Route implements [Ground].
+// Route implements [Ground]. From the middle of a link with no ground in
+// reach, it first leads straight to an end of the link.
 func (m *Mesh) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
-	at := func(p mgl32.Vec3) nav.Vec3 { return nav.Vec3{X: float64(p[0]), Y: float64(p[1]), Z: float64(p[2])} }
 	m.Query.Bends = true
-	path := m.Query.Find(m.Mesh, at(from), at(to))
+	path := m.Query.Find(m.Mesh, meshPoint(from), meshPoint(to))
+	if path.Reason == nav.StartBlocked {
+		if end, ok := m.Mesh.WayOut(meshPoint(from)); ok {
+			dst = append(dst, from)
+			path = m.Query.Find(m.Mesh, end, meshPoint(to))
+		}
+	}
 	if len(path.Points) == 0 {
 		return dst, false, false
 	}
 	for _, p := range path.Points {
-		dst = append(dst, mgl32.Vec3{float32(p.X), float32(p.Y), float32(p.Z)})
+		dst = append(dst, bodyPoint(p))
 	}
 	return dst, !path.Partial, true
+}
+
+func meshPoint(p mgl32.Vec3) nav.Vec3 {
+	return nav.Vec3{X: float64(p[0]), Y: float64(p[1]), Z: float64(p[2])}
+}
+
+func bodyPoint(p nav.Vec3) mgl32.Vec3 {
+	return mgl32.Vec3{float32(p.X), float32(p.Y), float32(p.Z)}
+}
+
+// crossing reports whether b is on its way across a link. From inside of
+// thick walls no ground is in reach, and near the first end a new route would
+// lead back to it.
+func (m *Mesh) crossing(b *Body) bool {
+	if b.Next == 0 || int(b.Next) >= len(b.Route) {
+		return false
+	}
+	from, to := b.Route[b.Next-1], b.Route[b.Next]
+	for i := range m.Mesh.LinkCount() {
+		a, z, ok := m.Mesh.LinkEnds(i)
+		if p, q := bodyPoint(a), bodyPoint(z); ok && (p == from && q == to || p == to && q == from) {
+			return true
+		}
+	}
+	return false
 }

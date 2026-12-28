@@ -131,4 +131,11 @@ func TestNewReplayHeader(t *testing.T) {
 	if err := h.Verifiable(&h); err != nil {
 		t.Error(err)
 	}
+	ws, err := app.CreateWorld(core.WorldConfig{Name: "ws", Mode: core.WorldPlay, StepOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := core.NewReplayHeader(app, ws); h.StartTick != 0 {
+		t.Errorf("a new world that counts its own ticks starts after tick %d", h.StartTick)
+	}
 }

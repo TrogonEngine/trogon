@@ -1,3 +1,5 @@
+#include "view_ray.wgsl"
+
 fn smoke_sample(q:vec3<f32>,n:u32) -> vec2<f32> {
     let p=clamp(q,vec3<f32>(0.0),vec3<f32>(f32(n-1u)));
     let base=min(vec3<u32>(p),vec3<u32>(n-2u));
@@ -20,16 +22,17 @@ fn smoke_ray(uv:vec2<f32>) -> vec4<f32> {
     let clear=vec4<f32>(0.0,0.0,0.0,1.0);
     let clip=lens_clip(uv,max(lens_depth(uv),1e-7));
     let end=frame.inv_view_proj*clip;
-    let origin=frame.camera_pos.xyz;
-    let delta=end.xyz/max(end.w,1e-8)-origin;
-    let dir=normalize(delta);
+    let point=end.xyz/max(end.w,1e-8);
+    let ray=view_ray(point);
+    let origin=ray.origin;
+    let dir=ray.dir;
     let inv=1.0/select(dir,vec3<f32>(1e-7),abs(dir)<vec3<f32>(1e-7));
     let lo=(box.xyz-origin)*inv;
     let hi=(box.xyz+box.w-origin)*inv;
     let a=min(lo,hi);
     let b=max(lo,hi);
-    let start=max(0.0,max(a.x,max(a.y,a.z)));
-    let stop=min(length(delta),min(b.x,min(b.y,b.z)));
+    let start=max(ray.kept.x,max(a.x,max(a.y,a.z)));
+    let stop=min(min(distance(point,origin),ray.kept.y),min(b.x,min(b.y,b.z)));
     if stop<=start {return clear;}
     let n=frame.smoke_side;
     let scale=f32(n-1u)/box.w;

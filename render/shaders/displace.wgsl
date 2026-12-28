@@ -11,7 +11,7 @@
 
 struct Displace {
     size: vec4<u32>,    // vertices, triangles, jobs, words per vertex | the word of its UV << 8
-    height: vec4<f32>,  // amplitude, midlevel, UV scale, flags (normal map, world, random)
+    height: vec4<f32>,  // amplitude, midlevel, UV scale, flags (normal map, world, random, positions only)
     // Ground tracks (trails.wgsl), the rows of the instance's transform, and
     // a metre upwards in the space of the mesh. trail_look.y is the depth
     // of the soft layer.
@@ -233,6 +233,10 @@ fn cs_vertices(@builtin(global_invocation_id) id: vec3<u32>) {
         let world = vec3<f32>(dot(displace.model_x, at), dot(displace.model_y, at), dot(displace.model_z, at));
         let track = trail_at(TrailMap(displace.trail_area, displace.trail_info, displace.trail_look), world, displace.trail_look.y);
         position += displace.up.xyz * track.height;
+    }
+    if ((u32(displace.height.w) & 8u) != 0u) {
+        store3(id.x * 3u, position);
+        return;
     }
 
     var normal = normalize(load3(v.x, 3u) * w.x + load3(v.y, 3u) * w.y + load3(v.z, 3u) * w.z);

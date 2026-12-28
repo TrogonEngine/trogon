@@ -133,9 +133,17 @@ type Store interface {
 	// that has not been propagated. It is derived data: never stored,
 	// never hashed.
 	Previous(e Entity) (GlobalTransform, bool)
+	// Place writes e's world.global_transform, for a system that poses an
+	// entity after the tick's Propagate, such as the joints of a character
+	// whose world.transform stays at rest. If that Propagate found no
+	// previous pose to blend from, at becomes the previous pose too: after a
+	// write through a pointer rendering would blend from the pose that
+	// Propagate composed. It does nothing for an entity that is dead or has
+	// no world.global_transform.
+	Place(e Entity, at GlobalTransform)
 	// Changes returns a counter of changes a reader of the store can see.
 	// It grows with every spawn, destroy, component added or removed,
-	// field written by the command bus or a [CommandBuffer], teleport,
+	// field written by the command bus or a [CommandBuffer], teleport, Place,
 	// [Store.HierarchyChanged], [Store.Touch] and [Write] view made (a
 	// system that asks to write may write), and when a Propagate finds a
 	// world.global_transform that differs from the one it replaces (so a
@@ -213,6 +221,15 @@ type Accessor interface {
 // It returns nil for an unknown component.
 type Resolver interface {
 	Resolve(c core.ComponentID) Accessor
+}
+
+// GlobalRows is an optional read-only join for systems that already hold
+// views of both components and GlobalTransform. EachGlobal visits the same
+// rows in the same order as Each([required, GlobalTransformComponentID]).
+// It supplies the stable ID, pose and component pointers directly. The
+// optional pointer is nil when absent. No pointer survives the callback.
+type GlobalRows interface {
+	EachGlobal(required, optional core.ComponentID, visit func(Entity, uuid.UUID, *GlobalTransform, any, any) bool)
 }
 
 // TypeSet is a set of component types: bit j%64 of word j/64 stands for the

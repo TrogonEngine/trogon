@@ -139,10 +139,97 @@ func (d *Desk) Hidden(p screen.Path) bool {
 		return false
 	}
 	n := f.At(p)
-	return n != nil && d.value(n, "visible").String() == "false"
+	return n != nil && isFalse(d.value(n, "visible"))
 }
 
-// SetHidden hides widgets, in the game too, or shows them.
+// The eye keeps what a hidden widget was shown by in the comment behind
+// "visible", after these words.
+const hiddenWord = "hidden, was "
+
+// shownBy splits what the eye keeps off a comment.
+func shownBy(comment string) (was screen.Value, rest string) {
+	text := strings.TrimSpace(strings.TrimPrefix(comment, "//"))
+	if value, ok := strings.CutPrefix(text, hiddenWord); ok {
+		value, after, _ := strings.Cut(value, ": ")
+		if v, err := screen.ParseValue(value); err == nil {
+			return v, after
+		}
+	}
+	return screen.Value{}, text
+}
+
+func slashed(text string) string {
+	if text == "" {
+		return ""
+	}
+	return "// " + text
+}
+
+// visibles are the entries that say when a widget is shown: its own, if there
+// is one, and those for some sizes of the screen.
+func visibles(n *screen.Node) (own *screen.Item, all []*screen.Item) {
+	if own = ownItem(n, "visible"); own != nil {
+		all = append(all, own)
+	}
+	for _, it := range n.Items {
+		if it.When != nil {
+			if x := ownItem(it.When.Values, "visible"); x != nil {
+				all = append(all, x)
+			}
+		}
+	}
+	return own, all
+}
+
+func isFalse(v screen.Value) bool { return v.Kind == screen.Name && v.Text == "false" }
+
+func hide(n *screen.Node) {
+	own, all := visibles(n)
+	if own != nil && !slices.ContainsFunc(all, func(it *screen.Item) bool { return !isFalse(it.Value) }) {
+		return // hidden already
+	}
+	for _, it := range all {
+		was, rest := shownBy(it.After)
+		if isFalse(it.Value) && was.Kind != screen.NoValue {
+			continue
+		}
+		note := hiddenWord + it.Value.String()
+		if rest != "" {
+			note += ": " + rest
+		}
+		it.Value, it.After = screen.NameValue("false"), slashed(note)
+	}
+	n.Set("visible", screen.NameValue("false"))
+}
+
+// show takes back what hide did, and then what still hides the widget at the
+// size of the canvas.
+func (d *Desk) show(n *screen.Node) {
+	own, all := visibles(n)
+	added := own != nil && isFalse(own.Value)
+	back := false
+	for _, it := range all {
+		was, rest := shownBy(it.After)
+		if !isFalse(it.Value) || was.Kind == screen.NoValue {
+			continue
+		}
+		it.Value, it.After, back = was, slashed(rest), true
+		added = added && it != own
+	}
+	if added && back {
+		n.Unset("visible")
+	}
+	for isFalse(d.value(n, "visible")) {
+		if w := d.block(n, "visible"); w != nil {
+			putIn(n, w, "visible", screen.Value{})
+		} else {
+			n.Unset("visible")
+		}
+	}
+}
+
+// SetHidden hides widgets, in the game too, or shows them. A widget that the
+// game shows by one of its values is again shown by that.
 func (d *Desk) SetHidden(paths []screen.Path, on bool) error {
 	selected := d.selection()
 	return d.change("", func(f *screen.File) []*screen.Node {
@@ -152,14 +239,9 @@ func (d *Desk) SetHidden(paths []screen.Path, on bool) error {
 				continue
 			}
 			if on {
-				n.Set("visible", screen.NameValue("false"))
+				hide(n)
 			} else {
-				n.Unset("visible")
-				for _, it := range n.Items {
-					if it.When != nil {
-						it.When.Values.Unset("visible")
-					}
-				}
+				d.show(n)
 			}
 		}
 		return pick(f, selected)

@@ -38,6 +38,21 @@ func (*meshRegistry) ReleaseScope(assets.ScopeID) error { return nil }
 
 func (*meshRegistry) Subscribe(func(assets.Event)) func() { return func() {} }
 
+func (r *meshRegistry) Release(_ assets.ScopeID, h assets.Handle) error {
+	r.guids[h-1] = assets.GUID{}
+	return nil
+}
+
+// Held returns how many meshes were requested and not released.
+func (p *MeshPlugin) Held() (n int) {
+	for _, g := range p.reg.guids {
+		if g != (assets.GUID{}) {
+			n++
+		}
+	}
+	return n
+}
+
 // Hold makes the meshes pending, or ready again.
 func (p *MeshPlugin) Hold(hold bool) { p.reg.ready = !hold }
 

@@ -26,13 +26,26 @@ type FrameLimiter struct {
 	next   time.Time         // start of the next frame; zero before the first Wait
 	spins  uint64
 	waits  uint64
+
+	spun     int // waits too short to sleep since the last sleep
+	patience int // so many of them before a trial sleep
+	slept    int // sleeps since the last trial
 }
 
 // maxGrain bounds the measured granularity. It covers Windows' default
 // 15.6 ms timer. A sleep woken very late (the process was descheduled)
-// leaves the record after 32 sleeps, so it costs a few frames of spinning,
-// not the rest of the run.
+// leaves the record after 32 sleeps, or with a trial sleep when it is so
+// late that no wait is long enough to sleep. So it costs some frames of
+// spinning, not the rest of the run.
 const maxGrain = 20 * time.Millisecond
+
+// A trial sleep can make its frame late where the timer really is coarse.
+// So the waits between two trials double from minPatience, about a second,
+// up to maxPatience, until sleeping works again.
+const (
+	minPatience = 64
+	maxPatience = 1 << 12
+)
 
 // NewFrameLimiter returns a limiter for frames of target length, and
 // measures the sleep granularity with a few short sleeps (about 5 ms).
@@ -42,7 +55,7 @@ func NewFrameLimiter(target time.Duration) *FrameLimiter {
 }
 
 func newFrameLimiter(target time.Duration, now func() time.Time, sleep func(time.Duration)) *FrameLimiter {
-	l := &FrameLimiter{target: target, now: now, sleep: sleep}
+	l := &FrameLimiter{target: target, now: now, sleep: sleep, patience: minPatience}
 	if target > 0 {
 		for range 5 {
 			t := now()
@@ -93,6 +106,12 @@ func (l *FrameLimiter) Wait() {
 		if rest := l.next.Sub(now) - l.grain; rest > 0 {
 			l.sleep(rest)
 			l.observe(l.now().Sub(l.next) + l.grain)
+			l.spun = 0
+			if l.slept++; l.slept >= len(l.late) {
+				l.patience = minPatience
+			}
+		} else if l.spun++; l.spun >= l.patience {
+			l.try(l.next.Sub(now))
 		}
 		for l.now().Before(l.next) {
 			l.spins++
@@ -100,4 +119,15 @@ func (l *FrameLimiter) Wait() {
 		}
 	}
 	l.next = l.next.Add(l.target)
+}
+
+// try replaces the whole record by one short sleep of a wait of length idle.
+func (l *FrameLimiter) try(idle time.Duration) {
+	d := min(time.Millisecond, idle/2)
+	t := l.now()
+	l.sleep(d)
+	l.late = [len(l.late)]time.Duration{}
+	l.observe(l.now().Sub(t) - d)
+	l.spun, l.slept = 0, 0
+	l.patience = min(2*l.patience, maxPatience)
 }

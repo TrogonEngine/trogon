@@ -21,7 +21,8 @@ m.Submit(audio.Command{Kind: audio.SetReverb, Room: 2, Reverb: audio.Cave})
 
 - A sound reaches the reverb through `Sound.Send`. A spatial sound uses the room of its pose, any other sound the listener's room. Doors between a room and the listener muffle its reverb as they do its sounds. Start from `SmallRoom`, `Hall`, `Cave`, `Tunnel` or `Outdoors`.
 - Bus levels come before the chain. The send is taken after distance and bus level, before the chain and the ducking of music.
-- Changes glide over 20 ms, reverb settings over 50 ms, and reverb behind doors or in another room over 100 ms. Resending the same settings does nothing.
+- Bus levels, the gain of a `Move` and the doors in front of a sound glide over 5 ms.
+- Changes to effects glide over 20 ms, reverb settings over 50 ms, and reverb behind doors or in another room over 100 ms. Resending the same settings does nothing.
 - `Damping` shortens the reverb at 5 kHz and spares the lows: a large room with a short `Decay` loses less at 5 kHz than it asks for.
 - Values outside a documented range are clamped. A command with NaN, an infinity or an unknown kind is refused and counted by `Dropped`; `Validate` names the field.
 - The limiter adds 1.5 ms of latency. Set its ceiling at -1 dBFS or lower: the mixer's last stage bends samples above 0.9, so that a mix without a limiter never passes full scale.

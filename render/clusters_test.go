@@ -247,6 +247,36 @@ func benchmarkClusters(b *testing.B, move bool) {
 	}
 }
 
+// Keep the original vector calculation independent of the scalar hot path.
+func referenceConeTouches(v *volume, b *clusterBounds) bool {
+	to := b.center.Sub(v.pos)
+	along := to.Dot(v.dir)
+	side := float32(math.Sqrt(float64(max(to.Dot(to)-along*along, 0))))
+	return v.cos*side-v.sin*along <= b.radius && along >= -b.radius && along <= v.reach+b.radius
+}
+
+func TestClusterConeGrazing(t *testing.T) {
+	rng := rand.New(rand.NewPCG(78, 2))
+	vec := func() mgl32.Vec3 {
+		return mgl32.Vec3{rng.Float32()*8 - 4, rng.Float32()*8 - 4, rng.Float32()*8 - 4}
+	}
+	for i := range 20000 {
+		sin, cos := math.Sincos(rng.Float64() * math.Pi / 2)
+		v := volume{pos: vec(), dir: vec().Normalize(), sin: float32(sin), cos: float32(cos), reach: 8}
+		b := clusterBounds{center: vec()}
+		to := b.center.Sub(v.pos)
+		along := to.Dot(v.dir)
+		side := float32(math.Sqrt(float64(max(to.Dot(to)-along*along, 0))))
+		d := max(v.cos*side-v.sin*along, -along, along-v.reach, 0)
+		for _, r := range []float32{d, math.Nextafter32(d, 0), math.Nextafter32(d, math.MaxFloat32)} {
+			b.radius = r
+			if v.coneTouches(&b) != referenceConeTouches(&v, &b) {
+				t.Fatalf("cone mismatch at sample %d, radius %g", i, r)
+			}
+		}
+	}
+}
+
 func scalarClusterHit(v volume, b *clusterBounds) bool {
 	var d2 float32
 	for j := range 3 {
@@ -254,7 +284,7 @@ func scalarClusterHit(v volume, b *clusterBounds) bool {
 			d2 += d * d
 		}
 	}
-	return d2 <= v.reach*v.reach && (!v.spot || b.unbounded || v.coneTouches(b))
+	return d2 <= v.reach*v.reach && (!v.spot || b.unbounded || referenceConeTouches(&v, b))
 }
 
 // Compare with a scalar per-cluster scan, including the exact order and

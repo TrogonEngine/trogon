@@ -29,7 +29,7 @@ func (e *studio) askPart() {
 			} else if taken != "" {
 				return fmt.Errorf("%s exists already", taken)
 			}
-			err := d.desk.MakePart(name, func(text string) error { return writeNew(e.root, file, text) })
+			err := d.desk.MakePart(name, func(text string) error { return writeNew(e.root, file, text) }, func() error { return removeFile(e.root, file) })
 			if err != nil {
 				return err
 			}
@@ -62,4 +62,12 @@ func writeNew(root, name, text string) error {
 		err = errors.Join(err, dir.Remove(name))
 	}
 	return err
+}
+
+func removeFile(root, name string) error {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Remove(name), dir.Close())
 }

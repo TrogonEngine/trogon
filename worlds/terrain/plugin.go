@@ -322,7 +322,7 @@ func (p *Plugin) Init(app *core.App) error {
 }
 
 // Uploads returns how many patches were uploaded so far, each counted again
-// when its detail changes. A window that draws on demand, such as an
+// when its detail changes or new tracks are painted on it. A window that draws on demand, such as an
 // editor's, draws once more whenever it moved. Use it on the goroutine that
 // drives the App.
 func (p *Plugin) Uploads() uint64 { return p.draw.uploads }

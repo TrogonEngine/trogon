@@ -357,7 +357,10 @@ func (c *mxCall) eval() *mxValue {
 			return c.mix(dark, light, eval(mxStep, num(.5), fg))
 		})
 	case "burn":
-		return blend(func(fg, bg *mxExpr) *mxExpr { return c.max(zero, c.sub(unit, c.div(c.sub(unit, bg), fg))) })
+		// Black burns to black. A plain division by zero would leave white.
+		return blend(func(fg, bg *mxExpr) *mxExpr {
+			return c.max(zero, c.sub(unit, c.div(c.sub(unit, bg), c.max(fg, num(1e-6)))))
+		})
 	case "dodge":
 		return blend(func(fg, bg *mxExpr) *mxExpr { return c.div(bg, c.sub(unit, fg)) })
 	case "inside", "outside":
@@ -823,7 +826,7 @@ func (c *mxCall) bitmap(name, prefix, space, wrapU, wrapV string, nearest bool) 
 	if !ok {
 		data, err := c.in.ReadFile(p)
 		if err != nil {
-			// A cached bake would not notice when the image appears.
+			// Without its image the material would look wrong, not plain.
 			if c.err == nil {
 				c.err = fmt.Errorf("%s: %w", c.n.path(), err)
 			}

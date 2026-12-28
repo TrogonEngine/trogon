@@ -9,12 +9,12 @@
 //   - every non-test file of a package marked with the directive
 //     //god3:sim above its package clause; and
 //   - in any package, the Run function of each system registered for the
-//     FixedUpdate stage with a literal core.System, as in
-//     app.AddSystem(core.FixedUpdate, core.System{..., Run: f}) (or through
-//     a local variable defined by such a literal), and every function of
-//     the same package that it calls or refers to. Calls into other
-//     packages are not followed: mark a helper package //god3:sim to check
-//     it.
+//     FixedUpdate stage with a literal core.System or contracts/world.System,
+//     as in app.AddSystem(core.FixedUpdate, core.System{..., Run: f}) (or
+//     through a local variable defined by such a literal), and every
+//     function of the same package that it calls or refers to. Calls into
+//     other packages are not followed: mark a helper package //god3:sim to
+//     check it.
 //
 // In simulation code, simlint reports:
 //
@@ -34,10 +34,13 @@
 //     function of core/vec whose name does not end in "Scalar";
 //   - reads of render or UI state: anything from plugins/render, plugins/ui,
 //     plugins/window or editor (an import in a marked package, any use in a
-//     FixedUpdate system); anything from contracts/gfx or contracts/ui except
-//     the interpolation state simulation-driven objects keep (gfx.Pose,
-//     gfx.Interpolated with its fields, Step and Warp, IdentityPose,
-//     NewInterpolated); the presentation fields of core.FrameTime (Frame,
+//     FixedUpdate system), except render/camera, whose arithmetic is the
+//     same on every processor; anything from contracts/gfx or contracts/ui
+//     except components of the world (a type T with a constant TComponentID,
+//     such as gfx.SceneLight) and the interpolation state simulation-driven
+//     objects keep (gfx.Pose, gfx.Interpolated with its fields, Step and
+//     Warp, IdentityPose, NewInterpolated); the presentation fields of
+//     core.FrameTime (Frame,
 //     Delta, Alpha, Ticks); and the methods core.Clock.Alpha,
 //     core.App.Rendering, core.App.AppState and world.Store.Previous (the
 //     pose rendering blends from; Teleport, which only writes it, is
@@ -95,6 +98,10 @@ var presentationPkgs = []string{
 	check.Engine + "playtest/experiment",
 }
 
+// cameraPkg lies among the presentation packages, but it is made for
+// simulations that move their camera.
+const cameraPkg = check.Engine + "render/camera"
+
 const gfxPkg = corePkg + "/contracts/gfx"
 
 // simData names what simulation code may use from a presentation package:
@@ -116,6 +123,14 @@ var simData = map[string]bool{
 // data types simulation code may use if simData lists them.
 func isContract(path string) bool {
 	return check.Under(path, corePkg+"/contracts")
+}
+
+// isComponent reports whether name is a component of a contracts package, or
+// the constant with its ID. The world stores, hashes and saves components, so
+// simulation code may use them, whatever they are for.
+func isComponent(pkg *types.Package, name string) bool {
+	_, ok := pkg.Scope().Lookup(strings.TrimSuffix(name, "ComponentID") + "ComponentID").(*types.Const)
+	return ok && isContract(pkg.Path())
 }
 
 // entityPkgs define a runtime entity handle named Entity.
@@ -213,15 +228,16 @@ func (c *checker) report(n ast.Node, format string, args ...any) {
 
 // fixedUpdateRun returns the Run expression of the system call registers
 // for the FixedUpdate stage, or nil if call registers nothing for it. Any
-// function or method whose two parameters are a core.Stage and a
-// core.System counts as a registration.
+// function or method whose two parameters are a core.Stage and a core.System
+// or contracts/world.System counts as a registration.
 func (c *checker) fixedUpdateRun(call *ast.CallExpr) ast.Expr {
 	sig, ok := c.pass.TypesInfo.TypeOf(call.Fun).(*types.Signature)
 	if !ok || sig.Params().Len() != 2 || len(call.Args) != 2 {
 		return nil
 	}
+	system := sig.Params().At(1).Type()
 	if !check.NamedIs(sig.Params().At(0).Type(), corePkg, "Stage") ||
-		!check.NamedIs(sig.Params().At(1).Type(), corePkg, "System") {
+		!check.NamedIs(system, corePkg, "System") && !check.NamedIs(system, worldContract, "System") {
 		return nil
 	}
 	if !c.isFixedUpdate(call.Args[0]) {
@@ -254,7 +270,7 @@ func (c *checker) isFixedUpdate(e ast.Expr) bool {
 	return ok && constant.Compare(tv.Value, token.EQL, fu.Val())
 }
 
-// systemLiteral returns the core.System composite literal e is, or the one
+// systemLiteral returns the composite literal of a system e is, or the one
 // the local variable e was defined with, or nil.
 func (c *checker) systemLiteral(e ast.Expr) *ast.CompositeLit {
 	e = ast.Unparen(e)
@@ -346,6 +362,9 @@ func (c *checker) checkImports(f *ast.File) {
 }
 
 func isPresentation(path string) bool {
+	if path == cameraPkg {
+		return false
+	}
 	for _, p := range presentationPkgs {
 		if check.Under(path, p) {
 			return true
@@ -579,7 +598,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 		return
 	}
 	typ := path + "." + n.Obj().Name()
-	if s.Kind() == types.FieldVal && simData[typ] || simData[typ+"."+sel.Sel.Name] {
+	if isComponent(n.Obj().Pkg(), n.Obj().Name()) || s.Kind() == types.FieldVal && simData[typ] || simData[typ+"."+sel.Sel.Name] {
 		return
 	}
 	c.report(sel, "simulation code may not read %s.%s.%s, which is render or UI state",
@@ -642,7 +661,7 @@ func (c *checker) checkIdent(id *ast.Ident) {
 		if fn, ok := obj.(*types.Func); ok && fn.Type().(*types.Signature).Recv() != nil {
 			break
 		}
-		if !simData[path+"."+obj.Name()] {
+		if !simData[path+"."+obj.Name()] && !isComponent(obj.Pkg(), obj.Name()) {
 			c.report(id, "simulation code may not read %s.%s, which is render or UI state", obj.Pkg().Name(), obj.Name())
 		}
 	case check.IsPkgFunc(obj, "maps", "All", "Keys", "Values") && !c.sorted[id]:

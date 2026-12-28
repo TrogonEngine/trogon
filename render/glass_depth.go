@@ -26,15 +26,29 @@ func glassCaster(b batch, m *material, mesh *mesh) bool {
 		(mesh.half[0] == 0 || mesh.half[1] == 0 || mesh.half[2] == 0)
 }
 
-// A parallel slab has two boundaries. Include repeated internal reflections
-// and Beer absorption along the refracted path through the sheet.
-func sheetTransmission(m *material, mesh *mesh, in *gfx.Instance, direction mgl32.Vec3) mgl32.Vec3 {
+// sheetNormal is the direction across a flat sheet, of any length.
+func sheetNormal(mesh *mesh, in *gfx.Instance) mgl32.Vec3 {
 	a := 0
 	for mesh.half[a] != 0 {
 		a++
 	}
 	u, v := in.Transform.Col((a+1)%3).Vec3(), in.Transform.Col((a+2)%3).Vec3()
-	normal := u.Cross(v)
+	return u.Cross(v)
+}
+
+// sheetBias is how much the depth of a sheet that fills a tile changes over
+// one texel. A receiver on the sheet itself is that far from the depth it
+// reads at most. radius is the tile's half width in metres.
+func sheetBias(vp mgl32.Mat4, normal, direction mgl32.Vec3, radius, tile float32) float32 {
+	across := mgl32.Abs(normal.Dot(vp.Row(0).Vec3())) + mgl32.Abs(normal.Dot(vp.Row(1).Vec3()))
+	slope := across * radius / max(1e-12, mgl32.Abs(normal.Dot(direction)))
+	// An edge-on sheet still lies within its own sphere.
+	return 2 * radius / (2*radius + shadowBackoff) * min(1, slope/tile)
+}
+
+// A parallel slab has two boundaries. Include repeated internal reflections
+// and Beer absorption along the refracted path through the sheet.
+func sheetTransmission(m *material, normal mgl32.Vec3, in *gfx.Instance, direction mgl32.Vec3) mgl32.Vec3 {
 	cosine := min(1., math.Abs(float64(normal.Dot(direction)))/max(1e-12, float64(normal.Len())))
 	g := m.glass.words
 	ior := max(1., float64(g[0]))
@@ -88,9 +102,12 @@ lights:
 					continue lights
 				}
 				sphere := r.spheres[index]
-				vp := sunMatrix(sphere.Vec3(), dir.Vec3(), max(.01, sphere[3]*1.04), float32(r.cfg.ShadowSize/4))
+				radius, tile := max(.01, sphere[3]*1.04), float32(r.cfg.ShadowSize/4)
+				vp := sunMatrix(sphere.Vec3(), dir.Vec3(), radius, tile)
+				normal := sheetNormal(mesh, in)
 				f.GlassProj[total] = vp
-				f.GlassTint[total] = sheetTransmission(m, mesh, in, dir.Vec3()).Vec4(0)
+				// The smallest tile has the largest texels.
+				f.GlassTint[total] = sheetTransmission(m, normal, in, dir.Vec3()).Vec4(sheetBias(vp, normal, dir.Vec3(), radius, tile))
 				draw := b
 				draw.first, draw.count = slot, 1
 				t.glass.draws[total] = draw

@@ -25,12 +25,9 @@ import (
 // give the same state hashes as the run the checkpoint was taken in
 // (the restore equivalence gate, §15.2). Stage A limits:
 //
-//   - A step-only world saves its own tick and input. Other play worlds
-//     share the App clock. Rewinding it is refused while another play
-//     world shares it.
-//   - Events between two ticks are saved with a world that ticks with the
-//     App. The bus belongs to the App, so a step-only world, which runs next
-//     to others, neither saves nor rewinds it.
+//   - A step-only world saves its own tick, input and events. Other play
+//     worlds share the App's clock and events. Rewinding them is refused
+//     while another play world shares them.
 //   - Shared App input is outside the checkpoint. Release held keys
 //     before capturing a world that uses it.
 //   - World resources must either participate in the checkpoint or
@@ -57,7 +54,7 @@ type simSnapshot struct {
 	input     *core.InputSnapshot // a step-only world's own input
 	state     any
 	resources *core.ResourceCheckpoint
-	events    func() // puts the App's events back; nil for a step-only world
+	events    func() // puts the events between two ticks back
 }
 
 // saveState implements [snapshotter]: a deep copy.
@@ -99,12 +96,10 @@ func (p *Plugin) checkpoint(w *core.World, ws *worldState, id string) (*simSnaps
 	if err != nil {
 		return nil, errorf(core.CodeInvalid, "%s", err)
 	}
-	snap := &simSnapshot{id: id, tick: w.Tick(), resources: resources}
+	snap := &simSnapshot{id: id, tick: w.Tick(), resources: resources, events: w.Events().Checkpoint()}
 	if w.StepOnly() {
 		in := w.Input().SaveSnapshot()
 		snap.input = &in
-	} else {
-		snap.events = p.app.Events().Checkpoint()
 	}
 	// The world plugin captures its own store. Only stand-in storage
 	// needs a separate copy.
@@ -127,12 +122,15 @@ func (p *Plugin) markStart(w *core.World, ws *worldState) {
 	}
 }
 
-// restore puts a checkpoint back; see the top of this file.
-func (p *Plugin) restore(w *core.World, ws *worldState, snap *simSnapshot) error {
+// restore puts a checkpoint back for s; see the top of this file.
+func (p *Plugin) restore(s *session, w *core.World, ws *worldState, snap *simSnapshot) error {
 	for _, o := range p.app.Worlds() {
 		if !w.StepOnly() && o != w && o.Mode() == core.WorldPlay && !o.StepOnly() {
 			return errorf(core.CodeInvalid, "play world %q shares the clock this restore would rewind; destroy it first", o.Name())
 		}
+	}
+	if err := p.mayDisturb(s, w, "the clock went back"); err != nil {
+		return err
 	}
 	if err := w.RestoreResources(snap.resources); err != nil {
 		return &apiError{code: core.CodeInternal, msg: "restoring world resources: " + err.Error()}
@@ -150,8 +148,8 @@ func (p *Plugin) restore(w *core.World, ws *worldState, snap *simSnapshot) error
 	} else {
 		p.app.Clock().Restore(snap.tick)
 		p.stepsEnd = 0 // it dropped the ticks asked for
-		snap.events()
 	}
+	snap.events()
 	ws.resync()
 	return nil
 }
@@ -219,7 +217,7 @@ func (p *Plugin) simRestore(ctx context.Context, c *conn, params json.RawMessage
 			return &apiError{code: core.CodeNotFound, rev: ws.rev,
 				msg: fmt.Sprintf("world %s keeps no checkpoint %q (it keeps the last %d)", prm.World, prm.Snapshot, p.limits.MaxSnapshots)}
 		}
-		if err := p.restore(w, ws, ws.snaps[i]); err != nil {
+		if err := p.restore(c.sess, w, ws, ws.snaps[i]); err != nil {
 			return err
 		}
 		res.Snapshot = prm.Snapshot
@@ -245,7 +243,7 @@ func (p *Plugin) simReset(ctx context.Context, c *conn, params json.RawMessage) 
 		}
 		switch {
 		case ws.start != nil:
-			if err := p.restore(w, ws, ws.start); err != nil {
+			if err := p.restore(c.sess, w, ws, ws.start); err != nil {
 				return err
 			}
 		case ws.started:
@@ -516,6 +514,9 @@ func (c *predCompiler) leaf(n *predNode, pr *agent.Predicate, path string) {
 		if err := json.Unmarshal(pr.Value, &x); err != nil {
 			c.bad(path, "value: want a number")
 			return
+		}
+		if f.Kind != core.KindFloat64 && f.Kind != core.KindInt && f.Kind != core.KindUint {
+			x = float64(float32(x)) // the elements of vectors are float32 too
 		}
 		n.num = x
 		return

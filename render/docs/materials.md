@@ -13,7 +13,7 @@ Use the same parameters on a runtime `gfx.MaterialParams` or the corresponding l
 
 Enable **Order-independent transparency** in Studio's GPU pipeline settings or set `Config.OrderIndependentTransparency`. For two to six supported mesh instances, the renderer stores the nearest fragment of each instance and orders them at each pixel. The same path applies to one to six sheets under depth of field. Each sheet uses its own depth and pupil before compositing over the defocused background. Colour and depth require about 12 bytes per pixel per allocated layer, with at least two layers.
 
-Particle mixtures, indirect draws and larger stacks use one RGBA16F accumulator at eight bytes per pixel. This preserves total transmittance but mixes radiance and shares opaque focus. Additive lights draw afterwards. Multiple refractive panes, explicit billboard layers and custom shaders keep the ordered pass.
+Particle mixtures, indirect draws and larger stacks use one RGBA16F accumulator at eight bytes per pixel. This preserves total transmittance but mixes radiance and shares opaque focus. Additive lights draw afterwards. Refractive panes, explicit billboard layers and custom shaders keep the ordered pass.
 
 ## Filtering fine normals
 
@@ -224,6 +224,7 @@ The limits:
 
 - It needs Vulkan, DirectX 12 or Metal. Skins, morph targets and baked clips apply their pose before subdivision. The CPU poses the control mesh and chooses edge levels. The GPU subdivides and displaces the cut. Dynamic vertex streams still draw flat.
 - The first frame with a mesh reads it back from the GPU, which waits for the GPU once. Draw it once while the level loads.
+- A height map from `CreateDynamicTexture` moves the surface in the frame of the write. One from `CreateViewTexture` moves it in the frame after its picture.
 - Triplanar displacement samples the world position before displacement. Stochastic projection uses the same lattice as the material. Parallax and interior mapping are incompatible with displacement.
 - Rays intersect the same cut as the camera and shadow maps. An animated cut reuses its triangle order and refits on the GPU until faces or edge levels change. Native ray queries use the submitted vertex stream. Compute traversal updates the triangles and node bounds directly. A new topology still needs a readback and synchronous BVH build. Static cuts that change still take that path. Monitor `Stats().Displacement.RayBuilds`, `RayRefits` and `RayReadbackNS`. The still-camera timings above exclude that work.
 - A scene with a displaced surface packs all its instances again in every frame it draws.

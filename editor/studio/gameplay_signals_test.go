@@ -93,7 +93,7 @@ func TestGameplaySignalRoundTrip(t *testing.T) {
 	click("follow", 0)
 	e.advance(10)
 	g, _ := e.logicGraph()
-	if e.current().id != lift || e.logic.selected != 0 || !e.logic.paused || e.play.Tick != 1 || g.Pending != 1<<31 || e.current().local[1] != base {
+	if e.current().id != lift || e.logic.selected != 0 || !e.held || e.play.Tick != 1 || g.Pending != 1<<31 || e.current().local[1] != base {
 		t.Fatal("following the signal lost the paused tick", e.status, g)
 	}
 	signalPanel(t, e, "queued")
@@ -238,9 +238,9 @@ func TestGameplaySignalExample(t *testing.T) {
 	e.pick(1, false)
 	e.logic = logicPanel{id: e.current().id, doc: e.scene.Document}
 	e.advance(1)
-	e.logic.paused = true
+	e.held = true
 	signalPanelSize(t, e, "lift-graph", image.Pt(1280, 800))
-	e.logic.paused = false
+	e.held = false
 	e.advance(61)
 	check(1.6, 0)
 	logicCheck(t, gameplay.Trigger(e.play.Store(), e.nodes[0].id))
@@ -293,11 +293,11 @@ func TestGameplayGraphCanvas(t *testing.T) {
 	click("test", 0)
 	click("view", 0)
 	e.paint(size)
-	if e.logicCanvas() || !e.logic.paused || e.layer.RGBAAt(center(view).X+70, center(view).Y+70).A != 0 { // clear of the icon in the middle
+	if e.logicCanvas() || !e.held || e.layer.RGBAAt(center(view).X+70, center(view).Y+70).A != 0 { // clear of the icon in the middle
 		t.Fatal("did not return to live viewport")
 	}
 	click("view", 0)
-	if !e.logicCanvas() || !e.logic.paused {
+	if !e.logicCanvas() || !e.held {
 		t.Fatal("returning to graph lost pause")
 	}
 }

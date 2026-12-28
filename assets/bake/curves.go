@@ -160,10 +160,15 @@ func (c spline) at(tick float32) ([4]float32, error) {
 func rotationOf(v [4]float32) mgl32.Quat { return mgl32.Quat{V: mgl32.Vec3{v[0], v[1], v[2]}, W: v[3]} }
 
 // Check quarter points as well as the midpoint: a symmetric S curve can
-// agree with its chord at the midpoint and still deviate on both sides.
+// agree with its chord at the midpoint and still deviate on both sides. Where
+// ticks or values are too coarse to come nearer, the chord stands.
 func (c spline) split(a, b assets.Keyframe, depth int, push func(assets.Keyframe) error) error {
 	if !(a.Tick < b.Tick) {
 		return corrupt("indistinguishable key times")
+	}
+	mid := assets.Keyframe{Tick: a.Tick + (b.Tick-a.Tick)*.5}
+	if depth >= 20 || mid.Tick <= a.Tick || mid.Tick >= b.Tick {
+		return push(b)
 	}
 	for _, f := range [...]float32{.25, .5, .75} {
 		tick := a.Tick + f*(b.Tick-a.Tick)
@@ -171,23 +176,23 @@ func (c spline) split(a, b assets.Keyframe, depth int, push func(assets.Keyframe
 		if err != nil {
 			return err
 		}
-		var approx [4]float32
+		f = (tick - a.Tick) / (b.Tick - a.Tick) // late ticks are coarse
+		var approx [4]float64
 		if c.rotation {
 			q := mgl32.QuatSlerp(rotationOf(a.Value), rotationOf(b.Value), f)
-			approx = [4]float32{q.V[0], q.V[1], q.V[2], q.W}
+			approx = [4]float64{float64(q.V[0]), float64(q.V[1]), float64(q.V[2]), float64(q.W)}
 		} else {
 			for i := range approx {
-				approx[i] = a.Value[i] + f*(b.Value[i]-a.Value[i])
+				from, to := float64(a.Value[i]), float64(b.Value[i])
+				approx[i] = from + float64(float64(f)*(to-from))
 			}
 		}
 		for i, x := range actual {
-			if math.Abs(float64(x-approx[i])) <= 2e-5 {
+			// The keys and the curve are each half a float32 step off.
+			size := max(math.Abs(float64(x)), math.Abs(float64(a.Value[i])), math.Abs(float64(b.Value[i])))
+			if math.Abs(float64(x)-approx[i]) <= max(2e-5, size*0x1p-22) {
 				continue
 			}
-			if depth >= 20 {
-				return corrupt("spline exceeds resampling precision")
-			}
-			mid := assets.Keyframe{Tick: (a.Tick + b.Tick) * .5}
 			mid.Value, err = c.at(mid.Tick)
 			if err != nil {
 				return err

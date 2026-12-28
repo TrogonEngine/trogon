@@ -120,14 +120,18 @@ type Report struct {
 	Notes   []string `json:"notes"`
 }
 
-// The window in which a sound may answer an event, in milliseconds.
 const (
+	// The window in which a sound may answer an event, in milliseconds.
 	windowBefore = 50
 	windowAfter  = 250
+	// A sound comes after its cause. One that is a tick early fits an event
+	// as badly as one that is this many ticks late.
+	earlyCost = 3
 )
 
 // Match ties each event to a voice that started from 50 ms before to 250 ms
-// after it. A voice answers one event. An event that names a clip takes no
+// after it. A voice answers one event, and the pairs that fit best come first,
+// so an event without a sound does not take the sound of the next one. An event that names a clip takes no
 // other one, and an event and a voice of two different entities never match.
 func (r *Recording) Match() []EventSound {
 	out := make([]EventSound, len(r.Events))
@@ -140,27 +144,36 @@ func (r *Recording) Match() []EventSound {
 		late := int64(v.Start) - int64(e.Tick)
 		return late, late >= -before && late <= after
 	}
+	type pair struct {
+		event, voice int
+		cost         int64
+	}
+	var pairs []pair
 	for _, by := range []string{ByClip, ByEntity, ByTime} {
+		pairs = pairs[:0]
 		for i := range out {
 			e := &out[i]
 			if e.By != "" {
 				continue
 			}
-			best := -1
-			var least int64
 			at, _ := slices.BinarySearchFunc(r.Voices, int64(e.Tick)-before, func(v Voice, t int64) int { return cmp.Compare(int64(v.Start), t) })
-			for j := at; j < len(r.Voices) && int64(r.Voices[j].Start) <= int64(e.Tick)+after; j++ {
-				v := &r.Voices[j]
-				if taken[j] || basis(&e.Event, v) != by {
-					continue
+			for j := at; j < len(r.Voices); j++ {
+				late, ok := near(&e.Event, &r.Voices[j])
+				if !ok {
+					break
 				}
-				if late, _ := near(&e.Event, v); best < 0 || max(late, -late) < least {
-					best, least = j, max(late, -late)
+				if !taken[j] && basis(&e.Event, &r.Voices[j]) == by {
+					pairs = append(pairs, pair{i, j, max(late, -earlyCost*late)})
 				}
 			}
-			if best >= 0 {
-				taken[best] = true
-				e.answer(r, &r.Voices[best], by)
+		}
+		slices.SortFunc(pairs, func(a, b pair) int {
+			return cmp.Or(cmp.Compare(a.cost, b.cost), a.event-b.event, a.voice-b.voice)
+		})
+		for _, p := range pairs {
+			if e := &out[p.event]; e.By == "" && !taken[p.voice] {
+				taken[p.voice] = true
+				e.answer(r, &r.Voices[p.voice], by)
 			}
 		}
 	}

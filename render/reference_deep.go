@@ -142,7 +142,9 @@ func (s *deepScratch) read(c ReferenceSettings, pixel, base int, word func(int) 
 		}
 		s.add(p, 1/float32(c.Samples), left)
 		left -= p.Alpha
-		if p.Z == p.ZBack {
+		// A point ends its path, unless it is the glow of glass that the
+		// path goes on through. Smoke can leave nothing for the last point.
+		if p.Z == p.ZBack && (p.Alpha > 0 || left < 1e-5) {
 			left = 1
 		}
 	}

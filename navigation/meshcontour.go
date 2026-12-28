@@ -2,6 +2,8 @@
 
 package nav
 
+import "math"
+
 // Contour vertex flags, beside the region id in regMask.
 const (
 	areaBorder   = 1 << 21 // the edge after the vertex divides two kinds of ground
@@ -56,6 +58,10 @@ func (c *compact) cornerHeight(x, z, i int32, dir int) (int32, bool) {
 			regs[2] = tag(ai2)
 		}
 	}
+	// Around the far way too: all who see this corner get the same height.
+	if s.con[dir] == -1 || s.con[dirp] == -1 {
+		h = max(h, c.farHeight(x, z, s, dir))
+	}
 	for j := range 4 {
 		a, b, cc, d := regs[j], regs[(j+1)&3], regs[(j+2)&3], regs[(j+3)&3]
 		twoSameExts := a&b&regBorder != 0 && a == b
@@ -67,6 +73,24 @@ func (c *compact) cornerHeight(x, z, i int32, dir int) (int32, bool) {
 		}
 	}
 	return h, false
+}
+
+// farHeight returns the height of the cell beside span s at the corner of
+// cornerHeight that only the cell across the corner leads to.
+func (c *compact) farHeight(x, z int32, s *cspan, dir int) int32 {
+	first, second := dir, (dir+1)&3
+	if s.con[first] == -1 {
+		first, second = second, first
+	}
+	at := s
+	for _, to := range [3]int{first, second, (first + 2) & 3} {
+		if at.con[to] == -1 {
+			break
+		}
+		at = &c.spans[c.neighbour(x, z, at, to)]
+		x, z = x+dirX(to), z+dirZ(to)
+	}
+	return at.y
 }
 
 // walk traces the edges of a region from span i, turning clockwise at
@@ -122,8 +146,8 @@ func (c *compact) walk(x, z, i int32, flags []uint8, out []contourVert) []contou
 }
 
 // distSeg is the square of the distance from (x, z) to the segment from
-// (px, pz) to (qx, qz).
-func distSeg(x, z, px, pz, qx, qz int32) float64 {
+// (px, pz) to (qx, qz), and how far along that the nearest point is.
+func distSeg(x, z, px, pz, qx, qz int32) (d2, along float64) {
 	dqx, dqz := float64(qx-px), float64(qz-pz)
 	dx, dz := float64(x-px), float64(z-pz)
 	d := float64(dqx*dqx) + float64(dqz*dqz)
@@ -134,13 +158,15 @@ func distSeg(x, z, px, pz, qx, qz int32) float64 {
 	t = min(max(t, 0), 1)
 	ex := float64(px) + float64(t*dqx) - float64(x)
 	ez := float64(pz) + float64(t*dqz) - float64(z)
-	return float64(ex*ex) + float64(ez*ez)
+	return float64(ex*ex) + float64(ez*ez), t
 }
 
 // simplify keeps the vertices where the region beyond changes and then
 // those of walls that stray more than maxError cells from the straight
-// line, as Recast's simplifyContour.
-func simplify(raw []contourVert, maxError float64, out []contourVert) []contourVert {
+// line, as Recast's simplifyContour. It also keeps vertices that lie more
+// than rise layers over or under the line. On the sides of the tile that is
+// half as much, as the tile beyond has a line of its own there.
+func simplify(raw []contourVert, maxError, rise float64, out []contourVert) []contourVert {
 	out = out[:0]
 	pn := int32(len(raw))
 	connected := false
@@ -178,8 +204,8 @@ func simplify(raw []contourVert, maxError float64, out []contourVert) []contourV
 	limit := float64(maxError * maxError)
 	for i := 0; i < len(out); {
 		ii := (i + 1) % len(out)
-		ax, az, ai := out[i].x, out[i].z, out[i].raw
-		bx, bz, bi := out[ii].x, out[ii].z, out[ii].raw
+		ax, ay, az, ai := out[i].x, out[i].y, out[i].z, out[i].raw
+		bx, by, bz, bi := out[ii].x, out[ii].y, out[ii].z, out[ii].raw
 		// Walk the segment in the same direction whichever side it is
 		// seen from, so that neighbours keep the same vertices.
 		var ci, inc, end int32
@@ -189,18 +215,28 @@ func simplify(raw []contourVert, maxError float64, out []contourVert) []contourV
 		} else {
 			inc, end = pn-1, ai
 			ci = (bi + inc) % pn
-			ax, bx, az, bz = bx, ax, bz, az
+			ax, bx, ay, by, az, bz = bx, ax, by, ay, bz, az
 		}
-		maxd, maxi := 0.0, int32(-1)
-		if raw[ci].r&regMask == 0 || raw[ci].r&areaBorder != 0 {
-			for ci != end {
-				if d := distSeg(raw[ci].x, raw[ci].z, ax, az, bx, bz); d > maxd {
-					maxd, maxi = d, ci
-				}
-				ci = (ci + inc) % pn
+		maxd, maxi := limit, int32(-1)
+		maxh, highest := rise, int32(-1)
+		wall := raw[ci].r&regMask == 0 || raw[ci].r&areaBorder != 0
+		if raw[ci].r&regBorder != 0 {
+			maxh = float64(rise * 0.5)
+		}
+		for ci != end {
+			d, t := distSeg(raw[ci].x, raw[ci].z, ax, az, bx, bz)
+			if wall && d > maxd {
+				maxd, maxi = d, ci
 			}
+			if h := math.Abs(float64(ay) + float64(t*float64(by-ay)) - float64(raw[ci].y)); h > maxh {
+				maxh, highest = h, ci
+			}
+			ci = (ci + inc) % pn
 		}
-		if maxi != -1 && maxd > limit {
+		if maxi == -1 {
+			maxi = highest
+		}
+		if maxi != -1 {
 			v := raw[maxi]
 			v.raw = maxi
 			out = append(out, contourVert{})
@@ -227,7 +263,7 @@ func simplify(raw []contourVert, maxError float64, out []contourVert) []contourV
 }
 
 // contours traces the outline of every region of the tile.
-func (c *compact) contours(maxError float64) []contour {
+func (c *compact) contours(maxError, rise float64) []contour {
 	flags := make([]uint8, len(c.spans))
 	for z := range c.d {
 		for x := range c.w {
@@ -259,7 +295,7 @@ func (c *compact) contours(maxError float64) []contour {
 				}
 				s := &c.spans[i]
 				raw = c.walk(x, z, i, flags, raw[:0])
-				simple = simplify(raw, maxError, simple)
+				simple = simplify(raw, maxError, rise, simple)
 				if len(simple) < 3 {
 					continue
 				}

@@ -335,7 +335,7 @@ func (Piece) Schema() core.ComponentSchema {
 		Doc: "Piece marks the parts and joints of a character, which are entities of their own. The plugin makes and removes them.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "character", Kind: core.KindUUID, Class: core.Runtime, Doc: "Character is the entity with the characters.character.", Reference: "entity"},
-			{ID: 2, Name: "kind", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Doc: "Kind is 0 for a part, 1 for a joint.", Enum: "part|joint"},
+			{ID: 2, Name: "kind", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Bits: 8, Doc: "Kind is 0 for a part, 1 for a joint.", Enum: "part|joint"},
 			{ID: 3, Name: "name", Kind: core.KindText, Class: core.Runtime, Doc: "Name is the part's ID in the catalog, or the joint's name in the rig."},
 		},
 	}
@@ -369,7 +369,7 @@ func (c *Piece) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("characters.piece", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 2, Name: "kind", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Enum: "part|joint"}
+		f := core.FieldSchema{ID: 2, Name: "kind", Kind: core.KindUint, Class: core.Runtime, Max: 1, HasMax: true, Bits: 8, Enum: "part|joint"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}

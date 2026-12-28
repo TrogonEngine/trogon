@@ -1,5 +1,5 @@
 // Camera records contain eye.xyz, projected pixels per metre at distance
-// one, then the four columns of the view-projection matrix. Each draw
+// one (at every distance in a parallel view), then the four columns of the view-projection matrix. Each draw
 // record holds the world sphere and (scale, radius, mesh base, firstInstance).
 // Animated packets add (morph spread, joint stretch, 0, 0).
 // Mesh tables follow the records. Each level stores (error, count, first).
@@ -42,7 +42,8 @@ fn cs_lod(@builtin(global_invocation_id) id: vec3<u32>) {
                       lod_outside(rows[3]+rows[1], sphere) || lod_outside(rows[3]-rows[1], sphere) ||
                       lod_outside(rows[2], sphere) || lod_outside(rows[3]-rows[2], sphere);
         visible = visible || !outside;
-        let d = max(length(sphere.xyz - eye.xyz) - radius, 0.01);
+        let parallel = all(rows[3].xyz == vec3<f32>(0.0));
+        let d = select(max(length(sphere.xyz - eye.xyz) - radius, 0.01), 1.0, parallel);
         for (var n = 1u; n <= level; n++) {
             let error = bitcast<f32>(lod_input[data.z+n].x);
             if ((error + spread) * stretch * scale / d * eye.w > 1.0) {

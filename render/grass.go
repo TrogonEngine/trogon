@@ -53,13 +53,15 @@ type grassField struct {
 	origin           [3]float64
 	prior            [3]float64 // the origin of the last frame
 	seconds          float64
+	still            float64 // how long no plant has moved
 	cells            []grassCell
 	active           []int32
 	live             []bool // whether a cell is in active
 	last             map[uint64]grassStep
 	frame            uint64
 	data             []byte
-	lo, hi           mgl32.Vec2 // around the active cells, in the packet's coordinates
+	lo, hi           mgl32.Vec2 // around what leans now or leant in the last frame, in the packet's coordinates
+	wasLo, wasHi     [2]float64 // around the active cells of the last frame, in the world
 }
 
 type grassStep struct {
@@ -111,6 +113,7 @@ func (g *grassField) grow(r *Renderer) error {
 		return nil
 	}
 	g.side = side
+	g.wasLo, g.wasHi = [2]float64{math.Inf(1), math.Inf(1)}, [2]float64{math.Inf(-1), math.Inf(-1)}
 	g.cells, g.live, g.data = make([]grassCell, side*side), make([]bool, side*side), make([]byte, side*side*16)
 	for i := range r.views {
 		r.freeTargets(&r.views[i], false)
@@ -165,6 +168,33 @@ func (g *grassField) forget() {
 	clear(g.last)
 }
 
+// grassStill is how many seconds a blade that turns round stands still at
+// most.
+const grassStill = .1
+
+// rests reports whether time alone changes nothing: every plant stands, or a
+// body that does not move holds it down. A plant that rises shows a change
+// after a thousandth of its recovery, as the texture has that precision.
+func (g *grassField) rests(f *gfx.GrassField) bool {
+	if len(g.outside) > 0 {
+		return false
+	}
+	recovery := f.Recovery
+	if recovery == 0 {
+		recovery = 1.5
+	}
+	return len(g.active) == 0 || g.still >= grassStill+float64(recovery)/500
+}
+
+// clock is the time a frame depends on: none while the plants rest, so that
+// the renderer can reuse the picture.
+func (g *grassField) clock(f *gfx.GrassField) float64 {
+	if !g.on || g.rests(f) {
+		return 0
+	}
+	return f.Seconds
+}
+
 // prepare brings the map to the packet, before anything reads it.
 func (g *grassField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	f := &p.Grass
@@ -187,13 +217,18 @@ func (g *grassField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	if fresh {
 		g.moved = len(g.active) > 0
 		g.forget()
-		g.seconds, g.prior = f.Seconds, f.Origin
+		g.seconds, g.prior, g.still = f.Seconds, f.Origin, 0
 	} else {
 		g.prior = g.origin
 	}
 	g.previousY, g.baseY = g.baseY, f.Center[1]
 	g.on, g.size, g.origin = true, f.Size, f.Origin
 	dt := f.Seconds - g.seconds
+	if g.rests(f) {
+		// No frame may have been drawn since then. The body that held the
+		// plants down left them only now.
+		dt = min(dt, grassStill)
+	}
 	g.seconds = f.Seconds
 	g.follow(f)
 	// A slow frame takes several steps, so that the plants spring back when
@@ -204,6 +239,9 @@ func (g *grassField) prepare(r *Renderer, p *gfx.FramePacket) error {
 		g.push(f, p.GrassPushers, i, steps, dt)
 	}
 	g.show()
+	if g.still += dt; g.moved {
+		g.still = 0
+	}
 	if !g.moved && !g.stale {
 		return nil
 	}
@@ -375,6 +413,9 @@ func (g *grassField) push(f *gfx.GrassField, pushers []gfx.GrassPusher, step, st
 				}
 				s := min(1, (reach-d)/(reach-core))
 				s = s * s * (3 - 2*s) * float64(strength)
+				if s < .01 {
+					continue // swing would let it go and this bend it again, without end
+				}
 				dir := [2]float64{out[0]/reach*1.6 + drag[0], out[1]/reach*1.6 + drag[1]}
 				l := math.Hypot(dir[0], dir[1])
 				if l < 1e-4 {
@@ -424,8 +465,10 @@ func (g *grassField) bend(i int32, dir [2]float32, much float32, y float64, radi
 
 // show writes how the plants lean now, beside how they leant.
 func (g *grassField) show() {
-	inf := float32(math.Inf(1))
-	g.lo, g.hi = mgl32.Vec2{inf, inf}, mgl32.Vec2{-inf, -inf}
+	// What stands again must be drawn again too, so the box holds the cells
+	// that were let go since the last frame.
+	inf := math.Inf(1)
+	lo, hi := [2]float64{inf, inf}, [2]float64{-inf, -inf}
 	cell, n := g.cell(), int64(g.side)
 	for _, i := range g.active {
 		b := g.data[8*i:][:8]
@@ -435,14 +478,24 @@ func (g *grassField) show() {
 		binary.LittleEndian.PutUint16(h, halfBits(float32(g.cells[i].y-g.origin[1])-g.baseY))
 		binary.LittleEndian.PutUint16(h[2:], halfBits(g.cells[i].radius))
 		g.moved = g.moved || !slices.Equal(h[:4], h[4:])
-		binary.LittleEndian.PutUint16(b, halfBits(g.cells[i].lean[0]))
-		binary.LittleEndian.PutUint16(b[2:], halfBits(g.cells[i].lean[1]))
+		for k, x := range g.cells[i].lean {
+			// The spring of a plant under a resting body trembles by a last
+			// bit. Do not let that flip the bits here, or it never rests.
+			if mgl32.Abs(x-halfFloat(binary.LittleEndian.Uint16(b[2*k:]))) > max(mgl32.Abs(x)/1500, 1e-6) {
+				binary.LittleEndian.PutUint16(b[2*k:], halfBits(x))
+			}
+		}
 		g.moved = g.moved || !slices.Equal(b[:4], b[4:])
 		for k, at := range [2]int64{int64(i) % n, int64(i) / n} {
-			x := float32(float64(g.first[k]+(at-g.first[k])&(n-1))*cell - g.origin[2*k])
-			g.lo[k], g.hi[k] = min(g.lo[k], x-float32(cell)), max(g.hi[k], x+2*float32(cell))
+			x := float64(g.first[k]+(at-g.first[k])&(n-1)) * cell
+			lo[k], hi[k] = min(lo[k], x-cell), max(hi[k], x+2*cell)
 		}
 	}
+	for k := range 2 {
+		g.lo[k] = float32(min(lo[k], g.wasLo[k]) - g.origin[2*k])
+		g.hi[k] = float32(max(hi[k], g.wasHi[k]) - g.origin[2*k])
+	}
+	g.wasLo, g.wasHi = lo, hi
 }
 
 // halfBits rounds a small number to half precision.

@@ -255,8 +255,11 @@ func (g *game) step(in *core.InputSnapshot) {
 	if g.play != nil {
 		g.before.take(g.play)
 	}
+	// Who still walks when a menu opens must let go before it moves the choice.
+	leaned := g.leaned
+	g.leaned = a.MoveY > .5 || a.MoveY < -.5
 	if g.screen != playing {
-		g.steer(a.MoveY, pressed("act") || pressed("choose"), pressed("back"))
+		g.steer(a.MoveY, g.leaned && !leaned, pressed("act") || pressed("choose"), pressed("back"))
 		return
 	}
 	if pressed("back") || !in.Focused() {
@@ -289,10 +292,9 @@ func (g *game) win() {
 	}
 }
 
-// steer moves through a menu.
-func (g *game) steer(up float32, choose, back bool) {
-	lean := up > .5 || up < -.5
-	if lean && !g.leaned {
+// steer moves through a menu, by a line if the stick was just pushed.
+func (g *game) steer(up float32, pushed, choose, back bool) {
+	if pushed {
 		by := 1
 		if up > 0 {
 			by = len(g.menu) - 1
@@ -300,7 +302,6 @@ func (g *game) steer(up float32, choose, back bool) {
 		g.chosen = (g.chosen + by) % len(g.menu)
 		g.clicked = true
 	}
-	g.leaned = lean
 	switch {
 	case choose:
 		if run := g.menu[g.chosen].run; run != nil {

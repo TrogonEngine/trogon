@@ -278,7 +278,7 @@ func (e *studio) paintMapGraph(p painter, r image.Rectangle, g mapGraph, side, l
 		for i, n := range e.nodes {
 			if n.id == g.id && n.key == "" {
 				e.pick(i, false)
-				*ui = logicPanel{id: g.id, doc: doc, paused: ui.paused, selected: step}
+				*ui = logicPanel{id: g.id, doc: doc, selected: step}
 				e.focusPicked()
 				e.remember()
 				return

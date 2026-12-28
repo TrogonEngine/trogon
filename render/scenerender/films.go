@@ -73,11 +73,16 @@ func (p *Plugin) playFilm(e world.Entity) bool {
 	if f.player == nil {
 		return true
 	}
+	// The end stops the player, but the component still says to play.
+	again := c.Playing && f.player.Ended() && (c.Loop || f.start != c.Start)
 	f.player.SetLoop(c.Loop)
 	f.player.SetSpeed(float64(c.Speed))
 	if f.start != c.Start {
 		f.start = c.Start
 		f.player.Seek(time.Duration(float64(c.Start) * float64(time.Second)))
+	}
+	if again {
+		f.player.Play()
 	}
 	if f.playing != c.Playing {
 		if f.playing = c.Playing; c.Playing {

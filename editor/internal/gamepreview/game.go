@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/trogonengine/trogon/core"
@@ -20,18 +22,38 @@ import (
 
 // Drain even a noisy child without retaining unbounded logs.
 type logBuffer struct {
+	mu   sync.Mutex
 	data []byte
 	tee  io.Writer // also gets everything; nil for none
+}
+
+func newLog(open func() io.Writer) logBuffer {
+	if open == nil {
+		return logBuffer{}
+	}
+	return logBuffer{tee: open()}
 }
 
 func (b *logBuffer) Write(p []byte) (int, error) {
 	if b.tee != nil {
 		_, _ = b.tee.Write(p)
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.data = append(b.data, p[:min(len(p), 8192-len(b.data))]...)
 	return len(p), nil
 }
+
+// forget leaves out of the message what is no reason for a later failure.
+func (b *logBuffer) forget() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.data = b.data[:0]
+}
+
 func (b *logBuffer) message(stage string, err error) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	text := strings.Join(strings.Fields(string(b.data)), " ")
 	if text == "" {
 		text = err.Error()
@@ -57,7 +79,7 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	if err != nil {
 		return nil, nil, status, err
 	}
-	g := &game{dir: dir, log: logBuffer{tee: cfg.GameLog}, stop: make(chan struct{}), recycle: make(chan *image.RGBA, 1)}
+	g := &game{dir: dir, log: newLog(cfg.GameLog), stop: make(chan struct{}), recycle: make(chan *image.RGBA, 1)}
 	defer func() {
 		if status.PID == 0 {
 			g.close()
@@ -76,7 +98,10 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	}
 	build := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-o", path, ".")
 	build.Dir = cfg.Dir
-	output := logBuffer{tee: cfg.BuildLog}
+	// A build that is stopped leaves its working files behind. Here they go
+	// with the rest.
+	build.Env = append(build.Environ(), "GOTMPDIR="+dir)
+	output := newLog(cfg.BuildLog)
 	build.Stderr = &output
 	build.WaitDelay = time.Second
 	if err := build.Run(); err != nil {
@@ -106,14 +131,11 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 		return nil, nil, status, err
 	}
 	g.cmd = cmd
-	// A scene can spend its first request compiling shaders and uploading
-	// materials. Cancelling Play must interrupt that request immediately.
+	// A game loads its level before the first request, and spends that one
+	// compiling shaders and uploading materials. Stopping Play or a newer
+	// save ends the wait at once.
 	cancelFirst := context.AfterFunc(ctx, func() { cmd.Process.Kill() })
-	startup := 3 * time.Second
-	if cfg.Snapshot != nil {
-		startup = 5 * time.Minute
-	}
-	first, workers, err := g.request(size, nil, nil, framepipe.Command{}, startup)
+	first, workers, err := g.request(size, nil, nil, framepipe.Command{}, 5*time.Minute)
 	cancelFirst()
 	status.Workers = workers
 	if err != nil {
@@ -128,7 +150,18 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 func (g *game) diagnostic(stage string, err error) error { return g.log.message(stage, err) }
 
 func (g *game) frame(size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command) (*image.RGBA, []control.Status, error) {
-	return g.request(size, events, buf, command, 3*time.Second)
+	img, workers, err := g.request(size, events, buf, command, 3*time.Second)
+	if err == nil {
+		g.log.forget()
+	}
+	return img, workers, err
+}
+
+// ended reports whether the closed game ended by itself and in order, as after
+// App.RequestQuit, when err was the answer to the last request.
+func (g *game) ended(err error) bool {
+	gone := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.EPIPE)
+	return gone && g.cmd.ProcessState != nil && g.cmd.ProcessState.ExitCode() == 0
 }
 
 func (g *game) request(size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command, timeout time.Duration) (*image.RGBA, []control.Status, error) {

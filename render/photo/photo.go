@@ -279,6 +279,7 @@ func (p *Plugin) capture() {
 	if p.want == nil {
 		return
 	}
+	p.packets.Invalidate() // to try again, or to show the interface again
 	img, err := p.read()
 	if err != nil {
 		if p.want.tries++; p.want.tries < maxTries {

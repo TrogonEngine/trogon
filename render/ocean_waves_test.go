@@ -181,3 +181,22 @@ func TestVulkanSeaReachesHorizon(t *testing.T) {
 		t.Fatal("no horizon")
 	}
 }
+
+// A local patch ends at a shore or a wall, so it looks like water up to its
+// rim, and not like the sky as the open sea does.
+func TestVulkanSeaPatch(t *testing.T) {
+	s, o, _ := seaStage(t, 128, 128, OceanConfig{Grid: 64, CellSize: .5, Amplitude: .3, Sea: &SeaConfig{Wind: 5, Foam: -1}})
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 30, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	if err := o.Append(s.p, OceanFrame{Seconds: 5}); err != nil {
+		t.Fatal(err)
+	}
+	img := s.draw()
+	scale := 128 / (2 * 30 * math.Tan(.5)) // pixels a metre
+	middle := img.NRGBAAt(64, 64)
+	for _, at := range [][2]float64{{11, 0}, {0, 14}, {-15, 0}, {15, 15}} {
+		c := img.NRGBAAt(64+int(at[0]*scale), 64+int(at[1]*scale))
+		if d := max(math.Abs(float64(c.R)-float64(middle.R)), math.Abs(float64(c.G)-float64(middle.G)), math.Abs(float64(c.B)-float64(middle.B))); d > 25 {
+			t.Errorf("%v m from the middle the water is %v, and %v there", at, c, middle)
+		}
+	}
+}

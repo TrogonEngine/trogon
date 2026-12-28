@@ -104,7 +104,7 @@ return r.Render(packet)
 
 By default all roots load synchronously during `New`. Set `RootProxy` to a borrowed whole-mesh handle with a positive `DecodeAhead` and optional `ProxyMaterial` to defer them. The proxy stays visible until all roots finish and the caller retains ownership. Each frame ranks possible refinements by the largest projected error across the packet's views. A refinement reserves all children plus their ancestors. A group that would exceed the slot limit stays coarse and increments `Stats.Limited`. Completed but currently unused pages stay cached until space is needed. Moving a camera can cancel an obsolete partial transfer.
 
-`Append` spends its byte budget on staged writes to vertex, index and packed morph buffers, rounded down to a multiple of four. On a read or upload error, the packet still includes a complete drawable surface. A later call can retry. Submit each packet before calling `Append` again, since eviction retires old mesh handles.
+`Append` spends its byte budget on staged writes to vertex, index and packed morph buffers, rounded down to a multiple of four. On a read or upload error, the packet still includes a complete drawable surface. A page that fails to load leaves its own group coarse while the others go on loading. A later call can retry. Submit each packet before calling `Append` again, since eviction retires old mesh handles.
 
 ## Smooth refinement
 

@@ -7,7 +7,8 @@
 //	                                  the same, for players who reach this
 //	                                  machine under another address
 //	together -join INVITATION         play with the host; the same invitation
-//	                                  brings a player back who has left
+//	                                  brings a player back who has left, or
+//	                                  lets one in late, in the first 4.8 hours
 //	together ... -auto                walk by itself over the roads
 //	together ... -headless            without a window; implies -auto
 //	together ... -ticks 3600          quit at that tick and print its state
@@ -160,8 +161,7 @@ func run() error {
 			err = win.Drive(ctx, p.app)
 		}
 	}
-	end.Close() // tells the others
-	end.Flush(p.now())
+	leave(end, line, *delay, p.now)
 	if errors.Is(err, context.Canceled) {
 		err = nil
 	}
@@ -289,13 +289,29 @@ func (p *play) report() error {
 	return nil
 }
 
+// leave tells the others, and waits until that has left the simulated line. It
+// sends only when it is asked to receive. After the timeout they know anyway.
+func leave(end *netcode.Endpoint, line netcode.Transport, delay time.Duration, now func() time.Duration) {
+	end.Close()
+	var b [netcode.MTU]byte
+	for until := now() + min(delay+jitter(delay), netcode.DefaultTimeout); ; time.Sleep(time.Millisecond) {
+		at := now()
+		_, _, _ = line.Receive(at, b[:])
+		if at >= until {
+			return
+		}
+	}
+}
+
+func jitter(delay time.Duration) time.Duration { return delay / 10 }
+
 // Use the transport directly only for the default link. Invalid values
 // must fail before the host prints an invitation.
 func withLink(udp netcode.Transport, delay time.Duration, loss float64) (netcode.Transport, error) {
 	if delay == 0 && loss == 0 {
 		return udp, nil
 	}
-	link := netcode.Link{Delay: delay, Jitter: delay / 10, Loss: loss / 100}
+	link := netcode.Link{Delay: delay, Jitter: jitter(delay), Loss: loss / 100}
 	return netcode.OverLink(udp, uint64(time.Now().UnixNano()), link)
 }
 

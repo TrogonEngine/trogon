@@ -380,9 +380,9 @@ func (b *bridge) forward(method string, args json.RawMessage) (json.RawMessage, 
 		}
 		// The host may have switched to read-only or withdrawn an op.
 		// Refresh discovery only. Never replay the user's request.
-		if code == core.CodeDenied && (method == agent.MethodHelpGuide || b.eng.conn == nil) {
+		if code == core.CodeDenied && b.eng.conn == nil {
 			b.eng.methods = []agent.MethodInfo{}
-		} else if method != agent.MethodHelpGuide && (code == core.CodeDenied || aerr.Code == agent.CodeMethodNotFound) {
+		} else if code == core.CodeDenied || aerr.Code == agent.CodeMethodNotFound {
 			b.eng.refreshCatalog()
 		}
 		return nil, errorResult(code, aerr.Message, retry, details)
@@ -488,16 +488,19 @@ func (b *bridge) clientGuide(raw json.RawMessage) json.RawMessage {
 
 // refreshCatalog asks for current operations and permissions. Never
 // replay a tool call on a broken socket, only the read-only guide request.
+// The guide is denied to a session that the human closed: open another, as
+// long as the token still opens one.
 func (e *engine) refreshCatalog() []agent.MethodInfo {
 	if e.sdkOnly {
 		return e.methods
 	}
 	connected := e.conn != nil
 	raw, aerr, err := e.call(agent.MethodHelpGuide, json.RawMessage("{}"))
-	if connected && err != nil {
+	if connected && (err != nil || denied(aerr)) {
+		e.close()
 		raw, aerr, err = e.call(agent.MethodHelpGuide, json.RawMessage("{}"))
 	}
-	if aerr != nil && aerr.Data != nil && aerr.Data.Code == core.CodeDenied {
+	if denied(aerr) {
 		// A refused or revoked session is not an offline engine.
 		e.methods = []agent.MethodInfo{}
 		return e.methods
@@ -514,6 +517,10 @@ func (e *engine) refreshCatalog() []agent.MethodInfo {
 	// Keep discovery available while the engine is starting. Never cache
 	// this fallback: a later call may already have a live host.
 	return agent.Methods()
+}
+
+func denied(e *agent.Error) bool {
+	return e != nil && e.Data != nil && e.Data.Code == core.CodeDenied
 }
 
 // Reject an incomplete or ambiguous catalog as a unit, preserving the

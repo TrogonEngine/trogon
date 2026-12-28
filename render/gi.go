@@ -67,17 +67,24 @@ func (r *Renderer) prepareIrradiance(p *gfx.FramePacket) error {
 		g.data = append(g.data, make([]byte, (dynamicgi.FilteredProbeBytes-48)*n)...)
 		g.data = r.autoGI.scene.AppendRegions(g.data)
 		g.data = append(g.data, make([]byte, r.autoGI.scene.FilteredSize(r.autoGI.src)-len(g.data))...)
+		if r.autoGI.seed == nil && r.autoGI.src.Sky {
+			for i := range n {
+				binary.LittleEndian.PutUint32(g.data[dynamicgi.UnlitOffset(n, i):], math.Float32bits(dynamicgi.Unlit))
+			}
+		}
 	}
+	moved := filtered && r.autoGI.movedFrom != nil && r.autoGI.movedFrom == g.vol && g.filtered
 	if _, err := r.giBuffer(); err != nil {
 		return err
 	}
-	if size := uint64(len(g.data)); size > g.capacity {
+	old := g.buf
+	if size := uint64(len(g.data)); size > g.capacity || moved {
 		b, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: "gi.probes", Size: size,
 			Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemUniform})
 		if err != nil {
 			return err
 		}
-		r.Defer(g.buf.Resource())
+		defer r.Defer(old.Resource()) // after the light in it was carried over
 		g.buf, g.capacity = b, size
 		g.gen++
 		if err := r.remakeLitGroups(); err != nil {
@@ -88,6 +95,21 @@ func (r *Renderer) prepareIrradiance(p *gfx.FramePacket) error {
 		return err
 	}
 	g.vol, g.version, g.filtered = v, v.Version, filtered
+	r.autoGI.movedFrom = nil
+	if moved {
+		a := &r.autoGI
+		idx, used, err := a.scene.Carry(old, g.buf, a.movedRegions, a.regions, a.src, a.seed != nil)
+		if idx != 0 {
+			r.last = idx
+		}
+		for _, res := range used {
+			r.Defer(res)
+		}
+		if err != nil {
+			g.vol = nil // the light in the buffer is not complete
+			return err
+		}
+	}
 	return nil
 }
 

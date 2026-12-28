@@ -2,9 +2,11 @@ package browser
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/url"
@@ -15,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/editor/character"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/ui/screen"
@@ -25,7 +28,8 @@ import (
 type pathSpan struct {
 	start, end         int
 	relative, absolute bool
-	uri                bool // percent-encoded
+	uri                bool   // percent-encoded
+	prefix             string // of the document, which stands before a relative path
 	suffix             string
 }
 
@@ -67,6 +71,12 @@ func (b Binding) spelling(from, target string) (string, error) {
 	if b.span.uri {
 		ref = (&url.URL{Path: ref}).EscapedPath()
 	}
+	if p := b.span.prefix; p != "" {
+		if rest, ok := strings.CutPrefix(ref, p); ok && rest != "" && rest[0] != '/' {
+			return rest, nil
+		}
+		return "/" + strings.TrimPrefix(target, assetRoot(from)+"/"), nil // which takes no prefix
+	}
 	return ref, nil
 }
 
@@ -83,7 +93,8 @@ func glbJSON(data []byte) ([]byte, error) {
 }
 
 // screenLinks finds the files that a screen names. Those are the pictures: the
-// source of an Image and the icons of a list or grid, also under a condition.
+// source of an Image and the icons of a list or grid, also under a condition,
+// and any text that a form gets in a property, or that is the default of one.
 // Target is then the text as it is written, relative to the folder of the
 // screen. And there are the widgets: each can be a form, which is a screen of
 // the same folder.
@@ -92,6 +103,8 @@ func screenLinks(data []byte) ([]Binding, error) {
 	prop, list := "", false // the property whose value is being read
 	var last pathSpan       // the word before, which is a widget if a brace follows
 	when := false           // the words before the brace are a condition
+	own := false            // the property is declared here, and prop is its name
+	var open []string       // the widgets around, from the outside
 	for i := 0; i < len(data); {
 		start := i
 		switch c := data[i]; {
@@ -122,6 +135,15 @@ func screenLinks(data []byte) ([]Binding, error) {
 					return nil, fmt.Errorf("%s: %w", prop, err)
 				}
 				found = append(found, Binding{Field: prop, Target: value, span: pathSpan{start: start, end: i, relative: true}})
+			} else if prop != "" && (own || len(open) > 0) {
+				var value string
+				if json.Unmarshal(data[start:i], &value) == nil {
+					l := Binding{Field: prop, Target: value, span: pathSpan{start: start, end: i, relative: true}, optional: true}
+					if !own {
+						l.widget = open[len(open)-1]
+					}
+					found = append(found, l)
+				}
 			}
 			if !list {
 				prop = ""
@@ -131,12 +153,13 @@ func screenLinks(data []byte) ([]Binding, error) {
 				i++
 			}
 			word := string(data[start:i])
+			declared := string(data[last.start:last.end]) == "property"
 			last = pathSpan{start: start, end: i, relative: true}
 			for i < len(data) && (data[i] == ' ' || data[i] == '\t') {
 				i++
 			}
 			if i < len(data) && data[i] == ':' {
-				prop, list, last = word, false, pathSpan{}
+				prop, own, list, last = word, declared, false, pathSpan{}
 				i++
 			} else if !list {
 				prop = ""
@@ -149,9 +172,17 @@ func screenLinks(data []byte) ([]Binding, error) {
 			case ']', '{', '}', ';':
 				prop, list = "", false
 			}
+			if c == '}' && len(open) > 0 {
+				open = open[:len(open)-1]
+			}
 			if c == '{' {
+				widget := string(data[last.start:last.end])
+				if when && len(open) > 0 {
+					widget = open[len(open)-1]
+				}
+				open = append(open, widget)
 				if last.end > 0 && !when {
-					found = append(found, Binding{Field: "form", Target: string(data[last.start:last.end]) + screen.Ext, span: last, form: true})
+					found = append(found, Binding{Field: "form", Target: widget + screen.Ext, span: last, form: true})
 				}
 				when = false
 			}
@@ -162,6 +193,59 @@ func screenLinks(data []byte) ([]Binding, error) {
 		}
 	}
 	return found, nil
+}
+
+// materialXLinks finds the images and includes of a MaterialX document, as
+// its importer resolves them.
+func materialXLinks(data []byte) ([]Binding, error) {
+	var found []Binding
+	prefixes := []string{""} // the fileprefix that holds in each open element
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	for {
+		start := int(dec.InputOffset())
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return found, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch t := tok.(type) {
+		case xml.EndElement:
+			prefixes = prefixes[:len(prefixes)-1]
+		case xml.StartElement:
+			prefix, file := prefixes[len(prefixes)-1], false
+			for _, a := range t.Attr {
+				switch a.Name.Local {
+				case "fileprefix":
+					prefix = cmp.Or(a.Value, prefix)
+				case "type":
+					file = a.Value == "filename"
+				}
+			}
+			prefixes = append(prefixes, prefix)
+			for _, a := range t.Attr {
+				// Only values have quotes in a start tag, and they have the
+				// order of the attributes.
+				for data[start] != '"' && data[start] != '\'' {
+					start++
+				}
+				span := pathSpan{start: start, end: start + 2 + bytes.IndexByte(data[start+1:], data[start]), relative: true}
+				start = span.end
+				switch {
+				case a.Name.Local == "href" && t.Name.Local == "include":
+					// Exporters name the standard library, which is built in.
+					found = append(found, Binding{Field: "include", Target: a.Value, span: span, optional: true})
+				case a.Name.Local == "value" && file && a.Value != "" && !strings.Contains(a.Value, "<"): // which stands for several images
+					ref := a.Value
+					if !strings.HasPrefix(ref, "/") {
+						ref, span.prefix = prefix+ref, prefix
+					}
+					found = append(found, Binding{Field: "image", Target: ref, span: span})
+				}
+			}
+		}
+	}
 }
 
 func pathLinks(name string, data []byte) ([]Binding, error) {
@@ -217,11 +301,31 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 			if l.Target == "" || strings.HasPrefix(l.Target, "/") || strings.Contains(l.Target, "{") {
 				continue
 			}
+			if l.optional && (importer(l.Target) == nil || importer(l.Target).Name() != (bake.TextureImporter{}).Name()) {
+				continue // the text of a property is mostly no picture
+			}
 			if _, err := relativeTarget(name, l.Target); err == nil {
 				if err := add(fmt.Sprintf("%s[%d]", l.Field, i), l.Target, l.span); err != nil {
 					return nil, err
 				}
-				links[len(links)-1].form = l.form
+				to := &links[len(links)-1]
+				to.form, to.optional, to.widget = l.form, l.optional, l.widget
+			}
+		}
+		return links, nil
+	}
+	if ext == ".mtlx" {
+		found, err := materialXLinks(data)
+		if err != nil {
+			return nil, err
+		}
+		for i, l := range found {
+			// The importer does without a file outside of the project.
+			if _, err := relativeTarget(name, l.Target); err == nil {
+				if err := add(fmt.Sprintf("%s[%d]", l.Field, i), l.Target, l.span); err != nil {
+					return nil, err
+				}
+				links[len(links)-1].optional = l.optional
 			}
 		}
 		return links, nil

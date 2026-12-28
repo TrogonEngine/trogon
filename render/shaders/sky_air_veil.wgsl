@@ -37,7 +37,7 @@ fn hidden_sun(ray: vec3<f32>, distance: f32) -> vec3<f32> {
         }
         through *= step;
     }
-    return hidden*air.sun_light.rgb;
+    return hidden*air.sun_light.rgb*AIR_PI; // the scale of air_march
 }
 
 @vertex

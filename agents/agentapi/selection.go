@@ -257,8 +257,8 @@ func (b *groupBounds) draws(id uuid.UUID) bool {
 }
 
 // pickAt returns the entity at a pixel, or the nil UUID for background:
-// the one drawn there, or where nothing can be drawn the nearest whose
-// screen box holds the pixel.
+// the one drawn there, or where nothing can be drawn the one whose bounds are
+// nearest there.
 func (p *Plugin) pickAt(w *core.World, ws *worldState, cam agent.Camera, width, height int, at [2]int) (uuid.UUID, string, error) {
 	r, _ := p.app.Resource[gfx.Renderer]()
 	if reader, ok := r.(gfx.IDReader); ok && r.Caps().Backend != gfx.BackendNull {
@@ -284,13 +284,24 @@ func (p *Plugin) pickAt(w *core.World, ws *worldState, cam agent.Camera, width, 
 		}
 		return ids.At(at[0], at[1]), "ids", nil
 	}
-	boxes, _ := p.describe(w, ws, cam, width, height)
-	for _, b := range boxes { // nearest first
-		if at[0] >= b.Box.X && at[0] < b.Box.X+b.Box.W && at[1] >= b.Box.Y && at[1] < b.Box.Y+b.Box.H {
-			return b.Entity, "bounds", nil
+	view, _ := matrices(cam, width, height)
+	slope := float32(math.Tan(float64(cam.FovY)/2)) * 2 / float32(height)
+	dir := view.Row(0).Vec3().Mul((float32(at[0]) + .5 - float32(width)/2) * slope).
+		Sub(view.Row(1).Vec3().Mul((float32(at[1]) + .5 - float32(height)/2) * slope)).
+		Sub(view.Row(2).Vec3())
+	var id uuid.UUID
+	best := float32(math.Inf(1))
+	for _, b := range p.project(w, ws, cam, width, height) {
+		if at[0] < b.Box.X || at[0] >= b.Box.X+b.Box.W || at[1] < b.Box.Y || at[1] >= b.Box.Y+b.Box.H {
+			continue
+		}
+		if t, hit := b.along(cam.Eye, dir); hit && t < best {
+			id, best = b.Entity, t
+		} else if id == (uuid.UUID{}) {
+			id = b.Entity // beside a corner, or smaller than the pixel
 		}
 	}
-	return uuid.UUID{}, "bounds", nil
+	return id, "bounds", nil
 }
 
 // pickRect returns the entities whose centre projects into r, in UUID

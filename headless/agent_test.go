@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/physics"
 )
 
 func TestAgentHostStartupFailure(t *testing.T) {
@@ -56,5 +58,32 @@ func TestScreensStayInProject(t *testing.T) {
 	}
 	if screens(o, "") != nil || screens(Options{}, project) != nil {
 		t.Error("a host without a project or a hook offers screens")
+	}
+}
+
+// game is a project's own plugin.
+type game struct {
+	core.BasePlugin
+	id    string
+	built int
+}
+
+func (g *game) ID() string            { return g.id }
+func (g *game) Build(*core.App) error { g.built++; return nil }
+
+// The host starts the plugins of the project, and leaves out one of its own
+// that the project brings itself.
+func TestAgentHostStartsPlugins(t *testing.T) {
+	rules, own := &game{id: "game.rules"}, &game{id: physics.ID}
+	h, err := startAgentHost(Options{Backend: gfx.BackendNull, Width: 64, Height: 36, Plugins: []core.Plugin{rules, own}}, agentHostConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.app.Shutdown(); err != nil {
+		t.Error(err)
+	}
+	h.closeAll()
+	if rules.built != 1 || own.built != 1 {
+		t.Errorf("built %d and %d times, want once each", rules.built, own.built)
 	}
 }

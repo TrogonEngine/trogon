@@ -2,6 +2,10 @@ package gameui
 
 import "math"
 
+// nearly is a distance in pixels that counts as none: the edges of controls
+// with different anchors round differently.
+const nearly = .01
+
 // Navigate moves focus from current toward the first direction in dir.
 // It picks the enabled control whose clip center lies ahead with the
 // smallest distance plus twice its sideways offset, ties going to document
@@ -19,8 +23,8 @@ func (f *Frame) Navigate(current ID, dir Button) ID {
 	}
 	// along gives the signed distance ahead and the sideways offset.
 	along := func(r Rect) (ahead, side float64) {
-		dx := (r.Left+r.Right)/2 - (cur.Clip.Left+cur.Clip.Right)/2
-		dy := (r.Top+r.Bottom)/2 - (cur.Clip.Top+cur.Clip.Bottom)/2
+		dx := math.Round(((r.Left+r.Right)/2-(cur.Clip.Left+cur.Clip.Right)/2)/nearly) * nearly
+		dy := math.Round(((r.Top+r.Bottom)/2-(cur.Clip.Top+cur.Clip.Bottom)/2)/nearly) * nearly
 		switch d {
 		case Up:
 			return -dy, math.Abs(dx)
@@ -34,9 +38,9 @@ func (f *Frame) Navigate(current ID, dir Button) ID {
 	// inLine reports overlap with the current control across the motion.
 	inLine := func(r Rect) bool {
 		if d == Up || d == Down {
-			return r.Left < cur.Clip.Right && cur.Clip.Left < r.Right
+			return r.Left+nearly < cur.Clip.Right && cur.Clip.Left+nearly < r.Right
 		}
-		return r.Top < cur.Clip.Bottom && cur.Clip.Top < r.Bottom
+		return r.Top+nearly < cur.Clip.Bottom && cur.Clip.Top+nearly < r.Bottom
 	}
 	best, bestScore := ID(""), math.Inf(1)
 	wrap, wrapAhead, wrapSide := ID(""), 0.0, 0.0

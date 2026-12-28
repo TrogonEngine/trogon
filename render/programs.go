@@ -126,7 +126,8 @@ func extraLayout(v []gfx.VertexBufferLayout, loc uint32) []gfx.VertexBufferLayou
 // extraLocation is where program name reads the extra attributes: 13,
 // free in every mesh program once picking reads its code at 9, except in
 // the motion programs, which hold the previous transform there. Those
-// read them at 15, free unless morphed; morphed, they do without.
+// read them at 15, free unless morphed or given a prior position; those two do
+// without.
 func extraLocation(name string, morphed bool) uint32 {
 	if name != motionShader {
 		return 13
@@ -414,7 +415,7 @@ func builtinPrograms() []builtinProgram {
 		{decalShader, "decal.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.frame, l.litPass, l.material, l.decalPass}
 		}, false, append(litFeatures()[:2], "FILTER_RECEIVERS")},
-		{exposureTiles, "lens.wgsl", "vs_main", "fs_tiles", lensGroups, false, nil},
+		{exposureTiles, "exposure.wgsl", "vs_main", "fs_main", postGroups, false, nil},
 		{exposureShader, "lens.wgsl", "vs_main", "fs_measure", lensGroups, false, nil},
 		{exposureKeep, "lens.wgsl", "vs_main", "fs_keep", lensGroups, false, nil},
 		{gatherShader, "lens.wgsl", "vs_main", "fs_gather", lensGroups, false, nil},

@@ -104,3 +104,37 @@ func TestVulkanRippleImpact(t *testing.T) {
 		t.Fatal("stale field after seek", y, n)
 	}
 }
+
+// Water ripples by its own depth, wherever its surface and bed lie.
+func TestVulkanRippleLake(t *testing.T) {
+	for _, sea := range []*SeaConfig{nil, {Wind: 1, Foam: -1}} {
+		s, o, read := seaStage(t, 64, 64, OceanConfig{Grid: 128, Radius: 96, Amplitude: .001, Sea: sea})
+		if err := o.EnableRipples(RippleConfig{Width: 16, Grid: 128}); err != nil {
+			t.Fatal(err)
+		}
+		m, _ := s.r.meshes.Get(meshHandle(o.mesh))
+		got := make([]byte, len(o.data))
+		middle := len(o.axis)*len(o.axis)/2*meshVertexStride + 4
+		height := func(f OceanFrame) float32 {
+			s.p.Instances = s.p.Instances[:0]
+			if err := o.Append(s.p, f); err != nil {
+				t.Fatal(err)
+			}
+			if err := read.ReadBuffer(m.vbuf, 0, got); err != nil {
+				t.Fatal(err)
+			}
+			return readStreamFloat(got[middle:])
+		}
+		for i, c := range []struct{ level, bed, want float32 }{{0, -2, .12}, {3, 1, .12}, {3, -5, .12}, {3, 3.5, 0}} {
+			f := OceanFrame{Bed: func(x, z float32) float32 { return c.bed }, Seconds: 10 * float64(i)}
+			if c.level != 0 {
+				f.Channel = []WaterNode{{mgl32.Vec2{-20, 0}, 20, c.level}, {mgl32.Vec2{20, 0}, 20, c.level}, {mgl32.Vec2{80, 0}, 5, 0}}
+			}
+			rest := height(f)
+			f.Impacts = []WaterImpact{{Radius: 1, Height: .12}}
+			if up := height(f) - rest; mgl32.Abs(up-c.want) > .004 {
+				t.Errorf("sea %v, level %v over a bed at %v: the impact raises the water by %v", sea != nil, c.level, c.bed, up)
+			}
+		}
+	}
+}

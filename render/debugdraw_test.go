@@ -185,6 +185,25 @@ func TestDebugDrawLinesOnSurface(t *testing.T) {
 }
 
 // Every output encoding shows the same colour.
+// A long lens far away hides what lies half a metre behind a face, and
+// keeps a line that lies on the face.
+func TestDebugDrawLongLens(t *testing.T) {
+	f := newDebugFixture(t, render.Config{})
+	longLens(&f.k.Views[0], 4)
+	for _, c := range []struct {
+		z     float32
+		shown bool
+	}{{.5, true}, {0, false}} {
+		f.p.Clear()
+		a, b := debugLine(0, c.z)
+		f.p.Line(a, b, debugdraw.Style{Color: debugRed, Width: 3})
+		got := f.at(f.draw(1), mgl32.Vec3{0, 0, c.z})
+		if shown := got == (color.NRGBA{255, 0, 0, 255}); shown != c.shown {
+			t.Errorf("a line %.1f m behind the face is %v", .5-c.z, got)
+		}
+	}
+}
+
 func TestDebugDrawOutputFormats(t *testing.T) {
 	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA8UnormSRGB, gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm} {
 		f := newDebugFixture(t, render.Config{ColorFormat: format, Display: render.Display{PaperWhite: 200, Peak: 1000, UI: 200}})

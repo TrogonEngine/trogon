@@ -82,3 +82,43 @@ func TestMenuTemplate(t *testing.T) {
 		t.Fatal(g.scene, len(a.Worlds()))
 	}
 }
+
+// Every press reaches the screens once, however many ticks a frame has.
+func TestScreensGetEachPressOnce(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "game")
+	if err := project.CreateFrom(root, "Game", "menu"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "screens/pause.screen"), []byte("Button { id: next; text: \"Next\"; action: game.resume }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, hz := range []int{20, 30, 60, 144, 240} {
+		src, err := openFiles(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := &game{root: root, scene: project.FirstScene, first: project.FirstScene}
+		a := core.NewApp(store.New(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.New(), g)
+		if err := a.Start(); err != nil {
+			t.Fatal(err)
+		}
+		g.ui.Resize(1280, 720)
+		for i := range 12 {
+			before := g.ui.Top()
+			for _, kind := range []core.InputKind{core.InputPress, core.InputRelease} {
+				a.Input().Push(core.InputEvent{Kind: kind, Device: core.DeviceKeyboard, Code: platform.KeyEscape})
+				for range hz / 10 {
+					if err := a.Frame(time.Second / time.Duration(hz)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if g.ui.Top() == before {
+				t.Errorf("%d Hz: press %d changed nothing", hz, i)
+			}
+		}
+		if err := a.Shutdown(); err != nil {
+			t.Error(err)
+		}
+	}
+}

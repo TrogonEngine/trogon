@@ -133,6 +133,12 @@ func (g *causticTargets) trackBeams(r *Renderer, p *gfx.FramePacket) {
 		return
 	}
 	g.still = 0
+	// Beams that stay in place need no reprojection. The filter only drops
+	// the history of what no longer shines there.
+	if g.held && n == 0 && !m.reject {
+		putU32(head[12:], 2)
+		return
+	}
 	// An unresolved mixture of independently moving beams has no single
 	// valid reprojection. Do not blend that frame into a displaced focus.
 	if !b.valid || !old.valid || b.caster.part != old.caster.part || b.caster.basis != old.caster.basis ||

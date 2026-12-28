@@ -70,3 +70,12 @@ func BenchmarkSave10k(b *testing.B) {
 		buf = cw.AppendWorld(buf[:0], s, core.SavePersist)
 	}
 }
+
+// BenchmarkStateCopy10k is what a checkpoint costs, each rollback tick.
+func BenchmarkStateCopy10k(b *testing.B) {
+	s := benchStore(b, 10000)
+	var c cw.StateCopy
+	for b.Loop() {
+		c.Take(s, core.SnapshotPersist)
+	}
+}

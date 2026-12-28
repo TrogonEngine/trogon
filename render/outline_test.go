@@ -277,6 +277,35 @@ func TestOutlineHidden(t *testing.T) {
 	}
 }
 
+// longLens shows the same picture as a view of 45 degrees from distance away,
+// through a lens so long that sizes hardly change with depth.
+func longLens(v *gfx.View, distance float64) {
+	const angle = .004
+	back := float32(distance * math.Tan(math.Pi/8) / math.Tan(angle/2))
+	v.View = mgl32.LookAtV(mgl32.Vec3{0, 0, back}, mgl32.Vec3{}, mgl32.Vec3{0, 1, 0})
+	v.Proj = gfx.PerspectiveReverseZ(angle, float32(v.Width)/float32(v.Height), back*.05)
+}
+
+// A cover hides the line at the same distance through any lens, and the
+// object never hides its own.
+func TestOutlineLongLens(t *testing.T) {
+	f := newOutlineFixture(t, render.Config{})
+	longLens(&f.k.Views[0], 5)
+	a := f.add(mgl32.Vec3{}, 1)
+	turn := mgl32.HomogRotate3DY(.7).Mul4(mgl32.HomogRotate3DX(.6))
+	f.k.Instances[0].Transform = turn.Mul4(f.k.Instances[0].Transform)
+	f.set(line(2, 0, a))
+	if n := count(f.draw(), 0, outlineW); n < 100 {
+		t.Errorf("only %d line pixels in the open", n)
+	}
+	f.add(mgl32.Vec3{0, 0, 2.5}, 3)
+	img := f.draw()
+	saveOutline(t, "long-lens", img)
+	if n := count(img, 0, outlineW); n != 0 {
+		t.Errorf("%d line pixels through a cover half a metre in front", n)
+	}
+}
+
 // Outlined objects outside the view or in the middle of a crowd.
 func TestOutlinePlacement(t *testing.T) {
 	f := newOutlineFixture(t, render.Config{})

@@ -232,6 +232,7 @@ type studio struct {
 	flow                 flowState
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
+	wheel                float32 // part of a step that a fine wheel has turned
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
 	alt                  bool                      // held
@@ -324,7 +325,7 @@ func (e *studio) run(ctx context.Context) error {
 // the text that is typed, not only the keys.
 func (e *studio) windowConfig(log *slog.Logger) window.Config {
 	opts := e.options()
-	width, height := e.openSize()
+	width, height := e.startSize()
 	return window.Config{
 		Title: e.windowTitle(), Width: width, Height: height, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
@@ -529,6 +530,9 @@ func (e *studio) Build(a *core.App) error {
 		}
 		moved := false
 		for i, ev := range events {
+			if ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0 {
+				post(func() { e.releaseOver(ev) }) // also under a dialog
+			}
 			post := e.numberFirst(post, ev)
 			if ev.Kind == core.InputPointer {
 				e.pointerX, e.pointerY = ev.X, ev.Y
@@ -1207,7 +1211,7 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
-	if e.held || e.logic.paused && e.logicOpen() {
+	if e.held {
 		return
 	}
 	if r := e.play.Graphs; r != nil {
@@ -1230,6 +1234,7 @@ func (e *studio) advance(ticks int) {
 		if err := e.play.Step(); err != nil {
 			_ = e.char.closeSpeech()
 			e.play, e.drag, e.char.aud = nil, nil, nil
+			e.closeOver()
 			e.recording = nil
 			fmt.Fprintln(os.Stderr, err)
 			cause, _, _ := strings.Cut(err.Error(), "\n")

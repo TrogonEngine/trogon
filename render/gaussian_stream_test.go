@@ -198,3 +198,149 @@ func TestGaussianPagePool(t *testing.T) {
 		t.Fatal("pool leak", err)
 	}
 }
+
+func gridSplats(n int, at mgl32.Vec3, opacity float32) []Gaussian {
+	c := make([]Gaussian, n)
+	for i := range c {
+		c[i] = Gaussian{Position: at.Add(mgl32.Vec3{(float32(i%64) - 31.5) * .02, (float32(i/64) - float32(n/128)) * .02, 0}), Scale: mgl32.Vec3{.012, .012, .01}, Color: mgl32.Vec4{.1, .8, .3, opacity}}
+	}
+	return c
+}
+
+func streamStage(t *testing.T) *stage {
+	t.Helper()
+	if testing.Short() || !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	return newStage(t, 96, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+}
+
+// appendAt appends the pages seen from three metres in front of a point.
+func appendAt(t *testing.T, s *stage, stream *GaussianStream, at mgl32.Vec3) GaussianStreamStats {
+	t.Helper()
+	p := s.p
+	p.Billboards, p.GaussianSH = p.Billboards[:0], p.GaussianSH[:0]
+	p.Views[0].View = mgl32.LookAtV(at.Add(mgl32.Vec3{0, 0, 3}), at, mgl32.Vec3{0, 1, 0})
+	p.Frame++
+	stats, err := stream.Append(p)
+	if err != nil {
+		t.Fatal(err, stats)
+	}
+	return stats
+}
+
+// appendUntil waits for the reader until n pages are resident.
+func appendUntil(t *testing.T, s *stage, stream *GaussianStream, at mgl32.Vec3, n int) GaussianStreamStats {
+	t.Helper()
+	for range 400 {
+		if stats := appendAt(t, s, stream, at); stats.VisiblePages-stats.PreviewPages == n {
+			return stats
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("pages not available")
+	return GaussianStreamStats{}
+}
+
+// The sort buffers of a slot grow with the page in it.
+func TestGaussianSlotGrows(t *testing.T) {
+	var file bytes.Buffer
+	var pages []GaussianPage
+	for i, n := range []int{1088, 4096} {
+		at := mgl32.Vec3{100 * float32(i), 0, 0}
+		cloud := gridSplats(n, at, .8)
+		data, err := EncodeCompressedPLY(cloud)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages = append(pages, GaussianPage{int64(file.Len()), len(data), at.Vec4(1.5), cloud[:1]})
+		file.Write(data)
+	}
+	show := func(order ...int) (lit int) {
+		s := streamStage(t)
+		stream, err := s.r.NewGaussianStream(bytes.NewReader(file.Bytes()), pages, uint64(pages[1].Size)*3/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		for _, i := range order {
+			appendUntil(t, s, stream, pages[i].Bounds.Vec3(), 1)
+			img := s.draw()
+			lit = 0
+			for j := 1; j < len(img.Pix); j += 4 {
+				if img.Pix[j] > 100 {
+					lit++
+				}
+			}
+		}
+		return lit
+	}
+	if want, got := show(1), show(0, 1); want < 1000 || got != want {
+		t.Errorf("the large page lights %d pixels after a small one and %d alone", got, want)
+	}
+}
+
+// Pages read when other assets have taken the memory of the budget show their
+// previews, and the pool grows once there is room again.
+func TestGaussianStreamHeadroom(t *testing.T) {
+	s := streamStage(t)
+	h, err := NewGaussianHierarchy(append(gridSplats(2048, mgl32.Vec3{-.75, 0, 0}, .8), gridSplats(2048, mgl32.Vec3{.75, 0, 0}, .8)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	pages, err := h.WritePages(&file, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.draw()
+	stream, err := s.r.NewGaussianStream(bytes.NewReader(file.Bytes()), pages, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if len(pages) < 3 || stream.capacity != len(pages) {
+		t.Fatal(len(pages), stream.capacity)
+	}
+	full := s.r.dev.Stats().Memory.Total()
+	s.r.cfg.VRAMBudget = full
+	for range 5 {
+		if stats := appendAt(t, s, stream, mgl32.Vec3{}); stats.PreviewPages != len(pages) || stats.Reading || len(s.p.Billboards) == 0 {
+			t.Fatalf("without room: %+v", stats)
+		}
+	}
+	s.r.cfg.VRAMBudget = full + uint64(len(stream.buffer))*3/2
+	appendUntil(t, s, stream, mgl32.Vec3{}, 1)
+	for range 20 {
+		if stats := appendAt(t, s, stream, mgl32.Vec3{}); stats.ResidentPages != 1 || stats.PreviewPages != len(pages)-1 {
+			t.Fatalf("with room for one page: %+v", stats)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	s.r.cfg.VRAMBudget = 0
+	appendUntil(t, s, stream, mgl32.Vec3{}, len(pages))
+}
+
+// A page whose splats are too faint for eight bits of opacity draws nothing
+// and leaves the others alone.
+func TestGaussianFaintPage(t *testing.T) {
+	s := streamStage(t)
+	h, err := NewGaussianHierarchy(append(gridSplats(256, mgl32.Vec3{-1, 0, 0}, .8), gridSplats(256, mgl32.Vec3{1, 0, 0}, .0015)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	pages, err := h.WritePages(&file, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := s.r.NewGaussianStream(bytes.NewReader(file.Bytes()), pages, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if appendUntil(t, s, stream, mgl32.Vec3{}, 2); len(pages) != 2 || len(s.p.Billboards) != 256 {
+		t.Errorf("%d pages and %d splats", len(pages), len(s.p.Billboards))
+	}
+	s.draw()
+}

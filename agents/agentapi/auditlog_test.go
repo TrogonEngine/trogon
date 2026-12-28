@@ -3,6 +3,7 @@
 package agentapi
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,6 +75,59 @@ func TestAuditLogRotation(t *testing.T) {
 		t.Errorf("one kept segment, after rotation %q", got)
 	}
 	l.Close()
+}
+
+// TestAuditLogGoesOnAfterAFailedRotation: a rotation that fails says so, but
+// no line is lost and no older segment, and the log rotates once it can.
+func TestAuditLogGoesOnAfterAFailedRotation(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	read := func(name string) string {
+		b, err := os.ReadFile(path(name))
+		if err != nil {
+			t.Error(err)
+		}
+		return string(b)
+	}
+	l, err := openAuditLog(dir, 2, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	write := func(line string, fails bool) {
+		t.Helper()
+		if n, err := l.Write([]byte(line)); (err != nil) != fails || !fails && n != len(line) {
+			t.Fatalf("writing %q: %d, %v", line, n, err)
+		}
+	}
+	write("a\n", false)
+	write("b\n", false)
+	// A folder with a file in it cannot be removed, so the shift fails.
+	if err := os.MkdirAll(path("audit.2.log/x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write("c\n", true)
+	write("d\n", true)
+	if got := read("audit.log"); got != "b\nc\nd\n" {
+		t.Errorf("audit.log %q", got)
+	}
+	if got := read("audit.1.log"); got != "a\n" {
+		t.Errorf("audit.1.log %q", got)
+	}
+	// Nor can the current segment be opened again now.
+	if err := errors.Join(os.Remove(path("audit.log")), os.Mkdir(path("audit.log"), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	write("e\n", true)
+	write("f\n", true)
+	if err := errors.Join(os.Remove(path("audit.log")), os.RemoveAll(path("audit.2.log"))); err != nil {
+		t.Fatal(err)
+	}
+	write("g\n", false)
+	write("h\n", false)
+	if got := read("audit.log") + read("audit.1.log") + read("audit.2.log"); got != "h\ng\na\n" {
+		t.Errorf("the segments hold %q", got)
+	}
 }
 
 func TestAuditLogOpenErrors(t *testing.T) {

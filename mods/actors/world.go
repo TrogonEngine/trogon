@@ -185,6 +185,7 @@ func (w World) compile(c *records.Catalog) (*Simulation, error) {
 		s.patrols = append(s.patrols, r)
 	}
 	s.scratch = make([]nav.Agent, len(s.bodies))
+	s.spots = make([]nav.Point, len(s.bodies))
 	s.order = make([]int, len(s.bodies))
 	return s, nil
 }
@@ -255,7 +256,7 @@ func (p *planner) plan(from, to landing) ([]segment, error) {
 		return nil, errors.New("patrol search budget exhausted")
 	}
 	// The baker owns clearance. The unit height here permits all authored doors.
-	query := nav.LevelQuery{Start: p.point(from), Goal: p.point(to), HeightCM: 1, Limit: min(nav.MaxExpansions, p.budget)}
+	query := nav.LevelQuery{Start: p.point(from), Goal: p.point(to), HeightCM: 1, Limit: p.budget}
 	plan, err := nav.NewLevelPlan(query, p.links)
 	if err != nil {
 		return nil, err

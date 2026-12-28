@@ -104,9 +104,23 @@ func TestPreprocess(t *testing.T) {
 			t.Errorf("defs %v: line count changed", tc.defs)
 		}
 	}
-	for _, bad := range []string{"#ifdef X\n", "#endif\n", "#else\n", "#ifdef\n#endif", "#include x\n", "#ifdef X\n#else\n#else\n#endif"} {
+	for _, bad := range []string{"#ifdef X\n", "#endif\n", "#else\n", "#ifdef\n#endif", "#include x\n", "#ifdef X\n#else\n#else\n#endif",
+		"#ifdef // X\n#endif", "#ifdef X Y\n#endif", "#ifdef X||Y\n#endif"} {
 		if _, err := preprocess(bad, def()); err == nil {
 			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+func TestPreprocessComments(t *testing.T) {
+	src := "#ifdef X // with it\nx\n#else // without\nnotx\n#endif // X\n#ifndef X// without it\nn\n#endif\n"
+	for _, on := range []bool{true, false} {
+		want := "\n\n\nnotx\n\n\nn\n\n"
+		if on {
+			want = "\nx\n\n\n\n\n\n\n"
+		}
+		if got, err := preprocess(src, func(n string) bool { return on && n == "X" }); err != nil || got != want {
+			t.Errorf("X %v: %q, %v", on, got, err)
 		}
 	}
 }

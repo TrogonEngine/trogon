@@ -8,20 +8,7 @@ fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     return fullscreen(i, 0.0);
 }
 
-const TILES: i32 = 16;
-
-// fs_tiles (god3.exposure_tiles) draws 16 by 16 texels: the mean logarithm
-// of the luminance in each part of the image, over 4 by 4 taps.
-@fragment
-fn fs_tiles(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-    var sum = 0.0;
-    for (var i = 0; i < 16; i = i + 1) {
-        let uv = (floor(pos.xy) + (vec2<f32>(f32(i % 4), f32(i / 4)) + 0.5) / 4.0) / f32(TILES);
-        let c = textureSampleLevel(lens_src, lens_sampler, target_uv(uv * frame.viewport.xy), 0.0).rgb;
-        sum = sum + log2(clamp(dot(c, scene_luma()), 1e-5, 1e5));
-    }
-    return vec4<f32>(sum / 16.0, 0.0, 0.0, 1.0);
-}
+const TILES: i32 = 16; // of the image that exposure.wgsl draws
 
 // fs_measure (god3.exposure) draws one texel: the exposure in EV. It moves
 // from the last one towards the one that makes the image's mean middle

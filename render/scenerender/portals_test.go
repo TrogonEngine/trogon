@@ -213,3 +213,36 @@ func TestVideoComponent(t *testing.T) {
 		t.Errorf("left %v and %v", d.textures, d.materials)
 	}
 }
+
+// A film that has ended plays again from a new start, and once it loops.
+func TestVideoAgain(t *testing.T) {
+	p, d, s := portalScene(t)
+	p.cfg.Video = func(uuid.UUID) (video.Decoder, error) { return numbers{make(chan struct{})}, nil }
+	mi, v := gfx.DefaultMeshInstance(), gfx.DefaultSceneVideo()
+	mi.Mesh[15], v.Video, v.Loop = 1, uuid.UUID{9}, false
+	s.at(mgl32.Vec3{}, gfx.MeshInstanceComponentID, &mi)[gfx.SceneVideoComponentID] = &v
+	out := &gfx.FramePacket{}
+	draw := func(step time.Duration) *video.Player {
+		out.Reset()
+		p.filmStep = step
+		p.draw(nil, d, s, out)
+		p.extracted++
+		return p.Film(uuid.UUID{})
+	}
+	draw(0)
+	if f := draw(time.Hour); !f.Ended() {
+		t.Fatal("the film has no end")
+	}
+	if f := draw(time.Second); !f.Ended() {
+		t.Error("the film began again by itself")
+	}
+	v.Start = .1
+	if f := draw(50 * time.Millisecond); !f.Playing() || f.Time().Round(time.Millisecond) != 150*time.Millisecond {
+		t.Errorf("after a new start the film is at %v and plays: %v", f.Time(), f.Playing())
+	}
+	draw(time.Hour)
+	v.Loop = true
+	if f := draw(50 * time.Millisecond); !f.Playing() || f.Time() != 50*time.Millisecond {
+		t.Errorf("in a loop the film is at %v and plays: %v", f.Time(), f.Playing())
+	}
+}

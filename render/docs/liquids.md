@@ -120,6 +120,7 @@ and directional diffuse light.
 - Blended surfaces and missing geometry are skipped. Distant regions can disappear under budget pressure. The tile pass uses the pinned virtual root and falls back to material factors for resident neural maps and excess images. Local light detail, procedural masks and secondary reflections need an on-screen hit.
 
 - It needs compute on Vulkan, DirectX 12 or Metal. Browsers and the software backend report `gfx.ErrUnsupported`.
+- Liquids need a perspective view. An orthographic one draws their surface in the wrong place.
 - The game cannot read the particles, so nothing floats by itself. Two runs may differ in small drops: do not use a liquid for game rules.
 - The sun shadow estimates the direct share of the scene colour. Separate streams on one light ray share one interval. Caustics and ray-traced hits on the liquid are absent.
 - Separated drops retain their own silhouettes. Multiple disconnected volumes along a camera ray can distort the estimated underwater exit.

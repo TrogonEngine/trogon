@@ -6,6 +6,14 @@ import (
 	"github.com/trogonengine/trogon/core"
 )
 
+// StructuralChanges lets a reader keep entity handles across field writes.
+// It says nothing about the values of components or the lifetime of pointers.
+type StructuralChanges interface {
+	// StructureChangedSince reports whether an entity or component could
+	// have been added or removed since a Changes value from this store.
+	StructureChangedSince(since uint64) bool
+}
+
 // TransformChanges is an optional Store capability for incremental readers
 // of propagated world poses. It does not change the meaning of Store.Changes.
 type TransformChanges interface {

@@ -192,3 +192,28 @@ func TestSight(t *testing.T) {
 		t.Errorf("the level did not start again: %v", g.Keeper)
 	}
 }
+
+func TestFieldGateAndClone(t *testing.T) {
+	g := level(t, "######", "#@.oD#", "######")
+	start, gate := g.Keeper.cell(), g.index(g.Gate.cell())
+	g.field(start)
+	if g.reached[gate] != -1 {
+		t.Fatal("gate should block the route")
+	}
+	clone := g.Clone()
+	clone.Flies = nil
+	clone.field(start)
+	if clone.reached[gate] != 3 || g.reached[gate] != -1 {
+		t.Fatal("clone changed original field")
+	}
+	g.Flies = nil
+	g.field(start)
+	if g.reached[gate] != 3 {
+		t.Fatal("stale field after last pickup")
+	}
+	g.reset()
+	g.field(start)
+	if g.reached[gate] != -1 || clone.reached[gate] != 3 {
+		t.Fatal("gate did not close independently")
+	}
+}

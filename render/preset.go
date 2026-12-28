@@ -110,6 +110,9 @@ func (r *Renderer) setQuality(name string, mode AntiAliasing) error {
 	if r.fidelity != nil && aa != AATemporal {
 		return fmt.Errorf("render: detach %s before changing temporal AA: %w", r.adapter.Name, gfx.ErrUnsupported)
 	}
+	if r.frameGeneration != nil && aa != AATemporal {
+		return fmt.Errorf("render: detach XeSS Frame Generation before changing temporal AA: %w", gfx.ErrUnsupported)
+	}
 	r.cfg.AntiAliasing = mode
 	if aa == r.aa && name == r.stats.Preset {
 		return nil
@@ -219,16 +222,19 @@ func (r *Renderer) spatial() bool {
 // [Renderer.SetAntiAliasing] and [Renderer.SetPreset] needs, not only the
 // current ones, so that a settings menu never waits for a compile. Call it
 // between frames, before the scene's materials are loaded where possible.
+// Passes that depend on what a scene draws, such as many transparent surfaces
+// over each other, are still built when they are first used.
 func (r *Renderer) PrewarmSettings(outputs ...gfx.TextureFormat) {
 	if r.closed || r.allSettings {
 		return
 	}
 	r.allSettings = true
 	r.cache.Request(r.BuiltinKeys(outputs...)...)
-	if r.anyMSAA() {
-		for _, m := range r.materials.All() {
+	for _, m := range r.materials.All() {
+		if r.anyMSAA() {
 			r.requestSamples(m.lit)
 		}
+		r.requestMotion(m)
 	}
 }
 
@@ -236,6 +242,15 @@ func (r *Renderer) PrewarmSettings(outputs ...gfx.TextureFormat) {
 // multisampled pipelines. The software driver has none.
 func (r *Renderer) anyMSAA() bool {
 	return r.allSettings && r.dev.Caps().Backend != gfx.BackendSoftware
+}
+
+// settingModes returns what [Renderer.SetAntiAliasing] can lead to here.
+func (r *Renderer) settingModes() []AntiAliasing {
+	modes := []AntiAliasing{AAOff, AAFXAA, AASpatial, AATemporal}
+	if r.anyMSAA() {
+		modes = append(modes, AAMSAA4x, AAQuality, AATemporal4x)
+	}
+	return modes
 }
 
 func multisampled(k gfx.PipelineKey, write bool) gfx.PipelineKey {

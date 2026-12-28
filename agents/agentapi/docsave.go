@@ -49,6 +49,12 @@ func (p *Plugin) docSave(ctx context.Context, c *conn, params json.RawMessage) (
 		if w, ok := p.app.World("pie"); ok && w.Mode() == core.WorldPlay {
 			return &apiError{code: core.CodeBusy, msg: "Play is running; documents are saved after it stops", retry: time.Second, details: []string{"playing"}}
 		}
+		p.mu.Lock()
+		err := p.humanCheck(prm.World)
+		p.mu.Unlock()
+		if err != nil {
+			return err
+		}
 		d, err := p.openDocument(prm.World)
 		if err != nil {
 			return err

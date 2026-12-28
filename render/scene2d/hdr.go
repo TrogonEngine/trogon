@@ -53,7 +53,7 @@ func (c *canvas) free(r gfx.Renderer) {
 type hdrView struct {
 	w, h  uint32
 	drawn canvas // the scene over the frame up to white; alpha is how much it covers
-	under canvas // the frame alone, for views that have one
+	under canvas // the frame alone
 	from  gfx.TextureID
 	group gfx.BindGroupID // of from, the view's output
 }
@@ -100,27 +100,30 @@ func (p *Pass) encodeHDR(ctx *gfx.PassContext, at offsets, glow bool) error {
 	if err := p.createCanvas(&v.drawn, v.w, v.h, canvasFormat); err != nil {
 		return err
 	}
-	under := p.plain
-	if ctx.ColorLoad == gfx.LoadKeep {
-		if err := p.createCanvas(&v.under, v.w, v.h, underFormat); err != nil {
+	if err := p.createCanvas(&v.under, v.w, v.h, underFormat); err != nil {
+		return err
+	}
+	if v.from != ctx.Color {
+		p.r.Defer(v.group.Resource())
+		v.from, v.group = 0, 0
+		g, err := p.bind(p.r.Device(), ctx.Color, p.sampler)
+		if err != nil {
 			return err
 		}
-		if v.from != ctx.Color {
-			p.r.Defer(v.group.Resource())
-			v.from, v.group = 0, 0
-			g, err := p.bind(p.r.Device(), ctx.Color, p.sampler)
-			if err != nil {
-				return err
-			}
-			v.from, v.group = ctx.Color, g
-		}
-		under = v.under.group
-		if err := p.copyHDR(ctx, v.under.texture, hdrKey(0, underFormat), v.group, p.plain); err != nil {
-			return err
-		}
-		if err := p.copyHDR(ctx, v.drawn.texture, hdrKey(hdrCopy, canvasFormat), under, p.plain); err != nil {
-			return err
-		}
+		v.from, v.group = ctx.Color, g
+	}
+	if ctx.ColorLoad == gfx.LoadClear {
+		// The clear colour is a value of the output, not one of the canvas.
+		ctx.Cmds.BeginPass(gfx.RenderPassDesc{Label: hdrShader, Color: gfx.ColorAttachment{Target: ctx.Color, Load: gfx.LoadClear, Clear: ctx.ClearColor}})
+		ctx.Cmds.EndPass()
+		ctx.ColorLoad = gfx.LoadKeep
+	}
+	under := v.under.group
+	if err := p.copyHDR(ctx, v.under.texture, hdrKey(0, underFormat), v.group, p.plain); err != nil {
+		return err
+	}
+	if err := p.copyHDR(ctx, v.drawn.texture, hdrKey(hdrCopy, canvasFormat), under, p.plain); err != nil {
+		return err
 	}
 	out, format := ctx.Color, ctx.ColorFormat
 	ctx.Color, ctx.ColorFormat = v.drawn.texture, canvasFormat

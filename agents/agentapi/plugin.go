@@ -128,7 +128,8 @@ type Config struct {
 	// LocalBounds returns the box of an entity of the world store in its
 	// own space, before its world transform: what it draws, such as its
 	// mesh's bounds. It is used when Bounds is nil. Nil, or ok false,
-	// uses the unit cube. [MeshBounds] builds one from baked meshes.
+	// uses the unit cube. [MeshBounds] and [SourceBounds] build one
+	// from baked meshes.
 	LocalBounds func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool)
 
 	// AssetRoot, if set, is the project's asset root (source files with
@@ -328,6 +329,7 @@ type Plugin struct {
 	inflight   int           // requests being served, under mu
 	drained    chan struct{} // closed when inflight falls to 0 while Drain waits
 	auditMu    sync.Mutex
+	auditFail  bool           // the last write to Config.Audit failed, under auditMu
 	planTokens document.Plans // plan.go; used on the App goroutine
 	nextJob    atomic.Uint64  // jobs.go
 	reloading  atomic.Bool    // reload.go: an assets.reload is running

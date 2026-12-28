@@ -38,7 +38,7 @@ err = flag.Step(render.ClothFrame{Seconds: seconds, Attachments: []mgl32.Mat4{po
 packet.Instances = append(packet.Instances, gfx.Instance{Mesh: flag.Mesh(), Transform: flag.Transform(), MotionID: 7})
 ```
 
-Each pin holds a vertex to one of the frame's attachments: a pole, a hand, or the shoulders of a figure, taken from its joints. Colliders are spheres, capsules and boxes with rounded edges, 32 at most. They and the pins move in a straight line between two frames.
+Each pin holds a vertex to one of the frame's attachments: a pole, a hand, or the shoulders of a figure, taken from its joints. Colliders are spheres, capsules and boxes with rounded edges, 32 at most. They and the pins move in a straight line from the last tick solved to the frame.
 
 The solver takes fixed ticks of 1/120 s with four steps each, whatever the frame rate is, and looks ahead by the rest of a tick when it draws. Of a longer pause between two steps it takes a quarter of a second and skips what is left. The threads, their diagonals and the bending each have a stiffness in physical units, and the way to the nearest pin along the sheet is a hard limit. So a fine sheet does not sag like rubber. Threads give way when they are pushed together, because real ones buckle in waves that are smaller than a cell.
 
@@ -64,7 +64,7 @@ packet.Trails = gfx.TrailField{Size: 25, Center: eye, Seconds: seconds, Fill: .0
 tracks.Fill(packet)
 ```
 
-The recorder prints a foot where it comes to rest, and draws an unbroken line under everything else, at any frame rate. `At` is a point on the ground as it is without tracks, since the renderer does not know your terrain. A game can fill `packet.TrailStamps` itself too. Stamps are numbered and used once, so a packet that is not drawn loses nothing. For a new scene, start with a new recorder and change `packet.Trails.Reset`, which forgets the old tracks.
+The recorder prints a foot where it comes to rest, and draws an unbroken line under everything else, at any frame rate. `At` is a point on the ground as it is without tracks, since the renderer does not know your terrain. A game can fill `packet.TrailStamps` itself too. Stamps are numbered and used once, so a packet that is not drawn loses nothing: the next one repeats its last 512 stamps before the new ones. For a new scene, start with a new recorder and change `packet.Trails.Reset`, which forgets the old tracks.
 
 `Wall` says how steep the sides stand: 0.7 in dry sand, 1.5 in mud and 3 in snow. `Fill` levels a track with falling snow. The rims sink at a quarter of that pace. `Level` lets the wind take a share of it each second. The nodes `track` and `track_height` let a surface graph do more with a track, for example show the soil at its bottom.
 
@@ -72,7 +72,7 @@ The recorder prints a foot where it comes to rest, and draws an unbroken line un
 
 The map has `Config.TrailGrid` cells a side, 1024 by default, with 8 bytes each. It is made when a packet first has a field. A field of 25 m has cells of 2.4 cm, which show a shoe but not its pattern. By default tracks that leave the square are discarded. Set `Config.TrailCacheBlocks` to keep offscreen blocks of 16 × 16 cells in GPU memory. For example, 4096 blocks cost 8 MiB and cover the area of another default map. As the field moves, outgoing and incoming blocks exchange storage. Wind and fill continue offscreen. The bounded archive reuses slots in rotation when necessary. A change of `Reset`, disabling the field or resizing it clears the archive. A track is on one level: it does not show on a floor more than a metre above or below.
 
-In a scene, `gfx.tracks` makes the field around the camera, and `gfx.track_source` marks what presses. Put it on an entity at the sole of each foot or under each wheel.
+In a scene, `gfx.tracks` makes the field around the camera, and `gfx.track_source` marks what presses. Put it on an entity at the sole of each foot or under each wheel. Another world, or a scene loaded anew, begins without tracks.
 
 Two walkers, a ball and two wheels, with three materials that fill the picture, take 1.8 ms more on an RTX 3070 Ti at 1920x1080. The shading is 0.25 ms of that. The rest are half a million triangles of relief.
 

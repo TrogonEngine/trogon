@@ -148,7 +148,7 @@ func (g *Game) engage(player mgl32.Vec3, dt float64) {
 					if _, present := positions[a.ID]; present && visible(playerID, a.ID) {
 						from, to := positions[playerID], positions[a.ID]
 						x, y, z := from.X-to.X, from.Y-to.Y, from.Z-to.Z
-						if x*x+y*y+z*z <= sp.Range*sp.Range {
+						if float64(x*x)+float64(y*y)+float64(z*z) <= sp.Range*sp.Range {
 							target = a.ID
 							break
 						}

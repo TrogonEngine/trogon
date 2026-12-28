@@ -161,7 +161,9 @@ uses a proxy swapchain. No Vulkan preparation is involved.
    `Frames == 2` on continuous motion after warmup. Check a cut, a window
    resize and HUD edges. Missing tags disable generation. A feature-unavailable
    response from the tag call stops subsequent tagging until reinstallation.
-4. To stop tagging call `r.SetXeSSFrameGeneration(nil)`. The proxy and
+4. To stop tagging call `r.SetXeSSFrameGeneration(nil)`. Do so before you
+   change the anti-aliasing or install a temporal adapter: both return an
+   error while the session is tagged. The proxy and
    XeLL contexts live until the surface is released. A new swapchain after
    device loss needs a fresh session. If creation fails, cancel the pending
    session and create an ordinary DX12 window without timing hooks.
@@ -835,7 +837,7 @@ Write an offline cloud with `pages, err := hierarchy.WritePages(writer, 8192)` a
 
 Call `stream, err := r.NewGaussianStream(file, pages, budgetBytes)` between frames. After specifying the cameras, call `stats, err := stream.Append(packet)` once per fresh packet. Submit it before another append, since the next upload can reuse a slot. The stream ranks visible pages by projected size. A single background read validates and builds bounds. Each frame consumes at most one result. The stream discards obsolete requests and draws previews until a page is resident. An I/O error for a selected page returns an error from Append. Call `stream.Close()` before closing the source or renderer.
 
-The budget covers the packed textures. Slots are sized for the largest page, including padding. CPU previews, one pending read, sorting scratch and visible instances require additional memory. `GaussianStreamStats` reports texture residency, preview count, new uploads and late reads.
+The budget covers the packed textures. Slots are sized for the largest page, including padding. When other assets leave less video memory than the budget, the stream keeps to the slots that fit, draws previews for the rest and grows again once there is room. CPU previews, one pending read, sorting scratch and visible instances require additional memory. `GaussianStreamStats` reports texture residency, preview count, new uploads and late reads.
 
 Run the GPU checks for PQ, UI brightness, splats, aperture sampling, spectral
 transport, neural mip reconstruction, picking, shadows and motion with the

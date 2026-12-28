@@ -42,6 +42,41 @@ func TestStorm(t *testing.T) {
 		t.Errorf("age %v", a)
 	}
 	dry := gfx.CloudCover{Map: gfx.NewCloudMap(4, 4)}
-	s.Clouds = &dry
+	s.Clouds = func(float64) gfx.CloudCover { return dry }
 	s.Between(0, 600, func(float64, gfx.Strike) { t.Fatal("lightning without rain") })
+}
+
+// While a strike is seen, it stays where it is, though the wind carries the
+// rain on, and it is where Between told the game.
+func TestStormDrift(t *testing.T) {
+	m := gfx.NewCloudMap(64, 64)
+	for i := range 12 {
+		m.Paint(float32(i*37%64)/64, float32(i*23%64)/64, .08, gfx.CloudTexel{Coverage: 1, Type: .66, Height: 1, Rain: 1}, 1)
+	}
+	s := Storm{Seed: 7, PerMinute: 20, Center: mgl32.Vec3{0, 1200, 0}, Radius: 5000}
+	s.Clouds = func(seconds float64) gfx.CloudCover {
+		return gfx.CloudCover{Map: m, Repeat: true, Size: mgl32.Vec2{16000, 16000}, Offset: mgl32.Vec2{float32(15 * seconds)}}
+	}
+	want := map[uint32]gfx.Strike{}
+	const minutes, rate = 20, 30
+	s.Between(-strikeLasts, 60*minutes+1, func(at float64, k gfx.Strike) {
+		want[k.Seed] = k
+		if c := s.Clouds(at); c.At(k.From[0], k.From[2]).Rain <= .15 {
+			t.Errorf("strike %d at %.1f s starts where it does not rain", k.Seed, at)
+		}
+	})
+	seen := map[uint32]bool{}
+	var list []gfx.Strike
+	for f := range 60 * minutes * rate {
+		list = s.Append(list[:0], float64(f)/rate)
+		for _, k := range list {
+			if o, ok := want[k.Seed]; !ok || k.From != o.From || k.To != o.To {
+				t.Fatalf("strike %d at age %.2f s goes from %v, and was triggered at %v", k.Seed, k.Age, k.From, o.From)
+			}
+			seen[k.Seed] = true
+		}
+	}
+	if len(seen) < 100 {
+		t.Errorf("only %d strikes", len(seen))
+	}
 }

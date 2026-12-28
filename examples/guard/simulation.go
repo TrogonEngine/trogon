@@ -298,6 +298,8 @@ func (s *Sim) Hash() uint64 {
 		g.Ears.Hash(&h)
 	}
 	h.Int64(int64(s.sight.Next))
+	h.Uint64(s.guide.Round)
+	h.Bool(s.guide.Full)
 	s.hearing.Hash(&h)
 	return h.Sum64()
 }
@@ -307,13 +309,15 @@ type save struct {
 	Guards    []Guard
 	Minds     [][]byte
 	Sight     int
+	Round     uint64
+	Full      bool
 	Sounds    []sense.Sound
 	Listening int
 }
 
 // Save returns the state between two ticks.
 func (s *Sim) Save() ([]byte, error) {
-	out := save{Now: s.Now, Guards: s.Guards, Sight: s.sight.Next, Sounds: s.hearing.Queue, Listening: s.hearing.Next}
+	out := save{Now: s.Now, Guards: s.Guards, Sight: s.sight.Next, Round: s.guide.Round, Full: s.guide.Full, Sounds: s.hearing.Queue, Listening: s.hearing.Next}
 	for i := range s.Guards {
 		mind, err := s.Guards[i].Mind.MarshalBinary()
 		if err != nil {
@@ -345,6 +349,7 @@ func (s *Sim) Load(data []byte) error {
 		g.Legs.Patrol, g.guide = s.Guards[i].Legs.Patrol, &s.guide
 	}
 	s.Now, s.Guards = in.Now, in.Guards
+	s.guide.Round, s.guide.Full = in.Round, in.Full
 	s.sight.Next, s.hearing.Queue, s.hearing.Next = in.Sight, in.Sounds, in.Listening
 	return nil
 }

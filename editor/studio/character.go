@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -166,6 +167,7 @@ func (e *studio) characterKey(key platform.Key, ctrl bool) {
 		}
 		err = e.cyclePart(dir)
 	case key == platform.KeyDelete:
+		delete(c.pick, c.slotID())
 		err = e.swapPart(c.slotID(), "")
 	case key == platform.KeyM:
 		c.showLight, c.showCamera = false, false
@@ -203,8 +205,8 @@ func (e *studio) controls() []characters.Weight {
 	return nil
 }
 
-// cyclePart is [ and ]: it tries the slot's previous or next library part.
-// A refused part keeps its place, so the next press moves past it.
+// cyclePart is [ and ]: it tries the library part before or after the worn
+// one. A refused part keeps its place, so the next press moves past it.
 func (e *studio) cyclePart(dir int) error {
 	c := &e.char
 	slot := c.slotID()
@@ -216,14 +218,11 @@ func (e *studio) cyclePart(dir int) error {
 		return fmt.Errorf("no parts for %s in %s", slot, c.ed.Preset().Library)
 	}
 	i, ok := c.pick[slot]
-	if !ok {
+	if !ok || c.problem == "" {
 		i = 0
-		if part, found := c.ed.Assembly().Slot(slot); found {
-			for j, cand := range cands {
-				if cand.ID == part.ID {
-					i = j
-				}
-			}
+		if asm := c.ed.Assembly(); asm != nil { // nil while a part file is missing
+			part, _ := asm.Slot(slot)
+			i = max(0, slices.IndexFunc(cands, func(cand character.Candidate) bool { return cand.ID == part.ID }))
 		}
 	}
 	i = (i + dir + len(cands)) % len(cands)

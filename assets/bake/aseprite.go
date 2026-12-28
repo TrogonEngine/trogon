@@ -42,8 +42,9 @@ type aseFile struct {
 	w, h, depth int
 	clear       int // the transparent palette index
 	opacity     bool
-	groups      bool // groups have an opacity and a blend mode of their own
-	palette     [256][4]uint8
+	groups      bool            // groups have an opacity and a blend mode of their own
+	palette     [256][4]uint8   // of the frame being read or drawn
+	palettes    [][256][4]uint8 // of each frame
 	layers      []aseLayer
 	parents     []int // the layer at each level
 	roots       int   // layers without a parent
@@ -111,9 +112,11 @@ func decodeAseprite(data []byte, lim assets.Limits) (*image.NRGBA, error) {
 		if fr.short {
 			return nil, corruptf("Aseprite frame %d ends early", len(f.frames)-1)
 		}
+		f.palettes = append(f.palettes, f.palette)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, frames*f.w, f.h))
 	for i, cels := range f.frames {
+		f.palette = f.palettes[i]
 		items := map[int][]aseCel{}
 		seen := map[int]bool{-1: true}
 		for _, c := range cels {

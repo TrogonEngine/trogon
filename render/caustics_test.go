@@ -249,6 +249,25 @@ func TestCausticWorth(t *testing.T) {
 	if w := causticWorth(&spot, ball); w <= 0 {
 		t.Error("the cone's edge is ignored")
 	}
+	// Zeros stand for the default cone and a range from the brightness.
+	spot.Inner, spot.Outer, spot.Range = 0, 0, 0
+	spot.Direction = mgl32.Vec3{0, -1, 0}
+	side := mgl32.Vec4{2.8, 0, 0, .3} // 35 degrees off the axis
+	if w := causticWorth(&spot, side); w <= 0 {
+		t.Error("the default cone misses a ball inside it")
+	}
+	side[0] = 5
+	if w := causticWorth(&spot, side); w != 0 {
+		t.Error("beside the default cone", w)
+	}
+	// A receiver behind the glass is within what is left of that range.
+	c := causticPipelines{receivers: []causticReceiver{{lo: mgl32.Vec3{-1, -3, -1}, hi: mgl32.Vec3{1, -2, 1}}}}
+	p := gfx.FramePacket{Lights: []gfx.Light{lamp, lamp}}
+	p.Lights[1].Range = 0
+	glass := causticCaster{sphere: ball, worth: 1, glass: true}
+	if a, b := c.pairWorth(&p, causticLamp{index: 0}, glass), c.pairWorth(&p, causticLamp{index: 1}, glass); a <= 0 || a != b {
+		t.Error("pair with explicit range", a, "and with automatic range", b)
+	}
 	lamp.Range = 2.9
 	if w := causticWorth(&lamp, ball); w != 0 {
 		t.Error("out of range", w)
@@ -257,5 +276,48 @@ func TestCausticWorth(t *testing.T) {
 	lamp.Position = mgl32.Vec3{}
 	if w := causticWorth(&lamp, ball); w != 8 {
 		t.Error("inside", w)
+	}
+}
+
+// Photons from the sky and from glowing meshes take the place of what
+// traced paths find through the same glass or in the same mirror.
+func TestCausticSourcesTraced(t *testing.T) {
+	mirror := gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .9, .9, 1}, Metallic: 1, Roughness: .045}
+	glass := clearPlate()
+	glass.GlassIOR, glass.Roughness = 1.5, .045
+	for _, sky := range []bool{false, true} {
+		for i, m := range []gfx.MaterialParams{glass, mirror} {
+			s := causticStage(t, 64, 64, Config{})
+			s.looksDown(4)
+			s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+			if m.Metallic == 0 {
+				s.put(testscene.CubeMesh(), m, mgl32.Vec3{2.2, .8, 0}, mgl32.Vec3{.5, .1, 2})
+			} else {
+				s.put(testscene.CubeMesh(), m, mgl32.Vec3{2, .6, 0}, mgl32.Vec3{.02, .6, 1})
+			}
+			if sky {
+				s.p.Environment.Intensity = 1
+				s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.5, .5, .5}, Horizon: mgl32.Vec3{.5, .5, .5}, Ground: mgl32.Vec3{.5, .5, .5}}
+			} else {
+				glow := matte(0)
+				glow.Emissive = mgl32.Vec3{8, 8, 8}
+				at := mgl32.Vec3{2.6, 1.8, 0}
+				if m.Metallic != 0 {
+					at = mgl32.Vec3{.4, 1, 1.8}
+				}
+				s.put(testscene.CubeMesh(), glow, at, mgl32.Vec3{.4, .05, .6})
+			}
+			s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, NoFilter: true, History: 200}
+			at := s.floorPixel(1.3, 0)
+			want := around(s.traced(gfx.TracedFull, 200), at, 64, 6)[0]
+			for _, radius := range []float32{0, -1} {
+				s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 16, Sky: sky, Emissive: !sky, IndirectRadius: radius}
+				got := around(s.focused(200), at, 64, 6)[0]
+				t.Logf("sky %v, material %d, radius %v: %.4f, without photons %.4f", sky, i, radius, got, want)
+				if math.Abs(float64(got/want-1)) > .05 {
+					t.Error("the light counts twice, or is lost")
+				}
+			}
+		}
 	}
 }

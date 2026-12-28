@@ -21,6 +21,24 @@ type displacedPose struct {
 	active []byte
 }
 
+// displacedPrior is the pose of the frame before, while it differs from this
+// one, for the motion vectors.
+type displacedPrior struct {
+	base             *displacedBase // nil without one
+	model            mgl32.Mat4
+	vertices, params gfx.BufferID
+	group            gfx.BindGroupID
+	lost             bool // that pose had other faces, so the surfaces cannot be compared
+}
+
+func (o *displacedPrior) forget(r *Renderer) {
+	if o.base != nil {
+		o.base.free(r)
+	}
+	r.Defer(o.group.Resource())
+	o.base, o.group, o.lost = nil, 0, false
+}
+
 func (key displacedKey) prepare(vertices []uint32, words int, indices []uint32) *displacedMesh {
 	m := newDisplacedMesh(vertices, words, key.uv, indices, key.texels, key.cells)
 	if key.world > 0 {
@@ -35,6 +53,7 @@ func (key displacedKey) prepare(vertices []uint32, words int, indices []uint32) 
 // Resolve exactly the weights selected for drawing, before subdivision. A
 // GPU clip can be sampled for just this actor without changing the packet.
 func (d *displacedDraw) updatePose(r *Renderer, p *gfx.FramePacket, i int, m *mesh, key displacedKey, rest *displacedRest) (bool, error) {
+	d.prior.forget(r)
 	in := &p.Instances[i]
 	var joints []mgl32.Mat4
 	if m.joints != 0 {
@@ -89,13 +108,21 @@ func (d *displacedDraw) updatePose(r *Renderer, p *gfx.FramePacket, i int, m *me
 	if b.bad {
 		return false, nil
 	}
-	if d.pose != nil {
+	// The levels of the edges go on as long as the edges are the same.
+	same := d.pose != nil && slices.Equal(d.base.mesh.faces, b.mesh.faces)
+	switch {
+	case same && in.MotionID != 0 && r.objectMotion():
+		d.prior.base, d.prior.model = d.base, d.model
+	case d.pose != nil:
 		d.base.free(r)
+		d.prior.lost = true
+	}
+	if !same {
+		d.levels, d.raised = nil, false
 	}
 	d.base = b
 	d.pose = &displacedPose{joints: slices.Clone(joints), active: slices.Clone(active)}
-	d.epoch, d.raised, d.changed = 0, false, true
-	d.levels = nil
+	d.epoch, d.changed = 0, true
 	r.Defer(d.group.Resource())
 	d.group = 0
 	// encode refreshes the bounds. Keep the cut buffers and acceleration

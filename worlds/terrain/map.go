@@ -90,7 +90,8 @@ func (m *Map) Biome(x, z float32) (worlds.Biome, bool) {
 
 // Network returns the roads with their landmarks; the one named
 // [worlds.HubName] is where they meet. It reports false without a terrain
-// or with one without roads. Do not change the network.
+// or with one without roads. Its ground and props are those that the
+// crossings and the landscape strokes leave. Do not change the network.
 func (m *Map) Network() (*worlds.Network, bool) {
 	if l := m.resolve(nil); l != nil && l.Network != nil {
 		return l.Network, true

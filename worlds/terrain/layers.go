@@ -1,6 +1,7 @@
 package terrain
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -96,9 +97,17 @@ func (g Ground) maps(p *worlds.Patch, cell procedural.Cell, size int32, seed uin
 		color         mgl32.Vec3
 		height, rough float32
 		normal        mgl32.Vec3
+		noise, wet    float32
 	}
 	data := make([]sample, n*n)
 	saturate := func(v float32) float32 { return max(0, min(1, v)) }
+	mix := func(a *sample, l GroundLayer, w float32) {
+		for k := range 3 {
+			a.color[k] = groundLerp(a.color[k], l.Color[k], w)
+		}
+		a.rough = groundLerp(a.rough, l.Roughness, w)
+		a.height = groundLerp(a.height, l.Relief, w)
+	}
 	for j := range n {
 		for i := range n {
 			xi, zi := int32(i), int32(j)
@@ -117,20 +126,13 @@ func (g Ground) maps(p *worlds.Patch, cell procedural.Cell, size int32, seed uin
 			tx, tz := x*d+xi%d, z*d+zi%d
 			noise := spots(seed, tx, tz)
 			wet := saturate(.79 - product(altitude, .2) + product(.14, noise))
-			var a sample
-			mix := func(l GroundLayer, w float32) {
-				for k := range 3 {
-					a.color[k] = groundLerp(a.color[k], l.Color[k], w)
-				}
-				a.rough = groundLerp(a.rough, l.Roughness, w)
-				a.height = groundLerp(a.height, l.Relief, w)
-			}
-			mix(g.Layers[b0], 1)
-			mix(g.Layers[b1], u)
+			a := sample{noise: noise, wet: wet}
+			mix(&a, g.Layers[b0], 1)
+			mix(&a, g.Layers[b1], u)
 			lo := a
-			mix(g.Layers[b2], 1)
-			mix(g.Layers[b3], u)
-			mix(GroundLayer{Color: lo.color, Relief: lo.height, Roughness: lo.rough}, 1-v)
+			mix(&a, g.Layers[b2], 1)
+			mix(&a, g.Layers[b3], u)
+			mix(&a, GroundLayer{Color: lo.color, Relief: lo.height, Roughness: lo.rough}, 1-v)
 			for _, l := range g.Layers[int(worlds.Path)+1:] {
 				if l.MinSlope == 0 && l.Moisture == 0 && l.MaxHeight == l.MinHeight {
 					continue
@@ -145,24 +147,43 @@ func (g Ground) maps(p *worlds.Patch, cell procedural.Cell, size int32, seed uin
 				if l.MaxHeight > l.MinHeight {
 					w *= saturate(min(altitude-l.MinHeight, l.MaxHeight-altitude))
 				}
-				mix(l, saturate(w+product(noise*w*(1-w), l.Relief)))
+				mix(&a, l, saturate(w+product(noise*w*(1-w), l.Relief)))
 			}
-			at := mgl32.Vec2{float32(x) + u, float32(z) + v}
-			for _, s := range g.Strokes {
-				ab := s.To.Sub(s.From)
-				r := at.Sub(s.From)
+			data[j*n+i] = a
+		}
+	}
+	// Each stroke visits only the texels it can reach, so tracks cost what
+	// they cover. The metre more allows for the rounding of far positions.
+	reach := func(a, b, radius float32, first int32) (lo, hi int) {
+		texel := func(at float64) int {
+			return int(max(0, min(float64(n), float64((at-float64(first))*float64(d)))))
+		}
+		pad := float64(radius) + 1
+		return texel(float64(min(a, b)) - pad), texel(float64(max(a, b)) + pad)
+	}
+	x0, z0 := cell.X*size-1, cell.Z*size-1
+	for _, s := range g.Strokes {
+		ab := s.To.Sub(s.From)
+		i0, i1 := reach(s.From[0], s.To[0], s.Radius, x0)
+		j0, j1 := reach(s.From[1], s.To[1], s.Radius, z0)
+		for j := j0; j < j1; j++ {
+			for i := i0; i < i1; i++ {
+				xi, zi := int32(i), int32(j)
+				r := mgl32.Vec2{float32(x0+xi/d) + (float32(xi%d)+.5)/float32(d), float32(z0+zi/d) + (float32(zi%d)+.5)/float32(d)}.Sub(s.From)
 				t := saturate(groundDot(r, ab) / max(1e-8, groundDot(ab, ab)))
 				for k := range r {
 					r[k] -= product(ab[k], t)
 				}
 				dist := float32(math.Sqrt(float64(groundDot(r, r))))
-				mix(g.Layers[s.Layer], s.Opacity*saturate((1-dist/s.Radius)*4))
+				mix(&data[j*n+i], g.Layers[s.Layer], s.Opacity*saturate((1-dist/s.Radius)*4))
 			}
-			a.color = a.color.Mul((1 + product(.34, noise)) * (1 - product(.28, wet)))
-			a.height = saturate(.47 + product(a.height, noise))
-			a.rough = saturate(product(a.rough, 1-product(.46, wet)) + product(.07, noise))
-			data[j*n+i] = a
 		}
+	}
+	for i := range data {
+		a := &data[i]
+		a.color = a.color.Mul((1 + product(.34, a.noise)) * (1 - product(.28, a.wet)))
+		a.height = saturate(.47 + product(a.height, a.noise))
+		a.rough = saturate(product(a.rough, 1-product(.46, a.wet)) + product(.07, a.noise))
 	}
 	for y := range n {
 		for x := range n {
@@ -245,7 +266,9 @@ func (d *drawer) pendingPaint() bool {
 	return d.applied < len(d.tracks)
 }
 
-// The old material remains visible until its replacement uploads.
+// paintTiles lists the patches that new tracks touch. Their old material
+// remains visible until its replacement uploads. A patch without one gets
+// the tracks when it is first painted.
 func (d *drawer) paintTiles() {
 	if d.job != nil {
 		return
@@ -255,17 +278,22 @@ func (d *drawer) paintTiles() {
 	if d.applied == len(d.tracks) {
 		return
 	}
+	from := len(d.stale)
 	for _, t := range d.tiles {
+		if !t.painted || slices.Contains(d.stale[:from], t) {
+			continue
+		}
 		for _, s := range d.tracks[d.applied:] {
 			if s.touches(t.cell, d.land.Spec.Size) {
-				t.painted = false
+				d.stale = append(d.stale, t)
 				break
 			}
 		}
 	}
+	slices.SortFunc(d.stale[from:], func(a, b *tile) int {
+		return cmp.Or(cmp.Compare(d.away(a.cell), d.away(b.cell)), cmp.Compare(a.cell.Z, b.cell.Z), cmp.Compare(a.cell.X, b.cell.X))
+	})
 	d.applied = len(d.tracks)
-	d.next = 0
-	d.advance()
 }
 
 // BlendGround tints a static prop near the terrain using linear vertex

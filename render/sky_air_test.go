@@ -101,7 +101,7 @@ func TestSkyAirSunDisc(t *testing.T) {
 }
 
 // Far things fade into the sky behind them and near ones do not, whether
-// they are opaque, blended or particles.
+// they are opaque, blended, particles or smoke.
 func TestSkyAirVeilsDistance(t *testing.T) {
 	s := airStage(t, 50)
 	s.look(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 2.6, -10})
@@ -113,12 +113,22 @@ func TestSkyAirVeilsDistance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	kinds := []string{"opaque", "blended", "particle"}
+	var glowing gfx.VolumeID
+	if os.Getenv("GOD3_GFX_BACKEND") == "vulkan" {
+		glowing = s.volume(block(t, 1, gfx.VolumePoint{Density: 1, Emission: 1}))
+		kinds = append(kinds, "volume")
+	}
 	red8 := func(d float32, kind string) int {
-		s.p.Instances, s.p.Billboards = nil, nil
+		s.p.Instances, s.p.Billboards, s.p.Volumes = nil, nil, nil
 		at := mgl32.Vec3{0, 2 + .06*d, -d}
 		switch kind {
 		case "particle":
 			s.p.Billboards = []gfx.Billboard{{Position: at, HalfSize: mgl32.Vec2{d, d}, Color: red}}
+		case "volume":
+			// So dense that it hides the sky and shows red.
+			s.p.Volumes = []gfx.Volume{{Volume: glowing, Density: 300 / d, Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Emission: red.Vec3().Mul(300 / d),
+				Transform: mgl32.Translate3D(at[0], at[1], at[2]).Mul4(mgl32.Scale3D(d/4, d/4, d/100))}}
 		default:
 			m := opaque
 			if kind == "blended" {
@@ -132,7 +142,7 @@ func TestSkyAirVeilsDistance(t *testing.T) {
 	}
 	clear := int(shown(.5)) - int(shown(.02))
 	behind := int(sky.R) - int(sky.B)
-	for _, kind := range []string{"opaque", "blended", "particle"} {
+	for _, kind := range kinds {
 		near, mid, far := red8(20, kind), red8(20000, kind), red8(400000, kind)
 		if near < clear-6 {
 			t.Errorf("%s 20 m away has lost its colour: %d of %d", kind, near, clear)
@@ -284,5 +294,44 @@ func TestSkyAirRidge(t *testing.T) {
 	t.Logf("unshadowed %d", control)
 	if shade < 1 || min(lit, again, control)-shade < 6 {
 		t.Fatal("ridge should occlude single scattering only")
+	}
+}
+
+// A roof over the whole way takes all the sunlight that the air there
+// scatters once.
+func TestSkyAirRoof(t *testing.T) {
+	if b := os.Getenv("GOD3_GFX_BACKEND"); b == "" || b == "software" {
+		t.Skip("takes minutes on the software backend")
+	}
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff})
+	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 1, -10})
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{2.5, 2.5, 2.5}, Shadows: true, ShadowDistance: 40}
+	s.p.Environment.Air = gfx.Air{Density: 1, Scale: 175}
+	s.p.Environment.Intensity = 1
+	cube, mat := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	block := func(x, y, z, w, h, d float32) gfx.Instance {
+		return gfx.Instance{Mesh: cube, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, d))}
+	}
+	s.p.Instances = []gfx.Instance{block(0, 1, -14, 20, 8, .1), block(300, 6, -7, 60, .25, 60)}
+	read := func(x float32) mgl32.Vec3 {
+		s.p.Frame++
+		s.p.Instances[1].Transform[12] = x
+		s.draw()
+		return s.middle()
+	}
+	got := read(300).Sub(read(0))
+	tab := airlight.New(s.p.Environment.Air)
+	a := tab.Air
+	km, h, g := float64(a.Scale)/1000, .175, float64(a.Anisotropy)
+	sun := tab.Sunlight(mgl32.Vec3{0, 1, 0}, s.p.Sun)
+	haze := 3 / (8 * math.Pi) * (1 - g*g) / ((2 + g*g) * math.Pow(1+g*g, 1.5))
+	for i := range got {
+		r, m := float64(a.Rayleigh[i])*math.Exp(-h/8), math.Exp(-h/1.2)
+		single := r*3/(16*math.Pi) + float64(a.HazeScatter[i])*m*haze
+		loss := r + float64(a.HazeScatter[i]+a.HazeAbsorb[i])*m
+		want := math.Pi * single * float64(sun[i]) * (1 - math.Exp(-loss*13.95*km)) / loss
+		if share := float64(got[i]) / want; math.Abs(share-1) > .05 {
+			t.Errorf("channel %d: the roof takes %.3f of the sunlight in the air", i, share)
+		}
 	}
 }

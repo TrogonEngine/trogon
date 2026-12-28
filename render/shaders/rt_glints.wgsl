@@ -60,7 +60,7 @@ fn ray_glints(hit: Hit, p: vec3<f32>, rd: vec3<f32>, n: vec3<f32>, receiver: vec
         let f = blas_tris[i+2u].xyz-blas_tris[i].xyz;
         let area = cross(e,f);
         let det = a.x*b.y-a.y*b.x;
-        if abs(det)>1e-10 && dot(area,area)>1e-24 {
+        if abs(det)>1e-6*length(a)*length(b) && dot(area,area)>0.0 {
             let dual = area/dot(area,area);
             let inv = mat3x3<f32>(inst.inv0.xyz,inst.inv1.xyz,inst.inv2.xyz);
             let u = inv*cross(f,dual);

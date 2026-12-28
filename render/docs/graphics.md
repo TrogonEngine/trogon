@@ -2,7 +2,7 @@
 
 ## Materials
 
-`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals. Destroy materials before their textures.
+`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals with +Y against V, as glTF has them. `RoundedBlock`, `Tube` and `Paving` follow the same convention. Destroy materials before their textures.
 
 ```go
 set, err := surfaces.Generate(surfaces.Cobble, 512)
@@ -22,7 +22,7 @@ A surface graph accepts up to 128 nodes. Inputs and outputs are one-based. In th
 
 For stylized shading, set `ToonSteps` to 5 and try `Outline` at 0.2. The latter darkens grazing angles inside the silhouette. It does not expand the mesh or trace edges between objects. For a line around an object, use [outlines](outlines-and-debug-lines.md).
 
-For projected marks, select decals with `Renderer.SetSurfaceDecals` and assign `gfx.Decal.Region` in normalised UV coordinates. The rectangle is origin followed by extent. Selected materials can use different maps. For two or more sets the renderer packs five GPU textures up to 4096 pixels per side, limits mip generation to each tile and updates live sources every frame. A single set uses its original textures. Leave gutters between atlas entries. Built-in PBR and surface graph receivers accept decals after skinning and morph deformation, before lighting.
+For projected marks, select decals with `Renderer.SetSurfaceDecals` and assign `gfx.Decal.Region` in normalised UV coordinates. The rectangle is origin followed by extent. Selected materials can use different maps. For two or more sets the renderer packs five GPU textures up to 4096 pixels per side, limits mip generation to each tile and updates live sources every frame. Tiles get smaller when they do not fit `Config.VRAMBudget`. A single set uses its original textures. Leave gutters between atlas entries. Built-in PBR and surface graph receivers accept decals after skinning and morph deformation, before lighting. Decals cover the outputs of a surface graph.
 
 ## Stone paths
 
@@ -104,7 +104,7 @@ mesh, err := r.CreateMesh(&raised)
 if err != nil { return err }
 ```
 
-Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
+Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals, which stay smooth across UV seams, and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
 
 ## Seasonal foliage
 

@@ -151,7 +151,8 @@ database access to trusted servers and authenticate the caller before
 using a player key. The database holds membership and public keys.
 
 The pool holds all queues in one bounded snapshot. Mutations check the
-revision in SQL and retry on contention. A player can hold one seat across
+revision in SQL and retry on contention, also while another connection
+has a SQLite file locked, for about five seconds. A player can hold one seat across
 all queues in the pool. Heartbeats extend the usual 30-second lease.
 Requests expire old seats even after a restart. A successful `Start`
 removes the room and stores the roster in the same transaction.

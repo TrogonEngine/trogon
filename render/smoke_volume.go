@@ -280,10 +280,10 @@ func (s *Smoke) StepWithSolids(step SmokeStep, solids []SmokeSolid) error {
 	r.last = idx
 	if fresh {
 		s.clock = 0
-		v.tick++
-		v.flowScale = 1 / (step.Seconds * scale) // leave a gap so no light can cross a reset
+		v.tick++ // leave a gap so no light can cross a reset
 	}
 	v.tick++
+	v.flowScale = 1 / (step.Seconds * scale)
 	s.clock += float64(step.Seconds)
 	if s.clock > 4096 {
 		s.clock -= 4096 // the noise keeps its precision

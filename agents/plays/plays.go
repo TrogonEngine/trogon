@@ -140,6 +140,7 @@ func Skips(st *agent.PlayStep) bool {
 // Hands hold the controls of a game from one step to the next. The zero value
 // holds nothing.
 type Hands struct {
+	away   bool
 	held   []heldAction
 	sticks [core.GamepadAxes]float32
 }
@@ -173,6 +174,17 @@ func (h *Hands) Press(in *core.Input, m *core.ActionMap, from core.InputSource, 
 		if ev.Source = from; err == nil && !in.Push(ev) {
 			err = errors.New("the game's input queue is full")
 		}
+	}
+	if st.Away != h.away {
+		// All is let go, as when an agent leaves the game to a window behind
+		// another one, or takes it from there.
+		*h = Hands{away: st.Away}
+		focus := core.InputEvent{Kind: core.InputFocus, X: 1}
+		if st.Away {
+			focus.X = 0
+		}
+		send(core.InputEvent{Kind: core.InputReset})
+		send(focus)
 	}
 	want := st.Hold
 	if first {

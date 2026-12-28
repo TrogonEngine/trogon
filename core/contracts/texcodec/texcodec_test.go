@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/draw"
 	"image/png"
@@ -484,5 +485,74 @@ func TestEAC(t *testing.T) {
 	decodeEAC11(b[:], px[:], 0)
 	if got, want := int(px[0][0]), (min(255*8+4+14, 2047)*255+1023)/2047; got != want {
 		t.Errorf("R11 = %d, want %d", got, want)
+	}
+}
+
+// TestASTCOppositeColours: a block of two colours keeps both, also where
+// they differ by as much up in one channel as down in another.
+func TestASTCOppositeColours(t *testing.T) {
+	for _, c := range [][2][4]byte{
+		{{255, 0, 0, 255}, {0, 255, 0, 255}},
+		{{255, 0, 0, 255}, {0, 0, 255, 255}},
+		{{255, 255, 0, 255}, {255, 0, 255, 255}},
+		{{200, 100, 50, 255}, {100, 200, 50, 255}},
+		{{255, 255, 255, 0}, {0, 0, 0, 255}},
+		{{255, 0, 0, 0}, {0, 0, 0, 255}},
+		{{101, 100, 100, 255}, {100, 101, 100, 255}},
+		{{0, 0, 90, 255}, {90, 0, 0, 0}},
+	} {
+		for f, n := range map[gfx.TextureFormat]int{gfx.FormatASTC4x4Unorm: 4, gfx.FormatASTC6x6UnormSRGB: 6, gfx.FormatASTC8x8Unorm: 8} {
+			var pix []byte
+			for i := range n * n {
+				pix = append(pix, c[i%n*2/n][:]...)
+			}
+			enc, err := Encode(f, pix, n, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dec, err := Decode(f, n, n, enc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range dec {
+				if d := int(dec[i]) - int(pix[i]); d < -4 || d > 4 {
+					t.Errorf("%s: %v beside %v decode as %v and %v", f, c[0], c[1], dec[:4], dec[4*n-4:4*n])
+					break
+				}
+			}
+		}
+	}
+}
+
+// TestDecodeBC7 decodes pseudo-random blocks of every mode, which between
+// them use every partition. The checksums are of what the BC7 decoder of
+// the Pillow library makes of the same blocks.
+func TestDecodeBC7(t *testing.T) {
+	seed := uint64(1)
+	for mode, want := range [8]uint32{0x88fc2a08, 0x2bff0f0c, 0x12b6fac7, 0xc176451e, 0x7ac4c003, 0x25238728, 0x32b19f1c, 0x3dd384c6} {
+		sum := crc32.NewIEEE()
+		for range 1024 {
+			var b [16]byte
+			for i := range 2 {
+				seed ^= seed << 13
+				seed ^= seed >> 7
+				seed ^= seed << 17
+				binary.LittleEndian.PutUint64(b[8*i:], seed)
+			}
+			b[0] = b[0]&^(2<<mode-1) | 1<<mode
+			px, err := DecodeBC7(b[:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range px {
+				sum.Write(p[:])
+			}
+		}
+		if got := sum.Sum32(); got != want {
+			t.Errorf("mode %d: checksum %#08x, want %#08x", mode, got, want)
+		}
+	}
+	if _, err := DecodeBC7(make([]byte, 16)); !errors.Is(err, ErrInvalidBlock) {
+		t.Errorf("reserved mode: %v", err)
 	}
 }

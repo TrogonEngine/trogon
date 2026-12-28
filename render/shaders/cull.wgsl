@@ -38,20 +38,34 @@ fn cs_late_setup(@builtin(global_invocation_id) id: vec3<u32>) {
 
 #include "hzb_test.wgsl"
 
+// All the meshlet's triangles face away. The test runs in the mesh's own
+// space: an uneven scale changes the angles between the normals, so the baked
+// cone does not hold in the world.
+fn faces_away(job: CullJob, m: CullMeshlet) -> bool {
+    let a = job.transform[0].xyz;
+    let b = job.transform[1].xyz;
+    let c = job.transform[2].xyz;
+    let x = cross(b, c);
+    let det = dot(a, x);
+    if (m.cone.w >= 1.0 || det == 0.0) {
+        return false;
+    }
+    // The eye of a parallel view is a direction, the same from every point.
+    let parallel = frame.proj[3].w != 0.0;
+    let back = vec3<f32>(frame.view[0].z, frame.view[1].z, frame.view[2].z);
+    let to_eye = select(frame.camera_pos.xyz - job.transform[3].xyz, back, parallel);
+    let eye = vec3<f32>(dot(x, to_eye), dot(cross(c, a), to_eye), dot(cross(a, b), to_eye)) / det;
+    let look = select(m.apex.xyz, vec3<f32>(0.0), parallel) - eye;
+    return dot(normalize(look), m.cone.xyz) >= m.cone.w;
+}
+
 // The meshlet's sphere in world space, or w < 0 when it is outside the
 // frustum or all its triangles face away.
 fn test(job: CullJob, m: CullMeshlet) -> vec4<f32> {
     let c = (job.transform * vec4<f32>(m.sphere.xyz, 1.0)).xyz;
     let r = m.sphere.w * job.scale.x;
-    if (outside(c, r)) {
+    if (outside(c, r) || faces_away(job, m)) {
         return vec4<f32>(c, -1.0);
-    }
-    if (m.cone.w < 1.0) {
-        let apex = (job.transform * vec4<f32>(m.apex.xyz, 1.0)).xyz;
-        let axis = normalize((job.transform * vec4<f32>(m.cone.xyz, 0.0)).xyz);
-        if (dot(normalize(apex - frame.camera_pos.xyz), axis) >= m.cone.w) {
-            return vec4<f32>(c, -1.0); // every triangle faces away
-        }
     }
     return vec4<f32>(c, r);
 }

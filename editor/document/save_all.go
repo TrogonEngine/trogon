@@ -77,7 +77,7 @@ func saveDocuments(docs []*Document, checkClean bool, decisions map[*Document]Re
 
 // ErrForeground reports that a save prepared with PrepareSave needs the
 // document thread after all: a scene changed on disk and needs a merge,
-// a Git conflict waits for its decisions, or a prefab write or a move
+// a Git conflict file lies next to it, or a prefab write or a move
 // between rooms is pending. Nothing was published. Save again with
 // SaveResolved, which does that work on the caller's goroutine.
 var ErrForeground = errors.New("save needs the document thread")
@@ -109,7 +109,7 @@ type plannedSave struct {
 	ours         []byte // the captured scene, before canonicalScene
 	journal      journalPosition
 	types        *world.Types
-	prefabs      bool // instances: check the sources they came from
+	prefabs      bool // instances or prefab writes: check the sources
 	used         map[uuid.UUID]sceneWrite
 	pending      []pendingPrefab // prefab writes of the whole project
 	prefabWrites map[uuid.UUID]sceneWrite
@@ -150,7 +150,8 @@ func prepareSave(docs []*Document, checkClean bool, decisions map[*Document]Reso
 		s := &plannedSave{
 			d: d, name: d.w.Name(), dirty: d.Dirty(), relinked: d.relinked, moves: len(d.pendingMoves) > 0,
 			revision: d.Revision(), current: d.current, base: d.base, journal: d.journal.position(),
-			prefabs: d.files != nil, prefabWrites: maps.Clone(d.prefabWrites),
+			// A promotion stays pending after the last instance is gone.
+			prefabs: d.files != nil || len(d.prefabWrites) > 0, prefabWrites: maps.Clone(d.prefabWrites),
 		}
 		if s.dirty {
 			var err error
@@ -190,6 +191,11 @@ func (p *SavePlan) write() error {
 		sidecar, err := readSidecar(path + merge.GitSidecarSuffix)
 		if err != nil {
 			return err
+		}
+		if !p.background {
+			if sidecar, err = s.d.retireSidecar(sidecar); err != nil {
+				return err
+			}
 		}
 		if sidecar == nil && p.decisions[s.d].git != ([32]byte{}) {
 			return ErrExternal
@@ -358,11 +364,11 @@ func (d *Document) checkPaired(peer *Document, order int64) error {
 	if _, pending := peer.pendingMoves[order]; pending {
 		return ErrPaired
 	}
-	ours, err := d.holdsMove(order, peer.w.Name())
+	ours, _, err := d.findMove(order, peer.w.Name())
 	if err != nil {
 		return err
 	}
-	theirs, err := peer.holdsMove(order, d.w.Name())
+	theirs, _, err := peer.findMove(order, d.w.Name())
 	if err != nil {
 		return err
 	}
@@ -372,27 +378,27 @@ func (d *Document) checkPaired(peer *Document, order int64) error {
 	return nil
 }
 
-// holdsMove reports whether the room move with this order and peer is
-// among the steps applied to d. Steps are in commit order, so the search
-// stops at the first older one.
-func (d *Document) holdsMove(order int64, peer string) (bool, error) {
+// findMove looks for the room move with this order and peer among the steps
+// applied to d. Steps are in commit order, so the search stops at the first
+// older one.
+func (d *Document) findMove(order int64, peer string) (bool, record, error) {
 	for i := d.history.cursor - 1; i >= 0; i-- {
 		s, err := d.at(i)
 		if err != nil {
-			return false, err
+			return false, record{}, err
 		}
 		r, err := d.journal.read(s)
 		if err != nil {
-			return false, err
+			return false, record{}, err
 		}
 		if r.Order == order && r.Peer == peer {
-			return true, nil
+			return true, r, nil
 		}
 		if r.Order != 0 && r.Order < order {
 			break
 		}
 	}
-	return false, nil
+	return false, record{}, nil
 }
 
 func publishScenes(writes []sceneWrite) error { return publishChecked(writes, nil) }

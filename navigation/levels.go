@@ -164,6 +164,17 @@ func (p *LevelPlan) walk(r *LevelRoute, from, to LevelPoint) Path {
 	return path
 }
 
+// least returns what a walk on one surface costs at least.
+func (p *LevelPlan) least(from, to LevelPoint) float64 {
+	g := p.rooms[from.Surface].Grid
+	if g.links != nil {
+		return 0 // one may be cheaper than walking
+	}
+	var r rates
+	r.resolve(&g, p.q.Profile)
+	return float64(float64(distance(from.Cell, to.Cell)) * float64(r.lowest) / unit)
+}
+
 type arrival struct {
 	at   LevelPoint
 	cost float64
@@ -174,7 +185,8 @@ type arrival struct {
 
 // Find runs Dijkstra over the start and reachable landings. Each edge
 // includes a grid walk and a crossing. A complete path takes precedence
-// over a cheaper partial one ending before an unloaded surface.
+// over a cheaper partial one ending before an unloaded surface. When Limit
+// runs out it is the cheapest complete one found until then, if any.
 func (p *LevelPlan) Find() LevelRoute {
 	q := p.q
 	if _, ok := p.rooms[q.Start.Surface]; !ok {
@@ -215,7 +227,7 @@ func (p *LevelPlan) Find() LevelRoute {
 		n := nodes[i]
 		if n.at.Surface == q.Goal.Surface {
 			path := p.walk(&r, n.at, q.Goal)
-			if path.Failure.Reason == Exhausted {
+			if path.Failure.Reason == Exhausted && r.Reason != Complete {
 				r.Reason, r.Missing = Exhausted, LevelID{}
 				return r
 			}
@@ -240,8 +252,12 @@ func (p *LevelPlan) Find() LevelRoute {
 			if j, ok := seen[b]; ok && nodes[j].done {
 				continue
 			}
+			crossing := float64(float64(Link{Cost: l.Cost}.fixed()) / stepUnit)
+			if r.Reason == Complete && n.cost+p.least(n.at, a)+crossing >= end.cost {
+				continue // no way through here can beat the one found
+			}
 			path := p.walk(&r, n.at, a)
-			if path.Failure.Reason == Exhausted {
+			if path.Failure.Reason == Exhausted && r.Reason != Complete {
 				r.Reason, r.Missing = Exhausted, LevelID{}
 				return r
 			}
@@ -256,7 +272,7 @@ func (p *LevelPlan) Find() LevelRoute {
 			if !room.contains(b.Cell) || !room.Grid.Open(room.local(b.Cell)) {
 				continue
 			}
-			cost := n.cost + path.Cost + float64(float64(Link{Cost: l.Cost}.fixed())/stepUnit)
+			cost := n.cost + path.Cost + crossing
 			next := arrival{at: b, cost: cost, prev: i, leg: LevelLeg{a.Surface, path, index}}
 			if j, ok := seen[b]; !ok {
 				seen[b] = len(nodes)

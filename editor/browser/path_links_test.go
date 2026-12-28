@@ -63,6 +63,35 @@ func TestProfileLinks(t *testing.T) {
 	linkOK(t, f.Values.CheckFiles(dir))
 }
 
+// The settings cannot hold every name that a file may have.
+func TestMoveKeepsSettingsReadable(t *testing.T) {
+	r, _ := setup(t)
+	dir := r.Name()
+	linkOK(t, projectcfg.CreateScene(dir, "boss.scene"))
+	free := func(name string) {
+		t.Helper()
+		linkOK(t, MoveAll(t.Context(), r, []Moved{{"boss.scene", name}}, nil, nil))
+		linkOK(t, MoveAll(t.Context(), r, []Moved{{name, "boss.scene"}}, nil, nil))
+	}
+	free("Boss, final.scene") // the settings do not name it yet
+	f, err := projectcfg.ReadSettings(dir)
+	linkOK(t, err)
+	f.Values.GameScene = "boss.scene"
+	linkOK(t, f.Save(f.Values))
+	for _, name := range []string{"Boss, final.scene", "boss 2.SCENE"} {
+		if _, err := ReviewMove(t.Context(), r, "boss.scene", name); err == nil {
+			t.Errorf("a move to %s breaks the settings", name)
+		}
+		if err := MoveAll(t.Context(), r, []Moved{{"boss.scene", name}}, nil, nil); err == nil {
+			t.Errorf("moved to %s", name)
+		}
+	}
+	free("Boss - final.scene")
+	f, err = projectcfg.ReadSettings(dir)
+	linkOK(t, err)
+	linkOK(t, f.Values.CheckFiles(dir))
+}
+
 // screens makes a folder ui with a screen that shows some pictures of it.
 func screens(t *testing.T) *os.Root {
 	t.Helper()
@@ -251,4 +280,41 @@ func TestImportEncodedModel(t *testing.T) {
 	_, err := ImportFile(t.Context(), r, ".", filepath.Join(dir, "kit.gltf"))
 	linkOK(t, err)
 	contents(t, r, "old wood.png")
+}
+
+// A form shows a picture that it gets through a property.
+func TestFormPictures(t *testing.T) {
+	r := screens(t)
+	linkOK(t, r.WriteFile("ui/Item.screen", []byte(`Stack {
+    property icon: "small.png"
+    property label: "nothing.png"
+    Image { source: icon }
+    Text { text: "back.png" }
+}
+`), 0o644))
+	linkOK(t, r.WriteFile("ui/hud.screen", []byte(`Column {
+    Text { text: "unused.png"; when width < 720 { text: "unused.png" } }
+    Item { icon: "icons/rope.png"; label: "Rope"; when width < 720 { icon: "icons/map.png" } }
+    Slot { icon: "back.png" }
+    Text { text: "unused.png" }
+}
+`), 0o644))
+	g, err := Inspect(t.Context(), r)
+	linkOK(t, errors.Join(err, g.Complete()))
+	for name, want := range map[string]int{"ui/back.png": 1, "ui/small.png": 1, "ui/icons/rope.png": 1, "ui/icons/map.png": 1, "ui/unused.png": 0} {
+		if got := len(g.Consumers[name]); got != want {
+			t.Errorf("%s is used %d times, want %d: %v", name, got, want, g.Consumers[name])
+		}
+	}
+	if len(g.Broken) != 0 {
+		t.Error(g.Broken)
+	}
+	var by *UsedError
+	if _, err := TrashAll(t.Context(), r, []Item{{Path: "ui/icons/rope.png"}}, nil); !errors.As(err, &by) || by.By != "ui/hud.screen" {
+		t.Error("trashed a picture that a form shows:", err)
+	}
+	linkOK(t, MoveAll(t.Context(), r, []Moved{{"ui/icons/rope.png", "ui/cord.png"}}, nil, nil))
+	if text := string(contents(t, r, "ui/hud.screen")); !strings.Contains(text, `Item { icon: "cord.png"; label`) {
+		t.Error(text)
+	}
 }

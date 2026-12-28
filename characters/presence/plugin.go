@@ -21,7 +21,7 @@
 // at rest. A rig with clips ([Rig.Motion]) plays them through package anim:
 // its gait by Character.Speed, idle when standing, and Character.Motion over
 // it. That is [SystemAnimate], which writes where the joints are in the world
-// after world.propagate. Without clips, or with Config.Still, animation or
+// after world.propagate and before physics.step. Without clips, or with Config.Still, animation or
 // gameplay moves the joints instead, between SystemPerform and
 // world.propagate, finding them with [Cast.Joints] or [JointID]. Either adds
 // the gaze (Character.Eyes and Head) as it likes.
@@ -40,7 +40,9 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/physics/ragdoll"
 )
 
 // ID is the plugin's ID.
@@ -50,7 +52,8 @@ const ID = "characters.presence"
 // writes a characters.character or gfx.morph_weights, or queues commands,
 // runs before or after SystemPerform, and one after world.propagate that
 // writes a characters.character, world.transform or world.global_transform
-// before or after SystemAnimate; one in PostUpdate that writes
+// before or after SystemAnimate, which physics.step follows, see
+// [Config.AnimateAfter]; one in PostUpdate that writes
 // *gfx.Packets, before or after SystemDraw, see [Config.DrawAfter].
 const (
 	SystemPerform = "characters.perform"
@@ -80,6 +83,11 @@ type Config struct {
 	// that have no order with it yet, such as terrain.draw. Without any,
 	// skinned parts are drawn rigid, at rest.
 	DrawAfter []string
+	// AnimateAfter names the FixedUpdate systems between world.propagate
+	// and physics.step that use a world.global_transform before
+	// SystemAnimate writes those of the joints and have no order with it
+	// yet, such as terrain.ground.
+	AnimateAfter []string
 	// Detail is how small a part of a character gets on the screen, in
 	// pixels, before its joints stop moving on their own: fingers and toes
 	// first. 0 poses every joint at any distance.
@@ -143,7 +151,7 @@ func (*Plugin) Requires() []core.Capability { return []core.Capability{world.Cap
 
 // OptionalAfter implements [core.Plugin].
 func (*Plugin) OptionalAfter() []core.Capability {
-	return []core.Capability{gfx.CapRenderer, assets.CapAssets}
+	return []core.Capability{gfx.CapRenderer, assets.CapAssets, physics.Capability}
 }
 
 // Build registers the components, a Cast on every world and the systems.
@@ -180,14 +188,19 @@ func (p *Plugin) Build(app *core.App) error {
 		return err
 	}
 	if p.cat.moves && !p.cfg.Still {
-		// It writes no world state.
-		if err := systems.AddSystem(core.FixedUpdate, world.System{Derived: true, Run: p.pose.run, Decl: core.System{
+		animate := core.System{
 			Name:   SystemAnimate,
-			After:  []string{"world.propagate", SystemPerform},
+			After:  append([]string{"world.propagate", SystemPerform}, p.cfg.AnimateAfter...),
 			Before: []string{"world.flush"},
-			Reads:  core.Types(core.T[Character](), core.T[world.Transform]()),
+			Reads:  core.Types(core.T[Character](), core.T[world.Transform](), core.T[ragdoll.Ragdoll](), core.T[ragdoll.Link]()),
 			Writes: core.Types(core.T[world.GlobalTransform]()),
-		}}); err != nil {
+		}
+		if app.HasCapability(physics.Capability) {
+			// ragdoll.follow takes joints over after that step.
+			animate.Before = append(animate.Before, physics.SystemStep)
+		}
+		// It writes no world state.
+		if err := systems.AddSystem(core.FixedUpdate, world.System{Derived: true, Run: p.pose.run, Decl: animate}); err != nil {
 			return err
 		}
 	}

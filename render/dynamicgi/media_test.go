@@ -71,3 +71,26 @@ func TestVulkanProbeMedia(t *testing.T) {
 		prior = red
 	}
 }
+
+// Zero stands for the range from the brightness, and an area light's
+// range starts at its edge, as for the surfaces.
+func TestProbeMediaLampRange(t *testing.T) {
+	source := func(l gfx.Light) vec {
+		l.Color, l.Intensity, l.Volumetric = vec{1, 1, 1}, 4, 1
+		p := gfx.FramePacket{FogVolumes: []gfx.FogVolume{{Density: 1, Color: vec{1, 1, 1}, Transform: mgl32.Ident4()}}, Lights: []gfx.Light{l}}
+		return probeMedia(nil, &p, skyLighting{}, gfx.DirectionalLight{})[0].source
+	}
+	at := vec{0, 2, 0}
+	want := source(gfx.Light{Position: at, Range: 20})
+	if want[0] <= 0 {
+		t.Fatal("no light in the fog", want)
+	}
+	for _, l := range []gfx.Light{{Position: at}, {Type: gfx.LightRect, Position: at, Width: 4, Height: 1, Range: .5}} {
+		if got := source(l); got != want {
+			t.Errorf("%+v: %v, want %v", l, got, want)
+		}
+	}
+	if got := source(gfx.Light{Position: at, Range: 1.9}); got != (vec{}) {
+		t.Error("out of range", got)
+	}
+}

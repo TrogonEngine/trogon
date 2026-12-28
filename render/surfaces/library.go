@@ -45,6 +45,8 @@ func noise(x, y float64, n int) float64 {
 	return (h(i, j)*(1-u)+h(i+1, j)*u)*(1-v) + (h(i, j+1)*(1-u)+h(i+1, j+1)*u)*v
 }
 
+// Generate makes the maps of a finish, n texels a side. As for [Import], the
+// normals have +Y up in the picture, against V.
 func Generate(kind Finish, n int) (Set, error) {
 	if n < 32 || n > 2048 || n&(n-1) != 0 {
 		return Set{}, fmt.Errorf("material size must be a power of two from 32 to 2048")
@@ -110,7 +112,8 @@ func Generate(kind Finish, n int) (Set, error) {
 	for i := range heights {
 		x, y := i%n, i/n
 		sample := func(x, y int) float32 { return float32(heights[(y+n)%n*n+(x+n)%n]) }
-		d := mgl32.Vec3{sample(x-1, y) - sample(x+1, y), sample(x, y-1) - sample(x, y+1), float32(128) / float32(n)}.Normalize()
+		// Rows run down along V, and green is the normal's lean up.
+		d := mgl32.Vec3{sample(x-1, y) - sample(x+1, y), sample(x, y+1) - sample(x, y-1), float32(128) / float32(n)}.Normalize()
 		for j := range 3 {
 			norm[i*4+j] = byteOf(.5 + .5*float64(d[j]))
 		}

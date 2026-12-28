@@ -268,3 +268,68 @@ func TestSceneParentSharingPrefabID(t *testing.T) {
 		t.Fatalf("parent %s, want %s", got, root)
 	}
 }
+
+// TestPrefabParentOverrideLoop: a parent override that makes a loop, or a
+// re-homing that would, leaves every entity under the instance's parent.
+func TestPrefabParentOverrideLoop(t *testing.T) {
+	prefab, r, a, b, c, added, owner := id(100), id(1), id(2), id(3), id(4), id(20), id(50)
+	none := uuid.UUID{}
+	root := ent(r, 0, none)
+	root.Components = append(root.Components, parentComp(none)) // so that an override can set it
+	second := ent(b, 0, none)
+	second.Components = append(second.Components, parentComp(none))
+	type links map[uuid.UUID]uuid.UUID
+	for _, tc := range []struct {
+		name    string
+		prefab  []world.SceneEntity
+		parents links // the overrides
+		added   []world.SceneEntity
+		removed []uuid.UUID
+		want    links // in prefab space; owner is the instance's parent
+		diags   []string
+	}{
+		{"the prefab moved c under a", []world.SceneEntity{root, ent(a, 0, r), ent(c, 0, a)}, links{a: c}, nil, nil,
+			links{r: owner, a: r, c: a}, []string{"orphan_override"}},
+		{"under itself", []world.SceneEntity{root, ent(a, 0, r)}, links{a: a}, nil, nil,
+			links{r: owner, a: r}, []string{"orphan_override"}},
+		{"root under its child", []world.SceneEntity{root, ent(a, 0, r)}, links{r: a}, nil, nil,
+			links{r: owner, a: r}, []string{"orphan_override"}},
+		{"root outside", []world.SceneEntity{root, ent(a, 0, r)}, links{r: owner}, nil, nil,
+			links{r: owner, a: r}, []string{"rehomed"}},
+		{"above the root, outside", []world.SceneEntity{root, ent(a, 0, r), second}, links{r: b, b: owner}, nil, nil,
+			links{r: b, a: r, b: owner}, []string{"rehomed"}},
+		{"taking one back closes another", []world.SceneEntity{root, ent(a, 0, c), ent(b, 0, c), ent(c, 0, a)}, links{a: r, c: b}, nil, nil,
+			links{r: owner, a: r, b: c, c: a}, []string{"orphan_override"}},
+		{"under an added child", []world.SceneEntity{root, ent(a, 0, r)}, links{a: added}, []world.SceneEntity{ent(added, 0, a)}, nil,
+			links{r: owner, a: r, added: a}, []string{"orphan_override"}},
+		{"its own parent is removed", []world.SceneEntity{root, ent(a, 0, b), ent(b, 0, r), ent(c, 0, a)}, links{a: c}, nil, []uuid.UUID{b},
+			links{r: owner, a: r, c: a}, []string{"orphan_override", "rehomed"}},
+	} {
+		in := world.Instance{ID: id(10), Prefab: prefab, Parent: owner, Added: tc.added, Removed: tc.removed}
+		for _, e := range []uuid.UUID{r, a, b, c} {
+			if to, ok := tc.parents[e]; ok {
+				in.Overrides = append(in.Overrides, world.Override{Entity: e, Component: "world.parent", Field: "entity", Value: core.UUIDValue(to)})
+			}
+		}
+		sc := &world.Scene{Entities: []world.SceneEntity{ent(owner, 0, none)}, Instances: []world.Instance{in}}
+		flat, diags, err := world.Expand(sc, library{prefab: {Entities: tc.prefab}}.source, worldtest.NewTypes())
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if k := diagKinds(diags); !slices.Equal(k, tc.diags) {
+			t.Errorf("%s: diagnostics %+v, want %v", tc.name, diags, tc.diags)
+		}
+		parents, _ := flatInfo(flat)
+		scene := func(e uuid.UUID) uuid.UUID {
+			if e == owner || e == added {
+				return e
+			}
+			return world.SubID(in.ID, e)
+		}
+		for e, want := range tc.want {
+			if got := parents[scene(e)]; got != scene(want) {
+				t.Errorf("%s: entity %s hangs from %s, want %s", tc.name, e, got, scene(want))
+			}
+		}
+	}
+}

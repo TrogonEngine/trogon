@@ -8,7 +8,7 @@ These features add to the authored sky, fog and clouds of [ATMOSPHERE.md](../ATM
 
 - `Sun.Color` and `Moon.Color` become the light above the air. White of about 2.5 suits an `Exposure` of 1. The renderer reddens and dims them by the air they cross, and sets them behind the horizon.
 - The sky lights the scene: ambient light, reflections, water and everything that a ray sees when it misses the scene come from one capture of it. It is taken again when the sun has moved by a tenth of a degree, or less near the horizon. `SkyRefreshFrames` spaces captures out.
-- Distant geometry fades into the sky in front of it. Blended surfaces and particles do so too.
+- Distant geometry fades into the sky in front of it. Blended surfaces, particles and `gfx.Volume` smoke do so too.
 - The `Color` of fog is the share of light it scatters, from 0 to 1. The renderer multiplies it by the sky's light, so fog darkens at night by itself.
 - Stars come out as the sky darkens. `Daylight.StarAngle` turns them and `Daylight.SunRadius` enlarges the sun's disc.
 
@@ -27,7 +27,7 @@ The tables, the sky and the veil took 0.1 ms at 1920x1080 on an RTX 3070 Ti. Wit
 - The sun, the moon and the sky light them. So do the lights that have `Volumetric` set, tubes included. Fog beams read both conventional shadow slots and virtual pages. A beam requests coverage even in empty air. Missing pages leave the beam lit.
 - Enable `Environment.FogVolumes.SkyOcclusion` to test five directions toward the sky. `Indoors` remains available for enclosed spaces. Ray-traced views also test sunlight against offscreen casters. These tests use up to 65,536 static triangles when available and conservative boxes for other opaque casters.
 - Glossy reflection rays intersect the nearest 16 local fog volumes even beyond the image.
-- Glass, particles and other blended surfaces show the fog in front of them. So does the frame's other fog.
+- Glass, particles, smoke, fire and other blended things show the fog in front of them. So does the frame's other fog.
 - A view draws the nearest `gfx.MaxFogVolumes` up to `Distance`. The rest are counted in `Stats.FogVolumes`.
 
 The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance. A cell is about a tenth as deep as it is far away. An edge or a cloud smaller than a cell is blurred, and the shadow of a thin post far away is lost. The grid reuses light across frames. A light that changes or moves invalidates history inside both the old and new beam.
@@ -43,7 +43,7 @@ The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance
 - Their shadow falls on everything that the sun or the moon lights: surfaces, water, particles, both kinds of fog and the hits of rays. `Shadow` weakens it.
 - Reflections, ambient light and rays that miss the scene see the clouds in the capture of the sky. It is taken again when they have moved by some 60 metres.
 - Rain hangs under the clouds as grey shafts. `CloudCover.At` tells a game how hard it rains at a place, for drops, puddles and sounds.
-- Pass the wind's velocity times the time as `Offset`, and a slow count of metres as `Churn`.
+- Pass the wind's velocity times the time as `Offset` (if the wind changes, add up velocity times duration, or the clouds jump), and a slow count of metres as `Churn`.
 
 Set `Environment.UpperCloudCover` for a second map whose base is at or above the top of the first deck. Its wind, coverage and shadows are independent. The lower deck's `Resolution` controls both. The default `gfx.CloudHalf` reuses previous samples. Choose `gfx.CloudAdaptive` to refill samples during rapid flight or `gfx.CloudFull` for a fresh ray at every pixel.
 
@@ -66,7 +66,7 @@ The game triggers a stroke of lightning by adding a `gfx.Strike` to each packet,
 
 Add each strike a second before it happens, with a negative `Age`. The renderer uses that second to build pipelines and the maps for the shadows.
 
-`environment.Storm` triggers strikes at random times over a region, or only where a `CloudCover` rains. It keeps no state: `Append` fills a packet for a time, and `Between` lists the strikes of a frame so that the game can queue their thunder.
+`environment.Storm` triggers strikes at random times over a region, or only where a `CloudCover` rains. Its `Clouds` returns the cover at a given time, with the `Offset` that the wind had given it then, so that a strike stays in its place while the clouds move on. It keeps no state: `Append` fills a packet for a time, and `Between` lists the strikes of a frame so that the game can queue their thunder.
 
 A strike cost 0.15 ms at 1920x1080 on an RTX 3070 Ti, in the clouds that it lights. A view draws at most `gfx.MaxStrikes` at once. Reflections show the lit clouds but not the bolt.
 

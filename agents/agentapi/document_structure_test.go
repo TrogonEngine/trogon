@@ -4,6 +4,7 @@ package agentapi_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -166,5 +167,94 @@ func TestMergeStructuralFork(t *testing.T) {
 	c.ok(agent.MethodHistoryRevertSession, agent.RevertSessionParams{World: doc}, &hist)
 	if got := docSnapshot(t, h, d); hist.Reverted != 2 || got != before {
 		t.Fatalf("history.revert_session: %+v\n%s", hist, got)
+	}
+}
+
+// TestParentCycle: a merge does not make a parent cycle, and a scene that
+// already holds one does not hang the commands that walk its parents.
+func TestParentCycle(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, store.New())
+	d := openDoc(t, h)
+	c := h.session("a", tokenA)
+	const doc = "edit:room.scene"
+	at := map[string]map[string]json.RawMessage{"world.transform": {}}
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: []agent.BatchCommand{
+		{Op: agent.OpSpawn, Entity: id(1), Components: at}, {Op: agent.OpSpawn, Entity: id(2), Components: at}}}, nil)
+	c.ok(agent.MethodWorkspaceFork, agent.ForkParams{World: doc, Workspace: "ws:1"}, nil)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{{Op: agent.OpReparent, Entity: id(1), Parent: id(2)}}}, nil)
+	onApp(t, h, func() {
+		if _, err := d.Reparent([]uuid.UUID{id(2)}, id(1)); err != nil {
+			t.Error(err)
+		}
+	})
+	var m agent.MergeResult
+	c.ok(agent.MethodWorkspaceMerge, agent.MergeParams{World: "ws:1", IdempotencyKey: "m"}, &m)
+	if m.Applied || len(m.Conflicts) != 2 || m.Conflicts[0].Reason != "cycle" {
+		t.Fatalf("%+v", m)
+	}
+
+	// As a scene edited by hand could hold it.
+	onApp(t, h, func() {
+		w, _ := h.app.World("ws:1")
+		st, _ := world.StoreOf(w)
+		e, _ := st.Lookup(id(2))
+		p, err := st.Add(e, world.ParentComponentID)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		p.(*world.Parent).Entity = id(1)
+		st.HierarchyChanged()
+	})
+	c.fail(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{{Op: agent.OpDespawn, Entity: id(1)}}, DryRun: true}, core.CodeInvalid)
+	c.fail(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{{Op: agent.OpReparent, Entity: uuid.MustParse(wsDoor), Parent: id(1)}}}, core.CodeInvalid)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{
+		{Op: agent.OpReparent, Entity: id(1)}, {Op: agent.OpDespawn, Entity: id(1)}}}, nil)
+}
+
+// TestRollbackKeepsLinks: a dry run leaves a link to a parent that the game
+// destroyed, and an empty name, as they are stored.
+func TestRollbackKeepsLinks(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, store.New())
+	c := h.session("a", tokenA)
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:1"}, nil)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{
+		{Op: agent.OpSpawn, Entity: id(1)}, {Op: agent.OpSpawn, Entity: id(2), Parent: id(1)}, {Op: agent.OpSpawn, Entity: id(3)}}}, nil)
+	onApp(t, h, func() {
+		w, _ := h.app.World("ws:1")
+		st, _ := world.StoreOf(w)
+		gone, _ := st.Lookup(id(1))
+		child, _ := st.Lookup(id(2))
+		_, err := st.Add(child, world.NameComponentID)
+		if err := errors.Join(err, st.Destroy(gone)); err != nil {
+			t.Error(err)
+		}
+	})
+	state := func() (link uuid.UUID, hash string) {
+		onApp(t, h, func() {
+			w, _ := h.app.World("ws:1")
+			st, _ := world.StoreOf(w)
+			e, _ := st.Lookup(id(2))
+			if p, ok := st.Get(e, world.ParentComponentID).(*world.Parent); ok {
+				link = p.Entity
+			}
+		})
+		var res agent.SimResult
+		c.ok(agent.MethodSimStateHash, agent.WorldParams{World: "ws:1"}, &res)
+		return link, res.StateHash
+	}
+	link, hash := state()
+	if link != id(1) {
+		t.Fatal("the store dropped the link itself", link)
+	}
+	for _, cmd := range []agent.BatchCommand{
+		{Op: agent.OpReparent, Entity: id(2), Parent: id(3)},
+		{Op: agent.OpReparent, Entity: id(2)},
+		{Op: agent.OpDespawn, Entity: id(2)},
+	} {
+		c.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", DryRun: true, Commands: []agent.BatchCommand{cmd}}, nil)
+		if l, got := state(); l != link || got != hash {
+			t.Errorf("a dry %s changed the link to %s, the state from %s to %s", cmd.Op, l, hash, got)
+		}
 	}
 }

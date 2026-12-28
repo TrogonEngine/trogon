@@ -246,3 +246,60 @@ func TestLoopPoints(t *testing.T) {
 		}
 	}
 }
+
+// Important sounds take their voices at once, all of them, however recent the
+// last steal was. Equal ones still wait.
+func TestPriorityDoesNotWait(t *testing.T) {
+	m := New(stereo, 4)
+	b := make([]float32, 960)
+	for i := range uint32(4) {
+		m.Submit(play(i, a.SFX, tone(100)))
+	}
+	m.Render(b)
+	loud := play(10, a.SFX, tone(100))
+	loud.Sound.Gain = 2
+	m.Submit(loud)
+	m.Render(b)
+	if m.Steals() != 1 || !m.Audible(10) {
+		t.Fatal("no steal to wait for", m.Steals())
+	}
+	for i := range uint32(3) {
+		c := play(20+i, a.Voice, tone(440))
+		c.Sound.Priority = 100
+		m.Submit(c)
+	}
+	loud.ID, loud.Sound.Gain = 11, 4
+	m.Submit(loud)
+	m.Render(b)
+	if !m.Audible(20) || !m.Audible(21) || !m.Audible(22) || !m.Audible(10) || m.Audible(11) || m.Steals() != 4 || m.Mixed() != 4 {
+		t.Fatal("steals", m.Steals(), "mixed", m.Mixed())
+	}
+	for range 50 {
+		m.Render(b)
+	}
+	if !m.Audible(11) || m.Audible(10) || m.Steals() != 5 {
+		t.Fatal("equal priority never stole", m.Steals())
+	}
+}
+
+// Near is where a sound has its full level, and nothing is left at Far,
+// however short both are.
+func TestDistanceLimits(t *testing.T) {
+	for _, tc := range []struct{ near, far, at, want float32 }{
+		{0, 0, 1, 1}, {0, 0, 5, .2}, {-1, 0, 5, .2}, {.5, 0, .5, 1}, {.5, 0, 5, .1},
+		{.2, .8, .2, 1}, {.2, .8, .5, .2}, {.2, .8, .8, 0}, {.2, .8, 5, 0},
+		{0, 1, .9, 1}, {0, 1, 1, 0}, {0, 1, 5, 0},
+		{3, 2, 1.9, 1}, {3, 2, 2, 0}, {.5, 1.5, 5, 0}, {2, 30, 16, .0625},
+	} {
+		m := New(stereo, 1)
+		c := play(1, a.SFX, tone(0))
+		c.Sound.Spatial, c.Sound.Near, c.Sound.Far = true, tc.near, tc.far
+		c.Sound.Pose.Position[2] = -tc.at
+		m.Submit(c)
+		b := make([]float32, 960)
+		m.Render(b)
+		if got := b[958] / .25; math.Abs(float64(got-tc.want)) > 1e-6 {
+			t.Errorf("near %g, far %g: %g at %g m, want %g", tc.near, tc.far, got, tc.at, tc.want)
+		}
+	}
+}

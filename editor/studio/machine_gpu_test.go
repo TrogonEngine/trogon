@@ -2,6 +2,7 @@ package studio
 
 import (
 	"image"
+	"os"
 	"slices"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/trogonengine/trogon/editor/character"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 type machineDevice struct{ *null.Device }
@@ -158,5 +160,58 @@ func TestMachineGPUViewportLifecycle(t *testing.T) {
 	submit(false)
 	if e.machineLayer.owner != nil || len(e.machineLayer.instances) != 0 {
 		t.Fatal("retained preview handles")
+	}
+}
+
+// The animation graph shows a character in the colours of the normal view.
+func TestVulkanMachineColours(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("Vulkan")
+	}
+	e := openCharacterForTest(t, "mesh.character").s
+	dev, err := wgpu.Open(wgpu.Config{Backend: gfx.BackendVulkan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	r, err := render.New(dev, render.Config{DisableRayTracing: true, NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer e.figures.release()
+	defer e.machineLayer.release()
+	panel := image.Rect(0, 0, 400, 400)
+	shot := func(draw func(*render.Renderer, *gfx.FramePacket, image.Rectangle) bool) *image.RGBA {
+		t.Helper()
+		var p gfx.FramePacket
+		for range 4 {
+			p.Reset()
+			if !draw(r, &p, panel) {
+				t.Fatal("not drawn", e.status)
+			}
+			p.Views[0].Target = gfx.TargetOffscreen
+			if err := r.PrewarmFrame(&p); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Render(&p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		img := image.NewRGBA(panel)
+		if err := r.ReadView(0, img.Pix); err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	normal := shot(e.renderFigures)
+	e.openMachine()
+	graph := shot(e.renderMachinePreview)
+	// The background, and the navy, orange and teal parts.
+	for _, at := range []image.Point{{5, 5}, {200, 80}, {150, 200}, {200, 200}} {
+		a, b := normal.RGBAAt(at.X, at.Y), graph.RGBAAt(at.X, at.Y)
+		if absDiff(a.R, b.R) > 6 || absDiff(a.G, b.G) > 6 || absDiff(a.B, b.B) > 6 {
+			t.Error(at, "normal view", a, "graph", b)
+		}
 	}
 }

@@ -33,11 +33,16 @@ go run -tags trogon_rayquery ./cmd/rays -scene table -caustics 262144 -dispersio
 3. Each photon is drawn as a disc on the surface it hits. The discs' light adds
    up to the photon's, whatever their size.
 4. The picture accumulates over up to 64 frames, and over 6 while a light or a
-   caster moves. In a still scene the discs shrink, so edges get sharper.
+   caster moves. The same holds while an object in the straight way of the light
+   to a caster, or within eight radii of the caster, moves, changes its pose or
+   its material, or comes and goes, in the picture or outside it. In a still
+   scene the discs shrink, so edges get sharper.
 
 It works with raster lighting and with [traced lighting](path-tracing.md). Traced
 lighting otherwise lets light pass straight through glass with a tint. For the
 casters and lights above, the caustics take the place of that light.
+They also take the place of what those casters reflect of these lights onto a
+diffuse surface, which full paths would otherwise add a second time.
 
 ## Launch budgets
 
@@ -49,7 +54,7 @@ Every selected pair receives at least one launch. The shader divides power by th
 
 The real-time filter tracks one solid refractor with a sun or local lamp. It projects the previous beam onto the previous receiving plane, accounting for changes in the lamp's direction, distance, aperture position and receiver height. Sliding a flat receiver along its own plane leaves the spot in world space. Up to eight translating receivers among the 24 visible boxes can be tracked. Use stable `Instance.MotionID` values if draw order changes.
 
-Reprojection assumes a locally planar interface. The current 3×3 footprint bounds reused illumination at curved or dispersive edges. A cut, incompatible source, rotation, deformation or ambiguous set of moving beams discards history. Stationary scenes keep the usual long accumulation.
+Reprojection assumes a locally planar interface. The current 3×3 footprint bounds reused illumination at curved or dispersive edges. A cut, incompatible source, rotation or ambiguous set of moving beams discards history. Where the beams stay in place and only an object in their way, a pose or a material changes, the filter keeps the history within the new light of the neighbouring pixels. Stationary scenes keep the usual long accumulation.
 
 ## Indirect views
 
@@ -122,7 +127,8 @@ The GPU then looks them up at diffuse surfaces along camera paths, including
 surfaces visible through glass or in a reflection. Each photon contributes
 only to its receiving instance and compatible surface normals. Focused
 light goes into `Indirect` and therefore into `Beauty`. Only the selected
-light and glass pairs lose their straight transmission term.
+light and glass pairs lose their straight transmission term. After a diffuse
+gather, camera paths leave out what a selected caster reflects of its light.
 
 Spectral paths gather their own wavelength band. The 16 bands share launch
 positions, so the same budget covers fewer distinct positions than in RGB.

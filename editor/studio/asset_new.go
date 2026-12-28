@@ -39,7 +39,7 @@ func assetName(text, dir, ext string) (string, error) {
 
 func (e *studio) askNewAsset(what, ext string) {
 	ui := e.assetPanel
-	if ui == nil || ui.done != nil {
+	if ui == nil || ui.busy() {
 		return
 	}
 	dir := ui.dir
@@ -75,12 +75,12 @@ func (e *studio) askNewAsset(what, ext string) {
 			case "folder":
 				ui.folders = append(ui.folders, name) // until the scan finds it
 				ui.open(name)
-				e.assetOp("Creating "+name+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
+				e.assetJob("Creating "+name+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
 					res.note = "Created " + folderName(name) + " and opened it"
 					return nil
 				})
 			case "scene":
-				e.assetOp("Creating "+name+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
+				e.assetJob("Creating "+name+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
 					res.selected, res.note = name, "Created "+name+". Open shows it in the 3D view"
 					return nil
 				})
@@ -124,7 +124,7 @@ func (e *studio) createMaterial(name string) {
 		e.assetPanel.say(sentence(err), true)
 		return
 	}
-	e.assetOp("Creating "+name+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
+	e.assetJob("Creating "+name+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
 		if err := root.MkdirAll(path.Dir(name), 0o755); err != nil {
 			return err
 		}

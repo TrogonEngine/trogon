@@ -81,7 +81,12 @@ func (g *Game) decode(data []byte) error {
 		return errors.New("save does not match the level")
 	}
 	at := mgl32.Vec3(snap.Player)
-	if !(math.Abs(float64(at[0])) <= 1e6 && math.Abs(float64(at[2])) <= 1e6 && (at[1] == 0 || at[1] == 3)) || !g.clear(at, at) {
+	for _, v := range at {
+		if !(math.Abs(float64(v)) <= 1e6) {
+			return errors.New("invalid saved player location")
+		}
+	}
+	if !g.clear(at, at) {
 		return errors.New("invalid saved player location")
 	}
 	store, _ := world.StoreOf(g.World)

@@ -58,7 +58,7 @@ type AlembicClip struct {
 func (AlembicImporter) Name() string { return "alembic" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (AlembicImporter) Version() int { return 1 }
+func (AlembicImporter) Version() int { return 2 }
 
 // Extensions implements [Importer].
 func (AlembicImporter) Extensions() []string { return []string{".abc"} }
@@ -257,8 +257,11 @@ func (im *alembicImport) mesh() (*assets.Mesh, error) {
 	}
 	verts := make([]vertex, 0, n)
 	for _, part := range im.parts {
-		for _, uv := range part.uv {
+		for k, uv := range part.uv {
 			i := len(verts)
+			if !finite(rest.Positions[i][:]...) {
+				return nil, corrupt("%s: point %d is not finite", part.path, part.point[k])
+			}
 			verts = append(verts, vertex{p: rest.Positions[i], n: rest.Normals[i], uv: uv})
 		}
 	}
@@ -270,7 +273,7 @@ func (im *alembicImport) mesh() (*assets.Mesh, error) {
 	if len(idx) > lim.MaxIndices {
 		return nil, fmt.Errorf("%w: %d indices (limit %d)", assets.ErrLimit, len(idx), lim.MaxIndices)
 	}
-	generateTangents(verts, idx)
+	generateTangents(verts, idx, false)
 	first := 0
 	for i := len(im.idx) - 1; i >= 0; i-- {
 		if len(im.idx[i]) == 0 { // face sets took all of the object's faces

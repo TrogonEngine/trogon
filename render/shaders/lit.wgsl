@@ -208,7 +208,7 @@ fn fs_main(in: LitOut) ->
     let t = normalize(in.tangent.xyz - n * dot(n, in.tangent.xyz));
     let b = cross(n, t) * (in.tangent.w * side);
     var tn = normal_texel.xyz * 2.0 - vec3<f32>(1.0);
-    if (material.alpha.y > 1.5 || (game_filters() && material.alpha.y > 0.5)) {
+    if (material.alpha.y > 0.5) {
         tn.z = sqrt(max(0.0, 1.0 - dot(tn.xy, tn.xy)));
     }
     // Linear RGB mips store the mean normal. Unit vectors have variance
@@ -221,14 +221,28 @@ fn fs_main(in: LitOut) ->
     }
     n = normalize(t * tn.x + b * tn.y + n * tn.z);
 #endif
-#ifdef SURFACE_DECALS
     var metallic = clamp(material.params.x * mr_tex.b, 0.0, 1.0);
-    var albedo = base.rgb;
-    var emission = material.emissive.rgb * emissive_tex_c.rgb;
-    var occlusion = mix(1.0, occ_tex.r, material.params.w);
     var raw = clamp(material.params.y * mr_tex.g, 0.045, 1.0);
+    var albedo = base.rgb;
+    var occlusion = mix(1.0, occ_tex.r, material.params.w);
+    var emission = material.emissive.rgb * emissive_tex_c.rgb;
+    var layers: Layers;
+    layers.strand = strand;
+    layers.finish = material.surface;
+    layers.fibre = material.fibre;
+    let coat_maps = select(vec3<f32>(1.0), occ_tex.gba, (material.uv_sets.w & 1u) != 0u);
+    let glass_maps = select(vec2<f32>(1.0), mr_tex.ra, (material.uv_sets.w & 2u) != 0u);
+    layers.finish.w *= coat_maps.x;
+    let coat_roughness = material.coating.z * coat_maps.y;
+    layers.coat_alpha = max(0.04, coat_roughness * coat_roughness);
+    let dielectric_f0 = material.dielectric.rgb * coat_maps.z;
+    let thickness = material.transmission.w * glass_maps.y;
+    var weather_exposure = 1.0;
+    // @surface_graph
+#ifdef SURFACE_DECALS
     // Composite material inputs, before anti-aliasing and lighting. Use
     // the receiver's geometric normal for projection, even under overlaps.
+    // They lie on what the surface graph paints.
     let at = vec4<f32>(in.world, 1.0);
     for (var i = 0u; i < projections.count; i = i + 1u) {
         let box = projections.boxes[i];
@@ -288,26 +302,8 @@ fn fs_main(in: LitOut) ->
             emission = mix(emission, box.glow.rgb * glow, weight);
         }
     }
-#else
-    var metallic = clamp(material.params.x * mr_tex.b, 0.0, 1.0);
-    var raw = clamp(material.params.y * mr_tex.g, 0.045, 1.0);
-    var albedo = base.rgb;
-    let occlusion = mix(1.0, occ_tex.r, material.params.w);
-    var emission = material.emissive.rgb * emissive_tex_c.rgb;
 #endif
-    var layers: Layers;
-    layers.strand = strand;
-    layers.finish = material.surface;
-    layers.fibre = material.fibre;
-    let coat_maps = select(vec3<f32>(1.0), occ_tex.gba, (material.uv_sets.w & 1u) != 0u);
-    let glass_maps = select(vec2<f32>(1.0), mr_tex.ra, (material.uv_sets.w & 2u) != 0u);
-    layers.finish.w *= coat_maps.x;
-    let coat_roughness = material.coating.z * coat_maps.y;
-    layers.coat_alpha = max(0.04, coat_roughness * coat_roughness);
-    let dielectric_f0 = material.dielectric.rgb * coat_maps.z;
-    let thickness = material.transmission.w * glass_maps.y;
-    var weather_exposure = 1.0;
-    // @surface_graph
+    // @surface_lobes
     // Add variance in squared GGX width (alpha = roughness²).
     let alpha = raw * raw;
     var rough = raw;

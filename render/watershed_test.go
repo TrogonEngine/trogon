@@ -107,6 +107,40 @@ func TestVulkanCoast(t *testing.T) {
 	t.Log("25 frames, 05:00 to 19:00, peak storm, immersion and exit", cycle)
 }
 
+// The clouds and the mist go on from where they are when the wind changes,
+// however long the weather has run.
+func TestWindChange(t *testing.T) {
+	const tick = 1. / 60
+	var w WeatherCycle
+	x := Forecast{Hour: 12, Wind: mgl32.Vec2{5, -2}, Seconds: 7200 - tick}
+	at := func() (gfx.CloudLayer, gfx.VolumetricFog) {
+		p := &gfx.FramePacket{}
+		w.Apply(p, x, [2]float64{}, 0)
+		return p.Environment.Clouds, p.Environment.Fog
+	}
+	bank, fog := at()
+	for i, wind := range []mgl32.Vec2{{5, -2}, {5.5, -2}, {-30, 9}, {-30, 9}, {0, 0}} {
+		x.Wind = wind
+		x.Seconds += tick
+		if err := w.Advance(tick, x); err != nil {
+			t.Fatal(err)
+		}
+		b, f := at()
+		step, mist := b.Offset.Sub(bank.Offset), f.Offset.Sub(fog.Offset)
+		want := wind.Mul(-tick)
+		if step.Sub(want).Len() > .01 || mist.Sub(mgl32.Vec3{want[0], 0, want[1]}.Mul(.32)).Len() > .01 {
+			t.Errorf("tick %d with wind %v moves the clouds by %v and the mist by %v", i, wind, step, mist)
+		}
+		// A frame between two ticks goes on with the same wind.
+		x.Seconds += tick / 2
+		if c, _ := at(); c.Offset.Sub(b.Offset).Sub(want.Mul(.5)).Len() > .01 {
+			t.Errorf("half a tick with wind %v moves the clouds by %v", wind, c.Offset.Sub(b.Offset))
+		}
+		x.Seconds -= tick / 2
+		bank, fog = b, f
+	}
+}
+
 func TestRainAndRetainedWater(t *testing.T) {
 	w := WeatherCycle{Wetness: .9, Puddles: .78}
 	var packet gfx.FramePacket

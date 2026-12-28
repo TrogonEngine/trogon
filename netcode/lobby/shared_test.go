@@ -182,6 +182,74 @@ func TestSQLConcurrentMatching(t *testing.T) {
 	}
 }
 
+// Without a busy timeout SQLite answers at once with an error while another
+// connection has the file. Each operation waits for its turn all the same.
+func TestSQLiteWithoutTimeout(t *testing.T) {
+	ctx := t.Context()
+	file := filepath.Join(t.TempDir(), "lobby.db")
+	open := func() *sql.DB {
+		db, err := sql.Open("sqlite", file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		return db
+	}
+	other, err := open().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	var host *Cluster
+	q := Queue{MinPlayers: 1, MaxPlayers: 8}
+	player, server := netcode.PublicKey{1}, netcode.PublicKey{2}
+	var room Room
+	for _, op := range []struct {
+		name string
+		run  func() error
+	}{
+		{"open", func() (err error) { host, err = NewSQLCluster(ctx, open(), "test", 32); return }},
+		{"find or create", func() (err error) { room, err = host.FindOrCreate(ctx, player, q); return }},
+		{"room", func() error { _, err := host.Room(ctx, q, room.ID); return err }},
+		{"ready", func() error { _, err := host.SetReady(ctx, q, room.ID, player, true); return err }},
+		{"start", func() error { _, err := host.Start(ctx, q, room.ID, player, server); return err }},
+		{"recover", func() error { _, err := host.RecoverStart(ctx, q, room.ID, player, server); return err }},
+		{"confirm", func() error { return host.ConfirmStart(ctx, q, room.ID, player, server) }},
+	} {
+		if _, err := other.ExecContext(ctx, "BEGIN EXCLUSIVE"); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- op.run() }()
+		time.Sleep(200 * time.Millisecond)
+		if _, err := other.ExecContext(ctx, "COMMIT"); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("%s: %v", op.name, err)
+		}
+	}
+	// Players of two servers at the same moment.
+	hosts := []*Cluster{host, nil}
+	if hosts[1], err = NewSQLCluster(ctx, open(), "test", 32); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Go(func() {
+			key := netcode.PublicKey{byte(i + 1)}
+			r, err := hosts[i%2].FindOrCreate(ctx, key, q)
+			if err == nil {
+				err = hosts[i%2].Heartbeat(ctx, q, r.ID, key)
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+}
+
 // A server can finish the match even if every process that admitted a
 // player has exited. Each subprocess gets only a database path and role.
 func TestSQLProcessHandoff(t *testing.T) {

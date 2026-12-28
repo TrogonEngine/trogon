@@ -242,3 +242,78 @@ func TestSimOnFork(t *testing.T) {
 		t.Fatal("world.destroy left the sim copy", worlds(), base)
 	}
 }
+
+// TestBatchOnForeignWorkspace: a session cannot write to another session's
+// fork, whose merge would land the edit under the owner's name and scope.
+func TestBatchOnForeignWorkspace(t *testing.T) {
+	h := newHarness(t, agentapi.Config{Tokens: []agentapi.Token{
+		{AgentID: "a", Token: tokenA, Scopes: allScopes()},
+		{AgentID: "b", Token: tokenB, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeSim}}}}, store.New())
+	d := openDoc(t, h)
+	a, b := h.session("a", tokenA), h.session("b", tokenB)
+	a.ok(agent.MethodWorkspaceFork, agent.ForkParams{World: "edit:room.scene", Workspace: "ws:1"}, nil)
+	b.fail(agent.MethodCmdBatch, agent.BatchParams{World: "ws:1", Commands: []agent.BatchCommand{setDoor(9)}}, core.CodeDenied)
+	b.fail(agent.MethodSelectionTransform, map[string]any{"world": "ws:1", "entities": []string{wsDoor}, "translate": [3]float32{8, 0, 0}}, core.CodeDenied)
+	var m agent.MergeResult
+	a.ok(agent.MethodWorkspaceMerge, agent.MergeParams{World: "ws:1", IdempotencyKey: "m"}, &m)
+	if m.Applied || doorX(t, h, d) != 1 {
+		t.Fatal(m, doorX(t, h, d))
+	}
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:2"}, nil)
+	b.ok(agent.MethodCmdBatch, agent.BatchParams{World: "ws:2", Commands: []agent.BatchCommand{{Op: agent.OpSpawn, Entity: id(1)}}}, nil)
+}
+
+// TestPlanTokenCoversMovedChildren: a large delete needs a plan for what it
+// takes when it runs, also for children that the batch itself, or somebody
+// else since the dry run, put below the deleted entity.
+func TestPlanTokenCoversMovedChildren(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, store.New())
+	d := openDoc(t, h)
+	c := h.session("a", tokenA)
+	const doc = "edit:room.scene"
+	spawn := []agent.BatchCommand{{Op: agent.OpSpawn, Entity: id(1)}}
+	var gather []agent.BatchCommand
+	for n := 2; n <= 61; n++ {
+		spawn = append(spawn, agent.BatchCommand{Op: agent.OpSpawn, Entity: id(n)})
+		gather = append(gather, agent.BatchCommand{Op: agent.OpReparent, Entity: id(n), Parent: id(1)})
+	}
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: spawn}, nil)
+	entities := func() int {
+		var tree agent.TreeResult
+		c.ok(agent.MethodWorldTree, agent.TreeParams{World: doc}, &tree)
+		return tree.Total
+	}
+	remove := agent.BatchParams{World: doc, Commands: append(gather, agent.BatchCommand{Op: agent.OpDespawn, Entity: id(1)})}
+	plan := func() string {
+		t.Helper()
+		dry := remove
+		dry.DryRun, dry.PlanToken = true, ""
+		var res agent.BatchResult
+		c.ok(agent.MethodCmdBatch, dry, &res)
+		if res.PlanToken == "" {
+			t.Fatal("the dry run gave no token")
+		}
+		return res.PlanToken
+	}
+	c.fail(agent.MethodCmdBatch, remove, core.CodeInvalid)
+	remove.PlanToken = plan()
+	onApp(t, h, func() {
+		if _, err := d.Reparent([]uuid.UUID{uuid.MustParse(wsDoor)}, id(1)); err != nil {
+			t.Error(err)
+		}
+	})
+	c.fail(agent.MethodCmdBatch, remove, core.CodeConflict)
+	if n := entities(); n != 62 {
+		t.Fatal(n, "entities left")
+	}
+	// Children that leave before the despawn are not deleted.
+	var scatter []agent.BatchCommand
+	for n := 1; n <= 61; n++ {
+		scatter = append(scatter, agent.BatchCommand{Op: agent.OpReparent, Entity: id(n)})
+	}
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: gather}, nil)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: append(scatter, agent.BatchCommand{Op: agent.OpDespawn, Entity: id(1)})}, nil)
+	if n := entities(); n != 60 { // the door went with the group
+		t.Fatal(n, "entities left")
+	}
+}

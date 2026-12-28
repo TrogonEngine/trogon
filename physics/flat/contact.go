@@ -128,11 +128,19 @@ func (m *manifold) brace(a, b *slot) {
 	}
 }
 
-// meetHere moves a point's arms to where its two sides are now.
+// meetHere moves a point's arms to where its two sides are now. The point
+// goes with the corner it belongs to, and along a flat side. The radius
+// does not turn with the body: a ball is hit under its centre.
 func (m *manifold) meetHere(c *touchPoint, a, b *slot) {
-	ra, rb := a.dq.apply(c.ra), b.dq.apply(c.rb)
-	half := scale(sub(add(sub(a.dp, b.dp), sub(ra, c.ra)), sub(rb, c.rb)), 0.5)
-	m.arms(c, a, b, sub(ra, half), add(rb, half))
+	ra, rb := madd(a.dq.apply(c.ca), m.n, -m.ra), madd(b.dq.apply(c.cb), m.n, m.rb)
+	between := add(sub(c.rb, c.ra), sub(a.dp, b.dp)) // from B's centre to A's
+	switch {
+	case !c.ofB:
+		rb = add(ra, between)
+	case !c.ofA:
+		ra = sub(rb, between)
+	}
+	m.arms(c, a, b, ra, rb)
 }
 
 // speed returns how fast the two sides part at a point.

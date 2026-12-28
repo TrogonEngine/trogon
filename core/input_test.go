@@ -241,6 +241,42 @@ func TestInputSources(t *testing.T) {
 	}
 }
 
+// TestInputWhileMasked checks that what a source sent while it was masked
+// does not act once it is accepted again, even if no tick ran meanwhile.
+func TestInputWhileMasked(t *testing.T) {
+	for _, tick := range []bool{true, false} {
+		r := newPadRig(t)
+		in := r.app.Input()
+		r.step(connect(1, core.PadXbox), press(core.DeviceKeyboard, keyW))
+		in.SetAccepted(core.Sources(core.SourceAgent))
+		for _, ev := range []core.InputEvent{
+			press(core.DeviceKeyboard, keyA), release(core.DeviceKeyboard, keyA), press(core.DeviceMouse, 0),
+			{Kind: core.InputText, X: 'a'}, {Kind: core.InputScroll, Device: core.DeviceMouse, Y: 1},
+			padStick(1, 0, 1), unplug(1), connect(2, core.PadSwitch),
+		} {
+			in.Push(ev)
+		}
+		if tick {
+			r.step()
+		}
+		in.SetAccepted(core.AllSources)
+		s := r.step(press(core.DeviceKeyboard, keyB))
+		if s.Pressed(core.DeviceKeyboard, keyA) || s.AnyDown(core.DeviceMouse) || s.Down(core.DeviceKeyboard, keyW) {
+			t.Errorf("tick %v: a press from behind the mask acts: %+v", tick, s.Events())
+		}
+		if _, y := s.Scroll(); y != 0 || s.Axis(0) != 0 || slices.ContainsFunc(s.Events(), func(ev core.InputEvent) bool { return ev.Kind == core.InputText }) {
+			t.Errorf("tick %v: input from behind the mask acts: %+v", tick, s.Events())
+		}
+		_, one := s.PadConnected(1)
+		if _, two := s.PadConnected(2); one || !two {
+			t.Errorf("tick %v: controller 1 connected %v, controller 2 %v", tick, one, two)
+		}
+		if !s.Pressed(core.DeviceKeyboard, keyB) {
+			t.Errorf("tick %v: the first press after the mask is lost", tick)
+		}
+	}
+}
+
 // TestInputMaskedControllers checks that a controller that comes or goes while
 // its source is masked, as in the photo mode, is known once the source is
 // accepted again.
@@ -516,5 +552,27 @@ func TestReplayAxisNeutralEdge(t *testing.T) {
 	events := in.Snapshot().Events()
 	if len(events) != 2 || events[0].X != 0 || events[1].X != 1 {
 		t.Fatalf("neutral edge lost: %v", events)
+	}
+}
+
+// Events of a paused clock can be looked at, and the tick still gets them.
+func TestInputAppendPending(t *testing.T) {
+	app, seen := inputApp(t)
+	in := app.Input()
+	press := core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: 4}
+	in.Push(press)
+	masked := press
+	masked.Source = core.SourceAgent
+	in.SetAccepted(core.Sources(core.SourceHardware))
+	in.Push(masked)
+	for range 2 {
+		got := in.AppendPending(nil)
+		if len(got) != 2 || got[0] != press || got[1].Kind != core.InputReset {
+			t.Fatalf("pending %+v", got)
+		}
+	}
+	step(t, app)
+	if v := last(seen); v.Pressed == "[]" || len(in.AppendPending(nil)) != 0 {
+		t.Fatalf("after the tick: %+v, %v", v, in.AppendPending(nil))
 	}
 }

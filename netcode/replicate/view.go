@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"math/bits"
 	"uuid"
 
@@ -20,7 +19,7 @@ const (
 	DefaultSnap = 10
 
 	maxSamples = 32
-	maxDrift   = 30 // ticks, before the clock jumps
+	maxDrift   = 30 // ticks, before the clock jumps, or two Sends if that is more
 )
 
 // ViewConfig describes a [View].
@@ -56,6 +55,7 @@ type View struct {
 	gap          bool   // a state of the newest tick may be lost
 	applied      uint64
 	clock        float64 // the tick shown now
+	news         bool    // a newer tick came since the last Step
 
 	remotes map[uint64]*remote // by the server's number
 	byID    map[uuid.UUID]*remote
@@ -68,6 +68,7 @@ type remote struct {
 	e       world.Entity
 	made    bool // by the View, not by the scene
 	owned   bool
+	secrets bool // it was the player's own, now or before
 	samples []sample
 }
 
@@ -147,6 +148,7 @@ func (v *View) receive(b []byte) error {
 	first := v.newest == 0
 	v.follow(seq, tick, max(interval, 1))
 	v.newest, v.owesAnswer = seq, true
+	v.news = v.news || tick > v.tick
 	v.tick, v.interval = max(v.tick, tick), max(interval, 1)
 	if applied > 0 {
 		v.applied = applied
@@ -199,7 +201,7 @@ func (v *View) record(r *reader) error {
 			}
 		}
 		if it.owned = owned[0] != 0; it.owned {
-			it.samples = nil
+			it.samples, it.secrets = nil, true
 		}
 	}
 	mask := r.number()
@@ -298,8 +300,25 @@ func (v *View) drop(number uint64, id uuid.UUID, gone bool) {
 		return // a newer one has taken its place
 	}
 	delete(v.byID, id)
-	if (gone || it.made) && s.Alive(it.e) {
-		_ = s.Destroy(it.e)
+	if gone || it.made {
+		if s.Alive(it.e) {
+			_ = s.Destroy(it.e)
+		}
+		return
+	}
+	v.strip(it)
+}
+
+// strip takes from an entity of the scene what only its owner has. Nobody will
+// say when that changes or who owns it by then.
+func (v *View) strip(it *remote) {
+	if !it.secrets {
+		return
+	}
+	for i, ct := range v.cfg.Layout.types {
+		if v.cfg.Layout.ownerOnly[i] && v.cfg.Store.Has(it.e, ct.ID()) {
+			_ = v.cfg.Store.Remove(it.e, ct.ID())
+		}
 	}
 }
 
@@ -403,13 +422,16 @@ func (v *View) Step() {
 		return
 	}
 	// The clock runs with the player's own ticks, a little faster or slower
-	// to stay the delay behind the server's.
+	// to stay the delay behind the server's. It drifts by up to a Send between
+	// two states, and is not wrong only because the next has not come.
 	v.clock++
-	if drift := v.target() - v.clock; math.Abs(drift) > maxDrift {
+	drift, most := v.target()-v.clock, max(maxDrift, 2*float64(v.interval))
+	if drift > most || v.news && drift < -most {
 		v.clock = v.target()
 	} else {
 		v.clock += max(-.1, min(drift*.02, .1))
 	}
+	v.news = false
 	s := v.cfg.Store
 	i := v.cfg.Layout.transform
 	if i < 0 {
@@ -470,11 +492,14 @@ func (v *View) Send() {
 }
 
 // Clear removes all that the server showed, for when the session has ended.
-// Entities of the scene stay.
+// Entities of the scene stay, without the OwnerOnly components of the player's
+// own.
 func (v *View) Clear() {
 	for id, it := range v.byID {
 		if it.made && v.cfg.Store.Alive(it.e) {
 			_ = v.cfg.Store.Destroy(it.e)
+		} else if !it.made {
+			v.strip(it)
 		}
 		delete(v.byID, id)
 	}

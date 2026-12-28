@@ -173,6 +173,7 @@ func (r *Renderer) UploadNeuralTextureGPU(label string, payload []byte) (gfx.Tex
 	}
 	r.last = idx
 	r.textures[tex] = desc.Format
+	r.displaced.remember(tex, desc.Width, desc.Height)
 	r.stats.Memory.DroppedMips += uint64(first) + uint64(d.OmittedMips())
 	r.setRayAlpha(tex, desc.Width, desc.Height, alpha)
 	if d.EmissiveRange() > 0 {

@@ -248,7 +248,7 @@ func TestGameplayDebugWithoutStartingExternalGame(t *testing.T) {
 	click("mode", 0)
 	click("add", 0)
 	click("test", 0)
-	if !e.logic.paused || e.play == nil || e.game.host != nil {
+	if !e.held || e.play == nil || e.game.host != nil {
 		t.Fatal("expected local debug copy")
 	}
 	e.advance(60)
@@ -267,6 +267,37 @@ func TestGameplayDebugWithoutStartingExternalGame(t *testing.T) {
 	e.execute(keyPlay, false)
 	if e.play != nil || e.current().local[0] != 1 {
 		t.Fatal("debug changes persisted")
+	}
+}
+
+// The top bar and the graph panel share one pause.
+func TestGameplayPauseFromTheTopBar(t *testing.T) {
+	e, click, _ := logicStudio(t, false)
+	click("open", 0)
+	click("start", 0)
+	click("mode", 0)
+	click("add", 0)
+	click("test", 0)
+	e.pressKey(platform.KeyPeriod, false)
+	if e.play.Tick != 1 || !e.held {
+		t.Fatal("the period key did not step", e.play.Tick, e.status)
+	}
+	e.pressKey(platform.KeySpace, false)
+	e.advance(6)
+	if e.play.Tick != 7 {
+		t.Fatal("Space did not let the game go on", e.play.Tick, e.status)
+	}
+	e.pressKey(platform.KeySpace, false)
+	e.advance(6)
+	click("pause", 0)
+	e.advance(6)
+	if e.play.Tick != 13 {
+		t.Fatal("the panel did not let the game go on after Space", e.play.Tick, e.status)
+	}
+	click("pause", 0)
+	e.advance(6)
+	if !e.held || e.play.Tick != 13 {
+		t.Fatal("the panel did not pause", e.play.Tick, e.status)
 	}
 }
 

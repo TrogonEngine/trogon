@@ -25,10 +25,12 @@ type sceneCloth struct {
 	mesh   uuid.UUID
 	rev    uint32
 	made   gfx.SceneCloth // the settings it was made with, without the wind
-	failed bool
+	failed bool           // to make it
+	missed bool           // the last step
 	pinned bool
 	moved  bool
 	base   mgl32.Vec3 // its space is the world about this point
+	laid   mgl32.Mat4 // where the entity was when it was laid out
 	used   bool
 }
 
@@ -110,7 +112,7 @@ func (p *Plugin) clothFor(e world.Entity, mi *gfx.MeshInstance, me *meshEntry, g
 		if p.cloths.list == nil {
 			p.cloths.list = make(map[uuid.UUID]*sceneCloth)
 		}
-		c = &sceneCloth{mesh: mi.Mesh, rev: me.rev, made: made, base: g.Position}
+		c = &sceneCloth{mesh: mi.Mesh, rev: me.rev, made: made, base: g.Position, laid: m}
 		p.cloths.list[id] = c
 		if err := p.makeCloth(maker, c, me, m); err != nil {
 			c.failed = true
@@ -127,9 +129,19 @@ func (p *Plugin) clothFor(e world.Entity, mi *gfx.MeshInstance, me *meshEntry, g
 	if p.capture != nil && c.moved {
 		return c
 	}
-	f := render.ClothFrame{Wind: s.Wind, Gust: max(s.Gust, 0)}
+	f := render.ClothFrame{Wind: clothWind(s.Wind)}
+	if finite(s.Gust) {
+		f.Gust = max(s.Gust, 0)
+	}
 	if p.play {
 		f.Seconds = p.skies.seconds
+	} else if c.laid != m {
+		// No time passes while a world is edited, so the sheet can not follow
+		// its entity by itself.
+		c.base, c.laid = g.Position, m
+		start := m
+		start.SetCol(3, mgl32.Vec4{0, 0, 0, 1})
+		c.cloth.Reset(start)
 	}
 	if c.pinned {
 		at := m
@@ -152,12 +164,25 @@ func (p *Plugin) clothFor(e world.Entity, mi *gfx.MeshInstance, me *meshEntry, g
 		f.Colliders = append(f.Colliders, b.c)
 	}
 	if err := c.cloth.Step(f); err != nil {
-		c.failed = true
-		p.log.Error("scenerender: cloth", "entity", id, "err", err)
+		if !c.missed {
+			p.log.Error("scenerender: cloth", "entity", id, "err", err)
+		}
+		c.missed = true
 		return nil
 	}
-	c.moved = true
+	c.moved, c.missed = true, false
 	return c
+}
+
+// clothWind is a wind that Cloth.Step takes: of less than 200 m/s.
+func clothWind(v mgl32.Vec3) mgl32.Vec3 {
+	if !finite3(v) {
+		return mgl32.Vec3{}
+	}
+	if speed := v.Len(); speed > 199 {
+		return v.Mul(199 / speed)
+	}
+	return v
 }
 
 func (c *sceneCloth) place() mgl32.Mat4 {

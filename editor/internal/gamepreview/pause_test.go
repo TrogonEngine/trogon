@@ -3,6 +3,7 @@ package gamepreview
 import (
 	"bytes"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,7 +59,7 @@ func TestPauseLiveGame(t *testing.T) {
 	}
 	var log safeBuffer
 	size := image.Pt(16, 8)
-	h, err := Start(t.Context(), Config{Dir: dir, Project: t.TempDir(), GameLog: &log}, size)
+	h, err := Start(t.Context(), Config{Dir: dir, Project: t.TempDir(), GameLog: func() io.Writer { return &log }}, size)
 	if err != nil {
 		t.Fatal(err)
 	}

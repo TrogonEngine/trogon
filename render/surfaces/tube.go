@@ -111,7 +111,7 @@ func (tube Tube) AppendTo(m *gfx.MeshData) error {
 			}
 			normal := h.Mul(float32(c)).Add(k.Mul(float32(s)))
 			p := path[i%n].Add(normal.Mul(r))
-			m.Vertices = append(m.Vertices, p[0], p[1], p[2], normal[0], normal[1], normal[2], u, r*float32(theta), t[0], t[1], t[2], -1)
+			m.Vertices = append(m.Vertices, p[0], p[1], p[2], normal[0], normal[1], normal[2], u, r*float32(theta), t[0], t[1], t[2], 1)
 			if colored {
 				m.Vertices = append(m.Vertices, 0, 0, tube.Color[0], tube.Color[1], tube.Color[2], 1)
 			}

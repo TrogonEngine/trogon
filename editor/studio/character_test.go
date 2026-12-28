@@ -3,6 +3,7 @@ package studio
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"image"
 	"io/fs"
 	"maps"
@@ -373,4 +374,49 @@ func TestDigitalHuman(t *testing.T) {
 	if !maps.Equal(digests(t, parts), sources) {
 		t.Fatal("a source file changed")
 	}
+}
+
+// A character with a missing part file opens, and refuses other parts with
+// the reason.
+func TestSwapWithoutAssembly(t *testing.T) {
+	a := openCharacterForTest(t, "guide.character")
+	c := &a.s.char
+	if err := errors.Join(os.Remove(filepath.Join(a.s.root, "parts/body.gltf")), c.ed.Close(), a.s.openCharacter(a.s.view.w.App())); err != nil {
+		t.Fatal(err)
+	}
+	c.on = true
+	a.key(platform.KeyDown, false, 1)
+	if c.ed.Assembly() != nil || c.slotID() != "head" {
+		t.Fatal("setup", c.slotID(), c.ed.Problem())
+	}
+	for _, key := range []platform.Key{platform.KeyRightBracket, platform.KeyLeftBracket} {
+		a.key(key, false, 1)
+		if !strings.Contains(a.s.status, "swap refused") || !strings.Contains(c.problem, "body.gltf") || c.ed.Dirty() {
+			t.Fatal(a.s.status, c.problem)
+		}
+	}
+}
+
+// Cycling the parts of a slot goes on from the part that is worn, also after
+// an undo, a redo or a removal.
+func TestCycleAfterUndo(t *testing.T) {
+	a := openCharacterForTest(t, "guide.character")
+	c := &a.s.char
+	c.slot = slices.IndexFunc(c.ed.Preset().Rig.Slots, func(s characters.Slot) bool { return s.ID == "clothing" })
+	press := func(key platform.Key, ctrl bool, want string) {
+		t.Helper()
+		a.key(key, ctrl, 1)
+		part, _ := c.ed.Assembly().Slot("clothing")
+		if _, name, _ := strings.Cut(part.ID, "#"); name != want {
+			t.Fatalf("wears %q, want %q (%s)", name, want, a.s.status)
+		}
+	}
+	press(platform.KeyLeftBracket, false, "Jacket")
+	press(platform.KeyZ, true, "Shirt")
+	press(platform.KeyLeftBracket, false, "Jacket")
+	press(platform.KeyLeftBracket, false, "")
+	press(platform.KeyZ, true, "Jacket")
+	press(platform.KeyRightBracket, false, "Shirt")
+	press(platform.KeyDelete, false, "")
+	press(platform.KeyRightBracket, false, "Jacket")
 }

@@ -99,6 +99,7 @@ func SceneWithCodec(codec world.SceneCodec, base, ours, theirs []byte, choices m
 	out := world.Document{SchemaVersion: codec.Version}
 	out.Entities = m.entities("/entities", docs[0].Entities, docs[1].Entities, docs[2].Entities)
 	out.Instances = combine(&m, "/instances", docs[0].Instances, docs[1].Instances, docs[2].Instances, func(v world.DocInstance) string { return v.ID }, m.instance)
+	m.parents(&docs, &out)
 	out.Links = m.links(docs, &out)
 	if m.orderErr != nil {
 		return Result{}, m.orderErr

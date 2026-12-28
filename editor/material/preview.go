@@ -4,7 +4,10 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/trogonengine/trogon/assets/bake"
@@ -53,10 +56,21 @@ func (d *Document) PreviewTextures() (map[assets.GUID]gfx.TextureData, error) {
 				return err
 			}
 		}
-		path := strings.TrimSuffix(name, bake.MetaExt)
-		data, err = root.ReadFile(path)
+		source := strings.TrimSuffix(name, bake.MetaExt)
+		data, err = root.ReadFile(source)
 		if err != nil {
 			return err
+		}
+		if options.MaxSize == 0 || options.MaxSize > 1024 {
+			options.MaxSize = 1024
+		}
+		if isKTX2(source) {
+			tex, err := DecodeKTX2(source, data, options)
+			if err != nil {
+				return err
+			}
+			result[meta.GUID] = tex.TextureData()
+			return nil
 		}
 		lim := assets.DefaultLimits()
 		rgba, w, h, err := bake.DecodeImage(data, lim)
@@ -65,10 +79,7 @@ func (d *Document) PreviewTextures() (map[assets.GUID]gfx.TextureData, error) {
 		}
 		// Avoid compressing on the editor draw thread.
 		options.Compression = "none"
-		if options.MaxSize == 0 || options.MaxSize > 1024 {
-			options.MaxSize = 1024
-		}
-		tex, _, err := bake.BakeTexture(path, rgba, w, h, options, lim)
+		tex, _, err := bake.BakeTexture(source, rgba, w, h, options, lim)
 		if err != nil {
 			return err
 		}
@@ -86,6 +97,30 @@ func (d *Document) PreviewTextures() (map[assets.GUID]gfx.TextureData, error) {
 	return result, nil
 }
 
+func isKTX2(name string) bool {
+	return slices.Contains((bake.KTX2Importer{}).Extensions(), strings.ToLower(path.Ext(name)))
+}
+
+// DecodeKTX2 returns the picture of a KTX2 file for a preview: with the
+// settings of its .meta, but with four plain bytes for each pixel.
+func DecodeKTX2(name string, data []byte, s bake.TextureSettings) (*assets.Texture, error) {
+	s.Compression = "none"
+	tex, _, err := bake.ImportKTX2(name, data, s, assets.DefaultLimits())
+	if err != nil || !s.NormalMap {
+		return tex, err
+	}
+	for _, mip := range tex.Mips {
+		for i := 0; i+3 < len(mip); i += 4 {
+			// Files with two channels leave out how far a normal stands up.
+			if mip[i+2] == 0 {
+				x, y := float64(mip[i])/127.5-1, float64(mip[i+1])/127.5-1
+				mip[i+2] = byte(127.5 + 127.5*math.Sqrt(max(0, 1-x*x-y*y)))
+			}
+		}
+	}
+	return tex, nil
+}
+
 // SetFilm sets the thin film over the surface: its strength, its index of
 // refraction and its thickness in nanometres. No strength removes it.
 func (d *Document) SetFilm(strength, ior, thickness float32) error {
@@ -95,6 +130,15 @@ func (d *Document) SetFilm(strength, ior, thickness float32) error {
 	}
 	f.Optics.Film, f.Optics.FilmIOR, f.Optics.FilmThickness = strength, ior, thickness
 	return d.edit("Thin film", f)
+}
+
+// Surface returns the surface settings that the file holds itself. Those of
+// Values also have the nodes that the graph compiles to.
+func (d *Document) Surface() gfx.SurfaceGraph {
+	if s := d.history[d.cursor].Surface; s != nil {
+		return *s
+	}
+	return gfx.SurfaceGraph{}
 }
 
 func (d *Document) SetSurface(s *gfx.SurfaceGraph) error {

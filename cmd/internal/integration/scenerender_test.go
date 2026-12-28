@@ -690,3 +690,83 @@ func TestFOVHorPlus(t *testing.T) {
 		t.Logf("%dx%d horizontal %.5f vertical %.5f", w, h, x, y)
 	}
 }
+
+// A new level begins without the tracks of the one before, and a rewind by
+// rollback, which restarts the world too, keeps them.
+func TestSceneTracksOfNewLevel(t *testing.T) {
+	a := startSceneMode(t, assetsplugin.NewMemSource(), "one", core.WorldPlay)
+	fill := func(x float32) world.Entity {
+		add := func(e world.Entity, c core.ComponentID) any {
+			v, err := a.s.Add(e, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return v
+		}
+		a.spawn(t, 1, uuid.UUID{}, world.IdentityTransform(), func(e world.Entity) { add(e, gfx.CameraComponentID) })
+		a.spawn(t, 2, uuid.UUID{}, world.IdentityTransform(), func(e world.Entity) { add(e, gfx.SceneTracksComponentID) })
+		at := world.IdentityTransform()
+		at.Position[0] = x
+		return a.spawn(t, 3, uuid.UUID{}, at, func(e world.Entity) {
+			add(e, gfx.SceneTrackSourceComponentID).(*gfx.SceneTrackSource).Shape = core.MustText("box")
+		})
+	}
+	roll := func(wheel world.Entity, from float32) *gfx.FramePacket {
+		for i := range 10 {
+			a.s.Get(wheel, world.TransformComponentID).(*world.Transform).Position[0] = from + float32(i)*.1
+			a.s.Touch()
+			if err := a.app.Frame(time.Second / 60); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pk, _ := a.app.MustResource[*gfx.Packets]().Front()
+		return pk
+	}
+	begins := func(name string, reset uint32, pk *gfx.FramePacket, x float32) {
+		t.Helper()
+		if len(pk.TrailStamps) == 0 || pk.Trails.Size == 0 {
+			t.Fatalf("%s: no tracks", name)
+		}
+		if pk.Trails.Reset == reset {
+			t.Errorf("%s: the renderer keeps the old tracks", name)
+		}
+		for _, s := range pk.TrailStamps {
+			if s.From[0] < x-.01 {
+				t.Errorf("%s: a track from %v to %v is left", name, s.From, s.To)
+				break
+			}
+		}
+	}
+	wheel := fill(0)
+	pk := roll(wheel, 0)
+	reset, n := pk.Trails.Reset, len(pk.TrailStamps)
+	a.w.Restarted()
+	if pk = roll(wheel, 1); pk.Trails.Reset != reset || len(pk.TrailStamps) <= n {
+		t.Errorf("a rewind leaves %d stamps of %d, Reset %d after %d", len(pk.TrailStamps), n, pk.Trails.Reset, reset)
+	}
+
+	if err := a.app.DestroyWorld(a.w); err != nil {
+		t.Fatal(err)
+	}
+	w, err := a.app.CreateWorld(core.WorldConfig{Name: "two", Mode: core.WorldPlay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.w = w
+	a.s, _ = world.StoreOf(w)
+	reset = pk.Trails.Reset
+	pk = roll(fill(3), 3)
+	begins("a new world", reset, pk, 3)
+
+	// The world plugin empties the store and loads another scene into it.
+	for a.s.Len() > 0 {
+		if err := a.s.Destroy(a.s.At(0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reset = pk.Trails.Reset
+	wheel = fill(5)
+	w.SetDerivedResource(&world.PrefabDiagnostics{Scene: id(9)})
+	w.Restarted()
+	begins("a new scene", reset, roll(wheel, 5), 5)
+}

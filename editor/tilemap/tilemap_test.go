@@ -296,7 +296,7 @@ func TestMarshal(t *testing.T) {
 		`{"width":2,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[1,-1,2,0]}]}`,
 		`{"width":2,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[2,-2]}]}`,
 		`{"width":2,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[2]}]}`,
-		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[1,65536]}]}`,
+		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[1,16777216]}]}`,
 		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[{"runs":[-1,0,2,0]}]}`,
 		`{"width":1,"height":1,"cell":1,"sheet":{"tile":[1,1]},"layers":[` + strings.Repeat(`{"runs":[1,0]},`, MaxLayers) + `{"runs":[1,0]}]}`,
 	} {

@@ -1,7 +1,7 @@
 // Package texcodec encodes and decodes the mobile block-compressed texture
 // formats: ETC2 RGB8 and RGBA8, EAC R11 and RG11, and ASTC LDR with 4x4,
 // 6x6 and 8x8 blocks (contracts/gfx names them). The BC formats live with
-// their users (assets/bake/bc, render/bc).
+// their users (assets/bake/bc, render/bc), which share [DecodeBC7].
 //
 // The asset bake uses the encoders for mobile targets; the renderer and
 // the asset loader use the decoders to expand a texture to RGBA8 for a

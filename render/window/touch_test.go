@@ -111,6 +111,25 @@ func TestTouchBeforeFocus(t *testing.T) {
 	check("another finger", true)
 }
 
+// A touch that the system takes away must not click what is under the finger.
+func TestCancelledTouchDoesNotClick(t *testing.T) {
+	var log []core.InputEvent
+	f := touches{push: func(ev core.InputEvent) { log = append(log, ev) }}
+	for _, kind := range []gpucontext.PointerEventType{gpucontext.PointerDown, gpucontext.PointerCancel} {
+		f.event(gpucontext.PointerEvent{Type: kind, PointerID: 3, X: 30, Y: 20, PointerType: gpucontext.PointerTypeTouch}, 2, 800, 400)
+	}
+	up := slices.IndexFunc(log, func(ev core.InputEvent) bool { return ev.Kind == core.InputRelease && ev.Device == core.DeviceMouse })
+	if up < 1 {
+		t.Fatalf("the mouse button stays down: %+v", log)
+	}
+	if at := log[up-1]; at.Kind != core.InputPointer || at.X != 60 || at.Y >= 0 {
+		t.Errorf("the button comes up at %+v, inside the window", at)
+	}
+	if last := log[len(log)-1]; last.Kind != core.InputTouchCancel || last.X != 60 || last.Y != 40 {
+		t.Errorf("the finger ends with %+v", last)
+	}
+}
+
 // testPad has a stick on the left of the window and a button on the right.
 type testPad struct {
 	stick   int // the finger on it, or -1

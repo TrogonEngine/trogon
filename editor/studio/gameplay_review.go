@@ -216,7 +216,7 @@ func (e *studio) useRuleReview(r *ruleReview, test bool) error {
 		saved := e.logic
 		saved.sceneView = false
 		e.reviewReturn = &saved
-		e.logic = logicPanel{id: id, doc: saved.doc, paused: true, mapView: saved.mapView}
+		e.logic = logicPanel{id: id, doc: saved.doc, mapView: saved.mapView}
 		e.held = true
 		e.refresh(id)
 		e.status = "Testing proposal    /    Step or resume    /    Stop to return to review"

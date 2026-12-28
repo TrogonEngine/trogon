@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -38,6 +39,7 @@ type Panel struct {
 	pass  *Pass
 	hit   func(x, y float64) string
 	w, h  int
+	drawn []uint64 // a bit for each texel that is not wholly transparent
 	tex   gfx.TextureID
 	group gfx.BindGroupID
 	seen  placement // at the last ViewRevision
@@ -78,6 +80,13 @@ func (pl *Panel) Show(img *image.RGBA, hit func(x, y float64) string) error {
 	if err := pl.pass.r.Device().WriteTexture(pl.tex, 0, 0, pix); err != nil {
 		return err
 	}
+	pl.drawn = slices.Grow(pl.drawn[:0], (w*h+63)/64)[:(w*h+63)/64]
+	clear(pl.drawn)
+	for i := range w * h {
+		if pix[4*i+3] != 0 {
+			pl.drawn[i/64] |= 1 << (i % 64)
+		}
+	}
 	pl.hit = hit
 	pl.pass.edits++
 	return nil
@@ -105,7 +114,7 @@ func (pl *Panel) release() {
 		pl.pass.r.Defer(pl.group.Resource())
 		pl.pass.r.Defer(pl.tex.Resource())
 	}
-	pl.tex, pl.group, pl.w, pl.h, pl.hit = 0, 0, 0, 0, nil
+	pl.tex, pl.group, pl.w, pl.h, pl.drawn, pl.hit = 0, 0, 0, 0, nil, nil
 }
 
 // Close removes the panel from its pass and frees its texture after the
@@ -148,7 +157,8 @@ type Hit struct {
 
 // Pick finds the panel and control drawn on the pixel under (x, y), in
 // view v's pixels, with sceneDepth the reverse-Z scene depth on that pixel
-// ([Pass.ProbeDepth]; 0 when nothing is drawn there).
+// ([Pass.ProbeDepth]; 0 when nothing is drawn there). A panel is not hit where
+// its image is wholly transparent.
 func (p *Pass) Pick(v *gfx.View, x, y, sceneDepth float32) Hit {
 	var best Hit
 	// The last one drawn shows, so take them in the order of the drawing.
@@ -159,9 +169,12 @@ func (p *Pass) Pick(v *gfx.View, x, y, sceneDepth float32) Hit {
 		if !ok || best.Panel != nil && c.depth < sceneDepth && !best.Occluded {
 			continue
 		}
-		tx := min(max(math.Floor(c.u*float64(pl.w)), 0), float64(pl.w-1)) + .5
-		ty := min(max(math.Floor(c.v*float64(pl.h)), 0), float64(pl.h-1)) + .5
-		best = Hit{Panel: pl, X: tx, Y: ty, Depth: c.depth, Occluded: c.depth < sceneDepth}
+		tx := min(max(math.Floor(c.u*float64(pl.w)), 0), float64(pl.w-1))
+		ty := min(max(math.Floor(c.v*float64(pl.h)), 0), float64(pl.h-1))
+		if i := int(ty)*pl.w + int(tx); pl.drawn[i/64]>>(i%64)&1 == 0 {
+			continue // what is behind it shows
+		}
+		best = Hit{Panel: pl, X: tx + .5, Y: ty + .5, Depth: c.depth, Occluded: c.depth < sceneDepth}
 	}
 	if best.Panel != nil && !best.Occluded && best.Panel.hit != nil {
 		best.Control = best.Panel.hit(best.X, best.Y)

@@ -68,10 +68,11 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     var past = vec3<f32>(0.0);
     var frames = 0.0;
     var weight = 0.0;
-    let moving=caustic_word(CAUSTIC_MOTION+3u)!=0u;
+    // 1 for moving beams, 2 for beams that something else changed.
+    let motion=caustic_word(CAUSTIC_MOTION+3u);
     var old=world;
     var gain=1.0;
-    if moving {
+    if motion==1u {
         let beam=caustic_previous(px,world.xyz);
         gain=beam.w;
         old=select(vec4<f32>(0.0),vec4<f32>(beam.xyz,1.0),gain>0.5 && gain<2.0);
@@ -101,7 +102,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     frames = min(frames, caustic_float(11u) - 1.0) + 1.0;
     let now = textureLoad(caustic_splats, px, 0).rgb;
-    if moving && frames>1.0 {
+    if motion!=0u && frames>1.0 {
         // Refraction changes nonlinearly at a curved interface. Keep
         // history inside the current footprint and drop vanished beams.
         var high=now;

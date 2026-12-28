@@ -13,6 +13,8 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/loading"
+	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/photo"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
@@ -123,8 +125,14 @@ func TestPhotoModeOnARealDevice(t *testing.T) {
 			}()
 			frame := func() {
 				t.Helper()
-				if err := errors.Join(app.FrameUpdate(time.Second/60), app.FrameDraw(), rp.Err()); err != nil {
+				if err := app.FrameUpdate(time.Second / 60); err != nil {
 					t.Fatal(err)
+				}
+				// As the window does it.
+				if rp.Renderer().NeedsFrame(app.MustResource[*gfx.Packets]()) {
+					if err := errors.Join(app.FrameDraw(), rp.Err()); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			shown := func() *image.NRGBA {
@@ -215,6 +223,100 @@ func TestPhotoModeOnARealDevice(t *testing.T) {
 				t.Error("the renderer is still set up for the photo mode")
 			}
 		})
+	}
+}
+
+// A window that draws on change must draw for the photo mode, a screenshot and
+// a loading screen while the scene rests, and rest again after them.
+func TestStillSceneDrawsForPlugins(t *testing.T) {
+	dev := null.New(null.Config{SurfaceWidth: photoSize, SurfaceHeight: photoSize})
+	var got []photo.Result
+	pics := photo.New(photo.Config{Name: "Test", Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
+	wait := loading.New(loading.Config{Manual: true, Logger: quietLogger()})
+	rp := NewPlugin(Config{RedrawOnChange: true, AntiAliasing: AAOff, Logger: quietLogger(), DisableRayTracing: true})
+	app := core.NewApp(photoDevice{dev: dev}, rp, &photoGame{}, pics, wait)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer app.Shutdown()
+	if err := rp.Renderer().PrewarmBuiltins(gfx.FormatBGRA8Unorm); err != nil {
+		t.Fatal(err)
+	}
+	packets := app.MustResource[*gfx.Packets]()
+	draws := func(n int) (drawn int) {
+		t.Helper()
+		for range n {
+			if err := app.FrameUpdate(time.Second / 60); err != nil {
+				t.Fatal(err)
+			}
+			if rp.Renderer().NeedsFrame(packets) {
+				drawn++
+				if err := errors.Join(app.FrameDraw(), rp.Err()); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return drawn
+	}
+	rest := func() {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); draws(5) != 0; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the window never rests")
+			}
+		}
+	}
+	shoot := func() {
+		t.Helper()
+		if err := pics.Screenshot(); err != nil {
+			t.Fatal(err)
+		}
+		n := len(got)
+		for end := time.Now().Add(20 * time.Second); len(got) == n; time.Sleep(time.Millisecond) {
+			if draws(1); time.Now().After(end) {
+				t.Fatal("no picture")
+			}
+		}
+		if got[n].Err != nil {
+			t.Fatal(got[n].Err)
+		}
+	}
+	rest()
+	shoot()
+	rest()
+	if rp.Renderer().keepViews {
+		t.Error("the window is still read back")
+	}
+	if err := pics.Enter(photo.Options{Speed: 6}); err != nil {
+		t.Fatal(err)
+	}
+	if draws(1) != 1 || !rp.Renderer().hideUI {
+		t.Error("the photo mode does not hide the interface")
+	}
+	rest()
+	for range 3 {
+		pics.Move(photo.Controls{Right: 1}, time.Second/60)
+		if draws(1) != 1 {
+			t.Fatal("a move is not drawn")
+		}
+	}
+	rest()
+	pics.ShowUI(true)
+	rest()
+	shoot()
+	rest()
+	if rp.Renderer().hideUI {
+		t.Error("the panel did not come back after the picture")
+	}
+	pics.Leave()
+	if draws(1) != 1 {
+		t.Error("the game's view did not come back")
+	}
+	rest()
+	wait.Start()
+	draws(10)
+	if _, on := wait.Status(); on {
+		t.Error("the loading never ends")
 	}
 }
 

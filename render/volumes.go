@@ -62,7 +62,8 @@ type plumeState struct {
 	programs                          smokePrograms
 	simulated, bytes                  uint64 // GPU memory of the simulations, and of all
 	drawn                             []plumeItem
-	unlit                             bool // the light grids wait for this frame's pass
+	unlit                             bool // the light grids wait for a frame that is submitted
+	relit                             bool // this frame has made them
 	last                              []byte
 	lastRevision                      uint64
 	warned                            bool
@@ -77,7 +78,11 @@ type smokeLighting struct {
 	tick uint64
 }
 
+// commitLighting keeps what the light pass of a submitted frame made.
 func (s *plumeState) commitLighting() {
+	if s.relit {
+		s.unlit = false
+	}
 	if s.history == 0 {
 		return
 	}
@@ -445,7 +450,7 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 	s.filtering, s.recorded = false, false
 	s.pending = [gfx.MaxVolumes]smokeLighting{}
 	s.drawn = s.drawn[:0]
-	s.unlit = false
+	s.relit = false
 	// Clear any previous per-view shadow result once before caching again.
 	if s.shadowed {
 		s.last = nil
@@ -508,10 +513,16 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 			s.pending[k] = smokeLighting{id: in.Volume, tick: v.tick}
 			e.Motion = [4]uint32{v.motion, 0, s.history + uint32(k)*3*plumeCells, math.Float32bits(r.cfg.VolumeLightHistory)}
 			for j, last := range s.previous {
-				if last.id == in.Volume && last.tick+1 == v.tick {
-					e.Motion[1] = s.history + uint32(j)*3*plumeCells
-					break
+				if last.id != in.Volume || last.tick+1 != v.tick && last.tick != v.tick {
+					continue
 				}
+				e.Motion[1] = s.history + uint32(j)*3*plumeCells
+				if last.tick == v.tick {
+					// The smoke has not moved since. Keep its light, or
+					// the noise would come through between two ticks.
+					e.Motion[0], e.Motion[3] = 0, math.Float32bits(1)
+				}
+				break
 			}
 		}
 		for a := range 3 {
@@ -624,7 +635,7 @@ func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 	s := &p.r.plumes
 	scatter := s.uniforms.Count[3] != 0
 	// Directional scattering depends on the current view.
-	rebuild := s.unlit || s.shadowed || s.filtering || scatter || s.radiant && p.r.worldTrace.active != 0
+	rebuild := s.unlit && !s.relit || s.shadowed || s.filtering || scatter || s.radiant && p.r.worldTrace.active != 0
 	if len(s.drawn) == 0 || !rebuild && !s.radiant {
 		return nil
 	}
@@ -635,7 +646,7 @@ func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 		return err
 	}
 	r.Defer(group.Resource())
-	s.unlit = false
+	s.relit = s.relit || rebuild
 	c, n := ctx.Cmds, uint32(len(s.drawn))
 	const groups = (plumeCells + 63) / 64
 	for _, d := range []struct {
@@ -747,12 +758,10 @@ func (r *Renderer) shadePlumes(v *gfx.View, t *viewTargets) {
 	vp := clippedProj(v).Mul4(v.View)
 	for i := range s.drawn {
 		item := &s.drawn[i]
-		// A mirror's view starts at its glass.
-		if v.Clip != (mgl32.Vec4{}) && v.Clip.Dot(item.center.Vec4(1)) < 0 {
-			continue
-		}
 		d := plumeSlab{near: math.MaxFloat32, mask: 1 << i, rect: mgl32.Vec4{1, 1, -1, -1}}
+		kept := v.Clip == (mgl32.Vec4{})
 		for _, c := range item.corners {
+			kept = kept || !(v.Clip.Dot(c.Vec4(1)) < 0)
 			away := -v.View.Mul4x1(c.Vec4(1))[2]
 			d.near, d.far = min(d.near, away), max(d.far, away)
 			if q := vp.Mul4x1(c.Vec4(1)); q[3] > 1e-3 {
@@ -766,7 +775,7 @@ func (r *Renderer) shadePlumes(v *gfx.View, t *viewTargets) {
 		for a := range 2 {
 			d.rect[a], d.rect[a+2] = max(d.rect[a], -1), min(d.rect[a+2], 1)
 		}
-		if d.far <= 0 || d.rect[0] >= d.rect[2] || d.rect[1] >= d.rect[3] {
+		if !kept || d.far <= 0 || d.rect[0] >= d.rect[2] || d.rect[1] >= d.rect[3] {
 			continue
 		}
 		g.mask |= d.mask
@@ -914,7 +923,7 @@ func (r *Renderer) drawPlume(ctx *gfx.PassContext, slot int) error {
 	c.BeginPass(r.colorPass(ctx, "volumes"))
 	c.SetPipeline(pipe)
 	c.SetBindGroup(0, ctx.FrameGroup)
-	c.SetBindGroup(1, r.cur.litGroup)
+	c.SetBindGroup(1, r.blendedGroup(r.cur, r.cur.litGroup))
 	c.SetBindGroup(2, r.cur.plumes.group)
 	c.SetVertexBuffer(0, r.cur.plumes.slabs, uint64(slot)*32)
 	c.Draw(6, 1, 0, 0)

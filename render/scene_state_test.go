@@ -264,3 +264,37 @@ func BenchmarkSceneOneEdit(b *testing.B) {
 	}
 	b.ReportMetric(float64(w.bytes)/float64(b.N), "instance-B/frame")
 }
+
+// An object that moves while no probe is placed is found by a later one.
+func TestSceneProbeAfterMove(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, d)
+	p := scenePacket(t, r, 4)
+	at := func(x float32) []gfx.ProbePlacement {
+		return []gfx.ProbePlacement{{Position: mgl32.Vec3{x}, BoxMin: mgl32.Vec3{x - 5, -50, -50}, BoxMax: mgl32.Vec3{x + 5, 50, 50}}}
+	}
+	for i := range p.Instances {
+		p.Instances[i].Transform[12] = 0
+	}
+	p.Probes = at(0)
+	s := NewScene(p)
+	draw := func() {
+		t.Helper()
+		if _, err := r.RenderScene(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	draw()
+	p.Probes = nil
+	s.Replace(p)
+	draw()
+	p.Instances[2].Transform[12] = 100
+	s.SetInstance(2, p.Instances[2])
+	draw()
+	p.Probes = at(300)
+	s.Replace(p)
+	draw()
+	s.SetProbe(0, at(100)[0])
+	draw()
+	matchSceneRepack(t, r, s)
+}

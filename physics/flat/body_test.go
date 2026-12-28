@@ -2,6 +2,7 @@ package flat
 
 import (
 	"math"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -235,6 +236,22 @@ func TestFrictionOnSlope(t *testing.T) {
 	}
 }
 
+// What loses its friction on the way slides on as fast as it was.
+func TestFrictionTakenAway(t *testing.T) {
+	s := yard(t, floor(), crate(1, v2{0, .5}, going(v2{5, 0}), rough(.5), undamped))
+	run(t, s, 20)
+	b := get(t, s, 1)
+	v := b.Velocity[0]
+	b.Friction = 0
+	if err := s.SetBody(b); err != nil {
+		t.Fatal(err)
+	}
+	run(t, s, 60)
+	if b = get(t, s, 1); !near(b.Velocity[0], v, .01) || v > 4 {
+		t.Errorf("went at %v, then at %v", v, b.Velocity)
+	}
+}
+
 // A ball comes back up to restitution squared of its height.
 func TestBounce(t *testing.T) {
 	for _, e := range []float32{0, .5, .8, 1} {
@@ -252,6 +269,49 @@ func TestBounce(t *testing.T) {
 		}
 		if want := 2 * e * e; !near(top, want, .03+.06*want) {
 			t.Errorf("restitution %v: up to %v, want %v", e, top, want)
+		}
+	}
+}
+
+// A ball without friction leaves a floor as light leaves a mirror, and a
+// box that lands flat does so too, wherever in the step they hit it.
+func TestObliqueBounce(t *testing.T) {
+	for name, sh := range map[string]Shape{"ball": Circle(.1), "capsule": Capsule(v2{0, -.1}, v2{0, .1}, .1), "box": Box(v2{.1, .1})} {
+		for _, v := range []v2{{3, -3}, {6, -3}, {10, -5}, {-15, -12}, {40, -8}} {
+			for _, spin := range []float32{0, 20} {
+				if spin != 0 && name != "ball" {
+					continue
+				}
+				for k := range 40 {
+					b := crate(1, v2{0, .5 + float32(k)*.01}, shaped(sh), going(v), bouncy(1), rough(0), undamped)
+					b.AngularVelocity = spin
+					s := yard(t, floor(), b)
+					if err := s.SetGravity(v2{}); err != nil {
+						t.Fatal(err)
+					}
+					run(t, s, 30)
+					if b = get(t, s, 1); !nearV(b.Velocity, v2{v[0], -v[1]}, .01) || !near(b.AngularVelocity, spin, .05) {
+						t.Fatalf("%s from %v m going %v turning %v: leaves at %v turning %v", name, .5+float32(k)*.01, v, spin, b.Velocity, b.AngularVelocity)
+					}
+				}
+			}
+		}
+	}
+	// Nor do two such balls turn each other, or lose energy.
+	for k := range 40 {
+		ball := func(n int, pos, v v2) Body {
+			return crate(n, pos, shaped(Circle(.1)), going(v), bouncy(1), rough(0), undamped)
+		}
+		s := space(t)
+		for _, b := range []Body{ball(1, v2{-1, float32(k)*.007 - .14}, v2{10, 0}), ball(2, v2{float32(k%7) * .1, 0}, v2{})} {
+			if err := s.AddBody(b); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run(t, s, 40)
+		a, b := get(t, s, 1), get(t, s, 2)
+		if e := a.Velocity.LenSqr() + b.Velocity.LenSqr(); !near(e, 100, 1) || !near(a.AngularVelocity, 0, .1) || !near(b.AngularVelocity, 0, .1) || b.Velocity == (v2{}) {
+			t.Errorf("balls %d: %v turning %v and %v turning %v", k, a.Velocity, a.AngularVelocity, b.Velocity, b.AngularVelocity)
 		}
 	}
 }
@@ -388,6 +448,38 @@ func TestBodiesOnSeams(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Nor does such a floor throw back what lands on it, as the inner sides of
+// its boxes would.
+func TestLandingOnSeams(t *testing.T) {
+	r := rand.New(rand.NewPCG(4, 5))
+	many := tiles(1, -10, 0, 60)
+	for _, sh := range []Shape{Box(v2{.2, .2}), Circle(.1), Capsule(v2{-.1, 0}, v2{.1, 0}, .1)} {
+		for k := range 1000 {
+			e := float32(k % 2)
+			v := v2{1 + 20*r.Float32(), -1 - 12*r.Float32()}
+			b := crate(1000, v2{20 + r.Float32()*3, .4 + r.Float32()*.5}, shaped(sh), going(v), bouncy(e), rough(0), undamped)
+			b.GravityScale = 0
+			s := yard(t, many, b)
+			for i := 0; len(s.Contacts()) == 0; i++ {
+				if step(t, s); i > 60 {
+					t.Fatalf("%v from %v going %v never landed", sh.kind, b.Position, v)
+				}
+			}
+			run(t, s, 2)
+			if got := get(t, s, 1000); !near(got.Velocity[0], v[0], .1) || (sh.kind == kindCircle && !near(got.Velocity[1], -v[1]*e, .1)) {
+				t.Errorf("%v from %v going %v, bounce %v: leaves at %v", sh.kind, b.Position, v, e, got.Velocity)
+			}
+		}
+	}
+	// A step up is in the way of all.
+	stairs := append(tiles(1, -10, 0, 30), rect(900, 20, 0, 21, .3))
+	s := yard(t, stairs, crate(1000, v2{19, .3}, shaped(Box(v2{.2, .2})), going(v2{9, -3}), rough(0), undamped))
+	run(t, s, 30)
+	if b := get(t, s, 1000); b.Velocity[0] > .1 {
+		t.Errorf("went over the step at %v", b.Velocity)
 	}
 }
 
@@ -579,6 +671,16 @@ func TestBodiesInTriggers(t *testing.T) {
 	step(t, s)
 	if e := events(s); e != "8-4 exit;9-2 exit;" {
 		t.Errorf("after removal: %q", e)
+	}
+}
+
+// A body that is pushed out of what it was put into is not at rest before it
+// is out.
+func TestPushedOutDoesNotSleep(t *testing.T) {
+	s := yard(t, []Collider{rect(100, -20, -8, 20, 0)}, crate(1, v2{0, -3.6}))
+	run(t, s, 300)
+	if b := get(t, s, 1); !near(b.Position[1], .5, .02) || !b.Sleeping {
+		t.Errorf("at %v, sleeping %v", b.Position, b.Sleeping)
 	}
 }
 

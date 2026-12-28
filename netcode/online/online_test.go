@@ -76,6 +76,7 @@ type table struct {
 	addrs    []netip.AddrPort        // of every player's endpoint
 	cut      func(from, to int) bool // datagrams that are lost
 	tolerant bool                    // a player whose tick fails drops out
+	guest    bool                    // player 0 starts as a guest too
 	failed   []error                 // why, by player
 }
 
@@ -121,7 +122,7 @@ func (b *table) start(i int) *player {
 	if err := w.AddStateHashSource("toy", func(h *core.StateHasher) { h.Uint64(p.toy.sum) }); err != nil {
 		b.t.Fatal(err)
 	}
-	if p.s, err = rollback.New(rollback.Config{App: app, World: w, Players: len(b.players), Local: i, Delay: 2}); err != nil {
+	if p.s, err = rollback.New(rollback.Config{App: app, World: w, Players: len(b.players), Local: i, Guest: b.guest, Delay: 2}); err != nil {
 		b.t.Fatal(err)
 	}
 	p.toy.s = p.s
@@ -498,10 +499,18 @@ func TestNewRefuses(t *testing.T) {
 			t.Error("case", i, "is fine")
 		}
 	}
+	b.guest = true
+	b.configure = func(_ *player, c *online.Config) { good = *c; c.Migrate = &online.Migration{Address: noAddress} }
+	b.start(0)
+	if _, err := online.New(good); err == nil {
+		t.Error("player 0 is a guest of itself")
+	}
 	if err := p.tick(0, make([]byte, online.MaxCommand(2)+1)); err == nil {
 		t.Error("a command that does not fit is fine")
 	}
 }
+
+func noAddress(int) (netip.AddrPort, bool) { return netip.AddrPort{}, false }
 
 func TestRoster(t *testing.T) {
 	b := newTable(t, 2, bad)

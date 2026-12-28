@@ -90,27 +90,29 @@ type Shade struct {
 
 // Game is one level being played.
 type Game struct {
-	Level   Level
-	Width   int
-	Height  int
-	Keeper  Point
-	Shades  []Shade
-	Flies   []Point // those still free
-	Flasks  []Point
-	Gate    Point
-	Oil     int
-	Hooded  bool
-	Ticks   int // since the level began, tries included
-	Falls   int
-	Won     bool
-	Down    int // ticks until the keeper stands up again
-	Total   int // fireflies in the level
-	Events  []Event
-	walls   []bool
-	start   Point
-	dice    uint64
-	reached []int // distance of each cell to the target of the last field, or -1
-	queue   []cell
+	Level     Level
+	Width     int
+	Height    int
+	Keeper    Point
+	Shades    []Shade
+	Flies     []Point // those still free
+	Flasks    []Point
+	Gate      Point
+	Oil       int
+	Hooded    bool
+	Ticks     int // since the level began, tries included
+	Falls     int
+	Won       bool
+	Down      int // ticks until the keeper stands up again
+	Total     int // fireflies in the level
+	Events    []Event
+	walls     []bool
+	start     Point
+	dice      uint64
+	reached   []int // distance of each cell to the target of the last field, or -1
+	queue     []cell
+	fields    [fieldSlots]distanceField
+	nextField int
 }
 
 // New starts a level.
@@ -120,7 +122,7 @@ func New(l Level) (*Game, error) {
 		return nil, fmt.Errorf("lantern: level %q is empty", l.Name)
 	}
 	g.Width = len(l.Rows[0])
-	g.walls, g.reached = make([]bool, g.Width*g.Height), make([]int, g.Width*g.Height)
+	g.walls = make([]bool, g.Width*g.Height)
 	starts, gates := 0, 0
 	for y, row := range l.Rows {
 		if len(row) != g.Width {
@@ -159,7 +161,8 @@ func New(l Level) (*Game, error) {
 func (g *Game) Clone() *Game {
 	c := *g
 	c.Shades, c.Flies, c.Flasks, c.Events = slices.Clone(g.Shades), slices.Clone(g.Flies), slices.Clone(g.Flasks), slices.Clone(g.Events)
-	c.reached, c.queue = make([]int, len(g.reached)), nil
+	c.reached, c.queue = nil, nil
+	c.fields, c.nextField = [fieldSlots]distanceField{}, 0
 	return &c // the walls never change
 }
 
@@ -359,8 +362,34 @@ func (g *Game) stroll(from cell) cell {
 	return from
 }
 
-// field finds how many steps each cell is from one.
+const fieldSlots = 8
+
+// Walls are fixed, but the gate opens on the last pickup and closes on
+// restart. A field can serve any shade while that obstacle is unchanged.
+type distanceField struct {
+	goal, gate cell
+	closed     bool
+	steps      []int
+}
+
+// Keep a small ring of recent goals. No searches or cached arrays are
+// part of a checkpoint. A clone fills its own cache on demand.
 func (g *Game) field(to cell) {
+	gate, closed := g.Gate.cell(), len(g.Flies) > 0
+	for i := range g.fields {
+		f := &g.fields[i]
+		if f.steps != nil && f.goal == to && f.gate == gate && f.closed == closed {
+			g.reached = f.steps
+			return
+		}
+	}
+	f := &g.fields[g.nextField]
+	g.nextField = (g.nextField + 1) % len(g.fields)
+	if f.steps == nil {
+		f.steps = make([]int, len(g.walls))
+	}
+	f.goal, f.gate, f.closed = to, gate, closed
+	g.reached = f.steps
 	for i := range g.reached {
 		g.reached[i] = -1
 	}

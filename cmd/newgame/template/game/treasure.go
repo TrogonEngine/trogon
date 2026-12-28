@@ -141,7 +141,7 @@ func (g *Game) search(at mgl32.Vec3) {
 			near = append(near, candidate{id, d, npc})
 		}
 	}
-	for id := range g.loot.pending {
+	for _, id := range slices.Sorted(maps.Keys(g.loot.pending)) {
 		pos := g.loot.sources[id].home
 		if a, ok := g.Patrols.Lookup(id); ok {
 			pos = mgl32.Vec3{float32(a.X), float32(a.Y), float32(a.Z)}

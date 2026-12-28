@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	anim "github.com/trogonengine/trogon/animation"
@@ -158,6 +159,57 @@ func TestCharactersPlayTheirIdle(t *testing.T) {
 	}
 }
 
+// A character that appears, is teleported or gets another parent has its pose
+// in the first frame: a joint does not blend there from its rest.
+func TestJumpKeepsThePose(t *testing.T) {
+	for name, jump := range map[string]func(*testRig, world.Entity){
+		"appears": nil,
+		"teleport": func(g *testRig, e world.Entity) {
+			g.s.Get(e, world.TransformComponentID).(*world.Transform).Position[2] = 50
+			if err := g.s.Teleport(e); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"mount": func(g *testRig, e world.Entity) {
+			if _, err := g.s.Add(e, world.ParentComponentID); err != nil {
+				t.Fatal(err)
+			}
+			g.s.Get(e, world.ParentComponentID).(*world.Parent).Entity = charID(5)
+			g.s.HierarchyChanged()
+		},
+	} {
+		g := newTestRig(t, motionConfig(t), scene)
+		g.add(5, "", "")
+		g.add(1, "guide", "")
+		g.char(1).Motion, g.char(1).Speed = text("wave"), 3.5
+		g.char(1).Stride = 1 << 30 // the hips are turned the most here
+		pieces := []uuid.UUID{JointID(charID(1), "human", "hips"), JointID(charID(1), "human", "head"), PartID(charID(1), "human", "hat")}
+		// blends counts the pieces that blend from elsewhere.
+		blends := func() (n int) {
+			for _, id := range pieces {
+				e, _ := g.s.Lookup(id)
+				was, ok := g.s.Previous(e)
+				if now := *getAs[*world.GlobalTransform](g, id, world.GlobalTransformComponentID); !ok || was != now {
+					n++
+				}
+			}
+			return n
+		}
+		if g.tick(2); jump != nil {
+			g.tick(14)
+			e, _ := g.s.Lookup(charID(1))
+			jump(g, e)
+			g.tick(1)
+		}
+		if n := blends(); n != 0 {
+			t.Errorf("%s: %d of %d pieces blend", name, n, len(pieces))
+		}
+		if g.tick(1); blends() == 0 {
+			t.Errorf("%s: a tick later nothing blends", name)
+		}
+	}
+}
+
 // The gait follows the speed: the idle nods the head and the walk and the
 // run swing the hips, further.
 func TestGaitBySpeed(t *testing.T) {
@@ -240,6 +292,10 @@ func TestMotionPlaysOnce(t *testing.T) {
 	}
 	if !g.cast().MotionDone(charID(1)) || lean() != 0 {
 		t.Error("an unknown motion plays")
+	}
+	g.tick(5)
+	if got := strings.Count(g.log.String(), "unknown motion"); got != 1 {
+		t.Errorf("an unknown motion was logged %d times: %s", got, g.log)
 	}
 }
 

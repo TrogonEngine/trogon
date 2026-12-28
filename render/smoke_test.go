@@ -44,6 +44,29 @@ func TestSmokeCommands(t *testing.T) {
 	}
 }
 
+func TestSmokeWakesIdleView(t *testing.T) {
+	dev := &computeRecorder{Device: null.New(null.Config{}), backend: gfx.BackendVulkan, dispatches: make(map[string]int)}
+	r, err := New(dev, Config{SmokeGrid: 9, NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, dev.Device)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	checkViewSubmit(t, r, p, 1, true)
+	checkViewSubmit(t, r, p, 1, false)
+	step := SmokeStep{Width: 2, Seconds: .05}
+	for i, s := range []SmokeStep{step, step, {}, {}} {
+		if err := r.StepSmoke(s); err != nil {
+			t.Fatal(err)
+		}
+		checkViewSubmit(t, r, p, 1, i < 3)
+		checkViewSubmit(t, r, p, 1, false)
+	}
+}
+
 func TestVulkanSmoke(t *testing.T) {
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("requires desktop compute")
@@ -96,5 +119,83 @@ func TestVulkanSmoke(t *testing.T) {
 	advance(1)
 	if mass, _ := read(); mass != 0 {
 		t.Fatal("retained smoke", mass)
+	}
+}
+
+// An orthographic view shows the fire of StepSmoke where it burns, and a clip
+// plane behind the fire hides it.
+func TestVulkanSmokeOrthographic(t *testing.T) {
+	s := volumeStage(t, Config{SmokeGrid: 17, AntiAliasing: AAOff})
+	s.p.Environment.Intensity = .00001
+	s.p.Views[0].Proj = orthoReverseZ(4, 4, .1, 50)
+	for range 3 {
+		if err := s.r.StepSmoke(SmokeStep{Min: mgl32.Vec3{1, -1, -7}, Width: 2, Seconds: .05, Sources: []SmokeSource{{Position: mgl32.Vec3{2, 0, -6}, Radius: .5, Heat: 10, Density: 6}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	red := func() (sum, at float32) {
+		img := s.draw()
+		for x := range 64 {
+			v := float32(img.NRGBAAt(x, 32).R)
+			sum += v
+			at += v * ((float32(x)+.5)/8 - 4)
+		}
+		return sum, at / max(sum, 1)
+	}
+	sum, at := red()
+	if sum < 500 || !within(at, 2, .2) {
+		t.Errorf("the fire at x 2 shows at %v with brightness %v", at, sum)
+	}
+	s.p.Views[0].Clip = mgl32.Vec4{0, 0, -1, -7.5}
+	if behind, _ := red(); behind > .05*sum {
+		t.Errorf("a fire before the clip plane shows: %v of %v", behind, sum)
+	}
+}
+
+// Smoke that moves or goes wakes a window that redraws on change.
+func TestSmokeWakesWindow(t *testing.T) {
+	dev := &computeRecorder{Device: null.New(null.Config{SurfaceWidth: 64, SurfaceHeight: 32}), backend: gfx.BackendVulkan, dispatches: make(map[string]int)}
+	r, err := New(dev, Config{SmokeGrid: 9, RedrawOnChange: true, NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, dev.Device)
+	step := SmokeStep{Width: 2, Seconds: .05}
+	for _, c := range []struct {
+		step SmokeStep
+		want bool
+	}{{SmokeStep{}, false}, {step, true}, {step, true}, {SmokeStep{}, true}, {SmokeStep{}, false}} {
+		r.viewCache.valid = true
+		if err := r.StepSmoke(c.step); err != nil {
+			t.Fatal(err)
+		}
+		if woken := !r.viewCache.valid; woken != c.want {
+			t.Errorf("a step of width %v wakes the window: %v, want %v", c.step.Width, woken, c.want)
+		}
+	}
+}
+
+// The speed that particles take from the smoke follows the last step's
+// length, not that of the step that began the smoke.
+func TestSmokeFlowSpeed(t *testing.T) {
+	dev := &computeRecorder{Device: null.New(null.Config{}), backend: gfx.BackendVulkan, dispatches: make(map[string]int)}
+	r, err := New(dev, Config{NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, dev.Device)
+	k, err := r.NewSmoke(SmokeConfig{Grid: 17, ParticleFlow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, seconds := range []float32{.1, 1. / 60, 1. / 240} {
+		if err := k.Step(SmokeStep{Width: 2, Seconds: seconds}); err != nil {
+			t.Fatal(err)
+		}
+		v, _ := r.plumes.volumes.Get(volumeHandle(k.id))
+		// A step of 1/8 m a voxel.
+		if want := 1 / (seconds * 8); !within(v.flowScale, want, .001*want) {
+			t.Errorf("after a step of %v s a voxel is %v m/s, want %v", seconds, v.flowScale, want)
+		}
 	}
 }

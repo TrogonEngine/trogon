@@ -367,6 +367,21 @@ func TestWaitConnected(t *testing.T) {
 	}
 	push(t, c, 101, uint8(0))
 	ok(t, c.WaitConnected(t.Context()))
+
+	// One callback wakes everybody.
+	ctx, cancel = context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 3)
+	for range cap(done) {
+		go func() { done <- c.WaitConnected(ctx) }()
+	}
+	for get(c.Session, func() int { return len(c.expected) }) < cap(done) {
+		time.Sleep(time.Millisecond)
+	}
+	push(t, c, 101, uint8(0))
+	for range cap(done) {
+		ok(t, <-done)
+	}
 }
 
 func TestResult(t *testing.T) {

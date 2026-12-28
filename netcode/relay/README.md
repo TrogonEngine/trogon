@@ -3,7 +3,9 @@
 `relay.Open` requests a STUN binding and passes that same UDP socket to
 the game or a TURN client. Share `endpoint.Mapped` for direct play and
 `endpoint.Addr()` for a TURN allocation. Give `endpoint.UDP` to netcode and
-close the endpoint when the session ends. The game handles signaling and
+close the endpoint when the session ends. Sending never waits for the TURN
+server: while it is asked to admit a new peer, only the first datagram to that
+peer is kept, and the netcode repeats the rest. The game handles signaling and
 peer authentication.
 
 ```go

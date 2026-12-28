@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"uuid"
 
@@ -94,6 +95,62 @@ func TestHumanUndoSkipsAgent(t *testing.T) {
 		t.Fatal("recovered", position(d), shelf(d))
 	}
 	must(t, d.Close())
+}
+
+// TestRedoAcrossAgentBatch: undo past an agent's batch keeps what the undos
+// before it left to redo.
+func TestRedoAcrossAgentBatch(t *testing.T) {
+	for _, checked := range []bool{false, true} {
+		a, root, orig := fixture(t)
+		must(t, os.WriteFile(filepath.Join(root, "other.scene"), orig, 0600))
+		d := openRoom(t, a, root, false)
+		o, err := Open(a, root, "other.scene", false)
+		must(t, err)
+		step := func(redo bool, want, other float32) {
+			t.Helper()
+			switch {
+			case checked:
+				err = UndoOwnChecked([]*Document{d, o}, redo, nil)
+			case redo:
+				err = d.RedoOwn()
+			default:
+				err = d.UndoOwn()
+			}
+			must(t, err)
+			if position(d) != want || checked && position(o) != other || shelf(d) != 9 {
+				t.Fatal("redo", redo, "door", position(d), "want", want, "other", position(o), "want", other)
+			}
+		}
+		must(t, d.Edit("one", move(4)))
+		agentBatch(t, d, "a", "shelf", 1, moveShelf(9))
+		must(t, d.Edit("two", move(5)))
+		if checked {
+			must(t, o.Edit("other", move(7)))
+		}
+		must(t, d.Edit("three", move(6)))
+		for range 2 {
+			step(false, 5, 7)
+			if checked {
+				step(false, 5, 1.5)
+			}
+			step(false, 4, 1.5)
+			step(false, 1.5, 1.5)
+			step(true, 4, 1.5)
+			step(true, 5, 1.5)
+			if checked {
+				step(true, 5, 7)
+			}
+			step(true, 6, 7)
+		}
+		if checked {
+			err = UndoOwnChecked([]*Document{d, o}, true, nil)
+		} else {
+			err = d.RedoOwn()
+		}
+		if !errors.Is(err, ErrHistory) {
+			t.Fatal("redid too much", err)
+		}
+	}
 }
 
 // TestHistoryUndoBatch: history.undo takes back one agent batch by its
@@ -275,5 +332,30 @@ func TestHistoryUndoSpawnBatch(t *testing.T) {
 	if _, ok := st.Lookup(id); !ok {
 		t.Fatal("undo of the recovered revert")
 	}
+	must(t, d.Close())
+}
+
+// TestRevertParentCycle: an agent takes the shelf off the door and the person
+// hangs the door from the shelf. Giving the shelf its old parent back would
+// make each the other's parent.
+func TestRevertParentCycle(t *testing.T) {
+	a, root, _ := fixture(t)
+	d := openRoom(t, a, root, false)
+	door := move(0).Field.Entity
+	r := agentBatch(t, d, "a", "off", 1, core.SetField(shelfID, world.ParentComponentID, 1, core.UUIDValue(uuid.UUID{})))
+	_, err := d.Reparent([]uuid.UUID{door}, shelfID)
+	must(t, err)
+	before := snapshot(t, d)
+	_, session := d.RevertSession("a", 1, 0, "a")
+	for _, err := range []error{d.UndoBatch(r, "a"), session} {
+		if got := undoConflict(t, err); len(got) != 2 || !slices.Contains(got, door) || !slices.Contains(got, shelfID) {
+			t.Fatal(got)
+		}
+	}
+	if string(snapshot(t, d)) != string(before) {
+		t.Fatal("a refused undo changed the scene")
+	}
+	must(t, d.UndoOwn())
+	must(t, d.UndoBatch(r, "a"))
 	must(t, d.Close())
 }

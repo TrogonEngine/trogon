@@ -247,6 +247,106 @@ func TestModelList(t *testing.T) {
 	}
 }
 
+// slowCopier is a program that waits for the test before it converts.
+type slowCopier struct {
+	copier
+	gate chan struct{}
+}
+
+func (c slowCopier) Convert(ctx context.Context, in, out string) (link.Report, error) {
+	<-c.gate
+	return c.copier.Convert(ctx, in, out)
+}
+
+type starting struct {
+	core.BasePlugin
+	l *library
+}
+
+func (starting) ID() string                  { return "starting" }
+func (starting) Requires() []core.Capability { return []core.Capability{contract.CapAssets} }
+func (s starting) Init(a *core.App) error    { return s.l.start(a) }
+
+// A file that Studio bakes itself, and not on the watcher's word, reaches
+// the scene too.
+func TestLibraryReloadsWhatItBakes(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	project := t.TempDir()
+	root := filepath.Join(project, "assets")
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("crate.blend", glbtest.Cube())
+	before, err := link.New(link.Config{From: root, Tools: []link.Tool{copier{}}, Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := before.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	write("crate.blend", glbtest.Grid(2)) // saved while Studio was closed
+
+	tool := slowCopier{gate: make(chan struct{})}
+	l, err := openLibrary(project, []link.Tool{tool}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	p := assets.NewPlugin(assets.Config{Source: l, Log: log})
+	a := core.NewApp(p, starting{l: l})
+	if err := a.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.Shutdown()
+	reg := p.Registry()
+	scope, err := reg.NewScope("scene")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("no %s", what)
+			}
+			if err := (core.ManualDriver{}).Step(a); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	request := func(g contract.GUID) contract.Handle {
+		t.Helper()
+		h, err := reg.Request(scope, g, contract.KindModel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+
+	g, _ := l.baker.GUIDOf("crate.blend.glb")
+	crate := request(g)
+	wait("old crate", func() bool { return reg.Status(crate).State == contract.StateReady })
+	close(tool.gate)
+	wait("new crate", func() bool { return reg.Status(crate).Revision > 1 })
+
+	// A model that the scene names, and that is imported only now.
+	id := contract.NewGUID()
+	lamp := request(id)
+	wait("failed lamp", func() bool { return reg.Status(lamp).State == contract.StateFailed })
+	write("lamp.glb", glbtest.Cube())
+	write("lamp.glb.meta", []byte(`{"schema_version": 1, "guid": "`+id.String()+`", "importer": "gltf"}`))
+	if _, err := l.load(t.Context(), "lamp.glb"); err != nil {
+		t.Fatal(err)
+	}
+	wait("lamp", func() bool { return reg.Status(lamp).State == contract.StateReady })
+}
+
 func TestProjectWithoutAssets(t *testing.T) {
 	l, err := openLibrary(t.TempDir(), nil, slog.New(slog.DiscardHandler))
 	if err != nil || l.baker != nil {
@@ -260,5 +360,51 @@ func TestProjectWithoutAssets(t *testing.T) {
 	}
 	if err := l.close(); err != nil {
 		t.Error(err)
+	}
+}
+
+// panicking is a program whose conversion crashes the first time.
+type panicking struct {
+	copier
+	done *bool
+}
+
+func (p panicking) Convert(ctx context.Context, in, out string) (link.Report, error) {
+	if !*p.done {
+		*p.done = true
+		panic("damaged file")
+	}
+	return p.copier.Convert(ctx, in, out)
+}
+
+// A crash of an importer must not keep the folder locked: the repaired file
+// is read.
+func TestLibraryAfterPanic(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLibrary(root, []link.Tool{panicking{done: new(bool)}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	if err := os.WriteFile(filepath.Join(root, "assets", "box.blend"), glbtest.Cube(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the first conversion should panic")
+			}
+		}()
+		_, _ = l.Changed(t.Context(), []string{"box.blend"})
+	}()
+	if !l.importMu.TryLock() {
+		t.Fatal("the library stays locked")
+	}
+	l.importMu.Unlock()
+	if ids, err := l.Changed(t.Context(), []string{"box.blend"}); err != nil || len(ids) == 0 {
+		t.Errorf("after the repair: %v, %v", ids, err)
 	}
 }

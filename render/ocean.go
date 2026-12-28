@@ -204,7 +204,11 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 	program, features := oceanShader, []string(nil)
 	if sea != nil {
 		msh, _ := r.meshes.Get(meshHandle(o.mesh))
-		if o.sea, err = r.newOceanSea(sea, msh, width, o.axis[width-1]); err != nil {
+		rim := o.axis[width-1]
+		if cfg.CellSize > 0 {
+			rim = math.MaxFloat32 // it meets a shore there, not the sky
+		}
+		if o.sea, err = r.newOceanSea(sea, msh, width, rim); err != nil {
 			if mirror != nil {
 				mirror.free(r)
 			}

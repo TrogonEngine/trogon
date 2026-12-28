@@ -18,6 +18,7 @@ import (
 	"github.com/trogonengine/trogon/editor/inspector"
 	"github.com/trogonengine/trogon/editor/layout"
 	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/tilemap"
 	"github.com/trogonengine/trogon/render/scene2d"
 	"github.com/trogonengine/trogon/worlds/terrain"
 	theme "github.com/trogonengine/ui/style/studio"
@@ -225,20 +226,47 @@ func (e *studio) paintFlat(p painter) {
 	}
 }
 
-// frameMap fits every node in the 2D view of a viewport of size.
+// frameMap fits every shown node in the 2D view of a viewport of size.
 func (e *studio) frameMap(size image.Point) {
-	if len(e.nodes) == 0 {
+	found := false
+	var b map2d.Box
+	for i := range e.nodes {
+		n := &e.nodes[i]
+		if n.hidden {
+			continue
+		}
+		box := n.box
+		if n.tiles {
+			if m, err := e.tileMap(n.id); err == nil {
+				box = mapBox(*n, m)
+			}
+		}
+		if !found {
+			b, found = box, true
+			continue
+		}
+		b.MinX, b.MinY = min(b.MinX, box.MinX), min(b.MinY, box.MinY)
+		b.MaxX, b.MaxY = max(b.MaxX, box.MaxX), max(b.MaxY, box.MaxY)
+	}
+	if !found {
 		e.view.focus, e.view.distance = vec{}, 8
 		return
 	}
-	b := e.nodes[0].box
-	for _, n := range e.nodes[1:] {
-		b.MinX, b.MinY = min(b.MinX, n.box.MinX), min(b.MinY, n.box.MinY)
-		b.MaxX, b.MaxY = max(b.MaxX, n.box.MaxX), max(b.MaxY, n.box.MaxY)
-	}
+	e.framePlane(b, size)
+}
+
+// framePlane fits a box of the plane in the 2D view of a viewport of size.
+func (e *studio) framePlane(b map2d.Box, size image.Point) {
 	vp := e.viewRect(size)
 	e.view.focus = vec{(b.MinX + b.MaxX) / 2, (b.MinY + b.MaxY) / 2, 0}
-	e.view.distance = min(100, max(4, b.MaxY-b.MinY+2, (b.MaxX-b.MinX+2)*float32(vp.Dy())/float32(vp.Dx())))
+	e.view.distance = min(1000, max(4, b.MaxY-b.MinY+2, (b.MaxX-b.MinX+2)*float32(vp.Dy())/float32(max(1, vp.Dx()))))
+}
+
+// mapBox is the room of n's map on the plane, whose Y points up.
+func mapBox(n node, m *tilemap.Map) map2d.Box {
+	o := origin(n)
+	w, h := m.Bounds()
+	return map2d.Box{MinX: o[0], MinY: o[1], MaxX: o[0] + w, MaxY: o[1] + h}
 }
 
 // layerSize is the overlay's size, or the default window's before the

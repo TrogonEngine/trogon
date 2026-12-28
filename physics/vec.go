@@ -70,12 +70,26 @@ type quat = mgl32.Quat
 
 // rotate returns v rotated by the unit quaternion q.
 func rotate(q quat, v vec3) vec3 {
-	t := scale(cross(q.V, v), 2)
-	return add(madd(v, t, q.W), cross(q.V, t))
+	return rotateComponents(q.V[0], q.V[1], q.V[2], q.W, v[0], v[1], v[2])
 }
 
 // unrotate returns v rotated by q's inverse.
-func unrotate(q quat, v vec3) vec3 { return rotate(quat{W: q.W, V: neg(q.V)}, v) }
+func unrotate(q quat, v vec3) vec3 {
+	return rotateComponents(-q.V[0], -q.V[1], -q.V[2], q.W, v[0], v[1], v[2])
+}
+
+// Scalar arguments keep the two cross products in registers, including
+// for an inverse rotation. Keep v + t*w grouped before the second cross.
+func rotateComponents(x, y, z, w, vx, vy, vz float32) vec3 {
+	tx := 2 * (float32(y*vz) - float32(z*vy))
+	ty := 2 * (float32(z*vx) - float32(x*vz))
+	tz := 2 * (float32(x*vy) - float32(y*vx))
+	return vec3{
+		(vx + float32(tx*w)) + (float32(y*tz) - float32(z*ty)),
+		(vy + float32(ty*w)) + (float32(z*tx) - float32(x*tz)),
+		(vz + float32(tz*w)) + (float32(x*ty) - float32(y*tx)),
+	}
+}
 
 // normQuat returns q normalized, or the identity for a zero or non-finite q.
 func normQuat(q quat) quat {

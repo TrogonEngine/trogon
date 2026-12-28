@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -443,5 +444,47 @@ func TestWorkspaceRebuiltReferences(t *testing.T) {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+// TestWorkspaceMergeParentCycle: the fork hangs the lamp from the body while
+// the person hangs the body from the lamp. Each tree is valid alone.
+func TestWorkspaceMergeParentCycle(t *testing.T) {
+	prefab := prefabDoc(1)
+	for _, held := range []bool{false, true} { // have parents before the fork
+		d := labRoom(t, &prefab)
+		root := worldtest.ID(9)
+		if held {
+			_, err := d.ApplyBatch(Batch{AgentID: "a", Put: []world.SceneEntity{{ID: root, Components: []world.SceneComponent{{Name: "world.transform"}}}}})
+			must(t, err)
+			_, err = d.Reparent([]uuid.UUID{lampID, bodyID}, root)
+			must(t, err)
+		}
+		ws, err := d.Fork("ws:1")
+		must(t, err)
+		st, _ := world.StoreOf(ws.World())
+		if !held {
+			e, _ := st.Lookup(lampID)
+			_, err = st.Add(e, world.ParentComponentID)
+			must(t, err)
+		}
+		hang := core.SetField(lampID, world.ParentComponentID, 1, core.UUIDValue(bodyID))
+		_, err = ws.World().Commands().Apply(&core.Batch{Author: core.Author{Kind: core.AuthorAgent, ID: 1}, Commands: []core.Command{hang}})
+		must(t, err)
+		_, err = d.Reparent([]uuid.UUID{bodyID}, lampID)
+		must(t, err)
+		before := snapshot(t, d)
+		b := Batch{AgentID: "a", IdempotencyKey: "m", SessionID: 1}
+		_, err = d.Merge(ws, b)
+		if got := mergeConflicts(t, err); len(got) != 2 || !slices.Contains(got, MergeConflict{Entity: lampID, Reason: "cycle"}) || !slices.Contains(got, MergeConflict{Entity: bodyID, Reason: "cycle"}) {
+			t.Fatal(held, got)
+		}
+		if !bytes.Equal(snapshot(t, d), before) {
+			t.Fatal("a refused merge changed the scene")
+		}
+		// Without the person's move the same fork lands.
+		must(t, d.Undo())
+		_, err = d.Merge(ws, b)
+		must(t, err)
 	}
 }

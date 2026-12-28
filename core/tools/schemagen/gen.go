@@ -105,6 +105,9 @@ func (f *field) schemaLit(docs bool) string {
 	if s.HasMax {
 		fmt.Fprintf(&b, ", Max: %s, HasMax: true", floatLit(s.Max))
 	}
+	if s.Bits != 0 {
+		fmt.Fprintf(&b, ", Bits: %d", s.Bits)
+	}
 	if docs && s.Unit != "" {
 		fmt.Fprintf(&b, ", Unit: %q", s.Unit)
 	}
@@ -232,7 +235,11 @@ func genComponent(b *bytes.Buffer, c *component) {
 		}
 		switch f.conv {
 		case convMglQuat:
-			p("\t\tq := v.Quat()\n\t\tc.%s = %s.Quat{W: q[3], V: %s.Vec3{q[0], q[1], q[2]}}\n", f.goName, f.base, f.base)
+			lit := "mgl32.Quat{W: q[3], V: mgl32.Vec3{q[0], q[1], q[2]}}"
+			if f.goType != f.base {
+				lit = f.goType + "(" + lit + ")"
+			}
+			p("\t\tq := v.Quat()\n\t\tc.%s = %s\n", f.goName, lit)
 		case convInt:
 			p("\t\tn := v.%s()\n", acc)
 			switch {

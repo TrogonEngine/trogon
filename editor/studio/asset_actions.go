@@ -74,7 +74,7 @@ type importFail struct{ name, why string }
 // askImport asks for files by their paths.
 func (e *studio) askImport() {
 	ui := e.assetPanel
-	if ui == nil || ui.done != nil {
+	if ui == nil || ui.busy() {
 		return
 	}
 	e.showSheet(&sheet{name: "import", title: "Import files", note: "Copies them into " + folderName(ui.dir) + ". You can also drop files on the window", ask: "Paste files, or type their paths", done: "Import",
@@ -103,7 +103,7 @@ func (e *studio) importFiles(paths []string, at *spot) {
 	if at != nil && dir != "assets" && !strings.HasPrefix(dir, "assets/") {
 		dir = "assets" // a scene can use nothing from elsewhere
 	}
-	e.assetOp(fmt.Sprintf("Importing %s…", files(len(paths))), func(ctx context.Context, root *os.Root, res *assetResult, step func(assetStep)) error {
+	e.assetJob(fmt.Sprintf("Importing %s…", files(len(paths))), func(ctx context.Context, root *os.Root, res *assetResult, step func(assetStep)) error {
 		rep := &importReport{total: len(paths)}
 		for i, src := range paths {
 			step(assetStep{fmt.Sprintf("Importing %d of %d: %s", i+1, len(paths), filepath.Base(src)), i, len(paths)})
@@ -189,7 +189,7 @@ func (e *studio) duplicateAsset() {
 			types = st.Types()
 		}
 	}
-	e.assetOp("Duplicating "+item.Path+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
+	e.assetJob("Duplicating "+item.Path+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
 		cp, err := browser.Duplicate(ctx, root, item, types)
 		if err != nil {
 			return err
@@ -203,7 +203,7 @@ func (e *studio) duplicateAsset() {
 func (e *studio) askMove() {
 	ui := e.assetPanel
 	from := ui.file
-	if _, ok := ui.item(from); !ok || ui.done != nil {
+	if _, ok := ui.item(from); !ok || ui.busy() {
 		return
 	}
 	e.showSheet(&sheet{name: "move", title: "Rename or move " + path.Base(from), note: "The folder must exist. Everything that uses the file keeps working", ask: "New path in the project", text: from, done: "Continue",
@@ -225,7 +225,7 @@ func (e *studio) askMove() {
 }
 
 func (e *studio) reviewMove(from, to string) {
-	e.assetOp("Checking what uses "+path.Base(from)+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
+	e.assetJob("Checking what uses "+path.Base(from)+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
 		plan, err := browser.ReviewMove(ctx, root, from, to)
 		if err != nil {
 			return err
@@ -250,10 +250,12 @@ func (e *studio) confirmMove(plan browser.MovePlan) {
 }
 
 func (e *studio) moveAsset(plan browser.MovePlan) {
-	ui := e.assetPanel
-	if ui == nil || ui.done != nil {
-		return
+	if ui := e.assetPanel; ui != nil {
+		e.assetSoon(func() { e.startMove(ui, plan) })
 	}
+}
+
+func (e *studio) startMove(ui *assetPanel, plan browser.MovePlan) {
 	if e.unsaved() {
 		ui.say("Save your changes before moving files", true)
 		return
@@ -328,7 +330,7 @@ func (e *studio) showLinks() {
 	if !ok {
 		return
 	}
-	e.assetOp("Checking what uses "+path.Base(item.Path)+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
+	e.assetJob("Checking what uses "+path.Base(item.Path)+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
 		res.then = func() {
 			goes := func(rows []sheetRow) []sheetRow {
 				for i := range rows {
@@ -375,7 +377,7 @@ func (e *studio) askDelete() {
 	}
 	item, ok := ui.item(ui.file)
 	switch {
-	case !ok || ui.done != nil:
+	case !ok || ui.busy():
 		return
 	case e.unsaved():
 		// The edits could use the file without any file saying so yet.
@@ -383,7 +385,7 @@ func (e *studio) askDelete() {
 	case e.assetOpen(item.Path):
 		ui.say("Close "+item.Path+" before deleting it", true)
 	default:
-		e.assetOp("Checking what uses "+path.Base(item.Path)+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
+		e.assetJob("Checking what uses "+path.Base(item.Path)+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
 			res.then = func() { e.confirmDelete(item) }
 			return nil
 		})

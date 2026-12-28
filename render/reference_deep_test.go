@@ -113,3 +113,28 @@ func TestDeepTransparency(t *testing.T) {
 		}
 	}
 }
+
+// The glow of a pane stays in front of what is put behind it.
+func TestDeepGlassGlow(t *testing.T) {
+	s, look := paneStage(t)
+	pane := clearPane(1.5, gfx.MaterialOptics{})
+	pane.Emissive = mgl32.Vec3{1, 0, 0}
+	look(pane, true)
+	c := ReferenceSettings{Samples: 64, Bounces: 2, DeepSamples: 128, Seed: 5, Centred: true, ResetHistory: true}
+	f := captureCaustics(t, s, c)
+	card := matte(0)
+	card.Emissive = mgl32.Vec3{0, .5, 0}
+	s.put(testscene.CubeMesh(), card, mgl32.Vec3{0, 0, -3}, mgl32.Vec3{20, 20, .01})
+	c.DeepSamples = 0
+	direct := captureCaustics(t, s, c)
+	var flat, composite float32
+	for i, stack := range f.Deep {
+		flat = max(flat, flattenDeep(stack, 1e4, mgl32.Vec3{}).Sub(f.Pixels[i].Beauty()).Len())
+		composite = max(composite, flattenDeep(stack, 2.99, card.Emissive).Sub(direct.Pixels[i].Beauty()).Len())
+	}
+	t.Logf("max error flat %g, with a card %g, centre %+v", flat, composite, f.Deep[136])
+	// The capture with the card splits the samples at the glass by quota.
+	if !(flat < 1e-4 && composite < .02) {
+		t.Error("the glow is not at the pane")
+	}
+}

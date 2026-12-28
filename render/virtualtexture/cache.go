@@ -4,7 +4,9 @@
 package virtualtexture
 
 import (
+	"cmp"
 	"container/list"
+	"errors"
 	"fmt"
 	"image"
 	"math/bits"
@@ -49,6 +51,8 @@ type Cache struct {
 	wanted                  map[Page]struct{}
 	changes                 [64]image.Rectangle // recent page table edits for independent GPU bindings
 	live                    map[Page]*list.Element
+	failed                  map[Page]uint64 // the read that failed last, by the count of reads
+	reads                   uint64
 	lru                     list.List // most recently touched first, excludes the root
 	revision, atlasRevision uint64
 }
@@ -197,8 +201,9 @@ func (c *Cache) Update(visible image.Rectangle, mip, budget int) (Stats, error) 
 
 // UpdateRegions covers a union of nonempty level-zero texel rectangles
 // with one shared read budget. Overlap counts once. The request coarsens
-// until all visible tiles fit. Read failures preserve the victim and
-// earlier successful reads. Retry the same call to resume.
+// until all visible tiles fit. Tiles whose read fails stay pending behind
+// their coarser stand-in and are read again after the others. A failed read
+// counts against the budget and evicts nothing. The errors return together.
 func (c *Cache) UpdateRegions(visible []image.Rectangle, mip, budget int) (Stats, error) {
 	return c.updateRegions(visible, mip, budget, false)
 }
@@ -265,16 +270,30 @@ func (c *Cache) publish(mip, budget int, pyramid bool) (s Stats, err error) {
 			s.Pending++
 		}
 	}
+	if len(c.failed) > capacity {
+		clear(c.failed) // most of them are out of view
+	}
+	if len(c.failed) > 0 {
+		slices.SortStableFunc(c.requests, func(a, b Page) int { return cmp.Compare(c.failed[a], c.failed[b]) })
+	}
+	var failures []error
 	for _, p := range c.requests {
-		if s.Loaded == budget || s.Pending == 0 {
+		if s.Loaded+len(failures) == budget || s.Pending == 0 {
 			break
 		}
 		if c.live[p] != nil {
 			continue
 		}
+		c.reads++
 		if err := c.cfg.Read(p, c.scratch); err != nil {
-			return s, fmt.Errorf("virtualtexture: page %+v: %w", p, err)
+			if c.failed == nil {
+				c.failed = make(map[Page]uint64)
+			}
+			c.failed[p] = c.reads
+			failures = append(failures, fmt.Errorf("virtualtexture: page %+v: %w", p, err))
+			continue
 		}
+		delete(c.failed, p)
 		i := len(c.live) + 1
 		if i > capacity {
 			victim := c.lru.Remove(c.lru.Back()).(slot)
@@ -296,7 +315,7 @@ func (c *Cache) publish(mip, budget int, pyramid bool) (s Stats, err error) {
 		s.Loaded++
 		s.Pending--
 	}
-	return s, nil
+	return s, errors.Join(failures...)
 }
 
 // Bound temporary storage by the atlas capacity, even for a full view

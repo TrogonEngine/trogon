@@ -21,7 +21,7 @@ func TestPrewarmCoversAllSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// One material from before the call and one from after it.
-	materials := make([]gfx.MaterialID, 2)
+	materials := make([]gfx.MaterialID, 3)
 	if materials[0], err = r.CreateMaterial(&gfx.MaterialDesc{}); err != nil {
 		t.Fatal(err)
 	}
@@ -29,17 +29,21 @@ func TestPrewarmCoversAllSettings(t *testing.T) {
 	if materials[1], err = r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaMask}); err != nil {
 		t.Fatal(err)
 	}
+	if materials[2], err = r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend}); err != nil {
+		t.Fatal(err)
+	}
 	p := litPacket(m)
 	for i := range materials {
 		p.Instances = append(p.Instances, p.Instances[0])
 		p.Instances[len(p.Instances)-1].Material = materials[i]
+		p.Instances[len(p.Instances)-1].MotionID = uint64(i + 1)
 	}
 	waitPipelines(t, r)
 	loaded := r.Stats().Pipelines
 
 	combinations := 0
 	for _, preset := range []string{"Low", "Default", "High"} {
-		for _, aa := range []AntiAliasing{AAAuto, AAOff, AAFXAA, AAMSAA4x} {
+		for _, aa := range []AntiAliasing{AAAuto, AAOff, AAFXAA, AAMSAA4x, AASpatial, AAQuality, AATemporal, AATemporal4x} {
 			for _, scale := range []float32{0, .5, .75, 1} {
 				for effects := range 8 {
 					if err := r.SetPreset(preset); err != nil {
@@ -68,10 +72,11 @@ func TestPrewarmCoversAllSettings(t *testing.T) {
 			}
 		}
 	}
-	// The window's own output is built too, in both forms.
-	for _, fxaa := range []bool{false, true} {
-		if _, ok := r.cache.peek(tonemapKey(window, fxaa)); !ok {
-			t.Errorf("the window's tone mapper is missing with FXAA %v", fxaa)
+	// The window's own output is built too.
+	for _, aa := range r.settingModes() {
+		r.aa = aa
+		if _, ok := r.cache.peek(r.tonemapKey(window)); !ok {
+			t.Errorf("the window's tone mapper is missing with %s", aa)
 		}
 	}
 	t.Logf("%d combinations with %d pipelines", combinations, loaded.Pipelines)

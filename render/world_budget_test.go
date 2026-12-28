@@ -65,7 +65,7 @@ func TestWorldStreamWorkingSet(t *testing.T) {
 	}
 	defer s.Close()
 	f := []WorldFocus{{Position: [3]float64{-1, 0, 0}, Radius: 2}}
-	if _, err = s.Update(f, 3); err == nil || len(physics.live) != 0 || len(src.loads) != 0 {
+	if st, err := s.Update(f, 3); err == nil || st.Resident != 2 || len(physics.live) != 2 || len(src.loads) != 2 {
 		t.Fatal("partial load retained", err, physics.live)
 	}
 	for i := range 1024 {

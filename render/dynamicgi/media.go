@@ -45,7 +45,7 @@ func probeMedia(dst []probeMedium, p *gfx.FramePacket, sky skyLighting, sun gfx.
 				continue
 			}
 			d2 := lamp.Position.Sub(f.Transform.Col(3).Vec3()).LenSqr()
-			if d2 < lamp.Range*lamp.Range {
+			if d2 < reach2(lamp) {
 				l = l.Add(lamp.Color.Mul(lamp.Volumetric * lamp.Intensity * .25 / max(.01, d2)))
 			}
 		}

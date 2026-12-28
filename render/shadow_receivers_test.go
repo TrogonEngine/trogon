@@ -125,6 +125,11 @@ func TestShadowReceiverDemand(t *testing.T) {
 	if got := collect(); got != 1 {
 		t.Fatalf("stale particle coverage: %04b", got)
 	}
+	p.Billboards[0].GaussianMaterial = 1
+	if got := collect(); got != 15 {
+		t.Fatalf("relightable splats need conservative coverage, got %04b", got)
+	}
+	p.Billboards[0].GaussianMaterial = 0
 	r.batches[0].morphed = true
 	if got := collect(); got != 15 {
 		t.Fatalf("morphs need conservative coverage, got %04b", got)

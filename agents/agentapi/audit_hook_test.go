@@ -3,7 +3,10 @@
 package agentapi_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -49,5 +52,30 @@ func TestOnCallRecordsEveryCall(t *testing.T) {
 	raw, _ := json.Marshal(recs)
 	if strings.Contains(string(raw), tokenA) || strings.Contains(string(raw), tokenB) {
 		t.Error("a record holds a token")
+	}
+}
+
+// failingLog refuses the audit records while broken.
+type failingLog struct{ broken bool }
+
+func (l *failingLog) Write(b []byte) (int, error) {
+	if l.broken {
+		return 0, errors.New("no space left")
+	}
+	return len(b), nil
+}
+
+// TestFailingAuditLogIsReported: calls that leave no audit record are not
+// silent, and one failure is one line.
+func TestFailingAuditLogIsReported(t *testing.T) {
+	audit, logs := &failingLog{}, &bytes.Buffer{}
+	h := newHarness(t, agentapi.Config{Audit: audit, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	c := h.session("a", tokenA)
+	for i, broken := range []bool{false, true, true, false, true, true} {
+		audit.broken = broken
+		c.ok(agent.MethodWorldList, struct{}{}, nil)
+		if want, got := []int{0, 1, 1, 1, 2, 2}[i], strings.Count(logs.String(), "no space left"); got != want {
+			t.Fatalf("step %d: %d lines, want %d:\n%s", i, got, want, logs)
+		}
 	}
 }

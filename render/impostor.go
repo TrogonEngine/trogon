@@ -111,6 +111,7 @@ type impostorVertex struct {
 	pos, normal mgl32.Vec3
 	tangent     mgl32.Vec4
 	uv          mgl32.Vec2
+	color       mgl32.Vec4
 }
 
 type impostorSurface struct {
@@ -470,7 +471,7 @@ func (s *impostorSurface) load(p *ImpostorPart, textures map[*gfx.TextureData]*i
 		}
 		*t.dst = textures[t.src]
 	}
-	if s.normal != nil && p.Textures.Normal.Format == gfx.FormatBC5RGUnorm {
+	if s.normal != nil && twoChannel(p.Textures.Normal.Format) {
 		s.xyNormal = true
 	}
 	at := p.Transform
@@ -486,7 +487,7 @@ func (s *impostorSurface) load(p *ImpostorPart, textures map[*gfx.TextureData]*i
 	s.vertices = make([]impostorVertex, len(m.Vertices)/n)
 	for i := range s.vertices {
 		v := m.Vertices[i*n:]
-		o := impostorVertex{height: v[1], pos: at.Mul4x1(mgl32.Vec4{v[0], v[1], v[2], 1}).Vec3(), normal: turn.Mul3x1(mgl32.Vec3{v[3], v[4], v[5]})}
+		o := impostorVertex{height: v[1], pos: at.Mul4x1(mgl32.Vec4{v[0], v[1], v[2], 1}).Vec3(), normal: turn.Mul3x1(mgl32.Vec3{v[3], v[4], v[5]}), color: mgl32.Vec4{1, 1, 1, 1}}
 		if !finite(o.pos[0], o.pos[1], o.pos[2]) {
 			return fmt.Errorf("vertex %d is not finite", i)
 		}
@@ -500,6 +501,11 @@ func (s *impostorSurface) load(p *ImpostorPart, textures map[*gfx.TextureData]*i
 				w = -w
 			}
 			o.tangent = at.Mat3().Mul3x1(mgl32.Vec3{v[8], v[9], v[10]}).Vec4(w)
+		}
+		if n >= gfx.MeshExtraVertexFloats {
+			for k := range o.color { // as an upload packs it
+				o.color[k] = min(max(v[14+k], 0), 1)
+			}
 		}
 		s.vertices[i] = o
 	}
@@ -567,7 +573,11 @@ func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, de
 				}
 				uv := va.uv.Mul(wa).Add(vb.uv.Mul(wb)).Add(vc.uv.Mul(wc))
 				base := s.base.at(uv, span)
-				if s.cutoff > 0 && base[3]*s.color[3] < s.cutoff {
+				tint := va.color.Mul(wa).Add(vb.color.Mul(wb)).Add(vc.color.Mul(wc))
+				for k, c := range s.color {
+					base[k] *= c * tint[k]
+				}
+				if s.cutoff > 0 && base[3] < s.cutoff {
 					continue
 				}
 				normal := va.normal.Mul(wa).Add(vb.normal.Mul(wb)).Add(vc.normal.Mul(wc))
@@ -576,11 +586,13 @@ func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, de
 				} else {
 					normal = dir
 				}
+				side := float32(1)
 				if s.twoSided && normal.Dot(dir) < 0 {
-					normal = normal.Mul(-1)
+					normal, side = normal.Mul(-1), -1
 				}
 				if s.normal != nil {
 					t := va.tangent.Mul(wa).Add(vb.tangent.Mul(wb)).Add(vc.tangent.Mul(wc))
+					t[3] *= side // the bitangent stays when the normal turns
 					normal = s.bend(normal, t, uv, span)
 				}
 				p := &s.params
@@ -598,7 +610,7 @@ func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, de
 					leaf:   leaf,
 					branch: mgl32.Vec4{s.branch[0] + s.branch[1]*height*height, s.branch[2] * min(max(uv[1], 0), 1), s.pivot[0]*.5 + .5, s.pivot[1]*.5 + .5},
 					depth:  z,
-					base:   mgl32.Vec3{base[0] * s.color[0], base[1] * s.color[1], base[2] * s.color[2]},
+					base:   base.Vec3(),
 					normal: mgl32.Vec3{normal.Dot(right), normal.Dot(up), normal.Dot(dir)},
 					orm:    mgl32.Vec3{1 + (occ[0]-1)*orOne(p.Occlusion), p.Roughness * rough[1], p.Metallic * rough[2]},
 					glow:   mgl32.Vec3{p.Emissive[0] * light[0], p.Emissive[1] * light[1], p.Emissive[2] * light[2]},

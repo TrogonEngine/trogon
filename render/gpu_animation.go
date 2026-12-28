@@ -102,6 +102,7 @@ func (r *Renderer) SetPosePlayback(c *PoseClip, tracks []PoseTrack) error {
 	if c == a.clip && slices.Equal(tracks, a.tracks) {
 		return nil
 	}
+	a.remember()
 	if c != nil && c == a.clip && c.program && len(tracks) == len(a.tracks) && slices.EqualFunc(tracks, a.tracks, func(l, r PoseTrack) bool { return l.Frame == r.Frame && l.FramesPerTick == r.FramesPerTick }) {
 		for i, t := range tracks {
 			a.updateInputs(i, t.Controls)
@@ -110,9 +111,13 @@ func (r *Renderer) SetPosePlayback(c *PoseClip, tracks []PoseTrack) error {
 		return nil
 	}
 	if c != a.clip || len(tracks) != len(a.tracks) {
+		// The old palettes go with the buffers. Other tracks of the same
+		// clip leave them in place as the previous pose.
+		past := a.past
 		a.free(r)
+		a.past = past
+		r.motion.finish(false)
 	}
-	r.motion.finish(false)
 	a.clip = c
 	a.tracks = append(a.tracks[:0], tracks...)
 	a.playing = c != nil && moving && (c.timed || !c.program && c.frames > 1)
@@ -139,8 +144,38 @@ type GPUAnimationStats struct {
 // GPUAnimationStats reports the last playback update.
 func (r *Renderer) GPUAnimationStats() GPUAnimationStats { return r.animation.stats }
 
+// posePast is what posed the last frame drawn before the tracks changed.
+type posePast struct {
+	clip   *PoseClip // nil: the packet's joints
+	tracks []PoseTrack
+	tick   uint64
+	alpha  float32
+	drawn  bool // false: nothing changed since the first frame
+}
+
+func (a *posePlayback) remember() {
+	if a.drawn {
+		a.past = posePast{a.clip, append(a.past.tracks[:0], a.tracks...), a.drawnTick, a.drawnAlpha, true}
+		a.drawn = false
+	}
+}
+
+// posed returns the clip and tracks of an earlier packet, or false if they
+// are no longer known. Without a clip, the packet holds the joints.
+func (a *posePlayback) posed(p *gfx.FramePacket) (*PoseClip, []PoseTrack, bool) {
+	old := &a.past
+	if !old.drawn || p.Tick > old.tick || p.Tick == old.tick && p.Alpha > old.alpha {
+		return a.clip, a.tracks, true
+	}
+	return old.clip, old.tracks, p.Tick == old.tick && p.Alpha == old.alpha
+}
+
 type posePlayback struct {
 	clip                                 *PoseClip
+	past                                 posePast
+	drawn                                bool // with the current tracks, at the time below
+	drawnTick                            uint64
+	drawnAlpha                           float32
 	pendingInputs, changedInputs         []int
 	allChanged, timeChanged              bool
 	tracks                               []PoseTrack
@@ -234,6 +269,9 @@ func (a *posePlayback) canCompute(r *Renderer, p *gfx.FramePacket, n int) bool {
 
 func (a *posePlayback) prepare(r *Renderer, p *gfx.FramePacket) error {
 	a.stats = GPUAnimationStats{}
+	if p != nil {
+		a.drawn, a.drawnTick, a.drawnAlpha = true, p.Tick, p.Alpha
+	}
 	c := a.clip
 	if c == nil {
 		return nil
@@ -574,9 +612,11 @@ func (a *posePlayback) bounds(m *mesh, joints []mgl32.Mat4, bind, radius, stretc
 	for j := range joints {
 		cx, cy, cz, scale := instanceBounds(&joints[j], m.center)
 		dx, dy, dz := cx-m.center[0], cy-m.center[1], cz-m.center[2]
-		distance := float32(math.Sqrt(float64(dx*dx + dy*dy + dz*dz)))
+		// Match the rounding of Vec3.Len and the separate radius product
+		// in the full joint transform, including on FMA targets.
+		distance := float32(math.Sqrt(float64(dx*dx + float32(dy*dy) + dz*dz)))
 		stretch = max(stretch, scale)
-		radius = max(radius, distance+bind*scale)
+		radius = max(radius, distance+float32(bind*scale))
 	}
 	return radius, stretch
 }

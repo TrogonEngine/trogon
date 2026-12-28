@@ -25,6 +25,12 @@ func (v *viewport) corners(n *node) []vec {
 }
 
 func (e *studio) newCornerSnap(t *transformEdit) *cornerSnap {
+	// Ctrl can ask for this in the middle of a drag, when the preview has
+	// moved the objects. The drag shows them again after it.
+	for i := range t.roots {
+		t.roots[i].to = t.roots[i].from
+	}
+	t.show(e.nodes)
 	c := &cornerSnap{}
 	for i := range e.nodes {
 		n := &e.nodes[i]

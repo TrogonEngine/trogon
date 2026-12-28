@@ -204,7 +204,7 @@ Run the Vulkan commands once per device, selecting its ICD with `VK_DRIVER_FILES
   [Per-pixel sheet resolve](../render/shaders/pane_resolve.wgsl) sorts the front sample of up to six mesh instances before compositing. `TestVulkanCrossingSheets` verified 0.750 / 0.1875 and the reverse across the intersection, unchanged under packet reversal, with AA off and 4× MSAA on both GPUs. Particle mixtures retain optical accumulation.
 
 - [x] **G44 · Depth of field for transparent layers**
-  [Pane depth of field](../render/pane_resolve.go) resolves a bounded stack after opaque defocus using each pane’s depth and iris. `TestVulkanPaneFocus` on both GPUs shifted the front red edge 0.750 → 0.215 and rear blue 0.386 → 0.562. `TestVulkanGlassSmoke` checked the mixed fallback.
+  [Pane depth of field](../render/pane_resolve.go) resolves a bounded stack after opaque defocus using each pane’s depth and iris. `TestVulkanPaneFocus` on both GPUs shifted the front red edge 0.750 → 0.215 and rear blue 0.386 → 0.562. `TestVulkanSheetSmoke` checked the mixed fallback.
 
 - [x] **G45 · Separate motion history for five or more transparent layers**
   [Six transparent histories](../render/temporal_layers.go) merge and recompose three pairs in one pass. `TestTemporalSixMovingPanes` read independent motion, depth and owner IDs over three frames. The full `TestTemporalTransparent*` suite passed on both GPUs, including mixed particles and a return to zero layers. Additional draws share the rear group.

@@ -187,6 +187,27 @@ func TestTogether(t *testing.T) {
 	}
 }
 
+// A friend who comes late in a long game, with a program that knows nothing of
+// it, is let in and ends with the same state.
+func TestTogetherLate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("plays for more than two minutes of the game's time")
+	}
+	t.Parallel()
+	p := newParty(t, 42, 2, netcode.Link{Delay: 20 * time.Millisecond})
+	host := p.turnOn(0)
+	p.play((online.DefaultHistoryTicks + 60) * frame)
+	guest := p.turnOn(1)
+	p.play(10 * time.Second)
+	if guest.online.Behind() != 0 || !host.online.Connected(1) {
+		t.Fatalf("the guest is %d ticks behind", guest.online.Behind())
+	}
+	end := min(host.s.Confirmed(), guest.s.Confirmed()) / rollback.DefaultHashEvery * rollback.DefaultHashEvery
+	if h := host.hashes[end]; h == 0 || h != guest.hashes[end] {
+		t.Errorf("tick %d: hash %016x at the host, %016x at the guest", end, h, guest.hashes[end])
+	}
+}
+
 // What it costs to take back a prediction: put back a checkpoint and simulate
 // so many ticks again, with new checkpoints on the way, taken into the old
 // ones, and state hashes as often as a session takes them.

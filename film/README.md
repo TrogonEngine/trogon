@@ -23,7 +23,7 @@ return shot.Run(ctx, renderer, packet, outputDir, film.Job{
 })
 ```
 
-Enable `Job.Spectral` for 16-band wavelength sampling. Use a multiple of 16 samples per pass, such as 64. Enable `Job.ThinLens` to trace rays through the camera iris. The depth, normal, motion and object channels continue to use the centre ray. Both options participate in resume checks.
+Enable `Job.Spectral` for 16-band wavelength sampling. Use a multiple of 16 samples per pass, such as 64. Enable `Job.ThinLens` to trace rays through the camera iris. The depth, normal, motion and object channels continue to use the centre ray. Both options participate in resume checks. Single spectral captures can hold negative light. A frame averages it over all passes and shutter samples and only then removes what is still negative.
 
 For a closed glass mesh, set `AlphaBlend`, a positive `GlassIOR`, and `MaterialOptics.SolidGlass`. Set `MaterialOptics.AbbeNumber` to enable dispersion in spectral jobs. Zero keeps the index constant. Allow at least three bounces to see an emitter through both faces. The beauty channels include refracted light. Depth, normal, motion and ID describe the first opaque or masked surface. Update `SceneKey` when editing material optics.
 
@@ -129,7 +129,7 @@ Use a dedicated directory for each job. Change `SceneKey` when any scene input o
 
 Set `Job.CheckpointRows` to a positive strip height such as 32 to save partial frames. Device limits can reduce this height. The adjacent `.parts` directory holds one raw GPU readback per completed strip, pass, shutter sample and scan band. Rerun with the same scene, renderer build, device settings and job. The renderer verifies each strip, traces missing or damaged work, then replays the original accumulation order. It still prepares geometry, raster passes and photon maps. Only completed strips skip path tracing. Zero keeps frame-level recovery.
 
-Allow scratch space for every pass and subframe of the current frame. A strip starts at 124 bytes per pixel, plus optional guide, sample, light and matte data. A successful publish removes the strips used by that run. Changed jobs and different strip sizes can leave separate partial files.
+Allow scratch space for every pass and subframe of the current frame. A strip starts at 124 bytes per pixel, plus optional guide, sample, light and matte data. A successful publish removes the strips used by that run. Running a job again also removes what an interruption left beside its finished frames. Changed jobs can leave separate partial files.
 
 ## Small bright sources
 
@@ -192,7 +192,7 @@ For a 360° shot use a 2:1 viewport and `Job.Panorama` or `render.ReferenceSetti
 
 Set `Job.DeepSamples` to a positive record capacity for a [deep scanline image](https://openexr.com/en/latest/OpenEXRFileLayout.html). To write a single capture, set `render.ReferenceSettings.DeepSamples` and call `film.DeepEXR(w, frame)`. Each pixel carries sorted, non-overlapping `Z`, `ZBack`, `A` and premultiplied scene-linear RGB values. Depth is positive camera distance along the view axis, in metres. The sky is an opaque terminal sample at 10,000 metres.
 
-Budget one record per camera path plus one per nonempty medium interval along that path. For two disjoint smoke slabs start with `DeepSamples: 3 * samples`. Each reserved record costs 24 bytes per pixel of the current GPU strip. Insufficient capacity returns an error identifying the required count. The limit is 65,535 per pixel, subject to device buffer limits. Each shutter pose has its own capacity.
+Budget one record per camera path plus one per nonempty medium interval and one per glowing glass face along that path. For two disjoint smoke slabs start with `DeepSamples: 3 * samples`. Each reserved record costs 24 bytes per pixel of the current GPU strip. Insufficient capacity returns an error identifying the required count. The limit is 65,535 per pixel, subject to device buffer limits. Each shutter pose has its own capacity.
 
 The tracer retains deterministic volume intervals and stochastic coverage of blended geometry such as hair cards. Transmitted glass rays continue to the next surface. Reflections stay at the interface. The exported scalar coverage approximates coloured transmission. Inserting geometry cannot re-trace refraction or alter illumination. When combining exposure samples, overlapping intervals split at every depth edge assuming uniform extinction within each interval.
 

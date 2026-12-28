@@ -1,6 +1,7 @@
 package render
 
 import (
+	"bytes"
 	"encoding/binary"
 	"testing"
 
@@ -195,4 +196,70 @@ func TestMotionWindHistory(t *testing.T) {
 	check(wind, 0xb000)
 	check(wind, 0)
 	check(gfx.Wind{}, 0x3000)
+}
+
+// A new frame of the same clip, which posegraph gives on each tick, moves the
+// character as the clip's own rate does. Neither it nor the other objects
+// lose their previous place.
+func TestVulkanMotionTracks(t *testing.T) { checkMotionTracks(t, gfx.BackendVulkan) }
+func TestDX12MotionTracks(t *testing.T)   { checkMotionTracks(t, gfx.BackendDX12) }
+func TestMetalMotionTracks(t *testing.T)  { checkMotionTracks(t, gfx.BackendMetal) }
+
+func checkMotionTracks(t *testing.T, backend gfx.Backend) {
+	const w, h = 96, 64
+	velocities := func(track func(tick int) PoseTrack) (out [][]byte) {
+		s, _ := newPoseStage(t, backend, w, h, Config{AntiAliasing: AATemporal, NoBackgroundPrewarm: true})
+		r, p := s.r, s.p
+		pal, _ := p.AddPalette(1)
+		step := .125 / p.Views[0].Proj[0]
+		clip, err := NewPoseClip(1, []mgl32.Mat4{mgl32.Ident4(), mgl32.Translate3D(step, 0, 0), mgl32.Translate3D(3*step, 0, 0), mgl32.Ident4()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		white := mgl32.Vec4{1, 1, 1, 1}
+		p.Instances = []gfx.Instance{
+			{Mesh: s.mesh(motionTriangle(true)), MotionID: 1, Transform: mgl32.Translate3D(-1, -.78, -2).Mul4(mgl32.Scale3D(2, 1.55, 1)), Color: white, Palette: pal},
+			{Mesh: s.mesh(motionTriangle(false)), MotionID: 2, Transform: mgl32.Translate3D(-.3, .1, -1).Mul4(mgl32.Scale3D(.3, .3, 1)), Color: white},
+		}
+		if err := r.PrewarmBuiltins(); err != nil {
+			t.Fatal(err)
+		}
+		for i := range 4 {
+			p.Frame, p.Tick = uint64(i), uint64(i)
+			p.Instances[1].Transform[12] += .01
+			if err := r.SetPosePlayback(clip, []PoseTrack{track(i)}); err != nil {
+				t.Fatal(err)
+			}
+			s.draw()
+			if i == 0 {
+				continue
+			}
+			velocity := make([]byte, w*h*8)
+			if err := r.dev.ReadTextureRegion(r.views[0].taa.velocity, w, h, velocity); err != nil {
+				t.Fatal(err)
+			}
+			moving := 0
+			for k := 0; k < len(velocity); k += 8 {
+				flag := binary.LittleEndian.Uint16(velocity[k+6:])
+				if flag&0x8000 != 0 {
+					t.Fatalf("tick %d: pixel %d counts as new", i, k/8)
+				}
+				if flag != 0 {
+					moving++
+				}
+			}
+			if moving < 100 {
+				t.Fatalf("tick %d: %d moving pixels", i, moving)
+			}
+			out = append(out, velocity)
+		}
+		return out
+	}
+	rate := velocities(func(int) PoseTrack { return PoseTrack{FramesPerTick: 1} })
+	frames := velocities(func(tick int) PoseTrack { return PoseTrack{Frame: float32(tick)} })
+	for i := range rate {
+		if !bytes.Equal(rate[i], frames[i]) {
+			t.Errorf("tick %d: a new frame gives other velocities than the clip's rate", i+1)
+		}
+	}
 }
