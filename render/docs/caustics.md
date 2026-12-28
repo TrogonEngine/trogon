@@ -35,7 +35,8 @@ go run -tags trogon_rayquery ./cmd/rays -scene table -caustics 262144 -dispersio
 4. The picture accumulates over up to 64 frames, and over 6 while a light or a
    caster moves. The same holds while an object in the straight way of the light
    to a caster, or within eight radii of the caster, moves, changes its pose or
-   its material, or comes and goes, in the picture or outside it. In a still scene the discs shrink, so edges get sharper.
+   its material, or comes and goes, in the picture or outside it. In a still
+   scene the discs shrink, so edges get sharper.
 
 It works with raster lighting and with [traced lighting](path-tracing.md). Traced
 lighting otherwise lets light pass straight through glass with a tint. For the
