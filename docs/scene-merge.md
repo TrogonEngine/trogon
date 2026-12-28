@@ -7,8 +7,10 @@ Scene and prefab files are JSON, and git's line merge does not know what an enti
 Git runs `scenefmt -merge %O %A %B -path %P` for each `.scene` or `.prefab` file that both sides changed:
 
 - **No conflict** (different entities, different fields of one entity, the same value on both sides): the merged file is written in canonical form, so it passes `scenefmt -check`. The driver exits 0 and git takes the file as merged.
-- **Conflict** (the same field set to different values, delete against edit, reparents that form a cycle, the same UUID added twice, a newer `schema_version`): the file is left as ours, which is valid JSON and has no conflict markers. Each conflict goes to stderr as `<path>: conflict <JSON pointer>: <reason> (base …, ours …, theirs …)`. The editor's conflict file `<path>.conflict.json` is written next to the scene, and the driver exits 1, so git reports the path as unmerged.
+- **Conflict** (the same field set to different values, delete against edit, an object deleted on one side and given a new child on the other, reparents that form a cycle, the same UUID added twice, a newer `schema_version`): the file is left as ours, which is valid JSON and has no conflict markers. Each conflict goes to stderr as `<path>: conflict <JSON pointer>: <reason> (base …, ours …, theirs …)`. The editor's conflict file `<path>.conflict.json` is written next to the scene, and the driver exits 1, so git reports the path as unmerged.
 - **Not a scene** (a file that does not parse, or already holds conflict markers): nothing is merged. Ours stays and the driver exits 1.
+
+A scene does not list the objects inside its prefab instances, and the driver reads only the three versions of the file. When one side deletes an instance and the other hangs an object from a member of an instance, the driver may not know whether it is the same instance. It then reports `delete versus edit` on the deleted instance rather than guess; the object stays where the other side put it.
 
 With no common ancestor (both branches added the file), the base counts as an empty scene. Rebase, cherry-pick and revert use the same driver.
 
@@ -53,5 +55,7 @@ After `git merge` reports a conflict on a scene, the file holds ours:
 
 - Open the scene in the editor. It reads `<path>.conflict.json` (it matches the file by its path from the project root, so the project root must be the repository root), shows each conflicting field with its base, ours and theirs values, writes the chosen result and moves the conflict file aside. Then `git add <path>`.
 - Without the editor, take one side whole with `git checkout --ours <path>` or `git checkout --theirs <path>`, or edit the JSON by hand. Then run `scenefmt -check <path>`, delete `<path>.conflict.json`, and `git add <path>`.
+
+A conflict file that no longer counts does not come in the way. The next merge of the same scene removes it. After `git merge --abort`, or once the merge is committed, the editor moves it aside at the next save.
 
 The conflict file can only be written when ours is canonical, as checked-in scenes are. Otherwise the driver says so on stderr and still exits 1.
