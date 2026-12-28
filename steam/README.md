@@ -86,7 +86,7 @@ Switch on Steam Cloud in the app's settings with enough space and files. The sav
 
 ### Play over Steam
 
-`Transport` carries [netcode](../docs/multiplayer.md) between Steam users. Steam finds a way through their routers and hides their addresses. The connection is still encrypted by netcode, so the guest needs the host's public key and the invitation secret. Pass both on through the lobby.
+`Transport` carries [netcode](../docs/guides/multiplayer.md) between Steam users. Steam finds a way through their routers and hides their addresses. The connection is still encrypted by netcode, so the guest needs the host's public key and the invitation secret. Pass both on through the lobby.
 
 ```go
 transport, err := client.Transport(steam.TransportConfig{

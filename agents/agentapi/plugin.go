@@ -35,7 +35,7 @@
 // Every file of the package is behind the agentapi build tag (blueprint
 // §10, compile-time exclusion), and so is every file that imports it: a
 // release build, without the tag, holds none of its symbols
-// (arch_agentapi_test.go). cmd/headless built with -tags agentapi hosts
+// (internal/arch/agentapi_test.go). cmd/headless built with -tags agentapi hosts
 // it.
 package agentapi
 

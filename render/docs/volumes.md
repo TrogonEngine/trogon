@@ -36,7 +36,7 @@ id, err := r.CreateVolume(frame)
 err = r.UpdateVolume(id, nextFrame) // for each frame after it
 ```
 
-A fire of 85x112x72 cells that Blender simulated took 320 kB a frame on disk and 1.2 MB on the GPU. It unpacked in 3 ms, and took 1.2 ms to draw with its shadows at 1920x1080 on an RTX 3070 Ti. `go run ./cmd/water -scene 04-volumes` draws a sequence made in code, and `-clip file` a baked one.
+A fire of 85x112x72 cells that Blender simulated took 320 kB a frame on disk and 1.2 MB on the GPU. It unpacked in 3 ms, and took 1.2 ms to draw with its shadows at 1920x1080 on an RTX 3070 Ti. `go run ./examples/render/water -scene 04-volumes` draws a sequence made in code, and `-clip file` a baked one.
 
 ## How it is drawn
 
@@ -76,7 +76,7 @@ Each additional pass gathers the previous order along 32 paired directions in wo
 
 The pass runs per view with a selected lamp or fire. Two orders add 1.69 MiB on first volume allocation. Three or more add a further 0.84 MiB to alternate sources between dispatches. The renderer always spends the configured number of orders. For example, use `-scattering-orders 4` to gather three times after the direct pass.
 
-Run `go run ./render/cmd/water -scene afterglow -multiple-scattering -out pictures` from the repository root to try it. The flag also applies to the smoke and volume scenes.
+Run `go run ./examples/render/water -scene afterglow -multiple-scattering -out pictures` from the repository root to try it. The flag also applies to the smoke and volume scenes.
 
 ## Offline volume paths
 

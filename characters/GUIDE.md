@@ -1,6 +1,6 @@
 # Character assembly and facial animation
 
-Choose compatible parts, then drive expressions, blinks, gaze and speech from the audio cursor. The [dialogue example](examples/dialogue/main.go) runs without a renderer or audio device.
+Choose compatible parts, then drive expressions, blinks, gaze and speech from the audio cursor. The [dialogue example](../examples/dialogue/main.go) runs without a renderer or audio device.
 
 ## Install
 
@@ -12,7 +12,7 @@ Needs Go 1.27 or later.
 
 ## Sample a line of dialogue
 
-Run this [example](examples/dialogue/main.go) from the repository root with Go 1.27 or later.
+Run this [example](../examples/dialogue/main.go) from the repository root with Go 1.27 or later.
 
 ```sh
 go run ./examples/dialogue
@@ -121,7 +121,7 @@ and morph targets of the skin under each hair. A hair is thinner than a pixel,
 so the renderer draws it about a pixel wide and as much fainter. Farther away
 fewer hairs stand for the rest, and where a pixel covers 8 mm there are none.
 The mesh has at most 250,000 hairs of six vertices. The
-[fuzz example](examples/fuzz/main.go) grows it on a baked mesh file.
+[fuzz example](../examples/fuzz/main.go) grows it on a baked mesh file.
 
 Use Crowd.Append with a Wardrobe of local prototypes and keep the Crowd
 value on the actor. Its animation callback refreshes every 1, 2 or 4 ticks

@@ -1,6 +1,6 @@
 # Where to take a Trogon issue
 
-Start with the [feature queue](docs/roadmap.md) or [repository map](docs/repositories.md). For an unexplained failure in a game, open the issue in that game first. If a small standalone example reproduces it, link the example in the responsible module. If you are unsure, use [SDK triage](https://github.com/TrogonEngine/trogon/issues/new).
+Start with the [feature queue](docs/plans/roadmap.md) or [repository map](docs/guides/repositories.md). For an unexplained failure in a game, open the issue in that game first. If a small standalone example reproduces it, link the example in the responsible module. If you are unsure, use [SDK triage](https://github.com/TrogonEngine/trogon/issues/new).
 
 ## Triage a report
 
@@ -28,4 +28,11 @@ Use GitHub's repository, assignees, linked PRs and blocked-by relationships dire
 
 A new ledge height makes the player miss a staircase in Waterworks. Start with the failing approach and the last passing height. If a physics query alone reproduces it, link a physics issue with that fixture. Keep the route in Waterworks. Pin the corrected physics revision in the SDK and game where applicable, rerun the route and compare adjacent heights. Close the game issue when the tested build passes. A worse side approach remains a regression even if the original approach now works.
 
-See [working with modules](docs/modules.md) for local builds and [SDK packaging](packaging/README.md) for reproducible tool builds. Waterworks is a runnable example for regression tests.
+See [working with modules](docs/guides/modules.md) for local builds and [SDK packaging](packaging/README.md) for reproducible tool builds. Waterworks is a runnable example for regression tests.
+
+Before you send a change, run the checks and read the [release policy](docs/guides/versions.md).
+
+```sh
+GOWORK=off bash tools/check.sh -short   # integration checks
+(cd tools/lint && go run ./cmd/sdkmatrix)  # the fork versions of this checkout
+```

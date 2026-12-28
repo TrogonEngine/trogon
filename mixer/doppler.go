@@ -3,8 +3,8 @@ package mixer
 import (
 	"math"
 
-	"github.com/trogonengine/trogon/audio3d"
 	a "github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/mixer/audio3d"
 )
 
 const (

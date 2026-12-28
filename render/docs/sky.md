@@ -1,6 +1,6 @@
 # Physical sky and weather
 
-These features add to the authored sky, fog and clouds of [ATMOSPHERE.md](../ATMOSPHERE.md). Each is off until you set it, and builds its pipelines in the background the first time. `go run ./cmd/sky -out pictures` draws them all; `-time` prints what they cost.
+These features add to the authored sky, fog and clouds of [ATMOSPHERE.md](../ATMOSPHERE.md). Each is off until you set it, and builds its pipelines in the background the first time. `go run ./examples/render/sky -out pictures` draws them all; `-time` prints what they cost.
 
 ## Physically based atmosphere
 

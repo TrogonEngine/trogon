@@ -19,7 +19,7 @@ xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -mmacosx-version-min=13.0 \
 if [[ -f "$here/../../../go.mod" && -f "$here/../../native_upscale_test.go" ]]; then
     cd "$here/../.."
     CGO_ENABLED=0 go test -c -o "$build/render.test" .
-    CGO_ENABLED=0 go test -c -o "$build/film.test" ../film
+    CGO_ENABLED=0 go test -c -o "$build/film.test" ./film
     tests="$build"
 else
     tests="$here"

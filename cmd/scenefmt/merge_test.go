@@ -275,7 +275,7 @@ func TestMergeWriteFails(t *testing.T) {
 }
 
 // TestGitMergeDriver runs real git merges through a freshly built scenefmt
-// configured as the merge driver, as docs/scene-merge.md installs it.
+// configured as the merge driver, as docs/guides/scene-merge.md installs it.
 func TestGitMergeDriver(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not on PATH")

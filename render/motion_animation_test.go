@@ -198,7 +198,7 @@ func TestMotionWindHistory(t *testing.T) {
 	check(gfx.Wind{}, 0x3000)
 }
 
-// A new frame of the same clip, which posegraph gives on each tick, moves the
+// A new frame of the same clip, which a graph gives on each tick, moves the
 // character as the clip's own rate does. Neither it nor the other objects
 // lose their previous place.
 func TestVulkanMotionTracks(t *testing.T) { checkMotionTracks(t, gfx.BackendVulkan) }

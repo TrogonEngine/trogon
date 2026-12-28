@@ -22,7 +22,7 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 
 - [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
 - [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).
-- [Run the SDK demos](GETTING_STARTED.md) for terrain, crowds and multiplayer.
+- [Run the SDK demos](examples/README.md) for terrain, crowds and multiplayer.
 - [Play Lantern](examples/lantern/README.md), a small complete 2D game with menus, six levels, sound and saves.
 - [Play Pine Crossing](examples/expedition/README.md) in Studio and change its two workers while it runs.
 - [Break the gate in Spillway](examples/spillway/README.md) to see a storm, a flood, floating debris and GPU fire in the local engine workspace.
@@ -32,6 +32,21 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 - [Work on the engine](https://trogonengine.github.io/docs/trogon/modules/) and read the [contribution guide](CONTRIBUTING.md).
 
 Before 1.0, APIs and file formats can change between releases. Check the [version policy](https://trogonengine.github.io/docs/trogon/versions/) before upgrading.
+
+## Find your way
+
+| Folders | What is there |
+| --- | --- |
+| [core](core), [mods](mods), [plugin](plugin) | The game loop, worlds, scripts, mods and plugins in other programs |
+| [render](render), [effects](effects), [text](text), [gameui](gameui) | Drawing, films, particles, text and interfaces without a window |
+| [physics](physics), [navigation](navigation), [animation](animation), [characters](characters), [ai](ai) | What moves and how it decides |
+| [mixer](mixer) | Sound, and placing it in 3D |
+| [assets](assets), [procedural](procedural), [worlds](worlds) | Importing files and generating content |
+| [netcode](netcode), [steam](steam) | Playing together and on Steam |
+| [editor](editor), [agents](agents), [playtest](playtest), [diagnostics](diagnostics) | Studio, AI agents, replayed tests and measurements |
+| [cmd](cmd), [examples](examples/README.md) | Command-line tools and programs to run and read |
+| [headless](headless), [trogontest](trogontest), [internal](internal), [tools](tools), [packaging](packaging) | Support for tests, checks and releases |
+| [docs](docs) | [Guides](docs/guides), [plans](docs/plans) and design records |
 
 ## License
 

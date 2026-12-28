@@ -297,8 +297,8 @@ func TestExamplePlugins(t *testing.T) {
 		args           []string
 	}{
 		{"Go", "go", []string{"build", "-o"}},
-		{"Rust", "rustc", []string{"--edition=2021", "examples/rust/main.rs", "-o"}},
-		{"C++", "c++", []string{"-std=c++17", "examples/cpp/main.cpp", "-o"}},
+		{"Rust", "rustc", []string{"--edition=2021", "../examples/plugin/rust/main.rs", "-o"}},
+		{"C++", "c++", []string{"-std=c++17", "../examples/plugin/cpp/main.cpp", "-o"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			compiler, err := exec.LookPath(tc.compiler)
@@ -311,7 +311,7 @@ func TestExamplePlugins(t *testing.T) {
 			}
 			args := append(tc.args, exe)
 			if tc.name == "Go" {
-				args = append(args, "./examples/go")
+				args = append(args, "../examples/plugin/go")
 			}
 			if out, err := exec.CommandContext(t.Context(), compiler, args...).CombinedOutput(); err != nil {
 				t.Fatalf("compile: %v\n%s", err, out)
@@ -388,7 +388,7 @@ func TestSavesPlugin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
-	if out, err := exec.CommandContext(t.Context(), compiler, "-std=c++17", "examples/saves/main.cpp", "-lsqlite3", "-o", exe).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), compiler, "-std=c++17", "../examples/plugin/saves/main.cpp", "-lsqlite3", "-o", exe).CombinedOutput(); err != nil {
 		if bytes.Contains(out, []byte("sqlite3")) {
 			t.Skipf("SQLite development files missing:\n%s", out)
 		}

@@ -5,10 +5,10 @@ This page covers exposure, grading and volumes. Colour tables, lens flare, halat
 Run the example in the Render module with Go 1.27.
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/looks
+CGO_ENABLED=0 go run ./examples/render/looks
 ```
 
-Hold **Right** to travel from a cool box through the neutral centre into a warm sphere. **Left** moves back. **Space** toggles both volumes without moving the camera. To compare all three looks from the same viewpoint, use `go run ./cmd/looks -out /tmp/looks`. The command writes `neutral.png`, `cool.png` and `warm.png`. Set `GOD3_GFX_BACKEND=vulkan` to require Vulkan for the captures.
+Hold **Right** to travel from a cool box through the neutral centre into a warm sphere. **Left** moves back. **Space** toggles both volumes without moving the camera. To compare all three looks from the same viewpoint, use `go run ./examples/render/looks -out /tmp/looks`. The command writes `neutral.png`, `cool.png` and `warm.png`. Set `GOD3_GFX_BACKEND=vulkan` to require Vulkan for the captures.
 
 ## Configure a scene
 
@@ -49,7 +49,7 @@ The renderer copies the list. It sorts by increasing priority with input order b
 | `render.ToneACES` | The default. Strong contrast, but very bright saturated colours can shift hue because each channel is compressed alone |
 | `render.ToneAgX` | Softer contrast. Bright saturated colours fade towards white. Midtones are darker than with ACES, so raise the exposure or contrast to taste |
 
-Compare the two with `go run ./cmd/looks -tone agx -out captures`.
+Compare the two with `go run ./examples/render/looks -tone agx -out captures`.
 
 ## Controls and rendering order
 
@@ -104,7 +104,7 @@ The default levels are 203, 1000 and 160. A linear scRGB value of 1
 represents 80 nits. Select the peak for the actual target display.
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/looks -scrgb -white 200 -peak 800 -ui 120 -duration 4s
+CGO_ENABLED=0 go run ./examples/render/looks -scrgb -white 200 -peak 800 -ui 120 -duration 4s
 ```
 
 Use an offscreen RGBA16F view and `ReadLinearView` to read float values.

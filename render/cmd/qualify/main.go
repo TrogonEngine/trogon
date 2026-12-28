@@ -90,7 +90,7 @@ func nativeSuites(backend string) []suite {
 			prefix + "DeformStreams", prefix + "WindDeformation",
 		}},
 		{
-			pkg: "./dynamicgi/cmd/room", binary: "room",
+			pkg: "../examples/render/room", binary: "room",
 			tests:    []string{prefix + "AutomaticRoom", prefix + "MeshLighting", prefix + "DiagonalPartition"},
 			subtests: []string{prefix + "DiagonalPartition/single", prefix + "DiagonalPartition/corner", prefix + "DiagonalPartition/alcove"},
 		},

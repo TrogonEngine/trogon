@@ -15,7 +15,7 @@ Needs Go 1.27 or later.
 From the repository root, run the sprite demo.
 
 ```sh
-go run ./cmd/scene2d -integer -3d
+go run ./examples/render/scene2d -integer -3d
 ```
 
 It opens a window with sprites over a 3D scene. Drag a tile with the left button.
@@ -154,7 +154,7 @@ Call `r.SetPreset("Default")` between frames to smooth shadow edges during play.
 
 ## Camera looks and dynamic resolution
 
-Run `CGO_ENABLED=0 go run ./cmd/looks`. Move with **Left/Right** between [post-process volumes](docs/post-processing.md) and press **Space** to compare the original. The sample applies exposure, colour grading, sharpening and chromatic aberration to the scene before the HUD.
+Run `CGO_ENABLED=0 go run ./examples/render/looks`. Move with **Left/Right** between [post-process volumes](docs/post-processing.md) and press **Space** to compare the original. The sample applies exposure, colour grading, sharpening and chromatic aberration to the scene before the HUD.
 
 For games with a frame budget, [dynamic resolution](docs/dynamic-resolution.md) uses measured frame costs to adjust the scene to 100%, 75% or 50% of each output dimension. The application supplies the measurements.
 
@@ -346,7 +346,7 @@ Run `go test -count=1 -v ./scene2d` for the software check. It covers integer
 and fractional scaling, hit testing, draw order, a drag and the overlay on the
 3D test scene. Set `TROGON_SCENE2D_OUT` to an existing directory to save the
 PNGs. Run the same sample in a window with
-`go run ./cmd/scene2d -integer -3d`, then drag a tile with the left button.
+`go run ./examples/render/scene2d -integer -3d`, then drag a tile with the left button.
 
 ## Particles
 

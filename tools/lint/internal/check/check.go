@@ -21,7 +21,7 @@ const (
 // folders are the engine folders with a layout of their own: a rule for
 // "cmd" covers editor/cmd as well as cmd.
 var folders = []string{
-	"agents", "animation", "assets", "audio3d", "characters", "core", "diagnostics", "editor", "effects", "gameui",
+	"agents", "animation", "assets", "characters", "core", "diagnostics", "editor", "effects", "gameui",
 	"mixer", "mods", "navigation", "physics", "playtest", "procedural", "render", "text", "worlds",
 }
 
@@ -52,7 +52,7 @@ func InProject(path, dir string) bool {
 	if mod == "text" && rel == "fonts" {
 		return false
 	}
-	if mod == "render" && Under(rel, "testscene") {
+	if mod == "render" && (Under(rel, "testscene") || Under(rel, "film")) || mod == "mixer" && Under(rel, "audio3d") {
 		return false
 	}
 	switch mod {

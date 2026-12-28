@@ -25,8 +25,8 @@ GLES and in the browser. Hardware ray queries (build tag `trogon_rayquery`,
 Try it:
 
 ```sh
-go run -tags trogon_rayquery ./cmd/rays -scene gallery -light full
-go run -tags trogon_rayquery ./cmd/rays -scene market -light direct -lamps 800
+go run -tags trogon_rayquery ./examples/render/rays -scene gallery -light full
+go run -tags trogon_rayquery ./examples/render/rays -scene market -light direct -lamps 800
 ```
 
 ## Orthographic cameras
@@ -170,8 +170,8 @@ of the scenes above is among them. To make the weights again (about 20
 minutes of rendering and 25 of training) and to judge them:
 
 ```sh
-go run -tags trogon_rayquery ./cmd/rays -train pathdenoise/weights.bin
-go run -tags trogon_rayquery ./cmd/rays -judge -rooms 6 -width 640 -height 360
+go run -tags trogon_rayquery ./examples/render/rays -train pathdenoise/weights.bin
+go run -tags trogon_rayquery ./examples/render/rays -judge -rooms 6 -width 640 -height 360
 ```
 
 The pictures take 2.1 GB and stay in the folder that `-pairs` names, so an

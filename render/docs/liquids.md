@@ -51,7 +51,7 @@ Drawing takes the nearest depth of the particles as spheres, smooths it with a f
 
 When the camera enters the liquid, the shader estimates immersion from local particle density and integrates the path to the exit or the nearest solid. It reverses the refraction ratio at the exit and handles total internal reflection. With sun shadows enabled, a 512 × 512 light-space map stores water thickness and mean depth. This dims a directional share of the scene colour according to absorption. The surface writes depth, so glass, smoke and particles sort against it, and [mirrors and portals](mirrors-and-screens.md) show it.
 
-`go run ./cmd/water -scene 02-liquid` draws a fountain and a breaking wave. With room for 80,000 particles, on an RTX 3070 Ti at 1920x1080, a step takes about 2.3 ms and drawing 1.5 to 1.7 ms.
+`go run ./examples/render/water -scene 02-liquid` draws a fountain and a breaking wave. With room for 80,000 particles, on an RTX 3070 Ti at 1920x1080, a step takes about 2.3 ms and drawing 1.5 to 1.7 ms.
 
 ### Reflected flames
 
@@ -76,7 +76,7 @@ The brazier injects heat and fuel at seven sites in a 128³ GPU smoke simulation
 The demo warms the fire for 100 steps before tick zero. Repeating a tick while pipelines settle leaves both fire and water still. Rewinding restarts the solver for the second still. The sequence mode lets the pool settle for 90 ticks and saves one 1920×1080 PNG per tick, starting with `05-afterglow-000000.png`. To record five seconds and play them at normal speed, run the following commands from the repository root.
 
 ```sh
-go run ./render/cmd/water -scene afterglow -frames 300 -multiple-scattering -reflection-history 0.75 -out pictures/live
+go run ./examples/render/water -scene afterglow -frames 300 -multiple-scattering -reflection-history 0.75 -out pictures/live
 ffmpeg -framerate 60 -i pictures/live/05-afterglow-%06d.png -frames:v 300 -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart afterglow.mp4
 ```
 
@@ -86,11 +86,11 @@ Without `-frames`, the demo saves two 2560×1440 views side by side. The separat
 
 With `Config.AsyncCompute` the steps run on the second compute queue of the card, beside the drawing of the frame. The liquid is then drawn one frame late, and each particle takes 144 bytes. It needs `gfx.FeatureAsyncCompute`, which today is Vulkan on cards with such a queue. Elsewhere the option changes nothing.
 
-Expect little. On an RTX 3070 Ti at 1920x1080, a scene with 227,000 particles took 8.8 ms from frame to frame instead of 9.1 ms, and 18.9 instead of 19.4 ms at 3840x2160. The step and the drawing compete for the same memory and arithmetic units, so each gets slower while they overlap. The option is off by default for that reason. `go run ./cmd/devicefeatures -scene async-compute -time` measures your card.
+Expect little. On an RTX 3070 Ti at 1920x1080, a scene with 227,000 particles took 8.8 ms from frame to frame instead of 9.1 ms, and 18.9 instead of 19.4 ms at 3840x2160. The step and the drawing compete for the same memory and arithmetic units, so each gets slower while they overlap. The option is off by default for that reason. `go run ./examples/render/devicefeatures -scene async-compute -time` measures your card.
 
-Run `go run ./render/cmd/water -scene afterglow -out pictures` to compare the same flame and pool. The right-hand view enables fire shadows on the colonnade and places lit blue panels above the camera frustum. Their reflections are visible in the pool. Afterglow uses adaptive sampling by default (`-reflection-samples -1`). Use `1`, `4` or `8` for a fixed count. Use `-time` to measure simulation and rendering together on your device.
+Run `go run ./examples/render/water -scene afterglow -out pictures` to compare the same flame and pool. The right-hand view enables fire shadows on the colonnade and places lit blue panels above the camera frustum. Their reflections are visible in the pool. Afterglow uses adaptive sampling by default (`-reflection-samples -1`). Use `1`, `4` or `8` for a fixed count. Use `-time` to measure simulation and rendering together on your device.
 
-For a controlled comparison run `go run ./render/cmd/water -compare-reflections -out pictures`. The demo settles the pool once, freezes the particle positions and camera, and disables temporal anti-aliasing. In `05-afterglow-reflections.png` the left view uses one ray and the right uses the requested count. With `-reflection-samples 1` the two views should match. This mode only captures stills.
+For a controlled comparison run `go run ./examples/render/water -compare-reflections -out pictures`. The demo settles the pool once, freezes the particle positions and camera, and disables temporal anti-aliasing. In `05-afterglow-reflections.png` the left view uses one ray and the right uses the requested count. With `-reflection-samples 1` the two views should match. This mode only captures stills.
 
 ## Waterline and off-screen geometry
 

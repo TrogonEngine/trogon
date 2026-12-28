@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/trogon/audio3d"
-	"github.com/trogonengine/trogon/audio3d/binaural"
-	"github.com/trogonengine/trogon/audio3d/surround"
 	a "github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/mixer/audio3d"
+	"github.com/trogonengine/trogon/mixer/audio3d/binaural"
+	"github.com/trogonengine/trogon/mixer/audio3d/surround"
 )
 
 // SpatialChannels validates an output mode before the window or device opens.
-// The host must preserve the channel order documented by audio3d/surround.
+// The host must preserve the channel order documented by mixer/audio3d/surround.
 func SpatialChannels(mode string) (int, error) {
 	switch mode {
 	case "", "stereo", "headphones":

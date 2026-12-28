@@ -20,7 +20,7 @@ in a game changes. The picture is the same to the last bit.
 
 It saves work on the CPU and in the front of the GPU, so it helps scenes with
 many small things: books, crates, plants, a market. In
-`go run ./cmd/devicefeatures -time -scene bindless`, an aisle of 5,800 books
+`go run ./examples/render/devicefeatures -time -scene bindless`, an aisle of 5,800 books
 in 1,200 covers at 1920x1080 on an RTX 3070 Ti:
 
 | | without | with |

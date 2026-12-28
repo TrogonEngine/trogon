@@ -46,6 +46,8 @@ func TestPluginBoundaries(t *testing.T) {
 		"trogon/animation":                 true,
 		"trogon/render":                    true,
 		"trogon/render/testscene":          false,
+		"trogon/render/film":               false,
+		"trogon/mixer/audio3d":             false,
 		"trogon/render/window":             true,
 		"trogon/render/scenerender":        true,
 		"trogon/render/window.test":        false,

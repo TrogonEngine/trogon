@@ -127,4 +127,4 @@ For another format, implement `video.Decoder`: a size, the time of each frame, a
 
 On an entity, `gfx.video` plays a film in place of the mesh's material. `scenerender.Config.Video` opens the film that the component names, and `Plugin.Film` returns its player.
 
-`go run ./cmd/materials -out captures -scene mirrors` draws an example. So do the scenes `portal`, `monitors` and `video`.
+`go run ./examples/render/materials -out captures -scene mirrors` draws an example. So do the scenes `portal`, `monitors` and `video`.

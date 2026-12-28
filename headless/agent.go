@@ -13,7 +13,7 @@ package headless
 // frame driver in step-only mode: the simulation advances only when
 // sim.step asks. It runs until SIGINT or SIGTERM. Agents reach it through
 // cmd/mcp-bridge. A release build (no tag) has none of this; see
-// agent_stub.go and arch_agentapi_test.go.
+// agent_stub.go and internal/arch/agentapi_test.go.
 
 import (
 	"context"
