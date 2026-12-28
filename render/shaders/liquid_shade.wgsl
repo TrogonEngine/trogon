@@ -280,7 +280,7 @@ fn liquid_glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32) -> f32 {
     let a = rough * rough;
     let nh = max(dot(n, h), 0.0);
     let q = nh * nh * (a * a - 1.0) + 1.0;
-    let f = 0.02 + 0.98 * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+    let f = 0.02 + 0.98 * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
     return min(a * a / max(q * q, 1e-9) * f * 0.25 * nl / max(max(dot(n, v), nl), 0.1), 60.0);
 }
 
@@ -453,7 +453,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> LiquidPixel {
     let milk = 1.0 - exp(-liquid.absorb.w * depth);
     let refracted = mix(scene * clear, liquid.body.rgb * soft, milk);
 
-    let fresnel = select(0.02 + 0.98 * pow(1.0 - cosine, 5.0),1.0,transmitted<=0.0);
+    let fresnel = select(0.02 + 0.98 * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0),1.0,transmitted<=0.0);
 #ifdef LIQUID_VOLUMES
 #ifdef LIQUID_PRECOMPUTED
     let reflected = textureLoad(liquid_history,pixel,0).rgb;
