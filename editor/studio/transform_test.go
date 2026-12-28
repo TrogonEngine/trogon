@@ -206,6 +206,32 @@ func TestTransformRotationAndScale(t *testing.T) {
 	}
 }
 
+func TestLocalRotationAxisSwitch(t *testing.T) {
+	s := hierarchyStudio(t)
+	selectObjects(t, s, 2, 3)
+	s.execute(platform.KeyL, false)
+	s.execute(platform.KeyR, false)
+	start := fieldSnapshot(t, s)
+	if !s.pressKey(platform.KeyX, false) || !s.dragRune('9') || !s.dragRune('0') {
+		t.Fatal("could not start typed rotation", s.status)
+	}
+	// Switch to Y after previewing 90 degrees about X. The child is
+	// the local pivot, so the parent swings from +Z to +X around it.
+	s.execute(platform.KeyY, false)
+	s.execute(platform.KeyEnter, false)
+	checkPosition(t, s, 2, vec{3, 0, -2})
+	checkPosition(t, s, 3, vec{1, 0, -2})
+	end := fieldSnapshot(t, s)
+	s.execute(platform.KeyZ, true)
+	if !bytes.Equal(start, fieldSnapshot(t, s)) {
+		t.Fatal("undo rotation")
+	}
+	s.execute(platform.KeyY, true)
+	if !bytes.Equal(end, fieldSnapshot(t, s)) {
+		t.Fatal("redo rotation")
+	}
+}
+
 func TestTransformProjection(t *testing.T) {
 	s := hierarchyStudio(t)
 	selectObjects(t, s, 2)
