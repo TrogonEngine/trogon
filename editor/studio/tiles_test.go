@@ -784,6 +784,26 @@ func TestTilesetsFollowTheProject(t *testing.T) {
 	}
 }
 
+func TestEraseWithUnassignedTerrain(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	k.key(platform.KeyM, true, 1)
+	k.key(platform.KeyF, false, 1)
+	p := tilemap.Point{X: 4, Y: 4}
+	k.press("tiles/tile/2", 0)
+	k.stroke(false, p)
+	k.press("tiles/terrain/new", 0)
+	k.press("tiles/terrain/edit", 0) // Done without assigning any tiles.
+	k.key(platform.KeyE, false, 1)
+	k.stroke(false, p)
+	if got := k.tileMap().At(0, p); got != tilemap.Empty {
+		t.Fatalf("erase left tile %d (%s)", got, k.s.status)
+	}
+	k.key(platform.KeyZ, true, 1)
+	if got := k.tileMap().At(0, p); got != 2 {
+		t.Fatalf("undo restored tile %d, want 2", got)
+	}
+}
+
 // The eye and the lock of the hierarchy hold for tile maps in the 2D view.
 func TestTilesHiddenAndLocked(t *testing.T) {
 	k := openTiles(t, tileProject(t))
