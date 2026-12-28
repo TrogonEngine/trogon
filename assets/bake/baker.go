@@ -478,9 +478,10 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // manifestValid reports whether m is a bake of s by its current importer
 // whose dependencies all still have their recorded hashes, or are still
-// missing, and whose objects are all present. A damaged manifest fails these checks and the
-// source is imported again: its outputs must have the GUIDs Emit derives
-// and name well-formed objects. Object bytes are checked when read.
+// missing, and whose objects are all present. A damaged manifest fails
+// these checks and the source is imported again: its outputs must have the
+// GUIDs Emit derives and name well-formed objects. Object bytes are checked
+// when read.
 func (b *Baker) manifestValid(s *source, m *manifest) bool {
 	if m.Source != s.path || m.Importer != s.imp.Name() || m.Version != s.imp.Version() {
 		return false
