@@ -548,6 +548,7 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 	}
 	u.Count = [4]uint32{uint32(len(s.drawn)), 0, plumeGrid}
 	copy(u.Scatter[1:], s.detail[:])
+	u.Events[0] = uint32(r.cfg.VolumeScatteringOrders)
 	if sun := p.Sun.Color.Len(); sun > 0 && p.Sun.Direction.Len() > 0 {
 		u.Sun = p.Sun.Direction.Normalize().Mul(-1).Vec4(1)
 	}

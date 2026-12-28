@@ -61,6 +61,78 @@ fn volume_beam(i:u32,c:vec3<f32>,p:vec3<f32>,dir:vec3<f32>)->vec3<f32>{
 }
 #endif
 
+#ifdef REFERENCE_DEEP
+// The light of the sun and the sky after more than one scattering event.
+// The caller picks the first event with the probability that the segment
+// loses light. From there the light walks on, volume by volume in proportion
+// to extinction. Lamps and fire have their later events in the light grid.
+fn plume_walk(start:vec3<f32>,incoming:vec3<f32>,ambient:vec3<f32>,seed:vec2<u32>)->vec3<f32>{
+    var p=start;
+    var d=incoming;
+    var beta=vec3<f32>(1.0);
+    var sum=vec3<f32>(0.0);
+    for(var event=0u;event<plumes.events.x;event++){
+        var sigma=0.0;
+        var medium=0u;
+        var share=0.0;
+        for(var i=0u;i<plumes.count.x;i++){
+            let c=plume_cells(i,p);
+            if any(c<vec3<f32>(0.0)) || any(c>plumes.items[i].lattice.xyz) {continue;}
+            let v=plume_at(i,c);
+            if v.empty {continue;}
+            let extinction=plume_extinction(i,v.value);
+            sigma+=extinction;
+            if extinction>0.0 && hash2(seed,event*53u+i).x*sigma<extinction {
+                medium=i;
+                share=plumes.items[i].range.x*v.value.x/extinction;
+            }
+        }
+        beta*=plumes.items[medium].albedo.rgb*clamp(share,0.0,1.0);
+        if all(beta<vec3<f32>(0.0001)) {break;}
+        let g=plumes.items[medium].albedo.w;
+        if event>0u {
+            let lit=plume_lit(medium,plume_cells(medium,p));
+            var source=ambient*lit.sky;
+            if plumes.sun.w>0.0 && lit.sun>0.0 {
+                source+=0.25*lit.sun*plume_phase(g,dot(d,plumes.sun.xyz))*frame.sun_color.rgb*visibility(p,plumes.sun.xyz,sun_reach(),false,frame.light_extra.y & 255u);
+            }
+            sum+=beta*source;
+            if event+1u==plumes.events.x {break;}
+        }
+        d=ref_phase_direction(d,g,hash2(seed,1000u+event));
+        var end=0.0;
+        for(var i=0u;i<plumes.count.x;i++){
+            let span=plume_span(i,p,d);
+            if span.y>max(span.x,0.0) {end=max(end,span.y);}
+        }
+        if end<=0.0 {break;}
+        end=primary_hit(p,d,end).t;
+        let u=hash2(seed,2000u+event);
+        var depth=-log(max(1e-6,1.0-u.x));
+        let step=end/32.0;
+        var found=false;
+        for(var j=0u;j<32u;j++){
+            let q=p+d*((f32(j)+u.y)*step);
+            var extinction=0.0;
+            for(var i=0u;i<plumes.count.x;i++){
+                let c=plume_cells(i,q);
+                if any(c<vec3<f32>(0.0)) || any(c>plumes.items[i].lattice.xyz) {continue;}
+                let v=plume_at(i,c);
+                if !v.empty {extinction+=plume_extinction(i,v.value);}
+            }
+            if extinction*step>=depth {
+                p+=d*(f32(j)*step+depth/extinction);
+                found=true;
+                break;
+            }
+            depth-=extinction*step;
+        }
+        if !found {break;}
+    }
+    return sum;
+}
+#endif
+
 // Integrate the source and extinction together between box boundaries.
 // Empty stretches do not consume steps. Concurrent volumes share one
 // transmittance so submission order does not affect the result.
@@ -95,6 +167,10 @@ fn ray_medium(origin:vec3<f32>,dir:vec3<f32>,reach:f32,jitter:f32)->vec4<f32>{
     let ambient=textureSampleLevel(rt_irradiance,rt_sampler,vec3<f32>(0.0,1.0,0.0),0,0.0).rgb*frame.env.x;
 #endif
     let facing=dot(dir,plumes.sun.xyz);
+#ifdef REFERENCE_DEEP
+    let walk_seed=bitcast<vec2<u32>>(dir.xy)^vec2<u32>(bitcast<u32>(jitter),bitcast<u32>(origin.z));
+    let survival=hash2(walk_seed,3000u).x;
+#endif
 #ifdef LIQUID_SINGLE
         let boundary=end;
         let step_size=min(reach,plumes.items[0].lattice.w);
@@ -255,6 +331,12 @@ fn ray_medium(origin:vec3<f32>,dir:vec3<f32>,reach:f32,jitter:f32)->vec4<f32>{
 #endif
                 let transmitted=exp(-extinction*dt);
                 color+=thru*light*select(dt,(1.0-transmitted)/max(extinction,1e-8),extinction*dt>1e-4);
+#ifdef REFERENCE_DEEP
+                if plumes.events.x>1u && volume_tau<=0.0 && thru>survival && thru*transmitted<=survival {
+                    let depth=min(log(thru/max(survival,1e-6)),extinction*dt);
+                    color+=plume_walk(origin+dir*(t+f32(j)*dt+depth/extinction),dir,ambient,walk_seed);
+                }
+#endif
                 thru*=transmitted;
             }
 #ifdef REFERENCE_DEEP

@@ -85,6 +85,7 @@ type Config struct {
 	// VolumeScatteringOrders sets a fixed budget of 2..8 scattering events,
 	// including direct illumination. Zero uses VolumeMultipleScattering.
 	// Three or more events add one 0.84 MiB grid of incident light.
+	// Reference captures trace as many events of the sun and the sky.
 	VolumeScatteringOrders int
 	// VolumeLightRefinement budgets extra half-spacing lighting samples
 	// in up to 24³ regions per volume. Zero keeps the base 24³ grid.

@@ -788,12 +788,13 @@ type gpuPlumes struct {
 	Count   [4]uint32
 	Scatter [4]uint32
 	Sun     mgl32.Vec4
+	Events  [4]uint32
 	Lamps   [8]gpuPlumeLamp
 	Items   [16]gpuPlume
 }
 
 // gpuPlumesSize is the size of Plumes in bytes.
-const gpuPlumesSize = 4016
+const gpuPlumesSize = 4032
 
 // Encode writes s into b at the WGSL offsets. b has at least gpuPlumesSize bytes; padding is left as it is.
 func (s *gpuPlumes) Encode(b []byte) {
@@ -807,11 +808,14 @@ func (s *gpuPlumes) Encode(b []byte) {
 	for i := range 4 {
 		putF32(b[32+i*4:], (s.Sun[i]))
 	}
+	for i := range 4 {
+		putU32(b[48+i*4:], (s.Events[i]))
+	}
 	for i1 := range 8 {
-		s.Lamps[i1].Encode(b[48+i1*48:])
+		s.Lamps[i1].Encode(b[64+i1*48:])
 	}
 	for i1 := range 16 {
-		s.Items[i1].Encode(b[432+i1*224:])
+		s.Items[i1].Encode(b[448+i1*224:])
 	}
 }
 
@@ -2956,12 +2960,13 @@ func gpuStructLayouts() []wgsl.StructLayout {
 			{Name: "direction", Offset: 16, Size: 16},
 			{Name: "color", Offset: 32, Size: 16},
 		}},
-		{Name: "Plumes", Size: 4016, Align: 16, Fields: []wgsl.FieldLayout{
+		{Name: "Plumes", Size: 4032, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "count", Offset: 0, Size: 16},
 			{Name: "scatter", Offset: 16, Size: 16},
 			{Name: "sun", Offset: 32, Size: 16},
-			{Name: "lamps", Offset: 48, Size: 384},
-			{Name: "items", Offset: 432, Size: 3584},
+			{Name: "events", Offset: 48, Size: 16},
+			{Name: "lamps", Offset: 64, Size: 384},
+			{Name: "items", Offset: 448, Size: 3584},
 		}},
 		{Name: "PlumeSmoke", Size: 336, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "grid", Offset: 0, Size: 16},
@@ -4509,7 +4514,7 @@ const groupLiquidVolumePass = 2
 // layoutLiquidVolumePass is the layout of the bindings declared in liquid_volume_pass.wgsl.
 func layoutLiquidVolumePass() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "liquid_volume_pass", Entries: []gfx.BindingLayout{
-		{Binding: 5, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingUniformBuffer, MinBindingSize: 4016},
+		{Binding: 5, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingUniformBuffer, MinBindingSize: 4032},
 		{Binding: 6, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 7, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 8, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingTexture, Sample: gfx.SampleFloat, View: gfx.TextureDim2D},
@@ -4529,7 +4534,7 @@ type liquidVolumePassBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *liquidVolumePassBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 5, Buffer: r.Plumes, Size: 4016},
+		{Binding: 5, Buffer: r.Plumes, Size: 4032},
 		{Binding: 6, Buffer: r.PlumePool, Size: 0},
 		{Binding: 7, Buffer: r.PlumeLight, Size: 0},
 		{Binding: 8, Texture: r.LiquidHistory},
@@ -5135,7 +5140,7 @@ const groupPlumeCompute = 0
 // layoutPlumeCompute is the layout of the bindings declared in plume_compute.wgsl.
 func layoutPlumeCompute() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "plume_compute", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 4016},
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 4032},
 		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
 	}}
@@ -5151,7 +5156,7 @@ type plumeComputeBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *plumeComputeBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.Plumes, Size: 4016},
+		{Binding: 0, Buffer: r.Plumes, Size: 4032},
 		{Binding: 1, Buffer: r.PlumePool, Size: 0},
 		{Binding: 2, Buffer: r.PlumeLight, Size: 0},
 	}
@@ -5163,7 +5168,7 @@ const groupPlumePass = 2
 // layoutPlumePass is the layout of the bindings declared in plume_pass.wgsl.
 func layoutPlumePass() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "plume_pass", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingUniformBuffer, MinBindingSize: 4016},
+		{Binding: 0, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingUniformBuffer, MinBindingSize: 4032},
 		{Binding: 1, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 2, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 3, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingTexture, Sample: gfx.SampleDepth, View: gfx.TextureDim2D},
@@ -5181,7 +5186,7 @@ type plumePassBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *plumePassBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.Plumes, Size: 4016},
+		{Binding: 0, Buffer: r.Plumes, Size: 4032},
 		{Binding: 1, Buffer: r.PlumePool, Size: 0},
 		{Binding: 2, Buffer: r.PlumeLight, Size: 0},
 		{Binding: 3, Texture: r.PlumeScene},
@@ -5496,7 +5501,7 @@ const groupRayVolumeCompute = 2
 // layoutRayVolumeCompute is the layout of the bindings declared in ray_volume_compute.wgsl.
 func layoutRayVolumeCompute() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "ray_volume_compute", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 4016},
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 4032},
 		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 	}}
@@ -5512,7 +5517,7 @@ type rayVolumeComputeBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *rayVolumeComputeBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.Plumes, Size: 4016},
+		{Binding: 0, Buffer: r.Plumes, Size: 4032},
 		{Binding: 1, Buffer: r.PlumePool, Size: 0},
 		{Binding: 2, Buffer: r.PlumeLight, Size: 0},
 	}
