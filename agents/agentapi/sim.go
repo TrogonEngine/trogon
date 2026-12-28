@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -295,12 +296,58 @@ func inputEvent(e agent.InputEvent) (core.InputEvent, error) {
 	return ev, nil
 }
 
+// inputHold is a session that keeps the App's input to agents for a play world
+// that it injected events into.
+type inputHold struct {
+	session uint32
+	world   string
+}
+
+// inputMask is what sim.inject_input did to the App's input. It is used on
+// the App goroutine only.
+type inputMask struct {
+	holds    map[inputHold]bool
+	accepted core.SourceMask // before the first of holds
+}
+
+// maskHardware lets the App's input take agent events only, for h.
+func (p *Plugin) maskHardware(in *core.Input, h inputHold) {
+	m, agentOnly := &p.masked, core.Sources(core.SourceAgent)
+	if in.Accepted() != agentOnly {
+		m.holds, m.accepted = map[inputHold]bool{}, in.Accepted()
+		in.SetAccepted(agentOnly)
+	}
+	if m.holds != nil { // otherwise something else masked it, and unmasks it
+		m.holds[h] = true
+	}
+}
+
+// unmaskHardware ends the holds that gone names, and with the last one gives
+// the person's keyboard and mouse back.
+func (p *Plugin) unmaskHardware(gone func(inputHold) bool) {
+	m := &p.masked
+	if m.holds == nil {
+		return
+	}
+	maps.DeleteFunc(m.holds, func(h inputHold, _ bool) bool { return gone(h) })
+	if len(m.holds) > 0 {
+		return
+	}
+	m.holds = nil
+	if p.play.owner != 0 {
+		p.play.accepted = m.accepted // for when the player lets the game go
+	} else if in := p.app.Input(); in.Accepted() == core.Sources(core.SourceAgent) {
+		in.SetAccepted(m.accepted)
+	}
+}
+
 // simInjectInput serves sim.inject_input: the events are pushed, tagged
 // with SourceAgent, and the world's next tick applies them. A workspace
 // (step-only) has an input of its own. For another play world the first
 // injection masks the App's other sources (blueprint §15.14: agent modes
 // mask hardware), which queues an input reset ahead of the events, the
-// same way in every run. While another agent plays the game (play.do), the
+// same way in every run. The mask goes when the session ends or the world is
+// destroyed. While another agent plays the game (play.do), the
 // call fails with busy.
 func (p *Plugin) simInjectInput(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
 	prm, err := decode[agent.InjectParams](params)
@@ -337,10 +384,7 @@ func (p *Plugin) simInjectInput(ctx context.Context, c *conn, params json.RawMes
 		}
 		in := w.Input()
 		if !w.StepOnly() {
-			agentOnly := core.Sources(core.SourceAgent)
-			if in.Accepted() != agentOnly {
-				in.SetAccepted(agentOnly)
-			}
+			p.maskHardware(in, inputHold{c.sess.id, w.Name()})
 		}
 		for _, ev := range evs {
 			if !in.Push(ev) {

@@ -335,6 +335,7 @@ type Plugin struct {
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
 	files      *fileLog       // files.go; nil if the host watches none
 	play       playControl    // play.go; App goroutine only
+	masked     inputMask      // sim.go; App goroutine only
 	steps      []*stepWait    // sim.go: the calls that wait for ticks, in the order they asked; App goroutine only
 	stepsEnd   uint64         // sim.go: the App tick that the ticks asked for by sim.* end at; App goroutine only
 }
@@ -410,6 +411,7 @@ func (p *Plugin) Build(app *core.App) error {
 	return app.AddWorldHooks(core.WorldHooks{Owner: p.ID(), Create: p.attachWorld,
 		Destroy: func(w *core.World) error {
 			p.forgetPresence(w.Name())
+			p.unmaskHardware(func(h inputHold) bool { return h.world == w.Name() })
 			return dropForkSim(w)
 		}})
 }
