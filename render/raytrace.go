@@ -964,14 +964,24 @@ func (r *Renderer) uploadRayInstances(p *gfx.FramePacket) error {
 	return writeResidentRecords(r.dev, s.instances, &s.instanceData, s.scratch, gpuRtInstanceSize)
 }
 
+// boxAxis orders the endpoints before multiplication, so the corner
+// transform can use the same fused multiply-adds as Mat4.Mul4x1.
+func boxAxis(k, lo, hi float32) (float32, float32) {
+	if math.Float32bits(k)>>31 != 0 {
+		return hi, lo
+	}
+	return lo, hi
+}
+
 // transformBox returns the world box of an object box under m.
 func transformBox(m mgl32.Mat4, lo, hi mgl32.Vec3) (wlo, whi mgl32.Vec3) {
-	// Each axis is a sum of independent terms. Pick the smaller and
-	// larger product per column, keeping the corner transform's sum order.
 	for a := range 3 {
 		x, y, z := m[a], m[4+a], m[8+a]
-		wlo[a] = min(x*lo[0], x*hi[0]) + min(y*lo[1], y*hi[1]) + min(z*lo[2], z*hi[2]) + m[12+a]
-		whi[a] = max(x*lo[0], x*hi[0]) + max(y*lo[1], y*hi[1]) + max(z*lo[2], z*hi[2]) + m[12+a]
+		x0, x1 := boxAxis(x, lo[0], hi[0])
+		y0, y1 := boxAxis(y, lo[1], hi[1])
+		z0, z1 := boxAxis(z, lo[2], hi[2])
+		wlo[a] = x*x0 + y*y0 + z*z0 + m[12+a]
+		whi[a] = x*x1 + y*y1 + z*z1 + m[12+a]
 	}
 	if !finite(wlo[:]...) || !finite(whi[:]...) {
 		return transformBoxCorners(m, lo, hi)

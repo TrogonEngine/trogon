@@ -574,9 +574,11 @@ func (a *posePlayback) bounds(m *mesh, joints []mgl32.Mat4, bind, radius, stretc
 	for j := range joints {
 		cx, cy, cz, scale := instanceBounds(&joints[j], m.center)
 		dx, dy, dz := cx-m.center[0], cy-m.center[1], cz-m.center[2]
-		distance := float32(math.Sqrt(float64(dx*dx + dy*dy + dz*dz)))
+		// Match the rounding of Vec3.Len and the separate radius product
+		// in the full joint transform, including on FMA targets.
+		distance := float32(math.Sqrt(float64(dx*dx + float32(dy*dy) + dz*dz)))
 		stretch = max(stretch, scale)
-		radius = max(radius, distance+bind*scale)
+		radius = max(radius, distance+float32(bind*scale))
 	}
 	return radius, stretch
 }
