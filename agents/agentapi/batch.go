@@ -630,10 +630,15 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 			*sets, *warns = append(*sets, writes...), append(*warns, warnings...)
 		}
 		old := e.Parent(op.entity)
+		back := func() error { return e.SetParent(op.entity, old) }
+		if a, ok := e.(*storeEntities); ok {
+			props := a.properties(op.entity)
+			back = func() error { return a.restoreProperties(op.entity, props) }
+		}
 		if err := e.SetParent(op.entity, op.parent); err != nil {
 			return err
 		}
-		*undo = append(*undo, func() error { return e.SetParent(op.entity, old) })
+		*undo = append(*undo, back)
 		change.Parent = op.parent
 	}
 	ws.pending = append(ws.pending, change)
@@ -667,6 +672,7 @@ func (ws *worldState) subtree(root uuid.UUID) []uuid.UUID {
 type entitySnapshot struct {
 	id, parent uuid.UUID
 	name       string
+	props      properties // of a world store, in place of parent and name
 	rev        uint64
 	comps      []core.ComponentID
 	values     [][]core.Value
@@ -678,6 +684,9 @@ func (ws *worldState) snapshot(id uuid.UUID) (*entitySnapshot, error) {
 		return nil, err
 	}
 	s := &entitySnapshot{id: id, parent: ws.ents.Parent(id), name: ws.ents.Name(id), rev: rev, comps: ws.ents.Components(id)}
+	if a, ok := ws.ents.(*storeEntities); ok {
+		s.parent, s.name, s.props = uuid.UUID{}, "", a.properties(id)
+	}
 	for _, c := range s.comps {
 		vals, err := ws.fieldValues(id, c)
 		if err != nil {
@@ -691,6 +700,11 @@ func (ws *worldState) snapshot(id uuid.UUID) (*entitySnapshot, error) {
 func (ws *worldState) restore(s *entitySnapshot) error {
 	if err := ws.ents.Spawn(s.id, s.parent, s.name, s.rev); err != nil {
 		return err
+	}
+	if a, ok := ws.ents.(*storeEntities); ok {
+		if err := a.restoreProperties(s.id, s.props); err != nil {
+			return err
+		}
 	}
 	for i, c := range s.comps {
 		if err := ws.restoreComponent(s.id, c, s.values[i]); err != nil {

@@ -18,12 +18,15 @@ import (
 // world.parent and world.name. The adapter maps one onto the other and
 // hides those two components from [storeEntities.Components], and the API
 // refuses to add, remove or set them directly (see [propertyComponent]):
-// a direct write to world.parent would skip the cycle check, and despawn's
-// undo restores parent and name through Spawn.
+// a direct write to world.parent would skip the cycle check.
 //
 // The store is the world's command target already (the world plugin sets
 // it), so field writes from the command bus and from this adapter land in
 // the same place.
+//
+// Undo keeps the two components as they are stored ([properties]), since
+// the parent and name of the API do not tell a link to an entity that is
+// gone, or an empty name, from none.
 type storeEntities struct {
 	s      world.Store
 	target core.CommandTarget
@@ -242,6 +245,62 @@ func (a *storeEntities) SetParent(id, parent uuid.UUID) error {
 	}
 	p.Entity = parent
 	a.s.HierarchyChanged() // a write through a pointer
+	return nil
+}
+
+// properties are an entity's property components as the store holds them;
+// nil for one it does not have.
+type properties struct {
+	parent *world.Parent
+	name   *world.Name
+}
+
+func (a *storeEntities) properties(id uuid.UUID) properties {
+	var out properties
+	if e, ok := a.s.Lookup(id); ok {
+		if p, _ := a.s.Get(e, world.ParentComponentID).(*world.Parent); p != nil {
+			out.parent = new(*p)
+		}
+		if n, _ := a.s.Get(e, world.NameComponentID).(*world.Name); n != nil {
+			out.name = new(*n)
+		}
+	}
+	return out
+}
+
+// restoreProperties puts back what properties returned. It does not check
+// that the parent exists.
+func (a *storeEntities) restoreProperties(id uuid.UUID, was properties) error {
+	e, err := a.entity(id)
+	if err != nil {
+		return err
+	}
+	put := func(c core.ComponentID, had bool) (any, error) {
+		switch {
+		case !had && a.s.Has(e, c):
+			return nil, a.s.Remove(e, c)
+		case !had:
+			return nil, nil
+		case !a.s.Has(e, c):
+			return a.s.Add(e, c)
+		}
+		return a.s.Get(e, c), nil
+	}
+	p, err := put(world.ParentComponentID, was.parent != nil)
+	if err != nil {
+		return err
+	}
+	if was.parent != nil {
+		*p.(*world.Parent) = *was.parent
+	}
+	a.s.HierarchyChanged()
+	n, err := put(world.NameComponentID, was.name != nil)
+	if err != nil {
+		return err
+	}
+	if was.name != nil {
+		*n.(*world.Name) = *was.name
+	}
 	return nil
 }
 
