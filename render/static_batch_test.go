@@ -364,7 +364,11 @@ func TestStaticSceneryBehind(t *testing.T) {
 	wet[7].ReflectInWater = true
 	add(wet, len(src))
 	s.r.cfg.DynamicGI.Enabled = true
-	add(src, len(src))
+	lit := 0 // without compute shaders nothing traces the light
+	if s.r.dev.Caps().Backend.DesktopCompute() {
+		lit = len(src)
+	}
+	add(src, lit)
 	s.p.GIProxies = src[:1]
 	add(src, 0)
 }
