@@ -107,22 +107,36 @@ fn path_caster(inst: u32) -> bool {
     return false;
 }
 
-// Sunlight's shadow at p, tinted by glass in its way.
-fn path_sun_visibility(p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) -> vec3<f32> {
-    if (sun_reach() <= 0.0) { return vec3<f32>(cloud_visibility(p)); }
-    let l = cone_dir(path_sunward(), frame.soft.x * 0.5, u);
-    if (path_photons(1u) && path_focused(p, l, RT_FAR, shadow_mask(0xffffffffu))) { return vec3<f32>(0.0); }
-    return ref_visibility(p, l, RT_FAR, nm, basis, 0xffffffffu) * cloud_visibility(p);
-}
-
 fn path_moon_reach() -> f32 { return select(0.0, RT_FAR, (frame.light_extra.z & 256u) != 0u); }
 
-// Moonlight's shadow at p. The moon has no caustics.
-fn path_moon_visibility(p: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
-    let open = vec3<f32>(moon_cloud_visibility(p));
-    let reach = path_moon_reach();
-    if (reach <= 0.0) { return open; }
-    return open * ref_visibility(p, cone_dir(-frame.moon_dir.xyz, frame.moon_color.w * 0.5, u), reach, 0.0, vec3<f32>(0.0), PATH_MOON);
+// Keep one copy of the glass and caustic traversals when DXIL inlines
+// the sun, moon and local reservoir sample. The moon has no caustics.
+fn path_primary_visibility(p: vec3<f32>, u: vec2<f32>, k: u32) -> vec3<f32> {
+    var open = 1.0;
+    var reach = RT_FAR;
+    var l: vec3<f32>;
+    var photons = false;
+    if (k == PATH_MOON) {
+        open = moon_cloud_visibility(p);
+        if (path_moon_reach() <= 0.0) { return vec3<f32>(open); }
+        l = cone_dir(-frame.moon_dir.xyz, frame.moon_color.w * 0.5, u);
+    } else if (k == 0xffffffffu) {
+        open = cloud_visibility(p);
+        if (sun_reach() <= 0.0) { return vec3<f32>(open); }
+        l = cone_dir(path_sunward(), frame.soft.x * 0.5, u);
+        photons = path_photons(1u);
+    } else {
+        // The reservoir already checked opaque blockers.
+        if ((rt_coverage[0] & 1u) == 0u || !light_shadows(k)) { return vec3<f32>(1.0); }
+        let beam = path_light_point(k, p, u) - p;
+        let extent = length(beam);
+        if (extent <= 0.002) { return vec3<f32>(1.0); }
+        l = beam / extent;
+        reach = extent - 0.001;
+        photons = path_focuses(k);
+    }
+    if (photons && path_focused(p, l, reach, shadow_mask(k))) { return vec3<f32>(0.0); }
+    return open * ref_visibility(p, l, reach, 0.0, vec3<f32>(0.0), k);
 }
 
 // What the sun or the moon brings a surface: nothing outside its channels.
@@ -131,15 +145,6 @@ fn path_day(s: PathLobes, moon: bool) -> PathReflected {
         return PathReflected(vec3<f32>(0.0), vec3<f32>(0.0));
     }
     return path_reflect(s, select(path_sunward(), -frame.moon_dir.xyz, moon), select(frame.sun_color.rgb, frame.moon_color.rgb, moon));
-}
-
-fn path_light_visibility(k: u32, p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) -> vec3<f32> {
-    if (!light_shadows(k)) { return vec3<f32>(1.0); }
-    let beam = path_light_point(k, p, u) - p;
-    let extent = length(beam);
-    if (extent <= 0.002) { return vec3<f32>(1.0); }
-    if (path_focuses(k) && path_focused(p, beam / extent, extent - 0.001, shadow_mask(k))) { return vec3<f32>(0.0); }
-    return ref_visibility(p, beam / extent, extent - 0.001, nm, basis, k);
 }
 
 // Direct light at a hit away from the eye, both lobes: the sun or one local
@@ -576,26 +581,28 @@ fn cs_direct(@builtin(global_invocation_id) id: vec3<u32>) {
         rt_out[path_at(path_history(false),6u,px)]=path_priority(px,here);
     }
     if (path_flag(PATH_CHANNELS)) { path_take_channels(px, start.z); }
-    let sun = path_day(s, false);
-    if (any(s.diffuse * sun.diffuse + sun.specular > vec3<f32>(0.0))) {
-        let vis = path_sun_visibility(start.p, path_even(vec2<u32>(path_global(px)), 71u).xy, 0.0, vec3<f32>(0.0));
-        out.diffuse += sun.diffuse * vis;
-        out.specular += sun.specular * vis;
-    }
-    let moon = path_day(s, true);
-    if (any(s.diffuse * moon.diffuse + moon.specular > vec3<f32>(0.0))) {
-        let vis = path_moon_visibility(start.p, path_even(vec2<u32>(path_global(px)), 1811u).xy);
-        out.diffuse += moon.diffuse * vis;
-        out.specular += moon.specular * vis;
-    }
     let picked = path_resample(s, start.p, px, start.z);
-    if (picked.weight > 0.0) {
-        let l = path_shade_lamp(picked.light, start.p, s,path_flag(PATH_LAMPS) && s.rough<0.25);
-        // The reservoir knows that the light is visible. Glass still tints it.
-        var tint = vec3<f32>(picked.weight);
-        if ((rt_coverage[0] & 1u) != 0u) { tint *= path_light_visibility(picked.light, start.p, picked.point, 0.0, vec3<f32>(0.0)); }
-        out.diffuse += l.diffuse * tint;
-        out.specular += l.specular * tint;
+    for (var i = 0u; i < 3u; i++) {
+        var k: u32;
+        var u: vec2<f32>;
+        var light: PathReflected;
+        var weight = 1.0;
+        if (i < 2u) {
+            let moon = i == 1u;
+            light = path_day(s, moon);
+            if (!any(s.diffuse * light.diffuse + light.specular > vec3<f32>(0.0))) { continue; }
+            k = select(0xffffffffu, PATH_MOON, moon);
+            u = path_even(vec2<u32>(path_global(px)), select(71u, 1811u, moon)).xy;
+        } else {
+            if (picked.weight <= 0.0) { continue; }
+            k = picked.light;
+            u = picked.point;
+            weight = picked.weight;
+            light = path_shade_lamp(k, start.p, s, path_flag(PATH_LAMPS) && s.rough < 0.25);
+        }
+        let tint = weight * path_primary_visibility(start.p, u, k);
+        out.diffuse += light.diffuse * tint;
+        out.specular += light.specular * tint;
     }
     // Remote sources need not be in the receiver's local reservoir. Use
     // a rotating subset for large light lists, with inverse selection weight.

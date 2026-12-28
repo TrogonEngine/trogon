@@ -304,7 +304,7 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
             // A coating reflects different fractions of each channel. One
             // event stands for all three, and the light makes up for it.
             var reflected=vec3<f32>(facet.fresnel.x);
-            if entering {reflected=coated_glass(h,eta,-dot(d,facet.normal),facet.fresnel.x,nm);}
+            if entering {reflected=coated_glass(h,eta,-dot(d,facet.normal),facet.fresnel.x,nm,sheet && facet.alpha==0.0);}
             let chance=dot(reflected,vec3<f32>(0.33333333));
             let back=r.y<chance;
             light*=select((vec3<f32>(1.0)-reflected)/max(1e-10,1.0-chance),reflected/max(1e-10,chance),back);
