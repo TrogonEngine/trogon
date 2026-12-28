@@ -127,12 +127,15 @@ func (p *Plugin) markStart(w *core.World, ws *worldState) {
 	}
 }
 
-// restore puts a checkpoint back; see the top of this file.
-func (p *Plugin) restore(w *core.World, ws *worldState, snap *simSnapshot) error {
+// restore puts a checkpoint back for s; see the top of this file.
+func (p *Plugin) restore(s *session, w *core.World, ws *worldState, snap *simSnapshot) error {
 	for _, o := range p.app.Worlds() {
 		if !w.StepOnly() && o != w && o.Mode() == core.WorldPlay && !o.StepOnly() {
 			return errorf(core.CodeInvalid, "play world %q shares the clock this restore would rewind; destroy it first", o.Name())
 		}
+	}
+	if err := p.mayDisturb(s, w, "the clock went back"); err != nil {
+		return err
 	}
 	if err := w.RestoreResources(snap.resources); err != nil {
 		return &apiError{code: core.CodeInternal, msg: "restoring world resources: " + err.Error()}
@@ -219,7 +222,7 @@ func (p *Plugin) simRestore(ctx context.Context, c *conn, params json.RawMessage
 			return &apiError{code: core.CodeNotFound, rev: ws.rev,
 				msg: fmt.Sprintf("world %s keeps no checkpoint %q (it keeps the last %d)", prm.World, prm.Snapshot, p.limits.MaxSnapshots)}
 		}
-		if err := p.restore(w, ws, ws.snaps[i]); err != nil {
+		if err := p.restore(c.sess, w, ws, ws.snaps[i]); err != nil {
 			return err
 		}
 		res.Snapshot = prm.Snapshot
@@ -245,7 +248,7 @@ func (p *Plugin) simReset(ctx context.Context, c *conn, params json.RawMessage) 
 		}
 		switch {
 		case ws.start != nil:
-			if err := p.restore(w, ws, ws.start); err != nil {
+			if err := p.restore(c.sess, w, ws, ws.start); err != nil {
 				return err
 			}
 		case ws.started:
@@ -516,6 +519,9 @@ func (c *predCompiler) leaf(n *predNode, pr *agent.Predicate, path string) {
 		if err := json.Unmarshal(pr.Value, &x); err != nil {
 			c.bad(path, "value: want a number")
 			return
+		}
+		if f.Kind != core.KindFloat64 && f.Kind != core.KindInt && f.Kind != core.KindUint {
+			x = float64(float32(x)) // the elements of vectors are float32 too
 		}
 		n.num = x
 		return

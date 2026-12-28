@@ -16,6 +16,7 @@ import (
 	"github.com/trogonengine/trogon/agents/agentapi"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	store "github.com/trogonengine/trogon/core/world"
 )
 
 // openFull opens a session and returns its result, with the resume token.
@@ -148,6 +149,42 @@ func TestHumanControls(t *testing.T) {
 	h.session("a", tokenA).ok(agent.MethodCmdBatch, agent.BatchParams{World: "edit:room7", Commands: room()[2:3]}, nil) // b's lease went too
 }
 
+// TestOpenAgainAfterAKick: a kicked session does as its denial says on the
+// connection it has, which on stdio is the only one.
+func TestOpenAgainAfterAKick(t *testing.T) {
+	h := newHarness(t, agentapi.Config{})
+	c, first := openFull(h, "a", tokenA)
+	c.fail(agent.MethodSessionOpen, agent.OpenParams{AgentID: "a", Token: tokenA}, core.CodeInvalid)
+	if err := h.p.Kick(first.Session); err != nil {
+		t.Fatal(err)
+	}
+	c.fail(agent.MethodWorldList, struct{}{}, core.CodeDenied)
+	var second agent.OpenResult
+	c.ok(agent.MethodSessionOpen, agent.OpenParams{AgentID: "a", Token: tokenA}, &second)
+	if second.Session == first.Session {
+		t.Errorf("session %d again", second.Session)
+	}
+	c.ok(agent.MethodWorldList, struct{}{}, nil)
+
+	// It can take up a session that lost its connection as well.
+	lost, open := openFull(h, "a", tokenA)
+	lost.close()
+	for s, _ := sessionOf(h, open.Session); !s.Detached; s, _ = sessionOf(h, open.Session) {
+		time.Sleep(time.Millisecond)
+	}
+	resume := agent.ResumeParams{AgentID: "a", Token: tokenA, Resume: open.Resume}
+	c.fail(agent.MethodSessionResume, resume, core.CodeInvalid)
+	if err := h.p.Kick(second.Session); err != nil {
+		t.Fatal(err)
+	}
+	c.ok(agent.MethodSessionResume, resume, nil)
+	c.ok(agent.MethodWorldList, struct{}{}, nil)
+
+	// A revoked agent stays out.
+	h.p.Revoke("a")
+	c.fail(agent.MethodSessionOpen, agent.OpenParams{AgentID: "a", Token: tokenA}, core.CodeDenied)
+}
+
 // waitGone waits until world is no longer listed.
 func waitGone(t *testing.T, c *client, world string) {
 	t.Helper()
@@ -201,4 +238,91 @@ func TestReadOnlyDeniesQueuedWrites(t *testing.T) {
 			t.Errorf("the denied batch changed the world: %+v (%v)", tree, err)
 		}
 	})
+}
+
+// TestHumanStopsQueuedWrites: a write that waits for the App when the human
+// takes the world over, or gives it to another agent, changes nothing.
+func TestHumanStopsQueuedWrites(t *testing.T) {
+	tokens := []agentapi.Token{
+		{AgentID: "a", Token: tokenA, Scopes: append(allScopes(), agent.ScopeFiles)},
+		{AgentID: "b", Token: tokenB, Scopes: allScopes()},
+	}
+	h := newHarness(t, agentapi.Config{Tokens: tokens}, store.New())
+	d := openDoc(t, h)
+	a, open := openFull(h, "a", tokenA)
+	b, openB := openFull(h, "b", tokenB)
+	const doc = "edit:room.scene"
+	var moved agent.BatchResult
+	a.ok(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: []agent.BatchCommand{setDoor(3)}}, &moved)
+	undo := agent.HistoryUndoParams{World: doc, Revision: moved.Undo}
+
+	// queue sends a call while the App is held, and lets go of it once the
+	// call has the lease and after ran.
+	queue := func(c *client, session uint32, method string, params any, after func()) agent.Response {
+		t.Helper()
+		h.p.BreakLease(doc)
+		held, let := make(chan struct{}), make(chan struct{})
+		if err := h.app.Post(func() { close(held); <-let }); err != nil {
+			t.Fatal(err)
+		}
+		<-held
+		got := make(chan agent.Response, 1)
+		go func() { got <- c.call(method, params) }()
+		for {
+			if s, ok := sessionOf(h, session); ok && slices.Contains(s.Leases, doc) {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		after()
+		close(let)
+		return <-got
+	}
+	for method, params := range map[string]any{
+		agent.MethodCmdBatch:             agent.BatchParams{World: doc, Commands: []agent.BatchCommand{setDoor(4)}},
+		agent.MethodHistoryUndo:          undo,
+		agent.MethodHistoryRevertSession: agent.RevertSessionParams{World: doc},
+	} {
+		r := queue(a, open.Session, method, params, func() { h.p.TakeOver(doc) })
+		if r.Error == nil || r.Error.Data.Code != core.CodeBusy {
+			t.Errorf("%s queued before the take-over: %+v", method, r)
+		}
+		if x := doorX(t, h, d); x != 3 {
+			t.Fatalf("%s moved the door to %g", method, x)
+		}
+		h.p.HandBack(doc)
+	}
+
+	// The human saves what they work on.
+	h.p.TakeOver(doc)
+	a.fail(agent.MethodDocSave, agent.DocSaveParams{World: doc}, core.CodeBusy)
+	h.p.HandBack(doc)
+
+	// A broken lease that another agent took.
+	other := make(chan agent.Response, 1)
+	r := queue(a, open.Session, agent.MethodHistoryUndo, undo, func() {
+		h.p.BreakLease(doc)
+		go func() {
+			other <- b.call(agent.MethodCmdBatch, agent.BatchParams{World: doc, Commands: []agent.BatchCommand{setDoor(5)}})
+		}()
+		for {
+			if s, ok := sessionOf(h, openB.Session); ok && slices.Contains(s.Leases, doc) {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+	})
+	if r.Error == nil || r.Error.Data.Code != core.CodeBusy {
+		t.Errorf("a queued write of the agent that lost the lease: %+v", r)
+	}
+	if r := <-other; r.Error != nil {
+		t.Errorf("the write of the agent that took it: %+v", r.Error)
+	}
+
+	// Nor does an agent destroy a world that the human took over.
+	a.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "edit:room7"}, nil)
+	h.p.TakeOver("edit:room7")
+	a.fail(agent.MethodWorldDestroy, agent.WorldParams{World: "edit:room7"}, core.CodeBusy)
+	h.p.HandBack("edit:room7")
+	a.ok(agent.MethodWorldDestroy, agent.WorldParams{World: "edit:room7"}, nil)
 }

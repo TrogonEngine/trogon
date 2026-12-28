@@ -47,14 +47,17 @@ func defaultCamera() agent.Camera {
 
 // fillCamera completes a camera from the defaults and checks it.
 func fillCamera(c agent.Camera) (agent.Camera, error) {
-	if c.Up == ([3]float32{}) {
-		c.Up = [3]float32{0, 1, 0}
-	}
 	if c.FovY == 0 {
 		c.FovY = 1
 	}
 	if c.Near == 0 {
 		c.Near = 0.1
+	}
+	if c.Up == ([3]float32{}) {
+		c.Up = [3]float32{0, 1, 0}
+		if !upright(c) { // straight down or up: as if the camera tilted there from -Z
+			c.Up = [3]float32{0, 0, float32(math.Copysign(1, float64(c.Target[1]-c.Eye[1])))}
+		}
 	}
 	ok := c.FovY > 0.01 && c.FovY < 3.1 && c.Near > 0 && c.Eye != c.Target
 	for _, x := range [...]float32{c.Eye[0], c.Eye[1], c.Eye[2], c.Target[0], c.Target[1], c.Target[2], c.Up[0], c.Up[1], c.Up[2], c.FovY, c.Near} {
@@ -63,7 +66,17 @@ func fillCamera(c agent.Camera) (agent.Camera, error) {
 	if !ok {
 		return c, errorf(core.CodeInvalid, "bad camera: eye and target must differ, fov_y in (0.01, 3.1) radians, near > 0, all finite")
 	}
+	if !upright(c) {
+		return c, errorf(core.CodeInvalid, "bad camera: up points along the view direction; leave it out to look straight down")
+	}
 	return c, nil
+}
+
+// upright reports whether up says which way is up in the picture: it has a
+// length and does not point along the view.
+func upright(c agent.Camera) bool {
+	fwd := mgl32.Vec3(c.Target).Sub(c.Eye).Normalize()
+	return fwd.Cross(mgl32.Vec3(c.Up).Normalize()).Len() > 1e-5
 }
 
 // matrices returns the camera's view and reverse-Z projection matrices.
@@ -122,17 +135,21 @@ func (p *Plugin) viewportDescribe(ctx context.Context, c *conn, params json.RawM
 	return res, err
 }
 
-// describe projects every entity's bounds through the camera and returns
-// the visible ones, nearest first and at most maxDescribed of them, with
-// occlusion judged from the screen boxes of nearer entities. It runs on
-// the App goroutine.
-func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width, height int) ([]agent.ScreenBox, bool) {
+// placedBox is an entity's screen box with the world box it comes from.
+type placedBox struct {
+	agent.ScreenBox
+	lo, hi [3]float32
+	behind bool // it goes on behind the camera
+}
+
+// project returns the entities whose bounds are in view, nearest first. It
+// runs on the App goroutine.
+func (p *Plugin) project(w *core.World, ws *worldState, cam agent.Camera, width, height int) []placedBox {
 	view, proj := matrices(cam, width, height)
 	vp := proj.Mul4(view)
 	eye := mgl32.Vec3(cam.Eye)
 	fwd := mgl32.Vec3(cam.Target).Sub(eye).Normalize()
-	out := []agent.ScreenBox{}
-	truncated := false
+	var out []placedBox
 	ws.ents.Each(func(id uuid.UUID) bool {
 		lo, hi, ok := p.bounds(w, ws, id)
 		if !ok {
@@ -140,8 +157,15 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 		}
 		minX, minY := math.Inf(1), math.Inf(1)
 		maxX, maxY := math.Inf(-1), math.Inf(-1)
+		var corners [8]mgl32.Vec4
 		front := 0
-		for i := range 8 {
+		see := func(clip mgl32.Vec4) {
+			x := (float64(clip[0]/clip[3])*0.5 + 0.5) * float64(width)
+			y := (0.5 - float64(clip[1]/clip[3])*0.5) * float64(height)
+			minX, maxX = math.Min(minX, x), math.Max(maxX, x)
+			minY, maxY = math.Min(minY, y), math.Max(maxY, y)
+		}
+		for i := range corners {
 			corner := mgl32.Vec4{lo[0], lo[1], lo[2], 1}
 			if i&1 != 0 {
 				corner[0] = hi[0]
@@ -152,18 +176,26 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 			if i&4 != 0 {
 				corner[2] = hi[2]
 			}
-			clip := vp.Mul4x1(corner)
-			if clip[3] <= cam.Near*0.5 {
-				continue // behind the camera
+			corners[i] = vp.Mul4x1(corner)
+			if corners[i][3] > cam.Near {
+				front++
+				see(corners[i])
 			}
-			front++
-			x := (float64(clip[0]/clip[3])*0.5 + 0.5) * float64(width)
-			y := (0.5 - float64(clip[1]/clip[3])*0.5) * float64(height)
-			minX, maxX = math.Min(minX, x), math.Max(maxX, x)
-			minY, maxY = math.Min(minY, y), math.Max(maxY, y)
 		}
 		if front == 0 {
 			return true
+		}
+		// Of an edge that goes on behind the camera, the part in front ends at
+		// the near plane.
+		for i, a := range corners {
+			for axis := range 3 {
+				b := corners[i^1<<axis]
+				if a[3] > cam.Near && b[3] <= cam.Near {
+					at := a.Add(b.Sub(a).Mul((a[3] - cam.Near) / (a[3] - b[3])))
+					at[3] = cam.Near
+					see(at)
+				}
+			}
 		}
 		x0, y0 := int(math.Max(0, math.Floor(minX))), int(math.Max(0, math.Floor(minY)))
 		x1, y1 := int(math.Min(float64(width), math.Ceil(maxX))), int(math.Min(float64(height), math.Ceil(maxY)))
@@ -171,11 +203,11 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 			return true // off screen
 		}
 		centre := mgl32.Vec3{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}
-		out = append(out, agent.ScreenBox{Entity: id, Box: agent.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0},
-			Depth: centre.Sub(eye).Dot(fwd), Occlusion: "none"})
+		out = append(out, placedBox{lo: lo, hi: hi, behind: front < 8, ScreenBox: agent.ScreenBox{Entity: id,
+			Box: agent.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, Depth: centre.Sub(eye).Dot(fwd), Occlusion: "none"}})
 		return true
 	})
-	slices.SortStableFunc(out, func(a, b agent.ScreenBox) int {
+	slices.SortStableFunc(out, func(a, b placedBox) int {
 		switch {
 		case a.Depth < b.Depth:
 			return -1
@@ -184,6 +216,38 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 		}
 		return a.Entity.Compare(b.Entity)
 	})
+	return out
+}
+
+// along returns how far a ray goes until it meets the box, in lengths of dir.
+// From inside the box, that is where it leaves it.
+func (b *placedBox) along(from, dir mgl32.Vec3) (float32, bool) {
+	in, out := float32(math.Inf(-1)), float32(math.Inf(1))
+	for a := range 3 {
+		if dir[a] == 0 {
+			if from[a] < b.lo[a] || from[a] > b.hi[a] {
+				return 0, false
+			}
+			continue
+		}
+		t0, t1 := (b.lo[a]-from[a])/dir[a], (b.hi[a]-from[a])/dir[a]
+		in, out = max(in, min(t0, t1)), min(out, max(t0, t1))
+	}
+	if in > out || out < 0 {
+		return 0, false
+	}
+	if in < 0 {
+		return out, true
+	}
+	return in, true
+}
+
+// describe returns the entities in view, nearest first and at most
+// maxDescribed of them, with occlusion judged from the screen boxes of nearer
+// entities. It runs on the App goroutine.
+func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width, height int) ([]agent.ScreenBox, bool) {
+	out := p.project(w, ws, cam, width, height)
+	truncated := false
 	// Keep the nearest: storage order says nothing about what is in view.
 	if len(out) > maxDescribed {
 		out, truncated = out[:maxDescribed], true
@@ -195,6 +259,14 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 			if bj.X >= bi.X+bi.W || bi.X >= bj.X+bj.W || bj.Y >= bi.Y+bi.H || bi.Y >= bj.Y+bj.H {
 				continue
 			}
+			// A floor or a room around the camera covers much of the picture and
+			// hides only what is on its other side.
+			if out[j].behind {
+				centre := mgl32.Vec3(out[i].lo).Add(out[i].hi).Mul(.5)
+				if t, hit := out[j].along(cam.Eye, centre.Sub(cam.Eye)); !hit || t >= 1 {
+					continue
+				}
+			}
 			if bj.X <= bi.X && bj.Y <= bi.Y && bj.X+bj.W >= bi.X+bi.W && bj.Y+bj.H >= bi.Y+bi.H {
 				out[i].Occlusion = "full"
 			} else if out[i].Occlusion == "none" {
@@ -205,7 +277,11 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 			}
 		}
 	}
-	return out, truncated
+	boxes := make([]agent.ScreenBox, len(out))
+	for i := range out {
+		boxes[i] = out[i].ScreenBox
+	}
+	return boxes, truncated
 }
 
 // bounds returns an entity's world-space box.
@@ -281,6 +357,34 @@ func MeshBounds(baked [][]byte) (func(world.Store, world.Entity) (lo, hi [3]floa
 		b, found := boxes[mi.Mesh]
 		return b.Min, b.Max, found
 	}, nil
+}
+
+// SourceBounds is [MeshBounds] for a host that draws from files: open returns
+// the baked bytes of an asset, as an asset source does. It reads a mesh when an
+// entity with it is first asked for, and keeps its bounds.
+func SourceBounds(open func(context.Context, assets.GUID) ([]byte, error)) func(world.Store, world.Entity) (lo, hi [3]float32, ok bool) {
+	boxes := map[uuid.UUID]*assets.AABB{} // nil for one that is broken
+	return func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool) {
+		mi, found := s.Get(e, gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
+		if !found || mi.Mesh == (uuid.UUID{}) {
+			return lo, hi, false
+		}
+		b, found := boxes[mi.Mesh]
+		if !found {
+			raw, err := open(context.Background(), assets.GUID(mi.Mesh))
+			if err != nil {
+				return lo, hi, false // it may be baked later
+			}
+			if _, m, err := assets.DecodeMesh(raw, assets.DefaultLimits()); err == nil {
+				b = new(m.Bounds)
+			}
+			boxes[mi.Mesh] = b
+		}
+		if b == nil {
+			return lo, hi, false
+		}
+		return b.Min, b.Max, true
+	}
 }
 
 // standinBounds is the stand-in rule until the world plugin has

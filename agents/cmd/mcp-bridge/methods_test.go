@@ -159,6 +159,19 @@ func TestBridgeReadOnlyRefreshAndShutdown(t *testing.T) {
 	c.send("initialize", nil, false)
 	c.send("notifications/initialized", nil, true)
 	c.send("tools/list", nil, false)
+	// A session that the human closed is denied once, and another follows.
+	for _, call := range [][2]string{{"world", "list"}, {"help", "guide"}} {
+		for _, s := range e.api.Sessions() {
+			if err := e.api.Kick(s.Session); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.fail(call[0], call[1], nil, core.CodeDenied)
+		c.ok(call[0], call[1], nil, nil)
+	}
+	if c.toolChanges != 0 {
+		t.Fatal("a new session with the same operations caused a notification")
+	}
 	e.api.Revoke("builder")
 	c.fail("help", "guide", nil, core.CodeDenied)
 	list := c.send("tools/list", nil, false)

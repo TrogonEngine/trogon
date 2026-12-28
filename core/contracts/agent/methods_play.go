@@ -174,6 +174,9 @@ type PlayStep struct {
 	// Tune sets knobs of the game before the first tick. They stay so until
 	// they are set again or play.back returns to before.
 	Tune map[string]float64 `json:"tune,omitempty"`
+	// Away puts the game's window behind another one during the step, as when
+	// a person looks at something else. A game that pauses then does so.
+	Away bool `json:"away,omitempty"`
 	// Ticks is how long the step takes: 0 is 1, or 2 after a tap so that the
 	// next tap counts as a new one.
 	Ticks int `json:"ticks,omitempty"`

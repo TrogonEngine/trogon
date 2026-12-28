@@ -354,7 +354,8 @@ type BatchResult struct {
 // --- viewport.* ---
 
 // Camera is a session's camera: a perspective camera at Eye looking at
-// Target, in metres, Y up, FovY in radians.
+// Target, in metres, Y up, FovY in radians. Without Up, the top of the picture
+// is -Z when it looks straight down and +Z when it looks straight up.
 type Camera struct {
 	Eye    [3]float32 `json:"eye"`
 	Target [3]float32 `json:"target"`
@@ -405,7 +406,8 @@ type ScreenBox struct {
 	// the view direction, in metres.
 	Depth float32 `json:"depth"`
 	// Occlusion is "none", "partial" or "full", judged from the screen
-	// boxes of nearer entities.
+	// boxes of nearer entities. One that goes on behind the camera, such as
+	// the floor, counts where it stands between.
 	Occlusion  string      `json:"occlusion"`
 	OccludedBy []uuid.UUID `json:"occluded_by,omitempty"`
 
@@ -504,7 +506,8 @@ const (
 // eq and ne compare a field's whole value, in the field's kind (a vector
 // is an array of numbers). lt, le, gt and ge compare a number: an int,
 // uint or float field, or with Index one element of a vector or
-// quaternion field (0 is x). A comparison on an entity that does not
+// quaternion field (0 is x). For a float32 field, and any vector, Value is
+// rounded to float32 first. A comparison on an entity that does not
 // exist, or lacks the component, is false; use exists and missing to ask
 // about those.
 type Predicate struct {

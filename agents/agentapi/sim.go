@@ -70,8 +70,24 @@ func (p *Plugin) mayStep(s *session, w *core.World) error {
 	case owner == s.id:
 		return errorf(core.CodeBusy, "a step of a workspace would move the game that you play: call play.release first")
 	default:
-		return &apiError{code: core.CodeBusy, retry: time.Second, msg: fmt.Sprintf("session %d is playing the game, which waits for it; a step would move the game", owner)}
+		return &apiError{code: core.CodeBusy, retry: time.Second, msg: fmt.Sprintf("session %d is playing the game, which waits for it; this would move the game", owner)}
 	}
+}
+
+// mayDisturb refuses a change of the clock or the input of w that would reach
+// the game that another agent holds. The run up to now cannot be played again
+// after such a change, so nobody can save it.
+func (p *Plugin) mayDisturb(s *session, w *core.World, what string) error {
+	if w.StepOnly() {
+		return nil // it has a clock and an input of its own
+	}
+	if err := p.mayStep(s, w); err != nil {
+		return err
+	}
+	if c := &p.play; c.spoiled == "" {
+		c.run, c.spoiled = nil, what
+	}
+	return nil
 }
 
 // simStep serves sim.step: it asks the clock for exact ticks and waits,
@@ -217,7 +233,8 @@ func inputEvent(e agent.InputEvent) (core.InputEvent, error) {
 // (step-only) has an input of its own. For another play world the first
 // injection masks the App's other sources (blueprint §15.14: agent modes
 // mask hardware), which queues an input reset ahead of the events, the
-// same way in every run.
+// same way in every run. While another agent plays the game (play.do), the
+// call fails with busy.
 func (p *Plugin) simInjectInput(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
 	prm, err := decode[agent.InjectParams](params)
 	if err != nil {
@@ -248,6 +265,9 @@ func (p *Plugin) simInjectInput(ctx context.Context, c *conn, params json.RawMes
 		// next tick: the App's input, which the human at the editor
 		// keeps, is not touched. Any other play world takes the App's,
 		// with the hardware masked.
+		if err := p.mayDisturb(c.sess, w, "sim.inject_input was called"); err != nil {
+			return err
+		}
 		in := w.Input()
 		if !w.StepOnly() {
 			agentOnly := core.Sources(core.SourceAgent)

@@ -17,27 +17,28 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// An agent waits on a real host for a file that something else writes.
-func TestAgentSeesFileChanges(t *testing.T) {
-	dir, tokens := t.TempDir(), filepath.Join(t.TempDir(), "tokens.json")
-	if err := os.WriteFile(tokens, []byte(`{"tokens":[{"agent_id":"a","token":"0123456789abcdef","scopes":["files"]}]}`), 0o600); err != nil {
+// serveAgent starts a host and returns a call of an open session with it.
+func serveAgent(t *testing.T, o Options, cfg agentHostConfig) func(method, params string, out any) {
+	t.Helper()
+	cfg.TokenFile = filepath.Join(t.TempDir(), "tokens.json")
+	if err := os.WriteFile(cfg.TokenFile, []byte(`{"tokens":[{"agent_id":"a","token":"0123456789abcdef","scopes":["read","edit:*","sim","files"]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h, err := startAgentHost(Options{Backend: gfx.BackendNull, Width: 64, Height: 36}, agentHostConfig{Lite: true, TokenFile: tokens, AssetRoot: dir, FileHistory: filepath.Join(dir, ".trogon", "history")})
+	h, err := startAgentHost(o, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- h.run(ctx) }()
-	defer func() {
+	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
-	}()
+	})
 	server, conn := net.Pipe()
-	defer conn.Close()
+	t.Cleanup(func() { _ = conn.Close() })
 	if err := h.api.ServeConn(server); err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +62,13 @@ func TestAgentSeesFileChanges(t *testing.T) {
 		}
 	}
 	call(agent.MethodSessionOpen, `{"agent_id":"a","token":"0123456789abcdef"}`, &struct{}{})
+	return call
+}
+
+// An agent waits on a real host for a file that something else writes.
+func TestAgentSeesFileChanges(t *testing.T) {
+	dir := t.TempDir()
+	call := serveAgent(t, Options{Backend: gfx.BackendNull, Width: 64, Height: 36}, agentHostConfig{Lite: true, AssetRoot: dir, FileHistory: filepath.Join(dir, ".trogon", "history")})
 	var res agent.FilesChangesResult
 	call(agent.MethodFilesChanges, `{}`, &res)
 	if len(res.Changes) != 0 {

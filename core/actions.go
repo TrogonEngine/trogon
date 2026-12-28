@@ -49,23 +49,39 @@ type actionContext struct {
 // ActionMap belongs to one simulation. Its context order is highest
 // priority first. Physical buttons retain their owner until release.
 type ActionMap struct {
+	heldActions
 	contexts        []actionContext
 	actions         map[string]Action
-	held            [inputDeviceCount]inputBits
-	owners          [inputDeviceCount][InputCodes]Action
-	counts          [64]uint16
-	down            Action
 	blurred         bool
-	pads            padStates // what the controllers hold
 	deaf            DeviceSet // devices of other players
 	moved           bool      // the devices changed: let go of everything
 	moveAxes        [2]int
-	moveBlocked     bool
 	lookAxes        [2]int
-	lookBlocked     bool
 	response        StickResponse
 	defaultResponse StickResponse
 }
+
+// heldActions is what a map remembers of the buttons and sticks from one tick
+// to the next.
+type heldActions struct {
+	held                     [inputDeviceCount]inputBits
+	owners                   [inputDeviceCount][InputCodes]Action
+	counts                   [64]uint16
+	down                     Action
+	pads                     padStates // what the controllers hold
+	moveBlocked, lookBlocked bool
+}
+
+// HeldActions is a copy of what an [ActionMap] holds; see [ActionMap.Held].
+type HeldActions struct{ heldActions }
+
+// Held returns what m holds after the last Step, for a game that goes back to
+// this tick later. Bindings and contexts are not in it.
+func (m *ActionMap) Held() HeldActions { return HeldActions{m.heldActions} }
+
+// SetHeld makes m hold what [ActionMap.Held] returned. Put the input back to
+// the same tick with [Input.Rewind], or the two disagree.
+func (m *ActionMap) SetHeld(h HeldActions) { m.heldActions = h.heldActions }
 
 // ParseActionMap compiles a JSON configuration. Each binding can set
 // "locked" to keep its physical button reserved within its context.
