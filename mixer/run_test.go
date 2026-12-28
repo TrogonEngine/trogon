@@ -235,7 +235,7 @@ func TestVoiceRunsHash(t *testing.T) {
 	if fused() {
 		t.Skip("the hashes were recorded without fused multiply-add")
 	}
-	for i, want := range []uint64{0x23a67d55cd172a67, 0x6d00defb2067c43d, 0xa71ceb4e839c2590, 0x2a6904404434ad62} {
+	for i, want := range []uint64{0x08337b1d07e0cbb0, 0x64d160c4fc264bae, 0x6853ee74911d01a8, 0x0835c32c23c05ca0} {
 		m := New(a.Format{Rate: 48000, Channels: 1 + i%2}, 6)
 		if i > 1 {
 			m = spatialMixer(t, []string{"stereo", "5.1"}[i-2], 6)

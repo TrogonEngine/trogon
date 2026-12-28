@@ -80,14 +80,14 @@ func TestUnconfiguredOutputGolden(t *testing.T) {
 		t.Skip("goldens need a build without fused multiply-add")
 	}
 	want := map[string]uint64{
-		"stereo":       0x684680fe1b9b8617,
-		"headphones":   0x53cc9a85436e751e,
-		"quad":         0x0841e561159a68e4,
-		"5.1":          0xb50ae4bc0b913a0d,
-		"7.1":          0xe9df78fc259f0035,
-		"7.1.4":        0x564cabc62341471a,
-		"plain mono":   0x7ac7e657207801a6,
-		"plain stereo": 0xe4bf3b79c146fb25,
+		"stereo":       0x2f3933ee8c1bf94d,
+		"headphones":   0x656f9ca51145d3eb,
+		"quad":         0xf826a8d8e30443b7,
+		"5.1":          0x1174d90a72d994b7,
+		"7.1":          0xfe1048fae1e8dfaa,
+		"7.1.4":        0x300250fac6e7b75e,
+		"plain mono":   0x5d6a4393a1f106c8,
+		"plain stereo": 0xf761b8d5318ad250,
 	}
 	check := func(name string, m *Mixer) {
 		if got := goldenScene(m); got != want[name] {

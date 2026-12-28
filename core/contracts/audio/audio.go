@@ -67,7 +67,10 @@ type Pose struct {
 	Yaw      float32
 }
 type Sound struct {
-	Near, Far float32 // Reference distance and optional cutoff, in metres.
+	// Near is the distance in metres at which a Spatial sound has its full
+	// Gain, 1 if it is zero or less. Beyond it the level falls with the
+	// distance. Far, if positive, is where nothing is left of the sound.
+	Near, Far float32
 	Clip      *Clip
 	Pose      Pose
 	Gain      float32

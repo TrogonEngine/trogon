@@ -300,10 +300,15 @@ func (m *Mixer) spatial(v *voice, sin, cos float64) {
 		p, q := v.Pose.Position, m.listener.Position
 		x, y, z := float64(p[0]-q[0]), float64(p[1]-q[1]), float64(p[2]-q[2])
 		dist := math.Sqrt(x*x + y*y + z*z)
-		near := max(1, v.Near)
-		gain *= near / max(near, float32(dist))
-		if v.Far > near {
-			gain *= min(1, max(0, (v.Far-float32(dist))/(v.Far-near)))
+		near, away := v.Near, float32(dist)
+		if near <= 0 {
+			near = 1
+		}
+		gain *= near / max(near, away)
+		if v.Far > 0 && away >= v.Far {
+			gain = 0
+		} else if v.Far > near {
+			gain *= min(1, (v.Far-away)/(v.Far-near))
 		}
 		if dist > 0 {
 			pan = float32((x*cos + z*sin) / dist)

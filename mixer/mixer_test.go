@@ -281,3 +281,25 @@ func TestPriorityDoesNotWait(t *testing.T) {
 		t.Fatal("equal priority never stole", m.Steals())
 	}
 }
+
+// Near is where a sound has its full level, and nothing is left at Far,
+// however short both are.
+func TestDistanceLimits(t *testing.T) {
+	for _, tc := range []struct{ near, far, at, want float32 }{
+		{0, 0, 1, 1}, {0, 0, 5, .2}, {-1, 0, 5, .2}, {.5, 0, .5, 1}, {.5, 0, 5, .1},
+		{.2, .8, .2, 1}, {.2, .8, .5, .2}, {.2, .8, .8, 0}, {.2, .8, 5, 0},
+		{0, 1, .9, 1}, {0, 1, 1, 0}, {0, 1, 5, 0},
+		{3, 2, 1.9, 1}, {3, 2, 2, 0}, {.5, 1.5, 5, 0}, {2, 30, 16, .0625},
+	} {
+		m := New(stereo, 1)
+		c := play(1, a.SFX, tone(0))
+		c.Sound.Spatial, c.Sound.Near, c.Sound.Far = true, tc.near, tc.far
+		c.Sound.Pose.Position[2] = -tc.at
+		m.Submit(c)
+		b := make([]float32, 960)
+		m.Render(b)
+		if got := b[958] / .25; math.Abs(float64(got-tc.want)) > 1e-6 {
+			t.Errorf("near %g, far %g: %g at %g m, want %g", tc.near, tc.far, got, tc.at, tc.want)
+		}
+	}
+}
