@@ -13,8 +13,9 @@ const PI: f32 = 3.14159265;
 
 #include "ggx.wgsl"
 
+// Rounding can bring vh just above 1, and pow has no value below 0.
 fn f_schlick(f0: vec3<f32>, vh: f32) -> vec3<f32> {
-    return f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vh, 5.0);
+    return f0 + (vec3<f32>(1.0) - f0) * pow(max(1.0 - vh, 0.0), 5.0);
 }
 
 // Light colours are what a white diffuse surface facing the light
