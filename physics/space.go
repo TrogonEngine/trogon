@@ -48,6 +48,7 @@ type space struct {
 	inputs                           []colliderInput
 	colliders                        []seenCollider // geometry and mass at the same index as inputs
 	visited, visitedWas              int
+	pass                             uint64 // monotonically counts steps for mesh cache eviction
 	scanSame, scanWas                int
 	bodyOrder, charOrder, jointOrder refOrder
 	others                           []jointOther // by joint, in stable-ID order
