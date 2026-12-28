@@ -64,7 +64,10 @@ func (e *Editor) SetBoneLength(name string, percent float64) error {
 	o := e.preset.Offsets[name]
 	change := (percent-100)/100 - axialOffset(v, o)
 	for i, component := range v {
-		o.Translation[i] = float32(float64(o.Translation[i]) + float64(component)*change)
+		// Round before adding so a fused multiply-add cannot leave a
+		// residual translation when the length is reset to 100%.
+		delta := float64(float64(component) * change)
+		o.Translation[i] = float32(float64(o.Translation[i]) + delta)
 	}
 	return e.SetJointOffset(name, o)
 }
