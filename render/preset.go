@@ -217,7 +217,11 @@ func (r *Renderer) msaa() bool {
 }
 
 func (r *Renderer) temporalKeys() []gfx.PipelineKey {
-	return []gfx.PipelineKey{temporalKey(), particleMotionKey(), motionKey(), streamMotionKey(), r.skinKey(motionKey())}
+	keys := []gfx.PipelineKey{temporalKey(), particleMotionKey(), motionKey(), streamMotionKey(), r.skinKey(motionKey())}
+	for _, p := range r.particles {
+		keys = append(keys, motionKeyOf(p.motion))
+	}
+	return keys
 }
 
 func (r *Renderer) temporal() bool { return r.aa == AATemporal || r.aa == AATemporal4x }

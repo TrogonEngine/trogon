@@ -8,8 +8,11 @@ import (
 
 const particleMotionShader = "trogon.particle_motion"
 
-func particleMotionKey() gfx.PipelineKey {
-	k := fullscreenKey(particleMotionShader, 1, hdrFormat)
+func particleMotionKey() gfx.PipelineKey { return motionKeyOf(particleMotionShader) }
+
+// motionKeyOf is the motion pipeline of a particle shader's program.
+func motionKeyOf(program string) gfx.PipelineKey {
+	k := fullscreenKey(program, 1, hdrFormat)
 	k.Depth = gfx.ReverseZDepth(false)
 	return k
 }
@@ -30,6 +33,7 @@ func (r *Renderer) particleMotionProgram(disc string) *gfx.ShaderProgram {
 
 type particleMotionRun struct {
 	before       int // index of the following mesh batch, or -1 in an unsplit stream
+	shader       string
 	group        gfx.BindGroupID
 	first, count uint32
 }
@@ -62,7 +66,7 @@ func (s *motionStream) addParticles(r *Renderer, p *gfx.FramePacket) {
 			continue
 		}
 		look := lookOf(p, q)
-		if look.Shader != 0 || (look.Blend == gfx.ParticleAdditive && !r.adapter.EffectGuides) || look.Blend == gfx.ParticleUnseen {
+		if look.Blend == gfx.ParticleUnseen {
 			continue
 		}
 		if h.next == nil {
@@ -75,8 +79,7 @@ func (s *motionStream) addParticles(r *Renderer, p *gfx.FramePacket) {
 		h.next[q.MotionID] = *q
 	}
 	// Mixed ordered draws need to map per-eye sorted quads back into
-	// the shared packet-order motion upload. Custom and additive IDs
-	// have no entry.
+	// the shared packet-order motion upload.
 	h.records = h.records[:0]
 	if len(s.blended) > 0 && len(h.next) > 0 {
 		h.records = slices.Grow(h.records, len(p.Billboards))[:len(p.Billboards)]
@@ -85,14 +88,19 @@ func (s *motionStream) addParticles(r *Renderer, p *gfx.FramePacket) {
 	for i := range p.Billboards {
 		q := &p.Billboards[i]
 		look := lookOf(p, q)
-		surface := q.MotionID != 0 && look.Blend != gfx.ParticleAdditive
-		if look.Shader != 0 || !surface && !r.adapter.EffectGuides || look.Blend == gfx.ParticleUnseen {
+		// With effect guides an upscaler gets the motion of added light there.
+		surface := q.MotionID != 0 && (look.Blend != gfx.ParticleAdditive || !r.adapter.EffectGuides)
+		if !surface && !r.adapter.EffectGuides || look.Blend == gfx.ParticleUnseen {
 			continue
 		}
 		old := h.last[q.MotionID]
 		group := r.looks.texture(r, &look)
+		shader := particleMotionShader
+		if p, ok := r.particles[look.Shader]; ok {
+			shader = p.motion
+		}
 		base := len(s.data)
-		rec := particleMotionRun{before: -1, group: group, first: uint32(base / motionStride), count: 1}
+		rec := particleMotionRun{before: -1, shader: shader, group: group, first: uint32(base / motionStride), count: 1}
 		if r.adapter.EffectGuides {
 			h.effects = appendParticleRun(h.effects, rec)
 		}
@@ -129,7 +137,7 @@ func (h *particleHistory) appendLayer(layer int, rec particleMotionRun) {
 func appendParticleRun(runs []particleMotionRun, rec particleMotionRun) []particleMotionRun {
 	if n := len(runs); n > 0 {
 		last := &runs[n-1]
-		if last.before == rec.before && last.group == rec.group && last.first+last.count == rec.first {
+		if last.before == rec.before && last.shader == rec.shader && last.group == rec.group && last.first+last.count == rec.first {
 			last.count++
 			return runs
 		}

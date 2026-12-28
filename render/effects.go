@@ -72,21 +72,24 @@ func (r *Renderer) drawEffectGuides(ctx *gfx.PassContext, t *viewTargets) (bool,
 		desc.Color.Load = gfx.LoadKeep
 	}
 	if len(runs) > 0 {
-		k := particleMotionKey()
-		k.Features |= 4
-		k.Blend = gfx.BlendPremultiplied
-		pipe, err := r.cache.Get(k)
-		if err != nil {
-			return false, err
-		}
 		desc.HasDepth = true
 		desc.Depth = gfx.DepthAttachment{Target: t.depth, Load: gfx.LoadKeep}
 		c.BeginPass(desc)
-		c.SetPipeline(pipe)
-		c.SetBindGroup(0, ctx.FrameGroup)
-		c.SetBindGroup(1, t.litGroup)
-		c.SetBindGroup(3, r.looks.sceneGroup(t))
-		for _, run := range runs {
+		for i, run := range runs {
+			if i == 0 || run.shader != runs[i-1].shader {
+				k := motionKeyOf(run.shader)
+				k.Features |= 4
+				k.Blend = gfx.BlendPremultiplied
+				pipe, err := r.cache.Get(k)
+				if err != nil {
+					c.EndPass()
+					return false, err
+				}
+				c.SetPipeline(pipe)
+				c.SetBindGroup(0, ctx.FrameGroup)
+				c.SetBindGroup(1, t.litGroup)
+				c.SetBindGroup(3, r.looks.sceneGroup(t))
+			}
 			c.SetBindGroup(2, run.group)
 			c.SetVertexBuffer(0, r.motion.buf, uint64(run.first)*motionStride)
 			c.Draw(6, run.count, 0, 0)
