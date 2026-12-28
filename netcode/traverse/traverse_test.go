@@ -483,3 +483,34 @@ func TestRelayLimits(t *testing.T) {
 		t.Errorf("%d arrived, %+v", len(b.got), l.server.Stats())
 	}
 }
+
+// A client that many others visited remembers only those who are there, and
+// those who just left. Its Poll allocates nothing.
+func TestRoutesOfGuestsWhoLeft(t *testing.T) {
+	l := newLab(t, false)
+	host := l.client(l.nat(false).Host(), l.token(roomA))
+	l.run(time.Second, host)
+	const guests = 12
+	for range guests {
+		g := l.client(l.nat(false).Host(), l.token(roomA))
+		l.run(time.Second, host, g)
+		to, ok := g.c.Peer(host.key)
+		if !ok {
+			t.Fatal("the guest does not find the host")
+		}
+		if err := g.c.Send(l.now, to, []byte{1}); err != nil {
+			t.Fatal(err)
+		}
+		l.run(time.Second, host, g)
+		if at, _ := host.c.Peer(g.key); host.c.Route(at) != traverse.Direct {
+			t.Fatal("no way to the guest")
+		}
+		l.run(20*time.Second, host)
+	}
+	if n := host.c.Routes(); n > 3 {
+		t.Errorf("%d routes after %d guests came and went", n, guests)
+	}
+	if n := testing.AllocsPerRun(100, func() { host.c.Poll(l.now) }); n != 0 {
+		t.Errorf("Poll allocates %g times", n)
+	}
+}

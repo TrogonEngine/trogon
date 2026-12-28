@@ -60,6 +60,7 @@ func (r Route) String() string {
 }
 
 type route struct {
+	to    netip.AddrPort
 	state Route
 	since time.Duration
 	relay bool          // to relay while Punching
@@ -73,7 +74,7 @@ type route struct {
 // datagrams meanwhile: one who dials for less than PunchTimeout would never
 // get through otherwise.
 func (r *route) restart(now time.Duration) {
-	*r = route{state: Punching, relay: r.state == Relayed, since: now, heard: now, probe: now - probeEvery}
+	*r = route{to: r.to, state: Punching, relay: r.state == Relayed, since: now, heard: now, probe: now - probeEvery}
 }
 
 // stale reports whether the way was silent for so long that a NAT may have
@@ -95,7 +96,7 @@ type Client struct {
 	id         uint32
 	asked      time.Duration // the last registration
 	members    []Member
-	routes     map[netip.AddrPort]*route
+	routes     []*route // by address
 
 	buf [netcode.MaxDatagram]byte
 	out [netcode.MaxDatagram]byte
@@ -115,7 +116,7 @@ func NewClient(inner netcode.Transport, cfg ClientConfig) (*Client, error) {
 	cfg.Server = netip.AddrPortFrom(cfg.Server.Addr().Unmap(), cfg.Server.Port())
 	cfg.PunchTimeout = cmp.Or(cfg.PunchTimeout, DefaultPunchTimeout)
 	cfg.Refresh = cmp.Or(cfg.Refresh, DefaultRefresh)
-	c := &Client{inner: inner, cfg: cfg, routes: map[netip.AddrPort]*route{}, asked: -retry}
+	c := &Client{inner: inner, cfg: cfg, asked: -retry}
 	_, _ = rand.Read(c.nonce[:]) // never fails
 	return c, nil
 }
@@ -141,7 +142,7 @@ func (c *Client) Peer(key netcode.PublicKey) (netip.AddrPort, bool) {
 
 // Route returns the way to an address.
 func (c *Client) Route(to netip.AddrPort) Route {
-	if r := c.routes[to]; r != nil {
+	if r := c.route(to); r != nil {
 		return r.state
 	}
 	return Unknown
@@ -157,8 +158,7 @@ func (c *Client) Poll(now time.Duration) {
 		out = append(append(out, c.cfg.Token[:]...), c.cfg.Key[:]...)
 		_ = c.inner.Send(now, c.cfg.Server, out)
 	}
-	for _, a := range c.order() {
-		r := c.routes[a]
+	for _, r := range c.routes {
 		if r.state != Punching {
 			continue
 		}
@@ -166,13 +166,13 @@ func (c *Client) Poll(now time.Duration) {
 			r.state = Relayed
 			continue
 		}
-		if m, ok := c.member(a); ok && r.asks && now-r.asked >= retry {
+		if m, ok := c.member(r.to); ok && r.asks && now-r.asked >= retry {
 			r.asked = now
 			_ = c.inner.Send(now, c.cfg.Server, binary.BigEndian.AppendUint32(append(c.out[:0], ctlIntroduce), m.id))
 		}
 		if now-r.probe >= probeEvery {
 			r.probe = now
-			c.probe(now, a)
+			c.probe(now, r.to)
 		}
 	}
 }
@@ -181,14 +181,24 @@ func (c *Client) probe(now time.Duration, to netip.AddrPort) {
 	_ = c.inner.Send(now, to, append(append(c.out[:0], ctlProbe), c.cfg.Key[:]...))
 }
 
-// order returns the addresses with a route, in a fixed order.
-func (c *Client) order() []netip.AddrPort {
-	out := make([]netip.AddrPort, 0, len(c.routes))
-	for a := range c.routes {
-		out = append(out, a)
+func (c *Client) find(to netip.AddrPort) (int, bool) {
+	return slices.BinarySearchFunc(c.routes, to, func(r *route, to netip.AddrPort) int { return r.to.Compare(to) })
+}
+
+func (c *Client) route(to netip.AddrPort) *route {
+	if i, ok := c.find(to); ok {
+		return c.routes[i]
 	}
-	slices.SortFunc(out, netip.AddrPort.Compare)
-	return out
+	return nil
+}
+
+// prune forgets the ways to those who left. A session may go on with one who is
+// no longer a member, so a way in use stays.
+func (c *Client) prune(now time.Duration) {
+	c.routes = slices.DeleteFunc(c.routes, func(r *route) bool {
+		_, here := c.member(r.to)
+		return !here && now-r.heard >= reopen
+	})
 }
 
 func (c *Client) member(addr netip.AddrPort) (Member, bool) {
@@ -202,13 +212,13 @@ func (c *Client) member(addr netip.AddrPort) (Member, bool) {
 
 // punch starts to open the way to a member.
 func (c *Client) punch(now time.Duration, m Member) *route {
-	r := c.routes[m.Addr]
-	if r == nil {
-		r = &route{}
+	i, ok := c.find(m.Addr)
+	if !ok {
+		r := &route{to: m.Addr}
 		r.restart(now)
-		c.routes[m.Addr] = r
+		c.routes = slices.Insert(c.routes, i, r)
 	}
-	return r
+	return c.routes[i]
 }
 
 // Send implements netcode.Transport.
@@ -218,7 +228,7 @@ func (c *Client) Send(now time.Duration, to netip.AddrPort, b []byte) error {
 	if !ok || to == c.cfg.Server {
 		return c.inner.Send(now, to, b)
 	}
-	r := c.routes[to]
+	r := c.route(to)
 	if r == nil || r.stale(now) {
 		r = c.punch(now, m)
 		r.restart(now)
@@ -247,7 +257,7 @@ func (c *Client) Receive(now time.Duration, b []byte) (int, netip.AddrPort, bool
 		from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
 		d := c.buf[:n]
 		if !control(d) {
-			if r := c.routes[from]; r != nil {
+			if r := c.route(from); r != nil {
 				r.heard = now
 				if r.state == Punching {
 					r.state = Direct // it came straight: the way is open
@@ -292,6 +302,7 @@ func (c *Client) fromServer(now time.Duration, d, b []byte) (int, netip.AddrPort
 		for i := range int(d[1]) {
 			c.members = append(c.members, readMember(d[2+i*memberSize:]))
 		}
+		c.prune(now)
 	case d[0] == ctlPunch && len(d) == punchSize:
 		m := readMember(d[1:])
 		if mine, ok := c.member(m.Addr); ok && mine.Key == m.Key {
