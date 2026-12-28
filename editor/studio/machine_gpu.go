@@ -101,8 +101,8 @@ func (g *machineGPU) load(root string, a *character.Assembly) bool {
 			if err != nil {
 				return false
 			}
-			c := rgba(p.color)
-			desc := gfx.MaterialDesc{DoubleSided: true, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255, 1}, Roughness: .8}}
+			c := p.look.color
+			desc := gfx.MaterialDesc{DoubleSided: true, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{c[0], c[1], c[2], 1}, Roughness: .8}}
 			if p.unlit {
 				desc.Features = []string{"UNLIT"}
 			}
@@ -232,9 +232,10 @@ func (g *machineGPU) draw(p *gfx.FramePacket, panel image.Rectangle, cam meshCam
 	view := mgl32.Translate3D(0, 0, -depth).Mul4(pr.rotation.Mat4()).Mul4(mgl32.Translate3D(-g.mesh.center[0], -g.mesh.center[1], -g.mesh.center[2]))
 	proj := mgl32.Scale3D(2*pr.scale/w, 2*pr.scale/h, .5/depth)
 	proj[14] = 1
-	p.Views = append(p.Views, gfx.View{Width: uint32(panel.Dx()), Height: uint32(panel.Dy()), X: uint32(panel.Min.X), Y: uint32(panel.Min.Y), Target: gfx.TargetPanel, View: view, Proj: proj, Clear: gfx.Color{R: .026, G: .03, B: .036, A: 1}})
+	p.Views = append(p.Views, gfx.View{Width: uint32(panel.Dx()), Height: uint32(panel.Dy()), X: uint32(panel.Min.X), Y: uint32(panel.Min.Y), Target: gfx.TargetPanel, View: view, Proj: proj, Clear: gfx.Color{R: .017, G: .02, B: .024, A: 1}})
 	l := lamp.light()
 	p.Sun = gfx.DirectionalLight{Direction: vec{-l.key[0], l.key[1], -l.key[2]}, Color: vec{1, 1, 1}, Ambient: l.ambient}
+	p.Environment = gfx.Environment{NoBloom: true, NoContactShadows: true}
 	return true
 }
 
