@@ -140,7 +140,9 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
     let error_words=select(0u,3u,confidence);
     let covariance=(rt_out[16]&8192u)!=0u;
     let covariance_words=select(0u,6u,covariance);
-    let fields=base_fields+guide_words+area_words+error_words+covariance_words+deep_words+select(0u,15u,separate);
+    let glass_guide=(rt_out[16]&16384u)!=0u;
+    let glass_words=select(0u,10u,glass_guide);
+    let fields=base_fields+guide_words+area_words+error_words+covariance_words+glass_words+deep_words+select(0u,15u,separate);
     let group_count=rt_out[11];
     let primary_count=rt_out[12];
     let weighted_mattes=(rt_out[16]&16u)!=0u;
@@ -156,7 +158,9 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
     let area_base=guide_base+guide_words;
     let error_base=area_base+area_words;
     let covariance_base=error_base+error_words;
-    deep_base=covariance_base+covariance_words;
+    let glass_base=covariance_base+covariance_words;
+    if glass_guide {rt_out[glass_base]=0u;}
+    deep_base=glass_base+glass_words;
     let layer_base=at+fields;
     let primary_base=layer_base+3u*group_count;
     for(var j=0u;j<3u*group_count;j++){rt_out[layer_base+j]=0u;}
@@ -230,16 +234,31 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             let dir=select(guide.leg.direction,reflection_dir,guide_ray!=0u);
             var origin=start;
             var distance=0.0;
+            var pane=glass_guide;
             for(var z=0u;z<24u && distance<RT_FAR;z++){
                 let h=raw_trace(origin,dir,RT_FAR-distance,false);
                 if !h.hit {break;}
                 let mask=hit_coverage(h);
                 if guide_ray==0u {
                     if mask.x>0.0 {
-                        if layers==0u {glass_pixel=ref_glass(h)!=0u;}
+                        let glass=ref_glass(h)!=0u;
+                        if layers==0u {glass_pixel=glass;}
                         layers++;
+                        // The nearest pane in front of the opaque guides.
+                        if pane && glass && (!first.hit || distance+h.t<first.t) {
+                            pane=false;
+                            let normal=hit_normal(h);
+                            rt_out[glass_base]=h.inst+1u;
+                            ref_write(glass_base+1u,origin+dir*h.t);
+                            ref_write(glass_base+4u,select(normal,-normal,dot(normal,dir)>0.0));
+                            rt_out[glass_base+7u]=h.tri-rt_instances[h.inst].offsets.y;
+                            rt_out[glass_base+8u]=bitcast<u32>(h.uv.x);
+                            rt_out[glass_base+9u]=bitcast<u32>(h.uv.y);
+                        }
                     }
-                    origin+=dir*past_hit(h.t);
+                    let step=past_hit(h.t);
+                    distance+=step;
+                    origin+=dir*step;
                 } else {
                     if mask.y>=0.0 && mask.x>0.0 {
                         reflection=select(2u,3u,ray_history_uv(start+dir*(distance+h.t)).z>0.0);

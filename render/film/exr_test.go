@@ -50,7 +50,7 @@ func readChannels(t *testing.T, data []byte, w, h int) map[string][]float32 {
 			}
 			channel = strings.TrimSuffix(channel, "\x00")
 			kind := le.Uint32(attr.Next(16))
-			integer := channel == "ID" || channel == "Samples"
+			integer := channel == "ID" || channel == "Glass.ID" || channel == "Samples"
 			if integer && kind != 0 || !integer && kind != 2 {
 				t.Fatalf("wrong EXR pixel type for %s", channel)
 			}
@@ -246,5 +246,36 @@ func TestDenoisePassCount(t *testing.T) {
 		if err := s.Run(t.Context(), &render.Renderer{}, p, t.TempDir(), job); err == nil || !strings.Contains(err.Error(), "denoising") {
 			t.Fatal("invalid denoise parameters", job, err)
 		}
+	}
+}
+
+func TestGlassChannels(t *testing.T) {
+	f := &render.ReferenceFrame{Width: 1, Height: 1, Pixels: []render.ReferencePixel{{Object: 3, Depth: 8}},
+		Glass:        []render.ReferenceGlass{{Object: 0xf0123456, Depth: 2, Normal: mgl32.Vec3{0, .6, .8}, Motion: mgl32.Vec2{-4, 3}}},
+		SampleCounts: []uint32{5}, Denoised: []mgl32.Vec3{{1, 2, 3}}, Passes: []render.ReferencePasses{{Environment: mgl32.Vec3{7, 0, 0}}}}
+	var b bytes.Buffer
+	if err := EXR(&b, f); err != nil {
+		t.Fatal(err)
+	}
+	c := readChannels(t, b.Bytes(), 1, 1)
+	for name, want := range map[string]float32{"Z": 8, "Motion.X": 0, "Glass.Z": 2, "Glass.N.X": 0, "Glass.N.Y": .6, "Glass.N.Z": .8, "Glass.Motion.X": -4, "Glass.Motion.Y": 3, "Environment.R": 7} {
+		if len(c[name]) != 1 || c[name][0] != want {
+			t.Errorf("%s: %v, want %g", name, c[name], want)
+		}
+	}
+	if math.Float32bits(c["ID"][0]) != 3 || math.Float32bits(c["Glass.ID"][0]) != f.Glass[0].Object {
+		t.Error("wrong identities", c["ID"], c["Glass.ID"])
+	}
+	f.Glass = nil
+	b.Reset()
+	if err := EXR(&b, f); err != nil {
+		t.Fatal(err)
+	}
+	if c := readChannels(t, b.Bytes(), 1, 1); c["Glass.ID"] != nil {
+		t.Error("glass channels in a scene without glass")
+	}
+	f.Glass = make([]render.ReferenceGlass, 2)
+	if EXR(&b, f) == nil {
+		t.Error("accepted glass of another size")
 	}
 }

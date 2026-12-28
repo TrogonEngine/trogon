@@ -320,6 +320,9 @@ func (s Sequence) capture(ctx context.Context, r *render.Renderer, base *gfx.Fra
 				out.SampleCounts = make([]uint32, width*height)
 			}
 		}
+		if part.Glass != nil && out.Glass == nil {
+			out.Glass = make([]render.ReferenceGlass, width*height)
+		}
 		a, b := (y-start)*width, (y+n-start)*width
 		copy(out.Pixels[y*width:], part.Pixels[a:b])
 		if part.Confidence != nil {
@@ -330,6 +333,9 @@ func (s Sequence) capture(ctx context.Context, r *render.Renderer, base *gfx.Fra
 		}
 		if part.Coverage != nil {
 			copy(out.Coverage[y*width:], part.Coverage[a:b])
+		}
+		if part.Glass != nil {
+			copy(out.Glass[y*width:], part.Glass[a:b])
 		}
 		if part.Passes != nil {
 			copy(out.Passes[y*width:], part.Passes[a:b])

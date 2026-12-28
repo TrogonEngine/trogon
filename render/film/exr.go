@@ -15,8 +15,9 @@ import (
 var le = binary.LittleEndian
 
 // EXR writes a single-part uncompressed scanline OpenEXR image. All
-// channels are linear FLOAT except ID (packet instance number + 1) and
-// optional Samples (paths across passes and subframes), both UINT.
+// channels are linear FLOAT except ID (packet instance number + 1), the
+// same number in Glass.ID and optional Samples (paths across passes and
+// subframes), which are UINT.
 // When Denoised is present it supplies RGB, with the original beauty in Raw.
 func EXR(w io.Writer, f *render.ReferenceFrame) error {
 	return writeEXR(w, f, nil, frameHeader{})
@@ -104,7 +105,7 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker, shot frameHe
 	}
 	for _, i := range order {
 		channels.WriteString(names[i] + "\x00")
-		if names[i] == "ID" || i == countIndex {
+		if names[i] == "ID" || names[i] == "Glass.ID" || i == countIndex {
 			put(&channels, 0)
 		} else {
 			put(&channels, 2)
