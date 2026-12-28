@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 	"uuid"
 
@@ -127,6 +128,16 @@ type ReferencePixel struct {
 
 func (p ReferencePixel) Beauty() mgl32.Vec3 { return p.Direct.Add(p.Indirect).Add(p.Emission) }
 
+// ReferenceGlass describes the nearest glass that a pixel's centre ray
+// meets in front of the opaque surface of its ReferencePixel. Object is
+// the packet index plus one, and zero without glass.
+type ReferenceGlass struct {
+	Object uint32
+	Depth  float32
+	Normal mgl32.Vec3 // faces the camera
+	Motion mgl32.Vec2
+}
+
 // Clip removes the negative light of a spectral capture. TraceReference
 // ends with it unless ReferenceSettings.Signed is set.
 func (f *ReferenceFrame) Clip() {
@@ -153,6 +164,7 @@ type ReferenceFrame struct {
 	Deep        [][]DeepSample
 	Confidence  []ReferenceConfidence
 	Coverage    [][]ReferenceCoverage
+	Glass       []ReferenceGlass // nil in a scene without glass
 	// LightSlots maps the bits of ReferencePixel.LightMask to packet indices.
 	LightSlots    []int
 	MeshBytes     []uint64
@@ -219,9 +231,12 @@ func (r *Renderer) referencePipeline(native, connect, skin bool) (gfx.PipelineID
 	return id, err
 }
 
-const referenceHeader = 19 * 4
+const (
+	referenceHeader = 19 * 4
+	glassWords      = 10
+)
 
-func (c ReferenceSettings) referenceStride(hasMap bool) int {
+func (c ReferenceSettings) referenceStride(hasMap, glass bool) int {
 	// Single-pass denoising adds path variance. A live map also
 	// returns two 11-word photon estimates and receiver guides.
 	words := 31
@@ -242,6 +257,9 @@ func (c ReferenceSettings) referenceStride(hasMap bool) int {
 	}
 	if c.DenoiseSpectral && c.DenoisePasses == 1 {
 		words += 6
+	}
+	if glass {
+		words += glassWords
 	}
 	if c.Confidence {
 		words += 3
@@ -362,7 +380,7 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 		return nil, err
 	}
 	groups := r.limits.MaxComputeWorkgroupsPerDimension
-	rowBytes := uint64(width) * uint64(c.referenceStride(false))
+	rowBytes := uint64(width) * uint64(c.referenceStride(false, false))
 	if (uint64(v.Width)+7)/8 > groups || r.cullLimit() < referenceHeader+rowBytes {
 		return nil, gfx.ErrUnsupported
 	}
@@ -590,7 +608,8 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 	if err != nil {
 		return err
 	}
-	stride := c.referenceStride(len(grid) > 0)
+	glass := slices.ContainsFunc(s.coverage.keys, func(k coverageKey) bool { return k.glass != nil })
+	stride := c.referenceStride(len(grid) > 0, glass)
 	rowBytes := uint64(width) * uint64(stride)
 	// Limit each strip to eight rows of 8x8 groups and the available storage.
 	work := uint64(width) * uint64(c.Samples*c.Bounces)
@@ -712,6 +731,12 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 	}
 	if noise.covariance != nil {
 		modes |= 8192
+	}
+	if glass {
+		modes |= 16384
+		if pass == 0 {
+			result.Glass = make([]ReferenceGlass, len(result.Pixels))
+		}
 	}
 	putU32(raw[64:], modes)
 	if len(sequence) > 0 {
@@ -899,7 +924,7 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 				}
 				result.Deep[pixel] = stack
 			}
-			if c.DenoiseDirect || c.ApertureGuides || c.Confidence || noise.covariance != nil {
+			if glass || c.DenoiseDirect || c.ApertureGuides || c.Confidence || noise.covariance != nil {
 				start := 31
 				if c.DenoisePasses == 1 {
 					start = 32
@@ -925,6 +950,22 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 				}
 				if noise.covariance != nil {
 					noise.covariance[pixel] = colorCovariance{triple(start), triple(start + 3)}
+					start += 6
+				}
+				if k := word(start); glass && pass == 0 && k > 0 {
+					if int(k) > len(s.tlas.order) {
+						return fmt.Errorf("render: invalid glass hit %d", k)
+					}
+					pos := triple(start + 1)
+					local := v.View.Mul4x1(pos.Vec4(1)).Vec3()
+					front := ReferenceGlass{Object: uint32(s.instOrder[s.tlas.order[k-1]]) + 1, Depth: -local[2], Normal: triple(start + 4)}
+					if c.Panorama {
+						front.Depth = local.Len()
+					}
+					if motion != nil {
+						front.Motion, _ = motion[front.Object-1].vector(pos, word(start+7), scalar(start+8), scalar(start+9), width, int(v.Height), (c.FirstRow+y)*width+i, c.Panorama)
+					}
+					result.Glass[pixel] = front
 				}
 			}
 			if noise.paths != nil {

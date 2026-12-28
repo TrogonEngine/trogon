@@ -5,16 +5,35 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/photometry"
 )
 
 // Give each thin sheet a tile of its own. The receiver compares against
 // every depth, so crossing or overlapping instances need no depth sort.
 // One extra atlas layer holds both lights, independent of cascade count.
-const glassPerLight = 4
+// Lamps share the tiles that the sun and the moon leave.
+const (
+	glassPerLight = 4
+	glassTiles    = 2 * glassPerLight
+)
 
 type glassTargets struct {
 	shadowUniforms
-	draws [2 * glassPerLight]batch
+	draws [glassTiles]batch
+	lamps []glassLamp // this frame's shadowed point and spot lights, brightest first
+	panes []glassPane
+}
+
+type glassLamp struct {
+	light int32
+	slot  int
+}
+
+type glassPane struct {
+	batch       batch
+	slot, index uint32
+	mesh        *mesh
+	material    *material
 }
 
 // The colour and path length are constant across an untextured flat sheet.
@@ -131,9 +150,135 @@ lights:
 	return nil
 }
 
+// lampSheet fits a lamp's view to a flat sheet. It looks along the sheet's
+// normal, so the sheet has the same depth of a half everywhere and any
+// receiver behind it has less. ok is false for a sheet seen edge-on, which
+// shades nothing. The bias is what rounding of a world position moves.
+func lampSheet(lamp mgl32.Vec3, mesh *mesh, model *mgl32.Mat4, tile float32) (vp mgl32.Mat4, toward mgl32.Vec3, bias float32, ok bool) {
+	a := 0
+	for mesh.half[a] != 0 {
+		a++
+	}
+	b, c := (a+1)%3, (a+2)%3
+	u, v := model.Col(b).Vec3().Mul(mesh.half[b]), model.Col(c).Vec3().Mul(mesh.half[c])
+	n := u.Cross(v)
+	center := model.Mul4x1(mesh.center.Vec4(1)).Vec3()
+	toward = center.Sub(lamp)
+	size := u.Len() + v.Len()
+	area := n.Len()
+	if !(area > 1e-6*size*size) {
+		return vp, toward, 0, false
+	}
+	n = n.Mul(1 / area)
+	h := toward.Dot(n)
+	if h < 0 {
+		n, h = n.Mul(-1), -h
+	}
+	if !(h > 1e-4*(size+toward.Len())) {
+		return vp, toward, 0, false
+	}
+	x := u.Normalize()
+	y := x.Cross(n)
+	border := 1 + 4/tile
+	ex, ey := (mgl32.Abs(u.Dot(x))+mgl32.Abs(v.Dot(x)))*border, (mgl32.Abs(u.Dot(y))+mgl32.Abs(v.Dot(y)))*border
+	cx, cy := toward.Dot(x), toward.Dot(y)
+	row := func(v mgl32.Vec3) mgl32.Vec4 { return v.Vec4(-v.Dot(lamp)) }
+	vp = mgl32.Mat4FromRows(row(x.Mul(h/ex).Sub(n.Mul(cx/ex))), row(y.Mul(h/ey).Sub(n.Mul(cy/ey))), mgl32.Vec4{0, 0, 0, h / 2}, row(n))
+	return vp, toward, 1e-5 + 2.4e-7*(center.Len()+lamp.Len())/h, true
+}
+
+// fitLampGlass gives lamps the tiles that fitGlass left, all of a lamp's
+// sheets or none. The brightest lamps come first. The maps of a lamp with
+// tiles leave its sheets out.
+func (r *Renderer) fitLampGlass(t *viewTargets, p *gfx.FramePacket) error {
+	f, g := &r.frame, &t.glass
+	first := int(f.GlassInfo[0] + f.GlassInfo[1])
+	if len(g.lamps) == 0 || first == glassTiles {
+		return nil
+	}
+	g.panes = g.panes[:0]
+	for _, b := range r.depthBatches {
+		m, mesh, ok := r.batchObjects(b)
+		if !ok || m.noCast || !glassCaster(b, m, mesh) {
+			continue
+		}
+		for j := range b.count {
+			g.panes = append(g.panes, glassPane{b, b.first + j, uint32(r.order[b.first+j]), mesh, m})
+		}
+	}
+	defer clear(g.panes) // no material outlives its frame here
+	if len(g.panes) == 0 {
+		return nil
+	}
+	if err := g.ensure(r, "glass", glassTiles); err != nil {
+		return err
+	}
+	total := first
+lamps:
+	for _, q := range g.lamps {
+		l := &p.Lights[q.light]
+		skip, reach, start := unshared(l.Channels), l.Position.Vec4(lightReach(l)), total
+		for i := range g.panes {
+			pane := &g.panes[i]
+			in := &p.Instances[pane.index]
+			if skip|unshared(in.Channels) == 255 || !reaches(r.spheres[pane.index], reach) || !inCone(l, r.spheres[pane.index]) {
+				continue
+			}
+			vp, toward, bias, ok := lampSheet(l.Position, pane.mesh, &in.Transform, float32(r.cfg.ShadowSize/4))
+			if !ok {
+				continue
+			}
+			if total == glassTiles || total-start == glassPerLight {
+				total = start
+				continue lamps
+			}
+			f.GlassProj[total] = vp
+			f.GlassTint[total] = sheetTransmission(pane.material, sheetNormal(pane.mesh, in), in, toward.Normalize()).Vec4(bias)
+			g.draws[total] = pane.batch
+			g.draws[total].first, g.draws[total].count = pane.slot, 1
+			total++
+		}
+		if total == start {
+			continue
+		}
+		for i := start; i < total; i++ {
+			f.GlassLamps[i/4][i%4] = uint32(q.slot) + 1
+		}
+		for i := q.slot; i < q.slot+slotsOf(l); i++ {
+			if r.cfg.VirtualShadows {
+				r.virtual.glass[i] = true
+			} else {
+				t.shadowGlass[r.cascades()+i] = true
+			}
+		}
+	}
+	if total > first {
+		f.GlassInfo[2], f.GlassInfo[3] = r.shadowLayers()-1, 4
+	}
+	return nil
+}
+
+// inCone reports whether a sphere can block light of a spot. It is true for
+// any other light.
+func inCone(l *gfx.Light, s mgl32.Vec4) bool {
+	if l.Type != gfx.LightSpot {
+		return true
+	}
+	_, outer := photometry.SpotCone(l)
+	sin, cos := math.Sincos(float64(outer))
+	d := s.Vec3().Sub(l.Position)
+	along := d.Dot(lightAxis(l))
+	across := float32(math.Sqrt(float64(max(0, d.LenSqr()-along*along))))
+	// The distance from the cone's side, or less.
+	return float32(cos)*across-float32(sin)*along <= s[3]
+}
+
 func (r *Renderer) drawGlassDepths(ctx *gfx.PassContext, t *viewTargets) error {
 	f, g := &r.frame, &t.glass
 	count := f.GlassInfo[0] + f.GlassInfo[1]
+	for count < glassTiles && f.GlassLamps[count/4][count%4] != 0 {
+		count++
+	}
 	if count == 0 {
 		return nil
 	}

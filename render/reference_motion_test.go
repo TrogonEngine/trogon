@@ -2,6 +2,7 @@ package render
 
 import (
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -175,6 +176,59 @@ func TestReferenceStill(t *testing.T) {
 		}
 		if !jittered {
 			t.Error("the camera had no jitter to leave out", ortho)
+		}
+	}
+}
+
+// The glass guides describe the nearest pane, the others the surface behind.
+func TestReferenceGlass(t *testing.T) {
+	s := newIndirectStage(t, 48, 48, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	p := s.p
+	white := mgl32.Vec4{1, 1, 1, 1}
+	pane := s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: .1, Roughness: .1})
+	wall := s.surface(gfx.MaterialParams{BaseColor: white, Roughness: 1})
+	mesh := s.mesh(solid())
+	in := func(material gfx.MaterialID, z float32, id uint64) gfx.Instance {
+		return gfx.Instance{Mesh: mesh, Material: material, Transform: mgl32.Translate3D(-.5, -.5, z), Color: white, MotionID: id}
+	}
+	const at = 24*48 + 24
+	perspective := p.Views[0].Proj
+	for _, ortho := range []bool{false, true} {
+		p.Views[0].Proj = perspective
+		if ortho {
+			p.Views[0].Proj = orthoReverseZ(2, 2, .1, 10)
+		}
+		// A pane behind the wall does not show.
+		p.Instances = []gfx.Instance{in(wall, -6, 1), in(pane, -3, 2), in(pane, -4, 3), in(pane, -8, 4)}
+		prev := *p
+		prev.Instances = slices.Clone(p.Instances)
+		prev.Instances[1].Transform[12] += .25
+		f := captureCaustics(t, s, ReferenceSettings{Samples: 1, Previous: &prev, Bounces: 2, DenoisePasses: 2})
+		if len(f.Glass) != len(f.Pixels) {
+			t.Fatal("no glass guides")
+		}
+		a, b := f.Pixels[at], f.Glass[at]
+		// solid() is a cube of side 1 that starts at z.
+		shift := .25 * p.Views[0].Proj[0] * 24
+		if !ortho {
+			shift /= 2
+		}
+		if a.Object != 1 || mgl32.Abs(a.Depth-5) > .001 || a.Motion.Len() > .001 {
+			t.Error("ortho", ortho, "opaque", a.Object, a.Depth, a.Motion)
+		}
+		if b.Object != 2 || mgl32.Abs(b.Depth-2) > .001 || mgl32.Abs(b.Motion[0]-shift) > .01 || mgl32.Abs(b.Motion[1]) > .01 || b.Normal[2] < .99 {
+			t.Error("ortho", ortho, "glass", b, "want motion", shift)
+		}
+		if f.Glass[0] != (ReferenceGlass{}) {
+			t.Error("glass outside the pane", f.Glass[0])
+		}
+		p.Instances = []gfx.Instance{in(wall, -6, 1), in(pane, -8, 4)}
+		if f := captureCaustics(t, s, ReferenceSettings{Samples: 1, Bounces: 1}); f.Glass[at].Object != 0 {
+			t.Error("ortho", ortho, "glass behind the wall", f.Glass[at])
+		}
+		p.Instances = p.Instances[:1]
+		if f := captureCaustics(t, s, ReferenceSettings{Samples: 1, Bounces: 1}); f.Glass != nil {
+			t.Error("glass guides without glass")
 		}
 	}
 }

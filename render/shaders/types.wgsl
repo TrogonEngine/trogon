@@ -184,6 +184,7 @@ struct Frame {
     glass_info: vec4<u32>, // sun and moon sheet counts, shadow atlas layer and tile grid width
     glass_proj: array<mat4x4<f32>,8>,
     glass_tint: array<vec4<f32>,8>,
+    glass_lamps: array<vec4<u32>,2>, // base shadow slot + 1 of the lamp each tile is for, 0 for the sun, moon and none
     cloud_upper_shade: vec4<f32>, // base, inverse height, sun and moon gains
     puddle_levels: vec4<f32>, // visible planes ordered by coverage, count
     fog_changes: array<vec4<f32>,64>, // changed light bounds in pairs, fog_shift.w counts pairs

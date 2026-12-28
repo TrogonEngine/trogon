@@ -65,12 +65,18 @@ multiply only the filters between themselves and the light. Base tint,
 coverage, refraction inside the slab, absorption and repeated internal
 reflections determine the transmitted colour.
 
+Point and spot lights with a shadow map share the tiles that the sun and
+the moon leave of the eight, the brightest lamps first. A lamp's tile looks
+straight at the sheet, so its depth is exact at any tilt. The colour
+belongs to the ray to the centre of the sheet, so a large pane close to a
+lamp misses how the filter deepens towards its edges.
+
 The effect applies to raster PBR lighting, ocean water and sunlit decals.
 Separate panes need separate instances. A light facing more than four
-eligible panes reverts to stable alpha coverage for its entire stack.
-Local lights, maps smaller than 64 texels, solids, textured or deforming
+eligible panes, or a lamp facing more than there are tiles left, reverts to
+stable alpha coverage for its entire stack. Area lights, maps smaller than 64 texels, solids, textured or deforming
 glass and ordinary alpha blends keep coverage shadows. Fog and particles
-do not sample the colour tiles.
+do not sample the colour tiles, so a pane with a tile does not dim them.
 
 ## Capsule shadows
 

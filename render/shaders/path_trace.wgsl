@@ -116,18 +116,19 @@ fn path_primary_visibility(p: vec3<f32>, u: vec2<f32>, k: u32) -> vec3<f32> {
     var reach = RT_FAR;
     var l: vec3<f32>;
     var photons = false;
+    var shadows = true;
     if (k == PATH_MOON) {
         open = moon_cloud_visibility(p);
-        if (path_moon_reach() <= 0.0) { return vec3<f32>(open); }
+        shadows = path_moon_reach() > 0.0;
         l = cone_dir(-frame.moon_dir.xyz, frame.moon_color.w * 0.5, u);
     } else if (k == 0xffffffffu) {
         open = cloud_visibility(p);
-        if (sun_reach() <= 0.0) { return vec3<f32>(open); }
+        shadows = sun_reach() > 0.0;
         l = cone_dir(path_sunward(), frame.soft.x * 0.5, u);
         photons = path_photons(1u);
     } else {
         // The reservoir already checked opaque blockers.
-        if ((rt_coverage[0] & 1u) == 0u || !light_shadows(k)) { return vec3<f32>(1.0); }
+        shadows = (rt_coverage[0] & 1u) != 0u && light_shadows(k);
         let beam = path_light_point(k, p, u) - p;
         let extent = length(beam);
         if (extent <= 0.002) { return vec3<f32>(1.0); }
@@ -135,6 +136,9 @@ fn path_primary_visibility(p: vec3<f32>, u: vec2<f32>, k: u32) -> vec3<f32> {
         reach = extent - 0.001;
         photons = path_focuses(k);
     }
+    // Light through an opening comes from cs_direct's list of routes.
+    if (opening_between(p, l, reach)) { return vec3<f32>(0.0); }
+    if (!shadows) { return vec3<f32>(open); }
     if (photons && path_focused(p, l, reach, shadow_mask(k))) { return vec3<f32>(0.0); }
     return open * ref_visibility(p, l, reach, 0.0, vec3<f32>(0.0), k);
 }
@@ -610,30 +614,51 @@ fn cs_direct(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     // Remote sources need not be in the receiver's local reservoir. Use
     // a rotating subset for large light lists, with inverse selection weight.
-    if frame.openings[0].tint.w!=0.0 && path_word(11u)>0u {
+    // The sun and the moon come before them.
+    if frame.openings[0].tint.w!=0.0 {
         let count=path_word(11u);
         let samples=min(count,8u);
         let q=vec2<u32>(path_global(px));
         let first=u32(path_random(q,3201u).x*f32(count));
-        let weight=f32(count)/f32(samples);
-        for(var j=0u;j<samples;j++){
-            let k=(first+j)%count;
-            if !hit_shares(shadow_mask(k)) {continue;}
+        for(var j=0u;j<samples+2u;j++){
+            let far=j<2u;
+            let moon=j==1u;
+            var k=0xffffffffu-j;
+            var weight=1.0;
+            if !far {
+                k=(first+j-2u)%count;
+                weight=f32(count)/f32(samples);
+            }
+            let sunward=select(path_sunward(),-frame.moon_dir.xyz,moon);
+            let color=select(frame.sun_color.rgb,frame.moon_color.rgb,moon);
+            if !hit_shares(shadow_mask(k)) || (far && !any(color>vec3<f32>(0.0))) {continue;}
             let u=path_random(q,3202u+j);
             for(var i=0u;i<16u;i++){
                 let kind=frame.openings[i].tint.w;
                 if kind==0.0 {break;}
                 if kind<3.0 {continue;}
                 let route=lamp_route(i+1u,start.p);
-                let beam=path_light_point(k,route.pos,u)-route.pos;
-                let distance=length(beam);
-                if distance<=0.002 {continue;}
                 var surface=s;
                 surface.n=route.rotation*s.n;
                 surface.v=route.rotation*s.v;
-                let part=path_shade_lamp(k,route.pos,surface,path_flag(PATH_LAMPS) && s.rough<0.25);
+                var toward=vec3<f32>(0.0);
+                var reach=RT_FAR;
+                var part:PathReflected;
+                if far {
+                    toward=cone_dir(sunward,select(frame.soft.x,frame.moon_color.w,moon)*0.5,u);
+                    part=path_reflect(surface,sunward,color);
+                }else{
+                    let beam=path_light_point(k,route.pos,u)-route.pos;
+                    let distance=length(beam);
+                    if distance<=0.002 {continue;}
+                    toward=beam/distance;
+                    reach=distance-0.001;
+                    part=path_shade_lamp(k,route.pos,surface,path_flag(PATH_LAMPS) && s.rough<0.25);
+                }
                 if !any(part.diffuse+part.specular>vec3<f32>(0.0)) {continue;}
-                let filter_rgb=lamp_filter(route,start.p,beam/distance,distance-0.001,0.0,vec3<f32>(0.0),RefPairs(0u,0u,0u),k);
+                var filter_rgb=vec3<f32>(1.0);
+                if far {filter_rgb*=select(cloud_visibility(route.pos),moon_cloud_visibility(route.pos),moon);}
+                filter_rgb*=lamp_filter(route,start.p,toward,reach,0.0,vec3<f32>(0.0),RefPairs(0u,0u,0u),k);
                 out.diffuse+=weight*part.diffuse*filter_rgb;
                 out.specular+=weight*part.specular*filter_rgb;
             }

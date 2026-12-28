@@ -35,6 +35,7 @@ type virtualShadow struct {
 	demand          [maxVirtualFaces]uint8
 	reaches         [maxVirtualFaces]mgl32.Vec4
 	skips           [maxVirtualFaces]uint8
+	glass           [maxVirtualFaces]bool // viewTargets.shadowGlass
 	faces, reserved int
 }
 
@@ -89,7 +90,7 @@ func (r *Renderer) requestShadow(p *gfx.FramePacket, t *viewTargets, l *gfx.Ligh
 	shadowFaces(l, pair, func(vp mgl32.Mat4, params mgl32.Vec4) {
 		i := v.faces
 		v.table.Faces[i] = gpuShadowFace{Matrix: vp, Params: params}
-		v.reaches[i], v.skips[i] = reach, unshared(l.Channels)
+		v.reaches[i], v.skips[i], v.glass[i] = reach, unshared(l.Channels), false
 		mask := v.receivers.tiles(vp, reach)
 		// Air can receive the beam in a quadrant with no solid receiver.
 		if volumeReceiver {
@@ -165,7 +166,7 @@ func (r *Renderer) mapShadowPages(t *viewTargets) {
 		for left := available; left != 0; left &= left - 1 {
 			page := bits.TrailingZeros64(left)
 			entry := &r.shadowCache.layers[base+page]
-			if entry.valid && entry.vp == q.vp && entry.reach == v.reaches[q.face] && entry.skip == v.skips[q.face] {
+			if entry.valid && entry.vp == q.vp && entry.reach == v.reaches[q.face] && entry.skip == v.skips[q.face] && entry.glass == v.glass[q.face] {
 				q.page = page
 				available &^= 1 << page
 				break
@@ -203,6 +204,7 @@ func (r *Renderer) mapShadowPages(t *viewTargets) {
 		t.shadowVP[layer] = q.vp
 		t.shadowReach[layer] = v.reaches[q.face]
 		t.shadowSkip[layer] = v.skips[q.face]
+		t.shadowGlass[layer] = v.glass[q.face]
 	}
 	t.slots = n
 	r.frame.Counts[3] = uint32(base)
