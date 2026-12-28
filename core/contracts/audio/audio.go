@@ -109,7 +109,7 @@ type Kind uint8
 
 // Each command reads the fields listed beside it, plus Kind and Tick.
 const (
-	Play       Kind = iota // ID, Sound
+	Play       Kind = iota // ID, Sound: takes the ID from a sound that has it, which fades out
 	Stop                   // ID, and Sound.FadeOut to override the one given to Play
 	Move                   // ID, and Pose, Gain, Speed and Send of Sound
 	Listener               // Sound.Pose

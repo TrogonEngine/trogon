@@ -465,6 +465,8 @@ func TestCommandsDoNotClick(t *testing.T) {
 			{"shut", true, door(false), door(true)},
 			{"open", true, door(true), door(false)},
 			{"stop", false, levels(1, 1), a.Command{Kind: a.Stop, ID: 1}},
+			{"replay", false, levels(1, 1), c},
+			{"spatial replay", true, levels(1, 1), c},
 		} {
 			for at := range 24 {
 				m := New(stereo, 2)
@@ -480,14 +482,17 @@ func TestCommandsDoNotClick(t *testing.T) {
 					}
 					return x
 				}
-				c := c
+				c, after := c, tc.after
 				if c.Sound.Spatial = tc.spatial; tc.name == "shut" || tc.name == "open" {
 					c.Sound.Pose.Room = 1
+				}
+				if after.Kind == a.Play {
+					after = c
 				}
 				m.Submit(tc.before)
 				m.Submit(c)
 				was := render(4800 + 20*at)
-				m.Submit(tc.after)
+				m.Submit(after)
 				if got := edges(render(960), was[len(was)-2]); got > .012 {
 					t.Errorf("%s, %s at %d: step of %g", mode, tc.name, at, got)
 					break
@@ -505,5 +510,42 @@ func TestCommandsDoNotClick(t *testing.T) {
 		if m.Render(b); top(b) != 0 {
 			t.Error("muted sound at", top(b))
 		}
+	}
+}
+
+// After a sound took over an ID, commands reach the new sound while the old
+// one fades out. A stream has one reader, which the new sound takes over.
+func TestReplayTakesTheID(t *testing.T) {
+	m := New(stereo, 4)
+	b := make([]float32, 960)
+	c := play(1, a.SFX, tone(0))
+	m.Submit(c)
+	m.Render(b)
+	m.Submit(c)
+	c.Kind, c.Sound.Gain = a.Move, .5
+	m.Submit(c)
+	m.Render(b[:200])
+	if v := m.find(1); v == nil || v.Gain != .5 || !m.Audible(1) || !m.voices[0].stopping || m.Mixed() != 1 {
+		t.Fatalf("new voice %+v", v)
+	}
+	m.Render(b)
+	if b[958] != .125 || m.voices[0].Clip != nil {
+		t.Fatal("the old sound goes on", b[958])
+	}
+	m.Submit(a.Command{Kind: a.Stop, ID: 1})
+	m.Render(b)
+	music := play(2, a.Music, &a.Clip{Stream: &steady{.1, .1}})
+	for _, stop := range []bool{false, true} {
+		m.Submit(music)
+		m.Render(b)
+		if stop {
+			m.Submit(a.Command{Kind: a.Stop, ID: 2})
+		}
+	}
+	music.ID = 3
+	m.Submit(music)
+	m.Render(b)
+	if m.Dropped() != 0 || m.find(2) != nil || !m.Audible(3) || m.Mixed() != 1 {
+		t.Fatal("stream restart: dropped", m.Dropped())
 	}
 }

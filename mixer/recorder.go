@@ -80,6 +80,7 @@ func (r *Recorder) Event(e audioscan.Event) { r.rec.Events = append(r.rec.Events
 func (r *Recorder) Submit(c a.Command) bool {
 	m := r.mix
 	dropped := m.Dropped()
+	old := r.slot(c.ID) // the voice of the ID until now
 	if !m.Submit(c) {
 		return false
 	}
@@ -87,26 +88,26 @@ func (r *Recorder) Submit(c a.Command) bool {
 	refused := m.Dropped() != dropped
 	switch c.Kind {
 	case a.Play:
-		r.play(&c, refused)
+		r.play(&c, old, refused)
 	case a.Stop:
-		if i := r.slot(c.ID); i >= 0 && !refused && r.open[i] != 0 {
-			r.live[r.open[i]-1].stopped = true
+		if old >= 0 && !refused && r.open[old] != 0 {
+			r.live[r.open[old]-1].stopped = true
 		}
 	}
 	return true
 }
 
-// slot finds the voice of a command that was just applied.
+// slot finds the voice that commands with this ID reach.
 func (r *Recorder) slot(id uint32) int {
 	for i := range r.mix.voices {
-		if v := &r.mix.voices[i]; v.Clip != nil && v.id == id {
+		if v := &r.mix.voices[i]; v.Clip != nil && v.id == id && !v.stopping {
 			return i
 		}
 	}
 	return -1
 }
 
-func (r *Recorder) play(c *a.Command, refused bool) {
+func (r *Recorder) play(c *a.Command, old int, refused bool) {
 	s := &c.Sound
 	v := audioscan.Voice{Voice: len(r.rec.Voices) + 1, ID: c.ID, Entity: s.Entity, Bus: s.Bus.String(),
 		Start: r.tick, Stop: r.tick, End: audioscan.Refused, Verdict: audioscan.Refused, Level: audioscan.FloorDB}
@@ -120,8 +121,11 @@ func (r *Recorder) play(c *a.Command, refused bool) {
 		v.Distance = math.Round(100*math.Sqrt(x*x+y*y+z*z)) / 100
 	}
 	if !refused {
+		if old >= 0 {
+			r.close(old, "replaced")
+		}
 		i := r.slot(c.ID)
-		r.close(i, "replaced")
+		r.close(i, "stopped") // a voice whose last milliseconds had to make room
 		v.End, v.Verdict = "playing", ""
 		r.open[i] = v.Voice
 		r.stream = r.stream || s.Clip.Stream != nil
