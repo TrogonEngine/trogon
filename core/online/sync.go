@@ -96,6 +96,10 @@ func (s *Syncer) get(account, slot string) synced {
 func (s *Syncer) change(account, slot string, f func(*synced)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.changeLocked(account, slot, f)
+}
+
+func (s *Syncer) changeLocked(account, slot string, f func(*synced)) error {
 	old := s.state[account][slot]
 	v := old
 	if f(&v); v == old {
@@ -189,9 +193,18 @@ func (s *Syncer) slot(ctx context.Context, r *Report, account, slot string, info
 		last.Revision = remote
 	}
 	if here && last.Deleted {
-		// The player has made a new save since.
-		if err := s.change(account, slot, func(v *synced) { v.Deleted = false }); err != nil {
+		// The player has made a new save since, or has deleted this one after
+		// the sync listed it.
+		err := s.change(account, slot, func(v *synced) {
+			_, _, err := s.store.Export(slot)
+			here = !errors.Is(err, saves.ErrMissing)
+			v.Deleted = !here
+		})
+		if err != nil {
 			return err
+		}
+		if !here {
+			info = saves.Info{}
 		}
 	}
 	switch {
@@ -293,8 +306,12 @@ func (s *Syncer) conflictWith(r *Report, account string, info saves.Info, remote
 // the cloud's save has changed by then: that one comes back. It needs no
 // connection. After a plain [saves.Store.Delete] the cloud's save comes back.
 func (s *Syncer) Delete(slot string) error {
-	if account := s.cloud.Account(); account != "" && s.get(account, slot) != (synced{}) {
-		if err := s.change(account, slot, func(v *synced) { v.Deleted = true }); err != nil {
+	account := s.cloud.Account()
+	// A sync that sees the mark must not find the save still there.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if account != "" && s.state[account][slot] != (synced{}) {
+		if err := s.changeLocked(account, slot, func(v *synced) { v.Deleted = true }); err != nil {
 			return err
 		}
 	}

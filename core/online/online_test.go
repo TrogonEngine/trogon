@@ -512,6 +512,39 @@ func TestSaveDuringSync(t *testing.T) {
 	a.sync("ask:auto ")
 }
 
+// deleting makes the player delete a save while an upload is running.
+type deleting struct {
+	online.SaveCloud
+	delete func()
+}
+
+func (d deleting) Upload(ctx context.Context, slot, rev string, data []byte, replaces string) error {
+	d.delete()
+	return d.SaveCloud.Upload(ctx, slot, rev, data, replaces)
+}
+
+// TestDeleteDuringSync: a running sync has listed the save already, and must
+// not take it for one made after the deletion.
+func TestDeleteDuringSync(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	a.save("a", "1")
+	a.save("z", "1")
+	a.sync("up:a up:z ")
+	a.save("a", "2")
+	a.Syncer = syncer(t, a.Store, deleting{cloud, func() { do(t, a.Syncer.Delete("z")) }})
+	a.sync("up:a del:z ")
+	a.has("z", "")
+	a.sync("")
+	a.has("z", "")
+	// The slot being uploaded is deleted by the sync after it.
+	a.save("a", "3")
+	a.Syncer = syncer(t, a.Store, deleting{cloud, func() { do(t, a.Syncer.Delete("a")) }})
+	a.sync("up:a ")
+	a.sync("del:a ")
+	a.has("a", "")
+}
+
 // TestAccounts: what one account has synced says nothing about another.
 func TestAccounts(t *testing.T) {
 	one, two := local(t), local(t)
