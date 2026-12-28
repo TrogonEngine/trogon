@@ -383,3 +383,27 @@ func TestDragChild(t *testing.T) {
 		t.Fatal("not in Play", s.status)
 	}
 }
+
+// Keeping a uniform scale to one axis goes on from the size under the pointer:
+// that drag starts on the pivot, where nothing can be measured against.
+func TestStretchFromUniform(t *testing.T) {
+	half := vec{.5, .5, .5}
+	s := cubeStudio(t, cubeAt{at: vec{.3, .2, .1}, half: half})
+	opts := DefaultSettings()
+	opts.GridSnap = false
+	s.prefs = &opts
+	s.view.yaw = .5
+	s.redraw()
+	s.paint(testSize)
+	selectObjects(t, s, 1)
+	g, pt := selectHandle(t, s, scaleHandle, uniformHandle, 0)
+	s.mouse = pt.Add(image.Pt(20, 0))
+	s.dragTo(s.mouse, testSize)
+	s.execute(platform.KeyX, false)
+	for _, move := range []float32{.25, 1, -.5} {
+		s.dragTo(g.project(g.pivot.Add(g.axes[0].Mul(g.radius*move))), testSize)
+		if got := s.current().size; got.Sub(vec{1 + move, 1, 1}).Len() > .03 {
+			t.Fatalf("%v of the handle's length: size %v (%s)", move, got, s.status)
+		}
+	}
+}
