@@ -56,23 +56,25 @@ func Simplify(pos []float32, stride int, indices []uint32, target int, maxError 
 	if maxError > 0 {
 		limit = mul(float64(maxError), float64(maxError))
 	}
-	worst := 0.0
-	for range maxPasses {
-		if s.live*3 <= target {
-			break
-		}
-		s.h = s.h[:0]
-		for a := range int32(len(s.adj)) {
-			if s.flags[a]&flagRemoved != 0 || len(s.adj[a]) == 0 {
-				continue
+	s.run(target, limit)
+	return s.triangles(), float32(math.Sqrt(s.worst))
+}
+
+// run collapses edges until at most target indices are left, no collapse
+// costs at most limit, or none is possible. The target only says where it
+// stops, so a later run to a lower target, with the same limit, goes on from
+// there and ends as if it had started from the full mesh.
+func (s *simplifier) run(target int, limit float64) {
+	for !s.done && s.live*3 > target {
+		if !s.inPass {
+			if s.passes == maxPasses {
+				s.done = true
+				return
 			}
-			s.neighbors(a, func(b int32) {
-				if b > a {
-					s.push(a, b)
-				}
-			})
+			s.passes++
+			s.inPass, s.collapses = true, 0
+			s.queueAll()
 		}
-		n, stop := 0, false
 		for len(s.h) > 0 && s.live*3 > target {
 			e := s.h.pop()
 			if s.flags[e.from]&flagRemoved != 0 || s.flags[e.to]&flagRemoved != 0 ||
@@ -80,33 +82,53 @@ func Simplify(pos []float32, stride int, indices []uint32, target int, maxError 
 				continue // stale
 			}
 			if e.cost > limit {
-				stop = true // every current edge costs at least this much
-				break
+				s.done = true // every current edge costs at least this much
+				return
 			}
 			qv, ok := s.valid(e.from, e.to)
 			if !ok {
 				continue
 			}
 			s.collapse(e.from, e.to, qv)
-			worst = max(worst, e.cost)
-			n++
+			s.worst = max(s.worst, e.cost)
+			s.collapses++
 			to := e.to
 			s.neighbors(to, func(b int32) { s.push(to, b) })
 		}
-		if stop || n == 0 {
-			break
+		if len(s.h) == 0 {
+			s.inPass = false
+			s.done = s.collapses == 0
 		}
 	}
-	out = make([]uint32, 0, 3*s.live)
+}
+
+// queueAll starts a pass: it queues every edge of the current mesh.
+func (s *simplifier) queueAll() {
+	s.h = s.h[:0]
+	for a := range int32(len(s.adj)) {
+		if s.flags[a]&flagRemoved != 0 || len(s.adj[a]) == 0 {
+			continue
+		}
+		s.neighbors(a, func(b int32) {
+			if b > a {
+				s.push(a, b)
+			}
+		})
+	}
+}
+
+// triangles returns a copy of the live triangles, in input order.
+func (s *simplifier) triangles() []uint32 {
+	out := make([]uint32, 0, 3*s.live)
 	for t := range s.dead {
 		if !s.dead[t] {
 			out = append(out, s.tri[3*t], s.tri[3*t+1], s.tri[3*t+2])
 		}
 	}
-	return out, float32(math.Sqrt(worst))
+	return out
 }
 
-// simplifier is the state of one Simplify call. It works on welded
+// simplifier is the state of one simplification. It works on welded
 // position ids; tri keeps the vertex of every corner for the output.
 type simplifier struct {
 	topology
@@ -117,6 +139,12 @@ type simplifier struct {
 	ver   []uint32 // bumped when a position's quadric changes
 	tri   []uint32 // corner vertices
 	live  int      // live triangles
+
+	worst     float64 // the largest cost accepted
+	passes    int     // passes started
+	inPass    bool    // h holds the rest of a pass
+	collapses int     // in this pass
+	done      bool    // nothing more to collapse
 
 	mark1, mark2 []uint32
 	stamp        uint32
