@@ -135,9 +135,9 @@ func (e *studio) releaseCopy(t *transformEdit, id uuid.UUID) (uuid.UUID, error) 
 	if err != nil {
 		return id, err
 	}
-	name := e.freeNames()
+	name, find := e.freeNames(), e.lookup()
 	for _, r := range t.roots {
-		n, _ := e.find(r.id)
+		n, _ := find(r.id)
 		parts := entityParts(sc.Entities, fresh[r.id])
 		parts.transform(&r.from, r.to)
 		parts.set("world.name", 1, core.TextValue(core.MustText(name(n.name))))

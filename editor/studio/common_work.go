@@ -930,7 +930,7 @@ func (e *studio) duplicateArray(number [3]int, step [3]float32) (uuid.UUID, erro
 		return id, errors.New("these are too many objects at once")
 	}
 	doc := e.scene.Document
-	freeName := e.freeNames()
+	freeName, find := e.freeNames(), e.lookup()
 	var all []world.SceneEntity
 	group := slices.Clone(tops)
 	for z := range number[2] {
@@ -951,11 +951,11 @@ func (e *studio) duplicateArray(number [3]int, step [3]float32) (uuid.UUID, erro
 				unguard(sc.Entities)
 				by := vec{float32(x) * step[0], float32(y) * step[1], float32(z) * step[2]}
 				for _, top := range tops {
-					n, _ := e.find(top)
+					n, _ := find(top)
 					pose := n.pose
 					pose.Position = pose.Position.Add(by)
 					local := pose.Position
-					if up, ok := e.find(n.parent); ok {
+					if up, ok := find(n.parent); ok {
 						to, _, err := world.KeepWorld(up.pose, pose)
 						if err != nil {
 							return id, err

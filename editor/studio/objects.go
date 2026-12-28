@@ -276,8 +276,9 @@ func (e *studio) editObjects(prefabs bool) error {
 	case e.program != nil:
 		return errors.New("this scene comes from code")
 	}
+	find := e.lookup()
 	for _, id := range ids {
-		n, ok := e.find(id)
+		n, ok := find(id)
 		switch {
 		case !ok || n.key != "":
 			return errors.New("the graph places this object: change the graph instead")
@@ -347,15 +348,22 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 		return id, err
 	}
 	unguard(sc.Entities)
-	freeName := e.freeNames()
+	freeName, find := e.freeNames(), e.lookup()
+	from, chosen := make(map[uuid.UUID]uuid.UUID, len(ids)), make(map[uuid.UUID]bool, len(picked))
+	for _, id := range ids {
+		from[fresh[id]] = id
+	}
+	for _, id := range picked {
+		chosen[id] = true
+	}
 	for i := range sc.Entities {
-		old := ids[slices.IndexFunc(ids, func(id uuid.UUID) bool { return fresh[id] == sc.Entities[i].ID })]
-		n, _ := e.find(old)
-		if !slices.Contains(picked, old) || n.parent != (uuid.UUID{}) && set[n.parent] {
+		old := from[sc.Entities[i].ID]
+		n, _ := find(old)
+		if !chosen[old] || n.parent != (uuid.UUID{}) && set[n.parent] {
 			continue
 		}
 		local := n.local.Add(step)
-		if p, ok := e.find(n.parent); ok {
+		if p, ok := find(n.parent); ok {
 			// The step is in world axes; the position is not.
 			by := p.pose.Rotation.Conjugate().Rotate(step)
 			for axis := range 3 {
@@ -402,10 +410,11 @@ func setFirst(c *world.SceneComponent, v core.Value) {
 
 // besides is the way from the selection to a free place at its side.
 func (e *studio) besides(ids []uuid.UUID) vec {
+	find := e.lookup()
 	if e.flat {
 		width := float64(1)
 		for _, id := range ids {
-			if n, ok := e.find(id); ok {
+			if n, ok := find(id); ok {
 				width = max(width, float64(n.box.MaxX-n.box.MinX))
 			}
 		}
@@ -413,8 +422,8 @@ func (e *studio) besides(ids []uuid.UUID) vec {
 	}
 	lo, hi := float32(math.MaxFloat32), float32(-math.MaxFloat32)
 	for _, id := range ids {
-		if i := e.at(id); i >= 0 {
-			a, b := e.view.bounds(&e.nodes[i])
+		if n, ok := find(id); ok {
+			a, b := e.view.bounds(&n)
 			lo, hi = min(lo, a[0]), max(hi, b[0])
 		}
 	}

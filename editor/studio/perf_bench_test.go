@@ -17,7 +17,10 @@ import (
 
 // benchStudio opens a scene of n markers in chains of four, a quarter of
 // them in the multiple selection, without a window.
-func benchStudio(b *testing.B, n int) *studio {
+func benchStudio(b testing.TB, n int) *studio { return chainStudio(b, n, 4) }
+
+// chainStudio is benchStudio with chains of the given length.
+func chainStudio(b testing.TB, n, chain int) *studio {
 	b.Helper()
 	type entity struct {
 		ID         uuid.UUID      `json:"id"`
@@ -34,7 +37,7 @@ func benchStudio(b *testing.B, n int) *studio {
 			"world.name":      map[string]any{"text": fmt.Sprintf("Marker %d", i)},
 			"world.transform": map[string]any{"position": []float32{float32(i % 40), 0, float32(i / 40)}},
 		}
-		if i%4 != 0 {
+		if i%chain != 0 {
 			c["world.parent"] = map[string]any{"entity": ids[i-1].String()}
 		}
 		scene.Entities = append(scene.Entities, entity{ids[i], c})
@@ -116,6 +119,37 @@ func BenchmarkStudioMove(b *testing.B) {
 			}
 			if s.failed != "" {
 				b.Fatal(s.failed)
+			}
+		})
+	}
+}
+
+func BenchmarkDuplicate(b *testing.B) {
+	s := chainStudio(b, 4000, 1)
+	id := s.nodes[0].id
+	for _, paste := range []bool{false, true} {
+		b.Run(map[bool]string{false: "duplicate", true: "paste"}[paste], func(b *testing.B) {
+			for range b.N {
+				s.group = nil
+				for _, n := range s.nodes {
+					s.group = append(s.group, n.id)
+				}
+				s.refresh(id)
+				var err error
+				if paste {
+					if err = s.copyObjects(); err == nil {
+						_, err = s.pasteObjects(nil)
+					}
+				} else {
+					_, err = s.duplicateObjects()
+				}
+				if err == nil {
+					err = s.scene.Document.Undo()
+				}
+				if err != nil {
+					b.Fatal(err)
+				}
+				s.refresh(id)
 			}
 		})
 	}

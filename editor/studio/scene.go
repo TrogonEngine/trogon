@@ -344,12 +344,27 @@ func (s *session) localAt(id uuid.UUID, at mgl32.Vec3) (mgl32.Vec3, error) {
 }
 
 func (s *session) find(id uuid.UUID) (node, bool) {
-	for _, n := range s.nodes {
-		if n.id == id {
-			return n, true
+	for i := range s.nodes {
+		if s.nodes[i].id == id {
+			return s.nodes[i], true
 		}
 	}
 	return node{}, false
+}
+
+// lookup returns a find for many objects in a row, until nodes changes.
+func (s *session) lookup() func(uuid.UUID) (node, bool) {
+	at := make(map[uuid.UUID]int, len(s.nodes))
+	for i := range s.nodes {
+		at[s.nodes[i].id] = i
+	}
+	return func(id uuid.UUID) (node, bool) {
+		i, ok := at[id]
+		if !ok {
+			return node{}, false
+		}
+		return s.nodes[i], true
+	}
 }
 
 // add spawns an empty object at the first free place along X, put on the ground by
