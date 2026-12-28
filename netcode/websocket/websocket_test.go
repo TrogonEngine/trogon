@@ -302,7 +302,7 @@ func TestDismiss(t *testing.T) {
 		if !ok {
 			t.Fatalf("no place for %s", name)
 		}
-		l := &link{wake: make(chan struct{}, 1), ends: time.Now().Add(joinLimit)}
+		l := &link{conn: quiet{}, wake: make(chan struct{}, 1), ends: time.Now().Add(joinLimit)}
 		links[name], s.conns[at].link = l, l
 		return out
 	}
@@ -347,6 +347,31 @@ func TestNoSession(t *testing.T) {
 	})
 	if g.Err() != nil || !g.peer.Connected() {
 		t.Errorf("the player lost the connection: %v", g.Err())
+	}
+}
+
+// A session that starts late keeps the connection, also if the player is then
+// quiet until after the time to get one.
+func TestLateSession(t *testing.T) {
+	h := newHost(t, Config{})
+	h.ws.limit = 300 * time.Millisecond
+	c, err := Dial(h.url())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h.until("a connection opens", func() bool { return c.Open() && h.ws.Conns() == 1 })
+	var l *link
+	h.ws.mu.Lock()
+	for _, p := range h.ws.conns {
+		l = p.link
+	}
+	h.ws.mu.Unlock()
+	time.Sleep(50 * time.Millisecond) // it reads by now
+	l.keep(time.Now())
+	time.Sleep(2 * h.ws.limit)
+	if c.Err() != nil || h.ws.Conns() != 1 {
+		t.Errorf("the connection ended: %v", c.Err())
 	}
 }
 

@@ -77,7 +77,11 @@ func (l *link) send(op byte, b []byte) error {
 func (l *link) keep(now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.joined, l.ends = true, now.Add(idle)
+	l.ends = now.Add(idle)
+	if !l.joined { // read waits already, only for as long as without one
+		l.joined = true
+		_ = l.conn.SetReadDeadline(l.ends)
+	}
 }
 
 // idles reports whether the connection has no session.
@@ -87,14 +91,15 @@ func (l *link) idles(now time.Time) bool {
 	return !l.joined || !now.Add(idle-joinLimit).Before(l.ends)
 }
 
-// deadline is when the connection ends if nothing more comes.
-func (l *link) deadline(now time.Time) time.Time {
+// expect ends the connection if nothing more comes for a while.
+func (l *link) expect(now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if t := now.Add(idle); l.ends.IsZero() || t.Before(l.ends) {
-		return t
+	t := now.Add(idle)
+	if !l.ends.IsZero() && l.ends.Before(t) {
+		t = l.ends
 	}
-	return l.ends
+	_ = l.conn.SetReadDeadline(t)
 }
 
 func (l *link) signal() {
@@ -140,7 +145,7 @@ func (l *link) read(got func([]byte)) error {
 	started := false
 	var control [125]byte
 	for {
-		_ = l.conn.SetReadDeadline(l.deadline(time.Now()))
+		l.expect(time.Now())
 		var h [8]byte
 		if _, err := io.ReadFull(l.r, h[:2]); err != nil {
 			return err
