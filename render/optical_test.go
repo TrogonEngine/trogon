@@ -133,6 +133,7 @@ func TestVulkanPaneFocus(t *testing.T) {
 // A clear refracting window covers the lower half of the picture. What lies
 // behind it must look the same there as in the open half.
 func TestGlassWindow(t *testing.T) {
+	sideBySide(t)
 	const n = 128
 	white := mgl32.Vec4{1, 1, 1, 1}
 	for _, mixed := range []bool{false, true} {

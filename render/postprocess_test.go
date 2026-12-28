@@ -174,6 +174,7 @@ func TestPostProcessPrewarm(t *testing.T) {
 // A tiny shift of red and blue moves nothing near the middle, whatever the
 // lens, the water or the skin did to the pixel before.
 func TestAberrationKeepsLens(t *testing.T) {
+	sideBySide(t)
 	const w, h = 201, 101
 	for _, name := range []string{"defocus", "motion", "glare", "water", "skin"} {
 		s := newStage(t, w, h, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
