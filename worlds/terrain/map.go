@@ -24,8 +24,9 @@ const (
 // Map answers questions about the terrain of one world: the resource [Of]
 // returns. It reads the worlds.terrain component as it is now, so it can be
 // asked as soon as the component is there, before the first tick; the first
-// question after a change generates the roads, some 25 ms. Use it on the
-// goroutine that drives the App.
+// question after a change generates the roads and waits for them, some 20 ms
+// for the default region and one to two seconds for the largest. Use it on
+// the goroutine that drives the App.
 //
 //god3:world
 type Map struct {
