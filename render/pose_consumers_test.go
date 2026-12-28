@@ -252,15 +252,19 @@ func checkPosePlaybackGI(t *testing.T, backend gfx.Backend) {
 	s.draw()
 	d.checkTriangle(t, s, true)
 	p.Tick = 1
-	p.Sun.Color[0] = -1
-	if err := r.Render(p); err == nil || r.animation.valid {
-		t.Fatalf("expected GI rejection before dispatch, got %v", err)
-	}
-	p.Sun.Color[0] = 0
+	// The probes refuse this lamp. The raster pass then makes the palette.
+	p.Lights = []gfx.Light{{Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Range: -1}}
 	if err := r.Render(p); err != nil {
 		t.Fatal(err)
 	}
-	if stats := r.GPUAnimationStats(); !stats.GPU || stats.Dispatches != 1 {
+	if _, on := r.GIProgress(); on || r.GPUAnimationStats().Dispatches != 1 {
+		t.Fatal("GI on", on, r.GPUAnimationStats())
+	}
+	p.Lights = nil
+	if err := r.Render(p); err != nil {
+		t.Fatal(err)
+	}
+	if stats := r.GPUAnimationStats(); !stats.GPU || stats.GITriangles != 1 {
 		t.Fatal("skipped GPU retry", stats)
 	}
 	d.checkTriangle(t, s, true)
