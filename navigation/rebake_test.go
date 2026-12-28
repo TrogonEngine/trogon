@@ -13,7 +13,7 @@ import (
 // square of the given size. Some hang over its edges or miss it.
 func randomSolid(r *rand.Rand, size float64) nav.Solid {
 	f := func(lo, hi float64) float64 { return lo + r.Float64()*(hi-lo) }
-	s := nav.Solid{Shape: nav.SolidShape(r.IntN(5)), Unwalkable: r.IntN(5) == 0, Area: []string{"", "grass", "mud"}[r.IntN(3)]}
+	s := nav.Solid{Shape: nav.SolidShape(r.IntN(6)), Unwalkable: r.IntN(5) == 0, Area: []string{"", "grass", "mud"}[r.IntN(3)]}
 	s.Transform.Origin = vec{X: f(-4, size+4), Y: f(-1, 3), Z: f(-4, size+4)}
 	if r.IntN(3) > 0 {
 		sin, cos := math.Sincos(f(0, 7))
@@ -35,6 +35,10 @@ func randomSolid(r *rand.Rand, size float64) nav.Solid {
 			s.Vertices = append(s.Vertices, vec{X: f(-5, 5), Y: f(-0.5, 0.5), Z: f(-5, 5)})
 			s.Indices = append(s.Indices, int32(r.IntN(12)))
 		}
+	case nav.SolidConvex: // a tent
+		x, y, z := f(0.2, 4), f(0.1, 1), f(0.2, 4)
+		s.Vertices = []vec{{X: -x, Z: -z}, {X: x, Z: -z}, {X: x, Z: z}, {X: -x, Z: z}, {Y: y}}
+		s.Indices = []int32{0, 1, 2, 0, 2, 3, 0, 4, 1, 1, 4, 2, 2, 4, 3, 3, 4, 0}
 	case nav.SolidGround:
 		s.Width, s.Depth, s.Spacing = 2+r.IntN(20), 2+r.IntN(20), f(0.3, 2)
 		for range s.Width * s.Depth {

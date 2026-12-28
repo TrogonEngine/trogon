@@ -27,11 +27,22 @@ func length(v nav.Vec3) float64 {
 	return math.Sqrt(float64(v.X*v.X) + float64(v.Y*v.Y) + float64(v.Z*v.Z))
 }
 
+func vertices(mesh *Triangles) []nav.Vec3 {
+	out := make([]nav.Vec3, len(mesh.Vertices))
+	for i, v := range mesh.Vertices {
+		out[i] = vec(v)
+	}
+	return out
+}
+
 // Solid returns the solid of a collider at global, its entity's
-// world.global_transform, scaled as physics scales it. A mesh collider
-// needs the triangles of its mesh asset. Triggers and kinematic colliders,
-// which move, are not level geometry: Solid reports false for them, and
-// for a mesh collider without triangles.
+// world.global_transform, scaled as physics scales it. A mesh, hull or
+// compound collider needs its mesh asset. A hull becomes the convex solid
+// around the vertices. A compound becomes the triangles of its mesh: physics
+// may fill hollows of it that the mesh leaves open. Triggers and kinematic
+// colliders, which move, are not level geometry: Solid reports false for
+// them, for a collider whose mesh is not given or has no triangles, and for a
+// hull whose vertices are all on one plane.
 func Solid(c physics.Collider, global mgl32.Mat4, mesh *Triangles) (nav.Solid, bool) {
 	if c.Trigger || c.Motion != physics.MotionStatic {
 		return nav.Solid{}, false
@@ -63,15 +74,20 @@ func Solid(c physics.Collider, global mgl32.Mat4, mesh *Triangles) (nav.Solid, b
 		if c.Shape == physics.ShapeCapsule {
 			s.Shape, s.Height = nav.SolidCapsule, float64(float64(c.Height)*scale)
 		}
-	case physics.ShapeMesh:
+	case physics.ShapeHull:
+		if mesh == nil {
+			return nav.Solid{}, false
+		}
+		var ok bool
+		if s.Vertices, s.Indices, ok = hull(vertices(mesh)); !ok {
+			return nav.Solid{}, false
+		}
+		s.Shape = nav.SolidConvex
+	case physics.ShapeMesh, physics.ShapeCompound:
 		if mesh == nil || len(mesh.Indices) < 3 {
 			return nav.Solid{}, false
 		}
-		s.Shape = nav.SolidMesh
-		s.Vertices = make([]nav.Vec3, len(mesh.Vertices))
-		for i, v := range mesh.Vertices {
-			s.Vertices[i] = vec(v)
-		}
+		s.Shape, s.Vertices = nav.SolidMesh, vertices(mesh)
 		s.Indices = make([]int32, len(mesh.Indices))
 		for i, k := range mesh.Indices {
 			if k > math.MaxInt32 {

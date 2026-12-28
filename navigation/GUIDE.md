@@ -160,7 +160,7 @@ The front of the longest-waiting line enters first, with ties broken by stable I
 
 ## Navigation meshes
 
-A [Mesh](navmesh.go) covers the ground of a 3D level with convex polygons, for one size of agent. [`BakeMesh`](navmesh.go) builds it from `Solid`s: boxes, spheres, capsules, triangle meshes and height fields, each placed by a `Transform`. The [colliders](colliders/colliders.go) package makes them from the static colliders and grounds of the physics contract. Triggers and kinematic colliders are left out.
+A [Mesh](navmesh.go) covers the ground of a 3D level with convex polygons, for one size of agent. [`BakeMesh`](navmesh.go) builds it from `Solid`s: boxes, spheres, capsules, convex solids, triangle meshes and height fields, each placed by a `Transform`. The [colliders](colliders/colliders.go) package makes them from the static colliders and grounds of the physics contract. Mesh, hull and compound colliders need the vertices and triangles of their mesh asset. `colliders.Solid` returns false for what is left out: triggers, kinematic colliders, and those three without a usable mesh.
 
 ~~~go
 mesh, err := nav.BakeMesh(nav.MeshConfig{
