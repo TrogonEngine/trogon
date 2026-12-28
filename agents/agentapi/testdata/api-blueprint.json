@@ -13,6 +13,7 @@
     ]},
     {"category": "Query", "built_in": "M5.1", "methods": [
       {"name": "entity.get", "scope": "read", "example": {"world": "edit:room1", "entity": "00000000-0000-7000-8000-0000000000a1", "components": ["world.transform"]}},
+      {"name":"world.navigation","scope":"read","example":{"world":"edit:room1","start":[0,0,0],"goal":[4,0,0]}},
       {"name": "entity.find", "scope": "read", "example": {"world": "edit:room1", "name": "lamp", "with": ["gfx.light"], "bounds": {"min": [-4, 0, -3], "max": [4, 3, 3]}, "components": ["world.transform"], "limit": 20}},
       {"name": "perf.stats", "scope": "read", "example": {"frames": 60}}
     ]},

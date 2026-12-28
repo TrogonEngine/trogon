@@ -135,6 +135,8 @@ var surfaceTypes = map[string]reflect.Type{
 	"EntityGetParams":    reflect.TypeFor[agent.EntityGetParams](),
 	"EntityGetResult":    reflect.TypeFor[agent.EntityGetResult](),
 	"Bounds":             reflect.TypeFor[agent.Bounds](),
+	"NavigationParams":   reflect.TypeFor[agent.NavigationParams](),
+	"NavigationResult":   reflect.TypeFor[agent.NavigationResult](),
 	"EntityFindParams":   reflect.TypeFor[agent.EntityFindParams](),
 	"EntityFindResult":   reflect.TypeFor[agent.EntityFindResult](),
 	"PerfStatsParams":    reflect.TypeFor[agent.PerfStatsParams](),

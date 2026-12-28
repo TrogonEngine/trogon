@@ -203,6 +203,9 @@ func (e *studio) poseKey(k platform.Key, ctrl bool) error {
 		return e.selectMotion(translationTrack)
 	case v.expression == nil && a.Line().Clip != nil && k == platform.KeyS:
 		return e.selectMotion(scaleTrack)
+	case k == platform.KeyV && v.tracks[v.track].motionChannel():
+		e.reviewClip()
+		return nil
 	case k == platform.KeyI && v.tracks[len(v.tracks)-1].motionChannel():
 		// Jump over the additive tracks, even on a skeleton that fills
 		// several screens. Repeated presses cycle imported channels.
@@ -488,6 +491,9 @@ func (e *studio) paintPose(p painter, left, mid, right image.Rectangle) {
 		p.paragraph(x, z, y+10, "Add a key at the current time to start this track.", theme.Soft, 3)
 	}
 	y = end - 2*ctlH - 5
+	if v.tracks[v.track].motionChannel() {
+		p.button(image.Rect(x, y-ctlH-5, z, y-5), action{label: "Review motion", key: "V"}, press(platform.KeyV, false))
+	}
 	m = (x + z) / 2
 	p.button(image.Rect(x, y, m-2, y+ctlH), action{label: "Previous key", off: index == 0}, press(platform.KeyPageUp, false))
 	next := index

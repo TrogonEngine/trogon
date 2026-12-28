@@ -50,7 +50,7 @@ func main() {
 	menu := flag.Bool("mod-menu", false, "open the F1 mod menu on launch")
 	agents := flag.String("agent", "", "let an agent play: folder for its socket and token (needs a build with -tags agentapi)")
 	blind := flag.Bool("no-window", false, "with -agent: run without a window")
-	noMods := flag.Bool("no-mods", false, "ignore all mods for this launch")
+	noMods := flag.Bool("no-mods", runtime.GOOS == "js" || runtime.GOOS == "ios" || runtime.GOOS == "android", "ignore all mods for this launch")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [saves | mods [list|verify|install|enable|enable-tree|disable|order|reset|schema|records|refs|conflicts|profile|fingerprint|lock|check|sync|patch|bundle|unpack%s]]\n", os.Args[0], extraCommands)
 		flag.PrintDefaults()
@@ -119,14 +119,25 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 	if !noMods {
 		title += "   |   F1  Mods"
 	}
-	win := window.NewPlugin(window.Config{Title: title, Width: 1280, Height: 720})
+	windowConfig := window.Config{Title: title, Width: 1280, Height: 720}
+	renderConfig := render.Config{}
+	if runtime.GOOS == "js" {
+		windowConfig.Width, windowConfig.Height = 800, 450
+		windowConfig.PreferCanvasFormat = true
+		renderConfig = render.Config{DisableRayTracing: true, AntiAliasing: render.AAFXAA, ShadowSize: 512, Cascades: 2, ResolutionScale: .75, FramesInFlight: 1}
+	}
+	win := window.NewPlugin(windowConfig)
 	plugins := []core.Plugin{
-		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
+		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(renderConfig),
 		store.NewPlugin(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
 		physics.NewPlugin(), scenerender.NewPlugin(scenerender.Config{Surface: true, World: game.WorldName}),
 		g, &view{game: g, follow: follow},
 	}
 	bar := &loading.Bar{}
+	if reports := gameReports(); reports != nil {
+		plugins = append(plugins, reports)
+		defer reports.ReportPanic()
+	}
 	plugins = append(plugins, loading.NewPlugin(loading.Config{Show: func(s loading.Status) error {
 		w, h := win.FramebufferSize()
 		return win.DrawOverlay(bar.Image(w, h, s.Fraction))

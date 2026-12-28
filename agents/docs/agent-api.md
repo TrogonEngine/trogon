@@ -30,8 +30,9 @@ API version 0.1.0. Every call is one JSON-RPC 2.0 request line; open a session f
 
 | Method | Scope | Mutates | Description and example |
 |---|---|---|---|
-| `entity.get` | read |  | One entity's fields, by UUID: every component's, or those of a component mask.<br>`{"world":"edit:room1","entity":"00000000-0000-7000-8000-0000000000a1","components":["world.transform"]}` |
-| `entity.find` | read |  | Find entities by name (part of it, any case), components (with) and world-space bounds, combined; UUID order, paginated.<br>`{"world":"edit:room1","name":"lamp","with":["gfx.light"],"bounds":{"min":[-4,0,-3],"max":[4,3,3]},"components":["world.transform"],"limit":20}` |
+| `entity.get` | read |  | Read components by entity UUID, optionally masked.<br>`{"world":"edit:room1","entity":"00000000-0000-7000-8000-0000000000a1","components":["world.transform"]}` |
+| `world.navigation` | read |  | Probe static primitives between two XYZ points in metres.<br>`{"world":"edit:room1","start":[0,0,0],"goal":[4,0,0]}` |
+| `entity.find` | read |  | Filter by case-insensitive substring, components and world bounds. Paged by UUID.<br>`{"world":"edit:room1","name":"lamp","with":["gfx.light"],"bounds":{"min":[-4,0,-3],"max":[4,3,3]},"components":["world.transform"],"limit":20}` |
 | `perf.stats` | read |  | Frame times, ticks, allocations, GC, draw and memory counters of the running engine; frames: n adds the newest n frames.<br>`{"frames":60}` |
 
 ## Change tracking (M2)
@@ -139,7 +140,7 @@ API version 0.1.0. Every call is one JSON-RPC 2.0 request line; open a session f
 
 | Method | Scope | Mutates | Description and example |
 |---|---|---|---|
-| `sim.farm` | read |  | Run one scenario (saved name or inline) over many seeds in parallel worker processes; per-seed cases in seed order. At most max_farm_seeds; each seed is charged its ticks. With job: true it answers at once with a job to poll (job.status).<br>`{"name":"slice","seeds":[1,2,3,4],"workers":2}` |
+| `sim.farm` | read |  | Run a saved or inline scenario in parallel across max_farm_seeds or fewer seeds. Results follow seed order. Each seed costs ticks. Use job for async polling.<br>`{"name":"slice","seeds":[1,2,3,4],"workers":2}` |
 
 ## Farm and diagnostics (M5.1)
 
