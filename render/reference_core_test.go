@@ -159,3 +159,28 @@ func TestReferenceOneSample(t *testing.T) {
 		}
 	}
 }
+
+func TestReferenceLightSlots(t *testing.T) {
+	s := causticStage(t, 32, 32, Config{})
+	s.p.Sun = gfx.DirectionalLight{}
+	s.looksDown(2)
+	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	w := mgl32.Vec3{1, 1, 1}
+	s.p.Lights = []gfx.Light{
+		{Position: mgl32.Vec3{60, 1.5, 0}, Intensity: .3, Range: 2, Color: w},
+		{Position: mgl32.Vec3{0, 1.5, 0}, Intensity: 30, Range: 8, Color: w, Shadows: true},
+	}
+	for _, scene := range []bool{false, true} {
+		f := captureCaustics(t, s, ReferenceSettings{Samples: 1, Bounces: 1, Scene: scene, ResetHistory: true})
+		p := f.Pixels[16*32+16]
+		var lit []int
+		for k, id := range f.LightSlots {
+			if p.LightMask&(1<<k) != 0 {
+				lit = append(lit, id)
+			}
+		}
+		if len(lit) != 1 || lit[0] != 1 {
+			t.Errorf("scene %v: lights %v shine on the floor, want only 1", scene, lit)
+		}
+	}
+}

@@ -151,7 +151,7 @@ type ReferenceFrame struct {
 	Deep        [][]DeepSample
 	Confidence  []ReferenceConfidence
 	Coverage    [][]ReferenceCoverage
-	// LightSlots maps the first 32 resident lights to packet indices.
+	// LightSlots maps the bits of ReferencePixel.LightMask to packet indices.
 	LightSlots    []int
 	MeshBytes     []uint64
 	ProbeUV       []mgl32.Vec2
@@ -443,7 +443,13 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 	}
 	sources := r.sourceTable(p, c.Sources)
 	spectra := r.lightSpectra(p, c)
-	result.LightSlots = r.referenceSlots(t, 32)
+	if c.Scene {
+		for k := range min(32, len(p.Lights), pathMaxLights) {
+			result.LightSlots = append(result.LightSlots, k)
+		}
+	} else {
+		result.LightSlots = r.referenceSlots(t, 32)
+	}
 	if c.Adaptive > 0 || c.PathBudget != 0 {
 		result.SampleCounts = make([]uint32, len(result.Pixels))
 	}
@@ -735,6 +741,7 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 			noise.sparse = c.Caustics.Photons <= 8192
 			noise.lowCount = c.Caustics.Photons <= 1024
 			noise.worldRadius = c.Caustics.radius()
+			// The camera decides how the radius shrinks with distance.
 			noise.radius = c.Caustics.radius() * float32(v.Height) * mgl32.Abs(v.Proj[5]) * .5
 			noise.parallel = v.Proj[15] != 0
 			if c.Panorama {
