@@ -33,6 +33,7 @@ type Document struct {
 	prefabWrites     map[uuid.UUID]sceneWrite
 	pendingMerge     bool
 	pendingMoves     map[int64]string
+	crossings        map[int64]int // how often each room move was done, undone and redone
 	lastEdit, branch int64
 	redoEnd          int
 	structural       uint64
@@ -179,6 +180,9 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 		if err := d.finishSave(disk); err != nil {
 			return nil, err
 		}
+	}
+	if err := d.completeMoves(); err != nil {
+		return nil, err
 	}
 	ok = true
 	return d, nil

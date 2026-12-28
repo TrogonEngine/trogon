@@ -52,10 +52,13 @@ type record struct {
 	Parents   []parentChange `json:",omitempty"`
 	Order     int64          `json:",omitempty"`
 	Peer      string         `json:",omitempty"`
-	Branch    int64          `json:",omitempty"`
-	RedoEnd   int            `json:",omitempty"`
-	Lights    []lightRecord  `json:",omitempty"`
-	Entities  []byte         `json:",omitempty"`
+	// Pair is what a room move wrote to the journal of the other room. The
+	// two files reach the disk apart, so each can restore the other.
+	Pair     *record       `json:",omitempty"`
+	Branch   int64         `json:",omitempty"`
+	RedoEnd  int           `json:",omitempty"`
+	Lights   []lightRecord `json:",omitempty"`
+	Entities []byte        `json:",omitempty"`
 	// Replaced holds the entities a step took out when it added Entities:
 	// applying the record swaps one set for the other. Either may be
 	// empty. Changes then holds the same step's writes to the fields of
