@@ -314,6 +314,14 @@ func (a *storeEntities) WriteField(ref core.FieldRef, v core.Value) error {
 	return a.target.WriteField(ref, v)
 }
 
+// RestoreField implements [core.FieldRestorer].
+func (a *storeEntities) RestoreField(ref core.FieldRef, v core.Value) error {
+	if r, ok := a.target.(core.FieldRestorer); ok {
+		return r.RestoreField(ref, v)
+	}
+	return a.target.WriteField(ref, v)
+}
+
 // EntityRevision implements [core.CommandTarget].
 func (a *storeEntities) EntityRevision(id uuid.UUID) (uint64, error) {
 	return a.target.EntityRevision(id)

@@ -168,7 +168,7 @@ type CommandTarget interface {
 	// ReadField returns the field's current value.
 	ReadField(ref FieldRef) (Value, error)
 	// WriteField sets the field. Writing back a value it held before must
-	// succeed: rollback depends on it.
+	// succeed, unless the target is a [FieldRestorer]: rollback depends on it.
 	WriteField(ref FieldRef, v Value) error
 	// EntityRevision returns the revision of the entity's last write to an
 	// authored or editor field, or 0 if there was none.
@@ -176,6 +176,15 @@ type CommandTarget interface {
 	// SetEntityRevision sets it. Setting back a revision it held before
 	// must succeed.
 	SetEntityRevision(entity uuid.UUID, rev uint64) error
+}
+
+// FieldRestorer is an optional capability of a CommandTarget whose
+// WriteField refuses some of the values a field can hold: a system writes
+// fields unchecked.
+type FieldRestorer interface {
+	// RestoreField puts back a value the field held before. Rollback calls
+	// it in place of WriteField.
+	RestoreField(ref FieldRef, v Value) error
 }
 
 // ReferenceResolver is an optional capability of a CommandTarget. The
@@ -695,9 +704,13 @@ func (b *CommandBus) rollback() {
 			panic(fmt.Sprintf("core: world %q is torn: restoring the revision of %s failed: %v", b.world.name, b.revs[i].entity, err))
 		}
 	}
+	restore := t.WriteField
+	if r, ok := t.(FieldRestorer); ok {
+		restore = r.RestoreField
+	}
 	for i := len(b.changes) - 1; i >= 0; i-- {
 		c := &b.changes[i]
-		if err := t.WriteField(c.Field, c.Before); err != nil {
+		if err := restore(c.Field, c.Before); err != nil {
 			panic(fmt.Sprintf("core: world %q is torn: restoring %s failed: %v", b.world.name, c.Field, err))
 		}
 	}

@@ -103,6 +103,21 @@ func (c *Graph) SetField(id core.FieldID, v core.Value) error {
 	return core.UnknownField("gameplay.graph", id)
 }
 
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *Graph) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("gameplay.graph", id, core.KindArray, v)
+		}
+		c.Nodes = v.Array()
+		return nil
+	}
+	return c.SetField(id, v)
+}
+
 // HashState feeds the authored and runtime fields of Graph to h in field ID
 // order, after the component ID. Editor and derived fields are not
 // simulation state and are left out.

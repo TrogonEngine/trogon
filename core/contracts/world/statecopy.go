@@ -77,9 +77,7 @@ func (c *StateCopy) Restore(s Store) error {
 				if !copied(f, c.mask) {
 					continue
 				}
-				// Not ComponentType.SetField: a system may have left a value
-				// there that an edit could not.
-				if err := ct.ops.set(p, f.ID, values[0]); err != nil {
+				if err := ct.RestoreField(p, f.ID, values[0]); err != nil {
 					return err
 				}
 				values = values[1:]

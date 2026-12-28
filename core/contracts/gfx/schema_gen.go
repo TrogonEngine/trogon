@@ -405,6 +405,21 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 	return core.UnknownField("gfx.light", id)
 }
 
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *SceneLight) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("gfx.light", id, core.KindUint, v)
+		}
+		c.Type = uint8(v.Uint())
+		return nil
+	}
+	return c.SetField(id, v)
+}
+
 // HashState feeds the authored and runtime fields of SceneLight to h in field ID
 // order, after the component ID. Editor and derived fields are not
 // simulation state and are left out.
@@ -1316,6 +1331,21 @@ func (c *MorphWeights) SetField(id core.FieldID, v core.Value) error {
 		return nil
 	}
 	return core.UnknownField("gfx.morph_weights", id)
+}
+
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *MorphWeights) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("gfx.morph_weights", id, core.KindArray, v)
+		}
+		c.Targets = v.Array()
+		return nil
+	}
+	return c.SetField(id, v)
 }
 
 // HashState feeds the authored and runtime fields of MorphWeights to h in field ID
