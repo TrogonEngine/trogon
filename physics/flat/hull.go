@@ -258,6 +258,20 @@ func (p *poly) round(im *impact, d vec, outer, inner float64) {
 		first, im.hit = t, true
 		im.t = clamp(b-math.Sqrt(max(0, float64(outer*outer)-float64(h*h))), 0, t)
 		im.n, _ = normalize(sub(scale(d, im.t), v))
+		if p.n == 1 {
+			continue
+		}
+		// So near the end of a side that only the corner is met deep enough,
+		// it is still the side that is touched first.
+		for _, side := range [2]int{i, (i + p.n - 1) % p.n} {
+			a := p.v[side]
+			e := sub(p.next(side), a)
+			u, den := dot(sub(scale(d, im.t), a), e), dot(p.m[side], d)
+			if den < 0 && u > 0 && u < dot(e, e) {
+				im.t, im.n = clamp((-dot(p.m[side], a)-outer)/-den, 0, t), p.m[side]
+				break
+			}
+		}
 	}
 	im.deep = first
 }

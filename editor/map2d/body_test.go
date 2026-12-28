@@ -197,7 +197,7 @@ func TestBodyReplay(t *testing.T) {
 	}
 	a, b, c := play(false, 1), play(true, 1), play(false, 2)
 	// This rotating, bouncing ball must produce the same bits on every CPU.
-	const want = "c6b367ef841f5434e9120be1d840a55d116576bf88978d35bc07d24fec5f4697"
+	const want = "e578ee912f744046ee86001e9767c1d6fb8d118b930a2ea5fca0498c21ed4f04"
 	if hex.EncodeToString(a.Hash[:]) != want {
 		t.Fatalf("tick %d, state hash %x, want %s", a.Ticks, a.Hash, want)
 	}
