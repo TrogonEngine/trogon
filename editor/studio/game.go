@@ -24,6 +24,7 @@ type gameView struct {
 	host, stopping               *gamepreview.Host
 	frame                        *image.RGBA
 	version                      int
+	stale                        bool // the game began with edits that are not saved
 }
 
 func (g *gameView) close() error {
@@ -77,6 +78,7 @@ func (e *studio) startGame() {
 	e.leaveControls()
 	e.ctrl = false
 	e.game.host = h
+	e.game.stale = cfg.Snapshot == nil && e.unsaved()
 	e.plugPads()
 	h.Slow(playSpeeds[e.playing.slow].part)
 	e.held = false
@@ -127,7 +129,11 @@ func (e *studio) showGame(status gamepreview.Status, img *image.RGBA) {
 		g.version++
 		e.painted = image.Point{}
 	}
-	if msg := e.gameStatus(status); msg != e.status {
+	msg := e.gameStatus(status)
+	if g.stale && status.Problem == "" {
+		msg += " · without the unsaved edits"
+	}
+	if msg != e.status {
 		e.status = msg
 		if status.Problem != "" {
 			e.failed = msg
