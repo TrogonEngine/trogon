@@ -19,8 +19,10 @@ const (
 // LogFile is a rotating log: name.log is written until the next write
 // would pass the size cap, then name.log becomes name.1.log, name.1.log
 // becomes name.2.log and so on, and the oldest past the file count is
-// removed. Files × size bounds the disk it uses. It is safe for
-// concurrent use; wrap it in a slog handler.
+// removed. Files × size bounds the disk it uses, except while the files
+// cannot be moved, as in a folder that became read-only: then name.log grows
+// past the cap, so that no line is lost, and it tries again now and then. It
+// is safe for concurrent use; wrap it in a slog handler.
 type LogFile struct {
 	mu       sync.Mutex
 	dir      string
@@ -29,6 +31,7 @@ type LogFile struct {
 	files    int
 	f        *os.File
 	size     int64
+	retry    int64 // after a failed rotation: the size to try the next at
 	closed   bool
 }
 
@@ -119,9 +122,15 @@ func (l *LogFile) Write(b []byte) (int, error) {
 	if int64(len(b)) > l.maxBytes {
 		b = b[:l.maxBytes]
 	}
-	if l.size > 0 && l.size+int64(len(b)) > l.maxBytes {
+	if after := l.size + int64(len(b)); l.size > 0 && after > max(l.maxBytes, l.retry) {
+		l.retry = 0
 		if err := l.rotate(); err != nil {
-			return 0, err
+			if l.f == nil {
+				if open := l.open(); open != nil {
+					return 0, errors.Join(err, open)
+				}
+			}
+			l.retry = l.size + max(l.maxBytes/10, 1)
 		}
 	}
 	w, err := l.f.Write(b)
