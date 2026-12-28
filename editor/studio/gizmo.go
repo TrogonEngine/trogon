@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -96,9 +97,13 @@ func (e *studio) gizmoFrame(size image.Point) (gizmoFrame, bool) {
 	}
 	if !e.localPivot && len(e.group) > 1 {
 		g.pivot = vec{}
-		for _, obj := range e.nodes {
-			if e.marked(obj.id) {
-				g.pivot = g.pivot.Add(obj.pose.Position.Mul(1 / float32(len(e.group))))
+		marked := make(map[uuid.UUID]bool, len(e.group))
+		for _, id := range e.group {
+			marked[id] = true
+		}
+		for i := range e.nodes {
+			if marked[e.nodes[i].id] {
+				g.pivot = g.pivot.Add(e.nodes[i].pose.Position.Mul(1 / float32(len(e.group))))
 			}
 		}
 	}

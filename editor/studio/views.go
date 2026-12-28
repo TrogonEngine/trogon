@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"unicode/utf8"
+	"uuid"
 
 	"github.com/trogonengine/trogon/editor/project"
 )
@@ -66,6 +67,10 @@ func (v *viewport) camera3D() project.Camera {
 	return project.Camera{Focus: v.focus, Distance: v.distance, Yaw: v.yaw, Pitch: v.pitch, Ortho: v.ortho}
 }
 
+func (v *viewport) setCamera3D(c project.Camera) {
+	v.focus, v.distance, v.yaw, v.pitch, v.ortho = c.Focus, c.Distance, c.Yaw, c.Pitch, c.Ortho
+}
+
 func (e *studio) setCamera(c project.Camera) {
 	e.view.focus, e.view.distance = c.Focus, c.Distance
 	if e.flat {
@@ -115,17 +120,30 @@ func (e *studio) slot() **project.Camera {
 }
 
 // keepCamera notes where the view in front looks from, before it changes to
-// another scene or between 2D and 3D.
+// another scene or between 2D and 3D. The view of a player is not kept: it
+// ends with Play.
 func (e *studio) keepCamera() {
 	if e.remembers() {
 		now := e.view.camera3D()
+		if e.borrowed() {
+			now, e.sim.eyes = e.sim.before, now
+		}
 		*e.slot() = &now
 	}
+}
+
+// borrowed reports whether the 3D view in front belongs to a player.
+func (e *studio) borrowed() bool {
+	return e.sim != nil && e.sim.player != (uuid.UUID{}) && !e.flat
 }
 
 // recallCamera puts the view back where it was in this scene.
 func (e *studio) recallCamera() {
 	if !e.remembers() {
+		return
+	}
+	if e.borrowed() {
+		e.view.setCamera3D(e.sim.eyes)
 		return
 	}
 	if was := *e.slot(); was != nil {
