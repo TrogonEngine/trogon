@@ -27,13 +27,16 @@ type space struct {
 	kin, prior  []shape
 	pushes      []translation
 	crushed     []physics.Crushed
-	statics     []shape // static colliders and mesh triangles, sorted by stable ID
-	keys        []shape // the static colliders statics was built from (a mesh is one record)
-	scan        []shape // this tick's static colliders, compared with keys
-	order       []int   // scan indices in stable ID order, validated each tick
-	keyAt       []int   // inverse of order, discarded on restore
-	changedKeys []int   // bounded scratch for sparse changes, in scan order
-	loading     int     // mesh colliders whose mesh is not loaded yet
+	statics     []shape     // static colliders and mesh triangles, sorted by stable ID
+	keys        []shape     // the static colliders statics was built from (a mesh is one record)
+	scan        []shape     // this tick's static colliders, compared with keys
+	order       []int       // scan indices in stable ID order, validated each tick
+	keyAt       []int       // inverse of order, discarded on restore
+	changedKeys []int       // bounded scratch for sparse changes, in scan order
+	changedIDs  []uuid.UUID // of the keys that the last full comparison found changed, added or gone
+	stirs       []shape     // the bounds of the statics that changed in this step, before and after
+	stirTree    bvh         // over stirs
+	loading     int         // mesh colliders whose mesh is not loaded yet
 	tree        bvh
 	grid        dynamicGrid
 	trigGrid    dynamicGrid

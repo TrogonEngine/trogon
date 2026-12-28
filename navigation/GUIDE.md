@@ -160,7 +160,7 @@ The front of the longest-waiting line enters first, with ties broken by stable I
 
 ## Navigation meshes
 
-A [Mesh](navmesh.go) covers the ground of a 3D level with convex polygons, for one size of agent. [`BakeMesh`](navmesh.go) builds it from `Solid`s: boxes, spheres, capsules, triangle meshes and height fields, each placed by a `Transform`. The [colliders](colliders/colliders.go) package makes them from the static colliders and grounds of the physics contract. Triggers and kinematic colliders are left out.
+A [Mesh](navmesh.go) covers the ground of a 3D level with convex polygons, for one size of agent. [`BakeMesh`](navmesh.go) builds it from `Solid`s: boxes, spheres, capsules, convex solids, triangle meshes and height fields, each placed by a `Transform`. The [colliders](colliders/colliders.go) package makes them from the static colliders and grounds of the physics contract. Mesh, hull and compound colliders need the vertices and triangles of their mesh asset. `colliders.Solid` returns false for what is left out: triggers, kinematic colliders, and those three without a usable mesh.
 
 ~~~go
 mesh, err := nav.BakeMesh(nav.MeshConfig{
@@ -181,7 +181,7 @@ The bake works as Recast does. It voxelizes the solids, then keeps the tops that
 
 The mesh is baked in square tiles of `TileSize` cells. When a collider moves, is added or is removed, call `Rebake` with all the solids and the bounds of the change: before and after a move. It rebuilds only the tiles in reach and returns a new mesh, leaving the old one as it was. The same solids and configuration bake the same bytes of `MarshalBinary` on every processor, and a rebaked tile matches a fresh bake.
 
-`MeshQuery.Find` snaps both ends to the mesh within `Extents`, runs A* over the polygons, and pulls a string through the corridor. Corners of the path touch walls and polygon corners. They are the corners seen from above, so a straight walk between them can pass through a hill. Set `Bends` to add a point wherever the mesh under the path bends. A path that cannot reach the goal ends at the closest point the search reached; `Reason` says why. Searches start and end at the centres of their polygons, so the corridor depends on the two polygons alone. A `PathCache` reuses it for any points in the same pair, until a tile the search touched is rebaked. A query reuses its memory, so a warm one allocates nothing. Use one query per goroutine.
+`MeshQuery.Find` snaps both ends to the mesh within `Extents`, runs A* over the polygons, and pulls a string through the corridor. Corners of the path touch walls and polygon corners. They are the corners seen from above, so a straight walk between them can pass through a hill. Set `Bends` to add a point wherever the mesh under the path bends. A path that cannot reach the goal ends at the closest point of the polygons the search reached; `Reason` says why, and is `Forbidden` only if ground closed to the profile leads to the goal. Searches take their ends to the nearest square metre of a large polygon, so an agent takes the door beside it. A `PathCache` reuses the corridor for any two points on the same squares, until a tile the search touched is rebaked. It reuses a path that did not reach its goal only for that very goal. A query reuses its memory, so a warm one allocates nothing. Use one query per goroutine.
 
 `UnmarshalBinary` loads a mesh from the bytes of `MarshalBinary` without the solids, and refuses damaged bytes. A loaded mesh gives the same paths and can be rebaked.
 
