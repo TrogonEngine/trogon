@@ -266,9 +266,9 @@ type fontState struct {
 	gen    uint64
 	chains map[Font]*family
 	faces  map[faceKey]*face
-	// faceCount is the length of the embedded chain the chains were built
-	// on. System fallback discovery lengthens it.
-	faceCount atomic.Int64
+	// found counts the discoveries of system CJK fonts, which lengthen the
+	// embedded chain.
+	found atomic.Uint64
 
 	paras paraCache
 }
@@ -309,7 +309,6 @@ func (sh *Shaper) chain(f Font) *family {
 		base = sh.families[1]
 	}
 	st := &sh.ext
-	st.faceCount.Store(int64(len(base.faces)))
 	fs := sh.fonts()
 	name := f.Family
 	if name == "" {

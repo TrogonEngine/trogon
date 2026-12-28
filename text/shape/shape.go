@@ -483,10 +483,10 @@ func (sh *Shaper) layoutPart(p part, size float64, f Font, rtl bool) *Line {
 	return sh.shape(p.text[p.start:p.end]+p.tail, size, f, rtl, &p)
 }
 
-// shape lays out s. of names the paragraph that s is a part of, or is nil.
-func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part) *Line {
-	// Discover fallback fonts once per shaper when the corresponding script
-	// appears. New faces can change the shaping of cached lines.
+// discover looks for the system fonts that s needs, once per shaper and
+// script. New faces can change the shaping of cached lines. Call it with sh.mu
+// held.
+func (sh *Shaper) discover(s string) {
 	if !sh.cjkChecked {
 		for _, r := range s {
 			if !isCJK(r) {
@@ -498,6 +498,7 @@ func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part) *Lin
 				}
 			}
 			sh.cjkChecked = true
+			sh.ext.found.Add(1) // drops the paragraphs
 			sh.lines.clear()
 			break
 		}
@@ -519,6 +520,11 @@ func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part) *Lin
 			break
 		}
 	}
+}
+
+// shape lays out s. of names the paragraph that s is a part of, or is nil.
+func (sh *Shaper) shape(s string, size float64, f Font, rtl bool, of *part) *Line {
+	sh.discover(s)
 	fam := sh.chain(f)
 	l := &Line{text: s, rtl: rtl}
 	m := fam.faces[0].at(size).Metrics()

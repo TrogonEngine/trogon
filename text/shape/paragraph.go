@@ -81,18 +81,26 @@ func (sh *Shaper) Paragraph(text string, o Options) *Paragraph {
 	}
 	key := paraKey{text, o}
 	fs := sh.fonts()
-	// Read before the layout: a paragraph laid out while the fonts change is
-	// then outdated. Both only grow, so any change gives another sum.
-	gen := fs.gen.Load() + uint64(sh.added.Load())
+	// All only grow, so any change gives another sum.
+	fontGen := func() uint64 { return fs.gen.Load() + uint64(sh.added.Load()) + sh.ext.found.Load() }
 	cacheable := o.Size == o.Size && o.LineHeight == o.LineHeight && o.Spacing == o.Spacing
 	if cacheable {
-		if p := sh.ext.paras.get(key, fs, gen, sh.ext.faceCount.Load()); p != nil {
+		if p := sh.ext.paras.get(key, fs, fontGen()); p != nil {
 			return p
 		}
 	}
+	// A later line can need a system font that also serves an earlier one.
+	sh.mu.Lock()
+	sh.init()
+	sh.discover(text)
+	sh.discover(o.Ellipsis)
+	sh.mu.Unlock()
+	// Read before the layout: a paragraph laid out while the fonts change is
+	// then outdated.
+	gen := fontGen()
 	p := sh.paragraph(text, o)
 	if cacheable {
-		sh.ext.paras.put(key, p, fs, gen, sh.ext.faceCount.Load())
+		sh.ext.paras.put(key, p, fs, gen)
 	}
 	return p
 }
@@ -108,31 +116,30 @@ type paraKey struct {
 
 // paraCache holds recent paragraphs. Any change of the fonts empties it.
 type paraCache struct {
-	mu    sync.Mutex
-	src   *Fonts
-	gen   uint64
-	faces int64
-	m     map[paraKey]*Paragraph
+	mu  sync.Mutex
+	src *Fonts
+	gen uint64
+	m   map[paraKey]*Paragraph
 }
 
-func (c *paraCache) get(k paraKey, src *Fonts, gen uint64, faces int64) *Paragraph {
+func (c *paraCache) get(k paraKey, src *Fonts, gen uint64) *Paragraph {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.src != src || c.gen != gen || c.faces != faces {
+	if c.src != src || c.gen != gen {
 		return nil
 	}
 	return c.m[k]
 }
 
-func (c *paraCache) put(k paraKey, p *Paragraph, src *Fonts, gen uint64, faces int64) {
+func (c *paraCache) put(k paraKey, p *Paragraph, src *Fonts, gen uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
 		c.m = make(map[paraKey]*Paragraph, paraCacheSize)
 	}
-	if c.src != src || c.gen != gen || c.faces != faces {
+	if c.src != src || c.gen != gen {
 		clear(c.m)
-		c.src, c.gen, c.faces = src, gen, faces
+		c.src, c.gen = src, gen
 	}
 	if len(c.m) >= paraCacheSize {
 		for old := range c.m { // any one
