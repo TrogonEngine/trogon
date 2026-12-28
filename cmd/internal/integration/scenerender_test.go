@@ -125,6 +125,25 @@ func (a *sceneApp) frameUntil(t *testing.T, what string, cond func(*gfx.FramePac
 	return last
 }
 
+// settle runs frames until the scene is steady: nothing loads or builds in
+// the background, and some frames in a row made and freed no GPU object.
+func (a *sceneApp) settle(t *testing.T) {
+	t.Helper()
+	reg := a.app.MustResource[assets.Registry]()
+	var last null.Counts
+	still := 0
+	a.frameUntil(t, "a steady scene", func(*gfx.FramePacket) bool {
+		n, st := a.dev.Device().Counts(), a.rp.Renderer().Stats()
+		if n.Creates != last.Creates || n.Releases != last.Releases ||
+			reg.Pending() != 0 || st.Pipelines.Pending != 0 || st.PendingBVHs != 0 {
+			still = 0
+		}
+		last = n
+		still++
+		return still > 8
+	})
+}
+
 func near(a, b mgl32.Vec3) bool { return a.Sub(b).Len() < 1e-4 }
 
 // TestSceneRenderDrawsTheWorld: entities with gfx.mesh_instance and
@@ -216,7 +235,9 @@ func TestSceneRenderDrawsTheWorld(t *testing.T) {
 		return false
 	})
 
-	// A steady frame allocates nothing.
+	// A steady frame allocates nothing. The count covers every goroutine, so
+	// the texture and the search for the missing mesh must be done.
+	a.settle(t)
 	if n := testing.AllocsPerRun(50, func() { _ = a.app.Frame(time.Second / 60) }); n != 0 {
 		t.Errorf("a steady frame allocates %v times", n)
 	}

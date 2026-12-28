@@ -826,6 +826,38 @@ func TestLoadingHoldsBodies(t *testing.T) {
 	}
 }
 
+// A step that waits for a mesh has no contact events and no breaks: those
+// of the step before it do not come again.
+func TestLoadingRepeatsNoEvents(t *testing.T) {
+	g := uuid.UUID{8}
+	m := meshes(g, quad(5))
+	m.Hold(true)
+	sc := newScene(t, m)
+	sc.floor()
+	// It lands as the joint breaks.
+	sc.body(2, vec3{0, .5, 0}, ident(), cube(.5), nil)
+	e := sc.body(3, vec3{5, 5, 0}, ident(), cube(.5), func(b *physics.RigidBody) { b.Mass = 100 })
+	sc.join(e, nobody, func(j *physics.Joint) { j.Kind, j.BreakForce = physics.JointBall, 1 })
+	sc.tick(1)
+	if c, b := sc.sp.Contacts(), sc.sp.Breaks(); len(c) != 1 || c[0].Phase != physics.TriggerEnter || len(b) != 1 {
+		t.Fatalf("contacts %v, breaks %v", c, b)
+	}
+	c := physics.DefaultCollider()
+	c.Shape, c.Mesh = physics.ShapeMesh, g
+	sc.solid(7, vec3{500, 0, 0}, ident(), c)
+	for range 3 {
+		sc.tick(1)
+		if c, b := sc.sp.Contacts(), sc.sp.Breaks(); sc.sp.Loading() != 1 || len(c) != 0 || len(b) != 0 {
+			t.Fatalf("loading %d: contacts %v, breaks %v", sc.sp.Loading(), c, b)
+		}
+	}
+	m.Hold(false)
+	sc.tick(1)
+	if c := sc.sp.Contacts(); len(c) != 1 || c[0].Phase != physics.TriggerStay {
+		t.Errorf("loaded, the contacts are %v", c)
+	}
+}
+
 // BenchmarkBodies is a tick of 500 bodies: a heap kept awake, the same one
 // while it falls, and stacks asleep.
 func BenchmarkBodies(b *testing.B) {

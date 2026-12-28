@@ -142,25 +142,69 @@ func (m *motion) advance(ch *Character, rate int) {
 	turn -= math.Floor(turn)
 	ch.Stride = (ch.Stride + uint64(float64(turn*(1<<32)))) % (1 << 32)
 
-	if ch.Moving != ch.Motion {
-		ch.Moving, ch.Moved = ch.Motion, 0
-		return
+	if ch.Again || ch.Moving != ch.Motion {
+		m.leave(ch)
+		ch.Moving, ch.Moved, ch.Again = ch.Motion, 0, false
+	} else if c, ok := m.clips[ch.Moving]; ok {
+		ch.Moved = m.next(c, ch.Moved, rate)
+	} else {
+		ch.Moved = 0
 	}
+	if c, ok := m.clips[ch.Left]; ok {
+		if left := min(ch.Fading, m.shown(c, ch.LeftAt)); left > step(rate) {
+			ch.LeftAt, ch.Fading = m.next(c, ch.LeftAt, rate), left-step(rate)
+			return
+		}
+	}
+	ch.Left, ch.LeftAt, ch.Fading = 0, 0, 0
+}
+
+// leave lets the motion that plays fade out from where it is. There is room
+// for one, so of two that go the one that shows more stays.
+func (m *motion) leave(ch *Character) {
 	c, ok := m.clips[ch.Moving]
 	if !ok {
-		ch.Moved = 0
 		return
 	}
-	clip := &m.rig.Clips[c]
-	end := uint64(clip.Duration) * anim.One
-	switch {
-	case clip.Loop:
-		ch.Moved = (ch.Moved%end + step(rate)) % end
-	case ch.Moved < end:
-		ch.Moved = min(ch.Moved+step(rate), end)
-	default:
-		ch.Moved = end
+	n := m.shown(c, ch.Moved)
+	if l, ok := m.clips[ch.Left]; ok && n*m.fade(l) <= min(ch.Fading, m.shown(l, ch.LeftAt))*m.fade(c) {
+		return
 	}
+	ch.Left, ch.LeftAt, ch.Fading = ch.Moving, ch.Moved, n
+}
+
+// fade is how long a clip fades in and out, in 16.16 clip ticks.
+func (m *motion) fade(clip uint16) uint64 {
+	if f := m.rig.Clips[clip].Fade; f > 0 {
+		return uint64(f) * anim.One
+	}
+	return defaultFade * anim.One
+}
+
+// next is where a motion is a tick after at. One that loops goes back by
+// whole loops, but only to where it has faded in.
+func (m *motion) next(clip uint16, at uint64, rate int) uint64 {
+	c := &m.rig.Clips[clip]
+	end := uint64(c.Duration) * anim.One
+	if !c.Loop {
+		return min(min(at, end)+step(rate), end)
+	}
+	in := (m.fade(clip) + end - 1) / end * end
+	if at += step(rate); at >= in+end {
+		at = in + at%end
+	}
+	return at
+}
+
+// shown is how much of its fade a motion has at a place: all of it between
+// the fade in and the fade out.
+func (m *motion) shown(clip uint16, at uint64) uint64 {
+	c := &m.rig.Clips[clip]
+	n := min(at, m.fade(clip))
+	if end := uint64(c.Duration) * anim.One; !c.Loop {
+		n = min(n, end-min(at, end))
+	}
+	return n
 }
 
 // done reports whether a character's motion has played to its end, or it
@@ -171,7 +215,7 @@ func (m *motion) done(ch *Character) bool {
 		return true
 	}
 	clip := &m.rig.Clips[c]
-	return ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
+	return !ch.Again && ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
 }
 
 // err says what is wrong with the motion a character asks for.
@@ -194,24 +238,21 @@ func (m *motion) pose(dst, other anim.Pose, ch *Character) {
 		sample(other, m.gait[k+1])
 		dst.Blend(other, float32(w), nil)
 	}
-	c, ok := m.clips[ch.Moving]
-	if !ok || ch.Moving != ch.Motion {
-		return
+	over := func(name core.Text, at, most uint64) {
+		c, ok := m.clips[name]
+		if !ok {
+			return
+		}
+		if n := min(most, m.shown(c, at)); n > 0 {
+			if clip := &m.rig.Clips[c]; clip.Loop {
+				at %= uint64(clip.Duration) * anim.One
+			}
+			m.rig.SampleClip(other, c, at)
+			dst.Blend(other, float32(float64(n)/float64(m.fade(c))), nil)
+		}
 	}
-	clip := &m.rig.Clips[c]
-	fade := float64(defaultFade)
-	if clip.Fade > 0 {
-		fade = float64(clip.Fade)
-	}
-	fade *= float64(anim.One)
-	weight := min(1, float64(ch.Moved)/fade)
-	if end := uint64(clip.Duration) * anim.One; !clip.Loop {
-		weight = min(weight, float64(end-min(ch.Moved, end))/fade)
-	}
-	if weight > 0 {
-		m.rig.SampleClip(other, c, ch.Moved)
-		dst.Blend(other, float32(weight), nil)
-	}
+	over(ch.Left, ch.LeftAt, ch.Fading)
+	over(ch.Moving, ch.Moved, math.MaxUint64)
 }
 
 // animator is SystemAnimate. What it holds is scratch, so that a tick

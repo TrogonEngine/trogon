@@ -25,6 +25,7 @@
 package screenui
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/binary"
 	"errors"
@@ -139,6 +140,9 @@ type Pass struct {
 
 	frame  uint64
 	groups map[binding]group
+
+	edits uint64
+	seen  int // View at the last ViewRevision
 }
 
 // Stats describes the screen targets and resources currently retained by a pass.
@@ -159,7 +163,24 @@ type layer struct {
 	bounds  image.Rectangle
 	first   *byte // identifies a replaced pixel slice even when Image is reused
 	opacity float32
-	panes   []Pane
+	panes   []Pane // with their own copies of the uniforms
+}
+
+// setPanes copies the panes and reports whether they are others than before.
+func (l *layer) setPanes(panes []Pane) bool {
+	changed := len(panes) != len(l.panes)
+	for len(l.panes) < len(panes) {
+		l.panes = append(l.panes, Pane{})
+	}
+	l.panes = l.panes[:len(panes)]
+	for i := range panes {
+		to, from := &l.panes[i], &panes[i]
+		if to.Blur != from.Blur || !bytes.Equal(to.Uniforms, from.Uniforms) {
+			to.Blur, to.Uniforms = from.Blur, append(to.Uniforms[:0], from.Uniforms...)
+			changed = true
+		}
+	}
+	return changed
 }
 
 type binding struct {
@@ -330,11 +351,17 @@ func (p *Pass) Show(layers []Layer) (err error) {
 	}
 	for i := range layers {
 		l := &p.layers[i]
+		before := l.opacity
 		l.opacity = min(max(layers[i].Opacity, 0), 1)
 		if l.image == nil || layers[i].Opacity != layers[i].Opacity {
 			l.opacity = 0
 		}
-		l.panes = append(l.panes[:0], layers[i].Panes...)
+		if l.setPanes(layers[i].Panes) || l.opacity != before {
+			p.edits++
+		}
+	}
+	if len(layers) != p.shown {
+		p.edits++
 	}
 	for i := len(layers); i < len(p.layers); i++ { // a closed menu frees its texture
 		p.r.Defer(p.layers[i].texture.Resource())
@@ -357,6 +384,7 @@ func (p *Pass) upload(l *layer, from *Layer) error {
 		} else if from.Dirty != img.Rect {
 			if writer, ok := p.r.Device().(regionWriter); ok {
 				r := from.Dirty.Sub(img.Rect.Min)
+				p.edits++
 				return writer.WriteTextureRegion(l.texture, uint32(r.Min.X), uint32(r.Min.Y), uint32(r.Dx()), uint32(r.Dy()), p.pack(img, from.Dirty))
 			}
 		}
@@ -373,6 +401,7 @@ func (p *Pass) upload(l *layer, from *Layer) error {
 		}
 		l.texture, l.bounds = t, img.Rect
 	}
+	p.edits++
 	if err := dev.WriteTexture(l.texture, 0, 0, img.Pix[:img.Stride*size.Y]); err != nil {
 		return err
 	}
@@ -407,6 +436,7 @@ func (p *Pass) Close() {
 		p.r.Defer(p.layers[i].texture.Resource())
 	}
 	p.layers, p.shown, p.packed = nil, 0, nil
+	p.edits++
 	p.freeScreens()
 	for k, g := range p.groups {
 		p.r.Defer(g.id.Resource())
@@ -424,6 +454,17 @@ func (p *Pass) freeScreens() {
 		p.r.Defer(t.Resource())
 	}
 	p.screen, p.copies = 0, p.copies[:0]
+}
+
+// ViewRevision tells a renderer that reuses unchanged views to draw again
+// when [Pass.Show] brings other pictures, panes or opacities, or View is
+// another. The same layers in each frame let it rest.
+func (p *Pass) ViewRevision() uint64 {
+	if p.seen != p.View {
+		p.seen = p.View
+		p.edits++
+	}
+	return p.edits
 }
 
 // Name implements [gfx.Pass].

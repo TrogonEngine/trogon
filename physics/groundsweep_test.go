@@ -79,7 +79,7 @@ func TestSweepGroundsMisses(t *testing.T) {
 		}
 	}
 	// Just far enough reaches it. (One that ends exactly at the touch may
-	// miss by rounding, as [space.advance] does for the statics.)
+	// miss by rounding, as [shape.stop] does for the statics.)
 	if h := cast(sp, vec3{2, 3, 2}, vec3{2, 3, 2}, .5, vec3{0, -1, 0}, 3-.5-skin+1e-3, 1); !h.hit || !within(h.dist, 3-.5-skin, 1e-5) {
 		t.Errorf("a sweep that ends just past the touch: %+v", h)
 	}

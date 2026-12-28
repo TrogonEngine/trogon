@@ -461,6 +461,30 @@ func TestNothingTunnels(t *testing.T) {
 	}
 }
 
+// Nor does what comes in at a shallow angle, close to the floor for long.
+func TestNothingTunnelsAtShallowAngles(t *testing.T) {
+	for _, c := range []physics.Collider{ball(.05), capsule(.05, .2)} {
+		for _, speed := range []float32{200, 400, 700, 900} {
+			for _, deg := range []float64{1, 2, 3, 5, 8, 12, 20} {
+				sc := newScene(t)
+				_ = sc.sp.SetGravity(vec3{})
+				sc.solid(1, vec3{0, -.1, 0}, ident(), box(vec3{400, .1, 400}))
+				s, k := math.Sincos(deg * math.Pi / 180)
+				e := sc.body(2, vec3{0, 1, 0}, ident(), c, func(b *physics.RigidBody) {
+					b.LinearVelocity = vec3{speed * float32(k), -speed * float32(s), 0}
+				})
+				for range 25 { // over the floor
+					sc.tick(1)
+					if p := sc.pos(e); p[1] < 0 {
+						t.Errorf("radius %v at %v m/s, %v degrees: ended at %v", c.Radius, speed, deg, p)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
 // quad is a square of the given half size in the XZ plane, of two
 // triangles.
 func quad(h float32) *assets.Mesh { return grid(h, 1) }

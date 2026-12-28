@@ -148,8 +148,16 @@ func decodePSD(data []byte, lim assets.Limits) (*image.NRGBA, error) {
 	// picture's transparency, over white. Otherwise it is a channel that
 	// someone added, which games use as alpha too.
 	matte := false
-	if layers.take(4 * version); len(layers.b) >= 2 {
+	size = layers.u32()
+	if version == 2 {
+		size |= layers.u32()
+	}
+	if size != 0 {
 		matte = int16(layers.u16()) < 0
+	} else {
+		// Files with 16 bits keep their layers in a tagged block instead.
+		layers.take(layers.u32()) // the global mask
+		matte = psdMatte(layers, version)
 	}
 	used := min(channels, colors+1)
 	row := w * depth / 8
@@ -217,6 +225,33 @@ func decodePSD(data []byte, lim assets.Limits) (*image.NRGBA, error) {
 		}
 	}
 	return img, nil
+}
+
+// psdMatte looks for merged transparency in the tagged blocks after the
+// layers of a Photoshop file.
+func psdMatte(r *reader, version int) bool {
+	for len(r.b) >= 12 {
+		if sig := string(r.take(4)); sig != "8BIM" && sig != "8B64" {
+			return false
+		}
+		key := string(r.take(4))
+		n := r.u32()
+		if version == 2 {
+			switch key { // the blocks with a long length in a .psb
+			case "LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD":
+				n = n<<32 | r.u32()
+			}
+		}
+		block := &reader{b: r.take(n), order: r.order}
+		switch {
+		case key == "Mt16" || key == "Mtrn":
+			return true
+		case key == "Lr16" && int16(block.u16()) < 0:
+			return true
+		}
+		r.take(-n & 3)
+	}
+	return false
 }
 
 // unpackBits fills dst from PackBits data, and reports whether it did.

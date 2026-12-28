@@ -37,7 +37,7 @@ Reflections and both kinds of probe light take tubes. Projected decals and ocean
 
 Light channels say which lights reach which objects: a hero light that leaves the set alone, or a menu character lit apart from its room. There are eight, one per bit, in `Channels` on `gfx.Instance`, `gfx.Light` and the sun, and in `channels` on their scene components. A light reaches an object when they share a channel. Zero, the default, is every channel.
 
-Ray-traced and mapped shadows skip blockers outside the light's channels. The reference tracer, reflections, per-pixel indirect light and dynamic probes apply the channel rule to directly lit hits. Set `dynamicgi.Surface.Channels` for proxy surfaces. Bounced radiance in a probe remains shared by all receivers. Contact shadows, fog, water, particles and decals ignore channels.
+Ray-traced and mapped shadows skip blockers outside the light's channels. The reference tracer, reflections, caustics, per-pixel indirect light and dynamic probes apply the channel rule to directly lit hits. Set `dynamicgi.Surface.Channels` for proxy surfaces. Bounced radiance in a probe remains shared by all receivers. Contact shadows, fog, water, particles and decals ignore channels.
 
 The first frame with a channel, a tube, a colour picture or a moon builds a second variant of the materials and ray programs in use, in the background. Until it is ready, every light reaches everything and a tube shines as a two-sided rectangle. Other scenes pay nothing. A shadow map that leaves objects out is culled on the CPU.
 
@@ -52,6 +52,8 @@ Surfaces, lit particles, water glitter, reflections and both kinds of indirect l
 In raster views, the moon casts short screen-space contact shadows on opaque surfaces, decals and ocean water. A single shadow-casting directional light has the full eight bits of contact visibility. Two use four bits each, decoded before bilinear filtering. The pass leaves the ambient occlusion and bent normal channels available. Low quality and `Environment.NoContactShadows` turn contacts off for both lights.
 
 With ray tracing active, opaque PBR materials use a separate moon visibility ray even beyond the last cascade. A shadow-casting moon shares the intermediate visibility byte with the sun, four bits each before spatial filtering. Transparent materials, deep hair, water, particles and fog keep the maps. Room probes leave out a moon that casts shadows, as they capture no map for it.
+
+Rays follow each light's `Shadows` field. A sun, moon or lamp without it shines through everything, in ray-traced, path-traced and reference pictures as in raster ones. Dynamic probes are the exception: walls block every light on its way to them. A lamp with `Shadows` that has no map in the view, because the maps ran out or no visible surface needed one, still casts its shadow in reflections and indirect light.
 
 ## Glass shadows
 

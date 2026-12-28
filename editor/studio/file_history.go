@@ -575,21 +575,29 @@ func (e *studio) rollBack(seq uint64, dir string, undo bool) {
 // follows the disk by itself.
 func (e *studio) reread(changed []filehistory.Record) error {
 	var errs []error
+	// Any open scene can show a prefab, also through another prefab.
+	prefabs := slices.ContainsFunc(changed, func(r filehistory.Record) bool {
+		return path.Ext(strings.TrimSuffix(r.Path, ".meta")) == ".prefab"
+	})
+	for _, s := range e.open {
+		name := path.Clean(filepath.ToSlash(s.Path))
+		if !prefabs && !slices.ContainsFunc(changed, func(r filehistory.Record) bool { return r.Path == name }) {
+			continue
+		}
+		data, err := os.ReadFile(s.Document.Source().Path)
+		if err == nil {
+			err = s.Document.InspectExternal(sha256.Sum256(data))
+		}
+		if c, ok := errors.AsType[*document.Conflict](err); ok {
+			e.closeSheet()
+			e.ask(c) // the scene was edited meanwhile
+		} else if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
+	}
 	for _, r := range changed {
 		if r.Change == filehistory.Deleted {
 			continue
-		}
-		if s := e.openedScene(r.Path); s != nil {
-			data, err := os.ReadFile(s.Document.Source().Path)
-			if err == nil {
-				err = s.Document.InspectExternal(sha256.Sum256(data))
-			}
-			if c, ok := errors.AsType[*document.Conflict](err); ok {
-				e.closeSheet()
-				e.ask(c) // the scene was edited meanwhile
-			} else if err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", r.Path, err))
-			}
 		}
 		if e.design.s != nil && filepath.ToSlash(e.design.s.Path()) == r.Path {
 			errs = append(errs, e.reloadScreen())
@@ -633,7 +641,7 @@ func (e *studio) reloadCharacter() error {
 		return fmt.Errorf("%s was edited meanwhile. Saving shows the difference", c.ed.Path())
 	}
 	name, on := c.ed.Path(), c.on
-	err := errors.Join(c.closeSpeech(), c.ed.Close())
+	err := errors.Join(c.closeSpeech(), e.closeStage(), c.ed.Close())
 	ed, openErr := character.Open(e.view.w.App(), e.root, name, document.Recovery{Replay: true})
 	if openErr != nil {
 		*c, e.charPath = characterView{}, ""
@@ -642,6 +650,9 @@ func (e *studio) reloadCharacter() error {
 	*c = characterView{ed: ed, pick: map[string]int{}, on: on}
 	if e.staged {
 		c.stage = newStage()
+		if on {
+			e.enterStage()
+		}
 	}
 	return err
 }

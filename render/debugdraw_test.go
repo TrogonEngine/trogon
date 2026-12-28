@@ -354,3 +354,36 @@ func saveDebug(t *testing.T, name string, img *image.NRGBA) {
 		t.Fatal(err)
 	}
 }
+
+// Skin diffusion draws the scene with a border that the output does not
+// have. The lines and their hidden parts stay where they are without it.
+func TestDebugDrawSkinDiffusion(t *testing.T) {
+	render.SideBySide(t)
+	f := newDebugFixture(t, render.Config{DisableRayTracing: true, AntiAliasing: render.AAOff})
+	style := debugdraw.Style{Color: debugRed, Width: 3}
+	for _, at := range [][2]float32{{1.2, 0}, {.2, -1}, {-1.2, 0}} {
+		a, b := debugLine(at[0], at[1])
+		f.p.Line(a, b, style)
+	}
+	f.p.Line(mgl32.Vec3{1.6, -9, 0}, mgl32.Vec3{1.6, 9, 0}, style)
+	plain := f.draw(1)
+	f.k.Views[0].Lens.SkinDiffusion = true
+	skin := f.draw(1)
+	saveDebug(t, "skin", skin)
+	red, moved := 0, 0
+	for y := range debugH {
+		for x := range debugW {
+			a, b := plain.NRGBAAt(x, y), skin.NRGBAAt(x, y)
+			was, is := a.R > 200 && a.G < 50, b.R > 200 && b.G < 50
+			if was {
+				red++
+			}
+			if was != is {
+				moved++
+			}
+		}
+	}
+	if red < 300 || moved != 0 {
+		t.Errorf("%d of %d line pixels moved", moved, red)
+	}
+}

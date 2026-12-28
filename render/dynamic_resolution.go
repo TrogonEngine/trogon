@@ -52,6 +52,15 @@ func (r *Renderer) scaleOption() float32 {
 	return r.cfg.ResolutionScale
 }
 
+// release puts the chosen scale back in the options of a closed renderer,
+// for the renderer that replaces it.
+func (d *DynamicResolution) release() {
+	if d.r.scaleOption() == d.applied { // else it was set by hand since
+		d.r.autoScale = d.ceiling == 0
+		d.r.cfg.ResolutionScale = orOne(d.ceiling)
+	}
+}
+
 func (d *DynamicResolution) reset(ceiling float32, cooldown int) {
 	d.ceiling, d.applied, d.preset = ceiling, d.r.scaleOption(), d.r.Preset()
 	d.cost, d.slow, d.fast, d.cooldown = 1, 0, 0, cooldown
@@ -169,6 +178,7 @@ func (d *DynamicResolution) apply(scale float32) (bool, error) {
 		option = d.ceiling
 	}
 	err := d.r.SetResolutionScale(option)
+	d.r.scaler = d
 	// Ignore transient costs while targets are recreated. Also space out
 	// retries if a newly registered pass prevents scaling.
 	d.reset(d.ceiling, scaleCooldown)

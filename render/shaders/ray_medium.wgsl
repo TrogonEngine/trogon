@@ -225,13 +225,16 @@ fn ray_medium(origin:vec3<f32>,dir:vec3<f32>,reach:f32,jitter:f32)->vec4<f32>{
                     var toward=plumes.sun.xyz;
                     var lamp=frame.sun_color.rgb;
                     var length_to=RT_FAR;
+                    var shadow_to=0.0;
                     if k==0u {
                         if plumes.sun.w<=0.0 {continue;}
                         if !collision && all(solar<=vec3<f32>(0.0)) {continue;}
+                        shadow_to=sun_reach();
                     } else {
                         let local=plumes.lamps[k-1u];
                         let delta=local.position.xyz-at;
                         length_to=length(delta);
+                        shadow_to=length_to;
                         if length_to>=local.position.w || length_to<=1e-5 {continue;}
                         toward=delta/length_to;
                         let f=length_to/local.position.w;
@@ -246,7 +249,7 @@ fn ray_medium(origin:vec3<f32>,dir:vec3<f32>,reach:f32,jitter:f32)->vec4<f32>{
                         let shadow=plume_depth(at,toward,length_to,16.0,jitter);
                         scale=volume_event.rgb*(0.25*plume_phase(volume_g,dot(dir,toward))*exp(-shadow));
                     }
-                    light+=scale*lamp*visibility(at,toward,length_to,false,frame.light_extra.y);
+                    light+=scale*lamp*visibility(at,toward,shadow_to,false,frame.light_extra.y & 255u);
                 }
                 if collision {return vec4<f32>(color+light,1.0);}
 #endif

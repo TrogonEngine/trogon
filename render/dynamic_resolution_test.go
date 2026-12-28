@@ -264,3 +264,33 @@ func TestDynamicResolutionImage(t *testing.T) {
 		t.Fatal("native frame did not recover")
 	}
 }
+
+// A pass that draws with the scene depth needs one size for both, so skin
+// diffusion then adds no border.
+func TestSkinDiffusionKeepsNativePasses(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{DisableRayTracing: true, AntiAliasing: AAOff})
+	defer closeAll(t, r, dev)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	p.Views[0].Lens.SkinDiffusion = true
+	render := func(want uint32) {
+		t.Helper()
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+		if r.views[0].skinBorder != want {
+			t.Errorf("the border has %d pixels, want %d", r.views[0].skinBorder, want)
+		}
+	}
+	render(24)
+	var ran []string
+	if err := r.RegisterPass(gfx.PassOverlay, namedPass{"overlay", &ran, nil}); err != nil {
+		t.Fatal(err)
+	}
+	render(0)
+	if len(ran) != 1 {
+		t.Errorf("the pass ran %d times", len(ran))
+	}
+}

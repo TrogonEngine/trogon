@@ -75,3 +75,30 @@ func TestDenoiseDirect(t *testing.T) {
 		}
 	}
 }
+
+// The scene reference adds the moon as the picture does.
+func TestReferenceSceneMoon(t *testing.T) {
+	s := referenceCausticStage(t)
+	at := s.floorPixel(0, 0)
+	c := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Scene: true, Raster: true, LightGroups: []ReferenceLightGroup{{Name: "moon", Moon: true}}}
+	sun := captureCaustics(t, s, c).Pixels[at].Beauty()
+	s.p.Moon, s.p.Sun = s.p.Sun, gfx.DirectionalLight{}
+	withExtras(t, s)
+	check := func(name string, want mgl32.Vec3) {
+		t.Helper()
+		f := captureCaustics(t, s, c)
+		p := f.Pixels[at]
+		group := f.LightLayers[0].Pixels[at]
+		t.Log(name, "raster", p.Raster, "beauty", p.Beauty(), "group", group)
+		if p.Beauty().Sub(want).Len() > .001 || p.Raster.Sub(want).Len() > .005 || group.Sub(want).Len() > .001 {
+			t.Errorf("%s: raster %v, beauty %v, group %v, want %v", name, p.Raster, p.Beauty(), group, want)
+		}
+	}
+	check("moon", sun)
+	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	check("shadow", mgl32.Vec3{})
+	s.p.Moon.Shadows = false
+	check("no shadows", sun)
+	s.p.Moon.Channels, s.p.Instances[0].Channels = 1, 2
+	check("other channel", mgl32.Vec3{})
+}

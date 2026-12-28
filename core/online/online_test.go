@@ -385,6 +385,68 @@ func (s *stops) Download(ctx context.Context, slot string) ([]byte, error) {
 	return b, errors.Join(err, s.step())
 }
 
+// TestLostAnswer: the cloud has the upload but the answer is lost, and the
+// player plays on before the next sync. Nobody else has touched the slot, so
+// there is nothing to ask.
+func TestLostAnswer(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	// lose does the next upload with do and loses its answer. The computer
+	// starts again after it.
+	lose := func(do func() error) {
+		t.Helper()
+		a.Syncer = syncer(t, a.Store, &stops{SaveCloud: cloud, n: 2, stop: func() error { return online.ErrOffline }})
+		if err := do(); !errors.Is(err, online.ErrOffline) {
+			t.Fatal(err)
+		}
+		a.Syncer = syncer(t, a.Store, cloud)
+	}
+	sync := func() error { _, err := a.Sync(t.Context()); return err }
+
+	a.save("auto", "1") // the first upload of the slot
+	lose(sync)
+	a.save("auto", "2")
+	a.sync("up:auto ")
+	a.save("auto", "3")
+	lose(sync)
+	a.save("auto", "4")
+	lose(sync) // again
+	a.save("auto", "5")
+	a.sync("up:auto ")
+	a.sync("")
+
+	// Deleting works too, and the save does not come back.
+	a.save("manual-1", "m")
+	lose(sync)
+	do(t, a.Syncer.Delete("manual-1"))
+	a.sync("del:manual-1 ")
+	a.has("manual-1", "")
+
+	// An upload that another computer has replaced since is a real conflict.
+	b := newComputer(t, cloud, 1)
+	b.sync("down:auto ")
+	a.save("auto", "6")
+	lose(sync)
+	b.sync("down:auto ")
+	b.save("auto", "b")
+	b.sync("up:auto ")
+	a.save("auto", "7")
+	c := a.sync("ask:auto ").Conflicts[0]
+
+	// The answer to a conflict uploads as well.
+	b.has("auto", "b")
+	stopped := &stops{SaveCloud: cloud, n: 2, stop: func() error { return online.ErrOffline }}
+	a.Syncer = syncer(t, a.Store, stopped)
+	if err := a.KeepLocal(t.Context(), c); !errors.Is(err, online.ErrOffline) {
+		t.Fatal(err)
+	}
+	a.Syncer = syncer(t, a.Store, cloud)
+	a.save("auto", "8")
+	a.sync("up:auto ")
+	b.sync("down:auto ")
+	b.has("auto", "8")
+}
+
 // TestInterrupted stops a sync before and after each transfer, also when the
 // cloud has the upload but the answer is lost. The next one finishes it
 // without a conflict.

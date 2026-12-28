@@ -132,9 +132,13 @@ In each tick call `Guide.Begin`, step the trees, then move the bodies with one o
 
 - `Body.Advance` without physics.
 - `Body.Velocity` as the horizontal velocity of a `physics.CharacterBody`. Write the new position back to `Body.At`.
-- `Grid.Lead`, `nav.Crowd.Step` and `Grid.Follow`, for agents that walk around each other.
+- `Grid.Lead`, `nav.Crowd.Step`, `Agent.Advance` and `Grid.Follow`, for agents that walk around each other. Those that stand step aside for those that walk.
 
-The `Guide` limits how many routes are searched in a tick, 16 by default. An agent that has to wait for its first route stands still. Use a `limit` node to bound a walk that another body can obstruct. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile.
+The `Guide` limits how many routes are searched in a tick, 16 by default. An agent that has to wait for its first route stands still. Use a `limit` node to bound a walk that another body can obstruct. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile. In a crowd, agents do not avoid each other while they cross a link over blocked ground.
+
+An action also fails when its search runs out. For long detours on large grids raise `Grid.Limit`, or `Mesh.Query.Limit` on a mesh.
+
+On a mesh, routes follow the height of its polygons, so `Body.Advance` takes a body over hills. The mesh itself only [approximates the ground](../navigation/GUIDE.md#navigation-meshes).
 
 ### When a door closes
 

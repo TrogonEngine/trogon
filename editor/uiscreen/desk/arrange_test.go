@@ -135,6 +135,65 @@ func TestMakePart(t *testing.T) {
 	}
 }
 
+const sized = `Stack {
+    Button { id: go; text: "Go"; x: 400; y: 300; when width < 700 { x: 10; y: 20; height: 60 } }
+    Button { id: stay; text: "Stay"; x: 400; y: 400; when width < 700 { x: 10; y: 100 } }
+}
+`
+
+// at returns where a widget stands on a screen with a width.
+func (b *bench) at(id string, width float32) geometry.Rect {
+	was := b.ed.Size()
+	b.ed.SetSize(geometry.Sz(width, 720))
+	b.frame()
+	r := b.ed.Rect(b.node(id))
+	b.ed.SetSize(was)
+	b.frame()
+	return r
+}
+
+func TestMakePartKeepsPlacesForSizes(t *testing.T) {
+	b := setup(t, sized)
+	files := b.ed.Options().Files.(fstest.MapFS)
+	write := func(text string) error {
+		files["ui/GoButton.screen"] = &fstest.MapFile{Data: []byte(text)}
+		return nil
+	}
+	wide, small := b.at("go", 1280), b.at("go", 600)
+	b.Select(screen.Path{0}, screen.Path{1})
+	if err := b.MakePart("GoButton", write); err == nil || len(files) != 0 {
+		t.Fatal("one part of two widgets that move on their own: ", err)
+	}
+	b.Select(screen.Path{0})
+	if err := b.MakePart("GoButton", write); err != nil {
+		t.Fatal(err)
+	}
+	b.frame()
+	part := string(files["ui/GoButton.screen"].Data)
+	if w, s := b.at("go", 1280), b.at("go", 600); w != wide || s != small {
+		t.Errorf("stands at %v and %v, want %v and %v\n%s\n%s", w, s, wide, small, b.ed.Text(), part)
+	}
+	if strings.Contains(part, "x:") || !strings.Contains(part, "when width < 700 { height: 60 }") {
+		t.Errorf("the part has the wrong values for small screens:\n%s", part)
+	}
+}
+
+func TestWrapKeepsPlacesForSizes(t *testing.T) {
+	for _, paths := range [][]screen.Path{{{0}}, {{0}, {1}}} {
+		b := setup(t, sized)
+		wide, small := b.at("go", 1280), b.at("go", 600)
+		b.Select(paths...)
+		if err := b.Wrap("Column"); err != nil {
+			t.Fatal(err)
+		}
+		b.frame()
+		if w, s := b.at("go", 1280), b.at("go", 600); w.Min != wide.Min || s.Min != small.Min {
+			t.Errorf("%d widgets: at %v and %v, want %v and %v\n%s", len(paths), w, s, wide, small, b.ed.Text())
+		}
+		b.undone(sized)
+	}
+}
+
 func TestPickButtons(t *testing.T) {
 	b := setup(t, harbor)
 	var asked []Pick

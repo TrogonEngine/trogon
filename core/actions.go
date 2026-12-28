@@ -340,7 +340,7 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			m.counts[bits.TrailingZeros64(uint64(a))]++
 			s.Pressed |= a &^ m.down
 			m.down |= a
-		case InputRelease:
+		case InputRelease, InputTouchCancel:
 			if d == DeviceGamepad {
 				m.pads[ev.pad()].down.clear(code)
 			}

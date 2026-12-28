@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -731,5 +732,54 @@ func TestTileGrids(t *testing.T) {
 			t.Errorf("grid %d: the cursor fills the cell", g)
 		}
 		k.key(platform.KeyZ, true, 1)
+	}
+}
+
+// A tileset that is added or painted while Studio runs shows without a
+// restart, on the maps that are there and on new ones.
+func TestTilesetsFollowTheProject(t *testing.T) {
+	root := tileProject(t)
+	k := openTiles(t, root)
+	s := k.s
+	k.key(platform.KeyM, true, 1)
+	if m := k.tileMap(); !m.Sheet.Texture.IsZero() {
+		t.Fatal("a project without images", m.Sheet)
+	}
+	// Outside assets nothing tells Studio; the next map looks for itself.
+	id := writeTileset(t, root)
+	k.key(platform.KeyM, true, 1)
+	if m := k.tileMap(); m.Sheet.Texture != id {
+		t.Fatal("the new image is not offered", m.Sheet)
+	}
+	k.key(platform.KeyF, false, 1)
+	k.press("tiles/tile/0", 0)
+	s.paint(k.size)
+	if img := s.tileset(id).img; img.RGBAAt(2, 2) != sheetColors[0] {
+		t.Fatal(img.RGBAAt(2, 2))
+	}
+	name := filepath.Join(root, "tiles.png")
+	picture := func(c color.RGBA) {
+		t.Helper()
+		img := image.NewRGBA(image.Rect(0, 0, 20, 20))
+		draw.Draw(img, img.Rect, image.NewUniform(c), image.Point{}, draw.Src)
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, buf.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range []color.RGBA{{5, 250, 30, 255}, {7, 8, 200, 255}} {
+		picture(c)
+		if i == 0 {
+			s.assetsChanged() // the library saw it
+		} else {
+			k.press("tiles/settings", 0)
+		}
+		s.paint(k.size)
+		if img := s.tileset(id).img; img.RGBAAt(2, 2) != c {
+			t.Fatal("old pixels", i, img.RGBAAt(2, 2))
+		}
 	}
 }

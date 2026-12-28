@@ -47,7 +47,8 @@ specular detail. At native resolution built-in non-temporal raster output
 views render 24 extra pixels per edge. The filter sees nearby offscreen skin
 and the final crop preserves framing and picking. Traced, temporal, scaled
 and auxiliary views use only visible samples, as do targets at the device
-size limit.
+size limit. So does a renderer with a pass of the game from `gfx.PassPost`
+on that is not a `gfx.TargetPass`, because it attaches the scene depth.
 
 Use `Params.Optics.Melanin` and `Params.Optics.Blood` on nonmetallic
 subsurface skin. The corresponding material keys are `optics.melanin`

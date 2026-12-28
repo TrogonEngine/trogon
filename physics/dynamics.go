@@ -248,10 +248,11 @@ func (sp *space) Wake(body uuid.UUID) {
 	sp.d.pending = append(sp.d.pending, request{body: body, kind: wakeRequest})
 }
 
-// dropForces forgets the forces and torques waiting for a step that does
-// not simulate: they were for that step alone. Impulses and wake calls
-// wait.
-func (d *dynamics) dropForces() {
+// hold is a step that does not simulate. It has no contact events and no
+// breaks, and forgets the forces and torques waiting for it: they were for
+// that step alone. Impulses and wake calls wait.
+func (d *dynamics) hold() {
+	d.contacts, d.breaks = d.contacts[:0], d.breaks[:0]
 	d.pending = slices.DeleteFunc(d.pending, func(r request) bool { return r.kind >= forceRequest })
 }
 

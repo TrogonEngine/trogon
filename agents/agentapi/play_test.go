@@ -3,6 +3,7 @@
 package agentapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/trogonengine/trogon/agents/plays"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // corridor is a game on a line: a wall at 10 hurts, and a menu opened with
@@ -226,6 +228,64 @@ func TestPlayTakesTurnsWithThePerson(t *testing.T) {
 	}
 }
 
+// While an agent holds the game, no step of a workspace moves it, and a game
+// is not taken in the middle of such a step.
+func TestPlayHoldsAgainstSteps(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{Limits: agent.Limits{MaxPlayWorlds: 2}}, &corridor{})
+	a, b := h.session("a", tokenA), h.session("b", tokenB)
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:b"}, nil)
+	a.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:a"}, nil)
+	was := a.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3}))
+	until := agent.Predicate{Op: agent.PredExists, Entity: id(1)}
+	b.fail(agent.MethodSimStep, agent.StepParams{World: "ws:b", Ticks: 5}, core.CodeBusy)
+	b.fail(agent.MethodSimRunUntil, agent.RunUntilParams{World: "ws:b", MaxTicks: 5, Until: until}, core.CodeBusy)
+	a.fail(agent.MethodSimStep, agent.StepParams{World: "ws:a", Ticks: 5}, core.CodeBusy)
+	if now := a.play(agent.MethodPlayLook, map[string]any{}); now.Seen.X != was.Seen.X || now.Seen.Ticks != was.Seen.Ticks {
+		t.Errorf("the held game went from %+v to %+v", was.Seen, now.Seen)
+	}
+	a.play(agent.MethodPlayRelease, map[string]any{})
+	var r agent.SimResult
+	b.ok(agent.MethodSimStep, agent.StepParams{World: "ws:b", Ticks: 5}, &r)
+	if r.Tick != 5 {
+		t.Errorf("after the release the workspace is at tick %d, want 5", r.Tick)
+	}
+
+	// A step that takes many frames goes on while another agent asks to play.
+	h = newHarness(t, agentapi.Config{}, &corridor{}, slowTicks{})
+	a, b = h.session("a", tokenA), h.session("b", tokenB)
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:b"}, nil)
+	stepped := make(chan agent.Response, 1)
+	go func() { stepped <- b.call(agent.MethodSimStep, agent.StepParams{World: "ws:b", Ticks: 500}) }()
+	for begun := false; !begun; {
+		onApp(t, h, func() { begun = h.app.Clock().Tick() > 0 })
+	}
+	a.fail(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}), core.CodeBusy)
+	if r := <-stepped; r.Error != nil {
+		t.Errorf("the step: %v", r.Error)
+	}
+	a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+}
+
+// The ticks of a step before sim.reset do not keep an agent from playing.
+func TestPlayAfterReset(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, &corridor{}, slowTicks{})
+	c := h.session("a", tokenA)
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "pie"}, nil)
+	c.ok(agent.MethodSimStep, agent.StepParams{World: "pie", Ticks: 300}, nil)
+	c.ok(agent.MethodSimReset, agent.ResetParams{World: "pie"}, nil)
+	onApp(t, h, func() { h.app.Clock().RequestTicks(300) }) // as a host does that steps its own game
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+}
+
+// slowTicks makes a frame of many ticks take long.
+type slowTicks struct{ core.BasePlugin }
+
+func (slowTicks) ID() string { return "test.slow" }
+
+func (slowTicks) Build(app *core.App) error {
+	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.slow", Run: func(*core.SystemCtx) { time.Sleep(time.Millisecond) }})
+}
+
 func TestPlayHoldsTheClock(t *testing.T) {
 	h := newFreeHarness(t, agentapi.Config{}, &corridor{wake: 1})
 	c := h.session("a", tokenA)
@@ -424,6 +484,207 @@ func TestPlaySave(t *testing.T) {
 	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "mine", Expect: []agent.PlayTest{*until("/X", "gt", "0")}}, core.CodeConflict)
 	c = newHarness(t, agentapi.Config{}, &corridor{}).session("a", tokenA)
 	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run", Expect: expect}, core.CodeNotFound)
+}
+
+// screenPlugin shows a picture of a size.
+type screenPlugin struct {
+	core.BasePlugin
+	w, h uint32
+}
+
+func (screenPlugin) ID() string { return "test.screen" }
+
+func (s screenPlugin) Init(app *core.App) error {
+	p := &gfx.Packets{}
+	p.Back().Views = []gfx.View{{Width: s.w, Height: s.h}}
+	p.Publish()
+	app.SetResource(p)
+	return nil
+}
+
+// A call that cannot answer is refused before it plays, since the agent will
+// send it again.
+func TestPlayRefusesBeforeItPlays(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}, &corridor{}).session("a", tokenA)
+	right := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3})
+	picture, film := right, right
+	picture.Picture, film.Film = true, 1
+	for _, p := range []agent.PlayDoParams{picture, film} {
+		c.fail(agent.MethodPlayDo, p, core.CodeInvalid) // no renderer
+		if r := c.play(agent.MethodPlayLook, map[string]any{}); r.Seen.Ticks != 0 {
+			t.Errorf("the refused call played %d ticks", r.Seen.Ticks)
+		}
+	}
+
+	c = newHarness(t, agentapi.Config{}, &corridor{corridorState: corridorState{Text: strings.Repeat("a", 256<<10)}}).session("a", tokenA)
+	c.fail(agent.MethodPlayDo, right, core.CodeQuota) // the state is too big
+	right.See = []string{"/Ticks", "/X"}
+	if r := c.play(agent.MethodPlayDo, right); string(r.State) != `{"/Ticks":3,"/X":3}` {
+		t.Errorf("the refused call played too: %s", r.State)
+	}
+}
+
+// Once the steps are played the answer tells of them, also without a picture.
+func TestPlayPictureQuota(t *testing.T) {
+	const pixels = 64 * 36
+	start := func(perSecond float64, text int, w uint32) *client {
+		return newHarness(t, agentapi.Config{Limits: agent.Limits{MaxResponseBytes: 9000, CapturePixels: agent.Rate{PerSecond: perSecond, Burst: pixels}}},
+			&corridor{corridorState: corridorState{Text: strings.Repeat("a", text)}}, rendererPlugin{r: &fakeRenderer{}}, screenPlugin{w: w, h: 36}).session("a", tokenA)
+	}
+	do := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 6})
+	do.Picture = true
+	film := do
+	film.Picture, film.Film = false, 2
+
+	// The quota refills soon: the call waits for it.
+	c := start(20*pixels, 0, 64)
+	for i := range 3 {
+		if r := c.play(agent.MethodPlayDo, do); r.Seen.Ticks != 6*(i+1) || len(r.PNG) == 0 || r.NoPicture != "" {
+			t.Fatalf("call %d: %+v", i, r)
+		}
+	}
+	if r := c.play(agent.MethodPlayDo, film); len(r.Film) != 3 || len(r.PNG) == 0 || r.NoPicture != "" {
+		t.Errorf("film: %+v", r)
+	}
+
+	// It does not refill in time.
+	c = start(1, 0, 64)
+	if r := c.play(agent.MethodPlayDo, film); r.Ended != agent.PlayDone || r.Seen.Ticks != 6 || !slices.Equal(r.Film, []uint64{2}) || len(r.PNG) == 0 || !strings.Contains(r.NoPicture, "capture pixels") {
+		t.Errorf("film: %+v", r)
+	}
+	if r := c.play(agent.MethodPlayDo, do); r.Ended != agent.PlayDone || r.Seen.X != 10 || len(r.Events) == 0 || r.PNG != nil || !strings.Contains(r.NoPicture, "capture pixels") {
+		t.Errorf("picture: %+v", r)
+	}
+	if r := c.play(agent.MethodPlayLook, map[string]any{"picture": true}); r.PNG != nil || r.NoPicture == "" {
+		t.Errorf("look: %+v", r)
+	}
+
+	// The picture is too large for the answer, or cannot be drawn.
+	if r := start(20*pixels, 8000, 64).play(agent.MethodPlayDo, do); r.Seen.Ticks != 6 || r.PNG != nil || !strings.Contains(r.NoPicture, "width") {
+		t.Errorf("large picture: %+v", r)
+	}
+	if r := start(20*pixels, 0, 0).play(agent.MethodPlayDo, do); r.Seen.Ticks != 6 || r.PNG != nil || !strings.Contains(r.NoPicture, "no size") {
+		t.Errorf("no size: %+v", r)
+	}
+}
+
+// The game sees the real focus of its window again once the agent has left.
+func TestPlayGivesTheFocusBack(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{}, &corridor{})
+	focused := func() (f bool) {
+		t.Helper()
+		var from uint64
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			var now uint64
+			if err := h.app.Do(context.Background(), func() error {
+				if now = h.app.Clock().Tick(); h.app.Clock().Paused() {
+					now, from = 0, 0
+				}
+				f = h.app.Input().Snapshot().Focused()
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if from == 0 {
+				from = now
+			} else if now > from+2 {
+				return f
+			}
+		}
+		t.Fatal("the game does not run")
+		return f
+	}
+	focus := func(x float32) { h.app.Input().Push(core.InputEvent{Kind: core.InputFocus, X: x}) }
+	one := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 1})
+
+	focus(0) // the person is at the agent's terminal
+	c := h.session("a", tokenA)
+	if r := c.play(agent.MethodPlayDo, one); r.Seen.X != 1 {
+		t.Errorf("a game in the background does not play: %+v", r)
+	}
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	if focused() {
+		t.Error("the window was behind all the time")
+	}
+	focus(1)
+	c.play(agent.MethodPlayDo, one)
+	focus(0) // the person leaves while the agent plays
+	c.play(agent.MethodPlayDo, one)
+	c.close()
+	if focused() {
+		t.Error("the window lost the focus meanwhile")
+	}
+}
+
+// The person may turn the view before the agent comes. The run has that too.
+func TestPlaySaveKeepsTheMouse(t *testing.T) {
+	dir := t.TempDir()
+	h := newFreeHarness(t, agentapi.Config{PlaysDir: dir}, &corridor{})
+	c := h.session("a", tokenA)
+	turn := func(by, to float32) {
+		t.Helper()
+		h.app.Input().Push(core.InputEvent{Kind: core.InputMotion, X: by})
+		for end := time.Now().Add(10 * time.Second); c.play(agent.MethodPlayLook, map[string]any{}).Seen.Turned != to; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the mouse does nothing")
+			}
+		}
+	}
+	turn(5, 5)
+	turn(-1.5, 3.5)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3}))
+	// The game does not turn by this, so the run must not either.
+	h.app.Input().Push(core.InputEvent{Kind: core.InputMotion, X: 40})
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	turn(2, 5.5)
+	end := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2})).Seen
+
+	var saved agent.PlaySaveResult
+	c.ok(agent.MethodPlaySave, agent.PlaySaveParams{Name: "looked", Expect: []agent.PlayTest{*until("/Turned", "eq", "5.5"), *until("/X", "eq", "5"), *until("/Ticks", "eq", fmt.Sprint(end.Ticks))}}, &saved)
+	rec, err := plays.Load(saved.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(&corridor{})
+	if err := errors.Join(app.Start(), rec.Play(app), app.Shutdown()); err != nil {
+		t.Error(err)
+	}
+}
+
+// The game comes back from a try even if the host ends the session or takes
+// its rights meanwhile.
+func TestPlayTryComesBack(t *testing.T) {
+	for name, stop := range map[string]func(*agentapi.Plugin) error{
+		"kick":      func(p *agentapi.Plugin) error { return p.Kick(1) },
+		"read only": func(p *agentapi.Plugin) error { p.SetReadOnly(true); return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, agentapi.Config{}, &corridor{})
+			c := h.session("a", tokenA)
+			c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2}))
+			watch := h.session("b", tokenB)
+			done := make(chan agent.Response)
+			go func() {
+				done <- c.call(agent.MethodPlayTry, agent.PlayTryParams{Plans: []agent.PlayPlan{{Steps: []agent.PlayStep{{Hold: []string{"right"}, Ticks: 36_000}}}}})
+			}()
+			for watch.play(agent.MethodPlayLook, map[string]any{}).Seen.X < 10 {
+				time.Sleep(time.Millisecond)
+			}
+			if err := stop(h.p); err != nil {
+				t.Fatal(err)
+			}
+			if r := <-done; r.Error == nil {
+				t.Error("the try went on")
+			}
+			if now := watch.play(agent.MethodPlayLook, map[string]any{}).Seen; now.X != 2 {
+				t.Errorf("the game was at 2 before the try and stays at %d", now.X)
+			}
+			h.p.SetReadOnly(false)
+			if name == "kick" { // the controls are free again
+				watch.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+			}
+		})
+	}
 }
 
 func TestNothingToPlay(t *testing.T) {

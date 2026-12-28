@@ -88,6 +88,30 @@ func TestMark(t *testing.T) {
 	}
 }
 
+// A wait or a test can name what is zero, false or empty now.
+func TestSightTellsZeros(t *testing.T) {
+	p := sit(t, t.TempDir())
+	defer p.leave()
+	offer, _ := p.app.Resource[*agent.Playable]()
+	check := func(at, value string) {
+		t.Helper()
+		c, err := plays.Compile(&agent.PlayTest{At: at, Op: "eq", Value: json.RawMessage(value)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if met, err := c.Met(offer); err != nil || !met {
+			t.Errorf("%v: %s, want %s", err, c.Unmet(), value)
+		}
+	}
+	check("/chosen", "0")
+	check("/notice", `""`)
+	if err := p.begin(1); err != nil {
+		t.Fatal(err)
+	}
+	check("/room/covered", "false")
+	check("/room/fallen", "false")
+}
+
 // An agent sees no more than the screen shows: not the shades behind walls.
 func TestSightIsFair(t *testing.T) {
 	p := sit(t, t.TempDir())

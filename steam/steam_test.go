@@ -320,6 +320,42 @@ func TestWait(t *testing.T) {
 	ok(t, group.Shutdown(time.Second))
 }
 
+// TestLateLobby: a lobby that is made after the caller has given up is left,
+// as nobody knows its ID.
+func TestLateLobby(t *testing.T) {
+	c := openClient(t)
+	fake(t, c, "hold", "1")
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if id, err := c.CreateLobby(ctx, LobbyPublic, 4); id != 0 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("CreateLobby: %v, %v", id, err)
+	}
+	own := coopLobby + 1
+	check(t, "members before the answer", c.LobbyMembers(own), []ID{me})
+	var call uint64
+	_ = c.do(func() {
+		for call = range c.results {
+		}
+	})
+	push(t, c, 703, call, int32(513), uint32(12))
+	events(t, c.Session)
+	check(t, "members after the answer", len(c.LobbyMembers(own)), 0)
+	_ = c.do(func() { check(t, "left behind", len(c.results), 0) })
+
+	// The answer comes in the moment in which the caller gives up. It gets the
+	// lobby or the error, and is in the lobby only with the first.
+	fake(t, c, "hold", "0")
+	for own++; own < coopLobby+8; own++ {
+		ctx, cancel := context.WithCancel(t.Context())
+		_ = c.do(func() { c.polls = []func(){cancel} })
+		_, err := c.CreateLobby(ctx, LobbyPublic, 4)
+		events(t, c.Session)
+		if in := len(c.LobbyMembers(own)) > 0; in != (err == nil) {
+			t.Errorf("in the lobby: %v, but the caller got %v", in, err)
+		}
+	}
+}
+
 func TestWaitConnected(t *testing.T) {
 	c := openClient(t)
 	ok(t, c.WaitConnected(t.Context()))

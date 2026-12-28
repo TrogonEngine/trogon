@@ -7,10 +7,11 @@
 //	look_around  ticks, angle                        turn left and right by angle, in radians
 //
 // They end in success where they say, and in failure when no route leads
-// there. A closest of true makes go_to succeed at the end of a route that gets
-// only near its point. A chase goes as near as it can and fails at the end of
-// such a route. Speeds are in metres per second and 1.5 by default;
-// reach is how near is there, 0.25 m by default.
+// there or the search for one runs into its limit. A closest of true makes
+// go_to succeed at the end of a route that gets only near its point. A chase
+// goes as near as it can and fails at the end of such a route. Speeds are in
+// metres per second and 1.5 by default; reach is how near is there, 0.25 m by
+// default.
 //
 // The actions find routes through a [Ground] and write the velocity and facing
 // they want to a [Body]. The game moves the body: by [Body.Advance], by
@@ -218,7 +219,8 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 	// way, so a chase searches more often the closer it gets.
 	_, _, far := flat(b.At, to)
 	_, _, off := flat(b.Goal, to)
-	if len(b.Route) == 0 || off > max(reach, far/10) || math.Abs(float64(b.Goal[1])-float64(to[1])) > storey {
+	moved := off > max(reach, far/10) || math.Abs(float64(b.Goal[1])-float64(to[1])) > storey
+	if len(b.Route) == 0 || moved && !b.crossing(g) {
 		if g.left > 0 {
 			g.left--
 			if !b.plan(g, to, reach, t.Now) || b.Short && !closest {
@@ -244,6 +246,25 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 		return behave.Success
 	}
 	return behave.Running // the goal moved on: a new route follows
+}
+
+// crossing reports whether the body is on its way across a link of a grid. It
+// goes on to the far end first: no route starts on blocked ground, and one
+// from the cell of the near end would lead back to the middle of that cell.
+func (b *Body) crossing(g *Guide) bool {
+	grid, ok := g.Ground.(*Grid)
+	if !ok {
+		return false
+	}
+	at := grid.Point(b.At).Cell()
+	if !grid.Grid.Open(at) {
+		return true
+	}
+	if b.Next == 0 || int(b.Next) >= len(b.Route) {
+		return false
+	}
+	from, to := grid.Point(b.Route[b.Next-1]), grid.Point(b.Route[b.Next])
+	return at == from.Cell() && !grid.Grid.ClearLine(from, to)
 }
 
 func (b *Body) plan(g *Guide, to mgl32.Vec3, reach float64, now uint64) bool {

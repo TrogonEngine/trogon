@@ -80,7 +80,7 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 			u, v := float32(j%73)/72, float32(j/73)/48
 			sin, cos := math.Sincos(float64(u) * 2 * math.Pi)
 			sphere.Vertices = append(sphere.Vertices, vertices[i:i+6]...)
-			sphere.Vertices = append(sphere.Vertices, u, v, -float32(sin), 0, float32(cos), 1)
+			sphere.Vertices = append(sphere.Vertices, u, v, -float32(sin), 0, float32(cos), -1)
 		}
 		if u.useModel {
 			sphere = u.model

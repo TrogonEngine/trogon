@@ -519,7 +519,18 @@ func (st *stage) wear(name, group, look string) {
 	st.changed()
 }
 
-// open puts another preset of the project on the stage.
+// reset makes room for the preset called name. The light, the scenery and the
+// other choices about the stage itself stay.
+func (st *stage) reset(name string) {
+	st.closeVoice()
+	if st.compare == name {
+		st.pair = pairOff
+	}
+	st.asm, st.set, st.page, st.framed = nil, 0, 0, false
+	st.clip, st.face = -1, ""
+}
+
+// openCast puts another preset of the project on the stage.
 func (e *studio) openCast(name string) {
 	c := &e.char
 	st := c.stage
@@ -538,17 +549,12 @@ func (e *studio) openCast(name string) {
 		e.fail(err)
 		return
 	}
-	st.closeVoice()
 	if err := c.ed.Close(); err != nil {
 		e.fail(err)
 	}
-	if st.compare == name {
-		st.pair = pairOff
-	}
 	*c = characterView{ed: ed, pick: map[string]int{}, on: true, stage: st}
 	e.charPath = ed.Path()
-	st.asm, st.set, st.page, st.framed = nil, 0, 0, false
-	st.clip, st.face = -1, ""
+	st.reset(name)
 	st.sync(e)
 	e.status = "Character    /    " + ed.Path()
 	e.remember()

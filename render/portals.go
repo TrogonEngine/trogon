@@ -31,9 +31,9 @@ const (
 	// leastPortal is the smallest side of an opening's view, in pixels.
 	leastPortal = 8
 
-	// idlePortalFrames is how long the targets of an opening off the screen
-	// are kept.
-	idlePortalFrames = 120
+	// idleViewFrames is how long the targets of a view that is no longer
+	// drawn, such as an opening off the screen, are kept.
+	idleViewFrames = 120
 )
 
 // viewRole is what a slot of view targets is for.
@@ -145,7 +145,7 @@ func (r *Renderer) planViews(p *gfx.FramePacket) error {
 		for i := range p.Views {
 			s.order = append(s.order, int32(i))
 		}
-		r.trimPortalTargets()
+		r.trimViewTargets()
 		return nil
 	}
 	s.views = append(s.views[:0], p.Views...)
@@ -206,7 +206,7 @@ func (r *Renderer) planViews(p *gfx.FramePacket) error {
 	}
 	r.stats.Portals.Views = len(s.extra)
 	p.Views = s.views
-	r.trimPortalTargets()
+	r.trimViewTargets()
 	r.slot(len(s.views)) // no slot moves while the views are encoded
 	return s.grow(r)
 }
@@ -231,17 +231,16 @@ func roomySize(n uint32) uint32 {
 	return (n + step - 1) / step * step
 }
 
-// trimPortalTargets gives back the memory of views behind portals that have
-// not been on the screen for a while.
-func (r *Renderer) trimPortalTargets() {
+// trimViewTargets gives back the memory of the views that the frames left
+// out for a while: views the packet no longer has and those behind portals
+// that are off the screen.
+func (r *Renderer) trimViewTargets() {
+	used := r.portals.own + len(r.portals.extra)
 	for i := range r.views {
 		t := &r.views[i]
-		if t.role != roleScene {
-			continue
-		}
-		if i >= r.portals.own && i < r.portals.own+len(r.portals.extra) {
+		if i < used {
 			t.idle = 0
-		} else if t.idle++; t.idle == idlePortalFrames {
+		} else if t.idle++; t.idle == idleViewFrames {
 			r.freeTargets(t, false)
 			t.role = roleOutput
 		}

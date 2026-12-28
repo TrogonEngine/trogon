@@ -20,6 +20,7 @@ type xeGeneration struct {
 	images              [3]gfx.TextureID
 	format              gfx.TextureFormat
 	width, height, w, h uint32
+	steady              steadyOrigin
 }
 
 // SetXeSSFrameGeneration tags one DX12 surface view per submitted frame.
@@ -126,7 +127,8 @@ func (x *xeGeneration) encode(r *Renderer, ctx *gfx.PassContext, t *viewTargets,
 	proj := ctx.View.Proj
 	proj[10], proj[14] = -1.000001, -proj[14]*1.000001
 	in := xefg.Inputs{Width: x.width, Height: x.height, RenderWidth: x.w, RenderHeight: x.h}
-	in.View, in.Projection = ctx.View.View, proj
+	view, moved := x.steady.view(ctx.View, d.Reset || resized)
+	in.View, in.Projection = view, proj
 	in.JitterX = -d.Jitter[0] * float32(x.w) * .5
 	in.JitterY = d.Jitter[1] * float32(x.h) * .5
 	in.ScaleX, in.ScaleY = float32(x.w), float32(x.h)
@@ -134,7 +136,7 @@ func (x *xeGeneration) encode(r *Renderer, ctx *gfx.PassContext, t *viewTargets,
 	if in.ElapsedMS <= 0 {
 		in.ElapsedMS = 1000.0 / 60
 	}
-	if d.Reset || resized {
+	if d.Reset || resized || moved {
 		in.Reset = 1
 	}
 	ctx.Cmds.Native(gfx.NativeCompute{Backend: gfx.BackendDX12, Storage: x.images[:], Record: func(_, dev, cmd uintptr, images []uintptr) error {

@@ -87,7 +87,16 @@ func (p *Plugin) sceneReload(ctx context.Context, c *conn, params json.RawMessag
 		if prm.Hash != "" && prm.Hash != hash {
 			return errorf(core.CodeConflict, "%s on disk has hash %.12s, not %.12s; reread it", doc, hash, prm.Hash)
 		}
-		if digest := sha256.Sum256(b); digest != d.Source().Base {
+		digest := sha256.Sum256(b)
+		stale := digest != d.Source().Base
+		if !stale {
+			// The file of a prefab in it can have changed alone.
+			err := d.CheckPrefabs()
+			if stale = errors.Is(err, document.ErrExternal); err != nil && !stale {
+				return reloadError(doc, err)
+			}
+		}
+		if stale {
 			reload := p.cfg.ReloadScene
 			if reload == nil {
 				reload = (*document.Document).InspectExternal
@@ -95,7 +104,7 @@ func (p *Plugin) sceneReload(ctx context.Context, c *conn, params json.RawMessag
 			if err := reload(d, digest); err != nil {
 				return reloadError(doc, err)
 			}
-			if d.Source().Base != digest {
+			if d.Source().Base != digest || errors.Is(d.CheckPrefabs(), document.ErrExternal) {
 				return &apiError{code: core.CodeBusy, msg: "the host put the reload off", retry: time.Second}
 			}
 			res.Reloaded = true

@@ -40,12 +40,19 @@ type Panel struct {
 	w, h  int
 	tex   gfx.TextureID
 	group gfx.BindGroupID
+	seen  placement // at the last ViewRevision
+}
+
+type placement struct {
+	center, right, up mgl32.Vec3
+	shown             bool
 }
 
 // Show uploads img, in premultiplied sRGB as image.RGBA stores it. hit returns
 // the name of the enabled control at a point of that image, in its pixels,
 // or "", so drawing and input use the same layout. It may be nil. Call Show
-// outside a frame; img can be reused once it returns.
+// outside a frame, when the picture has changed: it wakes a renderer that
+// rests. img can be reused once it returns.
 func (pl *Panel) Show(img *image.RGBA, hit func(x, y float64) string) error {
 	if pl.pass == nil {
 		return fmt.Errorf("worldui: panel is closed")
@@ -72,6 +79,7 @@ func (pl *Panel) Show(img *image.RGBA, hit func(x, y float64) string) error {
 		return err
 	}
 	pl.hit = hit
+	pl.pass.edits++
 	return nil
 }
 
@@ -114,6 +122,7 @@ func (pl *Panel) Close() {
 			break
 		}
 	}
+	p.edits++
 	pl.pass = nil
 }
 
@@ -121,8 +130,8 @@ func (pl *Panel) shown() bool { return !pl.Hidden && pl.tex != 0 }
 
 // Hit is what the pointer is over.
 type Hit struct {
-	// Panel is the nearest shown panel drawn on the pointer's pixel, or
-	// would be if nothing hid it; nil if there is none.
+	// Panel is the panel drawn on the pointer's pixel, or the front one that
+	// would be if the scene did not hide it; nil if there is none.
 	Panel *Panel
 	// X and Y are the centre of the panel texel drawn on that pixel, in
 	// the image's pixels.
@@ -142,12 +151,12 @@ type Hit struct {
 // ([Pass.ProbeDepth]; 0 when nothing is drawn there).
 func (p *Pass) Pick(v *gfx.View, x, y, sceneDepth float32) Hit {
 	var best Hit
-	for _, pl := range p.panels {
-		if !pl.shown() {
-			continue
-		}
+	// The last one drawn shows, so take them in the order of the drawing.
+	p.listShown()
+	p.sort.backToFront(p.order, v)
+	for _, pl := range p.order {
 		c, ok := pl.coords(v, x, y)
-		if !ok || best.Panel != nil && c.depth <= best.Depth {
+		if !ok || best.Panel != nil && c.depth < sceneDepth && !best.Occluded {
 			continue
 		}
 		tx := min(max(math.Floor(c.u*float64(pl.w)), 0), float64(pl.w-1)) + .5

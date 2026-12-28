@@ -24,10 +24,11 @@ type Items interface {
 }
 
 // Sync makes the installed mods match the items the player has subscribed to:
-// it installs new ones, replaces old versions and removes the others. Call it
+// it removes the others, installs new ones and replaces old versions. Call it
 // before [manager.Open], with the same options. An item is a folder with a
 // mod.json. The manager checks it as it checks any mod. An item that fails does
-// not stop the others, and its old version stays. Without Steam nothing
+// not stop the others, and its old version stays. An item whose folder the
+// player has renamed to end in .disabled stays off. Without Steam nothing
 // changes.
 func Sync(client Items, o manager.Options) error {
 	items, err := client.Items()
@@ -58,16 +59,11 @@ func Sync(client Items, o manager.Options) error {
 	var failed []error
 	wanted := map[steam.ItemID]bool{}
 	for _, item := range items {
-		if item.Off {
-			continue
-		}
-		wanted[item.ID] = true
-		if item.Installed {
-			if err := s.install(item); err != nil {
-				failed = append(failed, fmt.Errorf("Workshop item %d: %w", item.ID, err))
-			}
+		if !item.Off {
+			wanted[item.ID] = true
 		}
 	}
+	// Removing comes first, as a new item may hold the same mod as an old one.
 	for id := range s.record {
 		if !wanted[id] {
 			if err := s.remove(id); err != nil {
@@ -75,8 +71,21 @@ func Sync(client Items, o manager.Options) error {
 			}
 		}
 	}
+	for _, item := range items {
+		if wanted[item.ID] && item.Installed {
+			if err := s.install(item); err != nil {
+				failed = append(failed, fmt.Errorf("Workshop item %d: %w", item.ID, err))
+			}
+		}
+	}
 	return errors.Join(failed...)
 }
+
+// The manager does not look into a folder with one of these endings.
+const (
+	byHand = ".disabled"     // the player has switched the item off
+	oldOne = ".old.disabled" // the version that is being replaced
+)
 
 type syncer struct {
 	root    *os.Root
@@ -107,8 +116,12 @@ func (s *syncer) install(item steam.Item) error {
 	case there && made == item.Updated.Unix():
 		return nil
 	}
-	// The manager does not look into a folder with this ending.
-	old := name + ".disabled"
+	if !there && made != 0 {
+		if _, err := s.root.Stat(name + byHand); err == nil {
+			return nil
+		}
+	}
+	old := name + oldOne
 	if there && made != 0 {
 		if err := errors.Join(s.root.RemoveAll(old), s.root.Rename(name, old)); err != nil {
 			return err
@@ -134,7 +147,7 @@ func (s *syncer) install(item steam.Item) error {
 
 func (s *syncer) remove(id steam.ItemID) error {
 	name := fmt.Sprint(uint64(id))
-	if err := errors.Join(s.root.RemoveAll(name), s.root.RemoveAll(name+".disabled")); err != nil {
+	if err := errors.Join(s.root.RemoveAll(name), s.root.RemoveAll(name+byHand), s.root.RemoveAll(name+oldOne)); err != nil {
 		return err
 	}
 	delete(s.record, id)

@@ -14,7 +14,8 @@ import (
 // KTX2Importer imports KTX 2.0 files (package ktx2) as [assets.Texture].
 // A file whose format the target samples (BC on a desktop target, ETC2,
 // EAC or ASTC on a mobile one, RGBA8 anywhere) keeps its levels as they
-// are when the settings leave compression on "auto". Otherwise its top
+// are when the settings leave compression on "auto", its size fits max_size
+// and is whole blocks, which the GPU needs. Otherwise its top
 // level is decoded and baked under the settings like a .png, so a file
 // made for one platform still serves another. Its settings are
 // [TextureSettings]; the colour space comes from the file.
@@ -73,7 +74,13 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 	if err != nil {
 		return nil, nil, err
 	}
-	if keep(t.Format, s) && len(t.Mips) <= lim.MaxMips && t.Width <= lim.MaxTextureSize && t.Height <= lim.MaxTextureSize {
+	maxSize, block := lim.MaxTextureSize, t.Format.BlockSize()
+	if s.MaxSize > 0 {
+		maxSize = min(maxSize, s.MaxSize)
+	}
+	fits := len(t.Mips) <= lim.MaxMips && max(t.Width, t.Height) <= maxSize && t.Width%block == 0 && t.Height%block == 0
+	suits := keep(t.Format, s)
+	if suits && fits {
 		if s.NormalMap && (t.Format == assets.TexBC5 || t.Format == assets.TexEACRG11) {
 			t.Flags |= assets.TexNormalXY
 		}
@@ -95,7 +102,9 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 		s.Compression = compressionOf(t.Format)
 	}
 	out, warn, err := BakeTexture(name, rgba, int(t.Width), int(t.Height), s, lim)
-	if err == nil && t.Format.Compressed() {
+	if err == nil && t.Format.Compressed() && suits {
+		warn = append(warn, fmt.Sprintf("%s of %dx%d decoded and stored as %s of %dx%d", t.Format, t.Width, t.Height, out.Format, out.Width, out.Height))
+	} else if err == nil && t.Format.Compressed() {
 		warn = append(warn, fmt.Sprintf("%s does not suit target %q; decoded and re-encoded", t.Format, s.Target))
 	}
 	return out, warn, err

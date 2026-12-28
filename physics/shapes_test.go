@@ -109,6 +109,32 @@ func TestRayBoxAndCapsule(t *testing.T) {
 	}
 }
 
+// How far off a ray starts makes no difference to what it hits.
+func TestRaysFromAfar(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 6))
+	for _, far := range []float32{0.5, 10, 100, 500, 1500} {
+		for range 1000 {
+			a, b, rad := vec3{0, .3, 0}, vec3{0, 1.5, 0}, float32(.3)
+			if r.IntN(2) == 0 {
+				b, rad = a, .2
+			}
+			d, _ := normalize(vec3{r.Float32() - .5, r.Float32()*.2 - .1, r.Float32() - .5})
+			side, _ := normalize(cross(d, vec3{0, 1, 0}))
+			o := madd(scale(add(a, b), .5), d, -far-rad)
+			// Past the middle of it, inside and outside its radius.
+			at, n, ok := rayCapsule(madd(o, side, rad-.03), d, 3000, a, b, rad)
+			x := madd(madd(o, side, rad-.03), d, at)
+			c, _ := closestSegments(a, b, x, x)
+			if !ok || abs(length(sub(x, c))-rad) > 2e-3 || dot(n, d) > 0 || abs(length(n)-1) > 1e-2 {
+				t.Fatalf("from %v m, 3 cm inside radius %v: %v m, normal %v, %v", far, rad, at, n, ok)
+			}
+			if at, _, ok := rayCapsule(madd(o, side, rad+.03), d, 3000, a, b, rad); ok {
+				t.Fatalf("from %v m, 3 cm outside radius %v: hit at %v m", far, rad, at)
+			}
+		}
+	}
+}
+
 func near(a, b float32) bool { return abs(a-b) < 1e-4 }
 
 // segmentTriangle agrees with a brute-force search: the distance between

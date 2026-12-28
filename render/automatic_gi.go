@@ -185,7 +185,7 @@ func (g *automaticGI) material(id gfx.MaterialID, d *gfx.MaterialDesc) {
 	if g.src.Materials == nil {
 		return
 	}
-	m := &gfx.MaterialDesc{Alpha: d.Alpha, Params: d.Params, Textures: d.Textures, NoCastShadows: d.NoCastShadows, Wind: d.Wind}
+	m := &gfx.MaterialDesc{Alpha: d.Alpha, Params: d.Params, Textures: d.Textures, NoCastShadows: d.NoCastShadows, DoubleSided: d.DoubleSided, Wind: d.Wind}
 	if scale := g.emissionScale[d.Textures.Emissive]; scale > 0 {
 		m.Params.Emissive = m.Params.Emissive.Mul(scale)
 	}
@@ -285,16 +285,17 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	g.seed = p.Environment.Irradiance
 	defer func() { g.seed = nil }()
 	a, src := &r.animation, g.src
+	// Before the moon joins the lamps: it would outshine any change of theirs.
+	budget := g.lighting.schedule(c, p, len(g.scene.Volume().SH))
 	if moonLit(p) {
 		// To the probes the moon is a lamp far outside the scene.
 		given, away := p.Lights, float32(1000)
 		v := g.scene.Volume()
 		at := v.Min.Add(v.Max).Mul(.5).Sub(p.Moon.Direction.Normalize().Mul(away))
-		g.lights = append(append(g.lights[:0], given...), gfx.Light{Position: at, Color: p.Moon.Color, Intensity: away * away, Range: 1e6, Shadows: true})
+		g.lights = append(append(g.lights[:0], given...), gfx.Light{Position: at, Color: p.Moon.Color, Intensity: away * away, Range: 1e6, Shadows: true, Channels: p.Moon.Channels})
 		p.Lights = g.lights
 		defer func() { p.Lights = given }()
 	}
-	budget := g.lighting.schedule(c, p, len(g.scene.Volume().SH))
 	g.work = GIWork{ProbeBudget: budget, Regions: len(g.regions), Probes: len(g.scene.Volume().SH)}
 	if len(p.GIProxies) != 0 {
 		q, err := indirectPacket(p)

@@ -1,10 +1,12 @@
 package render
 
 import (
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/null"
+	"fmt"
 	"image"
 	"testing"
+
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 func TestSurfaceHUD(t *testing.T) {
@@ -83,5 +85,76 @@ func TestSurfaceHUD(t *testing.T) {
 	}
 	if r.views[0].edges != (edgeTargets{}) {
 		t.Fatal("retained unused spatial targets")
+	}
+}
+
+// A HUD of another size replaces the old one in every way to draw it: with
+// each anti-aliasing, with fog at half resolution and with a lens.
+func TestSurfaceHUDSize(t *testing.T) {
+	const n = 96
+	fill := func(w, channel int) *image.RGBA {
+		m := image.NewRGBA(image.Rect(0, 0, w, 28))
+		for i := 0; i < len(m.Pix); i += 4 {
+			m.Pix[i+channel], m.Pix[i+3] = 255, 255
+		}
+		return m
+	}
+	for _, c := range []struct {
+		aa                AntiAliasing
+		fog, steady, lens bool
+	}{
+		{aa: AAOff}, {aa: AASpatial}, {aa: AATemporal},
+		{aa: AAOff, fog: true}, {aa: AAOff, fog: true, steady: true},
+		{aa: AAOff, lens: true}, {aa: AAOff, fog: true, steady: true, lens: true},
+	} {
+		t.Run(fmt.Sprintf("%s fog %v steady %v lens %v", c.aa, c.fog, c.steady, c.lens), func(t *testing.T) {
+			s := newStage(t, n, n, Config{AntiAliasing: c.aa, DisableRayTracing: true, NoBackgroundPrewarm: true, TemporalAtmosphere: c.steady})
+			r, p := s.r, s.p
+			tex, err := r.dev.CreateTexture(&gfx.TextureDesc{Label: "surface", Width: n, Height: n, Format: gfx.FormatRGBA8Unorm, Usage: gfx.TextureRenderTarget | gfx.TextureCopySrc})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Defer(tex.Resource())
+			r.surf = hdrTestSurface{r.dev, tex, gfx.FormatRGBA8Unorm}
+			if err := r.PrewarmBuiltins(gfx.FormatRGBA8Unorm); err != nil {
+				t.Fatal(err)
+			}
+			p.Views[0].Target = gfx.TargetSurface
+			if c.fog {
+				p.Environment.HalfResolutionAtmosphere = true
+				p.Environment.Fog.Density = .04
+			}
+			if c.lens {
+				p.Views[0].Lens.Vignette = .1
+			}
+			at := func() []byte {
+				p.Frame++
+				if err := r.Render(p); err != nil {
+					t.Fatal(err)
+				}
+				data := make([]byte, n*n*4)
+				if err := r.dev.ReadTextureRegion(tex, n, n, data); err != nil {
+					t.Fatal(err)
+				}
+				return data[(48*n+48)*4:][:4]
+			}
+			if err := r.SetSurfaceHUD(fill(28, 1), 1); err != nil {
+				t.Fatal(err)
+			}
+			// Both frames of a history have drawn the first image.
+			for i := range 5 {
+				if c := at(); i > 2 && (c[1] < 200 || c[0] > 60) {
+					t.Fatalf("frame %d shows %v, want the green HUD", i, c)
+				}
+			}
+			if err := r.SetSurfaceHUD(fill(40, 0), 1); err != nil {
+				t.Fatal(err)
+			}
+			for i := range 3 {
+				if c := at(); c[0] < 200 || c[1] > 60 {
+					t.Errorf("%d frames after the change the picture shows %v, want the red HUD", i+1, c)
+				}
+			}
+		})
 	}
 }

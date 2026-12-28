@@ -299,6 +299,9 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 				} else {
 					r.stats.Lights.ShadowOverflow++
 				}
+				if slot < 0 && t.rtOn {
+					slot = rayShadowSlot
+				}
 			}
 			if slot >= 0 && (r.oceanRegistered || f.WaterLight[2] > 0) {
 				if t.waterShadows == nil {
@@ -471,6 +474,9 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	f.SunColor = p.Sun.Color.Vec4(p.Sun.Ambient)
 	f.LightExtra[0] = r.shared.images.offset
 	f.LightExtra[1] = uint32(unshared(p.Sun.Channels))
+	if r.sunShadows(p) {
+		f.LightExtra[1] |= 1 << 8
+	}
 	fillMoon(f, p)
 	// The low byte carries the channel mask. Shadow rays also work
 	// without atlas layers, including beyond the last cascade.
@@ -546,6 +552,11 @@ func (r *Renderer) fillProbes(p *gfx.FramePacket) {
 	}
 	f.Counts[2] = uint32(n)
 }
+
+// rayShadowSlot marks a light that casts shadows but has no map in the view:
+// rays test it all the same. It lies between the -1 of a light without shadows
+// and the -2 where fire lights start, and leaves room for a picture index.
+const rayShadowSlot = -2 + 1.0/512
 
 // encodeLight writes a light as types.wgsl's Light. An area light's type
 // is 2 for a rectangle, 4 for a disc, plus 1 when it is two-sided; its

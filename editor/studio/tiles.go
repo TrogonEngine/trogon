@@ -186,6 +186,7 @@ func (e *studio) pickTileMap(at vec) int {
 // grid, with the project's first tileset image.
 func (e *studio) addTileMap() (uuid.UUID, error) {
 	sheet := tilemap.Sheet{Tile: [2]int{16, 16}}
+	e.tiles.forget()
 	if items := e.tilesets(); len(items) > 0 {
 		sheet.Texture = items[0].ID
 	}
@@ -201,9 +202,13 @@ func (e *studio) addTileMap() (uuid.UUID, error) {
 	return tilemap.Spawn(e.scene.Document, name, at, m)
 }
 
+// forget has the next paint list the tileset images and read them again.
+// Nothing watches the files outside assets, so a new map and the tileset's
+// settings forget too.
+func (t *tilePanel) forget() { t.listed, t.textures, t.sheets = false, nil, nil }
+
 // tilesets lists the images that the project imports as textures, the files of
-// paint programs too, once per session; a new image shows after Studio lists
-// them again on the next map added.
+// paint programs too. The list stays until the project's files change.
 func (e *studio) tilesets() []browser.Item {
 	t := &e.tiles
 	if t.listed {
@@ -225,8 +230,9 @@ func (e *studio) tilesets() []browser.Item {
 	return t.textures
 }
 
-// tileset reads the tileset image of s once. A missing or unreadable image
-// draws the map in colours and says why in the inspector.
+// tileset reads the tileset image id, and keeps it as long as the list. A
+// missing or unreadable image draws the map in colours and says why in the
+// inspector.
 func (e *studio) tileset(id assets.GUID) *tileSheet {
 	if id.IsZero() {
 		return nil
@@ -751,7 +757,10 @@ func (e *studio) paintTilePanel(p painter, dock image.Rectangle, y int) {
 		}})
 	}
 	p.scroll(dock.Max.X, y, bottom, e.fieldTop, rows, total)
-	p.button(image.Rect(x0, dock.Max.Y-ctlH-pad, x1, dock.Max.Y-pad), action{icon: "settings", label: "Tileset and size"}, button{field: "tiles/settings", do: func() { t.settings = n.id }})
+	p.button(image.Rect(x0, dock.Max.Y-ctlH-pad, x1, dock.Max.Y-pad), action{icon: "settings", label: "Tileset and size"}, button{field: "tiles/settings", do: func() {
+		t.settings = n.id
+		t.forget()
+	}})
 }
 
 // paintTileLayers is the part of the inspector with the tools and layers.

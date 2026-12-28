@@ -157,6 +157,8 @@ type viewTargets struct {
 
 	uniform          gfx.BufferID
 	frameGroup       gfx.BindGroupID
+	overlayUniform   gfx.BufferID // the frame of the passes after tone mapping, with a skinBorder
+	overlayGroup     gfx.BindGroupID
 	panes            paneImages
 	optical          gfx.TextureID
 	opticalGroup     gfx.BindGroupID
@@ -239,7 +241,7 @@ type viewTargets struct {
 	capsules        bool
 
 	role       viewRole
-	idle       int // frames a portal's targets went unused
+	idle       int // frames in a row that did not have this view
 	blur       gpuMips
 	shown      gfx.BindGroupID // hdr or blur, for the portal passes
 	shownKey   [4]gfx.TextureID
@@ -554,13 +556,12 @@ func (r *Renderer) ensureTargets(t *viewTargets, label string, w, h uint32) erro
 		return err
 	}
 	if t.uniform == 0 {
-		if t.uniform, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".frame", Size: gpuFrameSize,
-			Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
+		if t.uniform, t.frameGroup, err = r.frameUniform(label + ".frame"); err != nil {
 			return err
 		}
-		fb := frameBindings{Frame: t.uniform, BendField: r.grass.texture}
-		if t.frameGroup, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".frame", Layout: r.lay.frame,
-			Entries: fb.entries()}); err != nil {
+	}
+	if t.skinBorder > 0 && t.overlayUniform == 0 {
+		if t.overlayUniform, t.overlayGroup, err = r.frameUniform(label + ".overlay"); err != nil {
 			return err
 		}
 	}
@@ -784,7 +785,9 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	}
 	r.Defer(t.frameGroup.Resource())
 	r.Defer(t.uniform.Resource())
-	t.frameGroup, t.uniform = 0, 0
+	r.Defer(t.overlayGroup.Resource())
+	r.Defer(t.overlayUniform.Resource())
+	t.frameGroup, t.uniform, t.overlayGroup, t.overlayUniform = 0, 0, 0, 0
 	t.freeInstanceGroup(r)
 	t.mixed.free(r)
 	t.splatOrder.free(r)
@@ -898,13 +901,40 @@ func (r *Renderer) postBindings(t *viewTargets, prompt gfx.TextureID) postPassBi
 		AutoExposure: r.shared.white, AirBuffer: r.shared.white, FogDepth: t.depth, FogShadows: r.shared.shadowMap, FogCompare: r.shared.shadowSampler}
 }
 
+// frameUniform makes a buffer for the Frame struct and its bind group.
+func (r *Renderer) frameUniform(label string) (u gfx.BufferID, g gfx.BindGroupID, err error) {
+	if u, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label, Size: gpuFrameSize,
+		Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
+		return 0, 0, err
+	}
+	fb := frameBindings{Frame: u, BendField: r.grass.texture}
+	g, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label, Layout: r.lay.frame, Entries: fb.entries()})
+	return u, g, err
+}
+
+// writeOverlayFrame writes the frame uniform of the passes after tone
+// mapping. They draw on the output, which has no border, so they project
+// with v, the view as the packet has it. The rest stays: with the viewport
+// and grade.w, overlay_depth.wgsl finds the scene depth of an output pixel.
+func (r *Renderer) writeOverlayFrame(t *viewTargets, v *gfx.View) error {
+	f := &r.frame
+	viewProj, proj, invProj, invViewProj := f.ViewProj, f.Proj, f.InvProj, f.InvViewProj
+	f.Proj = clippedProj(v)
+	f.ViewProj = f.Proj.Mul4(v.View)
+	f.InvProj, f.InvViewProj = f.Proj.Inv(), f.ViewProj.Inv()
+	f.Encode(r.frameData[:])
+	f.ViewProj, f.Proj, f.InvProj, f.InvViewProj = viewProj, proj, invProj, invViewProj
+	return r.dev.WriteBuffer(t.overlayUniform, 0, r.frameData[:])
+}
+
 // Render the entire scattering kernel at the image edge. A provider that
 // owns reconstruction, a ray capture or a scaled scene has its own viewport
-// contract and keeps the in-frame filter.
+// contract and keeps the in-frame filter. So does a view with a pass that
+// attaches the scene depth to the output: both must have one size.
 func (r *Renderer) skinBorder(i int, v *gfx.View, w, h uint32) {
 	t := r.slot(i)
 	border := uint32(0)
-	if v.Lens.SkinDiffusion && t.role == roleOutput && r.builtins && r.sceneScale() == 1 && !r.temporal() && !r.fsr() && r.fidelity == nil && !r.rt.on && w <= ^uint32(0)-48 && h <= ^uint32(0)-48 && r.checkViewLimits(i, w+48, h+48) == nil {
+	if v.Lens.SkinDiffusion && t.role == roleOutput && r.builtins && r.sceneScale() == 1 && !r.temporal() && !r.fsr() && r.fidelity == nil && !r.rt.on && !r.attachesDepth() && w <= ^uint32(0)-48 && h <= ^uint32(0)-48 && r.checkViewLimits(i, w+48, h+48) == nil {
 		border = 24
 	}
 	if border != t.skinBorder {

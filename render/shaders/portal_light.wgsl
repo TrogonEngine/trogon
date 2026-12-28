@@ -30,7 +30,7 @@ fn lamp_filter(route:LampRoute, start:vec3<f32>, toward:vec3<f32>, reach:f32,
         local=transpose(route.rotation)*toward;
         extent=aperture_distance(route.index-1u,start,local,reach);
         if extent==0.0 {return vec3<f32>(0.0);}
-        if rt_lights[k].color_shadow.w<0.0 {return through;}
+        if !light_shadows(k) {return through;}
     }
     for(var leg=0u;leg<select(1u,2u,linked);leg++){
         let origin=select(start,route.pos+toward*(extent+0.0005),leg!=0u);

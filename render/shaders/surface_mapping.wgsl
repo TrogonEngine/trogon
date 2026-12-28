@@ -36,7 +36,7 @@ fn surface_detail(a:vec4<f32>,b:vec4<f32>,amount:f32)->vec4<f32>{
 fn surface_parallax(p:LitOut, uv:vec2<f32>, height:f32)->vec2<f32>{
     let n=normalize(p.normal);
     let t=normalize(p.tangent.xyz-n*dot(p.tangent.xyz,n));
-    let b=cross(n,t)*p.tangent.w;
+    let b=uv_bitangent(n,t,p.world,uv);
     let v=normalize(frame.camera_pos.xyz-p.world);
     let cosine=clamp(dot(v,n),0.0,1.0);
     let ray=vec2<f32>(dot(v,t),dot(v,b))*(-height)/max(0.18,cosine);

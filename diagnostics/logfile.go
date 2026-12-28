@@ -29,6 +29,7 @@ type LogFile struct {
 	files    int
 	f        *os.File
 	size     int64
+	closed   bool
 }
 
 // OpenLogFile opens or creates dir/name.log for appending. maxBytes and
@@ -80,9 +81,20 @@ func (l *LogFile) rotate() error {
 		l.f.Close()
 		l.f = nil
 	}
-	_ = os.Remove(l.path(l.files - 1))
-	for i := l.files - 2; i >= 0; i-- {
-		if err := os.Rename(l.path(i), l.path(i+1)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	// Files move up only as far as the first free place, so that a shift
+	// that failed halfway costs no more files when it is tried again.
+	last := 0
+	for last < l.files-1 {
+		if _, err := os.Lstat(l.path(last)); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		last++
+	}
+	if err := os.Remove(l.path(last)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for i := last - 1; i >= 0; i-- {
+		if err := os.Rename(l.path(i), l.path(i+1)); err != nil {
 			return err
 		}
 	}
@@ -90,15 +102,24 @@ func (l *LogFile) rotate() error {
 }
 
 // Write appends b, rotating first when it would pass the cap. A single
-// write larger than the cap is cut to the cap.
+// write larger than the cap is cut to the cap. After [LogFile.Close] it
+// fails with [os.ErrClosed].
 func (l *LogFile) Write(b []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return 0, os.ErrClosed
+	}
+	if l.f == nil { // the last rotation could not open the new file
+		if err := l.open(); err != nil {
+			return 0, err
+		}
+	}
 	n := len(b)
 	if int64(len(b)) > l.maxBytes {
 		b = b[:l.maxBytes]
 	}
-	if l.f == nil || l.size > 0 && l.size+int64(len(b)) > l.maxBytes {
+	if l.size > 0 && l.size+int64(len(b)) > l.maxBytes {
 		if err := l.rotate(); err != nil {
 			return 0, err
 		}
@@ -146,10 +167,11 @@ func readTail(path string, n int64) ([]byte, error) {
 	return b, nil
 }
 
-// Close closes the current file.
+// Close closes the log for good.
 func (l *LogFile) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.closed = true
 	if l.f == nil {
 		return nil
 	}

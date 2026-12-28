@@ -890,6 +890,8 @@ func flatten(verts []vertex, idx []uint32) ([]vertex, []uint32) {
 // (Lengyel's method). glTF asks for MikkTSpace; this matches it on
 // ordinary meshes and differs at UV seams and mirrored triangles sharing a
 // vertex. A vertex with no usable UV gradient gets any perpendicular.
+// V runs down the image and the green of a normal map points up, so the
+// bitangent points against V.
 func generateTangents(verts []vertex, idx []uint32) {
 	tan := make([]vec3, len(verts))
 	bit := make([]vec3, len(verts))
@@ -919,7 +921,7 @@ func generateTangents(verts []vertex, idx []uint32) {
 			t = anyPerpendicular(n)
 		}
 		w := float32(1)
-		if n.cross(t).dot(bit[i]) < 0 {
+		if n.cross(t).dot(bit[i]) > 0 {
 			w = -1
 		}
 		verts[i].t = [4]float32{float32(t[0]), float32(t[1]), float32(t[2]), w}

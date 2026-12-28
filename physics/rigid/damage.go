@@ -76,7 +76,7 @@ func ShatterMesh(store world.Store, e world.Entity, src *gfx.MeshData, impacts [
 	}
 	damage := &Damage{Source: id, Impact: event.Point, Tick: tick, Pieces: make([]Debris, len(specs))}
 	for i, s := range specs {
-		s.offset = s.offset.Sub(parent.Center)
+		s.offset = sub(s.offset, parent.Center)
 		damage.Pieces[i] = s.debris(parent)
 		damage.Pieces[i].Fragment = geometry[i]
 	}
@@ -107,10 +107,10 @@ func meshPlanes(m *gfx.MeshData) ([]plane, float32, error) {
 			return nil, 0, invalid
 		}
 		v := vec(m.Vertices[int(k)*stride:][:3])
-		if !(v.LenSqr() < 1e12) {
+		if !(dot(v, v) < 1e12) {
 			return nil, 0, invalid
 		}
-		radius = max(radius, v.Len())
+		radius = max(radius, length(v))
 		points[v] = true
 		tri[i%3] = v
 		if i%3 != 2 {
@@ -123,15 +123,15 @@ func meshPlanes(m *gfx.MeshData) ([]plane, float32, error) {
 			}
 			edges[edge] = true
 		}
-		n := tri[1].Sub(tri[0]).Cross(tri[2].Sub(tri[0]))
-		if !(n.LenSqr() > 1e-18) {
+		n := cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]))
+		if !(dot(n, n) > 1e-18) {
 			return nil, 0, invalid
 		}
-		n = n.Normalize()
-		d := n.Dot(v)
+		n = normalize(n)
+		d := dot(n, v)
 		duplicate := false
 		for _, f := range faces {
-			if n.Sub(f.n).LenSqr() < 1e-10 && mgl32.Abs(d-f.d) < radius*1e-5 {
+			if x := sub(n, f.n); dot(x, x) < 1e-10 && mgl32.Abs(d-f.d) < radius*1e-5 {
 				duplicate = true
 				break
 			}
@@ -153,7 +153,7 @@ func meshPlanes(m *gfx.MeshData) ([]plane, float32, error) {
 	}
 	for v := range points {
 		for _, f := range faces {
-			if v.Dot(f.n)-f.d > radius*1e-5 {
+			if dot(v, f.n)-f.d > radius*1e-5 {
 				return nil, 0, invalid
 			}
 		}
@@ -194,17 +194,17 @@ func (d *Damage) Restore(store world.Store) error {
 		badShape = badShape || p.Collider.Shape == physics.ShapeSphere && !(p.Collider.Radius > 0)
 		if exists || badShape || p.ID == (uuid.UUID{}) || seen[p.ID] || !(p.Motion.Mass >= .001 && p.Motion.Mass <= math.MaxFloat32 && p.Volume > 0) ||
 			p.Collider.Shape > physics.ShapeSphere || p.Collider.Trigger || p.Interior < 0 || p.Interior > len(p.Triangles) || len(p.Triangles) < 4 ||
-			p.Transform.Scale != (vec{1, 1, 1}) || !(mgl32.Abs(p.Transform.Rotation.Len()-1) < .001) {
+			p.Transform.Scale != (vec{1, 1, 1}) || !unit(p.Transform.Rotation) {
 			return errors.New("rigid: invalid or conflicting debris")
 		}
 		for _, v := range []vec{p.Transform.Position, p.Motion.LinearVelocity, p.Motion.AngularVelocity, p.Collider.HalfExtents} {
-			if !(v.LenSqr() <= math.MaxFloat32) {
+			if !(dot(v, v) <= math.MaxFloat32) {
 				return errors.New("rigid: invalid debris state")
 			}
 		}
 		for _, t := range p.Triangles {
 			for _, v := range t {
-				if !(v.LenSqr() <= math.MaxFloat32) {
+				if !(dot(v, v) <= math.MaxFloat32) {
 					return errors.New("rigid: invalid debris vertices")
 				}
 			}

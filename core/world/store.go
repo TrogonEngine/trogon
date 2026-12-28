@@ -630,6 +630,76 @@ func (s *Store) Teleport(e world.Entity) error {
 // Propagate implements world.Store.
 func (s *Store) Propagate() { s.hier.propagate(s) }
 
+// savedGlobal is one world.global_transform at a checkpoint. Transforms
+// can change after the tick's propagate, so it may be out of date there,
+// and a system before the next propagate reads it as it is. A checkpoint
+// therefore keeps the value; propagating again would give another one.
+type savedGlobal struct {
+	index int32 // in stable-ID order
+	skip  bool  // the next propagate skips the blend
+	pose  world.GlobalTransform
+}
+
+// appendGlobals appends every world.global_transform to dst, in stable-ID
+// order.
+func (s *Store) appendGlobals(dst []savedGlobal) []savedGlobal {
+	h := &s.hier
+	h.update(s) // the parents the next propagate will see
+	s.settle()
+	for i := range s.sorted {
+		a := s.sorted[i].e
+		if !h.gx.Has(a) {
+			continue
+		}
+		g := savedGlobal{index: int32(i), pose: *h.gx.GetUnchecked(a)}
+		if k := h.find(a); k >= 0 {
+			var pe ecs.Entity
+			if p := h.sweep[k].parent; p >= 0 {
+				pe = h.sweep[p].e
+			}
+			st := &h.interp[a.ID()]
+			g.skip = st.e != a || st.teleport || st.parent != pe
+		}
+		dst = append(dst, g)
+	}
+	return dst
+}
+
+// restoreGlobals puts back what appendGlobals saved, in a store that has
+// been loaded with the same entities.
+func (s *Store) restoreGlobals(saved []savedGlobal) error {
+	h := &s.hier
+	for i := range s.Len() {
+		e, a := s.At(i), s.sorted[i].e
+		if len(saved) == 0 || int(saved[0].index) != i {
+			// Loading adds one to every entity with a transform.
+			if h.gx.Has(a) {
+				if err := s.Remove(e, world.GlobalTransformComponentID); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		g := &saved[0]
+		saved = saved[1:]
+		if !h.gx.Has(a) {
+			if _, err := s.Add(e, world.GlobalTransformComponentID); err != nil {
+				return err
+			}
+		}
+		*h.gx.Get(a) = g.pose
+		if h.find(a) >= 0 { // only an entity with a transform blends
+			st := &h.interp[a.ID()]
+			st.prev, st.teleport = g.pose, g.skip
+			if g.skip {
+				h.mark(a, markGlobal)
+			}
+		}
+	}
+	s.Touch()
+	return nil
+}
+
 // propagateEdit is the per-frame propagation of an edit world. An editor
 // keeps documents open that nothing touches for many frames, and a full
 // pass over a large scene costs a millisecond each. It is skipped while

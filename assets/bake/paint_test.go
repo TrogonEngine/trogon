@@ -93,6 +93,7 @@ func psd(version, w, h, depth, mode, layers int, rle bool, planes ...[]byte) []b
 	b = be.AppendUint32(b, 0)
 	b = be.AppendUint32(b, 0)
 	inner := make([]byte, 4*version, 4*version+2)
+	inner[4*version-1] = 2 // the layer info is only the count
 	inner = be.AppendUint16(inner, uint16(int16(layers)))
 	if version == 2 {
 		b = be.AppendUint32(b, 0)
@@ -170,6 +171,27 @@ func TestPhotoshop(t *testing.T) {
 	info := append([]byte("8BIM"), 0x04, 0x21, 0, 0, 0, 0, 0, 6, 0, 0, 0, 1, 0, 0)
 	bare := psd(1, 2, 2, 8, 3, 1, false, red, green, blue)
 	bare = slices.Concat(bare[:30], []byte{0, 0, 0, byte(len(info))}, info, bare[34:])
+	// Files with 16 bits hold no layers in the usual place.
+	for name, c := range map[string]struct {
+		version int
+		block   string
+		want    []byte
+	}{
+		"layers over white":  {1, "8BIMLr16\x00\x00\x00\x02\xff\xff\x00\x00", []byte{199, 0, 255, 128}},
+		"a channel":          {1, "8BIMLr16\x00\x00\x00\x02\x00\x01\x00\x00", []byte{227, 127, 255, 128}},
+		"merged, after more": {1, "8BIMPatt\x00\x00\x00\x01x\x00\x00\x008BIMMt16\x00\x00\x00\x00", []byte{199, 0, 255, 128}},
+		"large":              {2, "8B64Lr16\x00\x00\x00\x00\x00\x00\x00\x02\xff\xff\x00\x00", []byte{199, 0, 255, 128}},
+		"torn":               {1, "8BIMLr16\x7f\xff\xff\xff\xff\xff\x00\x00", []byte{227, 127, 255, 128}},
+	} {
+		data := psd(c.version, 1, 1, 16, 3, 0, false, []byte{227, 0}, []byte{127, 0}, []byte{255, 0}, []byte{128, 0})
+		// No layer info, then a global mask of two bytes.
+		inner := slices.Concat(make([]byte, 4*c.version), []byte{0, 0, 0, 2, 0, 0}, []byte(c.block))
+		size := 34 + 4*c.version
+		data = slices.Concat(data[:size-4], []byte{0, 0, 0, byte(len(inner))}, inner, data[size+4*c.version+2:])
+		if pix, _, _ := decodeOK(t, data); !bytes.Equal(pix, c.want) {
+			t.Errorf("16 bits, %s: got %v, want %v", name, pix, c.want)
+		}
+	}
 	wantErr(t, "not merged", bare, assets.ErrUnsupported, "Maximize Compatibility")
 }
 
@@ -179,6 +201,7 @@ type ase struct {
 	frames      [][]byte
 	chunks      int
 	counts      []int
+	groups      bool // groups have an opacity and a blend mode
 }
 
 var le = binary.LittleEndian
@@ -223,7 +246,11 @@ func packed(w, h int, pix ...byte) []byte {
 
 func (a *ase) bytes() []byte {
 	b := append(make([]byte, 4), u16s(aseMagic, len(a.frames), a.w, a.h, a.depth)...)
-	b = append(le.AppendUint32(b, 1), make([]byte, 110)...)
+	flags := uint32(1)
+	if a.groups {
+		flags = 3
+	}
+	b = append(le.AppendUint32(b, flags), make([]byte, 110)...)
 	for i, f := range a.frames {
 		b = le.AppendUint32(b, uint32(len(f)+16))
 		b = append(b, u16s(aseFrameMagic, a.counts[i], 100, 0)...)
@@ -278,6 +305,49 @@ func TestAseprite(t *testing.T) {
 	wide := file(32)
 	wide.w = 60000
 	wantErr(t, "wide", wide.bytes(), assets.ErrLimit, "60000")
+}
+
+func TestAsepriteGroups(t *testing.T) {
+	red, blue := []byte{200, 0, 0, 255}, []byte{0, 0, 200, 255}
+	grey := []byte{128, 128, 128, 255}
+	one := func(p []byte) []byte { return packed(1, 1, p...) }
+	file := func() *ase { return (&ase{w: 1, h: 1, depth: 32, groups: true}).frame() }
+	inside := func(blend, opacity int) *ase { // two layers in a group over blue
+		return file().layer(1, 0, 0, 0, 255, "below").layer(1, 1, 0, blend, opacity, "group").layer(1, 0, 1, 0, 255, "a").layer(1, 0, 1, 0, 255, "b").
+			cel(0, 0, 0, 255, 2, 0, one(blue)...).cel(2, 0, 0, 255, 2, 0, one(grey)...).cel(3, 0, 0, 255, 2, 0, one(red)...)
+	}
+	old := inside(1, 128)
+	old.groups = false
+	for name, c := range map[string]struct {
+		file *ase
+		want []byte
+	}{
+		"opacity":  {inside(0, 128), []byte{100, 0, 100, 255}}, // no grey: b covers a
+		"blend":    {inside(1, 255), []byte{0, 0, 0, 255}},
+		"not used": {old, red},
+		"alone":    {file().layer(1, 1, 0, 0, 128, "group").layer(1, 0, 1, 0, 255, "a").cel(1, 0, 0, 255, 2, 0, one(red)...), []byte{200, 0, 0, 128}},
+		"nested": {file().layer(1, 1, 0, 0, 128, "outer").layer(1, 1, 1, 0, 128, "inner").layer(1, 0, 2, 0, 255, "a").
+			cel(2, 0, 0, 255, 2, 0, one(red)...), []byte{200, 0, 0, 64}},
+		// The layers in a group blend with each other only.
+		"apart": {file().layer(1, 0, 0, 0, 255, "below").layer(1, 1, 0, 0, 255, "group").layer(1, 0, 1, 1, 255, "a").
+			cel(0, 0, 0, 255, 2, 0, one(blue)...).cel(2, 0, 0, 255, 2, 0, one(red)...), red},
+		"z-index": {inside(0, 255).cel(2, 0, 0, 255, 2, 2, one(grey)...), grey},
+		"hidden":  {file().layer(0, 1, 0, 12, 128, "group").layer(1, 0, 1, 0, 255, "a").cel(1, 0, 0, 255, 2, 0, one(red)...), make([]byte, 4)},
+	} {
+		got, _, _ := decodeOK(t, c.file.bytes())
+		for i := range c.want {
+			if d := int(got[i]) - int(c.want[i]); d > 1 || d < -1 {
+				t.Errorf("%s: got %v, want %v", name, got, c.want)
+				break
+			}
+		}
+	}
+	wantErr(t, "group blend", inside(12, 255).bytes(), assets.ErrUnsupported, `"group"`)
+	deep := (&ase{w: 1000, h: 1000, depth: 32, groups: true}).frame()
+	for i := range 400 {
+		deep.layer(1, 1, i, 0, 255, "g")
+	}
+	wantErr(t, "deep groups", deep.layer(1, 0, 400, 0, 255, "a").cel(400, 0, 0, 255, 2, 0, one(red)...).bytes(), assets.ErrLimit, "groups")
 }
 
 func TestAsepriteBlendModes(t *testing.T) {
@@ -339,6 +409,8 @@ func FuzzPaint(f *testing.F) {
 	f.Add(psd(1, 2, 2, 8, 3, -1, true, make([]byte, 4), make([]byte, 4), make([]byte, 4), make([]byte, 4)))
 	f.Add(psd(2, 2, 2, 16, 1, 1, false, make([]byte, 8)))
 	f.Add((&ase{w: 2, h: 1, depth: 32}).frame().layer(1, 0, 0, 1, 255, "a").cel(0, 0, 0, 255, 2, 0, packed(1, 1, 1, 2, 3, 4)...).frame().cel(0, 0, 0, 9, 1, 0, 0, 0).bytes())
+	groups := (&ase{w: 2, h: 1, depth: 32, groups: true}).frame().layer(1, 1, 0, 1, 99, "g").layer(1, 0, 1, 0, 255, "a").cel(1, 0, 0, 255, 2, 0, packed(1, 1, 1, 2, 3, 4)...)
+	f.Add(groups.bytes())
 	data, _ := testPNG(f)
 	f.Add(zipped(f, "mergedimage.png", string(data)))
 	lim := assets.DefaultLimits()

@@ -22,7 +22,7 @@ func TestProbeLightReference(t *testing.T) {
 				// Let it in through an open ceiling.
 				p.Lights = nil
 				p.Instances = append(p.Instances[:1], p.Instances[2:]...)
-				p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.3, -1, -.2}.Normalize(), Color: mgl32.Vec3{1, 1, 1}}
+				p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.3, -1, -.2}.Normalize(), Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
 			}
 			ref, err := s.r.TraceReference(t.Context(), p, ReferenceSettings{Samples: 64, Bounces: 8, Seed: 3})
 			if err != nil {

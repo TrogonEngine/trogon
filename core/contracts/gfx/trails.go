@@ -41,7 +41,8 @@ const (
 type TrailStamp struct {
 	// Serial numbers the stamps from 1 upwards. A renderer uses each number
 	// once, so a packet may repeat the stamps of those before it, in case
-	// one was not drawn.
+	// one was not drawn. Stamps that end at a lower number than one before
+	// begin a new count, as those of a new level do.
 	Serial uint64
 	Shape  TrailShape
 	// From and To are the ends of the contact's way since the last stamp of

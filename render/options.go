@@ -131,12 +131,21 @@ func (r *Renderer) invalidate() {
 // scalable reports whether every registered pass can follow a scene drawn
 // below the output's size.
 func (r *Renderer) scalable() error {
-	for _, e := range r.passes.entries {
-		if e.order >= gfx.PassPost && !e.own {
-			return fmt.Errorf("render: native post passes cannot attach scaled scene depth")
-		}
+	if r.attachesDepth() {
+		return fmt.Errorf("render: native post passes cannot attach scaled scene depth")
 	}
 	return nil
+}
+
+// attachesDepth reports whether a pass draws on the output together with
+// the scene depth, which then needs the output's size.
+func (r *Renderer) attachesDepth() bool {
+	for k := range r.passes.entries {
+		if e := &r.passes.entries[k]; e.order >= gfx.PassPost && !e.own {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Renderer) exposure(p *gfx.FramePacket) float32 {

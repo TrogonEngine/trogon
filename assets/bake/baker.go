@@ -237,7 +237,7 @@ func (b *Baker) addSource(p string) (*source, error) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if other, ok := b.byGUID[m.GUID]; ok && other.path != p {
+	if other, ok := b.byGUID[m.GUID]; ok && other.path != p && b.holds(other) {
 		return nil, fmt.Errorf("duplicate GUID %s, also in %s.meta (a copied .meta?); give one a new GUID", m.GUID, other.path)
 	}
 	if ok {
@@ -247,6 +247,20 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.sources[p] = s
 	b.byGUID[m.GUID] = s
 	return s, nil
+}
+
+// holds reports whether s is still on disk with its GUID. A source that was
+// moved, or got another .meta, leaves its GUID to the path that has it now.
+func (b *Baker) holds(s *source) bool {
+	if _, err := b.fs.Stat(s.path); isNotExist(err) {
+		return false
+	}
+	data, err := b.fs.ReadFile(s.path + MetaExt)
+	if err != nil {
+		return !isNotExist(err)
+	}
+	m, err := ParseMeta(data)
+	return err != nil || m.GUID == s.guid
 }
 
 // removeLocked unregisters s and its outputs.

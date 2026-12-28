@@ -1,3 +1,5 @@
+//god3:sim
+
 package marine
 
 import (
@@ -47,7 +49,9 @@ func (r *RippleGrid) HeightAt(x, z float32) (float32, bool) {
 		return 0, false
 	}
 	h, j := r.height, i+r.width
-	return r.level + (1-v)*((1-u)*h[i]+u*h[i+1]) + v*((1-u)*h[j]+u*h[j+1]), true
+	near := float32((1-u)*h[i]) + float32(u*h[i+1])
+	far := float32((1-u)*h[j]) + float32(u*h[j+1])
+	return r.level + float32((1-v)*near) + float32(v*far), true
 }
 
 // Displace deposits a submerged volume in m³ using the same weights as
@@ -61,10 +65,10 @@ func (r *RippleGrid) Displace(x, z, volume float32) {
 	}
 	h := volume / (r.spacing * r.spacing)
 	j := i + r.width
-	r.next[i] += h * (1 - u) * (1 - v)
-	r.next[i+1] += h * u * (1 - v)
-	r.next[j] += h * (1 - u) * v
-	r.next[j+1] += h * u * v
+	r.next[i] += float32(h * (1 - u) * (1 - v))
+	r.next[i+1] += float32(h * u * (1 - v))
+	r.next[j] += float32(h * (1 - u) * v)
+	r.next[j+1] += float32(h * u * v)
 }
 
 // Step advances the patch after collecting displacement from every body.
@@ -78,7 +82,7 @@ func (r *RippleGrid) Step(dt float32) error {
 	steps := max(1, int(math.Ceil(float64(ratio)*2)))
 	sub := dt / float32(steps)
 	k := sub * (r.speed / r.spacing) * (r.speed / r.spacing)
-	decay := 1 / (1 + sub*r.damping)
+	decay := 1 / (1 + float32(sub*r.damping))
 	w, h, v := r.width, r.height, r.velocity
 	for i := range h {
 		h[i] += r.next[i] - r.prior[i]
@@ -91,12 +95,12 @@ func (r *RippleGrid) Step(dt float32) error {
 				i := z*w + x
 				// Each interior edge exchanges equal and opposite volume.
 				if x > 0 {
-					d := (h[i-1] - h[i]) * k
+					d := float32((h[i-1] - h[i]) * k)
 					v[i] += d
 					v[i-1] -= d
 				}
 				if z > 0 {
-					d := (h[i-w] - h[i]) * k
+					d := float32((h[i-w] - h[i]) * k)
 					v[i] += d
 					v[i-w] -= d
 				}
@@ -104,7 +108,7 @@ func (r *RippleGrid) Step(dt float32) error {
 		}
 		for i := range v {
 			v[i] *= decay
-			h[i] += v[i] * sub
+			h[i] += float32(v[i] * sub)
 		}
 	}
 	return nil

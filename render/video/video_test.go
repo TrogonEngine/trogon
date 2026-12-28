@@ -202,9 +202,14 @@ func TestGIF(t *testing.T) {
 		shows(t, d, i, r, red)
 	}
 	// The third frame drew on what was there before the second.
+	whole := b.Bytes()
 	b.Truncate(b.Len() / 2)
 	if d, err := OpenGIF(bytes.NewReader(b.Bytes()), int64(b.Len())); err != nil || d.Frames() != 1 {
 		t.Errorf("a cut GIF: %v", err)
+	}
+	// One that lacks only the byte that ends it has all its frames.
+	if d, err := OpenGIF(bytes.NewReader(whole), int64(len(whole)-1)); err != nil || d.Frames() != 4 {
+		t.Errorf("a GIF without its end: %v", err)
 	}
 }
 
