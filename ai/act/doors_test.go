@@ -69,3 +69,53 @@ func TestPatrolRecheckDoors(t *testing.T) {
 		t.Fatalf("patrol replay diverged: %x and %x", a, b)
 	}
 }
+
+// The same patrol goes around the wall on the way out and takes the
+// newly opened door on the way back.
+func TestPatrolDoorRoundTrip(t *testing.T) {
+	g := room(t)
+	door := nav.Cell{X: 20, Z: 20}
+	home := mgl32.Vec3{-5, 0, 0}
+	goal := mgl32.Vec3{5, 0, 0}
+	r := start(t, g, home, behave.Do("patrol", behave.With{"stop": "$stop", "speed": 3}))
+	b := &r.a.body
+	b.Patrol = []mgl32.Vec3{goal, home}
+
+	walk := func(to mgl32.Vec3, throughDoor bool) {
+		t.Helper()
+		usedDoor, detoured := false, false
+		for range 20 * rate {
+			from := b.At
+			status := r.step()
+			at := g.Point(b.At)
+			if !g.Grid.ClearLine(g.Point(from), at) {
+				t.Fatalf("tick %d: crossed blocked ground from %v to %v", r.now, from, b.At)
+			}
+			cell := at.Cell()
+			usedDoor = usedDoor || cell == door
+			detoured = detoured || cell.X == door.X && cell.Z < 4
+			if status == behave.Running {
+				continue
+			}
+			if status != behave.Success || dist(b.At, to) > .25 {
+				t.Fatalf("patrol to %v ended in %v at %v", to, status, b.At)
+			}
+			if usedDoor != throughDoor || detoured == throughDoor {
+				t.Fatalf("patrol to %v: used door %v, detoured %v", to, usedDoor, detoured)
+			}
+			return
+		}
+		t.Fatalf("patrol to %v stalled at %v", to, b.At)
+	}
+	walk(goal, false)
+	before := g.Grid
+	open, err := before.WithDoor(r.now, []nav.Cell{door}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Grid = open
+	if _, stopped := g.RecheckDoors(before, b); stopped {
+		t.Fatal("opening the door stopped the patrol")
+	}
+	walk(home, true)
+}
