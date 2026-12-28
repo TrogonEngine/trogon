@@ -742,6 +742,12 @@ func (s *patches) dropUnderfoot() {
 	s.count = k
 }
 
+// anchorDistance2 compares two contact anchors without copying the vectors.
+func anchorDistance2(a, b *vec3) float32 {
+	x, y, z := a[0]-b[0], a[1]-b[1], a[2]-b[2]
+	return float32(x*x) + float32(y*y) + float32(z*z)
+}
+
 // keep turns the points found into manifolds of body i, which go on with
 // the impulses of the old ones at the same places.
 func (d *dynamics) keep(b *body, i int, old []manifold, with partner) {
@@ -772,8 +778,7 @@ func (d *dynamics) keep(b *body, i int, old []manifold, with partner) {
 					if x.taken {
 						continue
 					}
-					da, db := sub(x.onA, c.onA), sub(x.onB, c.onB)
-					if e := min(dot(da, da), dot(db, db)); e < best {
+					if e := min(anchorDistance2(&x.onA, &c.onA), anchorDistance2(&x.onB, &c.onB)); e < best {
 						best, from = e, x
 					}
 				}

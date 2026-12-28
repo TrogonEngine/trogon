@@ -32,6 +32,9 @@ external compiler, generated policy tables or source rewriting.
   and margins stay fixed during this loop. Contact forces accumulate in
   the post-integration solve and zero restitution skips all rebound passes.
   Scalar rotation helpers keep the same float32 rounding and impulse order.
+  Contact rows write directly into the solver's storage. They compute
+  pre-impact speed only for contacts with restitution. Matching a point
+  to the previous tick compares squared distances in each body's frame.
 * **Residents.** An independent one-second walk can consume its next
   prepared cell directly. Arrivals, expired plans, longer advances and
   shared stations use the general simulation. Live residents keep the

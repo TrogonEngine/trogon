@@ -80,12 +80,32 @@ type row struct {
 }
 
 func newRow(a, b *slot, ra, rb, u vec3) row {
-	r := row{xa: cross(ra, u), xb: cross(rb, u)}
-	r.ia, r.ib = a.turned(r.xa), b.turned(r.xb)
-	if k := a.im + b.im + dot(r.xa, r.ia) + dot(r.xb, r.ib); k > 0 {
+	var r row
+	r.set(a, b, &ra, &rb, &u)
+	return r
+}
+
+// Fill each contact row in place. The order of the mass terms and the
+// float32 rounding points match cross, turned and dot.
+func (r *row) set(a, b *slot, ra, rb, u *vec3) {
+	ka := a.arm(ra, u, &r.xa, &r.ia)
+	kb := b.arm(rb, u, &r.xb, &r.ib)
+	r.mass = 0
+	if k := a.im + b.im + ka + kb; k > 0 {
 		r.mass = 1 / k
 	}
-	return r
+}
+
+func (s *slot) arm(offset, u, arm, turn *vec3) float32 {
+	x := float32(offset[1]*u[2]) - float32(offset[2]*u[1])
+	y := float32(offset[2]*u[0]) - float32(offset[0]*u[2])
+	z := float32(offset[0]*u[1]) - float32(offset[1]*u[0])
+	*arm = vec3{x, y, z}
+	ix := float32(s.inv[0][0]*x) + float32(s.inv[0][1]*y) + float32(s.inv[0][2]*z)
+	iy := float32(s.inv[1][0]*x) + float32(s.inv[1][1]*y) + float32(s.inv[1][2]*z)
+	iz := float32(s.inv[2][0]*x) + float32(s.inv[2][1]*y) + float32(s.inv[2][2]*z)
+	*turn = vec3{ix, iy, iz}
+	return float32(x*ix) + float32(y*iy) + float32(z*iz)
 }
 
 // duo is the velocities of a pair while its contacts are solved.
@@ -158,10 +178,12 @@ func (m *manifold) prepare(a, b *slot) {
 	d := load(a, b)
 	for i := range m.count {
 		c := &m.pts[i]
-		for k, u := range [3]vec3{m.n, m.t1, m.t2} {
-			c.along[k] = newRow(a, b, c.ra, c.rb, u)
+		c.along[0].set(a, b, &c.ra, &c.rb, &m.n)
+		c.along[1].set(a, b, &c.ra, &c.rb, &m.t1)
+		c.along[2].set(a, b, &c.ra, &c.rb, &m.t2)
+		if m.bounce != 0 {
+			c.approach = d.speed(&c.along[0], &m.n)
 		}
-		c.approach = d.speed(&c.along[0], &m.n)
 		c.currentGap = c.gap // every slot starts with zero motion
 		c.largest, c.sum = 0, 0
 		c.f1, c.f2 = dot(c.friction, m.t1), dot(c.friction, m.t2) // last tick's, on this tick's plane
