@@ -285,3 +285,43 @@ func TestWatcherRestartAndShutdown(t *testing.T) {
 		t.Logf("mode %d: five cycles, no running tasks", mode)
 	}
 }
+
+// An asset folder may be a symbolic link. Its paths stay relative to it.
+func TestWatcherFollowsLinkedRoot(t *testing.T) {
+	for _, mode := range []WatchMode{WatchEvents, WatchPoll} {
+		disk, root := t.TempDir(), filepath.Join(t.TempDir(), "assets")
+		if err := os.Mkdir(filepath.Join(disk, "props"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(disk, root); err != nil {
+			t.Skip(err)
+		}
+		batches := make(chan []string, 1)
+		w := NewWatcher(root, WatchConfig{Mode: mode, PollInterval: 20 * time.Millisecond, Log: slog.New(slog.DiscardHandler)},
+			func(ctx context.Context, paths []string) {
+				select {
+				case batches <- paths:
+				case <-ctx.Done():
+				}
+			})
+		g := core.NewTaskGroup(context.Background(), "watch-test", nil)
+		if err := g.Go("watcher", w.Run); err != nil {
+			t.Fatal(err)
+		}
+		<-w.Ready()
+		if err := os.WriteFile(filepath.Join(root, "props", "crate.png"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-batches:
+			if !slices.Equal(got, []string{"props/crate.png"}) {
+				t.Errorf("mode %d: batch %q", mode, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("mode %d: no batch", mode)
+		}
+		if err := g.Shutdown(5 * time.Second); err != nil {
+			t.Error(err)
+		}
+	}
+}
