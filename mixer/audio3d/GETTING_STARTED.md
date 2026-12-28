@@ -7,10 +7,10 @@ Turn mono sounds into stereo, [headphone](https://trogonengine.github.io/docs/au
 
 ## Install
 
-Use Go 1.25 or later. Run this command inside your Go module.
+Use Go 1.27.0 or later. To follow this guide against the current main branch, run this command inside your Go module.
 
 ```sh
-go get github.com/trogonengine/trogon@latest
+go get github.com/trogonengine/trogon/mixer/audio3d@main
 ```
 
 ## Place a sound
@@ -18,6 +18,11 @@ go get github.com/trogonengine/trogon@latest
 Create one headphone renderer per mono source. Use 48 kHz for both input and output in this example.
 
 ```go
+import (
+	"github.com/trogonengine/trogon/mixer/audio3d"
+	"github.com/trogonengine/trogon/mixer/audio3d/binaural"
+)
+
 func place(footsteps audio3d.Reader) (*audio3d.Voice, error) {
 	headphones, err := binaural.New(48000)
 	if err != nil {
@@ -44,7 +49,7 @@ Call `voice.ReadFloat32s(mix)` with a buffer of 1,024 floats for 512 stereo fram
 From the repository root, run the [playback test](playback_test.go) with a generated tone.
 
 ```sh
-go test -v -run '^TestSpatialPlayback$' .
+go test -v -run '^TestSpatialPlayback$' ./mixer/audio3d
 ```
 
 [GPL v3](../../LICENSE).
