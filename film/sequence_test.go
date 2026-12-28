@@ -190,6 +190,7 @@ func checkBatch(t *testing.T, backend gfx.Backend) {
 	job = original
 	checkRollingShutter(t, s, r, p)
 	checkFilmCurves(t, s, r, p)
+	checkFilmSpectral(t, s, r, p)
 	checkOverscan(t, r, p.Instances[0].Mesh)
 	checkInterruptedFrame(t, s, r, p)
 	checkPanorama(t, r, p.Instances[0].Mesh)

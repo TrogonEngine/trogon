@@ -81,6 +81,11 @@ type ReferenceSettings struct {
 	Caustics ReferenceCaustics
 	// Spectral samples 16 visible bands. Use complete multiples of 16 paths per pixel.
 	Spectral bool
+	// Signed keeps the negative parts that noise and colours outside the
+	// gamut leave in spectral light. Set it to average several captures,
+	// then call ReferenceFrame.Clip on the mean. Clamped captures would
+	// average to too much light.
+	Signed bool
 	// AdaptiveWavelengths distributes each 16-path batch using the
 	// scene's authored spectra and compensates for the density.
 	AdaptiveWavelengths bool
@@ -119,6 +124,25 @@ type ReferencePixel struct {
 }
 
 func (p ReferencePixel) Beauty() mgl32.Vec3 { return p.Direct.Add(p.Indirect).Add(p.Emission) }
+
+// Clip removes the negative light of a spectral capture. TraceReference
+// ends with it unless ReferenceSettings.Signed is set.
+func (f *ReferenceFrame) Clip() {
+	clip := func(c *mgl32.Vec3) {
+		for k := range c {
+			c[k] = max(0, c[k])
+		}
+	}
+	for i := range f.Pixels {
+		p := &f.Pixels[i]
+		clip(&p.Direct)
+		clip(&p.Indirect)
+		clip(&p.Emission)
+	}
+	for i := range f.Denoised {
+		clip(&f.Denoised[i])
+	}
+}
 
 type ReferenceFrame struct {
 	Panorama    bool
@@ -522,6 +546,9 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 			result.Denoised[i] = result.Denoised[i].Add(filtered[i])
 		}
 		result.DirectCorrection = filtered
+	}
+	if c.Spectral && !c.Signed {
+		result.Clip()
 	}
 	if c.Raster {
 		if t.w != v.Width || t.h != v.Height {

@@ -88,11 +88,11 @@ func (p *ReferencePreview) singlePass(f *ReferenceFrame, noise referenceNoise) [
 			q.flux = mgl32.Vec3{}
 			continue
 		}
-		// Spectral RGB can leave the gamut. The integrator clamps the
-		// aggregate, so keep both parts nonnegative and summing to it.
+		// Spectral RGB can leave the gamut. Keep both parts between
+		// zero and their sum, whichever sign it has.
 		light := &p.pixels[noise.pixel(i)].indirect
 		for c := range light {
-			q.flux[c] = min(light[c], max(0, q.flux[c]))
+			q.flux[c] = min(max(0, light[c]), max(min(0, light[c]), q.flux[c]))
 			light[c] -= q.flux[c]
 		}
 		if depth := noise.guide(f.Pixels, i).depth; depth > 0 && (nearest == 0 || depth < nearest) {

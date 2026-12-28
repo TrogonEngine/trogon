@@ -50,7 +50,7 @@ fn ref_write(start:u32,c:vec3<f32>){
     rt_out[start+2u]=bitcast<u32>(c.z);
 }
 // One invocation owns the entire pixel, including its optional group
-// sums. Accumulate signed spectral contributions before the final clamp.
+// sums. Accumulate signed spectral contributions.
 fn ref_group(base:u32,slot:u32,value:vec3<f32>){
     let tag=rt_out[rt_out[10]+slot];
     if tag>0u {
@@ -1013,11 +1013,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             ref_write(at+44u,second_flux.rgb/normalization);
         }
     }
-    if spectral {
-        direct=max(direct,vec3<f32>(0.0));
-        indirect=max(indirect,vec3<f32>(0.0));
-        emissive=max(emissive,vec3<f32>(0.0));
-    }
+    // Spectral sums stay signed. The mean of clamped passes would be too
+    // bright, so ReferenceFrame.Clip is the last step on the CPU.
     let inv=1.0/normalization;
     if separate {
         for(var k=0u;k<5u;k++){ref_write(deep_base+deep_words+3u*k,passes[k]*inv);}

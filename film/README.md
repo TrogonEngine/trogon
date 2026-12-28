@@ -23,7 +23,7 @@ return shot.Run(ctx, renderer, packet, outputDir, film.Job{
 })
 ```
 
-Enable `Job.Spectral` for 16-band wavelength sampling. Use a multiple of 16 samples per pass, such as 64. Enable `Job.ThinLens` to trace rays through the camera iris. The depth, normal, motion and object channels continue to use the centre ray. Both options participate in resume checks.
+Enable `Job.Spectral` for 16-band wavelength sampling. Use a multiple of 16 samples per pass, such as 64. Enable `Job.ThinLens` to trace rays through the camera iris. The depth, normal, motion and object channels continue to use the centre ray. Both options participate in resume checks. Single spectral captures can hold negative light. A frame averages it over all passes and shutter samples and only then removes what is still negative.
 
 For a closed glass mesh, set `AlphaBlend`, a positive `GlassIOR`, and `MaterialOptics.SolidGlass`. Set `MaterialOptics.AbbeNumber` to enable dispersion in spectral jobs. Zero keeps the index constant. Allow at least three bounces to see an emitter through both faces. The beauty channels include refracted light. Depth, normal, motion and ID describe the first opaque or masked surface. Update `SceneKey` when editing material optics.
 
