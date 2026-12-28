@@ -108,8 +108,19 @@ func checkManifest(t *testing.T, native bool) {
 				t.Fatal(err)
 			}
 		} else {
-			first, _ := json.Marshal(manifest)
-			if !bytes.Equal(first, raw) || !bytes.Equal(image, pixels) || stats.Prewarmed == 0 || stats.InFrame > cold {
+			// The first frames of a cold start may draw with a general
+			// program while a simpler one is built. The replay has both.
+			known := make(map[string]bool)
+			for _, e := range manifest {
+				b, _ := json.Marshal(e)
+				known[string(b)] = true
+			}
+			for _, e := range entries {
+				if b, _ := json.Marshal(e); !known[string(b)] {
+					t.Errorf("the replay binds a pipeline that was not recorded: %s", b)
+				}
+			}
+			if !bytes.Equal(image, pixels) || stats.Prewarmed == 0 || stats.InFrame != 0 && stats.InFrame >= cold {
 				t.Fatal("replay changed output or compilation")
 			}
 			k := entries[0].Key
