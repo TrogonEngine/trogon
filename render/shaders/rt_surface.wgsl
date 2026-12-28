@@ -81,3 +81,97 @@ fn ray_texture(start:u32,uv:vec2<f32>,clamped:bool)->vec4<f32>{
     }
     return color;
 }
+
+// What a surface reflects and emits at a hit, with its surface decals.
+struct RayPaint {
+    base:vec3<f32>, metal:f32, glow:vec3<f32>, rough:f32, normal:vec3<f32>, occlusion:f32,
+};
+
+fn ray_row(i:u32)->vec4<f32>{
+    return bitcast<vec4<f32>>(vec4<u32>(rt_coverage[i],rt_coverage[i+1u],rt_coverage[i+2u],rt_coverage[i+3u]));
+}
+
+// A map of a decal, inside its region: the texels around that belong to
+// others. Decals never have neural maps.
+fn decal_texel(header:u32,field:u32,uv:vec2<f32>,region:vec4<f32>)->vec4<f32>{
+    var start=0u;
+    if header!=0u {start=rt_coverage[header+field];}
+    if start==0u {return select(vec4<f32>(1.0),vec4<f32>(0.5,0.5,1.0,1.0),field==10u);}
+    let inset=min(vec2<f32>(0.5/128.0),region.zw*0.5);
+    let st=(region.xy+clamp(uv*region.zw,inset,region.zw-inset))*128.0-0.5;
+    var color=vec4<f32>(0.0);
+    for(var i=0u;i<4u;i++){
+        let d=vec2<f32>(f32(i%2u),f32(i/2u));
+        let w=1.0-abs(fract(st)-d);
+        let q=vec2<u32>(clamp(floor(st)+d,vec2<f32>(0.0),vec2<f32>(127.0)));
+        let v=unpack4x8unorm(rt_coverage[start+q.y*128u+q.x]);
+        color+=w.x*w.y*vec4<f32>(v.rgb*v.rgb,v.a);
+    }
+    return color;
+}
+
+// The same blend as in lit.wgsl, from the boxes rayCoverage.packDecals
+// wrote. n is the shading normal at p, on the side of v, which points to
+// where the ray comes from. maps needs the channels that the caller uses.
+fn ray_paint(hit:Hit,p:vec3<f32>,n:vec3<f32>,v:vec3<f32>,maps:RayMaps)->RayPaint{
+    let m=rt_instances[hit.inst];
+    var out=RayPaint(m.albedo.rgb*surface_color(hit).rgb*maps.base,clamp(m.emission.w*maps.mr.b,0.0,1.0),
+        m.emission.rgb*maps.glow,take_surface(m.albedo.w)*maps.mr.g,n,maps.occlusion);
+    if frame.ray_decals==0u || m.offsets.w==0u {return out;}
+    let receiver=(rt_coverage[m.offsets.w+6u]>>8u)&3u;
+    if receiver==0u {return out;}
+    var side=hit_normal(hit);
+    if dot(side,n)<0.0 {side=-side;}
+    let at=vec4<f32>(p,1.0);
+    let count=rt_coverage[frame.ray_decals];
+    // The rows of the box: region, factors, glow, the three rows of its
+    // inverse, tint and parameters. One place in the code reads them, and one
+    // the maps, since some targets have a limit for the inlined program.
+    var box:array<vec4<f32>,8>;
+    var maps_at:array<vec4<f32>,5>;
+    for(var i=0u;i<count;i++){
+        let row=frame.ray_decals+2u+33u*i;
+        for(var j=0u;j<8u;j++){box[j]=ray_row(row+4u*j);}
+        let local=vec3<f32>(dot(box[3],at),dot(box[4],at),dot(box[5],at));
+        if any(abs(local)>vec3<f32>(0.5)) {continue;}
+        let params=box[7];
+        if receiver==2u && params.z>0.5 {continue;}
+        let fade=clamp((dot(side,normalize(box[5].xyz))-params.x)*params.y,0.0,1.0);
+        if fade<=0.0 {continue;}
+        let header=rt_coverage[row-1u];
+        let uv=vec2<f32>(0.5+local.x,0.5-local.y);
+        // Base, emission, metallic and roughness, normal, occlusion.
+        for(var j=0u;j<5u;j++){maps_at[j]=decal_texel(header,7u+j,uv,box[0]);}
+        let paint=box[6]*maps_at[0];
+        let weight=fade*clamp(paint.a,0.0,1.0);
+        if weight<=0.0 {continue;}
+        let factors=box[1];
+        let glow=box[2];
+        // One bit a channel, as DecalChannels has them.
+        let channels=u32(params.w);
+        let base=select(0.0,weight,(channels&1u)!=0u);
+        let metal=select(0.0,weight,(channels&4u)!=0u);
+        let rough=select(0.0,weight,(channels&8u)!=0u);
+        let occlusion=select(0.0,weight,(channels&16u)!=0u);
+        let light=select(0.0,weight,(channels&32u)!=0u);
+        out.base=mix(out.base,paint.rgb,base);
+        out.metal=mix(out.metal,clamp(factors.x*maps_at[2].b,0.0,1.0),metal);
+        out.rough=mix(out.rough,clamp(factors.y*maps_at[2].g,0.045,1.0),rough);
+        out.occlusion=mix(out.occlusion,mix(1.0,maps_at[4].r,factors.w),occlusion);
+        out.glow=mix(out.glow,glow.rgb*maps_at[1].rgb,light);
+        if (channels&2u)==0u {continue;}
+        var tn=2.0*maps_at[3].xyz-1.0;
+        if glow.w>0.5 {tn.z=sqrt(max(0.0,1.0-dot(tn.xy,tn.xy)));}
+        let right=normalize(box[3].xyz);
+        let tangent=right-side*dot(side,right);
+        if dot(tangent,tangent)<=0.00001 {continue;}
+        let axis=normalize(tangent);
+        let up=cross(side,axis)*sign(dot(cross(side,axis),box[4].xyz));
+        let result=mix(out.normal,normalize((axis*tn.x+up*tn.y)*factors.z+side*max(tn.z,0.05)),weight);
+        if dot(result,result)>0.00001 {out.normal=normalize(result);}
+        // No lobe is defined for a normal that turns away.
+        let facing=dot(out.normal,v);
+        if facing<0.02 {out.normal=normalize(out.normal+v*(0.02-facing));}
+    }
+    return out;
+}

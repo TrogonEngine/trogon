@@ -620,7 +620,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 				continue
 			}
 		}
-		if r.decals.surface.count > 0 && (m.lit.Shader == LitShader || r.decals.surface.graphs[m.lit.Shader] != "") && m.lit.Features&LitUnlit == 0 {
+		if r.decals.surface.count > 0 && r.decals.surface.receives(m) {
 			if err := r.drawSurface(ctx, b, m, msh, lit); err != nil {
 				return err
 			}

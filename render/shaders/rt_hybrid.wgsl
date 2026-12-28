@@ -110,19 +110,18 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
     let maps=ray_maps(hit,31u);
     var hn = mapped_hit_normal(hit,maps.normal_xy);
     if (dot(hn, rd) > 0.0) { hn = -hn; }
-    let albedo = rt_instances[hit.inst].albedo.rgb * maps.base * surface_color(hit).rgb;
-    let hit_rough = take_surface(rt_instances[hit.inst].albedo.w);
+    let paint = ray_paint(hit,hp,hn,-rd,maps);
+    hn = paint.normal;
+    let albedo = paint.base;
     let to_sun = -frame.sun_dir.xyz;
     var lit = 0.0;
     let nl = dot(hn, to_sun);
     if (nl > 0.0 && hit_shares(frame.light_extra.y)) {
         lit = nl * cloud_visibility(hp) * visibility(hp + hn * 0.01, normalize(to_sun), sun_reach(), false, frame.light_extra.y & 255u);
     }
-    var light = hit_moon(hp, hn) + frame.sun_color.rgb * lit + reflected_ambient(hp, hn)*maps.occlusion;
-    let emission = rt_instances[hit.inst].emission;
-    let mr = maps.mr;
-    let metallic = emission.w * mr.b;
-    let rough = hit_rough*mr.g;
+    var light = hit_moon(hp, hn) + frame.sun_color.rgb * lit + reflected_ambient(hp, hn)*paint.occlusion;
+    let metallic = paint.metal;
+    let rough = paint.rough;
     let film = ray_film(hit);
     let flakes = has_ray_glints(hit);
     // The coating modulates both the flake lobe and the next glossy
@@ -160,7 +159,7 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
             }
         }
     }
-    let color = emission.rgb * maps.glow + albedo * (1.0 - metallic) * light + sparkle;
+    let color = paint.glow + albedo * (1.0 - metallic) * light + sparkle;
     let gloss = 1.0-smoothstep(0.05,0.25,rough);
     if film.x>0.0 && film.z>0.0 {
         return RaySurface(color,coated*gloss,hn);

@@ -674,18 +674,19 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     let to_p = world - eye;
     let primary = primary_hit(eye, normalize(to_p), length(to_p) * 1.02 + 0.05);
     var rough = 1.0;
-    var normal_xy = vec2<f32>(0.5);
+    let v = normalize(to_p);
+    var sn = -v;
     if (primary.hit) {
         let maps=ray_maps(primary,6u);
-        rough = take_surface(rt_instances[primary.inst].albedo.w) * maps.mr.g;
-        normal_xy=maps.normal_xy;
-    }
-    if (rough < 0.75) {
-        let v = normalize(to_p);
-        var sn = mapped_hit_normal(primary,normal_xy);
+        sn = mapped_hit_normal(primary,maps.normal_xy);
         if (dot(sn, v) > 0.0) {
             sn = -sn;
         }
+        let paint = ray_paint(primary,eye+v*primary.t,sn,-v,maps);
+        rough = paint.rough;
+        sn = paint.normal;
+    }
+    if (rough < 0.75) {
         let ro = eye + v * primary.t + sn * (0.002 * dist + 0.01);
         // Stratify the visible GGX lobe. Keep a single call site for
         // traversal because the direct DXIL compiler inlines all calls.

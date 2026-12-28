@@ -739,7 +739,8 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		}
 	}
 	scene := r.scenes.source
-	if reuse && r.rayImages(p, false) {
+	// The answers of a decal filter can change without an edit of the scene.
+	if reuse && (r.decals.surface.restrictsRays() || r.rayImages(p, false)) {
 		reuse = false
 	}
 	defer func() { clear(s.gpu.tasks) }()

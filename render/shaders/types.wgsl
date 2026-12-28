@@ -127,6 +127,7 @@ struct Frame {
     pixel_lights: u32,
     optical_blend: u32,
     fog_lamp_count: u32,
+    ray_decals: u32, // word offset of the surface decals in the ray coverage buffer, 0 for none
     fog_lamps: array<Light,16>,
     ray_light_count: u32, // includes the off-camera tail of the light buffer
     reservoir_bank: u32, // 0 disabled, 1 or 2 current write bank
@@ -319,7 +320,11 @@ struct SurfaceBox {
 };
 
 struct SurfaceDecals {
-    boxes: array<SurfaceBox, 8>,
+    boxes: array<SurfaceBox, 64>,
+    // XY: which boxes touch each cell of a grid of 8 by 4 by 8, one bit a box.
+    cells: array<vec4<u32>, 256>,
+    grid_min: vec4<f32>,   // its corner in the world
+    grid_scale: vec4<f32>, // cells per metre
     count: u32,
 };
 #endif

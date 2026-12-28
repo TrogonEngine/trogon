@@ -51,14 +51,11 @@ fn ref_connect(k: u32, x: vec3<f32>, n: vec3<f32>, u: vec2<f32>, nm: f32, basis:
     let mask = hit_coverage(h);
     if (mask.y < 0.0 || mask.x <= 0.0 || !ref_segment(x,y)) { return vec3<f32>(0.0); }
     let normal = hit_normal(h);
-    let ny = select(normal,-normal,dot(normal,y-x)>0.0);
-    let roughness = take_surface(m.albedo.w);
+    let paint = ray_paint(h,y,select(normal,-normal,dot(normal,y-x)>0.0),normalize(x-y),ray_maps(h,3u));
+    let ny = paint.normal;
     let incident = local_target(k,y,ny,normalize(x-y));
     if (!any(incident>vec3<f32>(0.0))) { return vec3<f32>(0.0); }
-    let maps=ray_maps(h,3u);
-    let metal = clamp(m.emission.w*maps.mr.b, 0.0, 1.0);
-    let color = m.albedo.rgb*surface_color(h).rgb*maps.base;
-    let diffuse = ref_spectrum(color,basis)*ref_curve(m.offsets.w,0u,nm,1.0)*(1.0-metal);
+    let diffuse = ref_spectrum(paint.base,basis)*ref_curve(m.offsets.w,0u,nm,1.0)*(1.0-paint.metal);
     // Dividing by the light density and applying its balance weight
     // leaves the cosine density divided by the sum of both densities.
     return diffuse*ref_spectrum(incident,basis)*(0.318309886*ref_balance(h,x,n,y,lamp,true));

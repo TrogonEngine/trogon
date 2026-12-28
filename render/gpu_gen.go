@@ -1333,6 +1333,7 @@ type gpuFrame struct {
 	PixelLights         uint32
 	OpticalBlend        uint32
 	FogLampCount        uint32
+	RayDecals           uint32
 	FogLamps            [16]gpuLight
 	RayLightCount       uint32
 	ReservoirBank       uint32
@@ -1665,6 +1666,7 @@ func (s *gpuFrame) Encode(b []byte) {
 	putU32(b[3536:], s.PixelLights)
 	putU32(b[3540:], s.OpticalBlend)
 	putU32(b[3544:], s.FogLampCount)
+	putU32(b[3548:], s.RayDecals)
 	for i1 := range 16 {
 		s.FogLamps[i1].Encode(b[3552+i1*64:])
 	}
@@ -1877,7 +1879,7 @@ func (s *gpuFrame) Encode(b []byte) {
 	}
 }
 
-// gpuMaterial is WGSL struct Material (types.wgsl:197).
+// gpuMaterial is WGSL struct Material (types.wgsl:198).
 type gpuMaterial struct {
 	WindBend     mgl32.Vec4
 	BaseColor    mgl32.Vec4
@@ -1953,7 +1955,7 @@ func (s *gpuMaterial) Encode(b []byte) {
 	}
 }
 
-// gpuBvhNode is WGSL struct BvhNode (types.wgsl:219).
+// gpuBvhNode is WGSL struct BvhNode (types.wgsl:220).
 type gpuBvhNode struct {
 	Bmin        mgl32.Vec3
 	LeftOrFirst uint32
@@ -1977,7 +1979,7 @@ func (s *gpuBvhNode) Encode(b []byte) {
 	putU32(b[28:], s.Count)
 }
 
-// gpuRtInstance is WGSL struct RtInstance (types.wgsl:228).
+// gpuRtInstance is WGSL struct RtInstance (types.wgsl:229).
 type gpuRtInstance struct {
 	Inv0     mgl32.Vec4
 	Inv1     mgl32.Vec4
@@ -2013,7 +2015,7 @@ func (s *gpuRtInstance) Encode(b []byte) {
 	}
 }
 
-// gpuCullMeshlet is WGSL struct CullMeshlet (types.wgsl:238).
+// gpuCullMeshlet is WGSL struct CullMeshlet (types.wgsl:239).
 type gpuCullMeshlet struct {
 	Sphere mgl32.Vec4
 	Cone   mgl32.Vec4
@@ -2041,7 +2043,7 @@ func (s *gpuCullMeshlet) Encode(b []byte) {
 	}
 }
 
-// gpuCullJob is WGSL struct CullJob (types.wgsl:247).
+// gpuCullJob is WGSL struct CullJob (types.wgsl:248).
 type gpuCullJob struct {
 	Transform mgl32.Mat4
 	Meshlets  [4]uint32
@@ -2071,7 +2073,7 @@ func (s *gpuCullJob) Encode(b []byte) {
 	}
 }
 
-// gpuHzbInfo is WGSL struct HzbInfo (types.wgsl:257).
+// gpuHzbInfo is WGSL struct HzbInfo (types.wgsl:258).
 type gpuHzbInfo struct {
 	Levels [16][4]uint32
 	Params [4]uint32
@@ -2097,7 +2099,7 @@ func (s *gpuHzbInfo) Encode(b []byte) {
 	}
 }
 
-// gpuHzbStep is WGSL struct HzbStep (types.wgsl:264).
+// gpuHzbStep is WGSL struct HzbStep (types.wgsl:265).
 type gpuHzbStep struct {
 	Src [4]uint32
 	Dst [4]uint32
@@ -2117,7 +2119,7 @@ func (s *gpuHzbStep) Encode(b []byte) {
 	}
 }
 
-// gpuBloomPass is WGSL struct BloomPass (types.wgsl:273).
+// gpuBloomPass is WGSL struct BloomPass (types.wgsl:274).
 type gpuBloomPass struct {
 	Texel  mgl32.Vec4
 	Bounds mgl32.Vec4
@@ -2137,7 +2139,7 @@ func (s *gpuBloomPass) Encode(b []byte) {
 	}
 }
 
-// gpuCasterBlock is WGSL struct CasterBlock (types.wgsl:279).
+// gpuCasterBlock is WGSL struct CasterBlock (types.wgsl:280).
 type gpuCasterBlock struct {
 	Span [4]uint32
 	Draw [4]uint32
@@ -2157,7 +2159,7 @@ func (s *gpuCasterBlock) Encode(b []byte) {
 	}
 }
 
-// gpuShadowPass is WGSL struct ShadowPass (types.wgsl:286).
+// gpuShadowPass is WGSL struct ShadowPass (types.wgsl:287).
 type gpuShadowPass struct {
 	ViewProj mgl32.Mat4
 	Reach    mgl32.Vec4
@@ -2183,7 +2185,7 @@ func (s *gpuShadowPass) Encode(b []byte) {
 	}
 }
 
-// gpuEnvPass is WGSL struct EnvPass (types.wgsl:293).
+// gpuEnvPass is WGSL struct EnvPass (types.wgsl:294).
 type gpuEnvPass struct {
 	SkyZenith  mgl32.Vec4
 	SkyHorizon mgl32.Vec4
@@ -2217,7 +2219,7 @@ func (s *gpuEnvPass) Encode(b []byte) {
 	}
 }
 
-// gpuBlitPass is WGSL struct BlitPass (types.wgsl:303).
+// gpuBlitPass is WGSL struct BlitPass (types.wgsl:304).
 type gpuBlitPass struct {
 	Origin mgl32.Vec4
 	Vision [3]mgl32.Vec4
@@ -2239,7 +2241,7 @@ func (s *gpuBlitPass) Encode(b []byte) {
 	}
 }
 
-// gpuSurfaceBox is WGSL struct SurfaceBox (types.wgsl:310).
+// gpuSurfaceBox is WGSL struct SurfaceBox (types.wgsl:311).
 type gpuSurfaceBox struct {
 	Region  mgl32.Vec4
 	Factors mgl32.Vec4
@@ -2283,25 +2285,39 @@ func (s *gpuSurfaceBox) Encode(b []byte) {
 	}
 }
 
-// gpuSurfaceDecals is WGSL struct SurfaceDecals (types.wgsl:321).
+// gpuSurfaceDecals is WGSL struct SurfaceDecals (types.wgsl:322).
 type gpuSurfaceDecals struct {
-	Boxes [8]gpuSurfaceBox
-	Count uint32
+	Boxes     [64]gpuSurfaceBox
+	Cells     [256][4]uint32
+	GridMin   mgl32.Vec4
+	GridScale mgl32.Vec4
+	Count     uint32
 }
 
 // gpuSurfaceDecalsSize is the size of SurfaceDecals in bytes.
-const gpuSurfaceDecalsSize = 1040
+const gpuSurfaceDecalsSize = 12336
 
 // Encode writes s into b at the WGSL offsets. b has at least gpuSurfaceDecalsSize bytes; padding is left as it is.
 func (s *gpuSurfaceDecals) Encode(b []byte) {
 	_ = b[gpuSurfaceDecalsSize-1]
-	for i1 := range 8 {
+	for i1 := range 64 {
 		s.Boxes[i1].Encode(b[0+i1*128:])
 	}
-	putU32(b[1024:], s.Count)
+	for i1 := range 256 {
+		for i := range 4 {
+			putU32(b[8192+i1*16+i*4:], (s.Cells[i1][i]))
+		}
+	}
+	for i := range 4 {
+		putF32(b[12288+i*4:], (s.GridMin[i]))
+	}
+	for i := range 4 {
+		putF32(b[12304+i*4:], (s.GridScale[i]))
+	}
+	putU32(b[12320:], s.Count)
 }
 
-// gpuShadowFace is WGSL struct ShadowFace (types.wgsl:329).
+// gpuShadowFace is WGSL struct ShadowFace (types.wgsl:334).
 type gpuShadowFace struct {
 	Matrix mgl32.Mat4
 	Params mgl32.Vec4
@@ -2327,7 +2343,7 @@ func (s *gpuShadowFace) Encode(b []byte) {
 	}
 }
 
-// gpuShadowTable is WGSL struct ShadowTable (types.wgsl:334).
+// gpuShadowTable is WGSL struct ShadowTable (types.wgsl:339).
 type gpuShadowTable struct {
 	Faces [96]gpuShadowFace
 }
@@ -2343,7 +2359,7 @@ func (s *gpuShadowTable) Encode(b []byte) {
 	}
 }
 
-// gpuCloudSky is WGSL struct CloudSky (types.wgsl:339).
+// gpuCloudSky is WGSL struct CloudSky (types.wgsl:344).
 type gpuCloudSky struct {
 	UpperPlace mgl32.Vec4
 	UpperLayer mgl32.Vec4
@@ -2443,7 +2459,7 @@ func (s *gpuCloudSky) Encode(b []byte) {
 	}
 }
 
-// gpuAuroraSky is WGSL struct AuroraSky (types.wgsl:364).
+// gpuAuroraSky is WGSL struct AuroraSky (types.wgsl:369).
 type gpuAuroraSky struct {
 	Color  mgl32.Vec4
 	Crown  mgl32.Vec4
@@ -2479,7 +2495,7 @@ func (s *gpuAuroraSky) Encode(b []byte) {
 	}
 }
 
-// gpuOpticsSky is WGSL struct OpticsSky (types.wgsl:374).
+// gpuOpticsSky is WGSL struct OpticsSky (types.wgsl:379).
 type gpuOpticsSky struct {
 	Eye       mgl32.Vec4
 	SunDir    mgl32.Vec4
@@ -2527,7 +2543,7 @@ func (s *gpuOpticsSky) Encode(b []byte) {
 	}
 }
 
-// gpuHeatVolumes is WGSL struct HeatVolumes (types.wgsl:388).
+// gpuHeatVolumes is WGSL struct HeatVolumes (types.wgsl:393).
 type gpuHeatVolumes struct {
 	Count   [4]uint32
 	Volumes [16]gpuFogVolume
@@ -2547,7 +2563,7 @@ func (s *gpuHeatVolumes) Encode(b []byte) {
 	}
 }
 
-// gpuFogVolumes is WGSL struct FogVolumes (types.wgsl:393).
+// gpuFogVolumes is WGSL struct FogVolumes (types.wgsl:398).
 type gpuFogVolumes struct {
 	Volumes [128]gpuFogVolume
 }
@@ -2563,7 +2579,7 @@ func (s *gpuFogVolumes) Encode(b []byte) {
 	}
 }
 
-// gpuSkyAir is WGSL struct SkyAir (types.wgsl:399).
+// gpuSkyAir is WGSL struct SkyAir (types.wgsl:404).
 type gpuSkyAir struct {
 	AerosolField [8]mgl32.Vec4
 	Eye          mgl32.Vec4
@@ -2629,7 +2645,7 @@ func (s *gpuSkyAir) Encode(b []byte) {
 	}
 }
 
-// gpuCameraLook is WGSL struct CameraLook (types.wgsl:418).
+// gpuCameraLook is WGSL struct CameraLook (types.wgsl:423).
 type gpuCameraLook struct {
 	Info           [4]uint32
 	TableAt        [4][4]uint32
@@ -2723,7 +2739,7 @@ func (s *gpuCameraLook) Encode(b []byte) {
 	}
 }
 
-// gpuCameraStyle is WGSL struct CameraStyle (types.wgsl:441).
+// gpuCameraStyle is WGSL struct CameraStyle (types.wgsl:446).
 type gpuCameraStyle struct {
 	Info     [4]uint32
 	Size     mgl32.Vec4
@@ -3132,6 +3148,7 @@ func gpuStructLayouts() []wgsl.StructLayout {
 			{Name: "pixel_lights", Offset: 3536, Size: 4},
 			{Name: "optical_blend", Offset: 3540, Size: 4},
 			{Name: "fog_lamp_count", Offset: 3544, Size: 4},
+			{Name: "ray_decals", Offset: 3548, Size: 4},
 			{Name: "fog_lamps", Offset: 3552, Size: 1024},
 			{Name: "ray_light_count", Offset: 4576, Size: 4},
 			{Name: "reservoir_bank", Offset: 4580, Size: 4},
@@ -3284,9 +3301,12 @@ func gpuStructLayouts() []wgsl.StructLayout {
 			{Name: "tint", Offset: 96, Size: 16},
 			{Name: "params", Offset: 112, Size: 16},
 		}},
-		{Name: "SurfaceDecals", Size: 1040, Align: 16, Fields: []wgsl.FieldLayout{
-			{Name: "boxes", Offset: 0, Size: 1024},
-			{Name: "count", Offset: 1024, Size: 4},
+		{Name: "SurfaceDecals", Size: 12336, Align: 16, Fields: []wgsl.FieldLayout{
+			{Name: "boxes", Offset: 0, Size: 8192},
+			{Name: "cells", Offset: 8192, Size: 4096},
+			{Name: "grid_min", Offset: 12288, Size: 16},
+			{Name: "grid_scale", Offset: 12304, Size: 16},
+			{Name: "count", Offset: 12320, Size: 4},
 		}},
 		{Name: "ShadowFace", Size: 96, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "matrix", Offset: 0, Size: 64},
@@ -6057,7 +6077,7 @@ const groupSurfaceDecals = 2
 // layoutSurfaceDecals is the layout of the bindings declared in surface_decals.wgsl.
 func layoutSurfaceDecals() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "surface_decals", Entries: []gfx.BindingLayout{
-		{Binding: 7, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingUniformBuffer, MinBindingSize: 1040},
+		{Binding: 7, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingUniformBuffer, MinBindingSize: 12336},
 		{Binding: 8, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingUniformBuffer, MinBindingSize: 256},
 		{Binding: 9, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingTexture, Sample: gfx.SampleFloat, View: gfx.TextureDim2D},
 		{Binding: 10, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingTexture, Sample: gfx.SampleFloat, View: gfx.TextureDim2D},
@@ -6081,7 +6101,7 @@ type surfaceDecalsBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *surfaceDecalsBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 7, Buffer: r.Projections, Size: 1040},
+		{Binding: 7, Buffer: r.Projections, Size: 12336},
 		{Binding: 8, Buffer: r.Coating, Size: 256},
 		{Binding: 9, Texture: r.CoatingBase},
 		{Binding: 10, Texture: r.CoatingMr},

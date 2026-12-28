@@ -212,6 +212,7 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 		f.RayParticles = t.rayParticles
 		f.RayGuide = t.taa.reflection.offset
 		f.RaySplats = r.rt.coverage.splats.root
+		f.RayDecals = r.rt.coverage.decalAt
 	}
 	if t.rtOn {
 		f.Soft[1], f.Soft[3], f.Env[3] = 0, 1, 1
