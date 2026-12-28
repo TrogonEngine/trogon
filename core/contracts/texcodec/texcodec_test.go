@@ -486,3 +486,39 @@ func TestEAC(t *testing.T) {
 		t.Errorf("R11 = %d, want %d", got, want)
 	}
 }
+
+// TestASTCOppositeColours: a block of two colours keeps both, also where
+// they differ by as much up in one channel as down in another.
+func TestASTCOppositeColours(t *testing.T) {
+	for _, c := range [][2][4]byte{
+		{{255, 0, 0, 255}, {0, 255, 0, 255}},
+		{{255, 0, 0, 255}, {0, 0, 255, 255}},
+		{{255, 255, 0, 255}, {255, 0, 255, 255}},
+		{{200, 100, 50, 255}, {100, 200, 50, 255}},
+		{{255, 255, 255, 0}, {0, 0, 0, 255}},
+		{{255, 0, 0, 0}, {0, 0, 0, 255}},
+		{{101, 100, 100, 255}, {100, 101, 100, 255}},
+		{{0, 0, 90, 255}, {90, 0, 0, 0}},
+	} {
+		for f, n := range map[gfx.TextureFormat]int{gfx.FormatASTC4x4Unorm: 4, gfx.FormatASTC6x6UnormSRGB: 6, gfx.FormatASTC8x8Unorm: 8} {
+			var pix []byte
+			for i := range n * n {
+				pix = append(pix, c[i%n*2/n][:]...)
+			}
+			enc, err := Encode(f, pix, n, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dec, err := Decode(f, n, n, enc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range dec {
+				if d := int(dec[i]) - int(pix[i]); d < -4 || d > 4 {
+					t.Errorf("%s: %v beside %v decode as %v and %v", f, c[0], c[1], dec[:4], dec[4*n-4:4*n])
+					break
+				}
+			}
+		}
+	}
+}

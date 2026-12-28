@@ -72,7 +72,7 @@ type TextureImporter struct{}
 func (TextureImporter) Name() string { return "texture" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (TextureImporter) Version() int { return 2 }
+func (TextureImporter) Version() int { return 3 }
 
 // Extensions implements [Importer].
 func (TextureImporter) Extensions() []string {

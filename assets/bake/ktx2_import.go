@@ -25,7 +25,7 @@ type KTX2Importer struct{}
 func (KTX2Importer) Name() string { return "ktx2" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (KTX2Importer) Version() int { return 2 }
+func (KTX2Importer) Version() int { return 3 }
 
 // Extensions implements [Importer].
 func (KTX2Importer) Extensions() []string { return []string{".ktx2"} }
