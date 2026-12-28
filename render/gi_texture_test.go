@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 	"github.com/trogonengine/trogon/render/bc"
 )
 
@@ -79,7 +80,7 @@ func TestGITextureDataRejectsMalformed(t *testing.T) {
 		}
 	}
 	src := &gfx.TextureData{Width: 4, Height: 4, Format: gfx.FormatBC7RGBAUnorm, Mips: [][]byte{make([]byte, 16)}}
-	if _, err := GITextureData(src); !errors.Is(err, bc.ErrUnsupportedMode) {
+	if _, err := GITextureData(src); !errors.Is(err, texcodec.ErrInvalidBlock) {
 		t.Fatalf("lost BC7 decoder error: %v", err)
 	}
 }

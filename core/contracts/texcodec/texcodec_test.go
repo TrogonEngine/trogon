@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/draw"
 	"image/png"
@@ -520,5 +521,38 @@ func TestASTCOppositeColours(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestDecodeBC7 decodes pseudo-random blocks of every mode, which between
+// them use every partition. The checksums are of what the BC7 decoder of
+// the Pillow library makes of the same blocks.
+func TestDecodeBC7(t *testing.T) {
+	seed := uint64(1)
+	for mode, want := range [8]uint32{0x88fc2a08, 0x2bff0f0c, 0x12b6fac7, 0xc176451e, 0x7ac4c003, 0x25238728, 0x32b19f1c, 0x3dd384c6} {
+		sum := crc32.NewIEEE()
+		for range 1024 {
+			var b [16]byte
+			for i := range 2 {
+				seed ^= seed << 13
+				seed ^= seed >> 7
+				seed ^= seed << 17
+				binary.LittleEndian.PutUint64(b[8*i:], seed)
+			}
+			b[0] = b[0]&^(2<<mode-1) | 1<<mode
+			px, err := DecodeBC7(b[:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range px {
+				sum.Write(p[:])
+			}
+		}
+		if got := sum.Sum32(); got != want {
+			t.Errorf("mode %d: checksum %#08x, want %#08x", mode, got, want)
+		}
+	}
+	if _, err := DecodeBC7(make([]byte, 16)); !errors.Is(err, ErrInvalidBlock) {
+		t.Errorf("reserved mode: %v", err)
 	}
 }

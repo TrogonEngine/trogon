@@ -5,9 +5,8 @@
 //
 // Decode is the renderer's fallback for devices without
 // [gfx.FeatureTextureCompressionBC]: it turns a level into RGBA8 at
-// upload. It reads every mode the bake step writes: BC1 in both modes,
-// BC3, BC4, BC5, and BC7 mode 6 (the single BC7 mode of decision 0003).
-// Other BC7 modes are reported as errors, not guessed at.
+// upload. It reads every mode of BC1, BC3, BC4, BC5 and BC7, as a texture
+// may come from another tool than the bake step.
 //
 // Encode is a small, fast and lossy encoder (bounding-box endpoints, the
 // nearest palette entry per texel). It makes test textures and is a
@@ -15,15 +14,11 @@
 package bc
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
-
-// ErrUnsupportedMode is returned for a BC7 block in a mode other than 6.
-var ErrUnsupportedMode = errors.New("bc: BC7 block mode not supported by the CPU decoder")
 
 // DecodedFormat is the format Decode produces for f: RGBA8, sRGB when f
 // is.
@@ -91,7 +86,9 @@ func decodeBlock(f gfx.TextureFormat, b []byte, out *[16][4]byte) error {
 			out[i] = [4]byte{r[i], g[i], 0, 255}
 		}
 	case gfx.FormatBC7RGBAUnorm, gfx.FormatBC7RGBAUnormSRGB:
-		return decodeBC7(b, out)
+		var err error
+		*out, err = texcodec.DecodeBC7(b)
+		return err
 	default:
 		return fmt.Errorf("bc: cannot decode %s", f)
 	}
@@ -156,53 +153,4 @@ func decodeAlpha(b []byte, out *[16]byte) {
 // bc7Weights4 are BC7's interpolation weights for 4-bit indices.
 func bc7Weights4() [16]int {
 	return [16]int{0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64}
-}
-
-// bitReader reads a 128-bit block LSB first.
-type bitReader struct {
-	b   []byte
-	pos uint
-}
-
-func (r *bitReader) read(n uint) int {
-	v := 0
-	for i := range n {
-		p := r.pos + i
-		v |= int(r.b[p>>3]>>(p&7)&1) << i
-	}
-	r.pos += n
-	return v
-}
-
-func decodeBC7(b []byte, out *[16][4]byte) error {
-	r := bitReader{b: b}
-	mode := 0
-	for mode < 8 && r.read(1) == 0 {
-		mode++
-	}
-	if mode != 6 {
-		return fmt.Errorf("%w (mode %d)", ErrUnsupportedMode, mode)
-	}
-	var e [2][4]int
-	for c := range 4 {
-		e[0][c] = r.read(7)
-		e[1][c] = r.read(7)
-	}
-	p0, p1 := r.read(1), r.read(1)
-	for c := range 4 {
-		e[0][c] = e[0][c]<<1 | p0
-		e[1][c] = e[1][c]<<1 | p1
-	}
-	w := bc7Weights4()
-	for i := range out {
-		n := uint(4)
-		if i == 0 {
-			n = 3 // the anchor index's top bit is implied 0
-		}
-		wi := w[r.read(n)]
-		for c := range 4 {
-			out[i][c] = byte(((64-wi)*e[0][c] + wi*e[1][c] + 32) >> 6)
-		}
-	}
-	return nil
 }

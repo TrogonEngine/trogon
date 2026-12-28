@@ -1,10 +1,12 @@
 package bc
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
 
 // gradient returns a w by h RGBA8 test image with smooth gradients and an
@@ -97,6 +99,22 @@ func TestKnownBlocks(t *testing.T) {
 	}
 }
 
+// Files of other tools use every BC7 mode: here an opaque red block of
+// mode 5, whose alpha is stored apart.
+func TestBC7OtherModes(t *testing.T) {
+	src := []byte{1 << 5, 0xFF, 0x3F, 0, 0, 0, 0xFC, 0xFF, 3, 0, 0, 0, 0, 0, 0, 0}
+	out, err := Decode(gfx.FormatBC7RGBAUnorm, 4, 4, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(out, bytes.Repeat([]byte{255, 0, 0, 255}, 16)) {
+		t.Errorf("decoded %v", out)
+	}
+	if plane, err := AlphaPlane(gfx.FormatBC7RGBAUnorm, 4, 4, src); err != nil || plane != nil {
+		t.Errorf("alpha of an opaque block: %v, %v", plane, err)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	if _, err := Decode(gfx.FormatBC1RGBAUnorm, 4, 4, make([]byte, 7)); err == nil {
 		t.Error("short input accepted")
@@ -104,10 +122,8 @@ func TestErrors(t *testing.T) {
 	if _, err := Decode(gfx.FormatRGBA8Unorm, 4, 4, make([]byte, 64)); err == nil {
 		t.Error("uncompressed format accepted")
 	}
-	mode1 := make([]byte, 16)
-	mode1[0] = 0b10 // mode 1
-	if _, err := Decode(gfx.FormatBC7RGBAUnorm, 4, 4, mode1); !errors.Is(err, ErrUnsupportedMode) {
-		t.Errorf("BC7 mode 1: %v", err)
+	if _, err := Decode(gfx.FormatBC7RGBAUnorm, 4, 4, make([]byte, 16)); !errors.Is(err, texcodec.ErrInvalidBlock) {
+		t.Errorf("reserved BC7 mode: %v", err)
 	}
 	if _, err := Encode(gfx.FormatBC1RGBAUnorm, 4, 4, make([]byte, 3)); err == nil {
 		t.Error("short RGBA accepted")

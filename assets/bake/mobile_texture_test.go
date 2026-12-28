@@ -237,6 +237,30 @@ func TestImportKTX2(t *testing.T) {
 			t.Errorf("%d with max_size %d: %s of %dx%d, warnings %q", c.size, c.max, got.Format, got.Width, got.Height, warn)
 		}
 	}
+	// Other tools write BC7 in modes that the engine's encoder does not:
+	// here red with half its alpha, in mode 5.
+	red := []byte{1 << 5, 0xFF, 0x3F, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0}
+	for _, c := range []struct {
+		size uint32
+		set  TextureSettings
+		want assets.TextureFormat
+	}{
+		{10, TextureSettings{}, assets.TexRGBA8SRGB},
+		{16, TextureSettings{MaxSize: 8}, assets.TexBC7SRGB},
+		{16, TextureSettings{Compression: "bc7"}, assets.TexBC7SRGB},
+		{16, TextureSettings{Target: "ios"}, assets.TexASTC4x4SRGB},
+	} {
+		n := int(c.size+3) / 4
+		src := &assets.Texture{Format: assets.TexBC7SRGB, Width: c.size, Height: c.size, Mips: [][]byte{bytes.Repeat(red, n*n)}}
+		got, _, err := ImportKTX2("b.ktx2", writeKTX2(t, src), c.set, lim)
+		if err != nil {
+			t.Fatalf("%d %+v: %v", c.size, c.set, err)
+		}
+		texel := decodeMip0(t, got)[:4]
+		if got.Format != c.want || texel[0] < 253 || texel[1] > 2 || texel[2] > 2 || texel[3] < 126 || texel[3] > 130 {
+			t.Errorf("%d %+v: %s of %v", c.size, c.set, got.Format, texel)
+		}
+	}
 	if _, _, err := ImportKTX2("x.ktx2", []byte("not a ktx2 file at all, but long enough to have a header....................."), TextureSettings{}, lim); !errors.Is(err, assets.ErrCorrupt) {
 		t.Errorf("garbage: %v", err)
 	}
