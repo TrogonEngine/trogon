@@ -87,7 +87,7 @@ type body struct {
 	torque       float64
 
 	still        float64 // seconds below the sleep speed
-	island       int32   // while asleep, the same item for all that sleep together
+	next         int32   // while asleep, the item of another that sleeps with it, in a ring
 	first, count int32   // its contacts: in dynamics.dormant while asleep, else in cache
 	slot         int32   // its place among the awake ones, this step
 	speed        float64 // the most any point of it may move this step

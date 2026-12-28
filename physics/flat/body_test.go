@@ -907,3 +907,55 @@ func TestExitsOverSeams(t *testing.T) {
 		}
 	}
 }
+
+// Waking a body looks at those that sleep with it and at no others, so that a
+// change that wakes everything takes as long as there are bodies.
+func TestWakingLooksAtTheIslandOnly(t *testing.T) {
+	const alone = 300
+	var bs []Body
+	for i := range alone {
+		bs = append(bs, crate(2*i, v2{float32(i) * 1.5, .5}))
+	}
+	// Two stacks of three, their IDs among those of the others.
+	for i := range 6 {
+		bs = append(bs, crate(2*i+1, v2{-10 - 5*float32(i%2), .5 + float32(i/2)}))
+	}
+	s := yard(t, floor(), bs...)
+	run(t, s, 120)
+	if s.dyn.asleep != len(bs) {
+		t.Fatalf("%d of %d sleep", s.dyn.asleep, len(bs))
+	}
+	looked := 0
+	for i := range s.dyn.bodies {
+		b := &s.dyn.bodies[i]
+		others := s.others(b)
+		looked += len(others)
+		want := 0
+		if b.com[0] < -5 {
+			want = 2
+		}
+		if len(others) != want || !slices.IsSorted(others) {
+			t.Fatalf("body %d sleeps with %v, want %d others", i, others, want)
+		}
+		for _, k := range others {
+			if o := &s.dyn.bodies[k]; o == b || math.Abs(o.com[0]-b.com[0]) > .5 {
+				t.Fatalf("body %d sleeps with %d", i, k)
+			}
+		}
+	}
+	if looked != 6*2 {
+		t.Fatalf("looked at %d bodies", looked)
+	}
+	if err := s.Wake(bs[alone].ID); err != nil {
+		t.Fatal(err)
+	}
+	if s.dyn.asleep != len(bs)-3 {
+		t.Fatalf("one of a stack woke %d bodies", len(bs)-s.dyn.asleep)
+	}
+	if err := s.SetGravity(v2{0, 5}); err != nil {
+		t.Fatal(err)
+	}
+	if s.dyn.asleep != 0 {
+		t.Fatalf("%d sleep on when gravity changes", s.dyn.asleep)
+	}
+}
