@@ -93,9 +93,25 @@ func (e *studio) rereadAssets() {
 }
 
 // askSaveAs moves the work in front to a new file. The old file stays as it
-// was saved last.
+// was saved last, and closes. Changes of the user from Play that wait for an
+// answer would go with it, so it asks about them first.
 func (e *studio) askSaveAs() {
 	old := e.scene
+	n := e.playedIn(old)
+	if n == 0 {
+		e.saveAsSheet(old)
+		return
+	}
+	e.showSheet(&sheet{name: "saveas-played", title: "Save " + path.Base(old.Path) + " as", note: "The new file gets no change from Play. You made " + plural(n, "change") + " there", rows: func(string) []sheetRow {
+		return []sheetRow{
+			e.reviewPlayed(old.Path),
+			{icon: "save", label: "Save without them", do: func() { e.closeSheet(); e.saveAsSheet(old) }},
+			{icon: "undo", label: "Keep it open", do: e.closeSheet},
+		}
+	}})
+}
+
+func (e *studio) saveAsSheet(old *project.Scene) {
 	folder := path.Dir(old.Path)
 	e.showSheet(&sheet{name: "saveas", title: "Save " + path.Base(old.Path) + " as", note: "Goes into " + folderName(folder) + ". " + path.Base(old.Path) + " stays as you saved it last",
 		ask: "New name of the scene", text: strings.TrimSuffix(path.Base(old.Path), ".scene"), done: "Save",
