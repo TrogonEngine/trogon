@@ -1225,7 +1225,9 @@ func (e *studio) advance(ticks int) {
 		ticks = min(ticks, len(rec.samples))
 		defer func() { rec.samples = rec.samples[:0] }()
 	}
+	quiet := true // only the simulation changes the copy
 	for i := range ticks {
+		quiet = quiet && e.sim != nil && e.quiet(e.play.Store())
 		if rec != nil && (e.route.Done() || !rec.capture(rec.samples[i])) {
 			break
 		}
@@ -1244,6 +1246,8 @@ func (e *studio) advance(ticks int) {
 			e.redraw()
 			return
 		}
+		e.ticked()
+		quiet = quiet && e.sim.seen != playMark{}
 	}
 	if e.route != nil {
 		e.status = "Playing a copy    /    Route " + e.route.Result().String()
@@ -1265,10 +1269,27 @@ func (e *studio) advance(ticks int) {
 		e.status = e.auditionStatus()
 	}
 	e.follow()
+	if quiet && e.showMoved() {
+		e.ticked()
+		return
+	}
 	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}
+	e.ticked()
+}
+
+// showMoved is refresh and redraw after ticks that only moved objects. It
+// reports whether that was enough.
+func (e *studio) showMoved() bool {
+	moved, ok := e.refreshMoved(e.view.moved[:0])
+	e.view.moved = moved
+	if !ok || !e.view.move(&e.session, moved) {
+		return false
+	}
+	e.painted = image.Point{}
+	return true
 }
 
 // fail shows an error in the status line.

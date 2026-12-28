@@ -11,7 +11,9 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/store"
 )
 
@@ -46,7 +48,7 @@ func chainStudio(b testing.TB, n, chain int) *studio {
 	if err != nil {
 		b.Fatal(err)
 	}
-	a := core.NewApp(store.NewPlugin(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{}, partTypes{})
 	if err := a.Start(); err != nil {
 		b.Fatal(err)
 	}
@@ -66,7 +68,7 @@ func chainStudio(b testing.TB, n, chain int) *studio {
 		s.group = append(s.group, ids[i])
 	}
 	s.refresh(ids[0])
-	if len(s.nodes) != n || len(s.group) != n/4 {
+	if len(s.nodes) != n || len(s.group) != (n+3)/4 {
 		b.Fatal(len(s.nodes), len(s.group))
 	}
 	return s
@@ -152,5 +154,52 @@ func BenchmarkDuplicate(b *testing.B) {
 				s.refresh(id)
 			}
 		})
+	}
+}
+
+// fallStudio is a 3D scene of n still boxes and one falling cube in Play.
+func fallStudio(tb testing.TB, n int) *studio {
+	tb.Helper()
+	s := chainStudio(tb, n+1, 1)
+	s.group = nil
+	st := s.store()
+	solid := physics.DefaultCollider()
+	for i := range st.Len() {
+		c, err := st.Add(st.At(i), physics.ColliderComponentID)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		*c.(*physics.Collider) = solid
+		if i == 0 {
+			if _, err := st.Add(st.At(i), physics.RigidBodyComponentID); err != nil {
+				tb.Fatal(err)
+			}
+			st.Get(st.At(i), world.TransformComponentID).(*world.Transform).Position[1] = 1000
+		}
+	}
+	st.Touch()
+	s.refresh(uuid.UUID{})
+	s.execute(keyPlay, false)
+	s.advance(1)
+	if s.sim == nil {
+		tb.Fatal(s.status)
+	}
+	return s
+}
+
+func BenchmarkPlay3D(b *testing.B) {
+	for _, n := range []int{1000, 5000} {
+		for _, paint := range []bool{false, true} {
+			b.Run(fmt.Sprintf("%d/paint=%v", n, paint), func(b *testing.B) {
+				s := fallStudio(b, n)
+				b.ReportAllocs()
+				for b.Loop() {
+					s.advance(1)
+					if paint {
+						s.paint(testSize)
+					}
+				}
+			})
+		}
 	}
 }

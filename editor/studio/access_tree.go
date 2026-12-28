@@ -34,7 +34,13 @@ func (e *studio) canBrowse() bool {
 
 // sceneOrder walks visible entities parent first, retaining the hierarchy
 // panel's sibling order. A hidden parent makes its children roots.
+// The caller must not change the lists: ticks of Play that only move objects
+// leave them as they are, so they are kept.
 func (e *studio) sceneOrder() ([]int, []int) {
+	c := &e.tree.kept
+	if e.play != nil && c.play == e.play && c.refreshes == e.refreshes && len(c.parents) == len(e.nodes) {
+		return c.order, c.parents
+	}
 	st := e.store()
 	byID := make(map[uuid.UUID]int, len(e.nodes))
 	for i, n := range e.nodes {
@@ -79,6 +85,7 @@ func (e *studio) sceneOrder() ([]int, []int) {
 	for i := range e.nodes {
 		visit(i, -1)
 	}
+	*c = keptOrder{e.play, e.refreshes, order, parents}
 	return order, parents
 }
 

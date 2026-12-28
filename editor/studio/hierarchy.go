@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -39,6 +40,7 @@ type treeState struct {
 	reveal bool      // bring it into sight even if it is the same one
 	anchor uuid.UUID // where a range starts
 
+	kept  keptOrder
 	press *rowPress
 	click rowClick // the last one, for a double click
 	// The last paint: the list, its rows and how many fit.
@@ -55,6 +57,13 @@ type rowHit struct {
 
 // A treeRow is a row of the panel. faint marks a parent that shows only
 // because the search found something under it.
+// keptOrder is what sceneOrder found last.
+type keptOrder struct {
+	play           *project.Preview
+	refreshes      uint64
+	order, parents []int
+}
+
 type treeRow struct {
 	index, depth        int
 	parent, open, faint bool

@@ -54,16 +54,23 @@ func (e *studio) togglePlayIcons() {
 // clean takes the grid and the boxes that stand for objects without a mesh
 // out of the picture. The next sync outside Play brings them back.
 func (v *viewport) clean(s *session, st world.Store) {
+	v.cleanGrid(s, st)
 	if s.play == nil || !v.hidePlayIcons {
 		return
-	}
-	for _, g := range v.grid {
-		st.Get(g, gfx.MeshInstanceComponentID).(*gfx.MeshInstance).Mesh = uuid.UUID{}
 	}
 	for i, n := range s.nodes {
 		if n.mesh.Mesh == (uuid.UUID{}) && n.tint == 0 {
 			st.Get(v.cubes[i], gfx.MeshInstanceComponentID).(*gfx.MeshInstance).Mesh = uuid.UUID{}
 		}
+	}
+}
+
+func (v *viewport) cleanGrid(s *session, st world.Store) {
+	if s.play == nil || !v.hidePlayIcons {
+		return
+	}
+	for _, g := range v.grid {
+		st.Get(g, gfx.MeshInstanceComponentID).(*gfx.MeshInstance).Mesh = uuid.UUID{}
 	}
 }
 

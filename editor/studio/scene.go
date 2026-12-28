@@ -106,6 +106,10 @@ type session struct {
 	// graph is the procedural graph attached to the scene, if any. Its
 	// preview instances follow the scene's entities in nodes, outside Play.
 	graph *graphPanel
+	// refreshes counts the calls of refresh, and objects holds the entities of
+	// nodes for refreshMoved, which are found when it needs them.
+	refreshes uint64
+	objects   []world.Entity
 }
 
 func (s *session) store() world.Store {
@@ -117,6 +121,8 @@ func (s *session) store() world.Store {
 }
 
 func (s *session) refresh(focus uuid.UUID) {
+	s.refreshes++
+	s.objects = s.objects[:0]
 	if s.play == nil && s.reviewReturn != nil {
 		if s.reviewReturn.doc == s.scene.Document {
 			s.logic, focus, s.group = *s.reviewReturn, s.reviewReturn.id, nil
@@ -153,12 +159,10 @@ func (s *session) refresh(focus uuid.UUID) {
 		} else {
 			global, _ = world.WorldTransform(st, e)
 		}
-		box, role, shape := map2d.ProjectAt(st, e, global)
-		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, turn: tr.Rotation, size: tr.Scale, pose: global, box: box, role: role, shape: shape,
-			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
-			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
-			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e),
+		s.nodes = append(s.nodes, node{id: id, name: name,
+			piece: piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e),
 			tiles: slices.Contains(maps, id)})
+		s.nodes[len(s.nodes)-1].stand(st, e, tr, global)
 		s.nodes[len(s.nodes)-1].marks(st, e, s.play != nil)
 		s.nodes[len(s.nodes)-1].walker = st.Has(e, physics.CharacterBodyComponentID)
 		s.nodes[len(s.nodes)-1].prefab = s.scene.Document.IsInstance(id)
@@ -221,6 +225,51 @@ func (s *session) refresh(focus uuid.UUID) {
 	if len(s.group) < 2 || !s.marked(s.current().id) {
 		s.group = nil
 	}
+}
+
+// stand sets what depends on the place of n.
+func (n *node) stand(st world.Store, e world.Entity, tr *world.Transform, global world.GlobalTransform) {
+	n.local, n.turn, n.size, n.pose = tr.Position, tr.Rotation, tr.Scale, global
+	n.box, n.role, n.shape = map2d.ProjectAt(st, e, global)
+	n.oneWay = n.role == map2d.Solid && map2d.OneWay(st, e)
+	n.dynamic = n.role == map2d.Solid && map2d.GetBody(st, e).Dynamic
+}
+
+// refreshMoved is refresh when nothing but places changed since the last one.
+// It returns the nodes that moved, or false if a refresh is needed.
+func (s *session) refreshMoved(moved []int) ([]int, bool) {
+	st := s.store()
+	if len(s.objects) == 0 {
+		for i := range s.nodes {
+			e, ok := st.Lookup(s.nodes[i].id)
+			if !ok {
+				s.objects = s.objects[:0]
+				return moved, false
+			}
+			s.objects = append(s.objects, e)
+		}
+	}
+	if len(s.objects) != len(s.nodes) {
+		return moved, false
+	}
+	st.Propagate()
+	for i, e := range s.objects {
+		n := &s.nodes[i]
+		g, ok := st.Get(e, world.GlobalTransformComponentID).(*world.GlobalTransform)
+		if !ok {
+			return moved, false
+		}
+		if *g == n.pose {
+			continue
+		}
+		tr, ok := st.Get(e, world.TransformComponentID).(*world.Transform)
+		if !ok || g.Scale != n.pose.Scale {
+			return moved, false
+		}
+		n.stand(st, e, tr, *g)
+		moved = append(moved, i)
+	}
+	return moved, true
 }
 
 // pick selects node i alone, or with add toggles it in the selection.

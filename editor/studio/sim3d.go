@@ -35,12 +35,44 @@ type sim3D struct {
 	told   bool   // what the first tick refused is known
 	why    string // about what stays where it is
 
+	// moving are the objects that the simulation changes, as of the last
+	// push of the whole copy.
+	moving []moving
+	seen   playMark // the running copy as the last tick left it
+
 	player, camera uuid.UUID
 	keys           uint8 // that are down
 	leap           bool
 	free           bool           // Tab gave the view and the keys back
 	before         project.Camera // the view that Play took over
 	eyes           project.Camera // of the player, while the 2D view is in front
+}
+
+// moving is an object in the running copy and in the simulation.
+type moving struct{ play, sim world.Entity }
+
+// playMark tells whether anything but the simulation touched the running copy.
+type playMark struct {
+	changes   uint64
+	refreshes uint64
+}
+
+// quiet reports whether only the simulation changed the running copy since
+// its last tick. Then most of the scene is as it was.
+func (e *studio) quiet(play world.Store) bool {
+	return e.sim != nil && e.sim.seen == playMark{play.Changes(), e.refreshes}
+}
+
+// ticked follows a tick of the running copy. Only changes of the simulation
+// may be in it for the next one to be quiet.
+func (e *studio) ticked() {
+	if e.sim == nil {
+		return
+	}
+	e.sim.seen = playMark{}
+	if e.play.Graphs == nil || e.play.Graphs.Count == 0 {
+		e.sim.seen = playMark{e.play.Store().Changes(), e.refreshes}
+	}
 }
 
 var simParts = []core.ComponentID{physics.ColliderComponentID, physics.CharacterBodyComponentID, physics.RigidBodyComponentID, physics.JointComponentID}
@@ -73,6 +105,7 @@ func (e *studio) simulation() project.Step {
 		return nil
 	}
 	return func(play world.Store, _ uint64) error {
+		quiet := e.quiet(play)
 		if e.sim == nil {
 			var src assets.Source
 			if e.library != nil {
@@ -86,7 +119,7 @@ func (e *studio) simulation() project.Step {
 			e.sim = s
 			e.beginWalk(play)
 		}
-		return e.sim.step(play, e.view.yaw)
+		return e.sim.step(play, e.view.yaw, quiet)
 	}
 }
 
@@ -111,10 +144,14 @@ func newSim3D(src assets.Source, log *slog.Logger) (*sim3D, error) {
 
 // step carries the running copy into the simulation, runs a tick there and
 // brings back what moved. The copy stays the truth: what the user or a graph
-// changed in it counts.
-func (s *sim3D) step(play world.Store, yaw float32) error {
+// changed in it counts. If quiet, nobody changed anything since the last tick.
+func (s *sim3D) step(play world.Store, yaw float32, quiet bool) error {
 	s.drive(play, yaw)
-	if err := s.push(play); err != nil {
+	push := s.push
+	if quiet {
+		push = s.pushDriven
+	}
+	if err := push(play); err != nil {
 		return err
 	}
 	s.floor(play)
@@ -184,7 +221,46 @@ func carryValue[T comparable](v *T, to any, fresh bool) bool {
 	return true
 }
 
+// carryParts carries what the simulation needs of an object, but its parent.
+func (s *sim3D) carryParts(play world.Store, from, to world.Entity) (bool, error) {
+	changed, err := carry(play, s.st, from, to, world.TransformComponentID)
+	for _, c := range simParts {
+		if err != nil {
+			break
+		}
+		var did bool
+		did, err = carry(play, s.st, from, to, c)
+		changed = changed || did
+	}
+	return changed, err
+}
+
+// pushDriven is push when only the player and its camera can have changed.
+func (s *sim3D) pushDriven(play world.Store) error {
+	changed := false
+	for _, id := range [...]uuid.UUID{s.player, s.camera} {
+		from, ok := play.Lookup(id)
+		if !ok {
+			continue
+		}
+		to, ok := s.st.Lookup(id)
+		if !ok {
+			continue
+		}
+		did, err := s.carryParts(play, from, to)
+		if err != nil {
+			return err
+		}
+		changed = changed || did
+	}
+	if changed {
+		s.st.Touch()
+	}
+	return nil
+}
+
 func (s *sim3D) push(play world.Store) error {
+	s.moving = s.moving[:0]
 	// First what is gone, so that its ID can come back.
 	for i := s.st.Len() - 1; i >= 0; i-- {
 		obj := s.st.At(i)
@@ -212,12 +288,12 @@ func (s *sim3D) push(play world.Store) error {
 			return err
 		}
 		moved = moved || did
-		for _, c := range append([]core.ComponentID{world.TransformComponentID}, simParts...) {
-			did, err := carry(play, s.st, from, to, c)
-			if err != nil {
-				return err
-			}
-			changed = changed || did
+		if did, err = s.carryParts(play, from, to); err != nil {
+			return err
+		}
+		changed = changed || did
+		if s.st.Has(to, physics.RigidBodyComponentID) || s.st.Has(to, physics.CharacterBodyComponentID) || s.st.Has(to, physics.JointComponentID) {
+			s.moving = append(s.moving, moving{from, to})
 		}
 	}
 	if moved {
@@ -231,18 +307,11 @@ func (s *sim3D) push(play world.Store) error {
 
 func (s *sim3D) pull(play world.Store) {
 	changed := false
-	for i := range s.st.Len() {
-		from := s.st.At(i)
-		if !s.st.Has(from, physics.RigidBodyComponentID) && !s.st.Has(from, physics.CharacterBodyComponentID) {
-			continue
-		}
-		to, ok := play.Lookup(s.st.ID(from))
-		if !ok {
-			continue
-		}
-		for _, c := range []core.ComponentID{world.TransformComponentID, physics.RigidBodyComponentID, physics.CharacterBodyComponentID} {
+	for _, m := range s.moving {
+		// A joint can break.
+		for _, c := range [...]core.ComponentID{world.TransformComponentID, physics.RigidBodyComponentID, physics.CharacterBodyComponentID, physics.JointComponentID} {
 			// Both sides have the same components here.
-			if did, err := carry(s.st, play, from, to, c); err == nil && did {
+			if did, err := carry(s.st, play, m.sim, m.play, c); err == nil && did {
 				changed = true
 			}
 		}
@@ -267,10 +336,10 @@ func (s *sim3D) floor(play world.Store) {
 	}
 	const side, samples = 32, 33
 	near := map[[2]int]bool{}
-	for i := range play.Len() {
-		obj := play.At(i)
+	for _, m := range s.moving {
+		obj := m.play
 		if !play.Has(obj, physics.RigidBodyComponentID) && !play.Has(obj, physics.CharacterBodyComponentID) {
-			continue
+			continue // a joint
 		}
 		g, ok := play.Get(obj, world.GlobalTransformComponentID).(*world.GlobalTransform)
 		if !ok || !(math.Abs(float64(g.Position[0])) < 1e6 && math.Abs(float64(g.Position[2])) < 1e6) {
