@@ -1,0 +1,122 @@
+package shape
+
+import (
+	"slices"
+	"unicode/utf8"
+
+	"github.com/go-text/typesetting/bidi"
+	"github.com/go-text/typesetting/di"
+	"github.com/go-text/typesetting/shaping"
+	"golang.org/x/image/math/fixed"
+	xbidi "golang.org/x/text/unicode/bidi"
+)
+
+// run is a piece of a line with one direction, script and face.
+type run struct {
+	shaping.Input
+	level bidi.Level
+}
+
+// part is a line of a wrapped paragraph: text[start:end] followed by tail,
+// the ellipsis.
+type part struct {
+	text       string
+	start, end int
+	tail       string
+}
+
+func baseOf(rtl bool) (di.Direction, bidi.Direction, bidi.Level) {
+	if rtl {
+		return di.DirectionRTL, bidi.RightToLeft, 1
+	}
+	return di.DirectionLTR, bidi.LeftToRight, 0
+}
+
+// split cuts a paragraph into runs in logical order.
+func (sh *Shaper) split(runes []rune, rtl bool, fam *family) []run {
+	dir, def, _ := baseOf(rtl)
+	levels := make([]bidi.Level, len(runes))
+	directions := sh.para.Segment(runes, def)
+	for i := range directions.NumRuns() {
+		r := directions.Run(i)
+		for k := r.Start; k < r.End; k++ {
+			levels[k] = r.Level
+		}
+	}
+	fam.last = nil
+	inputs := sh.seg.Split(shaping.Input{Text: runes, RunEnd: len(runes), Direction: dir, Size: fixed.I(shapeSize)}, fam)
+	out := make([]run, len(inputs))
+	for i, in := range inputs {
+		out[i] = run{in, levels[in.RunStart]}
+	}
+	return out
+}
+
+// splitPart returns the runs of p, whose runes are line. UAX #9 resolves the
+// directions on the whole paragraph before the lines are reordered: the
+// neighbours of the line and an isolate opened before it count too.
+func (sh *Shaper) splitPart(p *part, line []rune, rtl bool, fam *family) []run {
+	first := utf8.RuneCountInString(p.text[:p.start])
+	n := utf8.RuneCountInString(p.text[p.start:p.end])
+	// UAX #9 L1: spaces and isolate marks that end the line take the base
+	// direction.
+	hang := n
+	for hang > 0 && hangs(line[hang-1]) {
+		hang--
+	}
+	dir, _, base := baseOf(rtl)
+	var out []run
+	add := func(r run, from, to int) {
+		if r.RunStart, r.RunEnd = max(r.RunStart, from), min(r.RunEnd, to); r.RunStart < r.RunEnd {
+			r.Text = line // no letter joins one of the next line
+			out = append(out, r)
+		}
+	}
+	for _, r := range sh.split([]rune(p.text), rtl, fam) {
+		r.RunStart, r.RunEnd = r.RunStart-first, r.RunEnd-first
+		add(r, 0, hang)
+		r.Direction, r.level = dir, base
+		add(r, hang, n)
+	}
+	if p.tail != "" {
+		for _, r := range sh.split([]rune(p.tail), rtl, fam) {
+			r.RunStart, r.RunEnd = r.RunStart+n, r.RunEnd+n
+			add(r, n, len(line))
+		}
+	}
+	return out
+}
+
+func bidiClass(r rune) xbidi.Class {
+	p, _ := xbidi.LookupRune(r)
+	return p.Class()
+}
+
+// hangs reports whether r takes the base direction at the end of a line.
+func hangs(r rune) bool {
+	switch bidiClass(r) {
+	case xbidi.WS, xbidi.LRI, xbidi.RLI, xbidi.FSI, xbidi.PDI:
+		return true
+	}
+	return false
+}
+
+// mixed reports whether a character of s can take another direction than the
+// base one. Without any, a line of s reads the same on its own.
+func mixed(s string, rtl bool) bool {
+	against := []xbidi.Class{xbidi.R, xbidi.AL, xbidi.AN}
+	if rtl {
+		against = []xbidi.Class{xbidi.L, xbidi.EN, xbidi.AN}
+	}
+	for _, r := range s {
+		switch c := bidiClass(r); c {
+		case xbidi.LRE, xbidi.RLE, xbidi.LRO, xbidi.RLO, xbidi.LRI, xbidi.RLI, xbidi.FSI:
+			return true
+		default:
+			if slices.Contains(against, c) {
+				return true
+			}
+		}
+	}
+	return false
+}

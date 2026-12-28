@@ -203,6 +203,59 @@ func TestParagraphWrapKeepsDirection(t *testing.T) {
 	}
 }
 
+// UAX #9 resolves the directions on the whole paragraph, so the characters of
+// a wrapped line keep the order they have in the unwrapped text.
+func TestParagraphWrapKeepsOrder(t *testing.T) {
+	sh := new(Shaper)
+	for _, s := range []string{
+		"אבג Hello, world! דהו", // the comma belongs to the English words
+		"שלום Mission 12 complete עולם",
+		"Guild \u2067שלום abc עולם ab\u2069 won", // the isolate goes on in the next line
+		"Pay \u202b12, 34 שקל, 56\u202c now",
+		"see \u202eabc def ghi\u202c end",
+		"mission one, two",
+	} {
+		full := sh.LayoutFont(s, testSize, Font{})
+		x := map[int]float64{}
+		for _, u := range full.units {
+			x[u.start] = u.x0
+		}
+		for _, o := range []Options{{}, {MaxLines: 2, Ellipsis: Ellipsis}} {
+			o.Size = testSize
+			for o.MaxWidth = 30; o.MaxWidth < full.Width(); o.MaxWidth++ {
+				for _, l := range sh.Paragraph(s, o).Lines {
+					var kept []unit
+					for _, u := range l.units {
+						if l.Start+u.end <= l.End && u.x1 > u.x0 {
+							kept = append(kept, u)
+						}
+					}
+					for i := range max(0, len(kept)-1) {
+						a, b := kept[i], kept[i+1]
+						if (a.x0 < b.x0) != (x[l.Start+a.start] < x[l.Start+b.start]) {
+							t.Fatalf("%+q in %g: %q and %q change places in the line %+q", s, o.MaxWidth, l.text[a.start:a.end], l.text[b.start:b.end], l.text)
+						}
+					}
+					if l.End-l.Start < len(l.text) && len(kept) > 0 {
+						mark := l.units[len(l.units)-1]
+						if l.RTL() && mark.x0 > 0.01 || !l.RTL() && mark.x1 < l.Width()-0.01 {
+							t.Fatalf("%+q in %g: the ellipsis is not at the end of the line %+q", s, o.MaxWidth, l.text)
+						}
+					}
+				}
+			}
+		}
+	}
+	// Spaces that end a line take the base direction (UAX #9 L1), here the
+	// one before the end of the isolate.
+	const s = "abc \u2067שלום \u2069\u3000\u3000\u3000\u3000won"
+	l := sh.Paragraph(s, Options{Size: testSize, MaxWidth: width(sh, "abc שלום ") + 1}).Lines[0]
+	space := l.units[len(l.units)-2]
+	if l.text[space.start:space.end] != " " || !near(space.x1, l.Width()) {
+		t.Errorf("line %+q, %g wide: its last space ends at %g", l.text, l.Width(), space.x1)
+	}
+}
+
 func TestParagraphAlignment(t *testing.T) {
 	sh := new(Shaper)
 	const box = 300.0

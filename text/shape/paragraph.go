@@ -147,10 +147,14 @@ type wrapper struct {
 	sh   *Shaper
 	o    Options
 	rtl  bool
-	text string    // the paragraph
-	at   int       // its offset in the whole text
-	full *Line     // the paragraph shaped as one line
-	sum  []float64 // sum[i]: advance of full's graphemes before i
+	text string // the paragraph
+	at   int    // its offset in the whole text
+	full *Line  // the paragraph shaped as one line
+	// mixed says that lines need the directions of the whole paragraph.
+	mixed    bool
+	last     part // the part that line laid out last, as lastLine
+	lastLine *Line
+	sum      []float64 // sum[i]: advance of full's graphemes before i
 }
 
 func (sh *Shaper) paragraph(text string, o Options) *Paragraph {
@@ -221,6 +225,7 @@ func hardBreak(s string, at int) (end, next int) {
 func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool) {
 	o := w.o
 	w.full = w.sh.layoutFont(w.text, o.Size, o.Font, dirOf(w.rtl))
+	w.mixed = mixed(w.text, w.rtl)
 	if o.MaxWidth <= 0 || w.full.Width() <= o.MaxWidth {
 		return w.emit(lines, 0, len(w.text), more)
 	}
@@ -234,7 +239,7 @@ func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool)
 		for n < len(breaks) && w.width(start, w.trim(start, breaks[n])) <= o.MaxWidth {
 			n++
 		}
-		for n > k && w.tooWide(w.text[start:w.trim(start, breaks[n-1])]) {
+		for n > k && w.tooWide(start, w.trim(start, breaks[n-1]), "") {
 			n--
 		}
 		var end int
@@ -247,7 +252,7 @@ func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool)
 			if end == start {
 				end = w.next(start)
 			}
-			for prev := w.prev(end); prev > start && w.tooWide(w.text[start:end]); prev = w.prev(end) {
+			for prev := w.prev(end); prev > start && w.tooWide(start, end, ""); prev = w.prev(end) {
 				end = prev
 			}
 			if w.trim(end, b) == end {
@@ -263,12 +268,25 @@ func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool)
 	return lines, false
 }
 
-// tooWide reports whether s, shaped on its own, is wider than MaxWidth. The
-// advances of the full line only estimate that: a letter at a cut loses its
-// neighbour, and an Arabic one then takes another, often wider form.
-func (w *wrapper) tooWide(s string) bool {
+// line lays out text[a:b] followed by tail.
+func (w *wrapper) line(a, b int, tail string) *Line {
+	if !w.mixed {
+		return w.sh.layoutFont(w.text[a:b]+tail, w.o.Size, w.o.Font, dirOf(w.rtl))
+	}
+	// A line is measured, then used: keep the last one.
+	if p := (part{w.text, a, b, tail}); w.lastLine == nil || p != w.last {
+		w.last, w.lastLine = p, w.sh.layoutPart(p, w.o.Size, w.o.Font, w.rtl)
+	}
+	return w.lastLine
+}
+
+// tooWide reports whether the line text[a:b] with tail is wider than
+// MaxWidth. The advances of the full line only estimate that: a letter at a
+// cut loses its neighbour, and an Arabic one then takes another, often wider
+// form.
+func (w *wrapper) tooWide(a, b int, tail string) bool {
 	const rounding = 1e-3 // pixels
-	return w.sh.layoutFont(s, w.o.Size, w.o.Font, dirOf(w.rtl)).Width() > w.o.MaxWidth+rounding
+	return w.line(a, b, tail).Width() > w.o.MaxWidth+rounding
 }
 
 // emit appends the line text[a:b], trimmed, and reports whether that line
@@ -284,7 +302,7 @@ func (w *wrapper) emit(lines []ParagraphLine, a, b int, more bool) ([]ParagraphL
 	case a == 0 && e == len(w.text):
 		l = w.full
 	default:
-		l = w.sh.layoutFont(w.text[a:e], o.Size, o.Font, dirOf(w.rtl))
+		l = w.line(a, e, "")
 	}
 	return append(lines, ParagraphLine{Line: l, Start: w.at + a, End: w.at + e}), last
 }
@@ -293,18 +311,17 @@ func (w *wrapper) emit(lines []ParagraphLine, a, b int, more bool) ([]ParagraphL
 // from its end until it fits. It returns the end of the text it kept.
 func (w *wrapper) ellipsize(a, e int) (*Line, int) {
 	o := w.o
-	dir := dirOf(w.rtl)
 	if o.MaxWidth > 0 {
 		w.measure()
-		room := o.MaxWidth - w.sh.layoutFont(o.Ellipsis, o.Size, o.Font, dir).Width()
+		room := o.MaxWidth - w.sh.layoutFont(o.Ellipsis, o.Size, o.Font, dirOf(w.rtl)).Width()
 		if w.width(a, e) > room {
 			e = w.trim(a, w.cut(a, e, room))
 		}
-		for e > a && w.tooWide(w.text[a:e]+o.Ellipsis) {
+		for e > a && w.tooWide(a, e, o.Ellipsis) {
 			e = w.trim(a, w.prev(e))
 		}
 	}
-	return w.sh.layoutFont(w.text[a:e]+o.Ellipsis, o.Size, o.Font, dir), e
+	return w.line(a, e, o.Ellipsis), e
 }
 
 // measure sums the advances of the full line's graphemes.
