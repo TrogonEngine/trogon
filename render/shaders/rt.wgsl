@@ -247,7 +247,7 @@ fn corner_uv(index: u32) -> vec2<f32> {
 
 const PI: f32 = 3.14159265;
 fn f_schlick(f0: vec3<f32>, vh: f32) -> vec3<f32> {
-    return f0+(vec3<f32>(1.0)-f0)*pow(1.0-vh,5.0);
+    return f0+(vec3<f32>(1.0)-f0)*pow(max(1.0-vh,0.0),5.0);
 }
 #include "thin_film.wgsl"
 
