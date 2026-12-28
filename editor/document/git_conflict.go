@@ -48,6 +48,21 @@ func readConflictFile(path string, limit int64, optional bool) ([]byte, error) {
 	return b, nil
 }
 
+// retireSidecar moves away a companion that Git no longer waits for: the
+// merge was aborted, or committed without this conflict. Such a file must
+// not come between the scene and its next save. It returns the companion
+// that still counts.
+func (d *Document) retireSidecar(sidecar []byte) ([]byte, error) {
+	if sidecar == nil {
+		return nil, nil
+	}
+	settled, err := checkout.Settled(d.path)
+	if err != nil || !settled {
+		return sidecar, err
+	}
+	return nil, d.archiveSidecar(sidecar)
+}
+
 // InspectGitConflict is read-only. It works during a merge or rebase
 // between Git operations, even when the scene itself has not changed.
 func (d *Document) InspectGitConflict() error {
@@ -56,6 +71,9 @@ func (d *Document) InspectGitConflict() error {
 	}
 	sidecar, err := readSidecar(d.path + merge.GitSidecarSuffix)
 	if err != nil || sidecar == nil {
+		return err
+	}
+	if settled, err := checkout.Settled(d.path); err != nil || settled {
 		return err
 	}
 	disk, err := readConflictFile(d.path, merge.MaxGitSceneBytes, false)
