@@ -8,6 +8,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/texcodec"
+	"github.com/trogonengine/trogon/render/bc"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -152,6 +153,55 @@ func TestMobileTexturesDrawLikeRGBA8(t *testing.T) {
 		// One step for the device's 11-bit EAC and its sRGB conversion.
 		if worst > 2 {
 			t.Errorf("%s draws up to %d away from its RGBA8 decode", f, worst)
+		}
+	}
+}
+
+// Blocks of every BC7 mode draw as their RGBA8 decode does: the card's
+// decoder and the CPU's agree.
+func TestBC7ModesDrawLikeRGBA8(t *testing.T) {
+	const size = 32
+	s := newStage(t, size, size, Config{AntiAliasing: AAOff})
+	if !s.r.dev.Caps().Features.Has(gfx.FeatureTextureCompressionBC) {
+		t.Skip("the device has no BC textures")
+	}
+	draw := newTextureSheet(t, s)
+	seed := uint32(1)
+	for mode := range 8 {
+		data := make([]byte, 16*(size/4)*(size/4))
+		for i := range data {
+			seed = seed*1664525 + 1013904223
+			data[i] = byte(seed >> 24)
+			if i%16 == 0 {
+				data[i] = data[i]&^byte(2<<mode-1) | 1<<mode
+			}
+		}
+		pix, err := bc.Decode(gfx.FormatBC7RGBAUnorm, size, size, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var img [2]*image.NRGBA
+		for i, d := range []gfx.TextureData{{Format: gfx.FormatBC7RGBAUnorm, Mips: [][]byte{data}}, {Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{pix}}} {
+			d.Label, d.Width, d.Height = d.Format.String(), size, size
+			tex, err := s.r.UploadTexture(&d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			img[i] = draw(tex)
+		}
+		worst, lit := 0, 0
+		for i, v := range img[0].Pix {
+			d := int(v) - int(img[1].Pix[i])
+			worst = max(worst, d, -d)
+			if i%4 != 3 && v > 16 {
+				lit++
+			}
+		}
+		if lit < size*size/4 {
+			t.Fatalf("mode %d: the sheet did not draw (%d lit channels)", mode, lit)
+		}
+		if worst > 1 {
+			t.Errorf("mode %d draws up to %d away from its RGBA8 decode", mode, worst)
 		}
 	}
 }
