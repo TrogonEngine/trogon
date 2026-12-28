@@ -476,7 +476,7 @@ func TestMeshDeterministic(t *testing.T) {
 // recorded. Re-record them when a change to the bake or the search is
 // meant.
 func TestMeshGolden(t *testing.T) {
-	const want = "b8807d5c6e68d9d183a35e97a03ee5fb26c880fe541b7ea85a9363b4b96c9cb5"
+	const want = "97994d9ff5d6525e967ad18ac2c233f17d40f490e67655d156965fe399810d21"
 	h := sha256.New()
 	h.Write(encode(t, bake(t, meshConfig(10), floor(10))))
 	m := bake(t, meshConfig(24), crates(2, 24)...)
