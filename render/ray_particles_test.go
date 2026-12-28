@@ -97,7 +97,7 @@ func TestOrthographicMirror(t *testing.T) {
 	s := causticStage(t, size, size, Config{})
 	p := s.p
 	p.Sun = gfx.DirectionalLight{}
-	p.Views[0].Proj = orthoReverseZ(4, 4, .1, 30)
+	p.Views[0].Proj = orthoReverseZ(2, 2, .1, 30)
 	s.put(shapes.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
 	p.Billboards = []gfx.Billboard{{
 		Position: mgl32.Vec3{1, 0, 12}, Right: mgl32.Vec3{1, 0, 0}, Up: mgl32.Vec3{0, 1, 0},
@@ -106,7 +106,7 @@ func TestOrthographicMirror(t *testing.T) {
 	for _, z := range []float32{0, 6} {
 		p.Views[0].View = mgl32.Translate3D(0, 0, -z)
 		px := s.settle(2)
-		card, centre := around(px, 48*size+72, size, 1), around(px, 48*size+48, size, 1)
+		card, centre := around(px, s.floorPixel(1, -4), size, 1), around(px, s.floorPixel(0, -4), size, 1)
 		if !(card[0] > .8 && centre[0] < .05) {
 			t.Errorf("eye z=%v: card %v, centre %v", z, card, centre)
 		}
