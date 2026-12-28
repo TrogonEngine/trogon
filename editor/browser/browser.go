@@ -175,7 +175,8 @@ func decode(ctx context.Context, root *os.Root, imp bake.Importer, name string, 
 	return outputs, err
 }
 
-// decodeWarn is decode that also returns what the importer warns of.
+// decodeWarn is decode that also returns what the importer warns of. Paths
+// in a file of assets/ start there, as they do for the baker.
 func decodeWarn(ctx context.Context, root *os.Root, imp bake.Importer, name string, m *bake.Meta, data []byte) (outputs []bake.Output, warnings []string, err error) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -190,7 +191,15 @@ func decodeWarn(ctx context.Context, root *os.Root, imp bake.Importer, name stri
 	if int64(len(data)) > lim.MaxFileBytes {
 		return nil, nil, fmt.Errorf("%s exceeds import limit", name)
 	}
-	in := bake.NewImportContext(name, m.GUID, data, m.Settings, lim, func(p string) ([]byte, error) {
+	file := name
+	if assetRoot(name) == "assets" {
+		if root, err = root.OpenRoot("assets"); err != nil {
+			return nil, nil, err
+		}
+		defer root.Close()
+		file = strings.TrimPrefix(name, "assets/")
+	}
+	in := bake.NewImportContext(file, m.GUID, data, m.Settings, lim, func(p string) ([]byte, error) {
 		if !valid(p) {
 			return nil, fs.ErrInvalid
 		}
