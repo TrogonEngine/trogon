@@ -650,13 +650,25 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
 #endif
             o=pos+n*offset_m;
+            let film=ray_film(h);
+            let filmed=film.x>0.0 && film.z>0.0;
+            let tint=base_color*reflectance;
+            var optical=tint;
+            var conductor=-1.0;
+            if metal>0.0 && nm>0.0 {
+                conductor=conductor_power(m.offsets.w,nm,select(-dot(n,d),1.0,scene),ref_ior(medium,nm));
+                if conductor>=0.0 {optical=vec3<f32>(conductor);}
+            }
+            let coated=ray_f0(mix(vec3<f32>(0.04),optical,metal),-dot(n,d),film,nm);
             if grid!=0u && metal<1.0 {
                 // Paths through glass and polished mirrors repeatedly hit
                 // the same map. Their shared shot noise is not independent
                 // across camera samples. Stop at the first diffuse gather.
                 let receiver=measure && specular_chain;
                 let gathered=ref_gather(grid,h.inst,pos,n,band,batch,receiver);
-                let diffuse=albedo*(1.0-metal)*select(0.318309886,0.96,scene);
+                var diffuse=albedo*(1.0-metal)*select(0.318309886,0.96,scene);
+                // The diffuse lobe gets what the film lets through.
+                if filmed {diffuse*=(vec3<f32>(1.0)-ref_spectrum(coated,basis))/select(1.0,0.96,scene);}
                 let flux=beta*diffuse*gathered.flux;
                 indirect+=flux;
                 if separate && !in_scatter {passes[4]+=flux;}
@@ -695,15 +707,6 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 gather_origin=false;
             }
             specular_chain=specular_chain && metal>=1.0 && hit_rough*mr.g<=0.35;
-            let film=ray_film(h);
-            let tint=base_color*reflectance;
-            var optical=tint;
-            var conductor=-1.0;
-            if metal>0.0 && nm>0.0 {
-                conductor=conductor_power(m.offsets.w,nm,select(-dot(n,d),1.0,scene),ref_ior(medium,nm));
-                if conductor>=0.0 {optical=vec3<f32>(conductor);}
-            }
-            let coated=ray_f0(mix(vec3<f32>(0.04),optical,metal),-dot(n,d),film,nm);
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
             var scene_lobes:PathLobes;
@@ -714,7 +717,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             var probability=metal;
             var specular=select(albedo,vec3<f32>(conductor),conductor>=0.0)*metal;
             var matte=albedo*(1.0-metal);
-            if film.x>0.0 && film.z>0.0 {
+            if filmed {
                 specular=ref_spectrum(coated,basis);
                 matte*=vec3<f32>(1.0)-specular;
                 probability=max(metal,dot(specular,vec3<f32>(0.33333333)));

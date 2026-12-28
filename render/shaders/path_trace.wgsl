@@ -367,7 +367,8 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
         let tint = albedo * ref_curve(m.offsets.w,0u,nm,1.0);
         let conductor=conductor_power(m.offsets.w,nm,1.0,1.0);
         let optical=select(tint,vec3<f32>(conductor),conductor>=0.0);
-        let f0 = ray_f0(mix(vec3<f32>(0.04),optical,metal),-dot(n,d),ray_film(h),nm);
+        let film = ray_film(h);
+        let f0 = ray_f0(mix(vec3<f32>(0.04),optical,metal),-dot(n,d),film,nm);
         let s = path_lobes(n, -d, tint * (1.0 - metal), f0, clamp(take_surface(m.albedo.w) * mr.g, 0.045, 1.0));
         o = pos + n * max(0.0003, 0.00002 * h.t);
         let carries = g == 0u && ref_polished(metal, s.rough);
@@ -375,7 +376,10 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
         let sharp=path_flag(PATH_LAMPS) && left>1u && s.rough<0.25;
         out.light += beta * path_direct(s, o, px, seed + 23u, nm, basis,sharp,caster);
         if metal<1.0 && path_word(39u)!=0u {
-            out.light+=beta*ref_spectrum(s.diffuse*path_caustic(pos,n),basis);
+            var landed=s.diffuse*path_caustic(pos,n);
+            // The diffuse lobe gets what a film lets through.
+            if film.x>0.0 && film.z>0.0 {landed*=(vec3<f32>(1.0)-f0)/0.96;}
+            out.light+=beta*ref_spectrum(landed,basis);
         }
         if (left <= 1u) { break; }
         left--;
