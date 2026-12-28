@@ -20,6 +20,7 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 
 ## Choose your next step
 
+- [Use the Studio authoring tools and Web and mobile exports](docs/guides/studio-tools.md).
 - [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
 - [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).
 - [Run the SDK demos](examples/README.md) for terrain, crowds and multiplayer.

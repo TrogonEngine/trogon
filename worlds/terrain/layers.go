@@ -3,6 +3,7 @@ package terrain
 import (
 	"cmp"
 	"fmt"
+	"image/color"
 	"math"
 	"slices"
 
@@ -302,7 +303,41 @@ func (d *drawer) paintTiles() {
 // and above the depth of the blend.
 func (m *Map) BlendGround(src gfx.MeshData, model mgl32.Mat4, depth float32) (gfx.MeshData, error) {
 	g := m.cfg.Ground
-	if !(depth > 0 && depth < 1e4) || len(g.Layers) == 0 || src.Format != gfx.MeshPosNormalUVTangent && src.Format != gfx.MeshPosNormalUVTangentUV1Color || len(src.Vertices)%src.Format.Floats() != 0 {
+	if len(g.Layers) == 0 {
+		return gfx.MeshData{}, fmt.Errorf("terrain: no ground layers")
+	}
+	return blendSurface(src, model, depth, func(x, z float32) (mgl32.Vec3, float32, bool) {
+		h, ok := m.Height(x, z)
+		b, found := m.Biome(x, z)
+		if !ok || !found || int(b) >= len(g.Layers) {
+			return mgl32.Vec3{}, 0, false
+		}
+		return g.Layers[b].Color, h, true
+	}, true)
+}
+
+// BlendProjected tints the base of a static mesh using a projected sRGB
+// surface and its elevation. Pass a virtualtexture.Projection's Sample.
+// Uncovered vertices retain their original colours.
+func BlendProjected(src gfx.MeshData, model mgl32.Mat4, depth float32, sample func(x, z float32) (color.NRGBA, float32, bool)) (gfx.MeshData, error) {
+	if sample == nil {
+		return gfx.MeshData{}, fmt.Errorf("terrain: missing projection")
+	}
+	linear := func(b uint8) float32 {
+		x := float64(b) / 255
+		if x <= .04045 {
+			return float32(x / 12.92)
+		}
+		return float32(math.Pow((x+.055)/1.055, 2.4))
+	}
+	return blendSurface(src, model, depth, func(x, z float32) (mgl32.Vec3, float32, bool) {
+		c, y, ok := sample(x, z)
+		return mgl32.Vec3{linear(c.R), linear(c.G), linear(c.B)}, y, ok
+	}, false)
+}
+
+func blendSurface(src gfx.MeshData, model mgl32.Mat4, depth float32, sample func(x, z float32) (mgl32.Vec3, float32, bool), requireGround bool) (gfx.MeshData, error) {
+	if !(depth > 0 && depth < 1e4) || src.Format != gfx.MeshPosNormalUVTangent && src.Format != gfx.MeshPosNormalUVTangentUV1Color || len(src.Vertices)%src.Format.Floats() != 0 {
 		return gfx.MeshData{}, fmt.Errorf("terrain: expected a textured mesh and positive blend depth")
 	}
 	stride := src.Format.Floats()
@@ -315,19 +350,21 @@ func (m *Map) BlendGround(src gfx.MeshData, model mgl32.Mat4, depth float32) (gf
 		for j := range 3 {
 			pt[j] = product(model[j], v[0]) + product(model[4+j], v[1]) + product(model[8+j], v[2]) + model[12+j]
 		}
-		h, ok := m.Height(pt[0], pt[2])
-		b, found := m.Biome(pt[0], pt[2])
-		if !ok || !found || int(b) >= len(g.Layers) {
+		rgb, h, ok := sample(pt[0], pt[2])
+		if !ok && requireGround {
 			return gfx.MeshData{}, fmt.Errorf("terrain: ground unavailable at vertex %d", i/stride)
 		}
 		out.Vertices = append(out.Vertices, v...)
 		if stride == gfx.MeshFullVertexFloats {
 			out.Vertices = append(out.Vertices, v[6], v[7], 1, 1, 1, 1)
 		}
+		if !ok {
+			continue
+		}
 		c := out.Vertices[len(out.Vertices)-4:]
 		f := min(1, max(0, 1-(pt[1]-h)/depth))
 		f = f * f * (3 - 2*f)
-		for k, x := range g.Layers[b].Color {
+		for k, x := range rgb {
 			c[k] = groundLerp(c[k], x, f)
 		}
 	}

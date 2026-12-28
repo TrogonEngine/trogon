@@ -56,6 +56,7 @@ var inputs = map[string]any{
 	agent.MethodTestRun:              params.TestRun{},
 	agent.MethodTestSave:             params.TestSave{},
 	agent.MethodEntityGet:            agent.EntityGetParams{},
+	agent.MethodNavigation:           agent.NavigationParams{},
 	agent.MethodEntityFind:           agent.EntityFindParams{},
 	agent.MethodPerfStats:            agent.PerfStatsParams{},
 	agent.MethodPerfHitch:            agent.PerfHitchParams{},

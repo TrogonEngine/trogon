@@ -93,7 +93,23 @@ func FFmpeg(program string) *Command {
 
 // Tools returns every tool of this package with its default program. A
 // program need not be installed until a file wants it.
-func Tools() []Tool { return []Tool{&Blender{}, Inkscape("", 0), FFmpeg("")} }
+func Tools() []Tool {
+	tools := []Tool{&Blender{}, Inkscape("", 0), FFmpeg("")}
+	program, err := exec.LookPath("trogon-author")
+	if err != nil {
+		return tools
+	}
+	convert := func(kind, to string, from ...string) *Command {
+		return &Command{Tool: "trogon-" + kind, From: from, To: to, Args: []string{program, "{in}", "{out}"}}
+	}
+	native := []Tool{convert("audio", ".wav", ".mp3", ".flac"), convert("svg", ".png", ".svg")}
+	// A deliberate opt-in for bare geometry. Keep full Blender conversions
+	// (materials, animation and object transforms) as the normal path.
+	if os.Getenv("TROGON_STATIC_MESHES") == "1" {
+		native = append(native, convert("mesh", ".glb", ".obj", ".fbx"))
+	}
+	return append(native, tools...)
+}
 
 // ReadTools reads more tools from a JSON file:
 //

@@ -188,6 +188,7 @@ type Stats struct {
 // Plugin provides [platform.CapWindow] and [gfx.CapSurface], and drives the
 // App's frames ([Plugin.Drive]).
 type Plugin struct {
+	pen stylus
 	core.BasePlugin
 	cfg Config
 	log *slog.Logger

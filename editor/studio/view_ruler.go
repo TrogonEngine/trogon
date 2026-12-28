@@ -11,6 +11,7 @@ import (
 
 // A ruler measures between two points of the 3D view. It changes nothing.
 type ruler struct {
+	probe   *navigationView
 	on      bool
 	points  int // that are set: 0, 1 or 2
 	a, b    vec
@@ -56,9 +57,16 @@ func (e *studio) rulerClick(pt image.Point) bool {
 	u := &e.ruler
 	if u.points != 1 {
 		u.a, u.b, u.points, u.over = at, at, 1, false
+		if u.probe != nil {
+			e.redraw()
+		}
 		return true
 	}
 	u.b, u.points, u.over = at, 2, true
+	if u.probe != nil {
+		e.probePath()
+		return true
+	}
 	e.status = "Ruler    /    " + u.text()
 	return true
 }
@@ -111,6 +119,11 @@ func (e *studio) paintRuler(p painter) {
 		return
 	}
 	b := g.project(u.b)
+	if e.navVisible() {
+		dot(a)
+		dot(b)
+		return
+	}
 	strokeSegment(fill, vp, a, b, 2, theme.Edge)
 	strokeSegment(fill, vp, a, b, 1, theme.Orange)
 	dot(a)

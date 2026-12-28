@@ -22,6 +22,8 @@ type Template struct {
 	Look   gfx.ParticleLook
 }
 type Clip struct {
+	Folder               string `json:"folder,omitempty"`
+	Locked               bool   `json:"locked,omitempty"`
 	Event                string
 	Template             int
 	Delay, Duration      uint32
@@ -50,7 +52,7 @@ func (g Graph) Validate() error {
 		}
 	}
 	for i, c := range g.Clips {
-		if c.Event == "" || c.Template < 0 || c.Template >= len(g.Emitters) || c.Duration == 0 || c.Duration > 1<<24 {
+		if !validFolder(c.Folder) || c.Event == "" || c.Template < 0 || c.Template >= len(g.Emitters) || c.Duration == 0 || c.Duration > 1<<24 {
 			return fmt.Errorf("effects: invalid event link %d", i)
 		}
 		for _, curve := range [][]Key{c.Size, c.Opacity, c.Speed} {

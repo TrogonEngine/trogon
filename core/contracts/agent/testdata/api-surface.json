@@ -63,6 +63,7 @@
     "world.diagnostics": "access=3 mutates=false",
     "world.diff": "access=3 mutates=false",
     "world.list": "access=3 mutates=false",
+    "world.navigation": "access=3 mutates=false",
     "world.revision": "access=3 mutates=false",
     "world.tree": "access=3 mutates=false"
   },
@@ -119,6 +120,7 @@
     "MethodJobCancel": "\"job.cancel\"",
     "MethodJobStatus": "\"job.status\"",
     "MethodLogsTail": "\"logs.tail\"",
+    "MethodNavigation": "\"world.navigation\"",
     "MethodPerfHitch": "\"perf.hitch\"",
     "MethodPerfStats": "\"perf.stats\"",
     "MethodPlayBack": "\"play.back\"",
@@ -626,6 +628,20 @@
       "doc": "string",
       "name": "string",
       "scope": "string,omitempty"
+    },
+    "NavigationParams": {
+      "goal": "[]float64",
+      "height": "float64,omitempty",
+      "ignore": "uuid.UUID,omitempty",
+      "radius": "float64,omitempty",
+      "start": "[]float64",
+      "world": "string"
+    },
+    "NavigationResult": {
+      "metres": "float64",
+      "path": "[][3]float64",
+      "polygons": "int",
+      "status": "string"
     },
     "OpenParams": {
       "agent_id": "string",

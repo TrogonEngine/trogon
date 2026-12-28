@@ -8,14 +8,31 @@ const (
 	MethodEntityGet = "entity.get"
 	// MethodEntityFind finds entities by name, component and bounds.
 	MethodEntityFind = "entity.find"
+	MethodNavigation = "world.navigation"
 )
 
 // queryMethods are the methods this file adds; [Methods] lists them.
 func queryMethods() []MethodInfo {
 	return []MethodInfo{
-		{MethodEntityGet, AccessRead, false, "One entity's fields, by UUID: every component's, or those of a component mask."},
-		{MethodEntityFind, AccessRead, false, "Find entities by name (part of it, any case), components (with) and world-space bounds, combined; UUID order, paginated."},
+		{MethodNavigation, AccessRead, false, "Probe static primitives between two XYZ points in metres."},
+		{MethodEntityGet, AccessRead, false, "Read components by entity UUID, optionally masked."},
+		{MethodEntityFind, AccessRead, false, "Filter by case-insensitive substring, components and world bounds. Paged by UUID."},
 	}
+}
+
+type NavigationParams struct {
+	World  string    `json:"world"`
+	Start  []float64 `json:"start"`
+	Goal   []float64 `json:"goal"`
+	Radius float64   `json:"radius,omitempty"`
+	Height float64   `json:"height,omitempty"`
+	Ignore uuid.UUID `json:"ignore,omitempty"`
+}
+type NavigationResult struct {
+	Status   string       `json:"status"`
+	Metres   float64      `json:"metres"`
+	Polygons int          `json:"polygons"`
+	Path     [][3]float64 `json:"path"`
 }
 
 // EntityGetParams are entity.get's parameters.

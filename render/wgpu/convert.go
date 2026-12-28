@@ -2,6 +2,7 @@ package wgpu
 
 import (
 	"fmt"
+	"runtime"
 
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
@@ -300,6 +301,10 @@ func bindingVisibility(b gfx.BindingLayout) gputypes.ShaderStage {
 	storage := b.Type == gfx.BindingStorageBuffer || b.Type == gfx.BindingReadOnlyStorageBuffer
 	if storage && v&gfx.StageFragment != 0 {
 		v |= gfx.StageVertex
+	}
+	// WebGPU forbids writable storage buffers in the vertex stage.
+	if runtime.GOOS == "js" && b.Type == gfx.BindingStorageBuffer && v&gfx.StageFragment != 0 {
+		v &^= gfx.StageVertex
 	}
 	var out gputypes.ShaderStage
 	if v&gfx.StageVertex != 0 {

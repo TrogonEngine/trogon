@@ -84,8 +84,15 @@ func (e *studio) askBuild() {
 		rows := []sheetRow{{heading: true, label: "For which system?"}}
 		for i, t := range project.Targets {
 			row := sheetRow{id: t.ID, icon: "screen", label: t.Label, mark: i == b.target, do: func() { b.target, s.placed = i, false }}
-			if t.OS == "darwin" {
-				row.note = "Not signed: macOS asks before it opens"
+			switch t.OS {
+			case "js":
+				row.note = "Serve index.html over HTTPS or localhost"
+			case "android":
+				row.note = "Android SDK, NDK and Java required"
+			case "ios":
+				row.note = "Requires macOS and Xcode"
+			case "darwin":
+				row.note = "macOS asks before opening an unsigned game"
 			}
 			if i == b.target {
 				row.icon = "check"

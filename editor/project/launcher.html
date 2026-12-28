@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trogon game</title><link rel="icon" href="data:,">
+<style>body{margin:0;background:#0b151c;color:white;font:16px system-ui;display:grid;place-items:center;min-height:100dvh}canvas{grid-area:1/1;width:min(100vw,177.78vh)!important;height:auto!important;touch-action:none;outline:none}output{position:fixed;bottom:8%;max-width:85%}</style>
+<canvas inert width="1280" height="720" tabindex="0" aria-label="Game"></canvas>
+<output>Loading game…</output>
+<script src="wasm_exec.js"></script>
+<script src="webfs.js"></script>
+<script src="present.js"></script>
+<script>
+(async()=>{
+ const canvas=document.querySelector("canvas"), status=document.querySelector("output")
+ let stop
+ try{
+   if(location.protocol==="file:") throw Error("Serve this folder over HTTPS or on localhost.")
+   if(new URLSearchParams(location.search).get("present")==="copy") stop=copyPresentation(canvas,status)
+   const [manifest,wasm]=await Promise.all([fetch("files.json"),fetch("game.wasm")])
+   if(!manifest.ok||!wasm.ok) throw Error("Missing game files")
+   mountProject(await manifest.json())
+   const go=new Go()
+   go.argv=["game"]
+   go.exit=code=>{status.textContent=code?"Game stopped ("+code+"). Check the browser console.":"Game finished"}
+   const compiled=WebAssembly.instantiateStreaming && wasm.headers.get("content-type")?.split(";")[0]==="application/wasm"
+     ? await WebAssembly.instantiateStreaming(wasm,go.importObject)
+     : await WebAssembly.instantiate(await wasm.arrayBuffer(),go.importObject)
+   canvas.addEventListener("keydown",e=>{if(e.code==="Space"||e.code.startsWith("Arrow")) e.preventDefault()})
+   // Let the window backend focus the canvas once its listeners are ready.
+   // Focusing it here would suppress the first focus event in the game.
+   canvas.inert=false
+   status.textContent=""
+   await go.run(compiled.instance)
+ }catch(e){status.textContent=e.message}
+ finally{stop?.()}
+})()
+</script></html>

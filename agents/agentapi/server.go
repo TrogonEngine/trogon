@@ -122,6 +122,8 @@ func (p *Plugin) handlerFor(name string) handler {
 		return p.simFarm // farm.go
 	case agent.MethodEntityGet:
 		return p.entityGet // query.go
+	case agent.MethodNavigation:
+		return p.probeNavigation
 	case agent.MethodEntityFind:
 		return p.entityFind
 	case agent.MethodPerfStats:
