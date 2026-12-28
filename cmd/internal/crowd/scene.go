@@ -11,7 +11,6 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/exact"
 	nav "github.com/trogonengine/trogon/navigation"
-	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
@@ -149,8 +148,6 @@ func (p *Plugin) frame(at *State, ground *terrain.Map, must bool) (bear float64,
 		return float64(y)
 	}
 	feet, best := level(from), math.Inf(-1)
-	sun := testscene.Sun().Direction
-	toSun := atan2(-float64(sun[0]), -float64(sun[2]))
 try:
 	for k := range 24 {
 		yaw := float64(float64(k) * (2 * math.Pi / 24))
@@ -181,7 +178,7 @@ try:
 			}
 		}
 		// Light from a side is best, and the less to turn the better.
-		light := math.Abs(math.Abs(turned(toSun, yaw)) - .55)
+		light := math.Abs(math.Abs(turned(p.toSun, yaw)) - .55)
 		score := -light - float64(.12*math.Abs(turned(yaw, at.Walkers[speaker].Yaw)))
 		if !p.places.grid.Open(out(from, yaw, 1.15).Cell()) && !p.places.grid.Open(out(from, yaw, .7).Cell()) {
 			score += .3 // leaves the road free

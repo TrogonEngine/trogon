@@ -229,3 +229,28 @@ func overlap(ttc []byte, at int) []byte {
 	}
 	return out
 }
+
+// The first paragraph with CJK text looks for the system font. Its earlier
+// lines use that font too.
+func TestFirstCJKParagraph(t *testing.T) {
+	font := mustParse(cover(t, "◎日本"))
+	find := systemCJK
+	defer func() { systemCJK = find }()
+	systemCJK = func() []*parsed { return []*parsed{font} }
+	for name, c := range map[string]struct {
+		text string
+		o    Options
+	}{
+		"text":     {"◎\n日本", Options{Size: 20}},
+		"ellipsis": {"◎\na\nb", Options{Size: 20, MaxLines: 2, Ellipsis: "日"}},
+	} {
+		sh := new(Shaper)
+		p := sh.Paragraph(c.text, c.o)
+		if sh.Paragraph(c.text, c.o) != p {
+			t.Errorf("%s: the paragraph was not kept", name)
+		}
+		if p.Lines[0].runs[0].glyphs[0].GID == 0 {
+			t.Errorf("%s: the first line has a missing-glyph box", name)
+		}
+	}
+}

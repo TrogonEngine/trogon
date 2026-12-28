@@ -2,6 +2,7 @@ package gameplay
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"uuid"
 
@@ -114,11 +115,7 @@ func (r *Runner) Step(st world.Store, tick uint64) error {
 	// Retire unused revisions periodically. Clearing the entire cache at
 	// a size threshold makes large active levels decode every tick.
 	if r.generation%64 == 0 {
-		for key, p := range r.programs {
-			if r.generation-p.used >= 64 {
-				delete(r.programs, key)
-			}
-		}
+		maps.DeleteFunc(r.programs, func(_ core.Array, p *program) bool { return r.generation-p.used >= 64 })
 	}
 	r.st, r.tick, r.failure = st, tick, nil
 	defer func() { r.st = nil }()
