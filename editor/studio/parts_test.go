@@ -238,6 +238,49 @@ func TestPartLists(t *testing.T) {
 	}
 }
 
+// The buttons of the last paint are in use until the next one.
+func TestRemoveTwiceBeforeAPaint(t *testing.T) {
+	twice := func(t *testing.T, e *studio, size image.Point, field string) {
+		t.Helper()
+		e.paint(size)
+		for _, b := range e.buttons {
+			if b.field == field && !b.disabled {
+				e.hit(center(b.bounds), size, false)
+				e.hit(center(b.bounds), size, false)
+				e.paint(size)
+				return
+			}
+		}
+		t.Fatal("no control", field)
+	}
+	for _, item := range []int{1, 3} {
+		s := partStudio(t)
+		selectObjects(t, s, 4)
+		const list = "part/physics.compound/points"
+		for range 3 {
+			pressPart(t, s, list+"/add")
+		}
+		field := fmt.Sprintf("%s#%d/remove", list, item)
+		partAt(t, s, field)
+		twice(t, s, testSize, field)
+		if p := arrayValues(core.ArrayValue(partGet[sim.CompoundShape](t, s, 4, sim.CompoundShapeComponentID).Points)); len(p) != 2 {
+			t.Errorf("item %d: %d of 3 are left", item, len(p))
+		}
+	}
+
+	e, click := projectPanel(t)
+	size := image.Pt(960, 600)
+	e.openEffects()
+	click("preview/copy")
+	twice(t, e, size, "preview/remove")
+	click("preview/key+")
+	twice(t, e, size, "preview/delete")
+	e.previewDoc = nil
+	e.openCamera()
+	click("preview/add")
+	twice(t, e, size, "preview/remove")
+}
+
 func TestPartsOfSeveral(t *testing.T) {
 	s := partStudio(t)
 	selectObjects(t, s, 1, 2)
