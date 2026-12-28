@@ -227,3 +227,72 @@ func TestReloadSupersededAndReleased(t *testing.T) {
 		}
 	})
 }
+
+// putMaterial stores a material that uses textures, in its first slots.
+func putMaterial(t *testing.T, src *MemSource, g assets.GUID, name string, textures ...assets.GUID) {
+	t.Helper()
+	m := assets.DefaultMaterial()
+	m.Name = name
+	for i, tex := range textures {
+		m.Textures[[]assets.TextureSlot{assets.SlotBaseColor, assets.SlotNormal}[i]].Texture = tex
+	}
+	m.Features = m.DerivedFeatures()
+	if err := src.Put(assets.EncodeMaterial(g, &m)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func putTexture(t *testing.T, src *MemSource, g assets.GUID) {
+	t.Helper()
+	tex := newPlaceholders().texture
+	if err := src.Put(assets.EncodeTexture(g, &tex)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// settle applies everything that can finish without a further change.
+func settle(r *Registry) {
+	for range 4 {
+		synctest.Wait()
+		r.Apply(0)
+	}
+}
+
+// A texture outside the rejected group that is repaired retries the material
+// which it refused.
+func TestReloadRetriesAfterBlocker(t *testing.T) {
+	for name, breakIt := range map[string]func(*testing.T, *MemSource, assets.GUID){
+		"missing": func(*testing.T, *MemSource, assets.GUID) {},
+		"wrong kind": func(t *testing.T, src *MemSource, g assets.GUID) {
+			if err := src.Put(meshBytes(g, 1)); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				edited, bad, good := assets.NewGUID(), assets.NewGUID(), assets.NewGUID()
+				src := NewMemSource()
+				putTexture(t, src, good)
+				breakIt(t, src, bad)
+				putMaterial(t, src, edited, "old", good)
+				r := newReg(t, src, nil)
+				s, _ := r.NewScope("level")
+				if _, err := r.Request(s, bad, assets.KindInvalid); err != nil {
+					t.Fatal(err)
+				}
+				h, _ := r.Request(s, edited, assets.KindMaterial)
+				pump(t, r, func() bool { return r.Pending() == 0 })
+				putMaterial(t, src, edited, "new", bad)
+				r.Invalidate([]assets.GUID{edited})
+				pump(t, r, func() bool { return r.Status(h).Err != nil })
+				putTexture(t, src, bad)
+				r.Invalidate([]assets.GUID{bad})
+				settle(r)
+				if m, _ := r.Material(h); m.Name != "new" || r.Status(h).Err != nil {
+					t.Fatalf("material %q, %v", m.Name, r.Status(h).Err)
+				}
+			})
+		})
+	}
+}

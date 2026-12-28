@@ -88,6 +88,9 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 	// A changed parent may introduce previously unrequested dependencies.
 	// Reserve them in the same scopes and wait for their validation too.
 	failures := map[uint32]error{}
+	// Dependencies outside the group that refuse a candidate. Repairing one
+	// has to retry it.
+	blockers := map[uint32][]assets.GUID{}
 	for _, i := range slots {
 		c := r.staged[i]
 		if c.t == nil {
@@ -104,6 +107,7 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 			j, found := r.byGUID[g]
 			if !found {
 				failures[i] = fmt.Errorf("%w: dependency %s", assets.ErrNotFound, g)
+				blockers[i] = append(blockers[i], g)
 				continue
 			}
 			if other, pending := r.staged[j]; pending {
@@ -121,8 +125,10 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 				slots = append(slots, j)
 			case child.state == assets.StateFailed:
 				failures[i] = child.err
+				blockers[i] = append(blockers[i], g)
 			case kind != assets.KindInvalid && r.kindOf(child) != kind:
 				failures[i] = fmt.Errorf("%w: dependency %s must be a %s", assets.ErrKind, g, kind)
+				blockers[i] = append(blockers[i], g)
 			}
 		}
 	}
@@ -189,7 +195,7 @@ func (r *Registry) publishLocked(start time.Time, budget time.Duration) (int, []
 		if failure != nil {
 			retry = &retrySet{}
 			for _, i := range group {
-				retry.guids = append(retry.guids, r.slots[i].guid)
+				retry.guids = append(append(retry.guids, r.slots[i].guid), blockers[i]...)
 			}
 		}
 		for _, i := range group {
