@@ -22,9 +22,8 @@ fn ray_projection(k:u32,p:vec3<f32>)->vec3<f32> {
     let distance = max(length(delta),0.0001);
     let dir = delta/distance;
     var gain=1.0;
-    if kind<1.5 {
-        if light.cone.w>=0.0 {gain=beam_attenuation(light,dir);}
-        else if rt_coverage[0]>1u {gain=projector_gain(light,dir);}
+    if kind<1.5 && (light.cone.w>=0.0 || rt_coverage[0]>1u) {
+        gain=projector_gain(light,dir);
     }
     if image==0u || rt_coverage[0]<=1u {return vec3<f32>(gain);}
     var st=vec3<f32>(0.0);
@@ -80,7 +79,7 @@ fn hit_moon(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 
 // A secondary hit can be behind the eye. Test the view's resident light
 // records in world space, including the tail omitted from raster clusters.
-fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
+fn local_unprojected(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
 #ifdef TROGON_LIGHT_EXTRAS
     if (!hit_shares(shadow_mask(k))) { return vec3<f32>(0.0); }
 #endif
@@ -92,19 +91,22 @@ fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32>
     let dir = delta * inverseSqrt(d2);
     var f = d2 / (at.w * at.w);
     var factor = dot(n, dir) / d2;
+    var polygon: AreaShape;
+    var cap: AreaShape;
+    var has_cap = false;
+    var front = true;
 #ifdef TROGON_LIGHT_EXTRAS
     if (is_tube(shape.w)) {
         let tube = tube_facing(-delta, rt_lights[k].cone.xyz, rt_lights[k].cone.w);
         f = tube.past / (at.w * at.w);
         if (f >= 1.0) { return vec3<f32>(0.0); }
-        let plain = mat3x3<f32>(vec3<f32>(1,0,0),vec3<f32>(0,1,0),vec3<f32>(0,0,1));
-        factor = area_form_factor(plain, area_shape(-delta, tube.right, tube.up, 2u, n, eye), true);
-        if (tube.end_radius > 0.0) { factor += area_form_factor(plain, tube_end(tube, n, eye), true); }
-        factor = min(factor, 1.0);
+        polygon = area_shape(-delta, tube.right, tube.up, 2u, n, eye);
+        has_cap = tube.end_radius > 0.0;
+        if (has_cap) { cap = tube_end(tube, n, eye); }
     } else
 #endif
     if (kind >= 2u) {
-        let front = dot(delta, shape.xyz) < 0.0;
+        front = dot(delta, shape.xyz) < 0.0;
         if (!front && (kind & 1u) == 0u) { return vec3<f32>(0.0); }
         let side = rt_lights[k].cone;
         let right = side.xyz;
@@ -118,9 +120,19 @@ fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32>
         let off = delta + right * uv.x + up * uv.y;
         f = dot(off,off) / (at.w * at.w);
         if (f >= 1.0) { return vec3<f32>(0.0); }
-        let polygon = area_shape(-delta, right, up, kind, n, eye);
+        polygon = area_shape(-delta, right, up, kind, n, eye);
+    }
+    if (kind >= 2u) {
+        // Keep one integral call site for panels, tube strips and end discs.
         let identity = mat3x3<f32>(vec3<f32>(1,0,0),vec3<f32>(0,1,0),vec3<f32>(0,0,1));
-        factor = area_form_factor(identity, polygon, front);
+        factor = 0.0;
+        for (var i = 0u; i < select(1u, 2u, has_cap); i++) {
+            if (i != 0u) { polygon = cap; }
+            factor += area_form_factor(identity, polygon, front);
+        }
+#ifdef TROGON_LIGHT_EXTRAS
+        if (is_tube(shape.w)) { factor = min(factor, 1.0); }
+#endif
     } else if (kind == 1u) {
         let cone = rt_lights[k].cone.xy;
         let spot = clamp((dot(-dir, shape.xyz) - cone.x) * cone.y, 0.0, 1.0);
@@ -128,7 +140,13 @@ fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32>
     }
     if (f >= 1.0 || factor <= 0.0) { return vec3<f32>(0.0); }
     let fade = 1.0 - f*f;
-    return rt_lights[k].color_shadow.rgb * (factor * fade * fade) * ray_projection(k,p);
+    return rt_lights[k].color_shadow.rgb * (factor * fade * fade);
+}
+
+fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
+    let value = local_unprojected(k,p,n,eye);
+    if all(value == vec3<f32>(0.0)) { return value; }
+    return value * ray_projection(k,p);
 }
 
 // Sample the same projected strip and visible end disc as local_target.

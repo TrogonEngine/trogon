@@ -809,7 +809,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         let k=source-2u;
                         index=k;
                         let site=select(pos,route.pos,path!=0u);
-                        var local=vec3<f32>(0.0);
+                        // Share the projector lookup across both shading modes.
+                        var part=PathReflected(vec3<f32>(0.0),vec3<f32>(0.0));
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
                         if scene {
@@ -817,13 +818,21 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             var surface=scene_lobes;
                             surface.n=facing;
                             surface.v=route.rotation*(-d);
-                            var part=path_shade_lamp(k,site,surface,sharp);
+                            part=path_local(k,site,surface);
+                            if sharp && rt_lights[k].direction_type.w>=1.5 {part.specular=vec3<f32>(0.0);}
                             if path==0u && through_caster>0u && ref_mapped(pairs,k,h.inst) {part.specular=vec3<f32>(0.0);}
-                            local=surface.diffuse*part.diffuse+part.specular;
                         }
 #endif
 #endif
-                        if !scene {local=local_target(k,site,facing,route.rotation*(-d));}
+                        if !scene {part.diffuse=local_unprojected(k,site,facing,route.rotation*(-d));}
+                        if !any(part.diffuse+part.specular>vec3<f32>(0.0)) {continue;}
+                        let projection=ray_projection(k,site);
+                        var local=projection*part.diffuse;
+#ifndef REFERENCE_CONNECT
+#ifndef REFERENCE_SKIN
+                        if scene {local=scene_lobes.diffuse*local+projection*part.specular;}
+#endif
+#endif
                         if !any(local>vec3<f32>(0.0)) {continue;}
                         lamp=ref_spectrum(local,basis);
 #ifdef REFERENCE_CONNECT
