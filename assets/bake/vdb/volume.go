@@ -26,6 +26,8 @@ type Options struct {
 	MaxSide int
 	// MaxLeaves bounds the memory of each grid. 0 is a million, or 2 GB.
 	MaxLeaves int
+	// Warn, if set, hears of what the volume leaves out.
+	Warn func(format string, args ...any)
 }
 
 var usual = [3][]string{
@@ -76,6 +78,9 @@ func (f *File) Volume(o Options) (*gfx.VolumeData, error) {
 		}
 		if g.Background != 0 {
 			return nil, fmt.Errorf("%w: grid %q fills all space with %g", ErrUnsupported, name, g.Background)
+		}
+		if g.Repaired > 0 && o.Warn != nil {
+			o.Warn("grid %q has %d values that are not finite; they are read as 0", name, g.Repaired)
 		}
 		parts[i] = &source{grid: g}
 		found = true

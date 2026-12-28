@@ -242,6 +242,38 @@ func TestImportKTX2(t *testing.T) {
 	}
 }
 
+// A file with only X and Y of its normals gets Z back when it is stored in a
+// format that has room for it.
+func TestImportKTX2NormalZ(t *testing.T) {
+	encode := map[assets.TextureFormat]func([]byte, int) ([]byte, error){
+		assets.TexBC5:     func(px []byte, n int) ([]byte, error) { return bc.Encode(assets.TexBC5, px, n, n) },
+		assets.TexEACRG11: func(px []byte, n int) ([]byte, error) { return texcodec.Encode(assets.TexEACRG11.GFX(), px, n, n) },
+	}
+	for format, enc := range encode {
+		for _, c := range []struct {
+			size        int
+			compression string
+			target      string
+		}{{10, "", "desktop"}, {10, "", "ios"}, {12, "none", "desktop"}, {12, "astc4x4", "desktop"}} {
+			for texel, blue := range map[[2]byte]int{{128, 128}: 255, {204, 128}: 230} {
+				px := bytes.Repeat([]byte{texel[0], texel[1], 0, 255}, c.size*c.size)
+				mip, err := enc(px, c.size)
+				if err != nil {
+					t.Fatal(err)
+				}
+				src := &assets.Texture{Format: format, Width: uint32(c.size), Height: uint32(c.size), Mips: [][]byte{mip}}
+				got, _, err := ImportKTX2("n.ktx2", writeKTX2(t, src), TextureSettings{Target: c.target, Compression: c.compression, NormalMap: true}, assets.DefaultLimits())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if p := decodeMip0(t, got); got.Flags&assets.TexNormalXY != 0 || max(int(p[2])-blue, blue-int(p[2])) > 3 {
+					t.Errorf("%s of %d, compression %q for %s: %s with flags %d, texel %d, want blue %d", format, c.size, c.compression, c.target, got.Format, got.Flags, p[:4], blue)
+				}
+			}
+		}
+	}
+}
+
 // TestKTX2Importer bakes a Zstandard .ktx2 file through the baker.
 func TestKTX2Importer(t *testing.T) {
 	root := t.TempDir()

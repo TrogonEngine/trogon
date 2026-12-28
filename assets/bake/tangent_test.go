@@ -16,7 +16,7 @@ func TestGeneratedTangentsMatchAuthored(t *testing.T) {
 			}
 			want = [4]float32{-1, 0, 0, -1}
 		}
-		generateTangents(verts, []uint32{0, 1, 2})
+		generateTangents(verts, []uint32{0, 1, 2}, false)
 		for _, v := range verts {
 			if v.t != want {
 				t.Errorf("mirrored %v: tangent %v, want %v", mirrored, v.t, want)

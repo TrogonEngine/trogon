@@ -103,15 +103,18 @@ func (l *library) WatchRoot() string { return l.baker.WatchRoot() }
 
 // Changed implements assets.ChangeSource.
 func (l *library) Changed(ctx context.Context, paths []string) ([]contract.GUID, error) {
-	l.importMu.Lock()
-	done, linkErr := l.tools.Changed(ctx, paths)
-	for _, r := range done {
-		if r.Err == nil {
-			paths = append(paths, r.Output) // so it shows without another round
+	var ids []contract.GUID
+	var done []link.Result
+	var linkErr, err error
+	l.importing(func() {
+		done, linkErr = l.tools.Changed(ctx, paths)
+		for _, r := range done {
+			if r.Err == nil {
+				paths = append(paths, r.Output) // so it shows without another round
+			}
 		}
-	}
-	ids, err := l.baker.Changed(ctx, paths)
-	l.importMu.Unlock()
+		ids, err = l.baker.Changed(ctx, paths)
+	})
 	note := converted(done)
 	if note == "" && len(ids) > 0 {
 		note = "Updated " + path.Base(paths[0])
@@ -129,6 +132,14 @@ func (l *library) rebake(ctx context.Context, paths []string) error {
 		l.reg.Invalidate(ids)
 	}
 	return err
+}
+
+// importing runs f while no other import runs. A panic in an importer frees
+// the lock too, so that the next change of the file is read.
+func (l *library) importing(f func()) {
+	l.importMu.Lock()
+	defer l.importMu.Unlock()
+	f()
 }
 
 // start converts what changed while Studio was closed, in the background,

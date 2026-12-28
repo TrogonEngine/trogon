@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"math"
 
 	"github.com/trogonengine/trogon/assets/bake/bc"
 	"github.com/trogonengine/trogon/assets/bake/ktx2"
@@ -25,7 +26,7 @@ type KTX2Importer struct{}
 func (KTX2Importer) Name() string { return "ktx2" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (KTX2Importer) Version() int { return 2 }
+func (KTX2Importer) Version() int { return 3 }
 
 // Extensions implements [Importer].
 func (KTX2Importer) Extensions() []string { return []string{".ktx2"} }
@@ -94,6 +95,9 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 	if err != nil {
 		return nil, nil, err
 	}
+	if s.NormalMap && (t.Format == assets.TexBC5 || t.Format == assets.TexEACRG11) {
+		fillNormalZ(rgba)
+	}
 	if s.ColorSpace == "" && !t.Format.SRGB() {
 		s.ColorSpace = "linear"
 	}
@@ -108,6 +112,16 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 		warn = append(warn, fmt.Sprintf("%s does not suit target %q; decoded and re-encoded", t.Format, s.Target))
 	}
 	return out, warn, err
+}
+
+// fillNormalZ works out the blue channel of a normal map that was stored as
+// X and Y only.
+func fillNormalZ(rgba []byte) {
+	for i := 0; i+3 < len(rgba); i += 4 {
+		x, y := float64(rgba[i])/127.5-1, float64(rgba[i+1])/127.5-1
+		z := math.Sqrt(max(0, 1-float64(x*x)-float64(y*y)))
+		rgba[i+2] = uint8(math.Round(float64(127.5*z) + 127.5))
+	}
 }
 
 // compressionOf names the setting that bakes as f or its counterpart.

@@ -162,9 +162,8 @@ func (e *studio) inScene(file string) (string, error) {
 func (l *library) load(ctx context.Context, name string) (loadedModel, error) {
 	if _, ok := l.baker.GUIDOf(name); !ok {
 		// It was imported a moment ago, before the folder's watcher saw it.
-		l.importMu.Lock()
-		err := l.rebake(ctx, []string{name})
-		l.importMu.Unlock()
+		var err error
+		l.importing(func() { err = l.rebake(ctx, []string{name}) })
 		if err != nil {
 			return loadedModel{}, err
 		}
