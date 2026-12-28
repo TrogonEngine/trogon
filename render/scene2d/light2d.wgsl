@@ -127,20 +127,54 @@ fn l2_lit(p: vec3<f32>, n: vec3<f32>, scatter: f32, shine: f32) -> vec4<f32> {
             i += l2_step(lamp,p.xy,p.xy);
             continue;
         }
-        i++;
-        let d = at.xyz - p;
-        let dist2 = dot(d, d);
-        let f = dist2 / (at.w * at.w);
-        if (f >= 1.0) { continue; }
-        let dir = d * inverseSqrt(max(dist2, 1e-6));
-        let facing = mix(max(dot(n, dir), 0.0), 0.5, scatter);
-        if (facing <= 0.0) { continue; }
-        let seen = l2_visible(p, d, sqrt(max(-lamp.color.w, 0.0)));
-        if (seen <= 0.0) { continue; }
-        let window = 1.0 - f * f;
-        let power = seen * facing * window * window / max(dist2, abs(lamp.color.w));
-        let peak = max(lamp.color.r, max(lamp.color.g, lamp.color.b));
-        sum = sum + vec4<f32>(lamp.color.rgb * power, l2_gloss(n, dir) * shine * power * peak);
+        let shape = lighting.records[i+1u];
+        i += 2u;
+        let axis = shape.position.xyz;
+        let kind = abs(shape.position.w);
+        let casts = shape.position.w > 0.0;
+        let center = at.xyz - p;
+        var count = 1u;
+        var right = vec3<f32>(0.0);
+        var up = vec3<f32>(0.0);
+        if kind >= 3.0 {
+            right = shape.color.xyz;
+            up = cross(axis,right)*(shape.color.w/max(length(right),1e-6));
+            count = 4u;
+        }
+        // Equal-weight quadrature over the emitting shape. Test visibility
+        // from each sample so a partial blocker produces a penumbra.
+        for (var j=0u; j<count; j++) {
+            var d = center;
+            if kind == 5.0 {
+                d += right*((f32(j)+0.5)*0.5-1.0);
+            } else if count>1u {
+                let radius = select(0.57735027,0.5,kind==4.0 || kind==7.0);
+                d += radius*(right*select(-1.0,1.0,(j&1u)!=0u)+up*select(-1.0,1.0,(j&2u)!=0u));
+            }
+            let dist2 = dot(d,d);
+            let f = dist2/(at.w*at.w);
+            if f>=1.0 {continue;}
+            let dir = d*inverseSqrt(max(dist2,1e-6));
+            var facing = mix(max(dot(n,dir),0.0),0.5,scatter);
+            let emission = -dot(dir,axis);
+            if kind==2.0 {
+                let cone = clamp((emission-shape.color.x)*shape.color.y,0.0,1.0);
+                facing *= cone*cone;
+            } else if kind>=3.0 && kind!=5.0 {
+                facing *= select(max(emission,0.0),abs(emission),kind>=6.0);
+            }
+            if facing<=0.0 {continue;}
+            var seen = 1.0;
+            if casts {
+                let spread = select(sqrt(max(-lamp.color.w,0.0)),shape.color.w,kind==5.0);
+                seen = l2_visible(p,d,spread);
+            }
+            if seen<=0.0 {continue;}
+            let window = 1.0-f*f;
+            let power = seen*facing*window*window/(f32(count)*max(dist2,abs(lamp.color.w)));
+            let peak = max(lamp.color.r,max(lamp.color.g,lamp.color.b));
+            sum += vec4<f32>(lamp.color.rgb*power,l2_gloss(n,dir)*shine*power*peak);
+        }
     }
     return sum;
 }

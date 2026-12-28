@@ -185,12 +185,12 @@ func (v *view) draw(p *gfx.FramePacket, w, h uint32, t core.FrameTime) {
 		fly := v.sprite(artFly, fx, fy, .7*glow+.2, .7*glow+.2, layerGlow, white)
 		fly.Light, fly.Glow = 0, glow
 		if i < 12 {
-			v.light.Lights = append(v.light.Lights, gfx.Light{Position: mgl32.Vec3{fx, fy, .5}, Color: mgl32.Vec3{.7, 1, .3}, Intensity: .12 * glow, Range: 3})
+			v.light.Lights = append(v.light.Lights, gfx.Light{Shadows: true, Position: mgl32.Vec3{fx, fy, .5}, Color: mgl32.Vec3{.7, 1, .3}, Intensity: .12 * glow, Range: 3})
 		}
 	}
 	if open {
 		gx, gy := between(g.Gate, g.Gate, 0)
-		v.light.Lights = append(v.light.Lights, gfx.Light{Position: mgl32.Vec3{gx - .3, gy - .3, .6}, Color: mgl32.Vec3{.5, .75, 1}, Intensity: .7, Range: 6})
+		v.light.Lights = append(v.light.Lights, gfx.Light{Shadows: true, Position: mgl32.Vec3{gx - .3, gy - .3, .6}, Color: mgl32.Vec3{.5, .75, 1}, Intensity: .7, Range: 6})
 	}
 	for i, s := range g.Shades {
 		if i >= len(v.game.before.shades) {
@@ -224,7 +224,7 @@ func (v *view) draw(p *gfx.FramePacket, w, h uint32, t core.FrameTime) {
 		flame.Light, flame.Glow = 0, 1.5*v.lamp
 	}
 	flicker := 1 + .04*wave(now, 11, 0) + .03*wave(now, 17.3, 2)
-	v.light.Lights = append(v.light.Lights, gfx.Light{Position: mgl32.Vec3{x + .25, y, .7}, Color: mgl32.Vec3{1, .72, .4},
+	v.light.Lights = append(v.light.Lights, gfx.Light{Shadows: true, Position: mgl32.Vec3{x + .25, y, .7}, Color: mgl32.Vec3{1, .72, .4},
 		Intensity: 2.6 * v.lamp * flicker, Range: 3 + 6*v.lamp, Radius: .12})
 	v.pass.Show(&v.scene, &v.light)
 }

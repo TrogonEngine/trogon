@@ -314,8 +314,10 @@ and the scene blends and glows as in SDR.
 
 `Pass.Show` lights the scene in 3D. Sprites take light with `Light`, stand out
 and cast shadows with `Height`, and catch light on their edges with `Bevel` and
-`Shine`. `Lighting` holds the ambient light, a sun and point lights in
-front of the scene. `Effects` places the particles and lights of an
+`Shine`. `Lighting` holds the ambient light, a sun and lights in front of
+the scene. Spot lights keep to their cone, and rectangles, discs and tubes
+shine from four points of their area. Set `Shadows` on each light that sprites
+and walls should block. `Effects` places the particles and lights of an
 [effect](https://github.com/TrogonEngine/trogon/tree/main/effects) between the sprites' layers.
 A sprite with no `Light` keeps its exact colour. A light with a `Radius`, or a
 sun with an `Angle`, has soft shadows.
