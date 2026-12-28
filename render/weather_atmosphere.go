@@ -51,11 +51,14 @@ func CoastalAtmosphere(waterLevel, cloudBase float32) Atmosphere {
 }
 
 // AtmosphereFrame contains the world inputs for one frame. Origin is
-// the absolute XZ position corresponding to packet XZ (0,0).
+// the absolute XZ position corresponding to packet XZ (0,0). Seconds is how
+// long the packet's wind has blown, and Travel how many metres the winds
+// before it carried the air.
 type AtmosphereFrame struct {
 	Origin                  [2]float64
 	GroundHeight            float32
 	Seconds                 float64
+	Travel                  [2]float64
 	NoFog, NoClouds, NoHaze bool
 }
 
@@ -82,7 +85,7 @@ func (a Atmosphere) Apply(env *gfx.Environment, frame AtmosphereFrame) {
 		fog.BaseHeight += frame.GroundHeight
 	}
 	for axis, origin := range frame.Origin {
-		travel := frame.Seconds * float64(env.Wind.Velocity[axis])
+		travel := frame.Travel[axis] + float64(frame.Seconds*float64(env.Wind.Velocity[axis]))
 		if bank.Density > 0 && bank.Thickness > 0 {
 			bank.Offset[axis] = float32(math.Remainder(origin-travel+float64(bank.Offset[axis]), 1024*float64(scale)))
 		}

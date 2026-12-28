@@ -27,7 +27,13 @@ func fillClimate(f *gpuFrame, c gfx.Climate) {
 
 // WeatherCycle is persistent simulation state. One Advance applies a
 // piecewise-constant forecast. Apply once to each fresh view packet.
-type WeatherCycle struct{ Wetness, Snow, Puddles float32 }
+type WeatherCycle struct {
+	Wetness, Snow, Puddles float32
+	// Travel is how many metres the winds had carried the clouds by Seconds,
+	// the forecast's clock at the last Advance.
+	Travel  [2]float64
+	Seconds float64
+}
 type Forecast struct {
 	Hour, Storm, Rain, Snow, Temperature float32
 	Wind                                 mgl32.Vec2
@@ -43,6 +49,10 @@ func (w *WeatherCycle) Advance(dt float32, x Forecast) error {
 	dry := (.003 + .0004*max(0, x.Temperature) + .001*x.Wind.Len()) * (1 - x.Rain)
 	w.Wetness = min(1, max(0, w.Wetness+dt*(.23*x.Rain-dry)+melt))
 	w.Puddles = min(1, max(0, w.Puddles+dt*(max(0, w.Wetness-.55)*.18*x.Rain-.5*dry)+melt*.5))
+	for axis := range w.Travel {
+		w.Travel[axis] += float64((x.Seconds - w.Seconds) * float64(x.Wind[axis]))
+	}
+	w.Seconds = x.Seconds
 	return nil
 }
 func (w WeatherCycle) Apply(p *gfx.FramePacket, x Forecast, origin [2]float64, sea float32) {
@@ -62,7 +72,7 @@ func (w WeatherCycle) Apply(p *gfx.FramePacket, x Forecast, origin [2]float64, s
 	sky.Clouds.ShadowStrength = .23 + .72*x.Storm
 	sky.Fog.Density = .002 + .034*x.Storm
 	sky.Fog.Color = sky.Sky.Horizon
-	sky.Apply(env, AtmosphereFrame{Origin: origin, Seconds: x.Seconds})
+	sky.Apply(env, AtmosphereFrame{Origin: origin, Seconds: x.Seconds - w.Seconds, Travel: w.Travel})
 	env.Exposure = 1 / (.32 + light)
 	env.Climate = gfx.Climate{Rain: x.Rain, Snow: w.Snow, Wetness: w.Wetness, Puddles: w.Puddles, Seconds: env.Wind.Seconds}
 	if x.Rain+x.Snow == 0 || len(p.Views) == 0 {

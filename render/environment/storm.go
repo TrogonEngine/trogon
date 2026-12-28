@@ -18,8 +18,11 @@ type Storm struct {
 	Center mgl32.Vec3
 	Radius float32
 	Ground func(x, z float32) float32
-	// Clouds, if set, lets strikes start only where it rains.
-	Clouds *gfx.CloudCover
+	// Clouds, if set, lets strikes start only where it rains. It returns the
+	// cover at a time, which can be up to two seconds before the one asked
+	// for in Append, or one after it. If the wind moves the clouds, give each
+	// time its own Offset, or strikes jump while they are seen.
+	Clouds func(seconds float64) gfx.CloudCover
 	// InCloud is the share of strikes that stay in the clouds, 0 to 1.
 	InCloud float32
 	// Strike is the pattern for the others' colour, power, width and Soft.
@@ -66,17 +69,21 @@ func (s *Storm) each(from, to float64, f func(at float64, k gfx.Strike)) {
 		if at < from || at >= to {
 			continue
 		}
-		if k, ok := s.strike(i); ok {
+		if k, ok := s.strike(i, at); ok {
 			f(at, k)
 		}
 	}
 }
 
-func (s *Storm) strike(slot int64) (gfx.Strike, bool) {
+func (s *Storm) strike(slot int64, at float64) (gfx.Strike, bool) {
 	rand := func(i uint32) float32 { return stormHash(s.Seed, slot, i) }
 	k := s.Strike
 	k.Seed, k.Age = uint32(rand(1)*(1<<24)), 0
 	var x, z float32
+	var clouds gfx.CloudCover
+	if s.Clouds != nil {
+		clouds = s.Clouds(at)
+	}
 	for try := uint32(0); ; try++ {
 		if try == 8 {
 			return k, false // it hardly rains
@@ -84,7 +91,7 @@ func (s *Storm) strike(slot int64) (gfx.Strike, bool) {
 		away := s.Radius * float32(math.Sqrt(float64(rand(10+2*try))))
 		sin, cos := math.Sincos(2 * math.Pi * float64(rand(11+2*try)))
 		x, z = s.Center[0]+away*float32(cos), s.Center[2]+away*float32(sin)
-		if s.Clouds == nil || s.Clouds.At(x, z).Rain > .15 {
+		if s.Clouds == nil || clouds.At(x, z).Rain > .15 {
 			break
 		}
 	}

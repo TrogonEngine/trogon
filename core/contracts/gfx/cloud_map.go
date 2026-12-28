@@ -93,17 +93,17 @@ func (m *CloudMap) Paint(u, v, radius float32, brush CloudTexel, strength float3
 	}
 	want := [4]float32{brush.Coverage, brush.Type, brush.Height, brush.Rain}
 	w, h := float32(m.Width), float32(m.Height)
-	reachX, reachY := min(int(radius*w)+1, m.Width/2), min(int(radius*h)+1, m.Height/2)
-	cx, cy := int(math.Floor(float64(u*w))), int(math.Floor(float64(v*h)))
-	for dy := -reachY; dy <= reachY; dy++ {
-		for dx := -reachX; dx <= reachX; dx++ {
-			x, y := (float32(cx+dx)+.5)/w-u, (float32(cy+dy)+.5)/h-v
+	left, columns := brushSpan(u*w, radius*w, m.Width)
+	top, rows := brushSpan(v*h, radius*h, m.Height)
+	for row := top; row < top+rows; row++ {
+		for column := left; column < left+columns; column++ {
+			x, y := (float32(column)+.5)/w-u, (float32(row)+.5)/h-v
 			d := float32(math.Hypot(float64(x), float64(y))) / radius
 			if d >= 1 {
 				continue
 			}
 			s := min(strength, 1) * (1 - d*d) * (1 - d*d)
-			out := m.Texels[4*(wrapInt(cy+dy, m.Height)*m.Width+wrapInt(cx+dx, m.Width)):]
+			out := m.Texels[4*(wrapInt(row, m.Height)*m.Width+wrapInt(column, m.Width)):]
 			// What was clear has no type or height to mix in.
 			was, is := float32(out[0])/255*(1-s), want[0]*s
 			for i, x := range want {
@@ -117,6 +117,15 @@ func (m *CloudMap) Paint(u, v, radius float32, brush CloudTexel, strength float3
 		}
 	}
 	m.Version++
+}
+
+// brushSpan returns the texels that a brush can reach on an axis of n, before
+// they wrap. A brush wider than the axis gets each once, where it is nearest.
+func brushSpan(at, reach float32, n int) (from, count int) {
+	if r := int(min(reach, float32(n))) + 1; 2*r < n {
+		return int(math.Floor(float64(at))) - r, 2*r + 1
+	}
+	return int(math.Ceil(float64(at) - .5*float64(n) - .5)), n
 }
 
 func wrapInt(i, n int) int { return ((i % n) + n) % n }
@@ -199,9 +208,9 @@ func (c *CloudCover) Validate() error {
 	return nil
 }
 
-// At returns the weather over a place, as the clouds are drawn there: where
-// it is above 0, Rain is how hard it rains. A game asks it for wet ground,
-// sounds and particles.
+// At returns the weather over a place, as the clouds are drawn there: Rain is
+// how hard it rains, which it does only where there is Coverage. A game asks
+// it for wet ground, sounds and particles.
 func (c *CloudCover) At(x, z float32) CloudTexel {
 	if c.Map == nil || c.Validate() != nil {
 		return CloudTexel{}
@@ -222,5 +231,8 @@ func (c *CloudCover) At(x, z float32) CloudTexel {
 	fx, fy = fx-x0, fy-y0
 	i, j := int(x0), int(y0)
 	t := at(i, j).Mul((1 - fx) * (1 - fy)).Add(at(i+1, j).Mul(fx * (1 - fy))).Add(at(i, j+1).Mul((1 - fx) * fy)).Add(at(i+1, j+1).Mul(fx * fy))
+	if t[0] < .004 {
+		t[3] = 0 // as cloud_weather in cloud_cover.wgsl
+	}
 	return CloudTexel{t[0], t[1], t[2], t[3]}
 }

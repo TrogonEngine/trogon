@@ -622,6 +622,7 @@ func (p *Plugin) extract(ctx *core.SystemCtx, w *core.World, s world.Store) {
 			p.filmStep = time.Duration(max(p.skies.seconds-l.seconds, 0) * float64(time.Second))
 		}
 	}
+	p.tracks.enter(w, p.play)
 	p.viewRect = p.bounds(ctx.Resource[platform.Window]())
 	p.publishing = pk.Published() + 1
 	changes := s.Changes()

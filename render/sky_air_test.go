@@ -286,3 +286,42 @@ func TestSkyAirRidge(t *testing.T) {
 		t.Fatal("ridge should occlude single scattering only")
 	}
 }
+
+// A roof over the whole way takes all the sunlight that the air there
+// scatters once.
+func TestSkyAirRoof(t *testing.T) {
+	if b := os.Getenv("GOD3_GFX_BACKEND"); b == "" || b == "software" {
+		t.Skip("takes minutes on the software backend")
+	}
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff})
+	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 1, -10})
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{2.5, 2.5, 2.5}, Shadows: true, ShadowDistance: 40}
+	s.p.Environment.Air = gfx.Air{Density: 1, Scale: 175}
+	s.p.Environment.Intensity = 1
+	cube, mat := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	block := func(x, y, z, w, h, d float32) gfx.Instance {
+		return gfx.Instance{Mesh: cube, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, d))}
+	}
+	s.p.Instances = []gfx.Instance{block(0, 1, -14, 20, 8, .1), block(300, 6, -7, 60, .25, 60)}
+	read := func(x float32) mgl32.Vec3 {
+		s.p.Frame++
+		s.p.Instances[1].Transform[12] = x
+		s.draw()
+		return s.middle()
+	}
+	got := read(300).Sub(read(0))
+	tab := airlight.New(s.p.Environment.Air)
+	a := tab.Air
+	km, h, g := float64(a.Scale)/1000, .175, float64(a.Anisotropy)
+	sun := tab.Sunlight(mgl32.Vec3{0, 1, 0}, s.p.Sun)
+	haze := 3 / (8 * math.Pi) * (1 - g*g) / ((2 + g*g) * math.Pow(1+g*g, 1.5))
+	for i := range got {
+		r, m := float64(a.Rayleigh[i])*math.Exp(-h/8), math.Exp(-h/1.2)
+		single := r*3/(16*math.Pi) + float64(a.HazeScatter[i])*m*haze
+		loss := r + float64(a.HazeScatter[i]+a.HazeAbsorb[i])*m
+		want := math.Pi * single * float64(sun[i]) * (1 - math.Exp(-loss*13.95*km)) / loss
+		if share := float64(got[i]) / want; math.Abs(share-1) > .05 {
+			t.Errorf("channel %d: the roof takes %.3f of the sunlight in the air", i, share)
+		}
+	}
+}

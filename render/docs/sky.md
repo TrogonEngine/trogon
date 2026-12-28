@@ -43,7 +43,7 @@ The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance
 - Their shadow falls on everything that the sun or the moon lights: surfaces, water, particles, both kinds of fog and the hits of rays. `Shadow` weakens it.
 - Reflections, ambient light and rays that miss the scene see the clouds in the capture of the sky. It is taken again when they have moved by some 60 metres.
 - Rain hangs under the clouds as grey shafts. `CloudCover.At` tells a game how hard it rains at a place, for drops, puddles and sounds.
-- Pass the wind's velocity times the time as `Offset`, and a slow count of metres as `Churn`.
+- Pass the wind's velocity times the time as `Offset` (if the wind changes, add up velocity times duration, or the clouds jump), and a slow count of metres as `Churn`.
 
 Set `Environment.UpperCloudCover` for a second map whose base is at or above the top of the first deck. Its wind, coverage and shadows are independent. The lower deck's `Resolution` controls both. The default `gfx.CloudHalf` reuses previous samples. Choose `gfx.CloudAdaptive` to refill samples during rapid flight or `gfx.CloudFull` for a fresh ray at every pixel.
 
@@ -66,7 +66,7 @@ The game triggers a stroke of lightning by adding a `gfx.Strike` to each packet,
 
 Add each strike a second before it happens, with a negative `Age`. The renderer uses that second to build pipelines and the maps for the shadows.
 
-`environment.Storm` triggers strikes at random times over a region, or only where a `CloudCover` rains. It keeps no state: `Append` fills a packet for a time, and `Between` lists the strikes of a frame so that the game can queue their thunder.
+`environment.Storm` triggers strikes at random times over a region, or only where a `CloudCover` rains. Its `Clouds` returns the cover at a given time, with the `Offset` that the wind had given it then, so that a strike stays in its place while the clouds move on. It keeps no state: `Append` fills a packet for a time, and `Between` lists the strikes of a frame so that the game can queue their thunder.
 
 A strike cost 0.15 ms at 1920x1080 on an RTX 3070 Ti, in the clouds that it lights. A view draws at most `gfx.MaxStrikes` at once. Reflections show the lit clouds but not the bolt.
 

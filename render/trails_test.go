@@ -209,6 +209,58 @@ func TestTrailRecorder(t *testing.T) {
 	}
 }
 
+// Every stamp is in a packet, up to as many between two as a renderer presses
+// in a frame.
+func TestTrailRecorderMany(t *testing.T) {
+	for _, c := range []struct{ sources, ticks, packets int }{{600, 1, 20}, {100, 6, 20}, {100, 40, 5}, {1, 0, 1}} {
+		rec := &TrailRecorder{}
+		p := &gfx.FramePacket{Trails: gfx.TrailField{Size: 10}}
+		seen, tick := uint64(0), 0
+		fill := func() {
+			p.TrailStamps = p.TrailStamps[:0]
+			rec.Fill(p)
+			if err := checkTrails(p); err != nil {
+				t.Fatal(err)
+			}
+			if n := len(p.TrailStamps); n > trailWaiting {
+				t.Fatalf("%d stamps in a packet", n)
+			}
+			for _, s := range p.TrailStamps {
+				if s.Serial > seen+1 {
+					t.Fatalf("%d sources, %d ticks a packet: stamps %d to %d are in no packet", c.sources, c.ticks, seen+1, s.Serial-1)
+				}
+				seen = max(seen, s.Serial)
+			}
+		}
+		for range c.packets {
+			for range c.ticks {
+				for id := range c.sources {
+					rec.Move(&TrailSource{ID: uint64(id), At: mgl32.Vec3{float32(id), 0, float32(tick) * .1}, Half: mgl32.Vec2{.1}, Depth: .1}, float64(tick)/60)
+				}
+				tick++
+			}
+			fill()
+		}
+		fill()
+		if want := uint64(c.sources * tick); seen != want {
+			t.Errorf("%d sources, %d ticks a packet: the last stamp seen is %d of %d", c.sources, c.ticks, seen, want)
+		}
+		if n := len(p.TrailStamps); n != min(trailMemory, c.sources*tick) {
+			t.Errorf("at rest a packet repeats %d stamps", n)
+		}
+	}
+	// Nobody asks for the stamps, for example on a server.
+	rec := &TrailRecorder{}
+	for i := range 50000 {
+		rec.Move(&TrailSource{At: mgl32.Vec3{0, 0, float32(i) * .1}, Half: mgl32.Vec2{.1}, Depth: .1}, float64(i)/60)
+	}
+	p := &gfx.FramePacket{}
+	rec.Fill(p)
+	if n := len(p.TrailStamps); n != trailWaiting || p.TrailStamps[n-1].Serial != 50000 || cap(rec.stamps) > 8*trailWaiting {
+		t.Errorf("%d stamps are left, in room for %d", n, cap(rec.stamps))
+	}
+}
+
 func TestTrailsAreDrawn(t *testing.T) {
 	draw := func(relief, field, stamps bool, level float32) []uint8 {
 		s := newStage(t, 192, 128, Config{TrailGrid: 512, DisableRayTracing: true})
