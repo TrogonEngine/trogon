@@ -145,8 +145,13 @@ func (p *Plugin) queueMesh(me *meshEntry, in gfx.Instance, motion displacement) 
 		return
 	}
 	for _, v := range p.packet.Views {
-		if v.Width == 0 || v.Height == 0 || v.Proj[11] != -1 || v.Proj[10] != 0 || v.Proj[14] <= 0 || v.Proj[0] <= 0 || v.Proj[5] <= 0 {
+		if v.Width == 0 || v.Height == 0 {
 			continue
+		}
+		// The shared cut must cover every active camera.
+		if !geometrypages.SupportsView(&v) {
+			s.unbounded = true
+			return
 		}
 		s.packet.Views = append(s.packet.Views, v)
 	}

@@ -36,12 +36,20 @@ func textureSource(t *gfx.TextureData, tile int, repeat, srgb bool) (Source, err
 		}
 	}
 	data := *t
+	var rows *image.NRGBA
 	return func(p Page, dst *image.NRGBA) error {
 		level := min(p.Mip, len(data.Mips)-1)
 		size := int(data.Width) >> level
 		scale := 1 << (p.Mip - level)
 		src := data.Mips[level]
-		// Sample the center of each footprint if the archive lacks coarse mips.
+		// Only linear detail maps use the four-tap fallback. Authored
+		// mips remain exact and sRGB colour keeps its original sampling.
+		if !srgb && scale > 1 {
+			if rows == nil {
+				rows = image.NewNRGBA(image.Rect(0, 0, 2*(tile+2), 2))
+			}
+			return filterDetail(data.Format, src, size, tile, scale, repeat, p, dst, rows)
+		}
 		coord := func(page, i int) int {
 			x := (page*tile+i)*scale + scale/2
 			if repeat {
@@ -61,6 +69,61 @@ func textureSource(t *gfx.TextureData, tile int, repeat, srgb bool) (Source, err
 		}
 		return nil
 	}, nil
+}
+
+// filterDetail averages two symmetric samples on each axis. The first
+// missing mip is an exact 2x2 box. Wider footprints keep the same bound
+// on work per page, including compressed textures and the pinned root.
+// Clamp or wrap before expanding so border samples match adjacent pages.
+func filterDetail(format gfx.TextureFormat, src []byte, size, tile, scale int, repeat bool, p Page, dst, rows *image.NRGBA) error {
+	if format.IsCompressed() && !format.IsBC() {
+		// These codecs decode a whole level. Do that once, not per row.
+		decoded, err := bc.Decode(format, uint32(size), uint32(size), src)
+		if err != nil {
+			return err
+		}
+		src = decoded
+	}
+	side := size / scale
+	coord := func(i, tap int) int {
+		if repeat {
+			i = (i + side) % side
+		} else {
+			i = min(side-1, max(0, i))
+		}
+		offset := scale / 4
+		if tap != 0 {
+			offset = scale - 1 - offset
+		}
+		return i*scale + offset
+	}
+	xAt := func(x int) int { return coord(p.X*tile+x/2-1, x%2) }
+	for y := -1; y <= tile; y++ {
+		yAt := func(j int) int { return coord(p.Y*tile+y, j) }
+		if format.IsBC() {
+			if err := bc.SampleGrid(format, size, src, rows, xAt, yAt); err != nil {
+				return err
+			}
+		} else {
+			for j := range 2 {
+				row := yAt(j) * size
+				for i := range rows.Rect.Dx() {
+					off := 4 * (row + xAt(i))
+					copy(rows.Pix[j*rows.Stride+4*i:], src[off:off+4])
+				}
+			}
+		}
+		for x := -1; x <= tile; x++ {
+			top := rows.Pix[8*(x+1):]
+			bottom := top[rows.Stride:]
+			out := dst.Pix[dst.PixOffset(x, y):]
+			for k := range 4 {
+				sum := int(top[k]) + int(top[k+4]) + int(bottom[k]) + int(bottom[k+4])
+				out[k] = byte((sum + 2) / 4)
+			}
+		}
+	}
+	return nil
 }
 
 // FromMaterial shares page addresses, borders and evictions across sRGB

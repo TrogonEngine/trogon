@@ -81,7 +81,15 @@ func (r *Renderer) bucketFor(t *viewTargets, w, h uint32) (bw, bh uint32, reallo
 	}
 	switch {
 	case t.nativeBW == 0 || w > t.nativeBW || h > t.nativeBH:
-		return bw, bh, true // nothing yet, or growing: now
+		// Growth along one axis need not discard the other axis's
+		// hysteresis. Keep at most one extra bucket there.
+		if uint64(t.nativeBW) <= uint64(bw)+step {
+			bw = max(bw, t.nativeBW)
+		}
+		if uint64(t.nativeBH) <= uint64(bh)+step {
+			bh = max(bh, t.nativeBH)
+		}
+		return bw, bh, true
 	case uint64(t.nativeBW) > uint64(bw)+step || uint64(t.nativeBH) > uint64(bh)+step:
 		// More than a bucket too large: shrink once the size settles.
 		if t.held >= shrinkFrames {
@@ -238,6 +246,7 @@ type viewTargets struct {
 	// Light selection history, for hysteresis: the frame each packet
 	// light index was last shaded in this view.
 	picked, favored []uint64
+	previousLights  []selectedLight
 	frames          uint64
 	capsules        bool
 

@@ -45,6 +45,8 @@ type adaptiveQuality struct {
 	scale         float32
 	skipped       uint64
 	measure       bool
+	nextSample    uint64
+	phase         uint8
 }
 
 func (r *Renderer) startAdaptive() error {
@@ -117,12 +119,19 @@ func (a *adaptiveQuality) begin(r *Renderer, p *gfx.FramePacket) {
 		}
 	}
 	// Leave startup and resize warmup out of the measurements. Sample at
-	// most once per four draws with a single readback in flight.
-	if valid && r.stats.Frames >= 8 && r.stats.Frames%4 == 0 && len(r.views) > 0 &&
+	// most once per four draws with a single readback in flight. Space
+	// samples by 4, 4, 5 frames so a periodic load (e.g. every fourth
+	// frame) cannot lock the timer to a single phase.
+	if valid && r.stats.Frames >= 8 && r.stats.Frames >= a.nextSample && len(r.views) > 0 &&
 		r.views[0].nativeW == p.Views[0].Width && r.views[0].nativeH == p.Views[0].Height {
 		a.width, a.height = p.Views[0].Width, p.Views[0].Height
 		a.scale, a.skipped = r.sceneScale(), r.stats.SkippedViews
 		a.measure = true
+		a.nextSample = r.stats.Frames + 4
+		a.phase = (a.phase + 1) % 3
+		if a.phase == 0 {
+			a.nextSample++
+		}
 		a.probeCost = 0
 		a.gi = r.cfg.DynamicGI.Enabled
 	}

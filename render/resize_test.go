@@ -437,3 +437,21 @@ func TestClosedViewsFreeTargets(t *testing.T) {
 	}
 	draw(1, 1)
 }
+
+func TestOppositeBucketCrossings(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{TargetBucket: 64})
+	defer closeAll(t, r, d)
+	var v viewTargets
+	n := 0
+	for i := range 60 {
+		w, h := uint32(1280+i%2), uint32(769-i%2)
+		bw, bh, allocate := r.bucketFor(&v, w, h)
+		if allocate {
+			n++
+		}
+		v.nativeW, v.nativeH, v.nativeBW, v.nativeBH = w, h, bw, bh
+	}
+	if n != 2 || v.nativeBW != 1344 || v.nativeBH != 832 {
+		t.Errorf("60 near-identical sizes: %d reallocation decisions", n)
+	}
+}

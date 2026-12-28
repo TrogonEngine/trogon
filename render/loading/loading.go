@@ -162,12 +162,14 @@ func (p *Plugin) update() {
 	p.done += max(p.last-left, 0)
 	p.last = left
 	if p.done > 0 {
-		s.Fraction = max(s.Fraction, float32(p.done)/float32(p.done+left))
+		// A completed load can request another during the quiet frames.
+		// Only the transition to Done may report 100 percent.
+		s.Fraction = max(s.Fraction, min(.99, float32(p.done)/float32(p.done+left)))
 	}
 	if left == 0 && p.drawn {
 		p.still++
 	} else {
-		p.still, s.Fraction = 0, min(s.Fraction, .99)
+		p.still = 0
 	}
 	s.Late = s.Elapsed >= p.cfg.Longest && p.still < quiet
 	if !s.Late && (p.still < quiet || s.Elapsed < p.cfg.Shortest) {

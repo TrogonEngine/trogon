@@ -182,8 +182,19 @@ func (r *Renderer) morphSceneKeys() []gfx.PipelineKey {
 	if r.objectMotion() || r.allSettings {
 		keys = append(keys, motionKey())
 	}
-	if r.msaa() || r.anyMSAA() {
+	// A prewarmed morph must be ready on the first draw. A later
+	// pipeline request would force a second frame and reuse its shadows.
+	ms := r.msaa() || r.anyMSAA()
+	if ms {
 		keys = append(keys, multisampled(r.defMat.lit, true))
+	}
+	if r.drySurfaces {
+		dry := r.defMat.lit
+		dry.Lighting = dryLighting
+		keys = append(keys, dry)
+		if ms {
+			keys = append(keys, multisampled(dry, true))
+		}
 	}
 	return r.morphKeys(keys...)
 }

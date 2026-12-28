@@ -87,8 +87,8 @@ func TestSharedModuleReload(t *testing.T) {
 	}
 }
 
-// The background worker and Prewarm can ask for the same variant at
-// once. Keep the first compile open until all three requests have joined.
+// The worker and Get share the first pipeline. The second pipeline
+// joins the same shader compile, so the module has two owners.
 func TestConcurrentBuiltinModules(t *testing.T) {
 	started := make(chan struct{})
 	finish := make(chan struct{})
@@ -137,11 +137,11 @@ func TestConcurrentBuiltinModules(t *testing.T) {
 			refs = m.refs
 		}
 		c.mu.Unlock()
-		if refs == 3 {
+		if refs == 2 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Errorf("only %d callers joined the shared build", refs)
+			t.Errorf("%d pipelines joined the shared module build, want 2", refs)
 			break
 		}
 		time.Sleep(time.Millisecond)

@@ -118,3 +118,48 @@ func TestDefersLiveProbeOnceOnSkyFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestContinuousSkyRefreshFairness(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{ProbeSize: 16})
+	defer closeAll(t, r, d)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	for range 3 {
+		id, err := r.CreateProbe("live")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Probes = append(p.Probes, gfx.ProbePlacement{Probe: id, BoxMin: mgl32.Vec3{-2, -2, -2}, BoxMax: mgl32.Vec3{2, 2, 2}})
+	}
+	var n [3]int
+	for i := range 6 {
+		p.Environment.Sky.Zenith = mgl32.Vec3{.1 + float32(i)*.1, .2, .4}
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+		for j, pl := range p.Probes {
+			pr, _ := r.probes.Get(probeHandle(pl.Probe))
+			if pr.lastCapture == r.stats.Frames {
+				n[j]++
+			}
+		}
+	}
+	if n != [3]int{2, 2, 2} {
+		t.Errorf("captures per probe over 6 changes: %v", n)
+	}
+
+	// Explicitly request the newest room while all three become stale.
+	id := p.Probes[2].Probe
+	if err := r.CaptureProbe(id); err != nil {
+		t.Fatal(err)
+	}
+	p.Environment.Sky.Zenith[0] += .1
+	if err := r.Render(p); err != nil {
+		t.Fatal(err)
+	}
+	if pr, _ := r.probes.Get(probeHandle(id)); pr.lastCapture != r.stats.Frames || pr.explicit {
+		t.Fatal("explicit request did not take priority")
+	}
+}

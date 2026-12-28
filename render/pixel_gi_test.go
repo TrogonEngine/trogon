@@ -395,3 +395,29 @@ func TestPixelGITransparent(t *testing.T) {
 		t.Fatal("transparent illumination did not follow receiver")
 	}
 }
+
+func TestPixelGIAreaLightHistory(t *testing.T) {
+	a := gfx.Light{Type: gfx.LightRect, Color: mgl32.Vec3{1, 1, 1}, Intensity: 10, Width: 1, Height: 4, Range: 10}
+	for _, tc := range []struct {
+		width, height float32
+		count         uint32
+		radius        float32
+	}{
+		{8, 4, 2, 23}, {1, 9, 2, 24}, {1, 1, 1, 19}, {4, 1, 1, 19}, {1.01, 4.1, 0, 0},
+	} {
+		b := a
+		b.Width, b.Height = tc.width, tc.height
+		g := pixelGITargets{lamps: []gfx.Light{a}}
+		g.lampChanges([]gfx.Light{b}, mgl32.Vec3{})
+		count := binary.LittleEndian.Uint32(g.header[10*4:])
+		if count != tc.count {
+			t.Fatalf("%+v: %d regions", tc, count)
+		}
+		if count > 0 {
+			radius := math.Float32frombits(binary.LittleEndian.Uint32(g.header[(36+count*4-1)*4:]))
+			if radius != tc.radius {
+				t.Fatalf("%+v: radius %v", tc, radius)
+			}
+		}
+	}
+}

@@ -192,3 +192,27 @@ func TestMipSwitchReusesDetail(t *testing.T) {
 		}
 	}
 }
+
+func TestSteadyEvictionAllocations(t *testing.T) {
+	c, err := New(Config{Tile: 4, Side: 2, Pages: 4, Read: func(Page, *image.NRGBA) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := 0
+	cycle := func() {
+		_, err := c.Update(image.Rect(x*4, 0, x*4+4, 4), 0, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x = (x + 1) % 4
+	}
+	for range 16 {
+		cycle()
+	}
+	miss := testing.AllocsPerRun(100, cycle)
+	hit := testing.AllocsPerRun(100, func() { cycle(); x = (x + 3) % 4 })
+	t.Logf("allocations hit=%.1f eviction=%.1f", hit, miss)
+	if miss > hit {
+		t.Errorf("steady replacement adds %.1f allocations", miss-hit)
+	}
+}

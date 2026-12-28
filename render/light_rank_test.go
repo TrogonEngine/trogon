@@ -140,6 +140,13 @@ func checkRankedLights(t *testing.T, backend gfx.Backend) {
 	check(2, 66, true)
 	p.Lights[101].Intensity = 1.3
 	check(101, 65, true)
+	// Swapping two candidates must not transfer the previous winner's bonus.
+	p.Lights[100].Intensity = 1.17
+	p.Lights[100], p.Lights[101] = p.Lights[101], p.Lights[100]
+	check(100, 65, true)
+	p.Lights[100], p.Lights[101] = p.Lights[101], p.Lights[100]
+	p.Lights[100].Intensity = 1
+	check(101, 65, true)
 	p.Views[0].View = mgl32.Translate3D(0, 0, 15)
 	check(-1, -1, true)
 	p.Views[0].View = mgl32.Ident4()

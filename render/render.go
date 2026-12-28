@@ -466,6 +466,8 @@ type Renderer struct {
 	log                       *slog.Logger
 	cache                     *pipelineCache
 	builtins                  bool
+	msDepthPrepass            bool
+	drySurfaces               bool
 
 	passes   passList
 	deletion deletionQueue
@@ -666,6 +668,11 @@ func New(dev gfx.Device, cfg Config) (*Renderer, error) {
 	}
 	r.cfg.RigidShaders = slices.Clone(cfg.RigidShaders)
 	r.builtins = !cfg.NoBuiltinPasses && !cfg.NoOpaquePass
+	desktopVulkan := caps.Backend == gfx.BackendVulkan &&
+		(caps.DeviceType == gfx.DeviceIntegratedGPU || caps.DeviceType == gfx.DeviceDiscreteGPU)
+	r.msDepthPrepass = desktopVulkan
+	// Don't spend a caller's reduced variant budget on an optional fast path.
+	r.drySurfaces = desktopVulkan && r.cfg.MaxVariants == 0
 	r.surf, _ = dev.(gfx.SurfaceDevice)
 	r.variants = deformationPrograms()
 	r.cache = newPipelineCache(dev, r.log, cfg.MaxVariants, cfg.Include)
@@ -889,10 +896,16 @@ func (r *Renderer) Pipelines() gfx.PipelineCache { return r.cache }
 func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 	keys := []gfx.PipelineKey{
 		depthKey(false), depthKey(true), shadowKey(false), shadowKey(true),
-		fullscreenKey(ssaoShader, 0, aoFormat), r.defMat.lit, r.defMat.capture, skyKey(), quadKey(),
+		fullscreenKey(ssaoShader, 0, aoFormat), fullscreenKey(ssaoShader, ssaoHorizon, aoFormat),
+		r.defMat.lit, r.defMat.capture, skyKey(), quadKey(),
 		fullscreenKey(envSkyShader, 0, hdrFormat), fullscreenKey(envSpecShader, 0, hdrFormat),
 		fullscreenKey(envIrrShader, 0, hdrFormat), errorKey(false), errorKey(true),
 		refractionKey(), volumeKey(), r.tonemapKey(r.cfg.ColorFormat), bloomDownKey(true), bloomDownKey(false), bloomUpKey(),
+	}
+	if r.drySurfaces {
+		dry := r.defMat.lit
+		dry.Lighting = dryLighting
+		keys = append(keys, dry)
 	}
 	if r.table.on {
 		keys = append(keys, r.sceneKey(tableKey(r.defMat.lit), true))
@@ -1375,7 +1388,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 		}
 	}
 	var setup passTimer
-	capturing := r.captureProfile != nil && (r.captureProfile.done != nil || r.captureProfile.live != nil)
+	capturing := r.captureProfile != nil
 	if capturing {
 		if r.captureProfile.done != nil {
 			defer func() { r.finishCapture(err) }()
@@ -2344,7 +2357,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 	r.beginViewScale(i, &p.Views[i])
 	defer func() { r.viewScale = 0 }()
 	var setup passTimer
-	capturing := r.captureProfile != nil && (r.captureProfile.done != nil || r.captureProfile.live != nil)
+	capturing := r.captureProfile != nil
 	if capturing {
 		setup.start(r)
 	}
@@ -2534,6 +2547,9 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 			timer.start(r)
 		}
 		if !e.own {
+			if _, opaque := e.pass.(opaquePass); opaque && r.msDepthPrepass && ctx.Samples == 4 {
+				r.primeMSDepth(ctx)
+			}
 			r.cmds.BeginPass(r.passFor(ctx, e.pass))
 		}
 		err := e.pass.Encode(ctx)

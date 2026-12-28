@@ -30,9 +30,9 @@ func (r *Renderer) prepareTransmission(ctx *gfx.PassContext) error {
 		if !ok || !mat.refractive && mat.lit.Shader != cableShader {
 			continue
 		}
-		// A wire behind the camera can still cast or appear in the ocean
-		// mirror. Only a direct view of it needs the backlight snapshot.
-		if mat.lit.Shader == cableShader && !r.batchInView(b, t) {
+		// Offscreen glass and cables can cast shadows or appear in a
+		// reflection. Only a direct view needs this scene snapshot.
+		if !r.batchInView(b, t) {
 			continue
 		}
 		ready, err := r.snapshotScene(ctx)

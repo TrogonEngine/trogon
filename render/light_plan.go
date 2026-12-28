@@ -74,7 +74,12 @@ func (p *lightPlan) reuse(r *Renderer, t *viewTargets, lights []gfx.Light, near 
 	}
 	// Maintain the exact frame stamps for the next real edit, ray lighting
 	// and the reference renderer. Never advance on a partially checked packet.
+	priority := priorityCount(r.cfg)
+	t.previousLights = t.previousLights[:0]
 	for slot, light := range p.visible[:lb.filled] {
+		if slot < priority {
+			t.previousLights = append(t.previousLights, selectedLight{light.index, lights[light.index]})
+		}
 		t.picked[light.index] = t.frames
 		if slot < p.pixel {
 			t.favored[light.index] = t.frames
@@ -91,7 +96,7 @@ func (p *lightPlan) update(lb *lightBuffers, i int, light *gfx.Light, eye mgl32.
 	for old < lb.filled && p.visible[old].index != int32(i) {
 		old++
 	}
-	if old == lb.filled {
+	if old == lb.filled || !sameOwner(&p.lights[i], light) {
 		return false
 	}
 	score, lit := lightScore(light, eye, p.pixel == 0 || old < p.pixel)
@@ -196,4 +201,29 @@ func equalVecBits(a, b *mgl32.Vec3) bool {
 	return ((math.Float32bits(a[0]) ^ math.Float32bits(b[0])) |
 		(math.Float32bits(a[1]) ^ math.Float32bits(b[1])) |
 		(math.Float32bits(a[2]) ^ math.Float32bits(b[2]))) == 0
+}
+
+// sameOwner reports whether b can be the light a a frame later, or another
+// one that took its place in the packet. Lights have no name, so allow one
+// kind of change at a time: a step to the side or a turn, a new colour, or
+// another strength.
+func sameOwner(a, b *gfx.Light) bool {
+	c, changes := *a, 0
+	if a.Position != b.Position || a.Direction != b.Direction {
+		step := .25 * max(.5, effectiveRange(b))
+		if a.Position.Sub(b.Position).LenSqr() > step*step {
+			return false
+		}
+		c.Position, c.Direction = b.Position, b.Direction
+		changes++
+	}
+	if a.Color != b.Color {
+		c.Color = b.Color
+		changes++
+	}
+	if a.Intensity != b.Intensity || a.Range != b.Range {
+		c.Intensity, c.Range = b.Intensity, b.Range
+		changes++
+	}
+	return changes <= 1 && c == *b
 }

@@ -449,3 +449,29 @@ func TestTemporalTransparentFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingTemporalSnapshot(t *testing.T) {
+	s := layeredStage(t)
+	s.draw()
+	h := &s.r.views[0].taa
+	if h.layers.last != 2 {
+		t.Fatal("missing control layers")
+	}
+	s.p.Instances[2].Transform[13] = .1
+	withPendingPipeline(t, s, refractionKey())
+	t.Logf("active layers %d, previous layers %d", h.layers.count, h.layers.last)
+	if h.layers.count != 0 || h.layers.last != 0 || h.layers.split || h.last.frame != 0 {
+		t.Error("used a layer without a current snapshot")
+	}
+	for _, pass := range s.r.cmds.Passes {
+		switch pass.Label {
+		case "taa.snapshot", "taa.grade", "taa.pane", "taa.compose":
+			t.Errorf("unexpected pass %s", pass.Label)
+		}
+	}
+	s.p.Frame++
+	wantPixel(t, "new snapshots", s.draw(), 32, 32, mgl32.Vec3{.5, .25, .25})
+	if h.layers.last != 2 || h.last.age != 0 {
+		t.Error("did not seed two new histories")
+	}
+}

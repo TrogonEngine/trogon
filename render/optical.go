@@ -110,16 +110,17 @@ func (r *Renderer) drawOptical(ctx *gfx.PassContext) error {
 	if failed {
 		return errBuiltinFailed
 	}
-	if !ready {
-		return nil
+	if ready {
+		c.BeginPass(r.colorPass(ctx, "optical.composite"))
+		c.SetPipeline(pipe)
+		c.SetBindGroup(0, ctx.FrameGroup)
+		c.SetBindGroup(1, t.opticalGroup)
+		c.Draw(3, 1, 0, 0)
+		c.EndPass()
+		ctx.ColorLoad = gfx.LoadKeep
+	} else {
+		r.stats.SkippedDraws++
 	}
-	c.BeginPass(r.colorPass(ctx, "optical.composite"))
-	c.SetPipeline(pipe)
-	c.SetBindGroup(0, ctx.FrameGroup)
-	c.SetBindGroup(1, t.opticalGroup)
-	c.Draw(3, 1, 0, 0)
-	c.EndPass()
-	ctx.ColorLoad = gfx.LoadKeep
 	if !additive {
 		return nil
 	}

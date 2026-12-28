@@ -95,3 +95,35 @@ func TestAsyncWorldStreamRetry(t *testing.T) {
 		t.Fatal("missing failure or duplicate request")
 	}
 }
+
+func TestAsyncCellsWaitForSameKeyCleanup(t *testing.T) {
+	started := make(chan WorldKey, 2)
+	cleanup := make(chan struct{})
+	src, err := NewAsyncCells(2, func(ctx context.Context, k WorldKey) ([]gfx.Instance, error) {
+		started <- k
+		<-ctx.Done()
+		<-cleanup
+		return nil, ctx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	defer close(cleanup)
+	key, other := WorldKey{}, WorldKey{X: 1}
+	src.Acquire(key)
+	<-started
+	src.Release(key)
+	if _, ready, err := src.Acquire(key); ready || err != nil || src.pending[key] != nil {
+		t.Fatal("restarted a retiring key", err)
+	}
+	src.Acquire(other)
+	select {
+	case k := <-started:
+		if k != other {
+			t.Fatalf("unexpected decoder %v", k)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("unrelated cell blocked")
+	}
+}

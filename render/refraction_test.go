@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -195,5 +196,52 @@ func TestRasterTransparentShadow(t *testing.T) {
 	open, half, opaque := read(0), read(.5), read(1)
 	if open != lit || open <= half+5 || half <= opaque+5 {
 		t.Fatal("transparent shadow intensity", open, half, opaque)
+	}
+}
+
+func TestGlassSnapshotVisibility(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{AntiAliasing: AAOff, DisableRayTracing: true})
+	defer closeAll(t, r, d)
+	id, err := r.CreateMesh(cube())
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc := defaultMaterialDesc()
+	desc.Alpha = gfx.AlphaBlend
+	desc.Params.GlassIOR = 1.5
+	desc.Params.Thickness = .1
+	mat, err := r.CreateMaterial(&desc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet([]gfx.MeshID{id}, 1)
+	p.Views[0].View = mgl32.Ident4()
+	p.Views[0].Proj = gfx.PerspectiveReverseZ(1, 1, .1)
+	p.Instances[0].Material = mat
+	for _, z := range []float32{-6, 6} {
+		p.Frame++
+		p.Instances[0].Transform = mgl32.Translate3D(0, 0, z)
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, pass := range r.cmds.Passes {
+			if pass.Label == "refraction" {
+				n++
+			}
+		}
+		t.Logf("glass z=%g: %d copies", z, n)
+		if z < 0 && n == 0 {
+			t.Fatal("visible glass did not request scene color")
+		}
+		if z > 0 && n > 0 {
+			t.Error("glass behind the camera still caused a scene copy")
+		}
 	}
 }

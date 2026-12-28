@@ -184,3 +184,28 @@ func TestBar(t *testing.T) {
 		t.Error("the bar did not follow its fraction or the window")
 	}
 }
+
+func TestPipelinesReturnDuringQuietFrames(t *testing.T) {
+	g := &game{}
+	var last float32
+	var done []Status
+	_, frames := start(t, g, Config{
+		Show: func(s Status) error {
+			t.Logf("pending %d, fraction %g", s.Shaders, s.Fraction)
+			if s.Fraction >= 1 || s.Fraction < last {
+				t.Errorf("still waiting: %g after %g", s.Fraction, last)
+			}
+			last = s.Fraction
+			return nil
+		},
+		Done: func(s Status) { done = append(done, s) },
+	})
+	for _, pending := range []int{1, 0, 1, 0} {
+		g.renderer.PendingPipelines = pending
+		frames(1)
+	}
+	frames(quiet)
+	if len(done) != 1 || done[0].Fraction != 1 || done[0].Late || last <= 0 {
+		t.Fatal(last, done)
+	}
+}

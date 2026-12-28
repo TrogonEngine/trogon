@@ -294,3 +294,19 @@ func TestSkinDiffusionKeepsNativePasses(t *testing.T) {
 		t.Errorf("the pass ran %d times", len(ran))
 	}
 }
+
+func TestDynamicResolutionResizeHistory(t *testing.T) {
+	z := newResizer(t, Config{TargetBucket: 16})
+	defer closeAll(t, z.r, z.dev)
+	d := dynamicController(t, z.r)
+	z.draw(1920, 1080)
+	feedCost(t, d, frameBudget*2, 7)
+	z.draw(640, 360)
+	if feedCost(t, d, frameBudget/4, 1) != 0 {
+		t.Errorf("4 ms after resize changed scale to %v", d.Scale())
+	}
+
+	if n := feedCost(t, d, frameBudget*2, 12); n != 1 || d.Scale() != .75 {
+		t.Fatal("did not react to sustained cost after resize", n, d.Scale())
+	}
+}

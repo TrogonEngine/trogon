@@ -118,9 +118,10 @@ type PipelineKey struct {
 	Depth        DepthState
 	ColorFormat  TextureFormat
 	SampleCount  uint8 // 0 means 1
-	// Lighting 1 adds what few scenes use to a program with the built-in
-	// lighting: light channels, tube lights, light images and a second
-	// directional light. The renderer sets it in frames that need it.
+	// Lighting selects the built-in lighting variant for the frame.
+	// The renderer sets 0 for standard lighting, 1 for extra features
+	// such as light channels, tube lights, light images and a second
+	// directional light, or 2 for dry surfaces.
 	Lighting uint8
 	// ShadingRate is [PipelineDesc].ShadingRate. The renderer sets it.
 	ShadingRate bool

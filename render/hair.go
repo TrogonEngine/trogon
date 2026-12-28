@@ -451,7 +451,13 @@ func (h *hairVolumes) bodies(r *Renderer, p *gfx.FramePacket, v *gfx.HairVolume,
 		var raw [gpuHairPoseSize]byte
 		b.params.Encode(raw[:])
 		_, _ = hash.Write(raw[:])
-		_, _ = hash.Write(binary.LittleEndian.AppendUint64(nil, uint64(in.Mesh)))
+		// Equal-sized submeshes can have identical poses but cover
+		// entirely different parts of the volume.
+		var source [16]byte
+		binary.LittleEndian.PutUint64(source[:], uint64(in.Mesh))
+		binary.LittleEndian.PutUint32(source[8:], part.First)
+		binary.LittleEndian.PutUint32(source[12:], part.Count)
+		_, _ = hash.Write(source[:])
 		bodies = append(bodies, b)
 	}
 	return bodies, hash.Sum64(), still, nil

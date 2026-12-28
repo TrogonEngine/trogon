@@ -36,7 +36,8 @@ fn cs_rank(@builtin(local_invocation_index) lane:u32) {
             let distance_to_eye = length(offset);
             score = power/(1.0+distance_to_eye*distance_to_eye);
             let previous=atomicLoad(&retained[i]);
-            if previous>0u && previous<=u32(params.w) {score*=eye.w;}
+            // A changed candidate must not inherit another light's rank.
+            if candidates[start+6u].w==0.0 && previous>0u && previous<=u32(params.w) {score*=eye.w;}
         }
         order[i]=i;
         scores[i]=score;

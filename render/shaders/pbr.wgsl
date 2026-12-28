@@ -87,6 +87,9 @@ fn brushed(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, h: vec3<f32>, a: f32, layer
 // Normalized wrap approximates diffuse scattering around a terminator.
 // At zero strength the original specular and diffuse terms are unchanged.
 fn shade_scatter(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: vec3<f32>, diffuse: vec3<f32>, f0: vec3<f32>, rough: f32, scatter: vec4<f32>, layers: Layers) -> vec4<f32> {
+#ifdef BASIC_PBR
+    return shade_lobes(n, v, l, radiance, diffuse, f0, rough, layers.recovered);
+#else
     if layers.strand {
         return vec4<f32>(strand_light(layers.axis,v,l,radiance,diffuse,f0,rough),0.0);
     }
@@ -139,6 +142,7 @@ fn shade_scatter(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: vec3<f32>, 
     let fresnel = f_schlick(f0, sqrt(clamp(0.5 + 0.5 * dot(v,l), 0.0, 1.0)));
     let wrap = body * (vec3<f32>(1.0) - fresnel) * radiance * scatter.rgb * delta;
     return vec4<f32>(surface+wrap,energy+skin_luma(wrap));
+#endif
 }
 
 // The focal length in UV units converts the shadow texel to metres.

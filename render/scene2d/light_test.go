@@ -188,3 +188,21 @@ func TestTurnedShadow(t *testing.T) {
 		t.Errorf("diagonal: beside it %d, away from it %d", in, out)
 	}
 }
+
+// At pixel (2,0) the four rotated edge samples pass the wall on either
+// side. The centre of the lamp is blocked, leaving a partial shadow.
+func TestThinWallSoftShadow(t *testing.T) {
+	s := newStage(t, 32, 16)
+	scene := Scene{Width: 32, Height: 16, Camera: Camera{Scale: 1}, Sprites: []Sprite{{Rect: Rect{0, 0, 32, 16}, Color: color.NRGBA{255, 255, 255, 255}, Light: 1}}}
+	lit := Lighting{Lights: []gfx.Light{{Position: mgl32.Vec3{22.5, .5, 10}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 800, Range: 64, Radius: 8}}}
+	read := func(name string) int { return int(s.draw(name, &scene, &lit).NRGBAAt(2, 0).R) }
+	clear := read("lamp-clear")
+	lit.Occluders = []Polygon{{Points: []mgl32.Vec2{{12.5, -.5}, {12.5, 1.5}, {12.51, .5}}, Height: 6}}
+	partial := read("lamp-partial")
+	lit.Lights[0].Radius = 0
+	blocked := read("lamp-blocked")
+	t.Logf("clear %d, partial %d, blocked %d", clear, partial, blocked)
+	if blocked != 0 || partial <= blocked+5 || partial >= clear-5 {
+		t.Fatal("thin wall lost its penumbra")
+	}
+}
