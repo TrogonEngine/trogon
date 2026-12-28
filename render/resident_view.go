@@ -24,6 +24,7 @@ type residentViewKey struct {
 
 type residentViewCache struct {
 	inputs         []*viewDependency
+	invalidations  uint64 // of the packets, at the last NeedsFrame
 	valid, surface bool
 	key            residentViewKey
 	views          []gfx.View
@@ -182,6 +183,9 @@ func (r *Renderer) reusableOutputs(p *gfx.FramePacket) bool {
 			if !t.surface || t.nativeW == 0 || t.nativeH == 0 {
 				return false
 			}
+			if s := &r.portals; v.Target == gfx.TargetSurface && i < len(s.planned) && s.planned[i] != [2]uint32{t.nativeW, t.nativeH} {
+				return false // the views in its mirrors are still for the old size
+			}
 			continue
 		}
 		if v.Width == 0 || v.Height == 0 || t.surface || t.out == 0 || t.nativeW != v.Width || t.nativeH != v.Height {
@@ -251,6 +255,9 @@ func (r *Renderer) NeedsFrame(pk *gfx.Packets) bool {
 	r.animation.observe(r, p)
 	c := &r.viewCache
 	c.pollInputs()
+	if n := pk.Invalidations(); n != c.invalidations {
+		c.valid, c.invalidations = false, n
+	}
 	if !c.valid || r.viewKey(p, 1) != c.key || !slices.Equal(c.views, p.Views) || !r.reusableOutputs(p) || c.stable < r.stableFrames(p) {
 		return true
 	}

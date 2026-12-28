@@ -98,6 +98,7 @@ type portalState struct {
 	draws    []portalDraw // sorted by view
 	order    []int32      // the views to encode, those that others show first
 	wait     []bool       // views of the packet left out of this frame
+	planned  [][2]uint32  // the sizes the openings in them were found for
 	queue    []portalDraw // scratch
 	pixels   []float32
 
@@ -136,6 +137,7 @@ func (r *Renderer) planViews(p *gfx.FramePacket) error {
 	s.extra, s.draws, s.order = s.extra[:0], s.draws[:0], s.order[:0]
 	s.wait = slices.Grow(s.wait[:0], s.own)[:s.own]
 	clear(s.wait)
+	s.planned = s.planned[:0]
 	r.stats.Portals = gfx.PortalStats{}
 	s.textured = false
 	for i := range p.Views {
@@ -179,6 +181,10 @@ func (r *Renderer) planViews(p *gfx.FramePacket) error {
 			}
 			s.registered = true
 		}
+		for i := range s.views {
+			w, h := r.plannedSize(i, &s.views[i])
+			s.planned = append(s.planned, [2]uint32{w, h})
+		}
 		s.expand(r, p)
 		if r.temporal() {
 			s.matchCameras(p)
@@ -207,7 +213,6 @@ func (r *Renderer) planViews(p *gfx.FramePacket) error {
 	r.stats.Portals.Views = len(s.extra)
 	p.Views = s.views
 	r.trimViewTargets()
-	r.slot(len(s.views)) // no slot moves while the views are encoded
 	return s.grow(r)
 }
 

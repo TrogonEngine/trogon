@@ -203,6 +203,9 @@ func (r *Renderer) createMaterial(d *gfx.MaterialDesc, impostor bool) (gfx.Mater
 	if r.msaa() || r.anyMSAA() {
 		r.requestSamples(m.lit)
 	}
+	if r.allSettings {
+		r.requestMotion(&m)
+	}
 	if r.ratesWanted() {
 		r.requestRates(&m)
 	}
