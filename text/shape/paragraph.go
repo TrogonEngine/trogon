@@ -160,6 +160,7 @@ type wrapper struct {
 	full *Line  // the paragraph shaped as one line
 	// mixed says that lines need the directions of the whole paragraph.
 	mixed    bool
+	whole    resolved // those directions, for the lines
 	last     part // the part that line laid out last, as lastLine
 	lastLine *Line
 	sum      []float64 // sum[i]: advance of full's graphemes before i
@@ -283,7 +284,7 @@ func (w *wrapper) line(a, b int, tail string) *Line {
 	}
 	// A line is measured, then used: keep the last one.
 	if p := (part{w.text, a, b, tail}); w.lastLine == nil || p != w.last {
-		w.last, w.lastLine = p, w.sh.layoutPart(p, w.o.Size, w.o.Font, w.rtl)
+		w.last, w.lastLine = p, w.sh.layoutPart(p, &w.whole, w.o.Size, w.o.Font, w.rtl)
 	}
 	return w.lastLine
 }
