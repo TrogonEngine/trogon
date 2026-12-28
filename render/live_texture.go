@@ -71,9 +71,29 @@ func (r *Renderer) writeReduction(step *reduceStep, g gpuReduceStep) error {
 }
 
 func (m *gpuMips) create(r *Renderer, label string, w, h uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (err error) {
-	return m.createLevels(r, label, w, h, gfx.MipCount(w, h), format, tag)
+	levels := gfx.MipCount(w, h)
+	if _, _, need := mipTextures(label, w, h, levels, format, tag); need > r.StreamingHeadroom() {
+		return fmt.Errorf("render: texture %q of %dx%d does not fit the VRAM budget", label, w, h)
+	}
+	return m.createLevels(r, label, w, h, levels, format, tag)
 }
 
+// mipTextures describes the textures of a gpuMips and counts their bytes.
+// With one level there is no side.
+func mipTextures(label string, w, h, levels uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (full, side gfx.TextureDesc, bytes uint64) {
+	usage := gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopyDst | gfx.TextureCopySrc
+	full = gfx.TextureDesc{Label: label, Width: w, Height: h, Format: format, Usage: usage, MipLevels: levels, Tag: tag}
+	hw, hh := gfx.MipSize(w, h, 1)
+	side = gfx.TextureDesc{Label: label + ".levels", Width: hw, Height: hh, Format: format,
+		Usage: gfx.TextureRenderTarget | gfx.TextureSampled, MipLevels: max(levels, 2) - 1, Tag: tag}
+	bytes = full.Bytes()
+	if levels > 1 {
+		bytes += side.Bytes()
+	}
+	return full, side, bytes
+}
+
+// createLevels does not look at the budget.
 func (m *gpuMips) createLevels(r *Renderer, label string, w, h, levels uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (err error) {
 	*m = gpuMips{format: format, w: w, h: h}
 	defer func() {
@@ -81,18 +101,7 @@ func (m *gpuMips) createLevels(r *Renderer, label string, w, h, levels uint32, f
 			m.free(r)
 		}
 	}()
-	usage := gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopyDst | gfx.TextureCopySrc
-	full := gfx.TextureDesc{Label: label, Width: w, Height: h, Format: format, Usage: usage, MipLevels: levels, Tag: tag}
-	hw, hh := gfx.MipSize(w, h, 1)
-	side := gfx.TextureDesc{Label: label + ".levels", Width: hw, Height: hh, Format: format,
-		Usage: gfx.TextureRenderTarget | gfx.TextureSampled, MipLevels: max(levels, 2) - 1, Tag: tag}
-	need := full.Bytes()
-	if levels > 1 {
-		need += side.Bytes()
-	}
-	if need > r.StreamingHeadroom() {
-		return fmt.Errorf("render: texture %q of %dx%d does not fit the VRAM budget", label, w, h)
-	}
+	full, side, _ := mipTextures(label, w, h, levels, format, tag)
 	if m.color, err = r.dev.CreateTexture(&full); err != nil {
 		return err
 	}

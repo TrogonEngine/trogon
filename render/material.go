@@ -57,6 +57,11 @@ type material struct {
 	cuts                        bool // its shader discards pixels
 }
 
+// twoChannel reports whether a normal map of format f stores only X and Y.
+func twoChannel(f gfx.TextureFormat) bool {
+	return f == gfx.FormatBC5RGUnorm || f == gfx.FormatEACRG11Unorm
+}
+
 func materialHandle(id gfx.MaterialID) core.Handle[material] { return core.Handle[material](id) }
 
 func (m *material) builtinPBR() bool {
@@ -414,10 +419,8 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	if o.IrisDepth > 0 {
 		u.UvSets[3] |= max(1, uint32(o.IrisDepth*65535+0.5)) << 16
 	}
-	// A BC5 normal has no Z channel, including after software decode.
-	if d.NormalXY {
-		u.Alpha[1] = 2
-	} else if r.textures[t.Normal] == gfx.FormatBC5RGUnorm {
+	// These formats have no Z channel, including after software decode.
+	if d.NormalXY || twoChannel(r.textures[t.Normal]) {
 		u.Alpha[1] = 1
 	}
 	if u.Alpha[0] == 0 {

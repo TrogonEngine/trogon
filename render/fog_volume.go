@@ -225,9 +225,10 @@ func (r *Renderer) blendedGroup(t *viewTargets, group gfx.BindGroupID) gfx.BindG
 	return g.blended[k]
 }
 
-// groupFor is blendedGroup for a material, whose shader may be its own.
+// groupFor is blendedGroup for a material. A shader of its own that does not
+// look for the fog may read the ambient occlusion.
 func (r *Renderer) groupFor(t *viewTargets, m *material, group gfx.BindGroupID) gfx.BindGroupID {
-	if m.lit.Shader != LitShader {
+	if !t.fogVolumes.on || !r.cache.showsVolumes(m.lit.Shader) {
 		return group
 	}
 	return r.blendedGroup(t, group)
