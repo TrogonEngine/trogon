@@ -42,7 +42,9 @@ func TestVulkanSmokeHistory(t *testing.T) {
 			}
 			out = append(out, s.settle(1))
 			motion := s.r.plumes.uniforms.Items[0].Motion
-			if (motion[1] == 0) != (k == 0) || motion[0] == 0 || motion[2] == 0 {
+			// While pipelines compile the first step takes several frames,
+			// which may keep each other's light but none from before.
+			if moved := motion[0] != 0 && motion[1] != 0; moved == (k == 0) || motion[2] == 0 {
 				t.Fatalf("motion addresses at step %d: %v", k, motion)
 			}
 		}
@@ -79,5 +81,51 @@ func TestVulkanSmokeHistory(t *testing.T) {
 	s.settle(1)
 	if s.r.plumes.uniforms.Items[0].Motion[1] != 0 {
 		t.Fatal("reused history across skipped tick")
+	}
+}
+
+// A screen that shows several frames of one tick keeps the light that the
+// history smoothed: the raw light neither shows nor becomes the history.
+func TestVulkanSmokeHistoryBetweenTicks(t *testing.T) {
+	// The scattering orders make the grid again in every frame.
+	for _, orders := range []int{0, 2} {
+		s := volumeStage(t, Config{AntiAliasing: AAOff, VolumeLightHistory: .8, VolumeScatteringOrders: orders})
+		s.p.Environment.Intensity = .00001
+		smoke, err := s.r.NewSmoke(SmokeConfig{Grid: 25, Turbulence: -1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lamp := func(gain float32) {
+			s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{0, .2, -2.55}, Color: mgl32.Vec3{0, 1, 0}, Range: 7, Intensity: 24 * gain}}
+		}
+		apart := func(a, b []mgl32.Vec3) float64 {
+			var d, sum float64
+			for i := range a {
+				d += math.Abs(float64(a[i][1] - b[i][1]))
+				sum += float64(a[i][1])
+			}
+			return d / sum
+		}
+		var first []mgl32.Vec3
+		for k := range 12 {
+			if err := smoke.Step(SmokeStep{Width: 3, Seconds: 1. / 30, Reset: k == 0, Min: mgl32.Vec3{-1.5, -1.5, -6},
+				Sources: []SmokeSource{{Position: mgl32.Vec3{0, -.5, -4.5}, Radius: .68, Density: 4, Updraft: 1.5}}}); err != nil {
+				t.Fatal(err)
+			}
+			s.p.Volumes = nil
+			smoke.Append(s.p)
+			lamp(1 + .045*float32(1-2*(k%2)))
+			first = s.settle(1)
+			for range 2 {
+				if d := apart(first, s.settle(1)); k > 4 && d > .004 {
+					t.Errorf("orders %d: two pictures of tick %d differ by %.2f %%", orders, k, 100*d)
+				}
+			}
+		}
+		// A lamp that is switched off between two ticks goes out at once.
+		s.p.Lights = nil
+		if left := apart(first, s.settle(1)); left < .98 {
+			t.Errorf("orders %d: %.1f %% of the light stays without the lamp", orders, 100*(1-left))
+		}
 	}
 }

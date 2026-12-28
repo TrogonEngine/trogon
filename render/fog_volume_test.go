@@ -245,3 +245,59 @@ func TestFogLampsOfVolumes(t *testing.T) {
 		t.Errorf("%d lamps %v %v", f.FogLampCount, ids[:3], f.FogLamps[:3])
 	}
 }
+
+// Fog hides a fire and a cloud of smoke behind it as it hides a wall there.
+func TestVulkanFogVolumeOverVolumes(t *testing.T) {
+	s := volumeStage(t, Config{AntiAliasing: AAOff})
+	s.whiteWall(-12)
+	s.p.Instances[0].Material = s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	for name, point := range map[string]gfx.VolumePoint{"fire": {Emission: .5}, "sooty fire": {Emission: .5, Density: .3}} {
+		s.p.Volumes = []gfx.Volume{{Volume: s.volume(block(t, 3, point)), Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Emission: mgl32.Vec3{.4, .4, .4}, Transform: mgl32.Translate3D(0, 0, -8)}}
+		for _, c := range []struct{ z, thick float32 }{{-4, 1}, {-4, 4}, {-11, 0}} {
+			s.p.FogVolumes = nil
+			clear := s.settle(3)[32*64+32][0]
+			s.fog(gfx.FogBox, mgl32.Vec3{0, 0, c.z}, mgl32.Vec3{6, 6, 1.5}, max(c.thick, 1)/1.5)
+			got := s.settle(12)[32*64+32][0]
+			if clear < .1 {
+				t.Fatalf("%s: nothing burns: %v", name, clear)
+			}
+			near(t, name+" behind fog", got/clear, float32(math.Exp(-float64(c.thick))), .06)
+		}
+	}
+	// So does the frame's own fog, which needs a distance for a fire that
+	// hides nothing.
+	s.p.FogVolumes = nil
+	s.p.Volumes = []gfx.Volume{{Volume: s.volume(block(t, 3, gfx.VolumePoint{Emission: .5})), Emission: mgl32.Vec3{.4, .4, .4}, Transform: mgl32.Translate3D(0, 0, -8)}}
+	clear := s.settle(3)[32*64+32][0]
+	s.p.Fog = gfx.Fog{Density: .1}
+	near(t, "fire in height fog", s.settle(3)[32*64+32][0]/clear, float32(math.Exp(-.8)), .06)
+}
+
+// Something that moves far from the fog does not make it flicker.
+func TestFogVolumeSteadyBesideMotion(t *testing.T) {
+	s := fogStage(t)
+	s.p.Views[0].Lens.Cut = false
+	s.p.Instances[0].Material = s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	white := mgl32.Vec3{1, 1, 1}
+	s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+	s.p.Environment.Intensity = 1
+	s.p.Environment.FogVolumes.SkyOcclusion = true
+	v := s.fog(gfx.FogSphere, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{5, 5, 5}, .5)
+	v.Color, v.Noise, v.NoiseSize, v.Edge = white, .8, 1, .5
+	s.p.Instances = append(s.p.Instances, s.p.Instances[0])
+	var last []mgl32.Vec3
+	var worst float32
+	for i := range 24 {
+		s.p.Instances[1].Transform = placed(mgl32.Vec3{100 + float32(i)*.01, 0, -200}, white)
+		now := s.settle(1)
+		if i > 12 {
+			for k := range now {
+				worst = max(worst, mgl32.Abs(now[k][1]-last[k][1]))
+			}
+		}
+		last = now
+	}
+	if last[32*64+32][1] < .2 || worst > .02 {
+		t.Errorf("fog of brightness %v changes by %v from frame to frame", last[32*64+32][1], worst)
+	}
+}

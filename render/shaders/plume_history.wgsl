@@ -13,7 +13,9 @@ fn cs_plume_filter(@builtin(global_invocation_id) id: vec3<u32>) {
     let cell = vec3<u32>(id.x % n, (id.x / n) % n, id.x / (n*n));
     let size = plumes.items[i].lattice.xyz;
     let c = vec3<f32>(cell) / f32(n-1u) * size;
-    let prev = (c - plume_motion(i,c)) / size;
+    var moved = vec3<f32>(0.0);
+    if (motion.x != 0u) { moved = plume_motion(i,c); }
+    let prev = (c - moved) / size;
     if (any(prev < vec3<f32>(0.0)) || any(prev > vec3<f32>(1.0))) { return; }
     let p = prev * f32(n-1u);
     let base = min(vec3<u32>(p), vec3<u32>(n - 2u));

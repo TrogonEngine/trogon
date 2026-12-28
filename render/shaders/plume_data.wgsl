@@ -12,7 +12,7 @@ struct Plume {
     albedo: vec4<f32>,   // w anisotropy
     emission: vec4<f32>, // of the highest code; w glow at 1500 K
     range: vec4<f32>,    // x extinction and y kelvins of the highest code, z what heat alone hides, w metres along the longest side of a cell
-    motion: vec4<u32>,   // displacements, previous light, next light, maximum history weight
+    motion: vec4<u32>,   // displacements since the last frame (0: none), previous light, next light, maximum history weight
     occupied: vec4<u32>, // low and high sparse cell, 16 bits each. Zero for live smoke.
 };
 

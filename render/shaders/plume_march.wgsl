@@ -6,6 +6,8 @@
 #include "plume_pass.wgsl"
 #include "plume_sample.wgsl"
 #include "fog.wgsl"
+#include "air_media.wgsl"
+#include "view_ray.wgsl"
 
 struct PlumeOut {
     @builtin(position) clip: vec4<f32>,
@@ -44,12 +46,13 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
     let depth = textureLoad(plume_scene, px, 0);
     let uv = in.clip.xy * frame.viewport.zw;
     let far = frame.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, select(0.5, depth, depth > 0.0), 1.0);
-    let ray = far.xyz / far.w - frame.camera_pos.xyz;
-    let dir = normalize(ray);
+    let point = far.xyz / far.w;
+    let ray = view_ray(point);
+    let dir = ray.dir;
     let ahead = -(frame.view * vec4<f32>(dir, 0.0)).z; // depth along the view for each metre of the ray
-    let origin = frame.camera_pos.xyz;
-    let stop = min(select(1e6, length(ray), depth > 0.0), bitcast<f32>(in.slab.y) / ahead);
-    let begin = max(0.0, bitcast<f32>(in.slab.x) / ahead);
+    let origin = ray.origin;
+    let stop = min(min(select(1e6, distance(point, origin), depth > 0.0), ray.kept.y), bitcast<f32>(in.slab.y) / ahead);
+    let begin = max(ray.kept.x, bitcast<f32>(in.slab.x) / ahead);
 
     // Intervals of the volumes that this ray meets.
     var ids: array<u32, 8>;
@@ -82,6 +85,7 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
     var thru = 1.0;
     var color = vec3<f32>(0.0);
     var reach = 0.0; // distance, weighted by what is seen there
+    var flame = 0.0; // what is seen without hiding anything
 #ifdef EFFECT_GUIDE
     var prior=vec4<f32>(0.0);
 #endif
@@ -103,6 +107,7 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
         let p = origin + dir * at;
         var extinction = 0.0;
         var light = vec3<f32>(0.0);
+        var given = vec3<f32>(0.0);
         var skip = 1e6;
         for (var k = 0u; k < count; k++) {
             if (at < spans[k].x || at > spans[k].y) { continue; }
@@ -123,6 +128,7 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
             extinction += e;
             let glow=plume_glow(i,v.value);
             light += glow;
+            given += glow;
 #ifdef EFFECT_GUIDE
             // Pure emission can be visible even at zero extinction.
             let importance=thru*stride*(e+dot(glow,scene_luma()));
@@ -157,16 +163,21 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
         // What thin flames give off counts in full, though they hide nothing.
         let seen = thru * select(stride, (1.0 - through) / max(extinction, 1e-6), extinction * stride > 1e-3);
         color += seen * light;
-        reach += thru * (1.0 - through) * at;
+        let bright = seen * dot(given, scene_luma());
+        reach += (thru * (1.0 - through) + bright) * at;
+        flame += bright;
         thru *= through;
         t += stride;
     }
     let cover = 1.0 - thru;
     if (cover <= 0.0 && all(color <= vec3<f32>(0.0))) { discard; }
+    // The air in front of it, as far as its middle.
+    let away = reach / max(cover + flame, 1e-4);
+    color = in_air(color, cover, origin + dir * away);
     if (frame.fog.x > 0.0) {
-        let mist = fog_cover(dir, reach / max(cover, 1e-4));
-        color = mix(color, fog_light(dir) * cover, mist);
+        color = mix(color, fog_light(dir) * cover, fog_cover(dir, away));
     }
+    color = in_volumes(color, cover, origin + dir * away);
 #ifdef EFFECT_GUIDE
     let energy=max(dot(color,scene_luma()),0.0);
     let weight=max(cover,energy/(1.0+energy));

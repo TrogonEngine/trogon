@@ -430,7 +430,9 @@ func (g *fogTargets) fillFrame(r *Renderer, v *gfx.View) {
 	}
 	f.FogPriorEye[3] = float32(g.rays.flags)
 	if g.rays.changed {
+		// Without history nothing averages the shifts out.
 		f.FogGrid[3] = 0
+		f.FogShift = mgl32.Vec4{.5, .5, .5, f.FogShift[3]}
 	}
 }
 
