@@ -536,22 +536,43 @@ func (e *studio) pastePose(what string) {
 		err = e.lockedAmong(e.selection())
 	}
 	if err == nil {
-		from := e.clip.roots[e.clip.anchor].pose
-		err = e.editEntities("Paste "+what, e.selection(), func(id uuid.UUID, w entityEdit) error {
+		from, ids := e.clip.roots[e.clip.anchor].pose, e.selection()
+		picked, after := idSet(ids), make(map[uuid.UUID]world.GlobalTransform)
+		// pose is where an object is after the paste: one above it may be in
+		// the selection too, and takes it along.
+		var pose func(id uuid.UUID) world.GlobalTransform
+		pose = func(id uuid.UUID) world.GlobalTransform {
+			if to, ok := after[id]; ok {
+				return to
+			}
 			n, _ := e.find(id)
 			to := n.pose
-			switch what {
-			case "position":
-				to.Position = from.Position
-			case "rotation":
-				to.Rotation = from.Rotation
-			case "scale":
-				to.Scale = from.Scale
-			}
-			local := world.Transform(to)
+			after[id] = to // should the parents form a loop
 			if up, ok := e.find(n.parent); ok {
+				if now := pose(n.parent); now != up.pose {
+					to = world.Compose(now, world.Transform{Position: n.local, Rotation: n.turn, Scale: n.size})
+				}
+			}
+			if picked[id] {
+				switch what {
+				case "position":
+					to.Position = from.Position
+				case "rotation":
+					to.Rotation = from.Rotation
+				case "scale":
+					to.Scale = from.Scale
+				}
+			}
+			after[id] = to
+			return to
+		}
+		err = e.editEntities("Paste "+what, ids, func(id uuid.UUID, w entityEdit) error {
+			n, _ := e.find(id)
+			to := pose(id)
+			local := world.Transform(to)
+			if _, ok := e.find(n.parent); ok {
 				var err error
-				if local, _, err = world.KeepWorld(up.pose, to); err != nil {
+				if local, _, err = world.KeepWorld(pose(n.parent), to); err != nil {
 					return err
 				}
 			}

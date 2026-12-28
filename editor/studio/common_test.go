@@ -9,6 +9,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -203,6 +204,46 @@ func TestRepeatAndArray(t *testing.T) {
 	s.common.array.at = 0
 	if s.common.array.take() {
 		t.Fatal("no copies at all")
+	}
+}
+
+// An object and one under it can be selected together: both get the value,
+// though the one above moves the other one along.
+func TestPasteOnlyOnParentAndChild(t *testing.T) {
+	for _, what := range []string{"position", "rotation", "scale"} {
+		for _, ids := range [][]int{{1, 2}, {3, 1}, {2, 3, 1}} { // 3 is under 2, and 2 under 1
+			s := familyStudio(t)
+			turn := mgl32.QuatRotate(.7, vec{0, 1, 0})
+			for _, cmd := range []core.Command{
+				core.SetField(worldtest.ID(1), world.TransformComponentID, 2, core.QuatValue(vec{0, .6, 0}.Vec4(.8))),
+				core.SetField(worldtest.ID(4), world.TransformComponentID, 2, core.QuatValue(turn.V.Vec4(turn.W))),
+				core.SetField(worldtest.ID(4), world.TransformComponentID, 1, core.Vec3Value(vec{4, .5, 2})),
+				core.SetField(worldtest.ID(4), world.TransformComponentID, 3, core.Vec3Value(vec{2, 2, 2})),
+			} {
+				if err := s.scene.Document.Edit("Move", cmd); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.refresh(worldtest.ID(4))
+			s.pick(s.at(worldtest.ID(4)), false)
+			if err := s.copyObjects(); err != nil {
+				t.Fatal(err)
+			}
+			want := s.current().pose
+			selectObjects(t, s, ids...)
+			s.pastePose(what)
+			for _, id := range ids {
+				n, _ := s.find(worldtest.ID(id))
+				far := map[string]float32{
+					"position": n.pose.Position.Sub(want.Position).Len(),
+					"rotation": n.pose.Rotation.Sub(want.Rotation).Len(),
+					"scale":    n.pose.Scale.Sub(want.Scale).Len(),
+				}
+				if far[what] > 1e-3 {
+					t.Error(what, ids, "object", id, n.pose, "want", want, s.status)
+				}
+			}
+		}
 	}
 }
 
