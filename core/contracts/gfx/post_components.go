@@ -34,7 +34,7 @@ type ScenePostVolume struct {
 	Aberration float32    `god3:"id=15,name=aberration,class=authored,min=0,max=12"`
 
 	// Table is the GUID of a baked .cube file, and TableWeight its share.
-	Table       uuid.UUID `god3:"id=16,name=table,class=authored"`
+	Table       uuid.UUID `god3:"id=16,name=table,class=authored,ref=asset:blob"`
 	TableWeight float32   `god3:"id=17,name=table_weight,class=authored,min=0,max=1"`
 
 	// The rest are the settings of [PostProcess]. Each effect is off while

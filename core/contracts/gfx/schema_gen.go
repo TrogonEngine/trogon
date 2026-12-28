@@ -3262,7 +3262,7 @@ func (SceneVolume) Schema() core.ComponentSchema {
 		ID: 35, Name: "gfx.volume", Version: 1,
 		Doc: "SceneVolume draws smoke, fire or a cloud from a baked OpenVDB file or sequence, at the entity's transform. It needs no mesh.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "volume", Kind: core.KindUUID, Class: core.Authored, Doc: "Volume is the GUID of the baked file."},
+			{ID: 1, Name: "volume", Kind: core.KindUUID, Class: core.Authored, Doc: "Volume is the GUID of the baked file.", Reference: "asset:blob"},
 			{ID: 2, Name: "playing", Kind: core.KindBool, Class: core.Authored, Doc: "Playing moves a sequence with the game's time."},
 			{ID: 3, Name: "loop", Kind: core.KindBool, Class: core.Authored, Doc: "Loop starts over at the end. Otherwise the last frame stays."},
 			{ID: 4, Name: "speed", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 16, HasMax: true, Doc: "Speed multiplies time."},
@@ -4538,7 +4538,7 @@ func (ScenePostVolume) Schema() core.ComponentSchema {
 			{ID: 13, Name: "highlights", Kind: core.KindVec3, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
 			{ID: 14, Name: "sharpen", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true},
 			{ID: 15, Name: "aberration", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 12, HasMax: true},
-			{ID: 16, Name: "table", Kind: core.KindUUID, Class: core.Authored, Doc: "Table is the GUID of a baked .cube file, and TableWeight its share."},
+			{ID: 16, Name: "table", Kind: core.KindUUID, Class: core.Authored, Doc: "Table is the GUID of a baked .cube file, and TableWeight its share.", Reference: "asset:blob"},
 			{ID: 17, Name: "table_weight", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true},
 			{ID: 18, Name: "flare", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 4, HasMax: true, Doc: "The rest are the settings of [PostProcess]. Each effect is off while"},
 			{ID: 19, Name: "flare_threshold", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1000, HasMax: true},
