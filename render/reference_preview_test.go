@@ -370,7 +370,7 @@ func TestReferenceDenoisePasses(t *testing.T) {
 	s := referenceCausticStage(t)
 	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 12}}
 	s.put(testscene.SphereMesh(24, 48), glass, mgl32.Vec3{1.4, .95, 0}, mgl32.Vec3{.8, .8, .8})
-	c := ReferenceSettings{Samples: 16, Bounces: 3, Spectral: true, Seed: 7, ResetHistory: true,
+	c := ReferenceSettings{Samples: 16, Bounces: 3, Spectral: true, Signed: true, Seed: 7, ResetHistory: true,
 		Caustics: ReferenceCaustics{Photons: 1 << 14, Radius: .075}}
 	for _, n := range []int{-1, 1, 65} {
 		c.DenoisePasses = n

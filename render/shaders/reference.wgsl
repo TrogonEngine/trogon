@@ -785,7 +785,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             var surface=scene_lobes;
                             surface.n=route.rotation*n;
                             surface.v=route.rotation*(-d);
-                            var part=path_shade_lamp(k,site,surface,sharp && path==0u);
+                            var part=path_shade_lamp(k,site,surface,sharp);
                             if path==0u && through_caster>0u && ref_mapped(pairs,k,h.inst) {part.specular=vec3<f32>(0.0);}
                             local=surface.diffuse*part.diffuse+part.specular;
                         }
