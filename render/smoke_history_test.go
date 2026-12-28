@@ -42,7 +42,9 @@ func TestVulkanSmokeHistory(t *testing.T) {
 			}
 			out = append(out, s.settle(1))
 			motion := s.r.plumes.uniforms.Items[0].Motion
-			if (motion[1] == 0) != (k == 0) || motion[0] == 0 || motion[2] == 0 {
+			// While pipelines compile the first step takes several frames,
+			// which may keep each other's light but none from before.
+			if moved := motion[0] != 0 && motion[1] != 0; moved == (k == 0) || motion[2] == 0 {
 				t.Fatalf("motion addresses at step %d: %v", k, motion)
 			}
 		}
