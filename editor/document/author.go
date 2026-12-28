@@ -295,6 +295,7 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 	}
 
 	want := make(map[core.FieldRef]core.Value)
+	local := make(map[core.FieldRef]bool)
 	var order []core.FieldRef
 	for i, t := range targets {
 		for _, m := range []map[uuid.UUID]*world.SceneEntity{steps[i].after, steps[i].before} {
@@ -310,14 +311,15 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 		for id, e := range steps[i].before {
 			whole[id] = e
 		}
-		after, err := d.commands(t.record, t.Remove)
+		after, _, err := d.commands(t.record, t.Remove)
 		if err != nil {
 			return err
 		}
-		before, err := d.commands(t.record, !t.Remove)
+		before, own, err := d.commands(t.record, !t.Remove)
 		if err != nil {
 			return err
 		}
+		maps.Copy(local, own)
 		// One of the two is reversed: before[i] undoes after[n-1-i].
 		for i := len(after) - 1; i >= 0; i-- {
 			ref, undo := after[i].Field, before[len(after)-1-i].Value
@@ -384,12 +386,12 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 		r.Reverts = append(r.Reverts, t.pos)
 	}
 	if len(put)+len(out) > 0 {
-		return d.restructure(put, out, batch, r)
+		return d.restoring(local, func() error { return d.restructure(put, out, batch, r) })
 	}
 	if len(whole) > 0 && len(cmds) == 0 {
 		// The targets cancel out, as an entity added and then removed.
 		d.changes = nil
-	} else if err := d.applyCommands(batch); err != nil {
+	} else if err := d.restoring(local, func() error { return d.applyCommands(batch) }); err != nil {
 		return err
 	}
 	d.current = uint64(d.journal.end) + 1

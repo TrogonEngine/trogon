@@ -32,8 +32,7 @@ func (d *Document) PrefabField(ref core.FieldRef) (PrefabField, bool) {
 	in := d.original.Instances[l.instance]
 	st, _ := world.StoreOf(d.w)
 	ct, _ := st.Types().ByID(ref.Component)
-	field, ok := ct.Schema().Field(ref.Field)
-	if !ok {
+	if _, ok := ct.Schema().Field(ref.Field); !ok {
 		return PrefabField{}, false
 	}
 	obj, ok := st.Lookup(ref.Entity)
@@ -45,17 +44,28 @@ func (d *Document) PrefabField(ref core.FieldRef) (PrefabField, bool) {
 		return PrefabField{}, false
 	}
 	a := PrefabField{Source: in.Prefab, Instance: in.ID, Member: l.base.ID, Base: base, Resolved: v, Editable: !prefabReference(base)}
-	if local, touched := d.touched[ref]; touched {
-		a.Overridden = local || v != base
-	} else {
-		a.Overridden = slices.ContainsFunc(in.Overrides, func(o world.Override) bool {
-			return o.Entity == l.base.ID && o.Component == ct.Name() && o.Field == field.Name
-		})
-	}
-	if a.Overridden {
+	if a.Overridden = d.overridden(ref, base, v); a.Overridden {
 		a.Local = v
 	}
 	return a, true
+}
+
+// overridden reports whether the scene has a value of its own for a field of
+// a prefab instance, which holds v where the prefab has base.
+func (d *Document) overridden(ref core.FieldRef, base, v core.Value) bool {
+	if local, touched := d.touched[ref]; touched {
+		return local || v != base
+	}
+	l := d.leaves[ref.Entity]
+	st, _ := world.StoreOf(d.w)
+	ct, ok := st.Types().ByID(ref.Component)
+	if !ok || l.base == nil {
+		return false
+	}
+	field, ok := ct.Schema().Field(ref.Field)
+	return ok && slices.ContainsFunc(d.original.Instances[l.instance].Overrides, func(o world.Override) bool {
+		return o.Entity == l.base.ID && o.Component == ct.Name() && o.Field == field.Name
+	})
 }
 
 // PrefabImpact is one use of the edited member, in scene coordinates.

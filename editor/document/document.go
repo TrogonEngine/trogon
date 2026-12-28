@@ -39,6 +39,8 @@ type Document struct {
 	rowEvents        map[uuid.UUID]bool
 	leaves           map[uuid.UUID]leaf
 	touched          map[core.FieldRef]bool // touched field -> retain local override even if a later promotion matches it
+	before           map[core.FieldRef]bool // whether the fields of the last batch were overridden before it
+	restore          map[core.FieldRef]bool // see restoring
 	refreshing       bool
 	report           RecoveryNotice
 	w                *core.World
@@ -145,14 +147,21 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 	}
 	w.Commands().OnResult(func(r *core.BatchResult) {
 		if r.Err == nil {
-			d.changes = slices.Clone(r.Changes)
+			d.changes, d.before = slices.Clone(r.Changes), nil
 			for _, c := range r.Changes {
 				if c.Field.Component == world.NameComponentID || c.Field.Component == world.ParentComponentID || c.Field.Component == gfx.MeshInstanceComponentID && c.Field.Field == 1 {
 					d.rowChanged(c.Field.Entity)
 				}
 				if !d.refreshing && d.IsInstance(c.Field.Entity) {
 					base, _ := d.baseField(c.Field)
-					d.touched[c.Field] = c.After != base
+					if _, again := d.before[c.Field]; !again {
+						if d.before == nil {
+							d.before = make(map[core.FieldRef]bool)
+						}
+						d.before[c.Field] = d.overridden(c.Field, base, c.Before)
+					}
+					local, known := d.restore[c.Field]
+					d.touched[c.Field] = known && local || !known && c.After != base
 				}
 			}
 		}
@@ -293,7 +302,7 @@ func (d *Document) navigate(dir int) error {
 		d.current = target
 		return d.appendRecord(r)
 	}
-	cmd, err := d.commands(r, dir < 0)
+	cmd, local, err := d.commands(r, dir < 0)
 	if err != nil {
 		return err
 	}
@@ -302,7 +311,7 @@ func (d *Document) navigate(dir int) error {
 			r.Parents[i].Add = !r.Parents[i].Add
 		}
 	}
-	if err := d.applyFields(r.Label, cmd, r.Parents); err != nil {
+	if err := d.restoring(local, func() error { return d.applyFields(r.Label, cmd, r.Parents) }); err != nil {
 		return err
 	}
 	d.restoreOmissions(r.Changes)

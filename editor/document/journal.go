@@ -82,7 +82,12 @@ func (r *record) structural() bool { return len(r.Entities) > 0 || len(r.Replace
 
 type write struct {
 	// A value alone cannot distinguish an omitted default from an explicit one.
-	Omitted       bool   `json:",omitempty"`
+	Omitted bool `json:",omitempty"`
+	// Whether a field of a prefab instance was an override of the scene
+	// before the write and is one after it. The value cannot tell: an
+	// override may equal what the prefab holds.
+	LocalBefore   bool   `json:",omitempty"`
+	LocalAfter    bool   `json:",omitempty"`
 	Version       uint32 `json:",omitempty"`
 	Ref           core.FieldRef
 	Before, After []byte
@@ -106,11 +111,23 @@ func (d *Document) recordFields(label string, dir int, parents []parentChange) e
 
 func (d *Document) appendFields(r record) error {
 	types := d.w.App().Schemas()
+	last := make(map[core.FieldRef]int) // the latest write of each instance field
 	for _, c := range d.changes {
 		s, _ := types.Component(c.Field.Component)
 		w := journalWrite(s.Version, c)
 		if original := d.sourceComponent(c.Field.Entity, s.Name); original != nil {
 			w.Omitted = !hasSourceField(original, c.Field.Field)
+		}
+		if d.IsInstance(c.Field.Entity) {
+			base, _ := d.baseField(c.Field)
+			if i, again := last[c.Field]; again {
+				r.Changes[i].LocalAfter = c.Before != base
+				w.LocalBefore = c.Before != base
+			} else {
+				w.LocalBefore = d.before[c.Field]
+			}
+			w.LocalAfter = d.overridden(c.Field, base, c.After)
+			last[c.Field] = len(r.Changes)
 		}
 		r.Changes = append(r.Changes, w)
 	}
@@ -464,8 +481,9 @@ func (d *Document) readJournal(recovery Recovery) error {
 		}
 		if i >= m.Count {
 			var cmd []core.Command
+			var local map[core.FieldRef]bool
 			if r.Promotion == nil && r.Opaque == nil && !r.structural() && len(r.Lights) == 0 {
-				cmd, err = d.commands(r, false)
+				cmd, local, err = d.commands(r, false)
 				if err != nil {
 					return fmt.Errorf("journal record %d: %w", i+1, err)
 				}
@@ -493,7 +511,7 @@ func (d *Document) readJournal(recovery Recovery) error {
 					return err
 				}
 			} else {
-				if err := d.applyFields(r.Label, cmd, r.Parents); err != nil {
+				if err := d.restoring(local, func() error { return d.applyFields(r.Label, cmd, r.Parents) }); err != nil {
 					return err
 				}
 				d.restoreOmissions(r.Changes)

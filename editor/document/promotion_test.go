@@ -379,3 +379,85 @@ func TestInterruptedPromotionOrder(t *testing.T) {
 		})
 	}
 }
+
+// Undo gives a field back as it was, overridden or inherited, also where the
+// override held the same value as the prefab.
+func TestUndoKeepsOverrides(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d := openRoom(t, a, root, false)
+	set := func(d *Document, r core.FieldRef, v ...core.Value) {
+		t.Helper()
+		var cmds []core.Command
+		for _, v := range v {
+			cmds = append(cmds, core.SetField(r.Entity, r.Component, r.Field, v))
+		}
+		must(t, d.Edit("color", cmds...))
+	}
+	states := [][]byte{snapshot(t, d)}
+	step := func() { states = append(states, snapshot(t, d)) }
+	set(d, refs[0], redLamp, greenLamp)
+	step()
+	p, err := d.ReviewPromotion(refs[0])
+	must(t, err)
+	must(t, d.Promote(p))
+	assertLamp(t, d, refs[1], greenLamp, greenLamp, true)
+	step()
+	set(d, refs[1], blueLamp, redLamp)
+	step()
+	must(t, d.Revert(refs[1]))
+	assertLamp(t, d, refs[1], greenLamp, greenLamp, false)
+	step()
+	walk := func(what string) {
+		t.Helper()
+		for i := len(states) - 2; i >= 0; i-- {
+			must(t, d.Undo())
+			if got := snapshot(t, d); !bytes.Equal(got, states[i]) {
+				t.Fatalf("%s: undo to step %d:\n%s\nwant\n%s", what, i, got, states[i])
+			}
+		}
+		if what == "live" && d.Dirty() {
+			t.Fatal("dirty at the start")
+		}
+		for i := 1; i < len(states); i++ {
+			must(t, d.Redo())
+			if got := snapshot(t, d); !bytes.Equal(got, states[i]) {
+				t.Fatalf("%s: redo to step %d:\n%s\nwant\n%s", what, i, got, states[i])
+			}
+		}
+	}
+	walk("live")
+	must(t, d.Close())
+	d = openRoom(t, a, root, true)
+	walk("recovered")
+	must(t, d.Save())
+	must(t, d.Close())
+	d = openRoom(t, a, root, false)
+	walk("saved")
+	must(t, d.Close())
+}
+
+// Replay keeps an override that a promotion of another scene matches by now,
+// and an undo gives a field what the prefab holds by now.
+func TestReplayedOverrideMatchesPromotion(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	hall, err := Open(a, root, "hall.scene", false)
+	must(t, err)
+	editLamp(t, hall, refs[3])
+	room := openRoom(t, a, root, false)
+	must(t, room.Promote(editLamp(t, room, refs[0])))
+	must(t, hall.Close())
+	hall, err = Open(a, root, "hall.scene", true)
+	must(t, err)
+	assertLamp(t, hall, refs[3], blueLamp, blueLamp, true)
+	must(t, hall.Undo())
+	assertLamp(t, hall, refs[3], blueLamp, blueLamp, false)
+	must(t, hall.Redo())
+	assertLamp(t, hall, refs[3], blueLamp, blueLamp, true)
+	must(t, hall.Undo())
+	must(t, DiscardChanges(room))
+	must(t, room.Close())
+	assertLamp(t, hall, refs[3], redLamp, redLamp, false)
+	if hall.Dirty() {
+		t.Fatal("dirty after undoing everything")
+	}
+}
