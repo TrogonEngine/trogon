@@ -13,7 +13,7 @@ import (
 type HDRImporter struct{}
 
 func (HDRImporter) Name() string         { return "hdr" }
-func (HDRImporter) Version() int         { return 1 }
+func (HDRImporter) Version() int         { return 2 }
 func (HDRImporter) Extensions() []string { return []string{".hdr"} }
 func (HDRImporter) Import(ctx context.Context, in *ImportContext) error {
 	if err := ctx.Err(); err != nil {

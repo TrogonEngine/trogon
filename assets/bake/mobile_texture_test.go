@@ -85,6 +85,9 @@ func TestTargetFormats(t *testing.T) {
 		{"desktop", "eac-rg11", false, true, false, 64, assets.TexBC5, false},
 		{"desktop", "astc8x8", false, false, false, 64, assets.TexBC7SRGB, false},
 		{"desktop", "etc2", false, false, false, 64, assets.TexBC1SRGB, false},
+		{"desktop", "bc1", false, false, false, 64, assets.TexBC1SRGB, false},
+		{"desktop", "etc2", false, false, true, 64, assets.TexBC7SRGB, false},
+		{"desktop", "bc1", false, true, true, 64, assets.TexBC7, true},
 		{"mobile", "none", false, false, false, 64, assets.TexRGBA8SRGB, false},
 	} {
 		s := TextureSettings{Target: c.target, Compression: c.compression, NormalMap: c.normal}
@@ -236,6 +239,40 @@ func TestImportKTX2(t *testing.T) {
 		if kept := c.want == c.size && c.format == src.Format; got.Format != c.format || got.Width != c.want || got.Height != c.want || (len(warn) == 0) != kept {
 			t.Errorf("%d with max_size %d: %s of %dx%d, warnings %q", c.size, c.max, got.Format, got.Width, got.Height, warn)
 		}
+	}
+	// Other tools write BC7 in modes that the engine's encoder does not:
+	// here red with half its alpha, in mode 5.
+	red := []byte{1 << 5, 0xFF, 0x3F, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0}
+	for _, c := range []struct {
+		size uint32
+		set  TextureSettings
+		want assets.TextureFormat
+	}{
+		{10, TextureSettings{}, assets.TexRGBA8SRGB},
+		{16, TextureSettings{MaxSize: 8}, assets.TexBC7SRGB},
+		{16, TextureSettings{Compression: "bc7"}, assets.TexBC7SRGB},
+		{16, TextureSettings{Target: "ios"}, assets.TexASTC4x4SRGB},
+	} {
+		n := int(c.size+3) / 4
+		src := &assets.Texture{Format: assets.TexBC7SRGB, Width: c.size, Height: c.size, Mips: [][]byte{bytes.Repeat(red, n*n)}}
+		got, _, err := ImportKTX2("b.ktx2", writeKTX2(t, src), c.set, lim)
+		if err != nil {
+			t.Fatalf("%d %+v: %v", c.size, c.set, err)
+		}
+		texel := decodeMip0(t, got)[:4]
+		if got.Format != c.want || texel[0] < 253 || texel[1] > 2 || texel[2] > 2 || texel[3] < 126 || texel[3] > 130 {
+			t.Errorf("%d %+v: %s of %v", c.size, c.set, got.Format, texel)
+		}
+	}
+	// The cut-outs of a BC1 file stay when it needs a new bake: here the
+	// left half of each block is red and the right half transparent.
+	cut := &assets.Texture{Format: assets.TexBC1SRGB, Width: 16, Height: 16, Mips: [][]byte{bytes.Repeat([]byte{0, 0, 0, 0xF8, 0xF5, 0xF5, 0xF5, 0xF5}, 16)}}
+	got, _, err = ImportKTX2("c.ktx2", writeKTX2(t, cut), TextureSettings{MaxSize: 8}, lim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if texels := decodeMip0(t, got); got.Width != 8 || texels[0] < 253 || texels[3] < 253 || texels[7] > 2 {
+		t.Errorf("BC1 with cut-outs: %s of %d texels, %v", got.Format, got.Width, texels[:8])
 	}
 	if _, _, err := ImportKTX2("x.ktx2", []byte("not a ktx2 file at all, but long enough to have a header....................."), TextureSettings{}, lim); !errors.Is(err, assets.ErrCorrupt) {
 		t.Errorf("garbage: %v", err)
