@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path"
-	"strings"
 
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
@@ -75,16 +74,7 @@ func Reimport(ctx context.Context, root *os.Root, item Item, old ImportSettings,
 	if err != nil {
 		return now, nil, err
 	}
-	// Paths in a file of assets/ start there, as they do for the baker.
-	from, name := root, item.Path
-	if assetRoot(name) == "assets" {
-		if from, err = root.OpenRoot("assets"); err != nil {
-			return now, nil, err
-		}
-		defer from.Close()
-		name = strings.TrimPrefix(name, "assets/")
-	}
-	if _, warnings, err = decodeWarn(ctx, from, imp, name, m, data); err != nil {
+	if _, warnings, err = decodeWarn(ctx, root, imp, item.Path, m, data); err != nil {
 		return now, nil, err
 	}
 	dir, err := root.OpenRoot(path.Dir(item.Path))

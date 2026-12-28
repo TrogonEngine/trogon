@@ -277,7 +277,7 @@ The two buttons at the left of the status bar open a panel below the view. **Pro
 
 #### Keep changes from Play
 
-Play works on a copy, and Stop throws it away. If something changed, a button in the status bar offers to keep it. The list has what you changed (already chosen), what the game changed, and new and removed objects. **Keep** puts the chosen ones into the scene as one undo step. Closing the scene drops what is left; Studio asks first if you changed something. Lists inside a component, components that the game added, and changes in the Go preview cannot be kept.
+Play works on a copy, and Stop throws it away. If something changed, a button in the status bar offers to keep it. The list has what you changed (already chosen), what the game changed, and new and removed objects. **Keep** puts the chosen ones into the scene as one undo step. Closing the scene or saving it as another file drops what is left; Studio asks first if you changed something. Lists inside a component, components that the game added, and changes in the Go preview cannot be kept.
 
 #### Play from this view
 

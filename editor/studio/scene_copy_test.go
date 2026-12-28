@@ -44,6 +44,46 @@ func TestSaveSceneAs(t *testing.T) {
 	}
 }
 
+// Save as closes the old scene, so it asks about what the user did in Play.
+func TestSaveSceneAsAfterPlay(t *testing.T) {
+	e := hierarchyStudio(t)
+	selectObjects(t, e, 4)
+	e.execute(keyPlay, false)
+	e.execute(platform.KeyRight, false)
+	e.execute(keyPlay, false)
+	if e.kept == nil || e.kept.yours != 1 {
+		t.Fatal("no change to keep", e.status)
+	}
+	answer := func(label string) {
+		t.Helper()
+		e.askSaveAs()
+		if e.sheet == nil || e.sheet.rows == nil {
+			t.Fatal("no question about the change")
+		}
+		for _, r := range e.sheet.rows("") {
+			if r.label == label {
+				r.do()
+				return
+			}
+		}
+		t.Fatal("no answer ", label)
+	}
+	answer("Review what Play changed")
+	if e.sheet == nil || e.sheet.name != "changes" || e.kept == nil {
+		t.Fatal(e.status)
+	}
+	e.closeSheet()
+	answer("Save without them")
+	if e.kept == nil || e.scene.Path != "marker.scene" {
+		t.Fatal("dropped the change before the new file was named")
+	}
+	typeSheet(e, "2")
+	e.sheetKey(platform.KeyEnter, false)
+	if e.scene.Path != "marker2.scene" || e.kept != nil {
+		t.Fatal(e.status, e.scene.Path)
+	}
+}
+
 func TestDuplicateScene(t *testing.T) {
 	e := hierarchyStudio(t)
 	e.execute(platform.KeyN, true)

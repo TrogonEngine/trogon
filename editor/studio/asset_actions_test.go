@@ -245,6 +245,75 @@ func TestImportProblems(t *testing.T) {
 	}
 }
 
+// A file that changes while a sheet is open starts a silent scan. What the
+// user confirms then still happens.
+func TestAssetsDuringScan(t *testing.T) {
+	s := newAssetStudio(t)
+	s.toggleAssets()
+	s.wait()
+	scan := func() {
+		t.Helper()
+		s.assetsChanged()
+		s.pollAssetPanel()
+		if s.assetPanel.done == nil || s.assetPanel.busy() {
+			t.Fatal("no silent scan runs: ", s.assetPanel.note)
+		}
+	}
+	made := func(name string) {
+		t.Helper()
+		if s.wait(); !s.exists(name) || s.assetPanel.problem {
+			t.Error("no ", name, ": ", s.assetPanel.note)
+		}
+	}
+	src, err := filepath.Abs("../browser/testdata/import/checker.png")
+	s.must(err)
+	s.assetPanel.open("assets")
+	scan()
+	s.askImport()
+	s.sheetEnter(src)
+	made("assets/checker.png")
+	scan()
+	s.askNewAsset("material", ".material")
+	s.sheetEnter("red")
+	made("assets/red.material")
+	s.askNewAsset("folder", "")
+	scan()
+	s.sheetEnter("props")
+	made("assets/props")
+	if s.assetPanel.note != "Created assets/props/ and opened it" {
+		t.Error(s.assetPanel.note)
+	}
+
+	s.assetPanel.open(".")
+	s.assetPanel.selectFile("friend.character")
+	scan()
+	s.click("assets/more")
+	s.click("menu/Duplicate")
+	made("friend copy.character")
+	s.assetPanel.selectFile("friend.character")
+	scan()
+	s.askMove()
+	s.sheetEnter("buddy.character")
+	s.wait()
+	scan()
+	s.sheetRow("Move it")
+	made("buddy.character")
+	s.assetPanel.selectFile("friend copy.character")
+	scan()
+	s.askDelete()
+	s.wait()
+	if s.sheet == nil || s.sheet.name != "delete" {
+		t.Fatal("no question before the delete: ", s.assetPanel.note)
+	}
+	s.closeSheet()
+	scan()
+	s.showLinks()
+	s.wait()
+	if s.sheet == nil || s.sheet.name != "links" {
+		t.Fatal("no list of links: ", s.assetPanel.note)
+	}
+}
+
 func TestImportPaths(t *testing.T) {
 	sep := string(filepath.ListSeparator)
 	got := importPaths("file:///tmp/a%20b.png\n /tmp/c.gltf" + sep + "/tmp/d.png \n\n")

@@ -266,7 +266,7 @@ func (e *studio) whyMenu(label string) string {
 		}
 	}
 	if ui := e.assetPanel; ui != nil && e.menu != nil && e.isAssetMenu(e.menu) {
-		if ui.done != nil && ui.note != "" {
+		if ui.busy() {
 			return "Wait until the files are ready"
 		}
 		return "The project has no files of this kind"

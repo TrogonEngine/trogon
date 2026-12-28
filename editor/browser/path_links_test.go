@@ -63,6 +63,35 @@ func TestProfileLinks(t *testing.T) {
 	linkOK(t, f.Values.CheckFiles(dir))
 }
 
+// The settings cannot hold every name that a file may have.
+func TestMoveKeepsSettingsReadable(t *testing.T) {
+	r, _ := setup(t)
+	dir := r.Name()
+	linkOK(t, projectcfg.CreateScene(dir, "boss.scene"))
+	free := func(name string) {
+		t.Helper()
+		linkOK(t, MoveAll(t.Context(), r, []Moved{{"boss.scene", name}}, nil, nil))
+		linkOK(t, MoveAll(t.Context(), r, []Moved{{name, "boss.scene"}}, nil, nil))
+	}
+	free("Boss, final.scene") // the settings do not name it yet
+	f, err := projectcfg.ReadSettings(dir)
+	linkOK(t, err)
+	f.Values.GameScene = "boss.scene"
+	linkOK(t, f.Save(f.Values))
+	for _, name := range []string{"Boss, final.scene", "boss 2.SCENE"} {
+		if _, err := ReviewMove(t.Context(), r, "boss.scene", name); err == nil {
+			t.Errorf("a move to %s breaks the settings", name)
+		}
+		if err := MoveAll(t.Context(), r, []Moved{{"boss.scene", name}}, nil, nil); err == nil {
+			t.Errorf("moved to %s", name)
+		}
+	}
+	free("Boss - final.scene")
+	f, err = projectcfg.ReadSettings(dir)
+	linkOK(t, err)
+	linkOK(t, f.Values.CheckFiles(dir))
+}
+
 // screens makes a folder ui with a screen that shows some pictures of it.
 func screens(t *testing.T) *os.Root {
 	t.Helper()

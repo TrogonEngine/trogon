@@ -96,6 +96,62 @@ func TestHumanUndoSkipsAgent(t *testing.T) {
 	must(t, d.Close())
 }
 
+// TestRedoAcrossAgentBatch: undo past an agent's batch keeps what the undos
+// before it left to redo.
+func TestRedoAcrossAgentBatch(t *testing.T) {
+	for _, checked := range []bool{false, true} {
+		a, root, orig := fixture(t)
+		must(t, os.WriteFile(filepath.Join(root, "other.scene"), orig, 0600))
+		d := openRoom(t, a, root, false)
+		o, err := Open(a, root, "other.scene", false)
+		must(t, err)
+		step := func(redo bool, want, other float32) {
+			t.Helper()
+			switch {
+			case checked:
+				err = UndoOwnChecked([]*Document{d, o}, redo, nil)
+			case redo:
+				err = d.RedoOwn()
+			default:
+				err = d.UndoOwn()
+			}
+			must(t, err)
+			if position(d) != want || checked && position(o) != other || shelf(d) != 9 {
+				t.Fatal("redo", redo, "door", position(d), "want", want, "other", position(o), "want", other)
+			}
+		}
+		must(t, d.Edit("one", move(4)))
+		agentBatch(t, d, "a", "shelf", 1, moveShelf(9))
+		must(t, d.Edit("two", move(5)))
+		if checked {
+			must(t, o.Edit("other", move(7)))
+		}
+		must(t, d.Edit("three", move(6)))
+		for range 2 {
+			step(false, 5, 7)
+			if checked {
+				step(false, 5, 1.5)
+			}
+			step(false, 4, 1.5)
+			step(false, 1.5, 1.5)
+			step(true, 4, 1.5)
+			step(true, 5, 1.5)
+			if checked {
+				step(true, 5, 7)
+			}
+			step(true, 6, 7)
+		}
+		if checked {
+			err = UndoOwnChecked([]*Document{d, o}, true, nil)
+		} else {
+			err = d.RedoOwn()
+		}
+		if !errors.Is(err, ErrHistory) {
+			t.Fatal("redid too much", err)
+		}
+	}
+}
+
 // TestHistoryUndoBatch: history.undo takes back one agent batch by its
 // revision, only while every field it wrote still holds what it left.
 func TestHistoryUndoBatch(t *testing.T) {

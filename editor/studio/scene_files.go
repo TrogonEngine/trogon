@@ -196,6 +196,19 @@ func (e *studio) playedIn(s *project.Scene) int {
 	return 0
 }
 
+// reviewPlayed is the choice to look at what Play changed in the scene name.
+func (e *studio) reviewPlayed(name string) sheetRow {
+	return sheetRow{icon: "check", label: "Review what Play changed", do: func() {
+		e.closeSheet()
+		if err := e.openScene(name); err != nil {
+			e.fail(err)
+		} else {
+			e.changesSheet()
+		}
+		e.redraw()
+	}}
+}
+
 // closeScene closes one tab. A scene with edits, or with changes of the user
 // from Play that wait for an answer, asks first.
 func (e *studio) closeScene(name string) {
@@ -240,15 +253,7 @@ func (e *studio) closeScene(name string) {
 	q.rows = func(string) []sheetRow {
 		var rows []sheetRow
 		if played > 0 {
-			rows = append(rows, sheetRow{icon: "check", label: "Review what Play changed", do: func() {
-				e.closeSheet()
-				if err := e.openScene(name); err != nil {
-					e.fail(err)
-				} else {
-					e.changesSheet()
-				}
-				e.redraw()
-			}})
+			rows = append(rows, e.reviewPlayed(name))
 		}
 		if dirty {
 			rows = append(rows,

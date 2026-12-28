@@ -33,12 +33,15 @@ type Document struct {
 	prefabWrites     map[uuid.UUID]sceneWrite
 	pendingMerge     bool
 	pendingMoves     map[int64]string
+	crossings        map[int64]int // how often each room move was done, undone and redone
 	lastEdit, branch int64
 	redoEnd          int
 	structural       uint64
 	rowEvents        map[uuid.UUID]bool
 	leaves           map[uuid.UUID]leaf
 	touched          map[core.FieldRef]bool // touched field -> retain local override even if a later promotion matches it
+	before           map[core.FieldRef]bool // whether the fields of the last batch were overridden before it
+	restore          map[core.FieldRef]bool // see restoring
 	refreshing       bool
 	report           RecoveryNotice
 	w                *core.World
@@ -108,6 +111,7 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 	ok := false
 	defer func() {
 		if !ok {
+			_ = d.withdrawPromotions()
 			_ = app.DestroyWorld(w)
 		}
 	}()
@@ -144,14 +148,21 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 	}
 	w.Commands().OnResult(func(r *core.BatchResult) {
 		if r.Err == nil {
-			d.changes = slices.Clone(r.Changes)
+			d.changes, d.before = slices.Clone(r.Changes), nil
 			for _, c := range r.Changes {
 				if c.Field.Component == world.NameComponentID || c.Field.Component == world.ParentComponentID || c.Field.Component == gfx.MeshInstanceComponentID && c.Field.Field == 1 {
 					d.rowChanged(c.Field.Entity)
 				}
 				if !d.refreshing && d.IsInstance(c.Field.Entity) {
 					base, _ := d.baseField(c.Field)
-					d.touched[c.Field] = c.After != base
+					if _, again := d.before[c.Field]; !again {
+						if d.before == nil {
+							d.before = make(map[core.FieldRef]bool)
+						}
+						d.before[c.Field] = d.overridden(c.Field, base, c.Before)
+					}
+					local, known := d.restore[c.Field]
+					d.touched[c.Field] = known && local || !known && c.After != base
 				}
 			}
 		}
@@ -170,6 +181,9 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 			return nil, err
 		}
 	}
+	if err := d.completeMoves(); err != nil {
+		return nil, err
+	}
 	ok = true
 	return d, nil
 }
@@ -177,6 +191,9 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 func (d *Document) World() *core.World { return d.w }
 func (d *Document) Dirty() bool        { return d.pendingMerge || d.relinked || d.current != d.saved }
 func (d *Document) Revision() uint64   { return d.structural + d.w.Commands().Revision() }
+
+// Close writes the journal and ends the edit world. A promotion that was not
+// saved leaves the other open documents with it.
 func (d *Document) Close() error {
 	if err := d.journal.flush(); err != nil {
 		return err
@@ -187,7 +204,7 @@ func (d *Document) Close() error {
 		d.journal.stop = nil
 	}
 	d.journal.mu.Unlock()
-	return d.w.App().DestroyWorld(d.w)
+	return errors.Join(d.withdrawPromotions(), d.w.App().DestroyWorld(d.w))
 }
 
 func (d *Document) apply(label string, cmd []core.Command) error {
@@ -289,7 +306,7 @@ func (d *Document) navigate(dir int) error {
 		d.current = target
 		return d.appendRecord(r)
 	}
-	cmd, err := d.commands(r, dir < 0)
+	cmd, local, err := d.commands(r, dir < 0)
 	if err != nil {
 		return err
 	}
@@ -298,7 +315,7 @@ func (d *Document) navigate(dir int) error {
 			r.Parents[i].Add = !r.Parents[i].Add
 		}
 	}
-	if err := d.applyFields(r.Label, cmd, r.Parents); err != nil {
+	if err := d.restoring(local, func() error { return d.applyFields(r.Label, cmd, r.Parents) }); err != nil {
 		return err
 	}
 	d.restoreOmissions(r.Changes)

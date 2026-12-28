@@ -170,18 +170,7 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 			if err != nil {
 				return nil, err
 			}
-			dir, rel := root, m.Path
-			if assetRoot(rel) == "assets" {
-				dir, err = root.OpenRoot("assets")
-				if err != nil {
-					return nil, err
-				}
-				rel = strings.TrimPrefix(rel, "assets/")
-			}
-			sub, err := decode(ctx, dir, bake.GLTFImporter{}, rel, side, data)
-			if dir != root {
-				dir.Close()
-			}
+			sub, err := decode(ctx, root, bake.GLTFImporter{}, m.Path, side, data)
 			if err != nil {
 				unreadable(m.Path, err)
 				continue
