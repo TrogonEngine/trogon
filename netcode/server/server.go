@@ -186,6 +186,14 @@ func Run(ctx context.Context, cfg Config) error {
 			if err := saver.wait(); err != nil {
 				return fmt.Errorf("server: save match at tick %d: %w", saving, err)
 			}
+			if cfg.SaveFile != "" {
+				// A newer state may have waited for that save.
+				if snapshot, ok := g.HostSnapshotAfter(max(saved, saving)); ok {
+					if err := saveMatch(cfg.SaveFile, cfg.Protocol, rate, game, snapshot); err != nil {
+						return fmt.Errorf("server: save match at tick %d: %w", snapshot.Boundary.Tick, err)
+					}
+				}
+			}
 			return nil
 		case <-timer.C:
 		}
