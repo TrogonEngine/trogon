@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"testing"
 
@@ -235,5 +236,34 @@ func TestPuddleTerraces(t *testing.T) {
 	t.Logf("matching sign pixels at three levels %v", count)
 	if min(count[0], count[1], count[2]) < 20 || !bytes.Equal(base, draw(nil, false)) {
 		t.Fatal("missing or stale reflection")
+	}
+}
+
+// The plane of a wet square that reaches behind the camera counts at every
+// heading, and before those of small puddles.
+func TestPuddlePlaneUnderfoot(t *testing.T) {
+	var g groundField
+	small := []gfx.PuddleRegion{
+		{Center: mgl32.Vec3{0, .8, -12}, HalfSize: mgl32.Vec2{.5, .5}},
+		{Center: mgl32.Vec3{3, .4, -12}, HalfSize: mgl32.Vec2{.5, .5}},
+		{Center: mgl32.Vec3{-3, 0, -12}, HalfSize: mgl32.Vec2{.5, .5}},
+	}
+	for _, half := range []float32{5, 20} {
+		square := gfx.PuddleRegion{Center: mgl32.Vec3{0, 2, 0}, HalfSize: mgl32.Vec2{half, half}}
+		for _, off := range []float32{0, 1.7} {
+			for degree := range 360 {
+				sin, cos := math.Sincos(float64(degree) * math.Pi / 180)
+				eye := mgl32.Vec3{off, 3.6, off}
+				v := &gfx.View{View: mgl32.LookAtV(eye, eye.Add(mgl32.Vec3{float32(sin), -.2, -float32(cos)}), mgl32.Vec3{0, 1, 0}), Proj: mgl32.Perspective(1, 1.5, .1, 100)}
+				if p := g.planes(append(small, square), v, 0); p[0] != 2 {
+					t.Fatalf("a square of %v m, eye %v m off its middle, %d degrees: the planes are %v", 2*half, off, degree, p)
+				}
+			}
+		}
+	}
+	// Behind the camera there is nothing to reflect in.
+	v := &gfx.View{View: mgl32.LookAtV(mgl32.Vec3{0, 3, 0}, mgl32.Vec3{0, 3, -1}, mgl32.Vec3{0, 1, 0}), Proj: mgl32.Perspective(1, 1.5, .1, 100)}
+	if p := g.planes([]gfx.PuddleRegion{{Center: mgl32.Vec3{0, 2, 9}, HalfSize: mgl32.Vec2{5, 5}}}, v, 7); p != (mgl32.Vec4{7, 0, 0, 1}) {
+		t.Errorf("a puddle behind the camera gives %v", p)
 	}
 }
