@@ -82,7 +82,12 @@ func (e *studio) duplicateScene(from string) {
 
 // rereadAssets makes the assets panel find a file that was made elsewhere.
 func (e *studio) rereadAssets() {
-	if ui := e.assetPanel; ui != nil && ui.done == nil {
+	ui := e.assetPanel
+	switch {
+	case ui == nil:
+	case ui.done != nil:
+		ui.outdated = true // the scan that runs can miss it
+	default:
 		e.assetOp("Reading the project…", func(context.Context, *os.Root, *assetResult, func(assetStep)) error { return nil })
 	}
 }
