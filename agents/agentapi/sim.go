@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/trogonengine/trogon/core"
@@ -35,19 +36,81 @@ func (p *Plugin) simWorld(s *session, name string) (*core.World, *worldState, er
 
 func hashString(h uint64) string { return fmt.Sprintf("%016x", h) }
 
-// requestTicks asks for n more ticks of w and returns the tick w reaches
-// once they and the ticks asked before have run: a step-only world's own
-// ticks, otherwise the App clock's.
-func (p *Plugin) requestTicks(w *core.World, n int) uint64 {
+// stepWait is a call that waits for ticks it asked for.
+type stepWait struct {
+	w      *core.World // the step-only world that runs them, or nil for the App clock
+	n      int
+	target uint64 // the tick at which they and those asked before have run
+}
+
+// requestTicks asks for n more ticks of w: a step-only world's own ticks,
+// otherwise the App clock's. The caller ends the wait with endWait or
+// abandonWait.
+func (p *Plugin) requestTicks(w *core.World, n int) *stepWait {
+	s := &stepWait{n: n}
 	if w.StepOnly() {
-		target := w.Tick() + uint64(w.PendingTicks()) + uint64(n)
+		s.w, s.target = w, w.Tick()+uint64(w.PendingTicks())+uint64(n)
 		_ = w.RequestTicks(n) // n >= 1 and the world is step-only
-		return target
+	} else {
+		clk := p.app.Clock()
+		s.target = clk.Tick() + uint64(clk.RequestedTicks()) + uint64(n)
+		p.stepsEnd = s.target
+		clk.RequestTicks(n)
 	}
+	p.steps = append(p.steps, s)
+	return s
+}
+
+// endWait takes back the ticks of s that have not run and returns how many
+// those are. Calls that asked later wait that much less. It runs on the App
+// goroutine.
+func (p *Plugin) endWait(s *stepWait) int {
+	i := slices.Index(p.steps, s)
+	if i < 0 {
+		return 0
+	}
+	p.steps = slices.Delete(p.steps, i, i+1)
 	clk := p.app.Clock()
-	p.stepsEnd = clk.Tick() + uint64(clk.RequestedTicks()) + uint64(n)
-	clk.RequestTicks(n)
-	return p.stepsEnd
+	tick, queued := clk.Tick(), clk.RequestedTicks()
+	if s.w != nil {
+		tick, queued = s.w.Tick(), s.w.PendingTicks()
+	}
+	if tick >= s.target {
+		return 0
+	}
+	left := min(s.n, int(s.target-tick), queued)
+	if s.w != nil {
+		s.w.CancelTicks(left)
+	} else {
+		clk.CancelTicks(left)
+		p.stepsEnd -= min(p.stepsEnd, uint64(left))
+	}
+	for _, later := range p.steps[i:] {
+		if later.w == s.w {
+			later.target -= uint64(left)
+		}
+	}
+	return left
+}
+
+// abandonWait ends the wait of a call that failed with err, so that its ticks
+// do not move the world on afterwards. It returns the error to answer with. s
+// is nil if the call asked for no ticks.
+func (p *Plugin) abandonWait(s *stepWait, err error) error {
+	if s == nil {
+		return err
+	}
+	left := make(chan int, 1)
+	p.post("take ticks back", func() { left <- p.endWait(s) })
+	select {
+	case n := <-left:
+		if ae, ok := err.(*apiError); ok && ae.code == core.CodeQuota && s.n > 1 {
+			return errorf(core.CodeQuota, "the request passed its deadline after %d of %d ticks; the rest will not run: ask for less", s.n-n, s.n)
+		}
+	case <-time.After(playMargin): // it is still done at the next safe point
+	case <-p.group.Context().Done():
+	}
+	return err
 }
 
 // stepping reports whether ticks that sim.* asked for are still to run. Those
@@ -99,7 +162,8 @@ func (p *Plugin) mayDisturb(s *session, w *core.World, what string) error {
 //
 // A workspace is step-only and counts its own ticks; any other play world
 // shares the App's clock, so stepping it advances every free play world.
-// While an agent plays the game (play.do), the call fails with busy.
+// While an agent plays the game (play.do), the call fails with busy. A call
+// that fails, as at its deadline, takes back the ticks that have not run.
 func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
 	prm, err := decode[agent.StepParams](params)
 	if err != nil {
@@ -114,7 +178,7 @@ func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (
 	if err := c.sess.ticks.take(int64(prm.Ticks), p.now(), "simulation ticks"); err != nil {
 		return nil, err
 	}
-	var target uint64
+	var wait *stepWait
 	err = p.do(ctx, func() error {
 		w, ws, err := p.simWorld(c.sess, prm.World)
 		if err != nil {
@@ -124,7 +188,7 @@ func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (
 			return err
 		}
 		p.markStart(w, ws)
-		target = p.requestTicks(w, prm.Ticks)
+		wait = p.requestTicks(w, prm.Ticks)
 		return nil
 	})
 	if err != nil {
@@ -138,15 +202,16 @@ func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (
 			if err != nil {
 				return err
 			}
-			if w.Tick() < target {
+			if w.Tick() < wait.target {
 				return p.mayStep(c.sess, w) // the game may have been taken meanwhile
 			}
 			res.Tick, res.StateHash, res.Revision = w.Tick(), hashString(w.StateHash()), ws.rev
+			p.endWait(wait)
 			done = true
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			return nil, p.abandonWait(wait, err)
 		}
 		if done {
 			return res, nil

@@ -273,7 +273,7 @@ func (p *Plugin) simRunUntil(ctx context.Context, c *conn, params json.RawMessag
 	}
 	res := &agent.SimResult{}
 	var pred *predNode
-	var target uint64
+	var wait *stepWait
 	for done := false; !done; {
 		err := p.do(ctx, func() error {
 			w, ws, err := p.simWorld(c.sess, prm.World)
@@ -285,9 +285,11 @@ func (p *Plugin) simRunUntil(ctx context.Context, c *conn, params json.RawMessag
 					return err
 				}
 				p.markStart(w, ws)
-			} else if w.Tick() < target {
+			} else if w.Tick() < wait.target {
 				return p.mayStep(c.sess, w) // the requested tick has not run yet
 			} else {
+				p.endWait(wait)
+				wait = nil
 				res.Ran++
 			}
 			res.Met = ws.holds(pred)
@@ -299,11 +301,11 @@ func (p *Plugin) simRunUntil(ctx context.Context, c *conn, params json.RawMessag
 			if err := p.mayStep(c.sess, w); err != nil {
 				return err
 			}
-			target = p.requestTicks(w, 1)
+			wait = p.requestTicks(w, 1)
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			return nil, p.abandonWait(wait, err)
 		}
 	}
 	return res, nil
