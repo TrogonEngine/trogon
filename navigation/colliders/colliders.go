@@ -38,11 +38,11 @@ func vertices(mesh *Triangles) []nav.Vec3 {
 // Solid returns the solid of a collider at global, its entity's
 // world.global_transform, scaled as physics scales it. A mesh, hull or
 // compound collider needs its mesh asset. A hull becomes the convex solid
-// around the vertices. A compound becomes the triangles of its mesh: physics
+// around the corners of the triangles. A compound becomes the triangles of its mesh: physics
 // may fill hollows of it that the mesh leaves open. Triggers and kinematic
 // colliders, which move, are not level geometry: Solid reports false for
 // them, for a collider whose mesh is not given or has no triangles, and for a
-// hull whose vertices are all on one plane.
+// hull whose corners are all on one plane.
 func Solid(c physics.Collider, global mgl32.Mat4, mesh *Triangles) (nav.Solid, bool) {
 	if c.Trigger || c.Motion != physics.MotionStatic {
 		return nav.Solid{}, false
@@ -78,8 +78,16 @@ func Solid(c physics.Collider, global mgl32.Mat4, mesh *Triangles) (nav.Solid, b
 		if mesh == nil {
 			return nav.Solid{}, false
 		}
+		// Physics takes the corners of the triangles, not loose vertices.
+		all := vertices(mesh)
+		used := make([]nav.Vec3, 0, len(mesh.Indices))
+		for t := 0; t+2 < len(mesh.Indices); t += 3 {
+			if tri := mesh.Indices[t : t+3]; int(max(tri[0], tri[1], tri[2])) < len(all) {
+				used = append(used, all[tri[0]], all[tri[1]], all[tri[2]])
+			}
+		}
 		var ok bool
-		if s.Vertices, s.Indices, ok = hull(vertices(mesh)); !ok {
+		if s.Vertices, s.Indices, ok = hull(used); !ok {
 			return nav.Solid{}, false
 		}
 		s.Shape = nav.SolidConvex

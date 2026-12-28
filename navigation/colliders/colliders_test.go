@@ -135,7 +135,8 @@ func TestHullAndCompoundBlock(t *testing.T) {
 		}
 	}
 	c.Shape = physics.ShapeHull
-	flat := &colliders.Triangles{Vertices: []mgl32.Vec3{{0, 0, 0}, {1, 0, 0}, {0, 0, 1}, {1, 0, 1}, {3, 0, 2}}}
+	// The last vertex is on no triangle.
+	flat := &colliders.Triangles{Vertices: []mgl32.Vec3{{0, 0, 0}, {1, 0, 0}, {0, 0, 1}, {1, 0, 1}, {3, 5, 2}}, Indices: []uint32{0, 1, 2, 1, 2, 3}}
 	if _, ok := colliders.Solid(c, mgl32.Ident4(), flat); ok {
 		t.Error("a flat hull is a solid")
 	}
@@ -161,6 +162,9 @@ func TestHullHoldsItsVertices(t *testing.T) {
 				m.Vertices = append(m.Vertices, v)
 			}
 			m.Vertices = append(m.Vertices, v)
+		}
+		for i := range uint32(len(m.Vertices) - 2) {
+			m.Indices = append(m.Indices, i, i+1, i+2)
 		}
 		s, ok := colliders.Solid(c, mgl32.Ident4(), m)
 		if !ok {
