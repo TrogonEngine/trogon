@@ -13,12 +13,12 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/editor/internal/filestamp"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/ui/screen"
 )
@@ -75,13 +75,13 @@ type inspector struct {
 }
 
 type trackedFile struct {
-	stamp
-	item Item
+	stamp filestamp.Stamp // of the sidecar
+	item  Item
 }
 
 // sourceFile is what a document says, whatever other files there are.
 type sourceFile struct {
-	stamp
+	stamp filestamp.Stamp
 	sum   [32]byte
 	links []Binding
 	err   error
@@ -90,20 +90,8 @@ type sourceFile struct {
 	parts []assets.GUID   // of a model, once a link needs them
 }
 
-// stamp tells whether a file is still the one that was read.
-type stamp struct {
-	info fs.FileInfo
-	read time.Time
-}
-
-func (s stamp) holds(now fs.FileInfo) bool {
-	// Two writes in quick succession can get the same time.
-	return s.info != nil && os.SameFile(s.info, now) && s.info.Size() == now.Size() && s.info.ModTime().Equal(now.ModTime()) && s.read.Sub(now.ModTime()) > 2*time.Second
-}
-
 // tracked is the function tracked, from memory if the sidecar did not change.
 func (c *inspector) tracked(root *os.Root, name string) (Item, bool, error) {
-	at := time.Now()
 	info, err := root.Lstat(name + bake.MetaExt)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Item{}, false, nil
@@ -111,15 +99,16 @@ func (c *inspector) tracked(root *os.Root, name string) (Item, bool, error) {
 	if err != nil {
 		return tracked(root, name) // which says what is wrong
 	}
-	if old, ok := c.items[name]; ok && old.holds(info) {
+	if old, ok := c.items[name]; ok && old.stamp.Holds(info) {
 		return old.item, true, nil
 	}
+	stamp := filestamp.New(info)
 	it, ok, err := tracked(root, name)
 	if ok && err == nil {
 		if c.items == nil {
 			c.items = map[string]trackedFile{}
 		}
-		c.items[name] = trackedFile{stamp{info, at}, it}
+		c.items[name] = trackedFile{stamp, it}
 	}
 	return it, ok, err
 }
@@ -127,26 +116,26 @@ func (c *inspector) tracked(root *os.Root, name string) (Item, bool, error) {
 // doc reads the links of a document. It fails if the file cannot be read; what
 // is wrong inside of it is in err of the result.
 func (c *inspector) doc(root *os.Root, types *world.Types, name string) (*sourceFile, error) {
-	at := time.Now()
 	info, err := root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
 	old := c.docs[name]
-	if old != nil && old.holds(info) {
+	if old != nil && old.stamp.Holds(info) {
 		return old, nil
 	}
+	stamp := filestamp.New(info)
 	data, err := read(root, name, assets.DefaultLimits().MaxFileBytes)
 	if err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256(data)
 	if old != nil && old.sum == sum {
-		old.stamp = stamp{info, at}
+		old.stamp = stamp
 		return old, nil
 	}
 	c.parsed++
-	f := &sourceFile{stamp: stamp{info, at}, sum: sum}
+	f := &sourceFile{stamp: stamp, sum: sum}
 	var refs []bake.AssetReference
 	switch strings.ToLower(path.Ext(name)) {
 	case ".scene", ".prefab":
