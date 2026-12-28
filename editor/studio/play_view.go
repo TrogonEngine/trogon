@@ -155,11 +155,16 @@ func (e *studio) restartPlay() {
 		e.status = "Starting again…"
 		return
 	}
+	over := e.playing.over != nil
 	e.execute(keyPlay, false)
 	if e.play != nil {
 		return // it did not stop, and said why
 	}
-	e.execute(keyPlay, false)
+	if over {
+		e.playOver() // Stop closed the screens
+	} else {
+		e.execute(keyPlay, false)
+	}
 	if e.play != nil && e.playing.still == "" {
 		e.status = "Started again    /    Changes are temporary"
 	}

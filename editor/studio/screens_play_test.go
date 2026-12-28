@@ -372,6 +372,28 @@ func TestPlayOver(t *testing.T) {
 	}
 }
 
+func TestRestartKeepsScreensOverTheScene(t *testing.T) {
+	a := menuStudio(t)
+	s := a.s
+	s.playOver()
+	s.paint(a.size)
+	first := s.playing.over
+	// Restart must not run the program of the project instead.
+	s.game.dir = "game"
+	s.runByID("play.restart")
+	o := s.playing.over
+	if s.play == nil || s.game.host != nil || o == nil || o == first {
+		t.Fatal("the screens are gone", s.status)
+	}
+	if o.ui.Top() != "settings" || !strings.HasPrefix(s.status, "Started again") {
+		t.Fatal(o.ui.Top(), s.status)
+	}
+	s.execute(keyPlay, false)
+	if s.play != nil || s.playing.over != nil {
+		t.Fatal("Stop", s.status)
+	}
+}
+
 // A Play that fails takes its screens with it.
 func TestFailedPlayClosesScreens(t *testing.T) {
 	a := menuStudio(t)
