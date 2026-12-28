@@ -43,6 +43,37 @@ Set `LiquidConfig.Bubbles` to a capacity up to `Particles`. Zero leaves entrainm
 
 Set `CapillaryLength` in metres to enable a meniscus. The solver applies a contact force parallel to the wall, using the surface normal estimated from nearby particles. `ContactAngle` is measured through the liquid in degrees. Values below 90 pull the surface up a wettable wall. Values above 90 push it down. The scale is capped at two particle spacings. Contact lines much smaller than the spacing are approximate. The fountain scene uses both effects.
 
+## Reading the surface
+
+A game can ask where the surface is, for a boat, a sound or a splash:
+
+```go
+points := []mgl32.Vec2{{boat[0], boat[2]}} // X and Z in the world
+tops := make([]render.LiquidSurface, len(points))
+
+// Between frames:
+if ready, err := pool.PollSurface(tops); err != nil {
+    return err
+} else if ready && tops[0].Wet {
+    lift(boat, tops[0].Height, tops[0].Velocity)
+}
+_, err = pool.RequestSurface(points) // false while an answer is on its way
+```
+
+A request takes up to 256 points, or `Particles` if that is less. Nothing waits for the GPU: the answer comes a few frames later, in the order of the points, and describes the step before the request. `Height` is the top of the highest particle there and `Velocity` that of the particle. Two runs may differ a little, so keep game rules that must repeat away from it.
+
+## Water that rays can hit
+
+Rays and photon [caustics](caustics.md) do not see particles. For a pool, call `AppendTraced` in place of `Append`:
+
+```go
+traced, err := pool.AppendTraced(packet) // once for each packet, between frames
+```
+
+It draws the surface as a closed mesh of solid glass with the refraction of water. The mesh has up to 16 × 16 points with one height at each, and a flat bottom at the floor of the liquid's box. It shows no drops, foam or overhangs, and where one corner of a cell is dry the whole cell is. Until the first answer arrives, the call draws the ordinary liquid and returns false. It needs `Config.DisableRayTracing` off.
+
+Both calls need a device that reads buffers back beside the frame, and return `gfx.ErrUnsupported` elsewhere and with `Config.AsyncCompute`.
+
 ## How it works
 
 The simulation follows position based fluids (Macklin and Müller 2013). Walls count as if they were full of liquid, so the surface next to them stays level. In the tests a pool sloshes at the period that wave theory gives for its size.
@@ -102,25 +133,38 @@ from solid depth. It cannot recover a droplet missed by all pixel centres.
 
 Off-screen rays use the current joint palette, active morphs, wind and
 streamed vertex positions. A changed compute cloth requires one readback
-of its submitted vertex buffer. The renderer rebuilds the shared triangle
-hierarchy each frame. It keeps the closest triangle bounds to the liquid
-domain centres and volume origins when the scene exceeds the budget.
-The selection considers individual triangles even for very large meshes.
+of its submitted vertex buffer. The table keeps the closest triangle bounds
+to the liquid domain centres and volume origins when the scene exceeds the
+budget. The selection considers individual triangles even for very large
+meshes.
+
+The renderer writes the table again only where something changed. What moved
+in the last half second has a tree of its own, so a walking character does
+not cost the work for the room around it. In a scene over the budget, moving
+parts get at least a quarter of the table if they need it. On an Intel
+i7-12700 with a full table, a frame without motion takes 1 µs of processor
+time, one moving object of 4,900 triangles 1.8 ms and a new table 22 ms.
+That is also the cost when an object starts to move. A change of the sun or
+of the sky light writes the colours again, in 12 ms.
+`Renderer.WorldTraceStats` counts the triangles, those left out, and those
+sorted in the last frame.
 
 The shared lighting table holds up to 64 filtered 128×128 base colour and
 emission maps (4 MiB when allocated). Material UV selectors work independently.
 Alpha tests compare filtered base alpha times material and instance opacity
 to the cutoff. Both reflected hits and fire visibility rays follow the holes.
+When no map is left for a cutout, each of its triangles gets a mask of 8 × 8
+cells instead.
 Off-screen lighting includes material factors, emission, ambient intensity
 and directional diffuse light.
 
 ## Limits
 
-- Fire and water share a table of up to 16,384 opaque or alpha-tested triangles. It requires desktop compute, buffer readback for the initial table growth and mesh BVHs. Leave `Config.DisableRayTracing` off to build those BVHs. The camera does not need to enable full-scene ray tracing.
+- Fire and water share a table of up to 65,536 opaque or alpha-tested triangles, 14 MB once a scene needs it. It requires desktop compute, buffer readback for the initial table growth and mesh BVHs. Leave `Config.DisableRayTracing` off to build those BVHs. The camera does not need to enable full-scene ray tracing.
 - Blended surfaces and missing geometry are skipped. Distant regions can disappear under budget pressure. The tile pass uses the pinned virtual root and falls back to material factors for resident neural maps and excess images. Local light detail, procedural masks and secondary reflections need an on-screen hit.
 
 - It needs compute on Vulkan, DirectX 12 or Metal. Browsers and the software backend report `gfx.ErrUnsupported`.
 - Liquids need a perspective view. An orthographic one draws their surface in the wrong place.
-- The game cannot read the particles, so nothing floats by itself. Two runs may differ in small drops: do not use a liquid for game rules.
-- The sun shadow estimates the direct share of the scene colour. Separate streams on one light ray share one interval. Caustics and ray-traced hits on the liquid are absent.
+- Nothing floats by itself. Two runs may differ in small drops: do not use a liquid for game rules.
+- The sun shadow estimates the direct share of the scene colour. Separate streams on one light ray share one interval. Caustics and ray-traced hits need `AppendTraced`.
 - Separated drops retain their own silhouettes. Multiple disconnected volumes along a camera ray can distort the estimated underwater exit.
