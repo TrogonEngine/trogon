@@ -726,8 +726,35 @@ func TestVulkanLiquidOffscreen(t *testing.T) {
 	hidden := measure(-.9)
 	l.Append(s.p)
 	a, b := measure(-.9), measure(.9)
-	t.Log("opaque, reflected left, right", hidden, a, b, len(s.r.worldTrace.faces))
+	t.Log("opaque, reflected left, right", hidden, a, b, s.r.WorldTraceStats())
 	if hidden != [2]int{} || a[0] < a[1]+3 || b[1] < b[0]+3 {
 		t.Fatal("missing offscreen object")
+	}
+	// Animate the same reflector with a joint, leaving the instance
+	// transform untouched. A masked material must remain in the table.
+	skinned := shapes.CubeMesh()
+	skinned.Skin = make([]gfx.Influence, len(skinned.Vertices)/skinned.Format.Floats())
+	for i := range skinned.Skin {
+		skinned.Skin[i].Weights[0] = 1
+	}
+	pal, joints := s.p.AddPalette(1)
+	masked, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaMask, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1, Emissive: mgl32.Vec3{16, 0, 0}, AlphaCutoff: .5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := &s.p.Instances[0]
+	in.Mesh, in.Material, in.Palette = s.mesh(skinned), masked, pal
+	joints[0] = mgl32.Translate3D(-1.25, 0, 0)
+	left := measure(0)
+	joints[0] = mgl32.Translate3D(1.25, 0, 0)
+	right := measure(0)
+	stats := s.r.WorldTraceStats()
+	t.Log("skinned mask", left, right, stats)
+	if stats.Animated != 1 || stats.Masked != 1 || stats.Omitted != 0 || left[0] < left[1]+3 || right[1] < right[0]+3 {
+		t.Fatal("masked reflection did not follow pose")
+	}
+	in.Color[3] = .1
+	if covered := measure(0); covered != [2]int{} || s.r.WorldTraceStats().Faces != 0 {
+		t.Fatal("rejected cutout still reflected", covered, s.r.WorldTraceStats())
 	}
 }
