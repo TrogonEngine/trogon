@@ -5,7 +5,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash"
+	"maps"
 	"math"
+	"slices"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -123,6 +125,25 @@ type Run struct {
 
 // NewRun returns a run of route that has not started.
 func NewRun(route Route) *Run { return &Run{route: route, h: sha256.New()} }
+
+// Clone returns an independent run at the same tick, including the motion
+// of platforms, dynamic contacts and the digest of all preceding ticks.
+func (r *Run) Clone() (*Run, error) {
+	h, ok := r.h.(hash.Cloner)
+	if !ok {
+		return nil, fmt.Errorf("route hash does not support checkpoints")
+	}
+	digest, err := h.Clone()
+	if err != nil {
+		return nil, err
+	}
+	c := *r
+	c.h, c.space = digest, *r.space.Clone()
+	c.route, c.live, c.previous = slices.Clone(r.route), slices.Clone(r.live), maps.Clone(r.previous)
+	// The map and encoding buffers are rebuilt on every step.
+	c.m, c.tiles, c.buf = Map{}, nil, nil
+	return &c, nil
+}
 
 // Done reports whether the route ended: at a goal, by falling or by
 // running out of input.

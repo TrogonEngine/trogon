@@ -97,6 +97,8 @@
     {"name": "files.history", "scope": "files", "why": "what a person or another program changed on disk, added after the blueprint", "example": {"under": "scenes/room1.scene", "limit": 20}},
     {"name": "files.read", "scope": "files", "why": "rollback of project files, added after the blueprint", "example": {"path": "scenes/room1.scene", "version": "k3v9x2m4q7ab.12", "before": true}},
     {"name": "files.restore", "scope": "files", "why": "rollback of project files, added after the blueprint", "example": {"under": "scenes/room1.scene", "version": "k3v9x2m4q7ab.12", "before": true, "dry_run": true}},
+    {"name": "play.history", "scope": "read", "why":"live play history and diagnostics","example":{}},
+    {"name": "play.edit", "scope": "sim and edit:play", "why":"live transforms in a cooperating game","example":{"object":"0193a000-0000-7000-8000-000000000003","position":[0,1,2]}},
     {"name": "play.look", "scope": "read", "why": "agents play the project's own game, added after the blueprint", "example": {}},
     {"name": "play.do", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {"steps": [{"hold": ["right"], "ticks": 120, "until": {"at": "/player/x", "op": "ge", "value": 3}}, {"tap": ["use"]}], "stop": ["hit"]}},
     {"name": "play.mark", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {}},

@@ -112,9 +112,7 @@ func builtinTargetSources(t *testing.T) map[string]string {
 			src[code] = file + ".skin"
 		}
 		if file == "rt.wgsl" || file == "reference.wgsl" {
-			code, err := preprocess(s.text, func(name string) bool {
-				return file == "reference.wgsl" && name == "REFERENCE_DEEP" || name == "RAY_VOLUMES" || name == lightSwitch
-			})
+			code, err := volumeRaySource(s.text, file == "reference.wgsl", false)
 			if err != nil {
 				t.Fatal(err)
 			}

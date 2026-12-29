@@ -136,8 +136,7 @@ fn path_local(k: u32, p: vec3<f32>, s: PathLobes) -> PathReflected {
 
 // The reservoir ranks by unprojected power. Apply the distribution
 // exactly once to a selected light, including its specular term.
-fn path_projected(k:u32,p:vec3<f32>,s:PathLobes)->PathReflected {
-    let part=path_local(k,p,s);
+fn path_projected(k:u32,p:vec3<f32>,part:PathReflected)->PathReflected {
     if !any(part.diffuse+part.specular>vec3<f32>(0.0)) {return part;}
     let color=ray_projection(k,p);
     return PathReflected(color*part.diffuse,color*part.specular);

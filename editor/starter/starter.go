@@ -20,18 +20,22 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core"
 	contract "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/gameui"
+	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/preview"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/mods/scripting"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
@@ -46,10 +50,18 @@ func init() { runtime.LockOSThread() } // the window belongs to the main thread
 // from the working folder, or from beside the program in a finished build.
 func Main(rules ...core.Plugin) {
 	dir := flag.String("project", "", "folder of the project (default: here, or beside the program)")
+	var live string
+	access := map[string]string{}
+	if attach.Enabled {
+		for _, id := range []string{"codex", "claude", "player"} {
+			flag.Func("agent-"+id, "off, read, control or edit", func(v string) error { access[id] = v; return nil })
+		}
+		flag.StringVar(&live, "agent", "", "share this development game through a private directory for mcp-bridge -attach")
+	}
 	flag.Parse()
 	root, err := find(*dir)
 	if err == nil {
-		err = run(root, rules)
+		err = run(root, live, rules, access)
 	}
 	if err != nil {
 		slog.Error("the game stopped", "error", err)
@@ -101,7 +113,7 @@ func firstScene(root string, s project.Settings) (string, error) {
 	return ready[0], nil
 }
 
-func run(root string, rules []core.Plugin) error {
+func run(root, live string, rules []core.Plugin, access map[string]string) error {
 	f, err := project.ReadSettings(root)
 	if err != nil {
 		return err
@@ -119,9 +131,28 @@ func run(root string, rules []core.Plugin) error {
 		return err
 	}
 	defer files.close()
+	var host attach.Plugin
+	if live != "" {
+		host, err = attach.New(attach.Config{Dir: live, Access: access, Window: true, Logger: slog.Default()})
+		if err != nil {
+			return err
+		}
+		rules = append(rules, host)
+	}
 	g, app, err := compose(root, scene, guid, f.Values, files, inStudio(), rules)
 	if err != nil {
 		return err
+	}
+	if host != nil {
+		unregister, err := attach.Register(live, "Game · "+filepath.Base(root)+" · "+scene)
+		if err != nil {
+			return err
+		}
+		defer unregister()
+		if err := g.offerRuntime(app, host); err != nil {
+			return err
+		}
+		defer g.monitor.Publish(nil)
 	}
 	if g.win == nil {
 		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
@@ -154,7 +185,8 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 		plugins = append(plugins, g.win)
 	}
 	plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(graphics),
-		store.NewPlugin(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(), g.view, g)
+		store.NewPlugin(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(), g.view,
+		gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, scripting.NewPlugin(), g)
 	return g, core.NewApp(append(plugins, rules...)...), nil
 }
 
@@ -172,6 +204,9 @@ type game struct {
 	world       *core.World
 	lock        func(bool)
 	walk        walker
+	monitor     *runtimeplay.Monitor
+	liveHost    attach.Plugin
+	generation  uint64
 
 	first   string // the scene that the game starts with
 	startup string // the screen that opens first

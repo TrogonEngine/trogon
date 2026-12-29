@@ -35,6 +35,7 @@ type sheet struct {
 	animate       func(time.Time) bool
 	key           func(platform.Key, bool) bool
 	dismiss       func()
+	leavePreview  func() // restore the viewport on every way out, including replacement
 	stroke        func(image.Point, bool)
 	stroking      bool
 	back          func() // what Esc does, instead of closing
@@ -92,6 +93,9 @@ func (e *studio) showSheet(s *sheet) {
 	if s.rows == nil {
 		s.rows = func(string) []sheetRow { return nil }
 	}
+	if old := e.sheet; old != nil && old.leavePreview != nil {
+		old.leavePreview()
+	}
 	s.full = s.full || e.start
 	e.sheet = s
 	e.buttons, e.access.order = nil, nil
@@ -101,6 +105,9 @@ func (e *studio) showSheet(s *sheet) {
 func (e *studio) closeSheet() {
 	if e.sheet == nil {
 		return
+	}
+	if e.sheet.leavePreview != nil {
+		e.sheet.leavePreview()
 	}
 	e.sheet = nil
 	// Only one of the two ways to follow the modifiers is in use behind it.

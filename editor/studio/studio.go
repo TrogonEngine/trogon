@@ -240,6 +240,8 @@ type studio struct {
 	alt                  bool                      // held
 	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
+	cubeImage            *image.RGBA
+	handleImage          *image.RGBA
 	localPivot           bool
 	land                 *terrain.Plugin
 	landDrawn            uint64 // land's uploads when the window last drew
@@ -251,6 +253,7 @@ type studio struct {
 	ticks                int // simulation ticks since the last preview step
 	versions             fileHistory
 	hearing              soundCheck
+	tester               agentTester
 	commands             *extension.Registry
 	assetPanel           *assetPanel
 	tree                 treeState
@@ -524,6 +527,7 @@ func (e *studio) Build(a *core.App) error {
 				}
 			}
 			e.stepFly(time.Now())
+			e.pollRuntimeMCP()
 			e.endSim()
 			e.stepPress(time.Now())
 			e.stepRefusal(time.Now())
@@ -816,6 +820,7 @@ func (e *studio) present(out image.Point) error {
 
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
+	runtimeErr := e.stopRuntimeMCP()
 	saveErr := e.endSave()
 	e.leaveCameras(true)
 	if err := e.keepDesktop(); err != nil {
@@ -830,7 +835,7 @@ func (e *studio) Shutdown(*core.App) error {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.closeStage(), e.game.close(), e.flow.close(), e.hearing.close())
+	return errors.Join(runtimeErr, saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.closeStage(), e.game.close(), e.flow.close(), e.hearing.close(), e.tester.close())
 }
 
 func (e *studio) execute(key platform.Key, ctrl bool) {
@@ -1226,7 +1231,11 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
-	if e.held {
+	if l := e.runtimeMCP; l != nil && l.plugin.Playing() {
+		if !l.driving {
+			return
+		}
+	} else if e.held {
 		return
 	}
 	if r := e.play.Graphs; r != nil {
@@ -1248,7 +1257,15 @@ func (e *studio) advance(ticks int) {
 		if rec != nil && (e.route.Done() || !rec.capture(rec.samples[i])) {
 			break
 		}
+		wasDone := e.runtimeMCP != nil && e.route != nil && e.route.Done()
+		e.nextInput = previewInput{}
 		if err := e.play.Step(); err != nil {
+			if l := e.runtimeMCP; l != nil {
+				// Preview.Step has already destroyed its world. Keep the
+				// failure even when the connection goes away with Play.
+				l.report.Error, _, _ = strings.Cut(err.Error(), "\n")
+				l.report.Live.FailedTick = e.play.Tick + 1
+			}
 			_ = e.char.closeSpeech()
 			e.play, e.drag, e.char.aud = nil, nil, nil
 			e.closeOver()
@@ -1262,6 +1279,17 @@ func (e *studio) advance(ticks int) {
 			e.remember()
 			e.redraw()
 			return
+		}
+		if e.runtimeMCP != nil {
+			e.runtimeEvents(wasDone)
+		}
+		if e.play.Tick <= maxPreviewTicks && e.canShareRuntime() {
+			e.tape = append(e.tape, e.nextInput)
+		}
+		if err := e.play.ScriptFault; err != nil {
+			e.status = e.scriptFaults(err)
+			e.failed = e.status
+			e.painted = image.Point{}
 		}
 		e.ticked()
 		quiet = quiet && e.sim.seen != playMark{}
@@ -1290,7 +1318,7 @@ func (e *studio) advance(ticks int) {
 		e.ticked()
 		return
 	}
-	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
+	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Scripts != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}

@@ -68,8 +68,12 @@ fn path_lamp_color(hit:LampHit,o:vec3<f32>,d:vec3<f32>)->vec3<f32>{
 // For sufficiently sharp reflections, the continuation ray owns the
 // area specular lobe. Diffuse and rough specular retain their analytic
 // integral. At the final bounce there will be no continuation ray.
-fn path_shade_lamp(k:u32,p:vec3<f32>,s:PathLobes,sharp:bool)->PathReflected{
-    var part=path_projected(k,p,s);
+fn path_filter_lamp(k:u32,p:vec3<f32>,light:PathReflected,sharp:bool)->PathReflected{
+    var part=path_projected(k,p,light);
     if sharp && rt_lights[k].direction_type.w>=1.5 {part.specular=vec3<f32>(0.0);}
     return part;
+}
+
+fn path_shade_lamp(k:u32,p:vec3<f32>,s:PathLobes,sharp:bool)->PathReflected{
+    return path_filter_lamp(k,p,path_local(k,p,s),sharp);
 }

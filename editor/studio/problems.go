@@ -33,15 +33,16 @@ import (
 // once they are fixed. The others are errors that happened: they stay until
 // they are dismissed, or fixed if Studio can tell.
 type problem struct {
-	key   string // tells it from the others
-	where string // an object, a file or a line of code
-	text  string
-	warn  bool
-	open  func()      // goes to where it is; nil for nowhere
-	event bool        // it happened, so it can be dismissed
-	fixed func() bool // of an event; nil if Studio cannot tell
-	fix   func()      // what the Fix button does; nil without one
-	how   string      // the same in words
+	key    string // tells it from the others
+	where  string // an object, a file or a line of code
+	text   string
+	warn   bool
+	open   func()      // goes to where it is; nil for nowhere
+	source func()      // opens the associated script without editing the scene
+	event  bool        // it happened, so it can be dismissed
+	fixed  func() bool // of an event; nil if Studio cannot tell
+	fix    func()      // what the Fix button does; nil without one
+	how    string      // the same in words
 }
 
 const (
@@ -57,17 +58,19 @@ type problems struct {
 	assets   []problem // of the last bake, from a background job
 	gameSaid string    // the problem that game comes from
 
-	seen      problemStamp
-	scanned   time.Time
-	stale     atomic.Bool // an asset changed
-	pending   bool        // some assets still load
-	checking  bool        // the job runs
-	listens   bool
-	scope     contract.ScopeID
-	held      map[uuid.UUID]*heldAsset
-	compiling bool   // the Go preview builds
-	reports   int    // of the asset library
-	building  uint64 // the log's line count when the build began
+	seen           problemStamp
+	scanned        time.Time
+	controllers    map[string]controllerCheck
+	checkedScripts time.Time
+	stale          atomic.Bool // an asset changed
+	pending        bool        // some assets still load
+	checking       bool        // the job runs
+	listens        bool
+	scope          contract.ScopeID
+	held           map[uuid.UUID]*heldAsset
+	compiling      bool   // the Go preview builds
+	reports        int    // of the asset library
+	building       uint64 // the log's line count when the build began
 	// openFile shows a line of code in another program; tests replace it.
 	openFile func(path string, line int) error
 }
@@ -103,6 +106,10 @@ func refusal(err error) bool {
 // note keeps an error that happened. Refusals only show in the status bar.
 func (e *studio) note(err error) {
 	if refusal(err) {
+		return
+	}
+	if failure, ok := errors.AsType[*project.ScriptLoadError](err); ok && e.scene != nil && e.play == nil {
+		e.scriptLoadFailed(failure)
 		return
 	}
 	e.happened(problem{key: "event/" + err.Error(), text: sentence(err)})
@@ -253,7 +260,7 @@ func (e *studio) toAsset(path string) func() {
 	}
 }
 
-// toCode opens a file of the Go program in the program the system has for it.
+// toCode opens a source file in the program the system has for it.
 func (e *studio) toCode(path string, line int) func() {
 	return func() {
 		open := e.out.openFile
@@ -271,8 +278,8 @@ func (e *studio) toCode(path string, line int) func() {
 func openCode(path string, _ int) error {
 	if info, err := os.Stat(path); err != nil {
 		return err
-	} else if !info.Mode().IsRegular() || filepath.Ext(path) != ".go" {
-		return errors.New("not a Go file")
+	} else if !info.Mode().IsRegular() || (filepath.Ext(path) != ".go" && filepath.Ext(path) != ".tmod") {
+		return errors.New("choose a Go or .tmod source file")
 	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -401,7 +408,7 @@ func (e *studio) pollProblems(now time.Time) {
 		return
 	}
 	stamp := e.problemStamp()
-	if stamp == o.seen && !o.pending && !o.stale.Load() {
+	if stamp == o.seen && !o.pending && !o.stale.Load() && !e.scriptsChanged(now) {
 		return
 	}
 	changed := o.stale.Swap(false)
@@ -490,7 +497,9 @@ func (e *studio) sceneProblems() []problem {
 		}
 	}
 	_, rules := st.Types().ByID(gameplay.GraphComponentID)
+	_, scripts := st.Types().ByID(gameplay.ScriptComponentID)
 	o := &e.out
+	var controllers map[string]controllerCheck
 	o.pending = false
 	for _, a := range o.held {
 		a.used = false
@@ -510,6 +519,28 @@ func (e *studio) sceneProblems() []problem {
 		id := st.ID(obj)
 		add := func(key, text string, warn bool) {
 			list = append(list, problem{key: id.String() + "/" + key, where: name(obj, id), text: text, warn: warn, open: e.toObject(id)})
+		}
+		if scripts {
+			if link, ok := st.Get(obj, gameplay.ScriptComponentID).(*gameplay.Script); ok {
+				file := link.File.String()
+				if controllers == nil {
+					controllers = make(map[string]controllerCheck)
+				}
+				check, seen := controllers[file]
+				if !seen {
+					check = e.checkController(file, o.controllers[file])
+					controllers[file] = check
+				}
+				if !st.Has(obj, world.TransformComponentID) {
+					add("script/transform", "An entity script needs a transform.", false)
+				}
+				if check.err != nil {
+					add("script", check.err.Error(), false)
+					if check.readable {
+						list[len(list)-1].source = e.openController(file, check.err)
+					}
+				}
+			}
 		}
 		for _, r := range refs {
 			if !st.Has(obj, r.ct.ID()) {
@@ -560,6 +591,7 @@ func (e *studio) sceneProblems() []problem {
 			}
 		}
 	}
+	o.controllers, o.checkedScripts = controllers, o.scanned
 	if e.flat && e.layout == nil {
 		for _, n := range e.nodes {
 			if n.role == map2d.Unsupported {

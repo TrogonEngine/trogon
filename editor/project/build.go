@@ -102,12 +102,6 @@ func (b Build) Run(ctx context.Context) (folder string, err error) {
 	if web {
 		program = "game.wasm"
 	}
-	if !mobile {
-		b.step("Building the program", 0, 0)
-		if err := b.compile(ctx, filepath.Join(tmp, program)); err != nil {
-			return "", err
-		}
-	}
 	data := tmp
 	if web || mobile {
 		data = filepath.Join(tmp, "data")
@@ -131,6 +125,18 @@ func (b Build) Run(ctx context.Context) (folder string, err error) {
 	}
 	if err := dst.Close(); err != nil { // Windows renames no open folder
 		return "", err
+	}
+	// Validate the actual copy, including prefab overrides, so an edit made
+	// during the Go build cannot change which scripts the game will see.
+	b.step("Checking entity scripts", 0, 0)
+	if err := checkGameScripts(ctx, data, files); err != nil {
+		return "", err
+	}
+	if !mobile {
+		b.step("Building the program", 0, 0)
+		if err := b.compile(ctx, filepath.Join(tmp, program)); err != nil {
+			return "", err
+		}
 	}
 	if mobile || web {
 		if err = b.portable(ctx, tmp, files); err != nil {
@@ -237,6 +243,9 @@ func gameFiles(files fs.FS) ([]string, error) {
 			return nil
 		case !d.Type().IsRegular():
 			return fmt.Errorf("%s is a link. Put the file itself into the project", name)
+		case path.Dir(name) == "tools" && path.Ext(name) == ".tmod":
+			// Project transform tools only run in Studio. Keep game and mod scripts elsewhere.
+			return nil
 		case strings.HasSuffix(name, ".screen.scenario.json"), path.Ext(name) == ".go" || slices.Contains([]string{"go.mod", "go.sum", "go.work", "go.work.sum"}, d.Name()):
 			return nil
 		}

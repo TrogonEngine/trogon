@@ -89,6 +89,40 @@ func TestLiveCatalog(t *testing.T) {
 	}
 }
 
+func TestAttachBeforeGameStarts(t *testing.T) {
+	dir := t.TempDir()
+	input := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"play","arguments":{"op":"look"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"play","arguments":{"op":"save"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"world","arguments":{"op":"list"}}}
+`
+	var out, log bytes.Buffer
+	if err := run([]string{"-attach", dir}, strings.NewReader(input), &out, &log); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 5 || !strings.Contains(lines[0], "2025-11-25") || !strings.Contains(lines[0], "op release") {
+		t.Fatal(out.String())
+	}
+	var listing struct{ Result struct{ Tools []tool } }
+	if err := json.Unmarshal([]byte(lines[1]), &listing); err != nil || len(listing.Result.Tools) != 1 || listing.Result.Tools[0].Name != "play" || !strings.Contains(lines[1], `"enum":["look","do","mark","back","try","release","history","edit","visual"]`) {
+		t.Fatal(lines[1], err)
+	}
+	if !strings.Contains(lines[2], "enable sharing") || !strings.Contains(lines[2], `"isError":true`) {
+		t.Fatal(lines[2])
+	}
+	for _, line := range lines[3:] {
+		if !strings.Contains(line, "live play supports") {
+			t.Fatal(line)
+		}
+	}
+	if err := run([]string{"-attach", dir, "-sdk-only"}, strings.NewReader(""), &out, &log); err == nil {
+		t.Fatal("conflicting modes accepted")
+	}
+}
+
 func TestOfflineCatalog(t *testing.T) {
 	e := &engine{socket: t.TempDir() + "/missing.sock"}
 	if got := e.refreshCatalog(); len(got) != len(agent.Methods()) || e.methods != nil {

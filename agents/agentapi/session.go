@@ -338,8 +338,18 @@ func untrusted(s, source string) agent.Text {
 	return t
 }
 
+func liveMethod(name string) bool {
+	return name != agent.MethodPlaySave && (strings.HasPrefix(name, "play.") || strings.HasPrefix(name, "session."))
+}
+
 // access checks that s may call m on the named world.
 func (p *Plugin) access(s *session, m agent.MethodInfo, world string) error {
+	if p.cfg.PlayOnly && !liveMethod(m.Name) {
+		return errorf(core.CodeDenied, "only live play is shared")
+	}
+	if m.Name == agent.MethodPlayEdit && !agent.Holds(s.scopes, agent.EditScope("play")) {
+		return errorf(core.CodeDenied, "live editing disabled for this agent")
+	}
 	if m.Mutates && p.readOnly.Load() {
 		return errorf(core.CodeDenied, "the server is in read-only mode")
 	}

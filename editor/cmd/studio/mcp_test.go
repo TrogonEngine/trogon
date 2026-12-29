@@ -1,0 +1,91 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+
+	"github.com/trogonengine/trogon/agents/mcpstdio"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/studio"
+)
+
+func TestAgentPlaytestMCP(t *testing.T) {
+	t.Setenv("PATH", "")
+	root := filepath.Join(t.TempDir(), "game")
+	if err := project.CreateFrom(root, "Test", "platformer"); err != nil {
+		t.Fatal(err)
+	}
+	requests := `{"jsonrpc":"2.0","id":0,"method":"tools/list"}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"trogon_report"}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"trogon_inspect","arguments":{"project":"other"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"trogon_inspect"}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"trogon_step","arguments":{"action":"forward","ticks":3}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"trogon_step","arguments":{"action":"right","ticks":20,"expect":"moved"}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"trogon_step","arguments":{"action":"idle","ticks":2,"expect":"goal"}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"trogon_report"}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"trogon_reset"}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"trogon_explore","arguments":{"ticks":200}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"wrong_tool"}}
+`
+	var out bytes.Buffer
+	if err := runPlaytestMCP(t.Context(), studio.NewPlaySession(root, project.FirstScene, "2d"), bytes.NewBufferString(requests), &out); err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(&out)
+	for i := 0; i < 13; i++ {
+		var msg struct {
+			ID     int
+			Error  *mcpstdio.Error
+			Result struct {
+				Tools           []mcpstdio.Tool
+				ProtocolVersion string
+				mcpstdio.ToolResult
+			}
+		}
+		if err := dec.Decode(&msg); err != nil || msg.ID != i {
+			t.Fatal(i, err, msg)
+		}
+		if (msg.Error != nil) != (i == 0 || i == 12) {
+			t.Fatal(i, msg)
+		}
+		r := msg.Result
+		if i == 1 && r.ProtocolVersion != "2025-11-25" || i == 2 && len(r.Tools) != 7 {
+			t.Fatal(i, r)
+		}
+		if i < 3 || i == 12 {
+			continue
+		}
+		if r.IsError != (i == 3 || i == 4 || i == 6) || len(r.Content) != 1 {
+			t.Fatal(i, r)
+		}
+		if r.IsError {
+			continue
+		}
+		var v map[string]any
+		if err := json.Unmarshal([]byte(r.Content[0].Text), &v); err != nil {
+			t.Fatal(err)
+		}
+		switch i {
+		case 5, 10:
+			if v["player"] != "Player" || v["tick"] != float64(0) {
+				t.Fatal(v)
+			}
+		case 9:
+			if v["ticks"] != float64(22) || v["failures"] != float64(1) {
+				t.Fatal(v)
+			}
+		case 11:
+			if v["ticks"] != float64(780) {
+				t.Fatal(v)
+			}
+		}
+	}
+	if dec.More() {
+		t.Fatal("unexpected extra response")
+	}
+}

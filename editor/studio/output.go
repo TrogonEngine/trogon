@@ -128,7 +128,9 @@ func (e *studio) problemSheet() {
 					e.redraw()
 				}
 			}}
-			if p.event {
+			if p.source != nil {
+				row.side = &popupItem{action{icon: "text", label: "Open script in editor"}, func() { e.closeSheet(); p.source() }}
+			} else if p.event {
 				row.side = &popupItem{action{icon: "close", label: "Dismiss"}, func() { e.dismiss(p.key) }}
 			} else if p.fix != nil && e.canFix() == nil {
 				row.side = &popupItem{action{icon: "check", label: "Fix"}, func() { e.closeSheet(); p.fix() }}
@@ -272,6 +274,10 @@ func (e *studio) paintProblems(p painter, list []problem) {
 		if it.event { // inside the row, so it comes first
 			x1 -= 24
 			p.iconButton(image.Rect(x1, r.Min.Y, x1+22, r.Max.Y), "close", 12, button{name: "Dismiss " + it.text, field: id + "/dismiss", do: func() { e.dismiss(it.key) }})
+		}
+		if it.source != nil {
+			x1 -= 24
+			p.iconButton(image.Rect(x1, r.Min.Y, x1+22, r.Max.Y), "text", 13, button{name: "Open script in editor", field: id + "/source", tip: "Open script in editor", do: it.source})
 		}
 		x1 = e.paintFix(p, r, x1, it)
 		x := r.Min.X + 6

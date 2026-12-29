@@ -3,6 +3,8 @@
 package render
 
 import (
+	"flag"
+	"hash/crc32"
 	"sync/atomic"
 	"testing"
 
@@ -12,13 +14,27 @@ import (
 	"github.com/trogonengine/trogon/render/internal/shadertest"
 )
 
+var (
+	dxilShard  = flag.Uint("dxil.shard", 1, "one-based DXIL shader shard to compile")
+	dxilShards = flag.Uint("dxil.shards", 1, "number of DXIL shader shards")
+)
+
 // The optional direct DXIL path bypasses the HLSL writer. Check the
 // actual vertex, fragment and compute entry points without a Windows host.
 func TestDXILTargets(t *testing.T) {
+	part, parts := *dxilShard, *dxilShards
+	if part < 1 || part > parts {
+		t.Fatalf("invalid DXIL shard %d/%d", part, parts)
+	}
 	var count atomic.Int64
 	// The shaders compile side by side. This group ends when all have.
 	t.Run("shaders", func(t *testing.T) {
 		for text, name := range builtinTargetSources(t) {
+			// Map iteration order varies between runners. Use the stable variant
+			// label so every shader and both shader models run on exactly one.
+			if uint(crc32.ChecksumIEEE([]byte(name)))%parts+1 != part {
+				continue
+			}
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				m, _, err := wgsl.Parse(text, wgsl.ParseOptions{})

@@ -600,6 +600,11 @@ func (e *studio) paintTop(p painter) {
 	const inset, gap = 4, 2
 	group := image.Rect(0, 0, cell*len(views)+2*inset+gap*(len(views)-1), 40)
 	commands := playWidth + 12 + saveWidth + 12 + 2*36
+	if e.canShareRuntime() {
+		stop, _ := e.stopButton(w, edge, mid)
+		// Pause, Step, Speed, Full window and the optional live control.
+		commands = stop.Dx() + 8 + 4*36 + runtimeButtonWidth + 2
+	}
 	left := min((w-group.Dx())/2-16, edge-commands-12-group.Dx())
 	group = group.Add(image.Pt(left, mid-group.Dy()/2))
 	next := group.Min.X + inset
@@ -669,7 +674,10 @@ func (e *studio) paintTop(p painter) {
 		if e.held {
 			mode = "Paused"
 		}
-		p.put(image.Rect(group.Max.X+8, 0, e.paintPlayButtons(p, r)-12, topH), p.playMode(mode, group.Max.X+8, r.Min.X), theme.Small, theme.Orange, true, alignRight)
+		from, to := group.Max.X+8, e.paintPlayButtons(p, r)-12
+		if to > from {
+			p.put(image.Rect(from, 0, to, topH), p.playMode(mode, to-from), theme.Small, theme.Orange, true, alignRight)
+		}
 		return
 	}
 	r := e.paintPlayMore(p, image.Rect(edge-playWidth, mid-17, edge, mid+17))

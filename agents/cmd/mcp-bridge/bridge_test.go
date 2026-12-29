@@ -410,7 +410,9 @@ func buildAndVerify(t *testing.T, c *mcpClient) (before, after *image.NRGBA) {
 	// A named world, built through one batch, verified as text and image.
 	c.ok("world", "create", map[string]any{"world": "edit:room1"}, nil)
 	cam := map[string]any{"eye": [3]float32{7, 6, 9}, "target": [3]float32{0, 0.5, 0}}
-	before = decodeCapture(t, c.ok("viewport", "capture", map[string]any{"world": "edit:room1", "camera": cam, "width": 160, "height": 90}, nil))
+	// Compare completed frames. Under the race detector a software draw can
+	// exhaust the per-attempt settle time while pipelines are still pending.
+	before = decodeCapture(t, c.ok("viewport", "capture", map[string]any{"world": "edit:room1", "camera": cam, "width": 160, "height": 90, "settle": true}, nil))
 	var br agent.BatchResult
 	c.ok("cmd", "batch", map[string]any{"world": "edit:room1", "label": "first room", "idempotency_key": "room1-v1",
 		"commands": roomCommands()}, &br)
@@ -427,7 +429,7 @@ func buildAndVerify(t *testing.T, c *mcpClient) (before, after *image.NRGBA) {
 	if len(desc.Visible) != 5 {
 		t.Errorf("describe: %d visible, want the 5 parts of the room: %+v", len(desc.Visible), desc.Visible)
 	}
-	r := c.ok("viewport", "capture", map[string]any{"world": "edit:room1", "width": 160, "height": 90, "with_ids": true}, nil)
+	r := c.ok("viewport", "capture", map[string]any{"world": "edit:room1", "width": 160, "height": 90, "with_ids": true, "settle": true}, nil)
 	after = decodeCapture(t, r)
 	if b := after.Bounds(); b.Dx() != 160 || b.Dy() != 90 {
 		t.Errorf("capture size %v", b)

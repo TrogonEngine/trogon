@@ -91,10 +91,10 @@ func TestBuild(t *testing.T) {
 // the same names.
 func TestGameFilesKeepAssets(t *testing.T) {
 	files := fstest.MapFS{}
-	want := []string{"assets/node_modules/b.png", "assets/testdata/a.png", "assets/tree.png", "assets/vendor/rock.png", "screens/vendor/x.screen"}
+	want := []string{"assets/node_modules/b.png", "assets/testdata/a.png", "assets/tree.png", "assets/vendor/rock.png", "mods/sprint/game.tmod", "screens/vendor/x.screen", "scripts/lift.tmod", "tools/icon.png"}
 	for _, name := range append([]string{
 		"go.mod", "main.go", "main_test.go", "testdata/golden.png", "vendor/modules.txt", "vendor/example.test/x/x.png",
-		"web/package.json", "web/node_modules/x/x.js",
+		"tools/line.tmod", "web/package.json", "web/node_modules/x/x.js",
 	}, want...) {
 		files[name] = &fstest.MapFile{}
 	}

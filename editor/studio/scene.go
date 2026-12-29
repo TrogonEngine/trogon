@@ -81,10 +81,16 @@ type session struct {
 	// group holds a multiple selection in the order it was picked. It is
 	// empty while only the current node is selected. Set it as a whole: marks
 	// notices another slice, not another ID in the same one.
-	group []uuid.UUID
-	marks groupMarks
-	logic logicPanel
-	held  bool // Play is paused
+	group      []uuid.UUID
+	marks      groupMarks
+	logic      logicPanel
+	held       bool // Play is paused
+	playFlat   bool // the projection in which Play began
+	runtimeMCP *runtimeLink
+	tape       []previewInput
+	nextInput  previewInput
+	restoring  *previewInput
+	editedRun  bool
 	// alone holds the objects that are shown without the rest.
 	alone map[uuid.UUID]bool
 	// byHand holds the fields that the user changed in the running copy.
@@ -345,9 +351,20 @@ func (s *session) toggle() error {
 	s.held = false
 	s.logic.wire = 0
 	if s.play == nil {
+		s.playFlat = s.flat
 		step := s.script
 		if step == nil && s.route != nil {
-			step = s.route.Step
+			run := s.route
+			step = func(st world.Store, tick uint64) error {
+				if f := s.restoring; f != nil && f.Agent {
+					return run.StepInput(st, tick, f.Buttons)
+				}
+				if l := s.runtimeMCP; l != nil && l.driving {
+					s.nextInput = previewInput{Agent: true, Buttons: l.buttons}
+					return run.StepInput(st, tick, l.buttons)
+				}
+				return run.Step(st, tick)
+			}
 		}
 		if step == nil && s.walk != nil {
 			step = s.walk.Step
@@ -355,6 +372,7 @@ func (s *session) toggle() error {
 		if step == nil && s.simulate != nil {
 			step = s.simulate()
 		}
+		s.tape, s.editedRun = nil, false
 		p, err := s.scene.StartPreview(step)
 		if err != nil {
 			return err
@@ -367,7 +385,7 @@ func (s *session) toggle() error {
 	}
 	p := s.play
 	s.play = nil
-	return p.Stop()
+	return errors.Join(s.stopRuntimeMCP(), p.Stop())
 }
 
 func (s *session) move(axis int, delta float32) error {

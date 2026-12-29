@@ -1,0 +1,9 @@
+// Select the first step, then the other steps in order.
+var rise = 0.2
+var run = 0.4
+
+func move() {
+    x = firstX
+    y = firstY + (index - 1) * rise
+    z = firstZ + (index - 1) * run
+}

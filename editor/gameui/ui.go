@@ -30,6 +30,7 @@ type Config struct {
 type UI struct {
 	*game.UI
 	shift bool
+	menus []menuState
 	held  map[platform.Key]game.Button // what each key was when it went down
 }
 
@@ -98,6 +99,8 @@ var keyboard = map[platform.Key]game.Button{
 // game should act on the others. Escape and Start open pause.screen, if the
 // folder has one.
 func (u *UI) Input(ev core.InputEvent) bool {
+	u.rememberMenu()
+	defer u.rememberMenu()
 	down := ev.Kind == core.InputPress
 	switch {
 	case ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0:

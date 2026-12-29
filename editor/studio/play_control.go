@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -35,6 +36,9 @@ func (e *studio) canStep() error {
 	if err := e.canPause(); err != nil {
 		return err
 	}
+	if e.agentDriving() {
+		return errors.New("stop sharing before stepping manually")
+	}
 	if !e.held {
 		return errors.New("pause first")
 	}
@@ -44,6 +48,15 @@ func (e *studio) canStep() error {
 func (e *studio) togglePause() {
 	if err := e.canPause(); err != nil {
 		e.fail(err)
+		return
+	}
+	if e.agentDriving() {
+		// A local pause always wins, even during an outstanding play.do.
+		err := e.stopRuntimeMCP()
+		e.hold(true)
+		if err != nil {
+			e.fail(err)
+		}
 		return
 	}
 	e.hold(!e.held)
@@ -110,9 +123,11 @@ func (e *studio) paintPlayButtons(p painter, stop image.Rectangle) int {
 		}
 		return ""
 	}
-	draw("step", false, !e.held, button{name: "Step one frame", shortcut: key("."), field: "play/step", do: e.stepPlay})
+	draw("step", false, e.canStep() != nil, button{name: "Step one frame", shortcut: key("."), field: "play/step", do: e.stepPlay})
 	name, icon := "Pause", "pause"
-	if e.held {
+	if e.agentDriving() {
+		name = "Pause and stop sharing"
+	} else if e.held {
 		name, icon = "Go on", "play"
 	}
 	draw(icon, e.held, false, button{name: name, shortcut: key("Space"), field: "play/pause", do: e.togglePause})
@@ -137,7 +152,7 @@ func (e *studio) paintPlayMore(p painter, r image.Rectangle) image.Rectangle {
 func (e *studio) playMenu(at image.Point) {
 	list := e.commandList()
 	var items []popupItem
-	for _, it := range [][2]string{{"play.toggle", "play"}, {"play.view", "camera"}, {"play.keep", "check"}, {"play.watch", "eye"}, {"play.full", "selection"}, {"game.build", "screen"}} {
+	for _, it := range [][2]string{{"play.toggle", "play"}, {"play.view", "camera"}, {"play.keep", "check"}, {"play.watch", "eye"}, {"play.agent", "play"}, {"play.full", "selection"}, {"game.build", "screen"}} {
 		c := findCommand(list, it[0])
 		label := c.label
 		if c.id == "play.toggle" {
@@ -167,6 +182,13 @@ func (e *studio) playToggled(changes *playResult) {
 	}
 	e.dropKept()
 	e.out.events = slices.DeleteFunc(e.out.events, func(p problem) bool { return p.key == "play" })
+	// Play may have loaded a repaired file before the next disk check.
+	if len(e.out.controllers) > 0 {
+		e.out.live = slices.DeleteFunc(e.out.live, func(p problem) bool {
+			return strings.HasSuffix(p.key, "/script") || strings.HasSuffix(p.key, "/script/transform")
+		})
+		e.out.pending = true
+	}
 }
 
 // starter is what Play from here puts where the view stands.

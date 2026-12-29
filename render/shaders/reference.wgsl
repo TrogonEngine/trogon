@@ -809,7 +809,11 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         let k=source-2u;
                         index=k;
                         let site=select(pos,route.pos,path!=0u);
-                        var local=vec3<f32>(0.0);
+                        // Both material models use the same projected image
+                        // and beam. Keep one copy of their filtering code.
+                        var incident:PathReflected;
+                        var diffuse=vec3<f32>(1.0);
+                        var skip_gloss=false;
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
                         if scene {
@@ -817,13 +821,16 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             var surface=scene_lobes;
                             surface.n=facing;
                             surface.v=route.rotation*(-d);
-                            var part=path_shade_lamp(k,site,surface,sharp);
-                            if path==0u && through_caster>0u && ref_mapped(pairs,k,h.inst) {part.specular=vec3<f32>(0.0);}
-                            local=surface.diffuse*part.diffuse+part.specular;
+                            incident=path_local(k,site,surface);
+                            diffuse=surface.diffuse;
+                            skip_gloss=sharp;
+                            if path==0u && through_caster>0u && ref_mapped(pairs,k,h.inst) {incident.specular=vec3<f32>(0.0);}
                         }
 #endif
 #endif
-                        if !scene {local=local_target(k,site,facing,route.rotation*(-d));}
+                        if !scene {incident.diffuse=local_irradiance(k,site,facing,route.rotation*(-d));}
+                        let part=path_filter_lamp(k,site,incident,skip_gloss);
+                        let local=diffuse*part.diffuse+part.specular;
                         if !any(local>vec3<f32>(0.0)) {continue;}
                         lamp=ref_spectrum(local,basis);
 #ifdef REFERENCE_CONNECT
@@ -870,10 +877,12 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             let lit=response*light;
             if separate && !in_scatter {passes[min(bounce,1u)]+=beta*glow;}
             if (bounce==0u){direct+=beta*lit;emissive+=beta*glow;}else{indirect+=beta*(lit+glow);}
+            let rnd=ref_pair(q,dim+4u,sample_id+2u,0u);
+            let pick=ref_pair(q,dim+5u,sample_id+3u,0u).x;
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
             if scene {
-                let next=path_bounce(scene_lobes,ref_pair(q,dim+5u,sample_id+3u,0u).x,ref_pair(q,dim+4u,sample_id+2u,0u));
+                let next=path_bounce(scene_lobes,pick,rnd);
                 see_lamps=sharp && next.gloss;
                 // The map holds what the diffuse lobe gathers, not the gloss.
                 if !next.gloss {gather_origin=grid!=0u && g==0u && !carries;through_caster=0u;}
@@ -884,9 +893,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
 #endif
 #endif
-            let rnd=ref_pair(q,dim+4u,sample_id+2u,0u);
             see_lamps=false;
-            if(ref_pair(q,dim+5u,sample_id+3u,0u).x<probability){
+            if(pick<probability){
                 see_lamps=visible_lamps;
                 beta*=specular/max(probability,1e-10);
                 d=cone_dir(reflected_direction(d,n),hit_rough*hit_rough,rnd);

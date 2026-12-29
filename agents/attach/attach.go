@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/trogonengine/trogon/agents/agentapi"
@@ -22,11 +21,14 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
-// AgentID is the name under which an agent connects.
-const AgentID = "player"
+// Enabled reports whether this build can host a development connection.
+const Enabled = true
 
 // Config is where agents connect.
 type Config struct {
+	// Access sets the read, control, edit or off level per client for a
+	// play-only host. A nil map preserves the general attach API.
+	Access map[string]string
 	// Dir holds the socket and the token, both for this user only. It is
 	// made if it is missing. Keep the path short: a socket's name has a limit
 	// of about 100 bytes.
@@ -42,12 +44,45 @@ type Config struct {
 }
 
 // New returns the plugin. The game sets an [agent.Playable] resource.
-func New(c Config) (core.Plugin, error) {
+func New(c Config) (Plugin, error) {
 	if c.Dir == "" {
 		return nil, errors.New("attach: no folder for the agent's socket")
 	}
 	if err := os.MkdirAll(c.Dir, 0o700); err != nil {
 		return nil, err
+	}
+	if c.Access != nil {
+		var granted []agentapi.Token
+		for _, id := range []string{AgentID, "codex", "claude"} {
+			level := c.Access[id]
+			if level == "" {
+				level = "control"
+			}
+			if level == "off" {
+				continue
+			}
+			scopes := []agent.Scope{agent.ScopeRead, agent.ScopeCapture}
+			switch level {
+			case "edit":
+				scopes = append(scopes, agent.EditScope("play"))
+				fallthrough
+			case "control":
+				scopes = append(scopes, agent.ScopeSim)
+			case "read":
+			default:
+				return nil, fmt.Errorf("invalid access for %s", id)
+			}
+			t := agentapi.Token{AgentID: id, Token: rand.Text(), Scopes: scopes}
+			data, err := json.Marshal(map[string][]agentapi.Token{"tokens": {t}})
+			if err != nil {
+				return nil, err
+			}
+			if err = core.WriteFileAtomic(ClientFile(c.Dir, id), data); err != nil {
+				return nil, err
+			}
+			granted = append(granted, t)
+		}
+		return agentapi.NewPlugin(agentapi.Config{SocketPath: Socket(c.Dir), Tokens: granted, PlayOnly: true, StepOnly: !c.Window, PlayPace: c.Window, Logger: c.Logger}), nil
 	}
 	if err := token(TokenFile(c.Dir)); err != nil {
 		return nil, err
@@ -93,9 +128,3 @@ func Drive(ctx context.Context, app *core.App, plugin core.Plugin) error {
 	}
 	return errors.Join(err, app.Shutdown())
 }
-
-// Socket is the socket in dir.
-func Socket(dir string) string { return filepath.Join(dir, "agent.sock") }
-
-// TokenFile is the token file in dir.
-func TokenFile(dir string) string { return filepath.Join(dir, "tokens.json") }

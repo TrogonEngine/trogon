@@ -2400,6 +2400,22 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 52,
+      "name": "gameplay.script",
+      "package": "github.com/trogonengine/trogon/core/gameplay",
+      "go_type": "Script",
+      "version": 1,
+      "fingerprint": "e3bf094b9a8cd2d2",
+      "fields": [
+        {
+          "id": 1,
+          "name": "file",
+          "kind": "text",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }

@@ -26,6 +26,8 @@
     "perf.stats": "access=3 mutates=false",
     "play.back": "access=5 mutates=true",
     "play.do": "access=5 mutates=true",
+    "play.edit": "access=5 mutates=true",
+    "play.history": "access=3 mutates=false",
     "play.look": "access=3 mutates=false",
     "play.mark": "access=5 mutates=false",
     "play.release": "access=5 mutates=true",
@@ -125,6 +127,8 @@
     "MethodPerfStats": "\"perf.stats\"",
     "MethodPlayBack": "\"play.back\"",
     "MethodPlayDo": "\"play.do\"",
+    "MethodPlayEdit": "\"play.edit\"",
+    "MethodPlayHistory": "\"play.history\"",
     "MethodPlayLook": "\"play.look\"",
     "MethodPlayMark": "\"play.mark\"",
     "MethodPlayRelease": "\"play.release\"",
@@ -686,6 +690,19 @@
       "name": "string",
       "off": "bool,omitempty"
     },
+    "PlayActivity": {
+      "Agent": "string",
+      "Count": "int",
+      "Edit": "*agent.PlayEditParams",
+      "Ended": "string",
+      "Film": "int",
+      "Index": "int",
+      "Mark": "string",
+      "Method": "string",
+      "Picture": "bool",
+      "Session": "uint32",
+      "Step": "*agent.PlayStep"
+    },
     "PlayBackParams": {
       "mark": "string"
     },
@@ -696,6 +713,10 @@
       "steps": "[]agent.PlayStep",
       "stop": "[]string,omitempty",
       "width": "int,omitempty"
+    },
+    "PlayEditParams": {
+      "object": "string",
+      "position": "[]float32"
     },
     "PlayEvent": {
       "detail": "string,omitempty",
@@ -798,12 +819,16 @@
     },
     "Playable": {
       "About": "string",
+      "Activity": "func(agent.PlayActivity)",
       "Controls": "*core.ActionMap",
+      "Edit": "func(agent.PlayEditParams) error",
       "Events": "*agent.PlayLog",
+      "History": "func() interface {}",
       "Knobs": "[]agent.PlayKnob",
       "Mark": "func() (func() error, error)",
       "Overlay": "func() *image.RGBA",
-      "See": "func() interface {}"
+      "See": "func() interface {}",
+      "View": "agent.PlayView"
     },
     "Precondition": {
       "entity": "uuid.UUID",

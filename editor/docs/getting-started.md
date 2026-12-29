@@ -197,15 +197,15 @@ Press **?** for the list of all shortcuts. Choose a row, then press the new key.
 
 ### Look around the scene
 
-The axes in the top right corner of the 3D view turn with it. Click an end to look from that side: X is right, Y is top and Z is front. The ends without a letter are the opposite sides. Click the end in front again to see the other side.
+The small cube in the top right corner turns with the camera. Click a face to look from that side. Click the same face again to see the opposite side. Hover over the cube to reveal the other directions and the perspective toggle.
 
 Press **O** to turn perspective off. Things then keep their size at any distance, which helps to line them up. From the front, back, left or right the grid stands upright behind the scene, and dragging an object moves it up, down and sideways. The sun casts no shadows while perspective is off. Press **O** again to go back.
 
 ### Tools and icons in the 3D view
 
-The buttons beside **View** choose the handles: move, rotate or scale. The globe switches between the axes of the world and those of the object, and the grid turns snapping on or off. They have the keys **G**, **R**, **S** and **L**.
+Choose **Move** (**G**), **Rotate** (**R**) or **Scale** (**S**) beside **View**. Drag an arrow to move along one axis or a translucent square to move in a plane. Drag a ring to rotate or a solid square to scale. The globe (**L**) switches between the axes of the world and those of the object. The grid turns snapping on or off.
 
-Lights, cameras and empty objects have no shape of their own, so Studio shows an icon where they stand. Click an icon to select the object. Your game does not show the icons. **3D view buttons** in the settings turns off the icons, the tools and the axes together.
+Lights, cameras and empty objects have no shape of their own, so Studio shows an icon where they stand. Click an icon to select the object. Your game does not show the icons. **3D view buttons** in the settings turns off the icons, the tools and the view cube together.
 
 ### More ways to see the scene
 
@@ -257,6 +257,12 @@ Values that do nothing with the current settings are hidden. Choose another **Ty
 
 A value that points to an object, a mesh or a material has a pointer button. Click it, then click an object in the view or in the hierarchy. The arrow beside it goes to the object it points to.
 
+### Attach an entity script
+
+Try **New project → Scripted lift**. Press **F5** to see the lift and its cargo move. In your own project, select an object and choose **Add component → Entity script (.tmod) → Create and attach**. Save the scene to keep the link to the new file in `scripts/`.
+
+During Studio Play, select one object and click its script in the Inspector. **Reload this instance** applies a source edit to that object and keeps matching variables. Start Play again to pick up edits on every object. See the [script guide](../../docs/guides/studio-tools.md#move-an-object-during-play) for the Go preview, exports and the separate transform tools.
+
 ### Write a component
 
 **Add component → New Go component** makes `components/<name>/` in the project and opens the file. Give the component to your program with `starter.Main(<name>.New())`. After a change of its fields, run `go generate ./...`. Studio cannot show it in the Inspector, because Studio was built without it.
@@ -273,7 +279,35 @@ The Go preview plays the scenes as they were last saved. The status bar says so 
 
 In the Go preview the running game has the keyboard. Pause it with the button in the top bar. While it is paused, **Space** and **.** work too. A frame may take as long as it needs, for example to load a level or while the game stands at a breakpoint. After three seconds the status bar says that the game is busy; Stop ends it.
 
+#### Agent playtest
+
+Save the scene, stop Play and open the arrow beside **Play → Agent playtest**. Choose **Run 2D playtest** for a side-view platformer or **Run 3D playtest** for a walking character. The agent runs locally on a copy. **Esc** stops the test and keeps your last completed report.
+
+Select a finding to see the inputs from spawn and whether replay reproduced it. **Open script** takes you to the controller for a script error. Fix it, save and choose **Run again**. The new result replaces the previous playtest entry for this scene in **Problems**. **Copy report** puts JSON on the clipboard. When the agent reaches a 2D goal, click **Goal reached** to see the route.
+
+The agent runs Studio physics, graphs and linked entity scripts. A scene without a player gets an idle test. See [Agent playtest](../../docs/guides/studio-tools.md#agent-playtest) for coverage limits, severity and command-line use.
+
+To share the game you're playing, click **MCP → Share this Play session** beside Pause in a development build. Choose **OpenAI Codex** or **Claude Code**, copy the setup command into your terminal and reopen the client. Ask the agent to inspect the game using `play` with `op: look`, play using `do` and return control with `release`. **Stop sharing** disconnects the clients while keeping the game open. See [Live runtime](../../docs/guides/studio-tools.md#live-runtime) for standalone games and build instructions.
+
+Ask the agent to capture the game view with `{"op":"look","picture":true}` or add `"film":6` to a move for a frame every six ticks. Studio leaves the editor panels out of these images. Open **MCP → Live playtest report** to review recent inputs, falls and script failures. After stopping Play, find the report in **Play → Agent playtest**. Use **Copy report** to keep the JSON before sharing again or closing Studio.
+
+Ask the agent to save a checkpoint with `mark`, retry a move with `back` or compare routes with `try`. Studio restores the same tick after testing the alternatives. [Checkpoint examples](../../docs/guides/studio-tools.md#checkpoints-and-alternate-routes)
+
+To see each action, open **MCP → Agent step history**. Search for an action, outcome or tick. Select a step to check how far the player moved or why a command ended early. After stopping Play, open **Play → Agent playtest → Agent step history**. **Sessions** switches between runs and individual plans. Studio keeps up to eight sessions for this scene in its local cache.
+
+Choose **Replay** to review the recorded game view. Drag the time bar or select **Next issue** to jump to a failure. Choose **Keep pictures** if you want the images available after restarting Studio. For runs recorded from the first tick, stop Play and use **Compare run** to repeat the moves on a private copy of the saved scene. [Replay controls and limits](../../docs/guides/studio-tools.md#replay-and-compare)
+
+Use **Live runtime → Client permissions** before sharing and **MCP → Client activity** to see who is connected. Use **Agent playtest → Standalone game activity** for a separate starter game. Eligible checkpoints survive a restart under **Agent playtest → Saved checkpoints**.
+
+To turn a complete recording into a regression test, stop Play and choose **Replay → Save test**. Keep **Run regression tests** open while fixing the script to see the new result after saving. [Regression tests and command-line use](../../docs/guides/studio-tools.md#regression-tests)
+
+For a separate test, save your scene, switch to the matching 2D or 3D view and open **Agent playtest**. Under **External MCP access**, choose your client beside **Saved scene** and copy the setup command. Run the command in your terminal. The client starts a headless simulation of that saved scene. Studio never launches either client.
+
+Ask the agent to call `trogon_inspect`, try moves and call `trogon_publish`. Reopen **Agent playtest → Open MCP report** for the same scene and view. Use **Run again** to replay the test against your latest saved changes. [See available tools and remote setup](../../docs/guides/studio-tools.md#external-mcp-access).
+
 #### Problems and log
+
+Press **Ctrl+Shift+M** to inspect [entity script errors](../../docs/guides/studio-tools.md#move-an-object-during-play). Select a row to find the object or click **Open script in editor** to open its `.tmod` file. In edit mode, saving a correction clears the error automatically. During Play, use **Reload this instance** in the Inspector to resume a paused script.
 
 The two buttons at the left of the status bar open a panel below the view. **Problems** lists missing assets, references to objects that are gone, rules that do not work, assets that did not convert, and errors of the Go build or a crash of the game. Click a row to select the object, open the asset or open the Go file. A row goes away when its cause is fixed. Errors that happened, such as a failed save, have a button to dismiss them. Only the scene in front is checked. **Log** keeps the last 5000 lines. It follows new lines until you scroll up. In a small window, the graph panel hides while this panel is open.
 

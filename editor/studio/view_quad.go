@@ -293,23 +293,8 @@ func (e *studio) shootPicture(r *render.Renderer, pk *gfx.Packets) {
 	if !ok || src == nil {
 		return
 	}
-	skip := make(map[uuid.UUID]bool, len(e.view.gridIDs))
-	for id := range e.view.gridIDs {
-		skip[id] = true
-	}
-	st := e.view.store()
-	for i, proxy := range e.view.cubes {
-		if i < len(e.nodes) && e.nodes[i].mesh.Mesh == (uuid.UUID{}) {
-			skip[st.ID(proxy)] = true
-		}
-	}
 	w.tries++
-	var img *image.RGBA
-	var done bool
-	var err error
-	e.withoutHelp(r, func() {
-		img, done, err = e.shoot(r, src, photo{view: lookFrom(&e.view, w.size), size: w.size, skip: skip, even: e.view.ortho})
-	})
+	img, done, err := e.scenePicture(r, src, w.size)
 	e.painted = image.Point{}
 	if err == nil && !done && w.tries < shotTries {
 		return
@@ -324,6 +309,26 @@ func (e *studio) shootPicture(r *render.Renderer, pk *gfx.Packets) {
 		return
 	}
 	e.status = "Saved the picture    /    " + shortPath(path)
+}
+
+func (e *studio) scenePicture(r *render.Renderer, src *gfx.FramePacket, size image.Point) (*image.RGBA, bool, error) {
+	skip := make(map[uuid.UUID]bool, len(e.view.gridIDs))
+	for id := range e.view.gridIDs {
+		skip[id] = true
+	}
+	st := e.view.store()
+	for i, proxy := range e.view.cubes {
+		if i < len(e.nodes) && e.nodes[i].mesh.Mesh == (uuid.UUID{}) {
+			skip[st.ID(proxy)] = true
+		}
+	}
+	var img *image.RGBA
+	var done bool
+	var err error
+	e.withoutHelp(r, func() {
+		img, done, err = e.shoot(r, src, photo{view: lookFrom(&e.view, size), size: size, skip: skip, even: e.view.ortho})
+	})
+	return img, done, err
 }
 
 func writePicture(path string, img image.Image) (err error) {

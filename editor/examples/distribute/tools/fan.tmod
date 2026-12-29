@@ -1,0 +1,10 @@
+// Spread the local rotations evenly around the centre of the selection.
+var degrees = 90
+
+func move() {
+    if count > 1 {
+        yaw = lerp(-degrees / 2, degrees / 2, (index - 1) / (count - 1))
+    } else {
+        yaw = degrees
+    }
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 // Scene binds an edit document to its source identity. Close the Document
@@ -113,6 +114,18 @@ func (s *Scene) Play() (*core.World, error) {
 	dst, _ := world.StoreOf(play)
 	if _, err := world.Clone(dst, src, core.SnapshotPersist, nil); err != nil {
 		return nil, errors.Join(err, app.DestroyWorld(play))
+	}
+	if set, ok := play.Resource[*scripting.Bindings](); ok {
+		scripts, err := readSceneScripts(s.Root, dst)
+		if err == nil {
+			err = bindScripts(set, scripts)
+		}
+		if err != nil {
+			return nil, errors.Join(err, app.DestroyWorld(play))
+		}
+		if len(scripts) != 0 {
+			dst.Propagate()
+		}
 	}
 	return play, nil
 }

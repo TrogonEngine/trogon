@@ -39,7 +39,8 @@ func (plugin) Build(a *core.App) error {
 	return a.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
 		Decl: core.System{
 			Name:   "game.@name@",
-			Before: []string{"world.propagate"},
+			// The starter runs visual graphs, entity scripts and then propagation.
+			Before: []string{"gameplay.run"},
 			Reads:  core.Types(core.T[@Type@]()),
 			Writes: core.Types(core.T[world.Transform]()),
 		},

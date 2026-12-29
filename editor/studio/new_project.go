@@ -20,7 +20,7 @@ func (e *studio) template() project.Template {
 	return t
 }
 
-var templateIcons = map[string]string{"empty": "scene-file", "first-person": "person", "platformer": "tile", "menu": "screen"}
+var templateIcons = map[string]string{"empty": "scene-file", "first-person": "person", "lift": "scene-file", "platformer": "tile", "menu": "screen"}
 
 // askTemplate asks what a new project starts with. The next question is its
 // name.

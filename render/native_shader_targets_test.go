@@ -15,8 +15,12 @@ import (
 // Compile the renderer's hardware traversal, including the acceleration
 // binding and intersection loop, on hosts without DX12 or Metal.
 func TestNativeRayTargets(t *testing.T) {
-	for _, name := range []string{"rt.wgsl", "reference.wgsl", "reference.wgsl.connect", "reference.wgsl.skin", "caustics_trace.wgsl", "path_trace.wgsl", "pixel_gi.wgsl"} {
+	for _, name := range []string{
+		"rt.wgsl", "rt.wgsl.volumes", "reference.wgsl", "reference.wgsl.volumes",
+		"reference.wgsl.connect", "reference.wgsl.skin", "caustics_trace.wgsl", "path_trace.wgsl", "pixel_gi.wgsl",
+	} {
 		t.Run(name, func(t *testing.T) {
+			name, volumes := strings.CutSuffix(name, ".volumes")
 			name, connect := strings.CutSuffix(name, ".connect")
 			name, skin := strings.CutSuffix(name, ".skin")
 			text, _ := builtinFile(name)
@@ -24,13 +28,19 @@ func TestNativeRayTargets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			code, err := preprocess(src.text, func(s string) bool {
-				return s == "NATIVE_RAYS" || s == lightSwitch || connect && s == "REFERENCE_CONNECT" || skin && s == "REFERENCE_SKIN"
-			})
+			var code string
+			if volumes {
+				code, err = volumeRaySource(src.text, name == "reference.wgsl", true)
+			} else {
+				code, err = preprocess(src.text, func(s string) bool {
+					return s == "NATIVE_RAYS" || s == lightSwitch || connect && s == "REFERENCE_CONNECT" || skin && s == "REFERENCE_SKIN"
+				})
+				code = nativeRayPrefix + code
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			m, _, err := wgsl.Parse(nativeRayPrefix+code, wgsl.ParseOptions{})
+			m, _, err := wgsl.Parse(code, wgsl.ParseOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
