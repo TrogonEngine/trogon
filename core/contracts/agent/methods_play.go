@@ -32,7 +32,7 @@ const (
 // playMethods are the methods this file adds; [Methods] lists them.
 func playMethods() []MethodInfo {
 	return []MethodInfo{
-		{MethodPlayProfile, AccessRead, false, "Rank objects in the shared scene by ram, gpu, triangles, components or logic. Use object for details and sample_ticks to observe upcoming ticks without driving Play."},
+		{MethodPlayProfile, AccessRead, false, "Rank scene objects by RAM, GPU uploads or logic time."},
 		{MethodPlayHistory, AccessRead, false, "Recent actions, clients and performance."},
 		{MethodPlayEdit, AccessSim, true, "Move a live object by ID in local metres."},
 		{MethodPlayLook, AccessRead, false, "Game, controls, state and events. picture adds a PNG."},

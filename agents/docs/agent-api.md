@@ -162,6 +162,7 @@ API version 0.1.0. Every call is one JSON-RPC 2.0 request line; open a session f
 | `files.history` | files |  | Every recorded change to the asset root's files with its time, newest first, for all files or those under a path. Each row has the version that files.read and files.restore take.<br>`{"under":"scenes/room1.scene","limit":20}` |
 | `files.read` | files |  | Read a text file as it was at a version, or just before it (before). Needs a host that keeps file contents (-agent-file-history).<br>`{"path":"scenes/room1.scene","version":"k3v9x2m4q7ab.12","before":true}` |
 | `files.restore` | files | yes | Roll the files under a path, or all, back to a version, or to just before it (before): write older contents back, bring back deleted files, delete files added since. Try dry_run first. The restore is recorded too, so it can be undone.<br>`{"under":"scenes/room1.scene","version":"k3v9x2m4q7ab.12","before":true,"dry_run":true}` |
+| `play.profile` | read |  | Rank scene objects by RAM, GPU uploads or logic time.<br>`{"sort":"ram","limit":10}` |
 | `play.history` | read |  | Recent actions, clients and performance.<br>`{}` |
 | `play.edit` | sim and edit:play | yes | Move a live object by ID in local metres.<br>`{"object":"0193a000-0000-7000-8000-000000000003","position":[0,1,2]}` |
 | `play.look` | read |  | Game, controls, state and events. picture adds a PNG.<br>`{}` |
