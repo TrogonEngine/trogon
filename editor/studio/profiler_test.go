@@ -139,6 +139,24 @@ func TestObjectProfilerShares(t *testing.T) {
 	}
 }
 
+func TestObjectProfilerNonSpatial(t *testing.T) {
+	_, e := newGrove(t, nil)
+	e.openProfiler()
+	typeSheet(e, e.graph.host.String())
+	if len(e.sheet.all) != 1 || e.sheet.all[0].label != "Grove" {
+		t.Fatal("missing graph host", sheetText(e))
+	}
+	e.sheetKey(platform.KeyEnter, false)
+	if !e.sheet.foot[1].off {
+		t.Fatal("non-spatial host cannot be selected in the viewport")
+	}
+	session := NewPlaySession(e.root, "grove.scene", "3d")
+	report, err := session.Profile(t.Context(), agent.PlayProfileParams{Query: "Grove"})
+	if err != nil || report.RAM == 0 || report.Matches != 1 || report.Objects[0].Name != "Grove" {
+		t.Fatal("missing graph in saved replay", report, err)
+	}
+}
+
 func TestObjectProfilerPanel(t *testing.T) {
 	e := hierarchyStudio(t)
 	writable(e)

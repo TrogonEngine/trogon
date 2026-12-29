@@ -323,7 +323,7 @@ The arrow beside Play has **Play from this view**. The first player starts where
 
 #### Performance profiler
 
-Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it from the 3D **View** menu. The first column names the object. The list starts with the highest estimated RAM use. Click a heading to sort, then click it again to reverse the order. Search by name, ID, component or asset. Select a row to see the breakdown and choose **Show in scene** to select the object.
+Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it from the 3D **View** menu. The first column names the object. The list starts with the highest estimated RAM use. Click a heading to sort, then click it again to reverse the order. Search by name, ID, component or asset. Select a row to see the breakdown and choose **Show in scene** to select the object. Entities outside the current view and objects without a transform still contribute to memory totals. Selection is disabled for those rows.
 
 **New sample** captures the object list and starts a one-second measurement. The overview compares RAM with the previous sample. The object breakdown shows any change for the same ID. Let Play run during the sample to measure graph and script time per simulation tick. The profiler never starts or unpauses Play. Opening a breakdown or copying the report ends the sample early. A dash means the measurement is unavailable. **Overview** shows the largest memory user, logic costs, heap and garbage collection, plus renderer counters when available. **Copy JSON** copies the whole snapshot, including rows outside the current filter.
 

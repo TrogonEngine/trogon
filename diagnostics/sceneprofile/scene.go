@@ -214,14 +214,11 @@ type Subject struct {
 	Mesh gfx.MeshInstance
 }
 
-// Subjects lists scene objects with a transform, including indirect mesh references.
+// Subjects includes non-spatial entities such as procedural graphs and scripts.
 func Subjects(st world.Store) []Subject {
 	nodes := make([]Subject, 0, st.Len())
 	for i := range st.Len() {
 		h := st.At(i)
-		if !st.Has(h, world.TransformComponentID) {
-			continue
-		}
 		n := Subject{ID: st.ID(h)}
 		if name, ok := st.Get(h, world.NameComponentID).(*world.Name); ok {
 			n.Name = name.Text.String()

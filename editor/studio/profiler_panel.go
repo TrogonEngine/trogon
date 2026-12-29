@@ -304,7 +304,7 @@ func (v *profilerPanel) showReport(e *studio, title, note string, rows []sheetRo
 	s := &sheet{name: "profiler-report", title: title, note: note, width: 800, readOnly: true, back: back, dismiss: back, rows: func(string) []sheetRow { return rows }}
 	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}}
 	if object != nil {
-		s.foot = append(s.foot, popupItem{action{label: "Show in scene", icon: "selection", primary: true}, func() {
+		s.foot = append(s.foot, popupItem{action{label: "Show in scene", icon: "selection", primary: true, off: e.at(object.ID) < 0}, func() {
 			if e.at(object.ID) < 0 {
 				s.problem = "Object is no longer in this scene."
 				return

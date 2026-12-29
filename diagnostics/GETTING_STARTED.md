@@ -81,7 +81,7 @@ Read `src.Stats().Diagnosis` from Go, `stats.diagnosis` from `perf.stats`, or `d
 
 Memory warnings take priority over dropped time and frame warnings. The underlying counters stay available. The live heap and renderer memory reflect the entire process and device. Changing scenes clears the timing window but does not free those allocations.
 
-To inspect object costs, import `github.com/trogonengine/trogon/diagnostics/sceneprofile` and call `sceneprofile.Capture(store, registry)` on the frame thread outside simulation systems. Supply the current `world.Store` and an `assets.Registry`, or nil for a headless world. The snapshot lists transformed objects and the full sizes of their referenced assets. Each allocation contributes once to `SceneRAM`. Capture on demand because the operation scans the scene and allocates an owned snapshot. Missing assets stay unloaded.
+To inspect object costs, import `github.com/trogonengine/trogon/diagnostics/sceneprofile` and call `sceneprofile.Capture(store, registry)` on the frame thread outside simulation systems. Supply the current `world.Store` and an `assets.Registry`, or nil for a headless world. The snapshot lists all entities, including non-spatial graph hosts, and the full sizes of their referenced assets. Each allocation contributes once to `SceneRAM`. Capture on demand because the operation scans the scene and allocates an owned snapshot. Missing assets stay unloaded.
 
 Games built with `editor/starter` accept `-diagnose` to log changes and save hitch reports locally. The built-in provider uses the project's FPS cap or 60 FPS and warns above 512 MiB of live Go heap. Sharing with `-agent` alone exposes in-memory diagnostics without enabling file reports. A custom statistics provider keeps its own settings.
 
