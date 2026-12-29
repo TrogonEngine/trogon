@@ -95,42 +95,79 @@ func (e *studio) stepPlay() {
 	e.painted = image.Point{}
 }
 
-// paintPlayButtons draws Pause and Step to the left of stop, and returns
-// where the free room ends.
-func (e *studio) paintPlayButtons(p painter, stop image.Rectangle) int {
+const (
+	playControlW = 34
+	playPauseW   = 108 // same width for Pause and Go on, in both languages
+)
+
+func (e *studio) playControlsWidth() int {
 	if e.canPause() != nil {
+		return 0
+	}
+	w := playPauseW + 2 + 3*(playControlW+2)
+	if e.canRestart() == nil {
+		w += playControlW + 2
+	}
+	if e.canShareRuntime() {
+		w += runtimeButtonWidth + 2
+	}
+	return w
+}
+
+// Keep the playback controls in place when pausing, stepping or resuming.
+func (e *studio) paintPlayButtons(p painter, stop image.Rectangle) int {
+	w := e.playControlsWidth()
+	if w == 0 {
 		return stop.Min.X
 	}
 	x := stop.Min.X - 8
-	draw := func(icon string, on, off bool, b button) {
-		r := image.Rect(x-34, stop.Min.Y, x, stop.Max.Y)
-		if on || !off && p.over(r) {
-			p.box(r, 5, theme.Raised, theme.Bevel)
-		}
+	rail := image.Rect(x-w+2, stop.Min.Y, x, stop.Max.Y)
+	p.box(rail.Inset(-3), 8, theme.Coal, theme.Bevel)
+	draw := func(icon, label string, width int, b button) {
+		r := image.Rect(x-width, stop.Min.Y, x, stop.Max.Y)
 		tint := uint32(theme.Bright)
-		if off {
-			tint = 0x5f666d
+		switch {
+		case b.disabled:
+			tint = theme.Quiet
+		case b.selected:
+			p.box(r, 5, theme.Selected, theme.Selected)
+			tint = theme.Jade
+		case p.over(r):
+			p.box(r, 5, theme.Raised, theme.Bevel)
+		case label != "":
+			p.box(r, 5, theme.Steel, theme.Bevel)
 		}
-		p.icon(icon, (r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2, 16, tint)
-		b.selected, b.disabled = on, off
+		if label != "" {
+			p.content(r, action{label: label, icon: icon}, tint, true)
+		} else {
+			p.icon(icon, (r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2, 16, tint)
+		}
 		p.register(r, b)
 		x = r.Min.X - 2
 	}
-	keys := e.game.host == nil // the running game has the keyboard
 	key := func(s string) string {
-		if keys {
-			return s
-		}
-		return ""
+		if e.game.host != nil {
+			return ""
+		} // The running game has the keyboard.
+		return s
 	}
-	draw("step", false, e.canStep() != nil, button{name: "Step one frame", shortcut: key("."), field: "play/step", do: e.stepPlay})
+	blocked := e.canStep()
+	draw("step", "", playControlW, button{name: "Step one frame", shortcut: key("."), field: "play/step", disabled: blocked != nil, unavailable: blocked, do: e.stepPlay})
 	name, icon := "Pause", "pause"
 	if e.agentDriving() {
 		name = "Pause and stop sharing"
 	} else if e.held {
 		name, icon = "Go on", "play"
 	}
-	draw(icon, e.held, false, button{name: name, shortcut: key("Space"), field: "play/pause", do: e.togglePause})
+	label := name
+	if e.agentDriving() {
+		label = "Pause"
+	}
+	draw(icon, label, playPauseW, button{name: name, shortcut: key("Space"), field: "play/pause", selected: e.held, do: e.togglePause})
+	if e.canRestart() == nil {
+		restart := findCommand(commandTable, "play.restart")
+		draw("refresh", "", playControlW, button{name: restart.label, shortcut: restart.key.String(), field: "play/restart", do: e.restartPlay})
+	}
 	return e.paintPlayMode(p, stop, x)
 }
 

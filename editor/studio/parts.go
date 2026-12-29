@@ -329,14 +329,12 @@ func (p painter) reset(r image.Rectangle, what string, b button) {
 }
 
 func (e *studio) transformRows(dock image.Rectangle) []partRow {
-	rows := []partRow{{28, func(p painter, r image.Rectangle) {
-		p.hline(r.Min.X, r.Max.X, r.Min.Y, theme.Seam)
-		y := image.Rect(r.Min.X+pad, r.Min.Y+3, r.Max.X-pad, r.Max.Y-1)
-		p.text(y, "Transform", theme.Body, theme.Bright, true)
-		ct, _ := e.store().Types().ByID(world.TransformComponentID)
-		p.tip(image.Rect(y.Min.X, y.Min.Y, y.Max.X-26, y.Max.Y), partTip(ct.Schema()))
-		e.partMenuButton(p, r, ct)
-	}}}
+	ct, _ := e.store().Types().ByID(world.TransformComponentID)
+	open := !e.parts.folded[ct.ID()]
+	rows := []partRow{e.partHeading(ct, open, 28)}
+	if !open {
+		return rows
+	}
 	s := e.laneState()
 	for row := range 3 {
 		rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, row, s) }})
@@ -345,14 +343,16 @@ func (e *studio) transformRows(dock image.Rectangle) []partRow {
 	return append(rows, partRow{6, func(painter, image.Rectangle) {}})
 }
 
-// sectionRows are the heading of a component and, unless it is folded, its
-// fields.
-func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
-	id, s := ct.ID(), ct.Schema()
-	open := !e.parts.folded[id] || len(e.partWords()) > 0
-	rows := []partRow{{38, func(p painter, r image.Rectangle) {
-		p.hline(r.Min.X, r.Max.X, r.Min.Y+3, theme.Seam)
-		head := image.Rect(r.Min.X+8, r.Min.Y+7, r.Max.X-pad-26, r.Max.Y-1)
+// partHeading keeps Transform and the scene components on the same grid.
+// Search can temporarily reveal fields without changing the saved fold state.
+func (e *studio) partHeading(ct *world.ComponentType, open bool, height int) partRow {
+	return partRow{height, func(p painter, r image.Rectangle) {
+		s := ct.Schema()
+		bar := r
+		bar.Min.Y = max(r.Min.Y, r.Max.Y-32)
+		p.fill(bar, theme.Coal)
+		p.hline(r.Min.X, r.Max.X, bar.Min.Y, theme.Seam)
+		head := image.Rect(r.Min.X+8, bar.Min.Y+1, r.Max.X-pad-26, bar.Max.Y-1)
 		if p.over(head) {
 			p.box(head, 4, theme.Steel, theme.Steel)
 		}
@@ -361,17 +361,29 @@ func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
 		if !open {
 			arrow, state = "chevron-right", "folded"
 		}
-		p.icon(arrow, head.Min.X+9, mid, 11, theme.Quiet)
-		p.icon(partIcon(s.Name), head.Min.X+27, mid, 14, theme.Jade)
+		icon := partIcon(s.Name)
+		if ct.ID() == world.TransformComponentID {
+			icon = "move-tool"
+		}
+		p.icon(arrow, head.Min.X+9, mid, 12, theme.Soft)
+		p.icon(icon, head.Min.X+27, mid, 14, theme.Jade)
 		p.text(image.Rect(head.Min.X+41, head.Min.Y, head.Max.X, head.Max.Y), partName(s.Name), theme.Body, theme.Bright, true)
 		p.register(head, button{name: partName(s.Name), value: state, field: "part/" + s.Name, tip: partTip(s), do: func() {
 			if e.parts.folded == nil {
 				e.parts.folded = map[core.ComponentID]bool{}
 			}
-			e.parts.folded[id] = open
+			e.parts.folded[ct.ID()] = open
 		}})
 		e.partMenuButton(p, r, ct)
-	}}}
+	}}
+}
+
+// sectionRows are the heading of a component and, unless it is folded, its
+// fields.
+func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
+	id, s := ct.ID(), ct.Schema()
+	open := !e.parts.folded[id] || len(e.partWords()) > 0
+	rows := []partRow{e.partHeading(ct, open, 38)}
 	if !open {
 		return rows
 	}

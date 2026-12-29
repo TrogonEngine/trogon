@@ -330,13 +330,13 @@ func (e *studio) paintPlayMode(p painter, stop image.Rectangle, x int) int {
 		return r
 	}
 	s := playSpeeds[v.slow]
-	r := draw(34, v.slow != 0, button{name: "Speed: " + s.name, field: "play/speed", tip: "Slow motion\nFull, half or quarter speed.", do: e.nextSpeed})
+	r := draw(playControlW, v.slow != 0, button{name: "Speed: " + s.name, field: "play/speed", tip: "Slow motion\nFull, half or quarter speed.", do: e.nextSpeed})
 	p.put(r, s.short, theme.Small, theme.Bright, true, alignMid)
 	name := "Use the whole window"
 	if v.full {
 		name = "Show the panels again"
 	}
-	r = draw(34, v.full, button{name: name, field: "play/full", do: e.togglePlayFull})
+	r = draw(playControlW, v.full, button{name: name, field: "play/full", do: e.togglePlayFull})
 	p.icon("selection", (r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2, 16, theme.Bright)
 	if e.canShareRuntime() {
 		on := e.runtimeMCP != nil
@@ -386,11 +386,8 @@ func (p painter) playMode(mode string, width int) string {
 // beside it stay clear of the view tabs.
 func (e *studio) stopButton(w, edge, mid int) (image.Rectangle, action) {
 	a, width := action{icon: "stop", label: "Stop", key: functionKey(e.options().PlayKey), primary: true}, 108
-	if w < 1160 {
-		a.key, width = "", 78
-	}
-	if w < 1030 {
-		a.label, width = "", 34
+	if w < 1180 {
+		a.icon, a.key, width = "", "", 62
 	}
 	return image.Rect(edge-width, mid-17, edge, mid+17), a
 }

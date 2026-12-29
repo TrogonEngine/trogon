@@ -94,6 +94,27 @@ type group struct {
 	props []screen.Prop
 }
 
+// Localize the overview's section labels before wrapping the text. The
+// file name and buttons for user-named widgets are deliberately untouched.
+func (i *inspector) translateOverview() {
+	overview := inside(i.parts[0], 0)
+	if overview == nil || i.d.s.say == nil {
+		return
+	}
+	for _, row := range overview.Children() {
+		text, ok := inside(row, 0).(*primitives.TextWidget)
+		if !ok {
+			continue
+		}
+		switch name := text.Content(); name {
+		case "Root", "Named widgets", "Select a widget on the canvas or in Structure to edit its properties.":
+			if local := i.d.s.t(name); local != name {
+				text.ContentSignal(state.NewSignal(local))
+			}
+		}
+	}
+}
+
 func (i *inspector) refresh() {
 	if i.all == nil {
 		return
@@ -101,6 +122,9 @@ func (i *inspector) refresh() {
 	nodes := i.d.nodes()
 	if many := len(nodes) > 1; many != i.many {
 		i.place(many)
+	}
+	if len(nodes) == 0 {
+		i.translateOverview()
 	}
 	if len(nodes) == 0 || i.d.inLook() {
 		if i.key != "" {

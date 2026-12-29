@@ -44,7 +44,20 @@ func newSpoken(s style, w widget.Widget, only string) widget.Widget {
 }
 
 func (w *spoken) Draw(ctx widget.Context, canvas widget.Canvas) {
-	w.BoxWidget.Draw(ctx, spokenCanvas{Canvas: canvas, s: w.s, only: w.only})
+	w.BoxWidget.Draw(ctx, translateCanvas(canvas, w.s, w.only))
+}
+
+// Preserve the optional SVG renderer when translating labels. The stock
+// palette and toolbar draw their icons through this interface.
+func translateCanvas(canvas widget.Canvas, s style, only string) widget.Canvas {
+	c := spokenCanvas{Canvas: canvas, s: s, only: only}
+	if svg, ok := canvas.(widget.SVGRenderer); ok {
+		return struct {
+			spokenCanvas
+			widget.SVGRenderer
+		}{c, svg}
+	}
+	return c
 }
 
 type spokenCanvas struct {
@@ -82,7 +95,7 @@ func (s style) text(text string, size float32) *primitives.TextWidget {
 
 func (s style) heading(text string) widget.Widget {
 	return primitives.VBox(
-		primitives.Box(s.text(text, 13).Bold()).PaddingXY(panelInset, 12),
+		primitives.Box(s.text(text, 13).Bold()).PaddingXY(panelInset, 12).Background(s.color("onSurface").WithAlpha(.045)),
 		primitives.Box().Height(1).Background(s.color("onSurface").WithAlpha(.1)),
 	).CrossAlign(primitives.CrossAxisStretch)
 }
@@ -159,6 +172,9 @@ func (p buttonPainter) PaintButton(canvas widget.Canvas, st button.PaintState) {
 	if p.from != nil {
 		canvas.PushClip(b)
 		p.from.SetBounds(b)
+		if !p.icon && p.s.say != nil {
+			canvas = translateCanvas(canvas, p.s, st.Text)
+		}
 		p.from.Draw(widget.NewContext(), canvas)
 		canvas.PopClip()
 		return

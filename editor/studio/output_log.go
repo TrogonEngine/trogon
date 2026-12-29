@@ -86,17 +86,37 @@ func (s *logStore) revision() uint64 {
 	return s.gen
 }
 
-// find lists the lines from level up that hold query, whatever its case.
-func (s *logStore) find(level logLevel, query string) (found []logLine, gen uint64) {
-	query = strings.ToLower(strings.TrimSpace(query))
+// The first filter includes every level. Warnings and errors are distinct.
+type outputCounts [3]int
+
+func (counts *outputCounts) add(level logLevel) {
+	counts[logInfo]++
+	if level != logInfo {
+		counts[level]++
+	}
+}
+
+func (s *logStore) find(level logLevel, query string) ([]logLine, uint64) {
+	found, _, gen := s.filter(level, query)
+	return found, gen
+}
+
+// Count and collect under the same lock so the totals match the shown lines
+// even while a build is writing to the log.
+func (s *logStore) filter(level logLevel, query string) (found []logLine, counts outputCounts, gen uint64) {
+	query = plainText(strings.TrimSpace(query))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, l := range s.lines {
-		if l.level >= level && (query == "" || strings.Contains(strings.ToLower(l.from+" "+l.text), query)) {
+		if query != "" && !strings.Contains(plainText(l.from+" "+l.text), query) {
+			continue
+		}
+		counts.add(l.level)
+		if level == logInfo || level == l.level {
 			found = append(found, l)
 		}
 	}
-	return found, s.gen
+	return found, counts, s.gen
 }
 
 // handler copies Studio's own log into the store on its way to next.

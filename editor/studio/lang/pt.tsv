@@ -34,7 +34,7 @@ A gameplay graph cannot be copied	Um grafo de jogo não pode ser copiado
 A graph needs one step	Um grafo precisa de um passo
 A grid of items with a Use button.	Uma grade de itens com um botão Usar.
 A larger budget reacts faster to lighting changes.	Um orçamento maior reage mais rápido às mudanças da luz.
-A larger picture is halved until it fits	Uma imagem maior é reduzida à metade até caber
+A larger picture is halved until it fits	Reduz a imagem pela metade até caber no limite.
 A missing file	Um arquivo que falta
 A player walks, looks and jumps. The scene needs one to be a game.	Um jogador anda, olha e pula. A cena precisa de um para ser um jogo.
 A player who walks, looks and jumps	Um jogador que anda, olha e pula
@@ -292,6 +292,9 @@ Centre	Centro
 Centre offsets the shape in the entity's local space. In metres.	O centro desloca a forma no espaço do próprio objeto. Em metros.
 Centre the view when selecting a row or pressing Tab.	Centraliza a vista ao escolher uma linha ou apertar Tab.
 Change a value	Mudar um valor
+Change along X by a number	Alterar X por um valor
+Change along Y by a number	Alterar Y por um valor
+Change along Z by a number	Alterar Z por um valor
 Change how the material looks	Mudar a aparência do material
 Change parent	Mudar o pai
 Change size	Mudar o tamanho
@@ -356,6 +359,7 @@ Choose what it does	Escolher o que ele faz
 Choose what to start with	Escolha por onde começar
 Chosen entry	Entrada escolhida
 Cinematic camera	Câmera de cinema
+Circle	Círculo
 Clear	Limpar
 Clear a filter or choose a section to see more settings.	Limpe um filtro ou escolha uma seção para ver mais configurações.
 Clear checkpoint	Limpar ponto de controle
@@ -385,6 +389,7 @@ Click two points. Esc ends	Clique em dois pontos. Esc termina
 Clip	Clipe
 Clip envelope	Envelope do clipe
 Clip rotation	Rotação do clipe
+ClipRect	Recorte
 Clips	Clipes
 Close	Fechar
 Close all other scenes	Fechar todas as outras cenas
@@ -499,6 +504,7 @@ Depth collision · Off	Colisão por profundidade · Desligada
 Depth collision · On	Colisão por profundidade · Ligada
 Description	Descrição
 Desktop	Computador
+Desktop crash reports	Relatórios de falhas do aplicativo
 Detail	Detalhe
 Details	Detalhes
 Device limit	Limite do dispositivo
@@ -875,7 +881,7 @@ How it looks	Aparência
 How the file is imported	Como o arquivo é importado
 How the object is turned around each axis.	Quanto o objeto gira em cada eixo.
 How the object is turned around each axis. In degrees.	Quanto o objeto gira em cada eixo. Em graus.
-How the picture is kept on the graphics card	Como a imagem fica na placa de vídeo
+How the picture is kept on the graphics card	Define como a imagem ocupa a memória de vídeo.
 How the surface looks. None uses the material of the model.	A aparência da superfície. Nenhum usa o material do modelo.
 How to make one	Como criar um
 Hue and saturation	Matiz e saturação
@@ -941,12 +947,12 @@ Inventory	Inventário
 It belongs to a prefab	Pertence a um prefab
 It changed again since	Mudou de novo desde então
 It falls in Play	Cai ao jogar
-It has a body but no collider, so it touches nothing.	Tem corpo mas não tem colisor, então não toca em nada.
+It has a body but no collider, so it touches nothing.	O corpo precisa de um colisor.
 It is code that came with the project. It can do all that you can do on this computer. Run it only if you wrote it, or know who did.	É um código que veio com o projeto. Ele pode fazer tudo o que você pode neste computador. Execute só se você o escreveu ou conhece quem escreveu.
 It is the first one here already	Já é o primeiro aqui
 It is the last one here already	Já é o último aqui
 It keeps its place	Mantém o lugar
-It uses	Ele usa
+It uses	Dependências
 Italic	Itálico
 Its buttons work, without the program behind it	Os botões funcionam, sem o programa por trás
 Joint	Junta
@@ -985,11 +991,11 @@ Lamp	Lâmpada
 Landing	Pouso
 Language	Idioma
 Large	Grande
-Large meshes get versions with fewer triangles	Malhas grandes ganham versões com menos triângulos
+Large meshes get versions with fewer triangles	Gera versões de malhas grandes com menos triângulos.
 Large pictures	Imagens grandes
 Larger pictures of the model are halved until they fit	Imagens maiores do modelo são reduzidas à metade até caber
 Largest picture	Maior imagem
-Largest size	Maior tamanho
+Largest size	Tamanho máximo
 Last	Último
 Last run	Última execução
 Later	Depois
@@ -1152,7 +1158,7 @@ More lines changed	Mais linhas mudaram
 More or less difference between dark and bright.	Mais ou menos diferença entre escuro e claro.
 More rays reduce noise and cost more per probe.	Mais raios reduzem o ruído e custam mais por sonda.
 Morph	Morph
-Morphs	Morphs
+Morphs	Expressões
 Most columns	Máximo de colunas
 Most height	Altura máxima
 Most letters	Máximo de letras
@@ -1161,6 +1167,7 @@ Most width	Largura máxima
 Motion	Movimento
 Motion clip	Clipe de movimento
 Motion clips	Clipes de movimento
+Motion graphics	Animações gráficas
 Motion under the voice	Movimento durante a voz
 Mouse	Mouse
 Mouse wheel zoom	Zoom com a roda do mouse
@@ -1223,7 +1230,9 @@ Name, such as HealthBar	Nome, como BarraDeVida
 Name, such as damage	Nome, como dano
 Name, such as gold	Nome, como ouro
 Named selections	Seleções com nome
+Named widgets	Widgets com nome
 Navigation	Navegação
+Navigation mesh	Malha de navegação
 Near clip plane	Plano de corte próximo
 Needs attention	Precisa de atenção
 Neutral	Neutro
@@ -1290,7 +1299,7 @@ No matches found	Nada encontrado
 No motion fits this skeleton. Put glTF clips in the project's animations folder.	Nenhum movimento serve neste esqueleto. Ponha clipes glTF na pasta animations do projeto.
 No named joints. Name the bones of the model and import it again.	Nenhuma junta com nome. Dê nome aos ossos do modelo e importe de novo.
 No other file has to change	Nenhum outro arquivo precisa mudar
-No other file uses them. Code of the game still could	Nenhum outro arquivo os usa. O código do jogo ainda pode usar
+No other file uses them. Code of the game still could	Nenhum vínculo externo salvo. O código do jogo ainda pode usar estes arquivos.
 No other profiles yet	Nenhum outro perfil ainda
 No picture by that name	Nenhuma imagem com esse nome
 No problems found. Broken files and failed scripts show here, with a button to go to them.	Nenhum problema. Arquivos quebrados e scripts com falha aparecem aqui, com um botão para ir até eles.
@@ -1302,7 +1311,7 @@ No rule	Sem regra
 No rules yet. Press Edit steps, choose a step and press Add.	Nenhuma regra ainda. Aperte Editar passos, escolha um passo e aperte Adicionar.
 No saved presets. Export a group here or paste JSON from another project.	Nenhuma predefinição salva. Exporte um grupo aqui ou cole o JSON de outro projeto.
 No scene, prefab or asset uses it	Nenhuma cena, prefab ou arquivo o usa
-No scene, prefab or asset uses it. Code of the game still could	Nenhuma cena, prefab ou arquivo o usa. O código do jogo ainda pode usar
+No scene, prefab or asset uses it. Code of the game still could	Nenhum vínculo salvo. O código do jogo ainda pode usar este arquivo.
 No sender	Sem emissor
 No signals here yet. One graph sends, another waits.	Nenhum sinal aqui ainda. Um grafo envia, outro espera.
 No state change	Sem troca de estado
@@ -1356,6 +1365,7 @@ Nothing with this name	Nada com este nome
 Now	Agora
 Number	Número
 Object	Objeto
+Object group	Grupo de objetos
 Objects	Objetos
 Objects keep their place in the scene	Os objetos mantêm o lugar na cena
 Objects made once and used many times	Objetos feitos uma vez e usados muitas vezes
@@ -1380,7 +1390,7 @@ One or four views	Uma ou quatro vistas
 One step in the undo history.	Um passo no histórico.
 One tile	Um bloco
 One view	Uma vista
-One-way platform	Plataforma de sentido único
+One-way platform	Plataforma unidirecional
 Only a graph that starts with Interact has this	Só um grafo que começa com Interagir tem isto
 Only an object with a mesh can wear a material	Só um objeto com malha aceita um material
 Only in the running copy	Só na cópia em execução
@@ -1390,7 +1400,7 @@ Only text	Só texto
 Only text files up to 1 MB show their lines	Só arquivos de texto de até 1 MB mostram as linhas
 Only the selection	Só a seleção
 Only the selection is shown	Só a seleção está visível
-Only what is saved counts. Choose a file to find it in the panel	Só conta o que está salvo. Escolha um arquivo para achá-lo no painel
+Only what is saved counts. Choose a file to find it in the panel	A lista usa os arquivos salvos. Selecione um para localizá-lo na biblioteca.
 Only you see saved views. They are not part of the scene.	Só você vê as vistas salvas. Elas não fazem parte da cena.
 Only you see these names. A name that is there is replaced.	Só você vê estes nomes. Um nome que já existe é trocado.
 Opacity	Opacidade
@@ -1436,6 +1446,7 @@ PID / generation	PID / geração
 Pace frames to the display.	Segue o ritmo da tela.
 Pages	Páginas
 Paint	Pintar
+Paint material mask	Pintar máscara de material
 Paint props	Pintar objetos
 Paint tiles	Pintar blocos
 Palette	Paleta
@@ -1485,6 +1496,7 @@ Pick tile	Pegar bloco
 Picture	Imagem
 Pictures	Imagens
 Pictures or a list, the order, and what shows	Imagens ou lista, a ordem e o que aparece
+Pin UI scenario	Fixar cenário de interface
 Pin a route first, then change it and compare	Fixe antes uma rota, depois mude e compare
 Pin route	Fixar rota
 Pink	Rosa
@@ -1605,6 +1617,7 @@ Profile in draft. Choose Apply to save.	Perfil no rascunho. Escolha Aplicar para
 Profiles	Perfis
 Progress	Progresso
 Project	Projeto
+Project engine	Motor do projeto
 Project folder	Pasta do projeto
 Project in window title	Projeto no título da janela
 Project name	Nome do projeto
@@ -1664,6 +1677,7 @@ Received	Recebido
 Receiver	Receptor
 Receivers	Receptores
 Recent	Recentes
+Recent projects	Projetos recentes
 Record	Gravar
 Record route	Gravar rota
 Recording	Gravando
@@ -1725,6 +1739,7 @@ Replace base	Substituir a base
 Replace the selection with	Substituir a seleção por
 Replace with	Substituir por
 Replacement	Substituto
+Replay UI scenario	Reproduzir cenário de interface
 Request the integrated adapter when available.	Pede a placa integrada quando houver.
 Require skin only	Exigir só a pele
 Required	Obrigatório
@@ -1767,6 +1782,7 @@ Revert	Reverter
 Revert to prefab	Voltar ao prefab
 Reverted	Revertido
 Review	Revisar
+Review animation loop and motion recipes	Revisar ciclo de animação e movimentos
 Review changes	Revisar mudanças
 Review character references	Revisar referências do personagem
 Review closed	Revisão fechada
@@ -1894,10 +1910,13 @@ Scripts	Scripts
 Scroll	Rolagem
 Scroll over the 2D or 3D viewport to zoom.	Role sobre a vista 2D ou 3D para o zoom.
 Scroll the hierarchy	Rolar a hierarquia
+Sculpt mesh terrain	Esculpir terreno de malha
 Search	Buscar
 Search assets	Buscar arquivos
 Search box	Campo de busca
+Search commands or type a shortcut	Busque um comando ou digite um atalho
 Search components	Buscar componentes
+Search in what can be added	Buscar widgets para adicionar
 Search or type #RRGGBB	Busque ou digite #RRGGBB
 Search or type a name	Busque ou digite um nome
 Search settings	Buscar configurações
@@ -1914,6 +1933,7 @@ Select a mesh to edit its colour and asset references.	Selecione uma malha para 
 Select a row in the hierarchy or click something in the view.	Selecione uma linha da hierarquia ou clique em algo na vista.
 Select a snapshot to compare or load.	Selecione uma cópia para comparar ou carregar.
 Select a track and step to a frame	Selecione uma trilha e vá até um quadro
+Select a widget on the canvas or in Structure to edit its properties.	Escolha um widget na tela ou na Estrutura para editar as propriedades.
 Select all	Selecionar tudo
 Select all files here	Selecionar todos os arquivos daqui
 Select all with	Selecionar todos com
@@ -1993,6 +2013,7 @@ Show metre lines behind the map.	Mostra linhas de metro atrás do mapa.
 Show only the selection, or everything	Mostrar só a seleção ou tudo
 Show or hide colliders	Mostrar ou ocultar colisores
 Show or hide frame time	Mostrar ou ocultar o tempo de quadro
+Show or hide the files of the project	Mostrar ou ocultar os arquivos do projeto
 Show plain colours	Mostrar cores simples
 Show project-relative paths in the top bar.	Mostra os caminhos do projeto na barra de cima.
 Show technical files	Mostrar arquivos técnicos
@@ -2105,6 +2126,7 @@ Stack	Pilha
 Stage lighting	Iluminação do palco
 Star a row to keep it in your personal favourites.	Marque a estrela para guardar nos seus favoritos.
 Start	Iniciar
+Start from a template	Começar com um modelo
 Start from one node	Começar com um nó
 Start the game	Começar o jogo
 Start the game here	Começar o jogo aqui
@@ -2178,6 +2200,7 @@ Swap the hierarchy and inspector in 2D and 3D.	Troca a hierarquia e o inspetor d
 Switch	Interruptor
 Switch and lift	Interruptor e elevador
 Switch to the 3D view to put it into the scene	Vá para a vista 3D para colocá-lo na cena
+Synthesize speech	Sintetizar fala
 Tab moves between fields. Audio is an optional project Ogg Vorbis file.	Tab passa entre os campos. O áudio é um arquivo Ogg Vorbis opcional do projeto.
 Tab takes the player again	Tab retoma o jogador
 Tablet	Tablet
@@ -2186,7 +2209,7 @@ Take away the errors that happened. What is still wrong stays.	Tira os erros que
 Take nine tiles at once, from the chosen one to the right and down	Pega nove blocos de uma vez, do escolhido para a direita e para baixo
 Take out of favourites	Tirar dos favoritos
 Take the part out of this slot first.	Tire antes a parte deste encaixe.
-Take them out there first. Nothing was deleted	Tire de lá antes. Nada foi excluído
+Take them out there first. Nothing was deleted	Remova os vínculos indicados antes de excluir. Todos os arquivos foram mantidos.
 Take-off	Decolagem
 Takes it from the object that you click next, in the view or in the hierarchy.	Pega do próximo objeto em que você clicar, na vista ou na hierarquia.
 Taking a picture…	Tirando uma imagem…
@@ -2255,8 +2278,8 @@ The objects stay	Os objetos ficam
 The other files are in the project	Os outros arquivos estão no projeto
 The panel is too narrow for the folders	O painel é estreito demais para as pastas
 The parts of this project have no more slots.	As partes deste projeto não têm mais encaixes.
-The picture holds	A imagem guarda
-The picture holds the slopes of a surface	A imagem guarda as inclinações de uma superfície
+The picture holds	Conteúdo da imagem
+The picture holds the slopes of a surface	Usa a imagem para representar a inclinação da superfície.
 The picture needs the graphics card	A imagem precisa da placa de vídeo
 The plugin is busy, or the value cannot be used	O plugin está ocupado ou o valor não serve
 The polygon must stay convex, with its corners in the same order	O polígono precisa continuar convexo, com os cantos na mesma ordem
@@ -2304,10 +2327,10 @@ These defaults apply the next time Studio opens.	Estes padrões valem na próxim
 These objects cannot be moved	Estes objetos não podem ser movidos
 These widgets stand in order. Drag them to another place.	Estes widgets ficam em ordem. Arraste para outro lugar.
 They are already there	Já estão lá
-They are kept beside the file, for everyone who works on the project	Ficam junto do arquivo, para todos que trabalham no projeto
+They are kept beside the file, for everyone who works on the project	Ao importar de novo, você aplica os ajustes para toda a equipe.
 They fall in Play	Caem ao jogar
 They get a number each, in the order of the hierarchy.	Cada um recebe um número, na ordem da hierarquia.
-They keep the picture calm when it is far away	Deixam a imagem estável de longe
+They keep the picture calm when it is far away	Reduzem a cintilação da imagem vista de longe.
 Things keep their size at any distance	As coisas mantêm o tamanho a qualquer distância
 Things keep their size at any distance. Click to turn it on.	As coisas mantêm o tamanho a qualquer distância. Clique para ligar.
 This Studio cannot store settings	Este Studio não pode guardar configurações
@@ -2404,7 +2427,7 @@ Turn by	Girar
 Turn handles	Alças de girar
 Turn handles, in graph scenes	Alças de girar, em cenas com grafo
 Turn off Dynamic body first	Desligue antes Corpo dinâmico
-Turn off One-way platform first	Desligue antes Plataforma de sentido único
+Turn off One-way platform first	Desative a plataforma unidirecional primeiro
 Turn off to apply compiled changes at next launch.	Desligue para aplicar mudanças compiladas só na próxima abertura.
 Turn off to select objects without moving them.	Desligue para selecionar objetos sem movê-los.
 Turn the 3D view	Girar a vista 3D
@@ -2426,6 +2449,7 @@ Type to filter, then select a value. Esc goes back.	Digite para filtrar e escolh
 Type what you want to do	Digite o que você quer fazer
 UI Design	Telas
 Unavailable	Indisponível
+Unavailable here	Indisponíveis nesta vista
 Unchanged	Sem alteração
 Under the pointer	Sob o ponteiro
 Undo	Desfazer
@@ -2540,6 +2564,7 @@ Wrap	Quebra
 Write a note	Escrever uma nota
 Write note	Escrever nota
 X velocity	Velocidade X
+XY plane, Y up	Plano XY, Y para cima
 Y velocity	Velocidade Y
 Yaw	Direção
 Yellow	Amarelo
@@ -2893,6 +2918,8 @@ when	quando
 whole graph	grafo inteiro
 your favourite files cannot be read.	seus arquivos favoritos não podem ser lidos.
 your game program runs on its own, so Studio cannot read its values	o programa do jogo roda sozinho, então o Studio não pode ler os valores dele
+Found  %d	Encontrados  %d
+%d available	Disponíveis · %d
 The preview combines this expression with speech and blinks. Each step changes the expression by %d	A prévia junta esta expressão com fala e piscadas. Cada passo muda a expressão em %d
 Group %d or more local lights on supported Vulkan, DX1%d and Metal GPUs. Uses %d–%d KiB extra per view.	Agrupa %d ou mais luzes locais em GPUs Vulkan, DX1%d e Metal compatíveis. Usa %d–%d KiB a mais por vista.
 Each step turns the joint by %d°. Adjusting a pose adds a key at the current time.	Cada passo gira a junta %d°. Ajustar uma pose grava uma chave no tempo atual.
@@ -2916,8 +2943,8 @@ Copies them into %s. You can also drop files on the window	Copia para %s. Você 
 a scene can only use files in assets/. Move %s there first	uma cena só usa arquivos de assets/. Mova %s para lá antes
 There are %d cameras. The game uses only the first one, %s.	Há %d câmeras. O jogo usa só a primeira, %s.
 This node needs another one first. A graph holds up to %d	Este nó precisa antes de outro. Um grafo aceita até %d
-%d file uses it. Take it out there first, then delete it	%d arquivo o usa. Tire de lá antes e depois exclua
-%d files use it. Take it out there first, then delete it	%d arquivos o usam. Tire de lá antes e depois exclua
+%d file uses it. Take it out there first, then delete it	%d arquivo usa este item. Remova o vínculo antes de excluir.
+%d files use it. Take it out there first, then delete it	%d arquivos usam este item. Remova os vínculos antes de excluir.
 %s is stretched, so turning it may bend what is under it	%s está esticado, então girá-lo pode deformar o que está dentro
 %s: finish the active edit or resolve the conflict first	%s: termine a edição ou resolva antes o conflito
 use %d–%d letters, numbers, spaces, hyphens or underscores	use %d–%d letras, números, espaços, hifens ou sublinhados
@@ -3650,3 +3677,120 @@ Simulation failed	Falha na simulação
 Player fell	Queda do jogador
 Goal missed	Objetivo não alcançado
 Refresh	Atualizar
+Change template	Trocar modelo
+Remove special characters and avoid a leading dot	Remova caracteres especiais e evite um ponto no início do nome
+Target platform	Plataforma
+Output folder	Pasta de saída
+Game program	Programa do jogo
+Choose a Go program before building.	Escolha o programa Go para compilar o jogo.
+64-bit desktop application	Aplicativo para computadores de 64 bits
+Serve index.html over HTTPS or localhost	Abra o index.html via HTTPS ou localhost.
+Android SDK, NDK and Java required	Requer o SDK e o NDK do Android, além do Java.
+Requires macOS and Xcode	Requer macOS e Xcode.
+macOS asks before opening an unsigned game	O macOS pede confirmação para abrir um jogo sem assinatura.
+iOS (device)	iOS (dispositivo)
+iOS Simulator	Simulador de iOS
+Folder for the game	Pasta de saída do jogo
+Choose a folder outside the project	Escolha uma pasta fora do projeto
+Run in background	Continuar em segundo plano
+You can keep editing while the game builds.	Você pode continuar editando durante a compilação.
+Copying the project files	Copiando os arquivos do projeto
+Building the program	Compilando o programa
+Packaging browser runtime	Preparando o jogo para o navegador
+Building mobile application	Compilando o aplicativo para celular
+Pause first	Pause o jogo primeiro
+Stop sharing before stepping manually	Pare de compartilhar antes de avançar um quadro
+Play runs at %s	O jogo está em %s
+Started again	Jogo reiniciado
+Try fewer words or clear the filters.	Tente menos palavras ou limpe os filtros.
+Choose another level or clear the filters.	Escolha outro nível ou limpe os filtros.
+Press Play to see messages from the game.	Clique em Jogar para ver as mensagens do jogo.
+No problems found	Nenhum problema encontrado
+Files and scripts with errors appear here.	Os arquivos e scripts com erro aparecem aqui.
+No messages yet	Ainda não há mensagens
+Try another name or clear the filters.	Tente outro nome ou limpe os filtros.
+Clear filters	Limpar filtros
+Clear all lines, including hidden ones.	Limpar todas as linhas, inclusive as ocultas.
+Copy matching lines	Copiar linhas filtradas
+Copy selected line	Copiar linha selecionada
+Warning	Aviso
+Error	Erro
+Add a collider	Adicionar um colisor
+Keep only the camera of %s	Manter apenas a câmera de %s
+Keep only the sun of %s	Manter apenas o sol de %s
+All scenes	Todas
+Open scenes	Abertas
+Unsaved	Não salva
+In tabs	Aberta
+Missing .meta	Falta o arquivo .meta
+Startup scene	Inicial
+No matching scenes	Nenhuma cena encontrada
+Starter scene	Cena básica
+Includes a floor, a cube and sunlight.	Inclui um piso, um cubo e a luz do sol.
+The copy includes your edits. The original keeps its last saved version.	A cópia inclui suas mudanças. A cena original mantém a última versão salva.
+Studio adds .scene automatically.	O Studio adiciona a extensão .scene.
+Destination	Destino
+Choose a different name for the copy.	Escolha outro nome para a cópia.
+Use letters, digits, spaces, - and _ in the name	Use letras, números, espaços, hífen e sublinhado no nome.
+A name cannot start with a dot	O nome não pode começar com ponto.
+Find a file	Buscar arquivo
+Deleted	Excluído
+Save changes before closing this scene?	Salvar as mudanças antes de fechar a cena?
+Discard the changes and close	Descartar as mudanças e fechar
+Undo to reach them	Desfaça para ver as etapas anteriores
+A name cannot start with a dot.	O nome não pode começar com ponto.
+Clear name	Limpar nome
+Unsaved scenes	Não salvas
+List open scenes	Listar cenas abertas
+Compare with current	Comparar com a atual
+Before	Antes
+After	Depois
+Changes from this version to the current file	Mudanças desta versão até o arquivo atual
+Earlier version	Versão anterior
+First version	Primeira versão
+New folder	Nova pasta
+New material	Novo material
+Blank screen	Tela em branco
+Organize files in a new project folder.	Organize seus arquivos em uma nova pasta do projeto.
+Start with a light grey material. You can adjust the colour and surface later.	O material começa em cinza-claro. Depois você pode ajustar a cor e a superfície.
+The new screen opens in UI Design.	A nova tela abre no editor de telas.
+Choose an existing folder. Review linked files before moving.	Escolha uma pasta existente. Você poderá revisar os arquivos vinculados antes de mover.
+Use / to create subfolders.	Use / para criar subpastas.
+Studio adds .screen automatically.	O Studio adiciona a extensão .screen.
+Studio adds .material automatically.	O Studio adiciona a extensão .material.
+Enter a project-relative path. Keep the original extension.	Use um caminho relativo ao projeto e mantenha a extensão original.
+Enter a path inside the project	Digite um caminho dentro do projeto.
+Keep the original file extension and use a valid path	Use um caminho válido e mantenha a extensão original.
+Type a new path	Digite um novo caminho.
+No matching folders	Nenhuma pasta encontrada
+Try another folder name.	Tente outro nome de pasta.
+No files selected	Nenhum arquivo selecionado
+Paste one path per line or drop files on the Studio window.	Cole um caminho por linha ou arraste arquivos para a janela do Studio.
+Current folder	Pasta atual
+Show in the library	Mostrar na biblioteca
+Review move	Revisar movimentação
+Path update	Caminho vinculado
+Move %d files to	Mover %d arquivos
+Move %s to	Mover %s
+Select a destination, then confirm the move.	Selecione a pasta de destino e confirme a mudança.
+Move here	Mover para cá
+Remove from list	Remover da lista
+Clear list	Limpar lista
+Review the file names and permissions, then import again.	Confira os nomes e as permissões antes de importar de novo.
+1 file	1 arquivo
+%s is used by	Arquivos que usam %s
+Type the path of a file	Digite o caminho de um arquivo.
+Unassigned	Sem atalho
+Find a command or shortcut	Buscar comando ou atalho
+Shortcuts are read-only in this session.	Nesta sessão, você só pode consultar os atalhos.
+No matching shortcuts	Nenhum atalho encontrado
+Try another search or clear the filters.	Tente outra busca ou limpe os filtros.
+Change shortcut	Alterar atalho
+Shortcut already in use	Atalho em uso
+These commands will lose this shortcut.	Estes comandos vão perder o atalho.
+Press the same shortcut again to reassign it.	Pressione o mesmo atalho novamente para reatribuí-lo.
+Press the new shortcut.	Pressione o novo atalho.
+Reassign	Reatribuir
+Remove shortcut	Remover atalho
+Customized	Personalizados
+This command will lose its shortcut.	Este comando vai perder o atalho.

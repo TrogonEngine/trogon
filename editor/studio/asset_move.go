@@ -248,32 +248,58 @@ func (e *studio) moveSheet() {
 	if len(files) == 0 || ui.index == nil {
 		return
 	}
-	what := path.Base(files[0])
+	title := "Move " + path.Base(files[0]) + " to"
 	if len(files) > 1 {
-		what = fmt.Sprintf("%d files", len(files))
+		title = fmt.Sprintf("Move %d files to", len(files))
 	}
 	inside := func(name string) bool { return strings.HasPrefix(name+"/", "assets/") }
-	e.showSheet(&sheet{name: "folder", title: "Move " + what + " to", note: "Everything that uses the files keeps working. Files of assets/ stay in there", ask: "Find a folder", rows: func(query string) []sheetRow {
+	s := &sheet{name: "folder", title: title, note: "Select a destination, then confirm the move.", ask: "Find a folder",
+		selectOnly: true, minRows: 5, rowHeight: 40, paintDetail: paintMoveFolder, chart: 38}
+	s.rows = func(query string) []sheetRow {
 		var rows []sheetRow
 		for _, dir := range append([]string{"."}, ui.folders...) {
 			label := dir
 			if dir == "." {
 				label = "Project folder"
 			}
-			if !matches(query, label) {
+			if !matches(query, label) && !(dir == "." && matches(query, e.say(label))) {
 				continue
 			}
-			row := sheetRow{id: dir, icon: "assets", label: label, do: func() { e.closeSheet(); e.moveInto(files, dir) }}
+			row := sheetRow{id: dir, icon: "assets", label: label, raw: dir != ".", do: func() { e.closeSheet(); e.moveInto(files, dir) }}
 			switch {
 			case !slices.ContainsFunc(files, func(f string) bool { return path.Dir(f) != dir }):
 				row.off, row.note = "the files are here already", "here now"
 			case slices.ContainsFunc(files, func(f string) bool { return inside(f) != inside(dir) }):
-				continue // a scene can only use what is in assets/, so files stay on their side
+				continue
 			}
 			rows = append(rows, row)
 		}
 		return rows
-	}})
+	}
+	selected := func() *sheetRow {
+		if s.index >= 0 && s.index < len(s.all) && s.all[s.index].open() {
+			return &s.all[s.index]
+		}
+		return nil
+	}
+	s.foot = []popupItem{
+		{action{label: "Move here", key: "Enter", primary: true}, func() {
+			if row := selected(); row != nil {
+				e.runRow(*row)
+			}
+		}},
+		{action{label: "Cancel", key: "Esc"}, e.closeSheet},
+	}
+	s.paintChart = func(p painter, r image.Rectangle) {
+		here := "—"
+		row := selected()
+		if row != nil {
+			here = row.id
+		}
+		s.foot[0].off = row == nil
+		p.assetPathLine(r, "Destination", here)
+	}
+	e.showSheet(s)
 }
 
 // askDeleteMany is askDelete for several files. They may use each other.
@@ -304,7 +330,7 @@ func (e *studio) confirmDeleteMany(names []string) {
 		ui.say("Studio could not read every file, so it cannot tell what uses these. "+sentence(err), true)
 		return
 	}
-	var used, list []sheetRow
+	var used []sheetRow
 	var items []browser.Item
 	for _, name := range names {
 		it, ok := ui.item(name)
@@ -312,7 +338,6 @@ func (e *studio) confirmDeleteMany(names []string) {
 			continue
 		}
 		items = append(items, it)
-		list = append(list, sheetRow{icon: assetKinds[kindOf(name)].icon, label: name, id: "file/" + name})
 		first := true
 		for _, u := range ui.assetUsers(name) {
 			if u.heading || slices.Contains(names, u.label) {
@@ -327,19 +352,12 @@ func (e *studio) confirmDeleteMany(names []string) {
 		}
 	}
 	if len(used) > 0 {
-		e.showSheet(&sheet{name: "used", title: "Some of the files are in use", note: "Take them out there first. Nothing was deleted", rows: func(string) []sheetRow { return used },
-			foot: []popupItem{{action{label: "Close", key: "Esc", primary: true}, e.closeSheet}}})
+		e.fileImpactSheet("Some of the files are in use", "Take them out there first. Nothing was deleted", used)
 		return
 	}
-	if len(items) == 0 {
-		return
+	if len(items) > 0 {
+		e.trashSheet(items)
 	}
-	e.showSheet(&sheet{name: "delete", title: "Delete " + files(len(items)) + "?", note: "No other file uses them. Code of the game still could", rows: func(string) []sheetRow {
-		return append([]sheetRow{
-			{icon: "trash", label: "Move them to the trash", do: func() { e.closeSheet(); e.deleteAssets(items) }},
-			{icon: "undo", label: "Keep them", do: e.closeSheet},
-		}, list...)
-	}})
 }
 
 // deleteAssets moves files to the trash of the project, all or none.

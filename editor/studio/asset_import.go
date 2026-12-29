@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/editor/browser"
+	theme "github.com/trogonengine/ui/style/studio"
 )
 
 // An importField is one setting that the importer of a file reads from the
@@ -168,11 +169,38 @@ func (e *studio) openImportSettings() {
 }
 
 func (e *studio) importSheet(d *importDraft, at string) {
-	s := &sheet{name: "import-settings", title: "Import settings of " + path.Base(d.item.Path), note: "They are kept beside the file, for everyone who works on the project",
+	s := &sheet{name: "import-settings", title: "Import settings", note: "They are kept beside the file, for everyone who works on the project",
+		rowHeight: 52, chart: 52, paintDetail: d.paintSetting,
 		foot: []popupItem{{action{icon: "refresh", label: "Import again", primary: true}, func() {
 			e.closeSheet()
 			e.assetSoon(func() { e.reimport(d.item, d.old, d.values, false) })
 		}}, {action{label: "Cancel", key: "Esc"}, e.closeSheet}}}
+	s.paintChart = func(p painter, r image.Rectangle) {
+		hasOverrides := false
+		for _, f := range d.fields {
+			if d.value(f) != f.def {
+				hasOverrides = true
+				break
+			}
+		}
+		reset := action{icon: "undo", label: "Reset to defaults", off: !hasOverrides}
+		mid := (r.Min.Y + r.Max.Y) / 2
+		x := r.Max.X - p.actionWidth(reset)
+		p.assetMark(image.Rect(r.Min.X, mid-21, r.Min.X+42, mid+21), d.item.Path, assetKinds[kindOf(d.item.Path)].icon)
+		p.own().text(image.Rect(r.Min.X+54, mid-22, x-12, mid+1), path.Base(d.item.Path), theme.Body, theme.Bright, true)
+		dir := path.Dir(d.item.Path)
+		if dir == "." {
+			dir = p.say("Project folder")
+		}
+		p.own().text(image.Rect(r.Min.X+54, mid, x-12, mid+20), dir, theme.Small, theme.Quiet, false)
+		p.button(image.Rect(x, mid-16, r.Max.X, mid+16), reset, button{field: "sheet/import-settings/reset", do: func() {
+			// Retain settings from newer importers that we don't expose.
+			for _, f := range d.fields {
+				d.set(f, f.def)
+			}
+			s.problem = ""
+		}})
+	}
 	s.rows = func(string) []sheetRow {
 		var rows []sheetRow
 		for _, f := range d.fields {
@@ -186,6 +214,35 @@ func (e *studio) importSheet(d *importDraft, at string) {
 		return rows
 	}
 	e.showSheet(s)
+}
+
+func (d *importDraft) paintSetting(p painter, r image.Rectangle, it sheetRow, fg uint32) {
+	var f importField
+	for _, field := range d.fields {
+		if field.key == it.id {
+			f = field
+			break
+		}
+	}
+	mid := (r.Min.Y + r.Max.Y) / 2
+	left, right := r.Min.X+6, r.Max.X-178
+	ink := uint32(theme.Soft)
+	if d.value(f) != f.def {
+		ink = theme.Jade
+		p.fill(image.Rect(r.Min.X-4, mid-12, r.Min.X-1, mid+12), ink)
+	}
+	title := image.Rect(left, r.Min.Y, right-10, r.Max.Y)
+	if f.note != "" {
+		title.Max.Y = mid + 3
+		p.text(image.Rect(left, mid+1, right-10, mid+21), f.note, theme.Small, theme.Quiet, false)
+	}
+	p.text(title, it.label, theme.Body, fg, true)
+	box := image.Rect(right, mid-16, r.Max.X, mid+16)
+	p.box(box, 5, theme.Coal, theme.Bevel)
+	p.text(image.Rect(right+10, mid-16, r.Max.X-24, mid+16), it.note, theme.Body, ink, false)
+	if !f.number {
+		p.icon("chevron-down", r.Max.X-14, mid, 11, theme.Quiet)
+	}
 }
 
 func (e *studio) importChoice(d *importDraft, f importField) {
@@ -206,10 +263,15 @@ func (e *studio) importChoice(d *importDraft, f importField) {
 		e.showSheet(s)
 		return
 	}
+	s.rowHeight = 38
+	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}}
 	s.rows = func(string) []sheetRow {
 		var rows []sheetRow
 		for _, c := range f.choices {
 			row := sheetRow{id: c.value, icon: noIcon, label: c.label, note: c.note, mark: c.value == d.value(f), do: func() { d.set(f, c.value); back() }}
+			if c.value == f.def && c.note == "" {
+				row.note = "Default"
+			}
 			if row.mark {
 				row.icon = "check"
 			}

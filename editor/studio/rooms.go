@@ -78,7 +78,7 @@ func (e *studio) openRooms(a *core.App) error {
 		e.picked[name] = r.Selected
 	}
 	e.activate(state.Active)
-	e.status = "Ready    /    Click an object to select it"
+	e.status = e.readyStatus()
 	if restored {
 		e.status = "Restored session    /    " + state.Active
 	}

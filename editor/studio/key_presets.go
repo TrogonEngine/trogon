@@ -90,7 +90,7 @@ func (e *studio) useKeyPreset(p keyPreset) string {
 }
 
 func (e *studio) openKeyPresets() {
-	s := &sheet{name: "key-presets", title: "Shortcut presets", note: "Pick the keys you know. You can still change each one."}
+	s := &sheet{name: "key-presets", rowHeight: 60, paintDetail: paintKeyPreset, title: "Shortcut presets", note: "Pick the keys you know. You can still change each one."}
 	asked := -1 // the preset that waits for a second press
 	s.rows = func(string) []sheetRow {
 		var rows []sheetRow
@@ -104,7 +104,7 @@ func (e *studio) openKeyPresets() {
 				row.off = "this Studio cannot store settings"
 			}
 			row.do = func() {
-				if now < 0 && asked != i {
+				if now < 0 && (asked != i || s.problem == "") {
 					asked = i
 					s.problem = fmt.Sprintf("This replaces the keys you changed (%d). Press %s again to do it", len(e.changedKeys()), p.name)
 					return

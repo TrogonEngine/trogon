@@ -109,8 +109,23 @@ func (e *studio) paintMotion(p painter, dock image.Rectangle, y int, l character
 	p.button(image.Rect(x, y, end, y+ctlH), action{label: "Choose clip", key: "I"}, button{field: "clip/browse", do: e.browseClips})
 	y += ctlH + 5
 	mid := (x + z) / 2
-	p.button(image.Rect(x, y, mid-2, y+ctlH), action{label: "Body keys", key: "K"}, press(platform.KeyK, false))
-	p.button(image.Rect(mid+2, y, z, y+ctlH), action{label: "Face keys", key: "F"}, press(platform.KeyF, false))
+	for i, key := range []platform.Key{platform.KeyK, platform.KeyF} {
+		r := image.Rect(x, y, mid-2, y+ctlH)
+		if i == 1 {
+			r.Min.X, r.Max.X = mid+2, z
+		}
+		b := press(key, false)
+		b.name = []string{"Body keys", "Face keys"}[i]
+		a := action{label: b.name, key: []string{"K", "F"}[i]}
+		if p.actionWidth(a) > r.Dx() {
+			a.label = []string{"Body", "Face"}[i]
+			b.tip = b.name
+			if p.actionWidth(a) > r.Dx() {
+				a.key = ""
+			}
+		}
+		p.button(r, a, b)
+	}
 	return y + ctlH + 6
 }
 

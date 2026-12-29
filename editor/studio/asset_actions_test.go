@@ -127,7 +127,7 @@ func TestAssetPanelFiles(t *testing.T) {
 	if !s.exists(cp.Path) {
 		t.Fatal("deleted without a question")
 	}
-	s.sheetRow("Move it to the trash")
+	s.click("sheet/foot/Move it to the trash")
 	s.wait()
 	if s.exists(cp.Path) || len(s.fileSteps) != 1 || len(s.fileSteps[0].trashed) != 1 || ui.file == cp.Path {
 		t.Fatal(ui.note, s.fileSteps)
@@ -296,7 +296,7 @@ func TestAssetsDuringScan(t *testing.T) {
 	s.sheetEnter("buddy.character")
 	s.wait()
 	scan()
-	s.sheetRow("Move it")
+	s.click("sheet/foot/Move it")
 	made("buddy.character")
 	s.assetPanel.selectFile("friend copy.character")
 	scan()

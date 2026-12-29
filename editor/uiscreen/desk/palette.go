@@ -52,7 +52,7 @@ func newPalette(d *Desk, look designer.Style) *palette {
 	p.list = primitives.VBox().Gap(4).PaddingXY(8, 0).PaddingBottom(8).CrossAlign(primitives.CrossAxisStretch)
 	field := primitives.Sized(textfield.New(
 		textfield.PainterOpt(&fieldPainter{s: d.s}), textfield.InputTypeOpt(textfield.TypeSearch), textfield.ValueSignal(p.query),
-		textfield.Placeholder(d.s.t("Search")), textfield.A11yLabel("Search in what can be added"),
+		textfield.Placeholder(d.s.t("Search")), textfield.A11yLabel(d.s.t("Search in what can be added")),
 		textfield.OnChange(func(string) { p.fill() }),
 		textfield.OnSubmit(func(string) {
 			if found := p.found(); len(found) > 0 && p.query.Get() != "" {
@@ -234,7 +234,7 @@ func (p *palette) fill() {
 
 func (p *palette) item(it designer.Item, from *button.Widget) widget.Widget {
 	w := &item{p: p, it: it, Widget: button.New(button.Text(it.Name), button.A11yHint(it.Doc), button.OnClick(func() { p.add(it, nil) }),
-		button.PainterOpt(itemPainter{buttonPainter{s: p.d.s, from: from}}))}
+		button.PainterOpt(itemPainter{buttonPainter{s: p.d.s, from: from, framed: true}}))}
 	w.SetSelf(w)
 	return w
 }

@@ -51,7 +51,7 @@ func (e *studio) commonProblems() []problem {
 		first, _ := st.Lookup(ids[0])
 		name := storeName(st, first)
 		// The objects stay: only what makes them a camera or a sun goes.
-		list = append(list, problem{key: "extra/" + component, where: "Scene", warn: true, open: e.toObject(ids[1]),
+		list = append(list, problem{key: "extra/" + component, where: "Scene", label: true, warn: true, open: e.toObject(ids[1]),
 			text: fmt.Sprintf("There are %d %ss. The game uses only the first one, %s.", len(ids), what, name),
 			how:  "Keep only the " + what + " of " + name, fix: func() {
 				e.fixObjects("Keep one "+what, ids[1:], func(w entityEdit) { w.drop(component) })
@@ -127,7 +127,7 @@ func (e *studio) paintFix(p painter, r image.Rectangle, x1 int, it problem) int 
 	if it.fix == nil || e.canFix() != nil {
 		return x1
 	}
-	at := image.Rect(x1-44, r.Min.Y+1, x1, r.Max.Y-1)
+	at := image.Rect(x1-max(44, p.width("Fix", theme.Small, true)+20), r.Min.Y+1, x1, r.Max.Y-1)
 	c := uint32(theme.Raised)
 	if p.over(at) {
 		c = theme.Steel

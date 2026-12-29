@@ -7,7 +7,7 @@ const viewMenuW = 78
 // viewCorner is where the menus of the View button open.
 func (e *studio) viewCorner() image.Point {
 	r := e.viewRect(e.size)
-	return image.Pt(r.Min.X+16, r.Min.Y+46)
+	return image.Pt(r.Min.X+16, r.Min.Y+16+ctlH+4)
 }
 
 // paintViewMenu draws the View button in the corner of the 3D view. What it
@@ -17,7 +17,7 @@ func (e *studio) paintViewMenu(p painter) {
 	if !e.options().Axes3D || !e.canLook() || !e.canMenu() || r.Dx() < 240 {
 		return
 	}
-	at := image.Rect(r.Min.X+16, r.Min.Y+16, r.Min.X+16+viewMenuW, r.Min.Y+42)
+	at := image.Rect(r.Min.X+16, r.Min.Y+16, r.Min.X+16+viewMenuW, r.Min.Y+16+ctlH)
 	p.button(at, action{icon: "eye", label: "View"}, button{name: "View menu", field: "view/menu", do: e.openViewMenu})
 }
 

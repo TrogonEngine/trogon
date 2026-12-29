@@ -244,7 +244,7 @@ func (e *studio) askNewScreen(folder string) {
 		e.redraw()
 		return
 	}
-	e.showSheet(&sheet{name: "newscreen", title: "New screen", note: "Goes into " + folderName(folder) + ". It starts empty", ask: "Name of the screen", done: "Create",
+	e.showSheet(&sheet{name: "newscreen", title: "New screen", fileForm: &fileNameForm{kind: "screen", ext: screen.Ext, folder: folder}, ask: "Name of the screen", done: "Create",
 		foot: []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
 		enter: func(text string) error {
 			name, err := assetName(text, folder, screen.Ext)
