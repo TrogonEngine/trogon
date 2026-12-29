@@ -3854,3 +3854,28 @@ Search by resource name or ID	Buscar recurso por nome ou ID
 Exclusive RAM	RAM exclusiva
 Shared RAM (this object)	Parcela da RAM compartilhada
 Clear resource filter	Limpar filtro de recurso
+Engine diagnosis	Diagnóstico do motor
+Waiting for active frames	Aguardando quadros ativos
+Within budget	Dentro do limite
+Frame time spike	Pico no tempo de quadro
+Repeated slow frames	Quadros lentos recorrentes
+Go heap above budget	Heap do Go acima do limite
+Live heap is growing	O heap em uso está crescendo
+VRAM above budget	VRAM acima do limite
+Simulation time lost	Tempo de simulação perdido
+Frames over budget	Quadros acima do limite
+Slowest frame	Quadro mais lento
+Longest stage in that frame	Etapa mais demorada nesse quadro
+Heap growth after GC	Crescimento do heap após coleta
+Live heap / budget	Heap em uso / limite
+VRAM / budget	VRAM em uso / limite
+Slow frames with compilation / GC	Quadros lentos com compilação / coleta
+Compare texture, mesh and render target sizes with the device budget.	Compare o tamanho de texturas, malhas e alvos de renderização com o limite da GPU.
+Compare retained objects and loaded resources against the heap budget.	Compare o uso dos objetos retidos e dos recursos carregados com o limite do heap.
+Repeat the same scene after loading finishes and compare post-GC heap snapshots.	Repita a cena após o carregamento e compare o heap após cada coleta de lixo.
+Check simulation catch-up, tick cost and host stalls.	Verifique o custo por tick e se houve travamentos ou atrasos na simulação.
+Check pipeline compilation on slow frames and prewarm the affected variants.	Verifique as compilações nos quadros lentos e pré-compile as variantes afetadas.
+Compare GC pauses with slow frames and check allocation hot spots.	Compare as pausas da coleta com os quadros lentos e investigue os picos de alocação.
+Check tick count, simulation systems and per-object logic time.	Verifique os ticks, os sistemas da simulação e o tempo de lógica de cada objeto.
+Compare draw counts and GPU passes on the worst frame.	Compare as chamadas de desenho e as passagens da GPU no quadro mais lento.
+Inspect the longest stage on the worst frame in the trace.	Investigue a etapa mais demorada do quadro mais lento no registro de execução.

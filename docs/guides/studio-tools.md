@@ -205,6 +205,12 @@ To investigate a shared resource, request `{"group_by":"asset","sort":"ram"}`. E
 
 In shared Play, `studio_process` gives current heap usage, object count, garbage collection cycles and, on Linux, RSS. The renderer may provide `device_vram_bytes` and `device_vram_budget_bytes`. The timing window starts immediately after `sample_after_tick` and can end before the current `tick`. Completed captures report `sample_seconds` and, when available, `sample_render` counts for frames, draws and instances. Linux also reports `sample_cpu_percent` for intervals of at least 100 ms. One fully busy core is 100%. These measurements include the whole Studio process. Use the [Studio profiler](../../editor/docs/getting-started.md#performance-profiler) to compare open scenes.
 
+### Diagnose the running engine
+
+In a shared standalone game built with `editor/starter`, request `{"op":"history"}` to read `diagnosis` or `{"op":"profile","sort":"ram"}` to include object estimates for the active world. The standalone scope is `standalone_game`. It also accepts asset grouping, object details, queries and pagination. Use shared Studio Play for `sample_ticks` and per-object logic timing. A scene change or checkpoint restore starts a fresh analysis window.
+
+Run Studio with `-diagnose` to add the editor's engine diagnosis to shared Play responses. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
+
 ## Build game
 
 Use **Build game** in the Studio menu with a trusted project containing a Go game program. Choose a destination outside the project. Exports get a new directory, preserving earlier builds.

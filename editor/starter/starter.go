@@ -26,6 +26,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	contract "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/store"
@@ -49,6 +50,7 @@ func init() { runtime.LockOSThread() } // the window belongs to the main thread
 // Main runs the game and ends the process when it fails. It takes the project
 // from the working folder, or from beside the program in a finished build.
 func Main(rules ...core.Plugin) {
+	diagnose := flag.Bool("diagnose", false, "log local performance diagnoses and save hitch reports")
 	dir := flag.String("project", "", "folder of the project (default: here, or beside the program)")
 	var live string
 	access := map[string]string{}
@@ -61,7 +63,7 @@ func Main(rules ...core.Plugin) {
 	flag.Parse()
 	root, err := find(*dir)
 	if err == nil {
-		err = run(root, live, rules, access)
+		err = run(root, live, rules, access, *diagnose)
 	}
 	if err != nil {
 		slog.Error("the game stopped", "error", err)
@@ -113,7 +115,7 @@ func firstScene(root string, s project.Settings) (string, error) {
 	return ready[0], nil
 }
 
-func run(root, live string, rules []core.Plugin, access map[string]string) error {
+func run(root, live string, rules []core.Plugin, access map[string]string, diagnose bool) error {
 	f, err := project.ReadSettings(root)
 	if err != nil {
 		return err
@@ -139,10 +141,14 @@ func run(root, live string, rules []core.Plugin, access map[string]string) error
 		}
 		rules = append(rules, host)
 	}
+	if diagnose || host != nil {
+		rules = withDiagnostics(rules, f.Values.Window.MaxFPS, diagnose)
+	}
 	g, app, err := compose(root, scene, guid, f.Values, files, inStudio(), rules)
 	if err != nil {
 		return err
 	}
+	g.diagnose = diagnose
 	if host != nil {
 		unregister, err := attach.Register(live, "Game · "+filepath.Base(root)+" · "+scene)
 		if err != nil {
@@ -200,13 +206,17 @@ func (types) Build(a *core.App) error     { return map2d.RegisterOwn(a) }
 // game plays one scene.
 type game struct {
 	core.BasePlugin
-	root, scene string
-	world       *core.World
-	lock        func(bool)
-	walk        walker
-	monitor     *runtimeplay.Monitor
-	liveHost    attach.Plugin
-	generation  uint64
+	root, scene   string
+	world         *core.World
+	lock          func(bool)
+	walk          walker
+	monitor       *runtimeplay.Monitor
+	liveHost      attach.Plugin
+	generation    uint64
+	performance   perf.Source
+	diagnose      bool
+	lastDiagnosis time.Time
+	lastStatus    string
 
 	first   string // the scene that the game starts with
 	startup string // the screen that opens first
@@ -244,6 +254,8 @@ func (g *game) Init(a *core.App) error {
 	if g.world, err = s.Play(a); err != nil {
 		return err
 	}
+	g.performance, _ = a.Resource[perf.Source]()
+	g.beginDiagnosis()
 	if err := g.openScreens(a, g.startup); err != nil {
 		return fmt.Errorf("screens: %w", err)
 	}

@@ -7,10 +7,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
-func (a profileItem) label(e *studio) string {
+func profileLabel(e *studio, a sceneprofile.Resource) string {
 	if a.Asset == "" {
 		if a.Name == "Text" || a.Name == "Array" {
 			return e.say(a.Name)
@@ -40,12 +41,12 @@ func (v *profilerPanel) resources(e *studio) {
 		foot: []popupItem{{action{label: "Back", key: "Esc"}, back}}}
 	columns := []usageColumnSpec{{"name", "Resource"}, {"ram", "RAM estimate"}, {"gpu", "GPU estimate"}, {"owners", "Objects"}}
 	items := slices.Clone(v.sample.report.Assets)
-	byID := make(map[string]profileItem, len(items))
+	byID := make(map[string]sceneprofile.Resource, len(items))
 	for _, a := range items {
 		byID[a.Asset] = a
 	}
 	column, ascending := 1, false
-	sortProfileAssets(items, "ram")
+	sceneprofile.SortAssets(items, "ram")
 	var cached []sheetRow
 	var query string
 	var language int
@@ -53,7 +54,7 @@ func (v *profilerPanel) resources(e *studio) {
 		paintUsageColumns(p, r, columns, column, ascending, func(i int, asc bool) {
 			column, ascending = i, asc
 			key := columns[i].key
-			sortProfileAssets(items, key)
+			sceneprofile.SortAssets(items, key)
 			if asc != (key == "name") {
 				slices.Reverse(items)
 			}
@@ -68,7 +69,7 @@ func (v *profilerPanel) resources(e *studio) {
 		language = e.options().Language
 		query, cached = q, make([]sheetRow, 0, len(items))
 		for _, a := range items {
-			label := a.label(e)
+			label := profileLabel(e, a)
 			if q != "" && !matches(q, label+" "+a.Name+" "+a.Asset) {
 				continue
 			}

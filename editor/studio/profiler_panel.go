@@ -7,10 +7,10 @@ import (
 	"path"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 	"uuid"
 
+	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -25,9 +25,9 @@ type profilerPanel struct {
 	sheet       *sheet
 	column      int
 	ascending   bool
-	byID        map[string]*objectUsage
-	ordered     []*objectUsage
-	assetFilter profileItem
+	byID        map[string]*sceneprofile.Object
+	ordered     []*sceneprofile.Object
+	assetFilter sceneprofile.Resource
 	// Keep filtering and sorting off the paint path while Play is moving.
 	cached []sheetRow
 	query  string
@@ -89,7 +89,7 @@ func (v *profilerPanel) capture(e *studio) {
 			}
 		}
 	}
-	v.byID = make(map[string]*objectUsage, len(v.sample.report.Objects))
+	v.byID = make(map[string]*sceneprofile.Object, len(v.sample.report.Objects))
 	v.ordered = nil
 	for i := range v.sample.report.Objects {
 		o := &v.sample.report.Objects[i]
@@ -116,48 +116,10 @@ func (v *profilerPanel) complete(e *studio, now time.Time) {
 	v.sheet.stale = true
 }
 
-// Use the same ranking for Studio and both MCP transports.
-func compareUsage(a, b *objectUsage, key string, ascending bool) int {
-	var d int
-	switch key {
-	case "name":
-		d = cmp.Compare(a.Name, b.Name)
-	case "gpu":
-		d = cmp.Compare(a.GPU, b.GPU)
-	case "triangles":
-		d = cmp.Compare(a.Triangles, b.Triangles)
-	case "logic":
-		d = cmp.Compare(a.LogicNS+a.ScriptNS, b.LogicNS+b.ScriptNS)
-	case "components":
-		d = cmp.Compare(a.ComponentCount, b.ComponentCount)
-	default:
-		d = cmp.Compare(a.RAM, b.RAM)
-	}
-	if !ascending {
-		d = -d
-	}
-	return cmp.Or(d, cmp.Compare(a.Name, b.Name), a.ID.Compare(b.ID))
-}
-
 func (v *profilerPanel) sort() {
 	v.cached = nil
 	key := usageColumns[v.column].key
-	slices.SortFunc(v.ordered, func(a, b *objectUsage) int { return compareUsage(a, b, key, v.ascending) })
-}
-
-func (o *objectUsage) matchesQuery(q string) bool {
-	if q == "" {
-		return true
-	}
-	var b strings.Builder
-	b.WriteString(o.Name + " " + o.ID.String())
-	for _, c := range o.Components {
-		b.WriteString(" " + c.Name)
-	}
-	for _, a := range o.Resources {
-		b.WriteString(" " + a.Name + " " + a.Asset)
-	}
-	return matches(q, b.String())
+	slices.SortFunc(v.ordered, func(a, b *sceneprofile.Object) int { return sceneprofile.Compare(a, b, key, v.ascending) })
 }
 
 func (v *profilerPanel) rows(e *studio, q string) []sheetRow {
@@ -166,10 +128,10 @@ func (v *profilerPanel) rows(e *studio, q string) []sheetRow {
 	}
 	v.cached, v.query = make([]sheetRow, 0, len(v.ordered)), q
 	for _, o := range v.ordered {
-		if id := v.assetFilter.Asset; id != "" && !slices.ContainsFunc(o.Resources, func(a profileItem) bool { return a.Asset == id }) {
+		if id := v.assetFilter.Asset; id != "" && !slices.ContainsFunc(o.Resources, func(a sceneprofile.Resource) bool { return a.Asset == id }) {
 			continue
 		}
-		if !o.matchesQuery(q) {
+		if q != "" && !matches(q, o.SearchText()) {
 			continue
 		}
 		v.cached = append(v.cached, sheetRow{id: o.ID.String(), label: o.Name, raw: true, note: "RAM " + fileSize(int64(o.RAM)) + " · GPU " + fileSize(int64(o.GPU)), do: func() {
@@ -223,7 +185,7 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 	}
 	var at int
 	if a := v.assetFilter; a.Asset != "" {
-		label := a.label(p.e)
+		label := profileLabel(p.e, a)
 		if a.Missing {
 			label += " · " + a.Asset
 		}
@@ -233,7 +195,7 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 		p.own().text(image.Rect(x+8, y, at-22, y+24), label, theme.Small, theme.Jade, true)
 		p.icon("close", at-12, y+12, 12, theme.Jade)
 		p.register(chip, button{name: "Clear resource filter", tip: "Clear resource filter", value: label, field: "sheet/profiler/clear-resource", do: func() {
-			v.assetFilter, v.cached = profileItem{}, nil
+			v.assetFilter, v.cached = sceneprofile.Resource{}, nil
 			p.e.editSheet(v.sheet.text)
 		}})
 	} else {
@@ -337,7 +299,7 @@ func (v *profilerPanel) paintObject(p painter, r image.Rectangle, it sheetRow, f
 	}
 }
 
-func (v *profilerPanel) showReport(e *studio, title, note string, rows []sheetRow, object *objectUsage) {
+func (v *profilerPanel) showReport(e *studio, title, note string, rows []sheetRow, object *sceneprofile.Object) {
 	back := func() { e.showSheet(v.sheet) }
 	s := &sheet{name: "profiler-report", title: title, note: note, width: 800, readOnly: true, back: back, dismiss: back, rows: func(string) []sheetRow { return rows }}
 	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}}
@@ -364,7 +326,7 @@ func profileDelta(n int64) string {
 	return "0 B"
 }
 
-func (v *profilerPanel) detail(e *studio, o *objectUsage) {
+func (v *profilerPanel) detail(e *studio, o *sceneprofile.Object) {
 	rows := []sheetRow{{label: o.Name, raw: true, note: o.ID.String()}, {label: "RAM estimate", note: fileSize(int64(o.RAM))}, {label: "GPU upload estimate", note: fileSize(int64(o.GPU))}, {label: "Triangles", note: strconv.Itoa(o.Triangles)}}
 	if v.sample.report.RAMChange != nil && o.RAMChange != 0 {
 		rows = append(rows, sheetRow{label: "RAM change since last sample", note: profileDelta(o.RAMChange)})
@@ -387,16 +349,16 @@ func (v *profilerPanel) detail(e *studio, o *objectUsage) {
 	}
 	for _, g := range []struct {
 		label string
-		items []profileItem
+		items []sceneprofile.Resource
 	}{{"Resources", o.Resources}, {"Components", o.Components}} {
 		if len(g.items) == 0 {
 			continue
 		}
 		rows = append(rows, sheetRow{heading: true, label: g.label})
 		list := slices.Clone(g.items)
-		slices.SortStableFunc(list, func(a, b profileItem) int { return cmp.Compare(b.RAM, a.RAM) })
+		slices.SortStableFunc(list, func(a, b sceneprofile.Resource) int { return cmp.Compare(b.RAM, a.RAM) })
 		for _, part := range list {
-			label := part.label(e)
+			label := profileLabel(e, part)
 			if part.Missing {
 				label += " · " + part.Asset
 			}
@@ -422,9 +384,10 @@ func (v *profilerPanel) overview(e *studio) {
 	section := func(name string) { rows = append(rows, sheetRow{heading: true, label: name}) }
 	line := func(name, note string) { rows = append(rows, sheetRow{label: name, note: note}) }
 	size := func(name string, n uint64) { line(name, fileSize(int64(n))) }
+	rows = append(rows, e.diagnosisRows(r.Diagnosis)...)
 	section("Scene objects")
 	line("Scene", r.Scene)
-	var biggest, slowest *objectUsage
+	var biggest, slowest *sceneprofile.Object
 	for i := range r.Objects {
 		o := &r.Objects[i]
 		if biggest == nil || o.RAM > biggest.RAM {

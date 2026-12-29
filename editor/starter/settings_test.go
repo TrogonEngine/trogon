@@ -37,7 +37,7 @@ func TestProjectGraphics(t *testing.T) {
 	s := project.DefaultSettings()
 	s.Rendering.AntiAliasing, s.Rendering.ShadowSize = "fxaa", 1024
 	s.Modules = module.Values{"render.gi": json.RawMessage(`{"enabled":true,"bounces":2}`)}
-	g, a, err := compose(root, project.FirstScene, guid, s, src, true, nil)
+	g, a, err := compose(root, project.FirstScene, guid, s, src, true, withDiagnostics(nil, 60, false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +70,14 @@ func TestProjectGraphics(t *testing.T) {
 		}
 	}
 	r := a.MustResource[gfx.Renderer]().(*render.Renderer)
+	// One update closes the frame that produced the first scene picture.
+	if err := a.Frame(time.Second / 60); err != nil {
+		t.Fatal(err)
+	}
+	stats := g.performance.Stats()
+	if d := stats.Diagnosis; d.Frames == 0 || d.Scene != g.scene || d.VRAM != stats.Render.Memory.Total {
+		t.Fatalf("wrong engine diagnosis: %+v", d)
+	}
 	if gi := r.DynamicGI(); r.AntiAliasing() != render.AAFXAA || !gi.Enabled || gi.Bounces != 2 {
 		t.Fatal(r.AntiAliasing(), gi)
 	}

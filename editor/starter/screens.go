@@ -80,8 +80,15 @@ func (g *game) collect(ctx *core.SystemCtx) {
 }
 
 func (g *game) input(*core.SystemCtx) {
-	if g.monitor != nil && g.monitor.Frame(time.Now()) {
-		g.monitor.Publish(g.liveHost.Sessions())
+	if g.monitor != nil || g.diagnose {
+		now := time.Now()
+		if g.monitor != nil && g.monitor.Frame(now) {
+			g.refreshDiagnosis()
+			g.monitor.Publish(g.liveHost.Sessions())
+		} else if g.monitor == nil && now.Sub(g.lastDiagnosis) >= time.Second {
+			g.lastDiagnosis = now
+			g.refreshDiagnosis()
+		}
 	}
 	if g.ui == nil {
 		return
@@ -119,6 +126,7 @@ func (g *game) change(a *core.App, name string) error {
 		return err
 	}
 	g.world, g.scene, g.walk.set = w, name, false
+	g.beginDiagnosis()
 	if g.view != nil {
 		g.view.SetWorld(project.PlayWorld(s.GUID))
 	}

@@ -17,19 +17,21 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // A Log describes one share, across scene changes and alternate plans.
 // Keep game actions, never raw requests, key codes or text input.
 type Log struct {
-	Updated     time.Time `json:"updated"`
-	Started     time.Time `json:"started"`
-	Entries     []Entry   `json:"entries"`
-	Omitted     int       `json:"omitted"`
-	Clients     []string  `json:"clients"`
-	Performance Stats     `json:"performance"`
-	Problem     string    `json:"problem,omitempty"`
+	Updated     time.Time       `json:"updated"`
+	Started     time.Time       `json:"started"`
+	Entries     []Entry         `json:"entries"`
+	Omitted     int             `json:"omitted"`
+	Clients     []string        `json:"clients"`
+	Performance Stats           `json:"performance"`
+	Diagnosis   *perf.Diagnosis `json:"diagnosis,omitempty"`
+	Problem     string          `json:"problem,omitempty"`
 }
 
 type Entry struct {

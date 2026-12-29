@@ -55,6 +55,9 @@ func (e *studio) showActivity(external bool, back func()) {
 		title = "Standalone game activity"
 	}
 	s := &sheet{name: "agent-activity", title: title, back: back}
+	if external {
+		s.width = 800
+	}
 	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}, {action{label: "Refresh", icon: "refresh"}, func() { e.showActivity(external, back) }}}
 	var log runtimeplay.Log
 	refresh := func() {
@@ -109,6 +112,7 @@ func (e *studio) showActivity(external bool, back func()) {
 			if p.MemoryWarning {
 				rows = append(rows, sheetRow{label: "Go heap above 512 MiB", icon: "warning", dim: true})
 			}
+			rows = append(rows, e.diagnosisRows(log.Diagnosis)...)
 		}
 		for i := len(log.Entries) - 1; i >= 0; i-- {
 			m := log.Entries[i]

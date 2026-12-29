@@ -329,6 +329,8 @@ Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it 
 
 **Resources** lists each referenced asset once. Sort by RAM, GPU upload size or the number of objects that use it. Select an asset to filter the object list by its ID, including indirect references through materials. You can still search within that list. Use the × beside the asset name to clear the filter. An object's detail shows its exclusive RAM and its share of shared data separately.
 
+Launch Studio with `-diagnose` to add **Engine diagnosis** to **Overview** and the JSON snapshot. This reads the last 300 Studio frames, limited to the current scene and mode. It identifies the slowest frame and its longest stage, reports repeated slow frames and memory pressure, and suggests what to inspect next. This history precedes the one-second object sample and includes editor work. For the game alone, run its starter executable with `-diagnose`. See [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game) for thresholds and local reports.
+
 For example, if four objects use the same 20 MB texture, each object's estimate includes 5 MB. **Resources** shows the full 20 MB. Reducing the texture resolution can benefit all four objects. Removing one object leaves the other three using the same texture.
 
 **Compare scenes** appears when several tabs are open. The list includes unsaved edits. Each tab counts its own resources, so avoid adding the totals across tabs. Select a scene to inspect it. Stop Play first to switch to a different scene.

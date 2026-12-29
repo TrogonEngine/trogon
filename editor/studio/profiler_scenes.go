@@ -6,66 +6,8 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 )
-
-// Use the in-memory document, including unsaved edits. Never open files or
-// request missing assets just to estimate another tab's cost.
-func profileNodes(st world.Store) []node {
-	nodes := make([]node, 0, st.Len())
-	for i := range st.Len() {
-		h := st.At(i)
-		if !st.Has(h, world.TransformComponentID) {
-			continue
-		}
-		id := st.ID(h)
-		nodes = append(nodes, node{id: id, name: nameOf(st, id), mesh: authoredMesh(st, h)})
-	}
-	return nodes
-}
-
-func (r *usageReport) summarize() {
-	// Reassemble each asset's shares, including rounding remainders.
-	// Summing full payloads per object would inflate the scene total.
-	index := make(map[string]int)
-	r.Assets = nil
-	r.SceneRAM, r.UploadBytes, r.Triangles, r.MissingAssets = 0, 0, 0, 0
-	for i := range r.Objects {
-		o := &r.Objects[i]
-		r.SceneRAM += o.RAM
-		r.UploadBytes += o.GPU
-		r.Triangles += o.Triangles
-		for _, a := range o.Resources {
-			if a.Asset == "" {
-				continue
-			}
-			if j, found := index[a.Asset]; found {
-				r.Assets[j].RAM += a.RAM
-				r.Assets[j].GPU += a.GPU
-				continue
-			}
-			index[a.Asset] = len(r.Assets)
-			r.Assets = append(r.Assets, a)
-			if a.Missing {
-				r.MissingAssets++
-			}
-		}
-	}
-}
-
-func sortProfileAssets(items []profileItem, key string) {
-	slices.SortFunc(items, func(a, b profileItem) int {
-		var d int
-		switch key {
-		case "name":
-			d = cmp.Compare(a.Name, b.Name)
-		case "gpu":
-			d = cmp.Compare(b.GPU, a.GPU)
-		case "owners":
-			d = cmp.Compare(b.Owners, a.Owners)
-		}
-		return cmp.Or(d, cmp.Compare(b.RAM, a.RAM), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Asset, b.Asset))
-	})
-}
 
 func (v *profilerPanel) scenes(e *studio) {
 	back := func() { e.showSheet(v.sheet) }
@@ -87,8 +29,7 @@ func (v *profilerPanel) scenes(e *studio) {
 			if !ok {
 				continue
 			}
-			r.Objects = measureObjects(st, profileNodes(st), e.view.meshes.reg)
-			r.summarize()
+			r.Snapshot = sceneprofile.Capture(st, e.view.meshes.reg)
 		}
 		name := scene.Path
 		label := name

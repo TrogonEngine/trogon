@@ -42,7 +42,8 @@ func TestStarterRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := &game{root: root, scene: project.FirstScene}
-	a := core.NewApp(store.NewPlugin(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.NewPlugin(), gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, scripting.NewPlugin(), g, host)
+	plugins := []core.Plugin{store.NewPlugin(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.NewPlugin(), gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, scripting.NewPlugin(), g, host}
+	a := core.NewApp(withDiagnostics(plugins, 60, false)...)
 	if err := g.offerRuntime(a, host); err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +72,21 @@ func TestStarterRuntime(t *testing.T) {
 		}
 	}
 	now := p.See().(runtimeplay.State)
+	d := p.History().(runtimeplay.Log).Diagnosis
+	if d == nil || d.Frames == 0 || d.Scene != g.scene || d.Budget != time.Second/60 {
+		t.Fatal("missing scene diagnosis", d)
+	}
+	raw, err := p.Profile(agent.PlayProfileParams{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := raw.(runtimeplay.ProfileResult)
+	if profile.Scene != g.scene || profile.Scope != "standalone_game" || profile.Diagnosis == nil || *profile.Diagnosis != *d || len(profile.Objects) != 1 || profile.RAM == 0 || !reflect.DeepEqual(now, p.See()) {
+		t.Fatal("invalid standalone measurement", profile)
+	}
+	if _, err := p.Profile(agent.PlayProfileParams{SampleTicks: 1}); err == nil {
+		t.Fatal("accepted unsupported per-tick timing")
+	}
 	if now.Position[2] >= before.Position[2] || now.Tick <= before.Tick || now.Scene != project.FirstScene {
 		t.Fatal(now)
 	}
@@ -80,6 +96,9 @@ func TestStarterRuntime(t *testing.T) {
 		}
 		if got := p.See(); !reflect.DeepEqual(got, before) {
 			t.Fatal("did not restore spawn", got)
+		}
+		if d := p.History().(runtimeplay.Log).Diagnosis; d == nil || d.Frames != 0 || d.Status != "no_data" {
+			t.Fatal("diagnosis crossed replay boundary", d)
 		}
 		for range 30 {
 			if err := a.Frame(time.Second / 60); err != nil {
@@ -94,6 +113,10 @@ func TestStarterRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := p.See().(runtimeplay.State)
+	raw, err = p.Profile(agent.PlayProfileParams{GroupBy: "asset"})
+	if err != nil || raw.(runtimeplay.ProfileResult).Diagnosis.Status != "no_data" {
+		t.Fatal("stale scene diagnosis", raw, err)
+	}
 	if err := restore(); err != nil {
 		t.Fatal(err)
 	}

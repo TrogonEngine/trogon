@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
@@ -70,10 +71,13 @@ const (
 // Stop or a failure discards it, so nothing played reaches the authored
 // scene, its journal or the recovery session.
 type session struct {
-	movementFor uuid.UUID // player whose movement inspector is open
-	scene       *project.Scene
-	play        *project.Preview
-	nodes       []node
+	performance    perf.Source
+	diagnosedScene *project.Scene
+	diagnosedPlay  *project.Preview
+	movementFor    uuid.UUID // player whose movement inspector is open
+	scene          *project.Scene
+	play           *project.Preview
+	nodes          []node
 	// places are the indices of the nodes by ID, for find and at.
 	places   map[uuid.UUID]int
 	selected int
@@ -131,6 +135,9 @@ func (s *session) store() world.Store {
 }
 
 func (s *session) refresh(focus uuid.UUID) {
+	if s.performance != nil && s.scene != nil && (s.scene != s.diagnosedScene || s.play != s.diagnosedPlay) {
+		s.beginDiagnosis()
+	}
 	s.refreshes++
 	s.objects = s.objects[:0]
 	if s.play == nil && s.reviewReturn != nil {

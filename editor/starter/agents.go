@@ -2,12 +2,15 @@ package starter
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/mods/scripting"
 	"github.com/trogonengine/trogon/physics"
@@ -26,7 +29,39 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 		About:    "Live game. Y is up, positions are in metres. Walk with forward, back, left and right. Tap jump to jump. While a screen is open, use the directions, next, accept and cancel. Use mark, back and try across menus and scene changes. Use history for diagnostics. Each restore includes one neutral tick. Release control when finished.",
 		Controls: controls,
 		Mark:     g.mark,
-		History:  func() any { return g.monitor.Review(host.Sessions()) },
+		Profile: func(q agent.PlayProfileParams) (any, error) {
+			if err := runtimeplay.CheckProfile(q); err != nil {
+				return nil, err
+			}
+			if q.SampleTicks != 0 || q.Sort == "logic" {
+				return nil, errors.New("per-object logic timing needs Studio Play. The game reports frame stages in diagnosis")
+			}
+			if g.world == nil || !g.world.Alive() {
+				return nil, errors.New("no active game scene")
+			}
+			st, ok := world.StoreOf(g.world)
+			if !ok {
+				return nil, errors.New("the active scene has no store")
+			}
+			reg, _ := a.Resource[assets.Registry]()
+			snapshot := sceneprofile.Capture(st, reg)
+			out, err := runtimeplay.RankProfile(g.scene, "standalone_game", a.Clock().Tick(), snapshot, q, matchProfile)
+			if err != nil {
+				return nil, err
+			}
+			if g.performance != nil {
+				stats := g.performance.Stats()
+				out.Diagnosis = &stats.Diagnosis
+				if stats.Render.Frames > 0 {
+					out.VRAM, out.VRAMBudget = &stats.Render.Memory.Total, stats.Render.Memory.Budget
+				}
+			}
+			return out, nil
+		},
+		History: func() any {
+			g.refreshDiagnosis()
+			return g.monitor.Review(host.Sessions())
+		},
 		Edit: func(edit agent.PlayEditParams) error {
 			if g.world == nil {
 				return errors.New("no active game scene")
@@ -55,6 +90,16 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 		},
 	})
 	return nil
+}
+
+func matchProfile(query, text string) bool {
+	text = strings.ToLower(text)
+	for word := range strings.FieldsSeq(strings.ToLower(query)) {
+		if !strings.Contains(text, word) {
+			return false
+		}
+	}
+	return true
 }
 
 // Retain an exact in-world checkpoint plus the starter's portable state.
@@ -131,6 +176,7 @@ func (g *game) mark() (func() error, error) {
 			}
 		}
 		g.generation++
+		g.beginDiagnosis()
 		g.events, g.last = nil, time.Time{}
 		app.Clock().Restore(tick)
 		events()

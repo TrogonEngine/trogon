@@ -6,6 +6,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,10 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
+	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
@@ -74,14 +78,15 @@ func TestObjectProfilerShares(t *testing.T) {
 		sum += got[i].RAM - baseline[i].RAM
 		upload += got[i].GPU
 	}
-	want := assetPayload(a).item.RAM + assetPayload(m).item.RAM + assetPayload(texture).item.RAM
+	texRAM := uint64(reflect.TypeFor[assets.Texture]().Size() + reflect.TypeFor[[]byte]().Size() + 65)
+	want := uint64(reflect.TypeFor[assets.Mesh]().Size()+137+12+reflect.TypeFor[assets.GUID]().Size()+reflect.TypeFor[assets.Material]().Size()) + texRAM
 	if sum != want || upload != uint64(a.GPUBytes()+texture.GPUBytes()) {
 		t.Fatalf("shared allocation inflated or lost: %d vs %d, upload %d", sum, want, upload)
 	}
 	if !got[2].Resources[len(got[2].Resources)-1].Missing || got[2].RAM != baseline[2].RAM {
 		t.Fatal("unloaded asset counted")
 	}
-	if !got[0].matchesQuery("blue panel") {
+	if !matches("blue panel", got[0].SearchText()) {
 		t.Fatal("search should include nested assets")
 	}
 	if got[0].SharedRAM+got[1].SharedRAM != want+baseline[0].SharedRAM+baseline[1].SharedRAM {
@@ -94,7 +99,7 @@ func TestObjectProfilerShares(t *testing.T) {
 	}
 	q.Query = tex.String()
 	texPage, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, q)
-	if err != nil || texPage.RAM != r.RAM || texPage.Matches != 1 || len(texPage.Assets) != 1 || texPage.Assets[0].RAM != assetPayload(texture).item.RAM || texPage.Assets[0].GPU != uint64(texture.GPUBytes()) {
+	if err != nil || texPage.RAM != r.RAM || texPage.Matches != 1 || len(texPage.Assets) != 1 || texPage.Assets[0].RAM != texRAM || texPage.Assets[0].GPU != uint64(texture.GPUBytes()) {
 		t.Fatal("full texture size", texPage, err)
 	}
 	users, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, agent.PlayProfileParams{Query: tex.String()})
@@ -287,6 +292,46 @@ type profileRenderer struct {
 	stats gfx.RenderStats
 }
 
+type profileSource struct {
+	perf.Source
+	d perf.Diagnosis
+}
+
+func (s *profileSource) Stats() perf.Stats      { return perf.Stats{Diagnosis: s.d} }
+func (s *profileSource) BeginScene(name string) { s.d = perf.Diagnosis{Status: "no_data", Scene: name} }
+
+func TestObjectProfilerEngineDiagnosis(t *testing.T) {
+	e := hierarchyStudio(t)
+	source := &profileSource{}
+	e.performance = source
+	e.refresh(e.current().id)
+	if source.d.Scene != e.scene.Path {
+		t.Fatal("missing diagnosis scope")
+	}
+	source.d.Status = "recurring"
+	source.d.Frames, source.d.OverBudget = 60, 10
+	source.d.WorstStage = "Update"
+	source.d.WorstFrame = 13
+	source.d.StageTime = 24 * time.Millisecond
+	sample := newUsageSample(e)
+	sample.finish(e, time.Now())
+	data, err := json.Marshal(sample.report)
+	if err != nil || !strings.Contains(string(data), `"diagnosis":{`) || !strings.Contains(string(data), `"studio_process":{`) {
+		t.Fatal("missing JSON diagnosis", err)
+	}
+	e.openProfiler()
+	clickField(t, e, "sheet/foot/Overview")
+	e.paint(testSize)
+	if !strings.Contains(sheetText(e), "Repeated slow frames") {
+		t.Fatal(sheetText(e))
+	}
+	e.closeSheet()
+	source.d.Scene = "other.scene"
+	if e.diagnosis() != nil {
+		t.Fatal("reported stale scene data")
+	}
+}
+
 func (p *profileRenderer) Stats() gfx.RenderStats { return p.stats }
 
 func TestObjectProfilerRuntimeCounters(t *testing.T) {
@@ -356,7 +401,7 @@ func TestObjectProfilerCountersAndComparison(t *testing.T) {
 
 func TestObjectProfilerRanking(t *testing.T) {
 	ids := []uuid.UUID{uuid.NewV4(), uuid.NewV4(), uuid.NewV4()}
-	list := []objectUsage{{Name: "A", ID: ids[0], RAM: 10, GPU: 5}, {Name: "B", ID: ids[1], RAM: 20, GPU: 50}, {Name: "C", ID: ids[2], RAM: 25, GPU: 8}}
+	list := []sceneprofile.Object{{Name: "A", ID: ids[0], RAM: 10, GPU: 5}, {Name: "B", ID: ids[1], RAM: 20, GPU: 50}, {Name: "C", ID: ids[2], RAM: 25, GPU: 8}}
 	q := agent.PlayProfileParams{Limit: 1, Offset: 1, Baseline: 60}
 	r, err := rankProfile("example.scene", "shared_play", 8, list, nil, q)
 	if err != nil || r.Matches != 3 || r.Next != 2 || len(r.Objects) != 1 || r.Objects[0].Name != "B" || r.Change == nil || *r.Change != -5 {
@@ -368,7 +413,7 @@ func TestObjectProfilerRanking(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	for _, bad := range []agent.PlayProfileParams{{Limit: 51}, {SampleTicks: 601}, {Offset: -1}, {Sort: "bad"}, {GroupBy: "asset", Object: ids[0].String()}, {GroupBy: "asset", Sort: "triangles"}, {GroupBy: "scene"}, {Sort: "owners"}} {
-		if checkProfile(bad) == nil {
+		if runtimeplay.CheckProfile(bad) == nil {
 			t.Fatal("invalid profile request", bad)
 		}
 	}

@@ -7,22 +7,20 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
+	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
 // Scene estimates, OS process measurements and GPU memory accounting are
 // different scopes. Never add them together or treat upload bytes as VRAM.
 type usageReport struct {
-	Scene             string        `json:"scene"`
-	Captured          time.Time     `json:"captured"`
-	InPlay            bool          `json:"in_play"`
-	Objects           []objectUsage `json:"objects"`
-	Assets            []profileItem `json:"assets"`
-	SceneRAM          uint64        `json:"scene_ram_bytes"`
-	RAMChange         *int64        `json:"ram_change_bytes,omitempty"`
-	UploadBytes       uint64        `json:"gpu_upload_bytes"`
-	Triangles         int           `json:"triangles"`
-	MissingAssets     int           `json:"unloaded_assets"`
+	Diagnosis *perf.Diagnosis `json:"diagnosis,omitempty"`
+	Scene     string          `json:"scene"`
+	Captured  time.Time       `json:"captured"`
+	InPlay    bool            `json:"in_play"`
+	sceneprofile.Snapshot
+	RAMChange         *int64 `json:"ram_change_bytes,omitempty"`
 	processUsage      `json:"studio_process"`
 	ProcessCPUPercent *float64     `json:"sample_cpu_percent,omitempty"`
 	SampleSeconds     float64      `json:"sample_seconds"`
@@ -94,9 +92,9 @@ func newUsageSample(e *studio) *usageSample {
 	r.Captured = time.Now()
 	r.Scene = e.scene.Path
 	r.InPlay = e.play != nil
+	r.Diagnosis = e.diagnosis()
 	r.processUsage = readProcessUsage()
-	r.Objects = measureObjects(e.store(), e.nodes, e.view.meshes.reg)
-	r.summarize()
+	r.Snapshot = sceneprofile.Summarize(measureObjects(e.store(), e.nodes, e.view.meshes.reg))
 	if r.InPlay {
 		s.observePlay(e.play)
 	}
@@ -116,8 +114,8 @@ func (s *usageSample) startCounters(e *studio) {
 
 // Preview handlers run serially. Reuse the end callback across all objects
 // so timing never allocates per tick or reads clocks in simulation code.
-func usageTimer(objects map[uuid.UUID]*objectUsage, script bool) func(uuid.UUID) func() {
-	var current *objectUsage
+func usageTimer(objects map[uuid.UUID]*sceneprofile.Object, script bool) func(uuid.UUID) func() {
+	var current *sceneprofile.Object
 	var start time.Time
 	end := func() {
 		elapsed := time.Since(start).Nanoseconds()
@@ -141,7 +139,7 @@ func usageTimer(objects map[uuid.UUID]*objectUsage, script bool) func(uuid.UUID)
 
 // Only observe normal ticks. Opening the report never steps or unpauses Play.
 func (s *usageSample) observePlay(play *project.Preview) {
-	objects := make(map[uuid.UUID]*objectUsage, len(s.report.Objects))
+	objects := make(map[uuid.UUID]*sceneprofile.Object, len(s.report.Objects))
 	for i := range s.report.Objects {
 		o := &s.report.Objects[i]
 		objects[o.ID] = o
