@@ -327,6 +327,10 @@ Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it 
 
 **New sample** captures the object list and starts a one-second measurement. The overview compares RAM with the previous sample. The object breakdown shows any change for the same ID. Let Play run during the sample to measure graph and script time per simulation tick. The profiler never starts or unpauses Play. Opening a breakdown or copying the report ends the sample early. A dash means the measurement is unavailable. **Overview** shows the largest memory user, logic costs, heap and garbage collection, plus renderer counters when available. **Copy JSON** copies the whole snapshot, including rows outside the current filter.
 
+**Resources** lists each referenced asset once. Sort by RAM, GPU upload size or the number of objects that use it. Select an asset to filter the object list by its ID, including indirect references through materials. You can still search within that list. Use the × beside the asset name to clear the filter. An object's detail shows its exclusive RAM and its share of shared data separately.
+
+For example, if four objects use the same 20 MB texture, each object's estimate includes 5 MB. **Resources** shows the full 20 MB. Reducing the texture resolution can benefit all four objects. Removing one object leaves the other three using the same texture.
+
 **Compare scenes** appears when several tabs are open. The list includes unsaved edits. Each tab counts its own resources, so avoid adding the totals across tabs. Select a scene to inspect it. Stop Play first to switch to a different scene.
 
 - **Object RAM** estimates the storage of components, text, arrays and the main buffers of loaded assets. Shared resources are divided among the objects that reference them. The estimate excludes unloaded assets, allocator overhead, unused storage, most caches and native engine internals. Deleting a row's object may free less than its share.

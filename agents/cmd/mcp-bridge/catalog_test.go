@@ -151,6 +151,7 @@ func TestToolInputs(t *testing.T) {
 		{"world", "since", "integer"}, {"cmd", "commands", "array"}, {"cmd", "dry_run", "boolean"},
 		{"job", "job", "string"}, {"sim", "job", "boolean"}, {"test", "scenario", "object"},
 		{"entity", "entity", "string"}, {"viewport", "screen", "string"},
+		{"play", "group_by", "string"}, {"play", "sample_ticks", "integer"},
 	} {
 		p, ok := props(tc.group)[tc.field].(map[string]any)
 		if !ok || p["type"] != tc.kind {

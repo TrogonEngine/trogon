@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/agent"
@@ -17,27 +18,50 @@ import (
 // MCP exposes only the scene chosen at launch or explicitly shared by Studio.
 // The client can supply the total from a previous response for comparison.
 type profileResult struct {
-	Scene     string        `json:"scene"`
-	Scope     string        `json:"scope"`
-	Tick      uint64        `json:"tick"`
-	RAM       uint64        `json:"scene_ram_bytes"`
-	Change    *int64        `json:"ram_change_bytes,omitempty"`
-	GPU       uint64        `json:"gpu_upload_bytes"`
-	VRAM      *uint64       `json:"device_vram_bytes,omitempty"`
-	Triangles int           `json:"triangles"`
-	Missing   int           `json:"unloaded_assets"`
-	Count     int           `json:"object_count"`
-	Matches   int           `json:"matches"`
-	Next      int           `json:"next_offset,omitempty"`
-	Timed     uint64        `json:"timed_ticks"`
-	Remaining int           `json:"remaining_ticks,omitempty"`
-	Objects   []objectUsage `json:"objects"`
-	Note      string        `json:"note"`
+	Scene      string        `json:"scene"`
+	Scope      string        `json:"scope"`
+	Tick       uint64        `json:"tick"`
+	RAM        uint64        `json:"scene_ram_bytes"`
+	Change     *int64        `json:"ram_change_bytes,omitempty"`
+	GPU        uint64        `json:"gpu_upload_bytes"`
+	VRAM       *uint64       `json:"device_vram_bytes,omitempty"`
+	VRAMBudget uint64        `json:"device_vram_budget_bytes,omitempty"`
+	Process    *processUsage `json:"studio_process,omitempty"`
+	AfterTick  *uint64       `json:"sample_after_tick,omitempty"`
+	Seconds    float64       `json:"sample_seconds,omitempty"`
+	CPU        *float64      `json:"sample_cpu_percent,omitempty"`
+	Frames     *frameCounts  `json:"sample_render,omitempty"`
+	Triangles  int           `json:"triangles"`
+	Missing    int           `json:"unloaded_assets"`
+	Count      int           `json:"object_count"`
+	AssetCount int           `json:"asset_count"`
+	GroupBy    string        `json:"group_by"`
+	Assets     []profileItem `json:"assets,omitzero"`
+	Matches    int           `json:"matches"`
+	Next       int           `json:"next_offset,omitempty"`
+	Timed      uint64        `json:"timed_ticks"`
+	Remaining  int           `json:"remaining_ticks,omitempty"`
+	Objects    []objectUsage `json:"objects,omitzero"`
+	Note       string        `json:"note"`
 }
 
 func checkProfile(q agent.PlayProfileParams) error {
 	if q.Limit < 0 || q.Limit > 50 || q.Offset < 0 || len([]rune(q.Query)) > 128 || len(q.Object) > 36 || q.Baseline > 1<<63-1 || q.SampleTicks < 0 || q.SampleTicks > 600 {
 		return errors.New("use limit 1–50, a nonnegative offset, query up to 128 characters and at most 600 sample ticks")
+	}
+	switch q.GroupBy {
+	case "asset":
+		if q.Object != "" {
+			return errors.New("use object grouping to inspect a single object")
+		}
+		switch q.Sort {
+		case "", "ram", "gpu", "owners":
+			return nil
+		}
+		return errors.New("sort assets by ram, gpu or owners")
+	case "", "object":
+	default:
+		return errors.New("group by object or asset")
 	}
 	switch q.Sort {
 	case "", "ram", "gpu", "triangles", "components", "logic":
@@ -46,15 +70,30 @@ func checkProfile(q agent.PlayProfileParams) error {
 	return errors.New("sort by ram, gpu, triangles, components or logic")
 }
 
+func (out *profileResult) page(count int, q agent.PlayProfileParams) (int, int) {
+	out.Matches = count
+	limit := q.Limit
+	if limit == 0 {
+		limit = 10
+	}
+	first := min(count, q.Offset)
+	last := first + min(count-first, limit)
+	if last < count {
+		out.Next = last
+	}
+	return first, last
+}
+
 // Keep only timing counters between reads. No borrowed component or asset
 // pointer outlives the snapshot.
 type runtimeProfile struct {
 	sample    usageSample
+	afterTick uint64
 	remaining int
 }
 
 func startTiming(play *project.Preview, nodes []node, ticks int) *runtimeProfile {
-	p := &runtimeProfile{remaining: ticks}
+	p := &runtimeProfile{remaining: ticks, afterTick: play.Tick}
 	p.sample.report.Objects = make([]objectUsage, len(nodes))
 	for i := range nodes {
 		p.sample.report.Objects[i].ID = nodes[i].id
@@ -70,13 +109,12 @@ func (l *runtimeLink) stopProfiling() {
 	l.profile = nil
 }
 
-func (l *runtimeLink) profileTick() {
+func (l *runtimeLink) profileTick(e *studio) {
 	if p := l.profile; p != nil && p.remaining > 0 {
 		p.remaining--
 		p.sample.report.Ticks++
 		if p.remaining == 0 {
-			p.sample.finishPlay()
-			p.sample.finishPlay = nil
+			p.sample.finish(e, time.Now())
 		}
 	}
 }
@@ -89,8 +127,35 @@ func rankProfile(scene, scope string, tick uint64, objects []objectUsage, p *run
 		delta := int64(out.RAM) - int64(q.Baseline)
 		out.Change = &delta
 	}
+	out.GroupBy, out.AssetCount = "object", len(report.Assets)
 	if p != nil {
-		out.Remaining = p.remaining
+		out.Remaining, out.Timed = p.remaining, p.sample.report.Ticks
+		out.AfterTick = &p.afterTick
+		if p.remaining == 0 {
+			r := &p.sample.report
+			out.Seconds, out.CPU = r.SampleSeconds, r.ProcessCPUPercent
+			if r.Renderer != nil {
+				out.Frames = &r.Renderer.frameCounts
+			}
+		}
+	}
+	if q.GroupBy == "asset" {
+		out.GroupBy = "asset"
+		out.Objects = nil
+		out.Note = "Each asset shows its full estimated size once. Missing assets have unknown costs. Query objects by asset ID to find owners."
+		items := report.Assets
+		if items == nil {
+			items = []profileItem{}
+		}
+		if q.Query != "" {
+			items = slices.DeleteFunc(items, func(a profileItem) bool { return !matches(q.Query, a.Name+" "+a.Asset) })
+		}
+		sortProfileAssets(items, q.Sort)
+		first, last := out.page(len(items), q)
+		out.Assets = items[first:last]
+		return out, nil
+	}
+	if p != nil {
 		timed := make(map[uuid.UUID]*objectUsage)
 		for i := range p.sample.report.Objects {
 			o := &p.sample.report.Objects[i]
@@ -98,7 +163,6 @@ func rankProfile(scene, scope string, tick uint64, objects []objectUsage, p *run
 				timed[o.ID] = o
 			}
 		}
-		out.Timed = p.sample.report.Ticks
 		for i := range objects {
 			o := &objects[i]
 			if t := timed[o.ID]; t != nil {
@@ -117,17 +181,8 @@ func rankProfile(scene, scope string, tick uint64, objects []objectUsage, p *run
 	if q.Object != "" && len(matches) == 0 {
 		return profileResult{}, errors.New("object not found in this scene")
 	}
-	out.Matches = len(matches)
 	slices.SortFunc(matches, func(a, b *objectUsage) int { return compareUsage(a, b, q.Sort, false) })
-	limit := q.Limit
-	if limit == 0 {
-		limit = 10
-	}
-	first := min(len(matches), q.Offset)
-	last := first + min(len(matches)-first, limit)
-	if last < len(matches) {
-		out.Next = last
-	}
+	first, last := out.page(len(matches), q)
 	for _, match := range matches[first:last] {
 		o := *match
 
@@ -150,6 +205,7 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 	if err := checkProfile(q); err != nil {
 		return nil, err
 	}
+	process := readProcessUsage()
 	st := e.play.Store()
 	nodes := profileNodes(st)
 	timing := l.profile
@@ -168,10 +224,14 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 			return nil, errors.New("wait for the current Studio sample to finish")
 		}
 		l.profile = startTiming(e.play, nodes, q.SampleTicks)
+		l.profile.sample.startCounters(e)
+		out.AfterTick = &l.profile.afterTick
 		out.Remaining = q.SampleTicks
 	}
+	out.Process = &process
 	if g := readRenderUsage(e); g != nil {
 		out.VRAM = &g.VRAMBytes
+		out.VRAMBudget = g.BudgetBytes
 	}
 	return out, err
 }

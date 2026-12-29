@@ -39,7 +39,8 @@ func playTools() []mcpstdio.Tool {
 	}, "action", "ticks")
 	explore := object(map[string]any{"ticks": map[string]any{"type": "integer", "minimum": 1, "maximum": 36000, "default": studio.AgentTicks, "description": "Ticks per exploration seed."}})
 	profile := object(map[string]any{
-		"sort":               map[string]any{"type": "string", "enum": []string{"ram", "gpu", "triangles", "components", "logic"}},
+		"group_by":           map[string]any{"type": "string", "enum": []string{"object", "asset"}, "description": "Group by asset to see full resource costs. Use its ID as an object query to find owners."},
+		"sort":               map[string]any{"type": "string", "enum": []string{"ram", "gpu", "triangles", "components", "logic", "owners"}, "description": "Assets support ram, gpu and owners. Objects support every sort except owners."},
 		"query":              map[string]any{"type": "string", "maxLength": 128},
 		"object":             map[string]any{"type": "string", "description": "An exact object ID for component and resource details."},
 		"limit":              map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 10},

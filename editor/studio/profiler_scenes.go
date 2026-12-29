@@ -24,19 +24,47 @@ func profileNodes(st world.Store) []node {
 }
 
 func (r *usageReport) summarize() {
-	missing := make(map[string]bool)
+	// Reassemble each asset's shares, including rounding remainders.
+	// Summing full payloads per object would inflate the scene total.
+	index := make(map[string]int)
+	r.Assets = nil
+	r.SceneRAM, r.UploadBytes, r.Triangles, r.MissingAssets = 0, 0, 0, 0
 	for i := range r.Objects {
 		o := &r.Objects[i]
 		r.SceneRAM += o.RAM
 		r.UploadBytes += o.GPU
 		r.Triangles += o.Triangles
 		for _, a := range o.Resources {
+			if a.Asset == "" {
+				continue
+			}
+			if j, found := index[a.Asset]; found {
+				r.Assets[j].RAM += a.RAM
+				r.Assets[j].GPU += a.GPU
+				continue
+			}
+			index[a.Asset] = len(r.Assets)
+			r.Assets = append(r.Assets, a)
 			if a.Missing {
-				missing[a.Asset] = true
+				r.MissingAssets++
 			}
 		}
 	}
-	r.MissingAssets = len(missing)
+}
+
+func sortProfileAssets(items []profileItem, key string) {
+	slices.SortFunc(items, func(a, b profileItem) int {
+		var d int
+		switch key {
+		case "name":
+			d = cmp.Compare(a.Name, b.Name)
+		case "gpu":
+			d = cmp.Compare(b.GPU, a.GPU)
+		case "owners":
+			d = cmp.Compare(b.Owners, a.Owners)
+		}
+		return cmp.Or(d, cmp.Compare(b.RAM, a.RAM), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Asset, b.Asset))
+	})
 }
 
 func (v *profilerPanel) scenes(e *studio) {

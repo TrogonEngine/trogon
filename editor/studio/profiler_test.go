@@ -84,6 +84,54 @@ func TestObjectProfilerShares(t *testing.T) {
 	if !got[0].matchesQuery("blue panel") {
 		t.Fatal("search should include nested assets")
 	}
+	if got[0].SharedRAM+got[1].SharedRAM != want+baseline[0].SharedRAM+baseline[1].SharedRAM {
+		t.Fatal("shared bytes counted as exclusive")
+	}
+	q := agent.PlayProfileParams{GroupBy: "asset", Limit: 1, Sort: "owners"}
+	r, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, q)
+	if err != nil || r.Missing != 1 || r.Matches != 4 || r.Next != 1 || len(r.Assets) != 1 || r.Assets[0].Owners != 2 {
+		t.Fatal("asset ranking", r, err)
+	}
+	q.Query = tex.String()
+	texPage, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, q)
+	if err != nil || texPage.RAM != r.RAM || texPage.Matches != 1 || len(texPage.Assets) != 1 || texPage.Assets[0].RAM != assetPayload(texture).item.RAM || texPage.Assets[0].GPU != uint64(texture.GPUBytes()) {
+		t.Fatal("full texture size", texPage, err)
+	}
+	users, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, agent.PlayProfileParams{Query: tex.String()})
+	if err != nil || users.Matches != 2 || len(users.Objects) != 2 {
+		t.Fatal("indirect owners", users, err)
+	}
+	writable(e)
+	e.view.meshes.reg = reg
+	e.openProfiler()
+	clickField(t, e, "sheet/foot/Resources")
+	for _, lang := range []int{langPortuguese, langEnglish} {
+		e.prefs.Language = lang
+		e.paint(image.Pt(960, 600))
+		for _, b := range e.buttons {
+			if !b.bounds.In(e.sheet.area) {
+				t.Fatalf("%s out of panel %v: %v", b.name, e.sheet.area, b.bounds)
+			}
+		}
+	}
+	clickField(t, e, "sheet/profiler-resources/sort/3")
+	typeSheet(e, "blue")
+	if len(e.sheet.all) != 1 || e.sheet.all[0].id != tex.String() {
+		t.Fatal("resource filter", sheetText(e))
+	}
+	e.sheetKey(platform.KeyEnter, false)
+	e.paint(testSize)
+	if e.sheet.name != "profiler" || len(e.sheet.all) != 2 || e.sheet.text != "" {
+		t.Fatal("asset did not select users", sheetText(e))
+	}
+	clickField(t, e, "sheet/profiler/clear-resource")
+	e.paint(testSize)
+	if len(e.sheet.all) != len(got) {
+		t.Fatal("clearing the resource filter did not restore all objects")
+	}
+	if reg.reads != 6 {
+		t.Fatal("filtering should only read the snapshot", reg.reads)
+	}
 }
 
 func TestObjectProfilerPanel(t *testing.T) {
@@ -241,6 +289,41 @@ type profileRenderer struct {
 
 func (p *profileRenderer) Stats() gfx.RenderStats { return p.stats }
 
+func TestObjectProfilerRuntimeCounters(t *testing.T) {
+	e, _, _ := logicStudio(t, true)
+	e.execute(keyPlay, false)
+	if e.play == nil {
+		t.Fatal(e.status)
+	}
+	renderer := &profileRenderer{stats: gfx.RenderStats{Draws: 4, Frames: 8, Instances: 20, Memory: gfx.MemoryStats{Total: 512, Budget: 1024}}}
+	e.graphics = renderer
+	link := &runtimeLink{preview: e.play}
+	e.runtimeMCP = link
+	request := agent.PlayProfileParams{SampleTicks: 1}
+	if _, err := e.profileRuntime(link, request); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.profileRuntime(link, request); err == nil {
+		t.Fatal("overlapping sample replaced counters")
+	}
+	renderer.stats.Draws += 12
+	renderer.stats.Frames += 3
+	renderer.stats.Instances += 32
+	logicCheck(t, e.play.Step())
+	link.profileTick(e)
+	renderer.stats.Frames++
+	data, err := e.profileRuntime(link, agent.PlayProfileParams{GroupBy: "asset"})
+	logicCheck(t, err)
+	result := data.(profileResult)
+	if result.Timed != 1 || result.VRAM == nil || *result.VRAM != 512 || result.VRAMBudget != 1024 || result.Frames == nil || *result.Frames != (frameCounts{Frames: 3, Draws: 12, Instances: 32}) {
+		t.Fatal("wrong render interval", result)
+	}
+	link.stopProfiling()
+	e.runtimeMCP = nil
+	e.graphics = nil
+	e.execute(keyPlay, false)
+}
+
 func TestObjectProfilerCountersAndComparison(t *testing.T) {
 	e := hierarchyStudio(t)
 	renderer := &profileRenderer{stats: gfx.RenderStats{Draws: 12, Frames: 7, Instances: 30, Memory: gfx.MemoryStats{Total: 1 << 20}}}
@@ -284,7 +367,7 @@ func TestObjectProfilerRanking(t *testing.T) {
 	if err != nil || len(r.Objects) != 1 || r.Objects[0].Name != "B" {
 		t.Fatal(r, err)
 	}
-	for _, bad := range []agent.PlayProfileParams{{Limit: 51}, {SampleTicks: 601}, {Offset: -1}, {Sort: "bad"}} {
+	for _, bad := range []agent.PlayProfileParams{{Limit: 51}, {SampleTicks: 601}, {Offset: -1}, {Sort: "bad"}, {GroupBy: "asset", Object: ids[0].String()}, {GroupBy: "asset", Sort: "triangles"}, {GroupBy: "scene"}, {Sort: "owners"}} {
 		if checkProfile(bad) == nil {
 			t.Fatal("invalid profile request", bad)
 		}

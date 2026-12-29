@@ -80,6 +80,7 @@ GOWORK=off CGO_ENABLED=0 go build -o ../bin/mcp-bridge ./agents/cmd/mcp-bridge
 | `{"op":"back","mark":"m1"}` | Restore the checkpoint with that ID, including the live report. |
 | `{"op":"try","plans":[{"steps":[{"hold":["right"],"ticks":12}]},{"steps":[{"hold":["right"],"tap":["jump"],"ticks":12}]}]}` | Test both routes from the current point, return a result for each in `tried` and restore the starting point. |
 | `{"op":"profile","sort":"ram","limit":10}` | Rank objects in the shared Studio preview by estimated memory. |
+| `{"op":"profile","group_by":"asset","sort":"owners"}` | Find resources used by the most objects. |
 | `{"op":"profile","sample_ticks":60}` | Observe the next 60 normal preview ticks without advancing or taking control. |
 | `{"op":"history"}` | Read up to 256 recent actions, connected profiles, frame timing and Go heap statistics. |
 | `{"op":"visual","baseline":"spawn","record":true}` | Store a PNG reference for this bridge profile and runtime directory. |
@@ -198,7 +199,11 @@ Use the **play** tool with `{"op":"profile"}` in a shared Studio preview. Use **
 3. For shared Play, request `{"op":"profile","sample_ticks":60}` and let the game run. A paused game stays paused. Read again with `{"op":"profile","sort":"logic"}` and check `remaining_ticks`. A capture can span 1 to 600 ticks. Restoring a checkpoint or ending sharing clears the capture. The saved-scene tool measures the accepted movement history on a private replay, preserving the interactive cursor.
 4. To compare with a previous measurement of the same scene, pass its positive `scene_ram_bytes` as `baseline_ram_bytes`. The signed `ram_change_bytes` shows growth or a reduction. Match objects by ID across samples.
 
-`ram_bytes` and `gpu_upload_bytes` are estimates. Each shared allocation contributes once per scene. Check `unloaded_assets` before comparing. A headless replay usually has no resident asset registry or GPU counters. `logic_ns` and `script_ns` are elapsed totals over `timed_ticks`. Missing call counts mean the corresponding handler was not observed. Use the [Studio profiler](../../editor/docs/getting-started.md#performance-profiler) to compare open scenes and see process measurements.
+To investigate a shared resource, request `{"group_by":"asset","sort":"ram"}`. Each row in `assets` contains the full estimated cost of one asset, its ID in `asset` and a count of distinct `owners`. Sort by `ram`, `gpu` or `owners`. Use `{"query":"<asset ID>"}` with the default object grouping to find its users, including indirect references through materials. An object's `shared_ram_bytes` is already included in `ram_bytes`. Subtract it for the object's exclusive estimate. Avoid adding asset costs to object totals.
+
+`ram_bytes` and `gpu_upload_bytes` are estimates. Check `unloaded_assets` before comparing. A row with `missing: true` has unknown costs and contributes zero to the totals. A headless replay usually has no resident asset registry or GPU counters. `logic_ns` and `script_ns` are elapsed totals over `timed_ticks`. Missing call counts mean the corresponding handler was not observed.
+
+In shared Play, `studio_process` gives current heap usage, object count, garbage collection cycles and, on Linux, RSS. The renderer may provide `device_vram_bytes` and `device_vram_budget_bytes`. The timing window starts immediately after `sample_after_tick` and can end before the current `tick`. Completed captures report `sample_seconds` and, when available, `sample_render` counts for frames, draws and instances. Linux also reports `sample_cpu_percent` for intervals of at least 100 ms. One fully busy core is 100%. These measurements include the whole Studio process. Use the [Studio profiler](../../editor/docs/getting-started.md#performance-profiler) to compare open scenes.
 
 ## Build game
 

@@ -752,6 +752,7 @@
     },
     "PlayProfileParams": {
       "baseline_ram_bytes": "uint64,omitempty",
+      "group_by": "string,omitempty",
       "limit": "int,omitempty",
       "object": "string,omitempty",
       "offset": "int,omitempty",

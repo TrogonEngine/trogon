@@ -3847,3 +3847,10 @@ Each tab counts its own loaded assets. Select a scene to open its profiler.	Cada
 Highest RAM	Maior uso de RAM
 Most logic time	Maior tempo de lógica por tick
 RAM change since last sample	Variação de RAM desde a última amostra
+Resource	Recurso
+Scene resources	Recursos da cena
+Each resource is counted once. Select a row to see which objects use it.	Cada recurso é contado uma vez. Selecione uma linha para ver quais objetos o utilizam.
+Search by resource name or ID	Buscar recurso por nome ou ID
+Exclusive RAM	RAM exclusiva
+Shared RAM (this object)	Parcela da RAM compartilhada
+Clear resource filter	Limpar filtro de recurso

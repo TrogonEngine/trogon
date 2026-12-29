@@ -199,6 +199,14 @@ func TestAgentPlaytestLive(t *testing.T) {
 				t.Fatal("shared scene profile", profile)
 			}
 			target := profile.Objects[0].ID
+			if profile.Process == nil || profile.Process.HeapBytes == 0 || profile.AfterTick != nil {
+				t.Fatal("missing process counters or stale timing", profile)
+			}
+			count, ram := profile.AssetCount, profile.RAM
+			call(`{"op":"profile","group_by":"asset","sort":"owners"}`)
+			if profile.GroupBy != "asset" || profile.Matches != count || profile.RAM != ram || profile.Assets == nil || len(profile.Objects) != 0 {
+				t.Fatal("asset grouping changed the scope", profile)
+			}
 			call(fmt.Sprintf(`{"op":"profile","object":"%s","baseline_ram_bytes":%d}`, target, profile.RAM))
 			if profile.Change == nil || *profile.Change != 0 || len(profile.Objects) != 1 || len(profile.Objects[0].Components) == 0 {
 				t.Fatal("object profile", profile)
@@ -395,7 +403,7 @@ func TestAgentPlaytestLive(t *testing.T) {
 				t.Fatal(got, p.Tick)
 			}
 			call(`{"op":"profile","sort":"logic"}`)
-			if profile.Remaining != 0 || profile.Timed != 3 || profile.Tick != got.Tick {
+			if profile.Remaining != 0 || profile.Timed != 3 || profile.Tick != got.Tick || profile.AfterTick == nil || *profile.AfterTick != start || profile.Seconds <= 0 {
 				t.Fatal("incorrect sampling window", profile)
 			}
 			trace := got.Report.Live

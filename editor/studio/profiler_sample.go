@@ -13,26 +13,55 @@ import (
 // Scene estimates, OS process measurements and GPU memory accounting are
 // different scopes. Never add them together or treat upload bytes as VRAM.
 type usageReport struct {
-	RAMChange                        *int64 `json:"ram_change_bytes,omitempty"`
-	Scene                            string
-	Captured                         time.Time
-	InPlay                           bool
-	Objects                          []objectUsage
-	SceneRAM, UploadBytes            uint64
-	Triangles, MissingAssets         int
-	HeapBytes, HeapObjects, GCCycles uint64
-	RSSBytes                         uint64   `json:",omitempty"`
-	ProcessCPUPercent                *float64 `json:",omitempty"`
-	SampleSeconds                    float64
-	Ticks                            uint64
-	Renderer                         *renderUsage `json:",omitempty"`
+	Scene             string        `json:"scene"`
+	Captured          time.Time     `json:"captured"`
+	InPlay            bool          `json:"in_play"`
+	Objects           []objectUsage `json:"objects"`
+	Assets            []profileItem `json:"assets"`
+	SceneRAM          uint64        `json:"scene_ram_bytes"`
+	RAMChange         *int64        `json:"ram_change_bytes,omitempty"`
+	UploadBytes       uint64        `json:"gpu_upload_bytes"`
+	Triangles         int           `json:"triangles"`
+	MissingAssets     int           `json:"unloaded_assets"`
+	processUsage      `json:"studio_process"`
+	ProcessCPUPercent *float64     `json:"sample_cpu_percent,omitempty"`
+	SampleSeconds     float64      `json:"sample_seconds"`
+	Ticks             uint64       `json:"timed_ticks"`
+	Renderer          *renderUsage `json:"renderer,omitempty"`
+}
+
+type processUsage struct {
+	HeapBytes   uint64 `json:"heap_bytes"`
+	HeapObjects uint64 `json:"heap_objects"`
+	GCCycles    uint64 `json:"gc_cycles"`
+	RSSBytes    uint64 `json:"rss_bytes,omitempty"`
+}
+
+func readProcessUsage() processUsage {
+	mem := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/heap/objects:objects"}, {Name: "/gc/cycles/total:gc-cycles"}}
+	metrics.Read(mem)
+	rss, _ := studioProcessUsage()
+	return processUsage{HeapBytes: mem[0].Value.Uint64(), HeapObjects: mem[1].Value.Uint64(), GCCycles: mem[2].Value.Uint64(), RSSBytes: rss}
+}
+
+type frameCounts struct {
+	Frames    uint64 `json:"frames"`
+	Draws     uint64 `json:"draws"`
+	Instances uint64 `json:"instances"`
 }
 
 type renderUsage struct {
-	VRAMBytes, BudgetBytes, MeshBytes, TextureBytes, TargetBytes, ShadowBytes uint64
-	HeapBytes, HeapBudgetBytes                                                uint64
-	DroppedMips, OverBudget                                                   uint64
-	Frames, Draws, Instances                                                  uint64
+	VRAMBytes       uint64 `json:"device_vram_bytes"`
+	BudgetBytes     uint64 `json:"device_vram_budget_bytes"`
+	MeshBytes       uint64 `json:"mesh_bytes"`
+	TextureBytes    uint64 `json:"texture_bytes"`
+	TargetBytes     uint64 `json:"target_bytes"`
+	ShadowBytes     uint64 `json:"shadow_bytes"`
+	HeapBytes       uint64 `json:"device_heap_bytes"`
+	HeapBudgetBytes uint64 `json:"device_heap_budget_bytes"`
+	DroppedMips     uint64 `json:"dropped_mips"`
+	OverBudget      uint64 `json:"over_budget"`
+	frameCounts     `json:"sample_render"`
 }
 
 type usageSample struct {
@@ -55,7 +84,7 @@ func readRenderUsage(e *studio) *renderUsage {
 		TextureBytes: mem.Live[gfx.MemTexture], TargetBytes: mem.Live[gfx.MemRenderTarget], ShadowBytes: mem.Live[gfx.MemShadow],
 		HeapBytes: s.Device.HeapUsage, HeapBudgetBytes: s.Device.HeapBudget,
 		DroppedMips: mem.DroppedMips, OverBudget: mem.OverBudget,
-		Frames: s.Frames, Draws: s.Draws, Instances: s.Instances,
+		frameCounts: frameCounts{Frames: s.Frames, Draws: s.Draws, Instances: s.Instances},
 	}
 }
 
@@ -65,23 +94,24 @@ func newUsageSample(e *studio) *usageSample {
 	r.Captured = time.Now()
 	r.Scene = e.scene.Path
 	r.InPlay = e.play != nil
-	mem := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/heap/objects:objects"}, {Name: "/gc/cycles/total:gc-cycles"}}
-	metrics.Read(mem)
-	r.HeapBytes, r.HeapObjects, r.GCCycles = mem[0].Value.Uint64(), mem[1].Value.Uint64(), mem[2].Value.Uint64()
-	r.RSSBytes, _ = studioProcessUsage()
+	r.processUsage = readProcessUsage()
 	r.Objects = measureObjects(e.store(), e.nodes, e.view.meshes.reg)
 	r.summarize()
-	if g := readRenderUsage(e); g != nil {
-		s.frames, s.draws, s.instances = g.Frames, g.Draws, g.Instances
-		g.Frames, g.Draws, g.Instances = 0, 0, 0
-		r.Renderer = g
-	}
 	if r.InPlay {
 		s.observePlay(e.play)
 	}
+	s.startCounters(e)
+	return s
+}
+
+func (s *usageSample) startCounters(e *studio) {
+	if g := readRenderUsage(e); g != nil {
+		s.frames, s.draws, s.instances = g.Frames, g.Draws, g.Instances
+		g.Frames, g.Draws, g.Instances = 0, 0, 0
+		s.report.Renderer = g
+	}
 	_, s.cpu = studioProcessUsage()
 	s.start = time.Now()
-	return s
 }
 
 // Preview handlers run serially. Reuse the end callback across all objects

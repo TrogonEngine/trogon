@@ -26,6 +26,7 @@ type objectUsage struct {
 	ID             uuid.UUID     `json:"id"`
 	Name           string        `json:"name"`
 	RAM            uint64        `json:"ram_bytes"`
+	SharedRAM      uint64        `json:"shared_ram_bytes"`
 	GPU            uint64        `json:"gpu_upload_bytes"`
 	Triangles      int           `json:"triangles"`
 	ComponentCount int           `json:"component_count"`
@@ -242,6 +243,9 @@ func measureObjects(st world.Store, nodes []node, reg assets.Registry) []objectU
 			p.ordinal++
 			obj.Resources = append(obj.Resources, part)
 			obj.RAM += part.RAM
+			if part.Owners > 1 {
+				obj.SharedRAM += part.RAM
+			}
 			obj.GPU += part.GPU
 			obj.Triangles += p.triangles
 		}

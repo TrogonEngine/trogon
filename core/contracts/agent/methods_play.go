@@ -183,6 +183,7 @@ func (l *PlayLog) Since(n uint64) (events []PlayEvent, missed uint64) {
 // PlayProfileParams filters a bounded report of the current scene. No file
 // path, world identifier or object mutation is accepted here.
 type PlayProfileParams struct {
+	GroupBy     string `json:"group_by,omitempty"` // object (default) or asset
 	Sort        string `json:"sort,omitempty"`
 	Query       string `json:"query,omitempty"`
 	Object      string `json:"object,omitempty"`

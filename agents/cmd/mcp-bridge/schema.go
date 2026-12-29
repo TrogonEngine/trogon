@@ -99,6 +99,17 @@ func addInputs(props map[string]any, method string) string {
 			if name == "world" {
 				schema["description"] = "edit:<doc>, ws:<id> or pie"
 			}
+			if method == agent.MethodPlayProfile {
+				switch name {
+				case "group_by":
+					schema["enum"] = []string{"object", "asset"}
+					schema["description"] = "Group by asset for full sizes. Use its ID as an object query to find owners."
+				case "sort":
+					schema["description"] = "Sort objects by ram, gpu, triangles, components or logic. Sort assets by ram, gpu or owners."
+				case "sample_ticks":
+					schema["description"] = "Observe the next 1–600 Play ticks. Poll profile without this field for results."
+				}
+			}
 			props[name] = schema
 		}
 		if options == "omitempty" || options == "omitzero" {

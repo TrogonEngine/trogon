@@ -14,17 +14,20 @@ import (
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
-var usageColumns = [...]struct{ key, label string }{
+type usageColumnSpec struct{ key, label string }
+
+var usageColumns = []usageColumnSpec{
 	{"name", "Object"}, {"ram", "RAM estimate"}, {"gpu", "GPU estimate"}, {"triangles", "Triangles"}, {"logic", "Logic / tick"}, {"components", "Components"},
 }
 
 type profilerPanel struct {
-	sample    *usageSample
-	sheet     *sheet
-	column    int
-	ascending bool
-	byID      map[string]*objectUsage
-	ordered   []*objectUsage
+	sample      *usageSample
+	sheet       *sheet
+	column      int
+	ascending   bool
+	byID        map[string]*objectUsage
+	ordered     []*objectUsage
+	assetFilter profileItem
 	// Keep filtering and sorting off the paint path while Play is moving.
 	cached []sheetRow
 	query  string
@@ -61,6 +64,7 @@ func (e *studio) openProfiler() {
 			s.foot[1].icon = "check"
 		}},
 		{action{icon: "meter", label: "Overview"}, func() { v.complete(e, time.Now()); v.overview(e) }},
+		{action{icon: "assets", label: "Resources"}, func() { v.complete(e, time.Now()); v.resources(e) }},
 	}
 	if len(e.open) > 1 {
 		s.foot = append(s.foot, popupItem{action{icon: "scene-file", label: "Compare scenes"}, func() { v.complete(e, time.Now()); v.scenes(e) }})
@@ -93,6 +97,7 @@ func (v *profilerPanel) capture(e *studio) {
 		v.ordered = append(v.ordered, o)
 	}
 	v.sheet.foot[1].icon = "copy"
+	v.sheet.foot[3].off = len(v.sample.report.Assets) == 0
 	v.sort()
 	e.editSheet(v.sheet.text)
 }
@@ -161,6 +166,9 @@ func (v *profilerPanel) rows(e *studio, q string) []sheetRow {
 	}
 	v.cached, v.query = make([]sheetRow, 0, len(v.ordered)), q
 	for _, o := range v.ordered {
+		if id := v.assetFilter.Asset; id != "" && !slices.ContainsFunc(o.Resources, func(a profileItem) bool { return a.Asset == id }) {
+			continue
+		}
 		if !o.matchesQuery(q) {
 			continue
 		}
@@ -213,15 +221,40 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 	} else if report.MissingAssets > 0 {
 		info = "Unloaded assets excluded. See Overview."
 	}
-	at := p.text(image.Rect(x+3, y, end-190, y+24), info, theme.Small, theme.Soft, false)
+	var at int
+	if a := v.assetFilter; a.Asset != "" {
+		label := a.label(p.e)
+		if a.Missing {
+			label += " · " + a.Asset
+		}
+		at = min(x+p.own().width(label, theme.Small, true)+36, end-240)
+		chip := image.Rect(x, y+1, at, y+23)
+		p.box(chip, 4, theme.Selected, theme.Selected)
+		p.own().text(image.Rect(x+8, y, at-22, y+24), label, theme.Small, theme.Jade, true)
+		p.icon("close", at-12, y+12, 12, theme.Jade)
+		p.register(chip, button{name: "Clear resource filter", tip: "Clear resource filter", value: label, field: "sheet/profiler/clear-resource", do: func() {
+			v.assetFilter, v.cached = profileItem{}, nil
+			p.e.editSheet(v.sheet.text)
+		}})
+	} else {
+		at = p.text(image.Rect(x+3, y, end-190, y+24), info, theme.Small, theme.Soft, false)
+	}
 	count := fmt.Sprintf("%s   ·   %d / %d", path.Base(report.Scene), len(v.cached), len(v.ordered))
 	p.own().put(image.Rect(at+8, y, end-4, y+24), count+"   ·   "+report.Captured.Format("15:04:05"), theme.Small, theme.Quiet, false, alignRight)
 	y += 27
-	for i, col := range usageColumns {
+	paintUsageColumns(p, image.Rect(x, y, end, r.Max.Y), usageColumns, v.column, v.ascending, func(i int, ascending bool) {
+		v.column, v.ascending = i, ascending
+		v.sort()
+		p.e.editSheet(v.sheet.text)
+	})
+}
+
+func paintUsageColumns(p painter, r image.Rectangle, columns []usageColumnSpec, column int, ascending bool, sort func(int, bool)) {
+	for i, col := range columns {
 		label := col.label
-		box := usageColumn(image.Rect(x, y, end, r.Max.Y), i)
+		box := usageColumn(r, i, len(columns))
 		ink := uint32(theme.Soft)
-		active := i == v.column
+		active := i == column
 		if active {
 			ink = theme.Jade
 			p.box(box, 4, theme.Selected, theme.Selected)
@@ -230,7 +263,7 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 		}
 		text := p.e.say(label)
 		if active {
-			if v.ascending {
+			if ascending {
 				text += " ↑"
 			} else {
 				text += " ↓"
@@ -241,27 +274,24 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 			align = alignLeft
 		}
 		p.own().put(box.Inset(5), text, theme.Small, ink, true, align)
-		p.register(box, button{name: label, selected: active, field: "sheet/profiler/sort/" + strconv.Itoa(i), do: func() {
+		p.register(box, button{name: label, selected: active, field: "sheet/" + p.e.sheet.name + "/sort/" + strconv.Itoa(i), do: func() {
 			if active {
-				v.ascending = !v.ascending
+				sort(i, !ascending)
 			} else {
-				v.column = i
-				v.ascending = i == 0
+				sort(i, i == 0)
 			}
-			v.sort()
-			p.e.editSheet(v.sheet.text)
 		}})
 	}
 }
 
-func usageColumn(r image.Rectangle, i int) image.Rectangle {
+func usageColumn(r image.Rectangle, i, count int) image.Rectangle {
 	// Leave more space for object names. The numeric columns share the rest.
 	w := min(118, r.Dx()*14/100)
 	left := r.Min.X
 	if i != 0 {
-		left = r.Max.X - (len(usageColumns)-i)*w
+		left = r.Max.X - (count-i)*w
 	}
-	return image.Rect(left, r.Min.Y, r.Max.X-(len(usageColumns)-i-1)*w-2, r.Max.Y)
+	return image.Rect(left, r.Min.Y, r.Max.X-(count-i-1)*w-2, r.Max.Y)
 }
 
 func usageTime(ns int64) string {
@@ -286,7 +316,7 @@ func (v *profilerPanel) paintObject(p painter, r image.Rectangle, it sheetRow, f
 	values := [...]string{o.Name, fileSize(int64(o.RAM)), fileSize(int64(o.GPU)), strconv.Itoa(o.Triangles), logic, strconv.Itoa(len(o.Components))}
 	mid := (r.Min.Y + r.Max.Y) / 2
 	for i, value := range values {
-		box := usageColumn(r, i)
+		box := usageColumn(r, i, len(usageColumns))
 		ink := fg
 		if i == 0 {
 			p.icon("cube", box.Min.X+10, mid, 15, theme.Quiet)
@@ -342,6 +372,10 @@ func (v *profilerPanel) detail(e *studio, o *objectUsage) {
 	if total := v.sample.report.SceneRAM; total > 0 {
 		rows[1].note += fmt.Sprintf("   ·   %.1f%%", float64(o.RAM)*100/float64(total))
 	}
+	if o.SharedRAM != 0 {
+		rows = append(rows, sheetRow{label: "Exclusive RAM", note: fileSize(int64(o.RAM - o.SharedRAM))},
+			sheetRow{label: "Shared RAM (this object)", note: fileSize(int64(o.SharedRAM))})
+	}
 	for _, t := range []struct {
 		name  string
 		calls int
@@ -362,15 +396,9 @@ func (v *profilerPanel) detail(e *studio, o *objectUsage) {
 		list := slices.Clone(g.items)
 		slices.SortStableFunc(list, func(a, b profileItem) int { return cmp.Compare(b.RAM, a.RAM) })
 		for _, part := range list {
-			label := part.Name
-			if part.Asset == "" {
-				if label == "Text" || label == "Array" {
-					label = e.say(label)
-				}
-			} else if part.Missing {
-				label = e.say(label) + " · " + part.Asset
-			} else if kind, name, ok := strings.Cut(label, " · "); ok {
-				label = e.say(strings.ToUpper(kind[:1])+kind[1:]) + " · " + name
+			label := part.label(e)
+			if part.Missing {
+				label += " · " + part.Asset
 			}
 			note := fileSize(int64(part.RAM))
 			if part.GPU > 0 {
