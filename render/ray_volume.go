@@ -63,14 +63,9 @@ func (r *Renderer) volumePipeline(reference bool) (gfx.PipelineID, error) {
 	if err != nil {
 		return 0, err
 	}
-	code, err := preprocess(src.text, func(name string) bool {
-		return reference && name == "REFERENCE_DEEP" || name == "RAY_VOLUMES" || name == lightSwitch || native && name == "NATIVE_RAYS"
-	})
+	code, err := volumeRaySource(src.text, reference, native)
 	if err != nil {
 		return 0, err
-	}
-	if native {
-		code = "enable wgpu_ray_query;\n@group(3) @binding(0) var ray_scene: acceleration_structure;\n" + code
 	}
 	desc := gfx.ShaderDesc{Label: file + ".volumes", WGSL: code}
 	sh, err := r.dev.CreateShader(&desc)
@@ -83,6 +78,20 @@ func (r *Renderer) volumePipeline(reference bool) (gfx.PipelineID, error) {
 		v.pipes[index] = id
 	}
 	return id, err
+}
+
+func volumeRaySource(src string, reference, native bool) (string, error) {
+	code, err := preprocess(src, func(name string) bool {
+		return reference && name == "REFERENCE_DEEP" || name == "RAY_VOLUMES" || name == lightSwitch || native && name == "NATIVE_RAYS"
+	})
+	if err != nil {
+		return "", err
+	}
+	if native {
+		// Volumes occupy group 2, moving the acceleration structure to group 3.
+		code = "enable wgpu_ray_query;\n@group(3) @binding(0) var ray_scene: acceleration_structure;\n" + code
+	}
+	return code, nil
 }
 
 func (r *Renderer) rayExtraGroups(c *gfx.CommandList, volumes bool) {
