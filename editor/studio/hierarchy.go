@@ -341,9 +341,9 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow, trouble
 	}
 
 	if ink := n.markInk(); ink != 0 {
-		p.box(image.Rect(r.Min.X, r.Min.Y+4, r.Min.X+3, r.Max.Y-4), 1, ink, ink)
+		p.fill(image.Rect(r.Min.X, r.Min.Y+4, r.Min.X+3, r.Max.Y-4), ink)
 	} else if selected {
-		p.box(image.Rect(r.Min.X, r.Min.Y+5, r.Min.X+3, r.Max.Y-5), 1, theme.Jade, theme.Jade)
+		p.fill(image.Rect(r.Min.X, r.Min.Y+5, r.Min.X+3, r.Max.Y-5), theme.Jade)
 	}
 	if n.prefab && !n.hidden && !row.faint {
 		tint = prefabInk
