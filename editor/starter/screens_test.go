@@ -72,6 +72,10 @@ func TestMenuTemplate(t *testing.T) {
 	if g.ui.Top() != "options" {
 		t.Fatal(g.ui.Top())
 	}
+	restore, err := g.mark()
+	if err != nil {
+		t.Fatal(err)
+	}
 	key(platform.KeyEscape)
 	g.ui.Focus("start")
 	was := g.world
@@ -84,6 +88,18 @@ func TestMenuTemplate(t *testing.T) {
 	key(platform.KeyEnter)
 	if g.covered() || g.scene != "scenes/level2.scene" || len(a.Worlds()) != 1 {
 		t.Fatal(g.scene, len(a.Worlds()))
+	}
+	for range 2 {
+		if err := restore(); err != nil {
+			t.Fatal(err)
+		}
+		if g.scene != project.FirstScene || g.ui.Top() != "options" || len(a.Worlds()) != 1 {
+			t.Fatal(g.scene, g.ui.Top())
+		}
+		key(platform.KeyEscape)
+		if g.ui.Top() != "menu" || g.ui.Focused() != "options" {
+			t.Fatal(g.ui.Top(), g.ui.Focused())
+		}
 	}
 }
 

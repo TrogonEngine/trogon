@@ -4,7 +4,7 @@ Open a project and press **Ctrl+Shift+P** to find a command by name. The list fo
 
 ## Build from source
 
-Use Go 1.27.1 from the engine checkout. The optional helper has its own Go module so using the engine in a game does not pull in the editor's Lua and media libraries.
+Use Go 1.27.1 from the engine checkout. Studio runs `.tmod` tools directly. The optional `trogon-author` media importer has its own Go module.
 
 ```sh
 mkdir -p ../bin
@@ -27,6 +27,164 @@ The read-only agent method [world.navigation](../../agents/docs/agent-api.md) us
 ```json
 {"world":"edit:room","start":[-4,0,0],"goal":[4,0,0],"radius":0.4,"height":1.8}
 ```
+
+## Agent playtest
+
+Save the scene and choose **Agent playtest** from the arrow next to **Play**. Choose 2D for a side-view map or 3D for a walking character. The same agent runs headless from the engine checkout.
+
+```sh
+../bin/trogon-studio -project /path/to/game -scene scenes/main.scene -playtest 2d > report.json
+../bin/trogon-studio -project /path/to/game -playtest 3d -playtest-ticks 12000 > report-3d.json
+```
+
+Omit `-scene` when the project opens one scene. The command writes JSON to stdout. It exits with status 1 for a failed test or setup error. Check `error` for an incomplete run and `failures` for the number of failure groups. A report with only review items exits successfully.
+
+| Report | Meaning |
+| --- | --- |
+| `failure` | A simulation step failed, a linked script faulted, or replay confirmed the player could not move with any tested input. |
+| `review` | A fall, possible dead end, missed goal or unconfirmed movement problem. A 3D fall means the player went eight units below spawn. In 2D the map floor sets the threshold. |
+| `goal` | The shortest route found to a 2D goal trigger. A missed goal only describes this search. |
+
+The agent starts from a private copy of the saved scene, including expanded prefabs. It first waits for up to 180 ticks with a player, then tries movement and jumps with seeds 1, 7 and 42. Each seed gets 7,200 ticks by default. Set `-playtest-ticks` from 1 to 36,000. Without a character, the agent uses one full budget of idle ticks to check scripted behavior. A fault during the idle test stops exploration after a replay.
+
+Each sequence of `inputs` starts at spawn. Hold each input for its listed number of ticks. A plus sign combines buttons. The finding's `tick` is the length of that sequence. A missed goal records seeds and budget instead. An `unstable` result means the replay differed. For a script fault, `source` gives the project file and available one-based line and column. Select **Run again** after a fix to repeat the search.
+
+Local runs use Studio's built-in movement, collision primitives, gameplay graphs and linked `.tmod` scripts. They work offline. They do not render frames, load external terrain or collision assets, or run a custom Go game program. For game-specific rules and actions, use the [running game adapter](../../agents/GETTING_STARTED.md#connect-an-agent).
+
+### External MCP access
+
+Codex and Claude Code run outside Studio. Use **Live runtime** to play the game that's already running or **Saved scene** to work on a separate copy. You can register both servers. Both speak MCP over stdin and stdout. The external client controls which observations are sent to its provider.
+
+#### Live runtime
+
+For a development build, put Studio and its bridge in the same directory. From the engine checkout, run these commands.
+
+```sh
+mkdir -p ../bin
+GOWORK=off CGO_ENABLED=0 go build -tags agentapi -o ../bin/trogon-studio ./editor/cmd/studio
+GOWORK=off CGO_ENABLED=0 go build -o ../bin/mcp-bridge ./agents/cmd/mcp-bridge
+```
+
+1. During ordinary scene Play, click **MCP → Share this Play session** beside the pause control. Play continues at its current position. To wait for the agent at spawn, use **Play → Agent playtest → Live runtime → Start paused and share**.
+2. Choose **OpenAI Codex** or **Claude Code**. Copy the command into your terminal and reopen the client. The registration is called `trogon-live` and targets this project and scene. The client can discover the tool before sharing starts. Call `play` with `{"op":"look"}` to check the actual connection.
+3. Ask the client to observe, try a move, report failures and release control. The toolbar shows **MCP ON** when shared and **AGENT** when a client has the controls. **Pause** takes control back immediately during agent input. **Stop sharing** disconnects clients and keeps Play open. Stopping or restarting Play ends sharing.
+
+| Arguments to the `play` tool | Effect |
+| --- | --- |
+| `{"op":"look"}` | Read available actions and current state without taking control. Use `state.tick` for the Studio preview tick. The outer tick counts ticks on the bridge clock. |
+| `{"op":"look","picture":true,"width":640}` | Get a PNG of the 2D or 3D game view alongside the state. Studio leaves out panels, selection handles and dialogs. |
+| `{"op":"do","steps":[{"hold":["right"],"ticks":20},{"hold":["right"],"tap":["jump"],"ticks":10}],"stop":["fault","fell","goal"]}` | Drive the same player for up to 30 ticks. Check the returned state and events. The client retains control between calls. |
+| `{"op":"do","steps":[{"hold":["right"],"ticks":18}],"film":6,"width":960,"stop":["fault","fell","goal"]}` | Sample every six ticks and at the end of the move. The PNG shows the frames in order. The `film` array lists their bridge ticks. |
+| `{"op":"look","see":["/report"]}` | Read only the Studio playtest report from `state["/report"]`. The report uses preview ticks. |
+| `{"op":"mark"}` | Take control and save the current point. Keep the returned `mark` ID. |
+| `{"op":"back","mark":"m1"}` | Restore the checkpoint with that ID, including the live report. |
+| `{"op":"try","plans":[{"steps":[{"hold":["right"],"ticks":12}]},{"steps":[{"hold":["right"],"tap":["jump"],"ticks":12}]}]}` | Test both routes from the current point, return a result for each in `tried` and restore the starting point. |
+| `{"op":"history"}` | Read up to 256 recent actions, connected profiles, frame timing and Go heap statistics. |
+| `{"op":"visual","baseline":"spawn","record":true}` | Store a PNG reference for this bridge profile and runtime directory. |
+| `{"op":"visual","baseline":"spawn"}` | Compare the game view against that reference. Omit the label to check only for a blank frame. |
+| `{"op":"edit","object":"<id from look>","position":[1,2,3]}` | Move an object in local metres in the running copy. Requires live edit access. |
+| `{"op":"release"}` | Give control back. A paused Studio preview stays paused. |
+
+Studio supplies player position and facing, ground contact, 2D route outcomes and up to 64 objects with world positions, collider data and script faults. A `turn` pair in a 3D step turns right and down by 0.003 radians per unit per tick. Live moves affect the running game immediately. If the response includes `no_picture`, check `ran` and the state before sending another move. Retry the picture with `look`.
+
+Open **MCP → Live playtest report** during sharing or **Play → Agent playtest → Live playtest report** after stopping Play. The report covers the shared interval, including local play between agent turns. It lists the first 16 findings and the last 24 groups of consecutive agent inputs. It flags omitted entries, records the tick of a 2D goal and marks falls for review. A drop of more than eight units below the player's height at the start of sharing counts as a fall in 3D. Select a script failure to open its source. Scripts already paused when sharing began have no known failure tick.
+
+Studio keeps the latest live report in memory. **Copy report** saves the displayed snapshot to the clipboard as JSON. Starting another share replaces it. For a replay from spawn, use the saved-scene tools below.
+
+##### Discovery, permissions and diagnostics
+
+Use `mcp-bridge -attach auto -client codex` or `mcp-bridge -attach auto -client claude` to discover shared Studio previews and starter games on this machine. The host and bridge must share a user cache directory. Call `play` with `{"op":"runtimes"}`, then `{"op":"select","runtime_id":"<id>"}`. With one target the bridge selects it on first use. Selecting a different target closes the previous session. Use a fixed directory to bind a client to one project.
+
+Before sharing, open **Live runtime → Client permissions**. Choose **Off**, **Observe**, **Play** (default), or **Play and edit live objects** for each profile. Stop sharing before changing them. The choices apply to the current Studio session. The starter accepts `-agent-codex edit -agent-claude read -agent-player off`. Clients without a profile use `player`. Profiles use separate local credentials issued on each share. Only share with trusted clients. Programs with access to the same user's files can read those credentials. The bridge has no project editing commands. Use the external editor to save a fix.
+
+**MCP → Client activity** shows the connected profiles and action details. **Agent playtest → Standalone game activity** reads the most recent shared game log for this project, also available through **Agent step history → Sessions**. The log includes scene changes, abandoned routes and local timestamps. A movement lasting 90 ticks with less than a centimetre of horizontal displacement can flag a stuck player. Frame diagnostics count host frames over 1/30 second and stalls over 250 ms. Heap figures sample live Go allocations once per second and flag more than 512 MiB. GPU memory and process RSS are outside this measurement.
+
+To compare images, pause at a reproducible view and use the same bridge profile. A channel difference greater than 12 out of 255 counts as a changed pixel. More than 1% changed pixels, different dimensions or a nearly uniform image set `review`. Confirm the cause with `look` and `picture` before treating it as a failure.
+
+##### Checkpoints and alternate routes
+
+Use `mark` before a risky move. After a fall, use `back` with the returned ID. To compare up to 32 alternatives, use `try` with a list of plans. Each plan can include its own `stop` events. Read the results and use `do` to play the chosen moves. Send `release` when finished.
+
+Studio keeps the latest 16 marks in memory while sharing. Every restore resets the live simulation, camera, script variables and report to the saved preview tick. The bridge advances one tick to release held controls. The preview waits for the next input. Reloading a script invalidates earlier marks that used it. Stopping sharing discards the live mark IDs. A fatal error that closes Play ends the session.
+
+**Keep checkpoint** and an agent's **mark** also keep the latest 16 eligible points per project and scene in the local cache. Use a saved scene with no live edits and up to 36,000 recorded ticks. After a restart, open the same scene and choose **Play → Agent playtest → Saved checkpoints**. Studio replays the inputs from spawn, checks world and script state, and pauses at the saved tick. A mismatch cancels restoration. A mark can still work in memory if persistence fails. Check `history.problem` for the reason.
+
+Open **Agent step history** and select **Tested 2 plans** for a two-plan request. The list shows each plan’s first move, outcome and tick. Select a plan to review its steps and replay. **Sessions** also includes routes abandoned with `back`. Each route includes the steps leading up to its checkpoint. The session limit below applies to these routes, so a large trial can displace older plans. The MCP response includes all completed results.
+
+##### Agent step history
+
+Open **MCP → Agent step history** to watch the current session. After Play ends, open **Play → Agent playtest → Agent step history**. Choose **Sessions** to switch between runs of the same scene.
+
+Each inspection, move step and return of control has its own row. Two consecutive moves stay separate even if they hold the same controls. Search for an action or outcome, or type a preview tick to find the step that covered it. Select a move to see the connection number, its place in the request, ticks played versus requested, changes in player position and the outcome. **Open script** jumps to a recorded error when its source is available. **Copy history** puts the selected session’s retained entries on the clipboard as JSON. A step covers the ticks after `from` through `to`, inclusive of `to`.
+
+When sharing ends, Studio writes the history to its local user cache. It keeps up to eight nonempty sessions per project and scene, with the latest 256 entries per session. The cache excludes typed text and raw requests. The archive stays local to Studio. Clients can request the current share's recent activity through `play` with `{"op":"history"}`.
+
+##### Replay and compare
+
+Choose **Replay** in the history or on a step to review a snapshot of the session. Starting from a step takes you to its outcome. Playback leaves the live world and the agent’s controls alone. Space plays or pauses. Drag the time bar to seek, use Left and Right for individual samples, or click the speed button for half, normal or double speed. **Next issue** jumps to a fall or error. Select **Open script** at a script fault to inspect the recorded line.
+
+During agent input Studio samples the game view every six preview ticks and at action boundaries. The replay retains up to 240 samples and 2 MiB of compressed pictures per session, thinning older samples when necessary. The pictures exclude editor panels. Software 3D rendering reuses pictures requested by the agent. A sample without an image shows the recorded player path when positions are available.
+
+Pictures stay in memory by default. **Keep pictures** saves them in the local history when sharing ends, or immediately for a finished session. **Forget pictures** removes that session’s images from the cache. **Copy history** excludes pictures in either case.
+
+To check a fix, record an uninterrupted run with **Start paused and share**. Let the agent control the game from the first tick. Stop Play, save any edits and open **Replay → Compare run**. Studio runs the recorded moves in a private copy of the current saved scene. It uses actual step durations, including early stops, and compares events, their ticks and end positions with a one-centimetre tolerance. It stops at the first simulation or script error. **Run again** reloads the saved scene and scripts. The comparison covers movement and events. Client assertions and pixel comparisons are outside its scope. The comparison accepts up to 36,000 ticks. If sharing started mid-game or agent input has gaps, use visual replay to review what was recorded.
+
+##### Regression tests
+
+After stopping Play, use **Agent step history → Replay → Save test** on a complete run from spawn. The project stores moves and expected outcomes under `tests/play/`. Interrupted recordings with missing ticks, live edits or an unmet client condition cannot become a test. Check these files into source control to keep them with the project.
+
+Open **Agent playtest → Run regression tests**. Keep the results open to retest automatically when the saved scene, a .tmod script or a test changes. Click a script error to inspect its source. A run fails on a script fault, a simulation failure, a fall, a missed recorded goal or a movement discrepancy over one centimetre on an ordinary step. A previously failing step must now finish without that failure. These tests use Studio's built-in simulation.
+
+Run `trogon-studio -project /path/to/game -scene scenes/main.scene -regressions` for JSON and a nonzero exit status on failure or an empty suite. An external saved-scene client can run `trogon_regressions` after it saves a fix.
+
+##### Standalone games
+
+A project using `starter.Main` can offer its actual window, controls and scene state. The starter supports pictures and film when rendering. Its live checkpoints follow scene transitions and restore built-in menu navigation, focused controls, the HUD and visual preferences. Custom widget internals and text input are excluded. Here the game itself runs the neutral tick on every restore, including the start of each plan and the final return. Standalone marks last while the game is shared. The `/report` field is specific to Studio. From the game project, run `go run -tags agentapi ./game -agent "$HOME/.cache/trogon-dev"`. Games implementing [the attach plugin](../../agents/GETTING_STARTED.md#let-an-agent-play-your-game) can use the same bridge. For a game already running with `-agent`, use its existing directory. Choose one client command.
+
+```sh
+codex mcp add trogon-live -- /path/to/mcp-bridge -attach auto -client codex
+claude mcp add --transport stdio trogon-live -- /path/to/mcp-bridge -attach auto -client claude
+```
+
+The bridge reads the local token file and connects to the game's Unix socket. Keep the folder private and use a short path. Only enable access for trusted clients. A release build without `agentapi` has no runtime listener. A custom Go preview launched with `-preview` needs its own game integration. The Studio toolbar shares the built-in scene preview.
+
+For another machine, launch the bridge through an existing SSH connection, for example `codex mcp add trogon-live -- ssh -T game-host /path/to/mcp-bridge -attach /path/to/private-directory`. Use paths on the game machine. Keep the token there. If a connection breaks, inspect again before sending more input. The bridge never retries a move automatically.
+
+#### Saved scene
+
+Each saved-scene MCP connection starts its own headless copy. The Studio window can be closed. The server opens no network port and accepts no project paths in tool calls.
+
+In **Play → Agent playtest**, choose **OpenAI Codex** or **Claude Code** under **External MCP access**. **Copy command** uses the current executable, project, scene and view. Run it in a terminal on the client machine. **Copy config** gives an alternative entry for Codex TOML or Claude Code JSON. Merge that entry into your existing configuration. Choose a distinct server name if you already have one called `trogon`.
+
+For a local connection, use the command for your client and reopen it. Substitute absolute paths. Change `2d` to `3d` for a walking character.
+
+```sh
+codex mcp add trogon -- /path/to/trogon-studio -project /path/to/game -scene scenes/main.scene -mcp 2d
+claude mcp add --transport stdio trogon -- /path/to/trogon-studio -project /path/to/game -scene scenes/main.scene -mcp 2d
+```
+
+For access from another machine with an existing SSH connection, have the client start the same stdio server through SSH. Use the game host’s paths and an SSH alias that can connect noninteractively. Keep the remote command’s stdout reserved for MCP.
+
+```sh
+codex mcp add trogon -- ssh -T game-host /path/to/trogon-studio -project /path/to/game -scene scenes/main.scene -mcp 2d
+claude mcp add --transport stdio trogon -- ssh -T game-host /path/to/trogon-studio -project /path/to/game -scene scenes/main.scene -mcp 2d
+```
+
+Try asking “Inspect the level, test the first gap, adjust the jump timing based on where the player lands, then publish the report. Separate failed checks from falls worth reviewing.”
+
+| MCP tool | Behavior |
+| --- | --- |
+| `trogon_inspect` | Returns the current player state, available actions, checks, limits and bounded 2D platform and goal boxes. |
+| `trogon_step` | Holds an input, for example `{"action":"right","ticks":20,"expect":"moved"}`. Returns the updated state and a cumulative report. |
+| `trogon_reset` | Reloads the saved scene and linked scripts, clearing the private session on success. |
+| `trogon_explore` | Searches automatically from spawn. Optional `ticks` sets the budget per seed. Interactive progress is preserved. |
+| `trogon_report` | Returns the last step or exploration report for this connection. |
+| `trogon_regressions` | Run this scene's saved regression tests and report each result, including the failure tick and source when available. |
+| `trogon_publish` | Replaces the latest report in the game host’s per-user cache for that project, scene and view. |
+
+Each step replays the accepted inputs against the same scene snapshot. A session allows 64 steps and 3,600 ticks at 60 Hz before reset. A failed expectation, simulation error, fall or goal ends an interactive attempt. A failed expectation describes the requested test. A missed goal during general exploration remains a review item. See `observations` for each completed step and `findings` for replay details.
+
+To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../agents/GETTING_STARTED.md#connect-an-agent).
 
 ## Build game
 
@@ -80,9 +238,55 @@ In Character view, choose an imported channel in **Body keys** and press **V** f
 
 ## Project scripts and importers
 
-Put trusted Lua tools in `tools/*.lua` in the game. Select objects in a 3D scene, choose **Lua tools** and preview the changes. Studio reads the file on each preview and applies positions as one undoable edit. See [stairs.lua](../../editor/examples/distribute/tools/stairs.lua). The callback takes the current local position and a one-based selection index.
+### Move an object during Play
 
-The optional [script package](../../tools/author/script/entity.go) exposes `Attach`, `Update`, `Reload` and `Detach`. Call these in the game's own lifecycle with a pointer to the entity's local XYZ coordinates and a time-limited context. Define `update(x,y,z,dt)` returning three coordinates. The optional `init` and `destroy` callbacks use the same return form. Each entity owns a Lua state. A failed reload leaves the previous program available.
+Choose **New project → Scripted lift** and press **F5**. The platform carries two crates one metre up and back. Select **Lift** in the hierarchy to find `scripts/lift.tmod` in the Inspector. The [scene](../../editor/project/template/lift/scenes/main.scene) and [controller](../../editor/project/template/lift/scripts/lift.tmod) work in Studio Play and in the included Go program.
+
+To add motion to your own scene, select one or more objects and choose **Add component → Entity script (.tmod)**. The same command appears under **Ctrl+Shift+P**. Choose **Create and attach** to start with a lift, or select a file from `scripts/`. The local position belongs to the selected entity. A child inherits movement from its parent, so attach the controller to the parent to move a whole assembly.
+
+Save the scene with **Ctrl+S**. The component stores a project-relative path. Each object gets independent variables, even when several objects use the same file. Undo and **Detach script** preserve the file. Use plain filenames directly under `scripts/`. Files must be regular files of at most 16 KiB.
+
+Open **Problems** with **Ctrl+Shift+M**. In edit mode Studio checks the linked files again about once a second. Try changing `y` to an unknown field in the lift script and saving it. Click the error to select the object, or use **Open script in editor** on the right of the row. The message shows the handler, line and column. Correct the spelling and save again to clear the error.
+
+During the built-in Play preview, select one scripted object, click its filename in the Inspector, edit the source and choose **Reload this instance**. Matching private variables keep their current values. A failed reload preserves the previous program and position. A failed update pauses that instance. Fix the script and reload to resume it. Restart Play to load the file for every instance. Stop discards the simulation and keeps source edits on disk.
+
+Before building the game, Studio checks the staged copies of saved scenes with a `.scene.meta` file. It resolves prefab instances and their overrides and compiles each linked script once. A missing controller, an invalid script or a scripted object without a transform stops the build. Unlinked drafts can stay in `scripts/`. The check runs no handlers, so use Play to test initialization and movement.
+
+For the Go preview or an exported game, save the scene and start the game again. The included `game/` program uses `starter.Main()`. Choose that folder in **Project settings → Maps & startup** when building the sample. A custom Go host can use the [script plugin](../../mods/scripting/README.md#move-an-entity). The player loads scripts referenced by the scene when it opens.
+
+### Transform a selection
+
+1. In a 3D scene, stop Play and select objects in the order you want to move them.
+2. Press **Ctrl+Shift+P** and choose **Transform tools (.tmod)**. Try **Line up on X**, **Build stairs**, **Snap to grid**, **Scale objects** or **Fan out rotations**.
+3. Click a parameter to change the preview. Choose **Apply in one undo step** to commit the whole selection or press **Esc** to cancel.
+
+Choose **Copy original to tools/** to save the built-in source with its original defaults. Studio preserves existing files. Open the copy under **Project tools** and edit it in a text editor. During preview, Studio checks for changes every half second. A valid edit reloads the defaults. An error keeps the last good preview visible and blocks Apply. Reopen the preview if the selection or scene changes.
+
+### Write a tool
+
+Save this as `tools/rise.tmod` and choose **Refresh project tools**. The first object stays at its current height.
+
+```go
+var rise = 0.2
+
+func move() {
+    y = firstY + (index - 1) * rise
+}
+```
+
+Studio calls `move` once per selected root in pick order. Selected descendants follow their parents. Coordinates are local to each parent. Top-level numeric variables become adjustable parameters and reset to their chosen values for each root.
+
+| Values | Meaning |
+|---|---|
+| `x`, `y`, `z` | Local position |
+| `sx`, `sy`, `sz` | Local scale |
+| `yaw` | Additional rotation around local Y in degrees, starting at zero |
+| `index`, `count` | One-based index and total number of roots, read-only |
+| `firstX`, `firstY`, `firstZ` | First root's original position, read-only |
+
+Studio excludes `tools/*.tmod` from game exports. Keep [gameplay scripts](../../mods/scripting/README.md) elsewhere, for example in `scripts/` or beside a mod's `mod.json`. See the [five tools](../../editor/examples/distribute/tools) and the [Go command example](../../editor/examples/distribute/README.md).
+
+### Import media
 
 With `trogon-author` on PATH, the asset linker prefers its Go readers for SVG, MP3 and FLAC. Set `TROGON_STATIC_MESHES=1` to use the helper for simple OBJ and binary FBX geometry. It triangulates polygon fans in local coordinates. Keep Blender for material, UV, skin, animation or hierarchy conversion. Use the helper directly as `trogon-author INPUT OUTPUT` with a new output file.
 

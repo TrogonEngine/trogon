@@ -1,0 +1,8 @@
+// Snap each local position to a grid measured in metres.
+var step = 1
+
+func move() {
+    x = snap(x, step)
+    y = snap(y, step)
+    z = snap(z, step)
+}

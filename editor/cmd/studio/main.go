@@ -83,7 +83,14 @@ func run() error {
 	flag.StringVar(&cfg.Character, "character", "", "character preset relative to project, such as guide.character; empty for none")
 	flag.BoolVar(&cfg.Recover, "recover", false, "reopen the last session and replay unsaved edits from the project journals")
 	codeDir := flag.String("code", "", "build and watch a trusted Go package exporting Scene() *code.Scene")
+	var testing playtestFlags
+	testing.register(flag.CommandLine)
 	flag.Parse()
+	if testing.specified(flag.CommandLine) {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return testing.run(ctx, os.Stdout, cfg, flag.CommandLine)
+	}
 	if *codeDir != "" {
 		if flag.NFlag() != 1 || flag.NArg() != 0 || resume != nil {
 			return fmt.Errorf("usage: studio -code DIR")

@@ -20,7 +20,7 @@ Build a mod manager into a game or run gameplay handlers in a headless simulatio
 | [quests](quests) | Branching conversations, quests, [storage and locks](quests/CONTAINERS.md), merchants, crafting and equipment |
 | [runtime](runtime) | Trogon plugin lifecycle and manager resource |
 | [manager](manager) | Discovery, ordering, asset lookup, profiles, save state, conflict reporting and CLI |
-| [scripting](scripting) | Gameplay handlers, local variables, numeric helpers and game-defined actions |
+| [scripting](scripting/README.md) | Gameplay handlers, game-defined actions and an optional Go plugin for scripted entity transforms |
 | [menu](menu) | F1 overlay, keyboard and mouse, preferences for the next launch |
 
 Run the standalone tests from this checkout.

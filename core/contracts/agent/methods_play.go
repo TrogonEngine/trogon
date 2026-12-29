@@ -11,7 +11,9 @@ import (
 // seeing what its player sees.
 const (
 	// MethodPlayLook describes the game now, without advancing it.
-	MethodPlayLook = "play.look"
+	MethodPlayLook    = "play.look"
+	MethodPlayHistory = "play.history"
+	MethodPlayEdit    = "play.edit"
 	// MethodPlayDo holds and taps controls for exact ticks.
 	MethodPlayDo = "play.do"
 	// MethodPlayMark keeps the state of the game to come back to.
@@ -29,11 +31,13 @@ const (
 // playMethods are the methods this file adds; [Methods] lists them.
 func playMethods() []MethodInfo {
 	return []MethodInfo{
-		{MethodPlayLook, AccessRead, false, "The game as its player sees it: its aim, actions and state, and what happened since your last call. picture adds a PNG."},
-		{MethodPlayDo, AccessSim, true, "Play steps: hold or tap actions by name, sticks or mouse for exact ticks, or until the state meets a test. Ends at an event named in stop. film: n adds a PNG with a picture every n ticks."},
-		{MethodPlayMark, AccessSim, false, "Keep the state of the game, to come back to it."},
-		{MethodPlayBack, AccessSim, true, "Return the game to a mark and play one tick with nothing held."},
-		{MethodPlayTry, AccessSim, true, "Play several plans from here, tell how each ended and come back."},
+		{MethodPlayHistory, AccessRead, false, "Recent actions, clients and performance."},
+		{MethodPlayEdit, AccessSim, true, "Move a live object by ID in local metres."},
+		{MethodPlayLook, AccessRead, false, "Game, controls, state and events. picture adds a PNG."},
+		{MethodPlayDo, AccessSim, true, "Hold or tap actions for ticks or until a condition. stop ends on events. film samples frames."},
+		{MethodPlayMark, AccessSim, false, "Save a checkpoint."},
+		{MethodPlayBack, AccessSim, true, "Restore a checkpoint."},
+		{MethodPlayTry, AccessSim, true, "Try plans and restore the game."},
 		{MethodPlaySave, AccessSim, true, "Save your run since the game started as a test in the project; expect says what is true at its end."},
 		{MethodPlayRelease, AccessSim, true, "Stop playing: the person's keys work again."},
 	}
@@ -64,9 +68,43 @@ type Playable struct {
 	// Overlay, if set, is what the game draws over its picture, such as a
 	// menu, with premultiplied colours. Nil or an empty picture is nothing.
 	Overlay func() *image.RGBA
+	// View supplies the complete game image when the host owns the view
+	// separately from this App. It replaces frame packets and Overlay.
+	View PlayView
+	// Activity optionally observes play requests on the app goroutine.
+	Activity func(PlayActivity)
+	History  func() any
+	Edit     func(PlayEditParams) error
 	// Knobs are numbers that an agent may change while the game runs, to find
 	// good ones, such as the speed of an enemy.
 	Knobs []PlayKnob
+}
+
+// PlayActivity reports a look, checkpoint, restore, trial plan, step or release.
+// A step is announced twice, first with Ended empty and then with its
+// outcome. Step is read-only and borrowed for the duration of the callback.
+// For play.try, Index zero reports the return home with Count completed plans.
+// Session identifies the connection within this run, not a user account.
+type PlayActivity struct {
+	Agent        string // authenticated agent ID
+	Edit         *PlayEditParams
+	Method       string
+	Session      uint32
+	Step         *PlayStep
+	Index, Count int    // one-based step or plan index within this request
+	Mark         string // checkpoint ID for play.mark and play.back
+	Ended        string // PlayDone, PlayEnded, PlayTime, PlayUnmet or "interrupted"
+	Picture      bool   // requested, independent of whether capture succeeded
+	Film         int
+}
+
+// PlayView draws only the game, between frames on the App goroutine.
+// Capture receives a size within the client's pixel budget and transfers
+// ownership of a new zero-origin image to the caller. Return nil, nil if
+// the view needs another frame before capture.
+type PlayView interface {
+	Size() image.Point
+	Capture(size image.Point) (*image.RGBA, error)
 }
 
 // PlayKnob is a number of the game that can be changed between ticks.
@@ -136,6 +174,12 @@ func (l *PlayLog) Since(n uint64) (events []PlayEvent, missed uint64) {
 		events = append(events, l.ring[i%maxPlayEvents])
 	}
 	return events, missed
+}
+
+// PlayEditParams target one transform in the running copy.
+type PlayEditParams struct {
+	Object   string    `json:"object"`
+	Position []float32 `json:"position"`
 }
 
 // PlayLookParams are play.look's parameters.

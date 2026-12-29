@@ -110,7 +110,8 @@ func newCommandTable() []command {
 		{id: "tools.motion", label: "Motion graphics", group: "Tools", where: inScene, run: (*studio).motionCanvas, off: edits},
 		{id: "tools.terrain", label: "Sculpt mesh terrain", group: "Tools", where: in3D, run: (*studio).sculptTerrain, off: edits},
 		{id: "tools.mask", label: "Paint material mask", group: "Tools", where: in3D, run: (*studio).paintModel, off: objects},
-		{id: "tools.lua", label: "Lua tools", group: "Tools", where: in3D, run: (*studio).luaTool, off: objects},
+		{id: "tools.tmod", label: "Transform tools (.tmod)", group: "Tools", where: in3D, run: (*studio).transformTools, off: objects},
+		{id: "script.entity", label: "Entity script (.tmod)", group: "Tools", where: inScene, run: (*studio).entityScripts, off: (*studio).canEntityScript},
 		{id: "project.crash", label: "Desktop crash reports", group: "File", where: everywhere, run: (*studio).reportSettings, off: edits},
 		{id: "project.settings", label: "Project settings", group: "File", key: ctrl(platform.KeyPeriod), where: everywhere, off: edits},
 		{id: "studio.settings", label: "Studio settings", group: "File", key: ctrl(platform.KeyComma), where: everywhere, off: func(e *studio) error {

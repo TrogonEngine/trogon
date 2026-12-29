@@ -203,7 +203,12 @@ func (s *scout) note(always bool) {
 	c := s.cells[s.at]
 	c.ground = c.ground || s.now.ground
 	for i := range s.x.Areas {
-		if a := &s.x.Areas[i]; a.holds(s.now.place) {
+		a := &s.x.Areas[i]
+		reached := a.holds(s.now.place)
+		if g, ok := s.game.(AreaChecker); ok {
+			reached = g.ReachedArea(a.Name)
+		}
+		if reached {
 			s.reached[i] = true
 			if a.Exit {
 				c.exit, c.ended = true, true

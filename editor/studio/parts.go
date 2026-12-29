@@ -379,6 +379,17 @@ func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
 	if id == gfx.SceneImpostorComponentID && e.partsFixed() == nil && len(e.subjects()) < 2 && n.mesh.Mesh != (uuid.UUID{}) {
 		return append(rows, partRow{2*ctlH + 8, func(p painter, r image.Rectangle) { e.paintImpostor(p, r, r.Min.Y, n) }})
 	}
+	if s.Name == "gameplay.script" {
+		label := e.linkedScript(n.id)
+		if len(e.subjects()) > 1 || label == "" {
+			label = "Choose script"
+		}
+		return append(rows, partRow{ctlH + 6, func(p painter, r image.Rectangle) {
+			err := e.canEntityScript()
+			p.button(image.Rect(r.Min.X+pad, r.Min.Y, r.Max.X-pad, r.Min.Y+ctlH), action{label: label, off: err != nil},
+				button{field: "part/" + s.Name + "/open", do: e.entityScripts, unavailable: err})
+		}})
+	}
 	if s.Name == "gameplay.graph" {
 		return append(rows, partRow{ctlH + 6, func(p painter, r image.Rectangle) {
 			p.button(image.Rect(r.Min.X+pad, r.Min.Y, r.Max.X-pad, r.Min.Y+ctlH), action{label: "Open the graph", off: !e.logicAvailable()},

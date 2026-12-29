@@ -102,6 +102,11 @@ func (k *walker) tick(ctx *core.SystemCtx, w *core.World, st world.Store) {
 
 // turn is how far the mouse asks to look around, in pixels.
 func (k *walker) turn(in *core.InputSnapshot) (dx, dy float32) {
+	for _, ev := range in.Events() {
+		if ev.Kind == core.InputMotion && ev.Source == core.SourceAgent {
+			return in.Motion()
+		}
+	}
 	if k.g.lock != nil {
 		if on := k.lock; !in.Focused() || in.Pressed(core.DeviceKeyboard, platform.KeyEscape) {
 			k.lock = false

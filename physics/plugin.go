@@ -248,6 +248,17 @@ func (p *Plugin) Build(app *core.App) error {
 	})
 }
 
+// SceneCheckpoint keeps physics when a starter scene is unloaded and
+// recreated in the same app. The host restores the world store first.
+func SceneCheckpoint(w *core.World) func(*core.World) {
+	sp, ok := w.Resource[*space]()
+	if !ok {
+		return func(*core.World) {}
+	}
+	restore := sp.snapshot()
+	return func(dst *core.World) { restore(dst.MustResource[*space]()) }
+}
+
 func create(w *core.World) error {
 	sp := &space{d: dynamics{gravity: physics.DefaultGravity()}}
 	w.SetCheckpointResource[physics.Space](sp, sp.capture)

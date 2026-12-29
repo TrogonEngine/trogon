@@ -2,13 +2,10 @@ package main
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/trogon/tools/author/script"
 )
 
 func TestFormats(t *testing.T) {
@@ -28,21 +25,5 @@ func TestFormats(t *testing.T) {
 	}
 	if _, err := fbx([]byte("invalid")); err == nil {
 		t.Fatal("bad FBX accepted")
-	}
-}
-
-func TestScript(t *testing.T) {
-	name := filepath.Join(t.TempDir(), "move.lua")
-	if err := os.WriteFile(name, []byte("function move(x,y,z,i) return x,y+i,z end"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	p, e := script.Load(t.Context(), name)
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer p.Close()
-	v, e := p.Call(t.Context(), "move", [3]float64{1, 2, 3}, 4)
-	if e != nil || v[1] != 6 {
-		t.Fatal(v, e)
 	}
 }

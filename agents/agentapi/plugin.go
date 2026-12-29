@@ -75,6 +75,7 @@ type Token struct {
 // Config configures the plugin. The zero Config serves nothing until
 // [Plugin.ServeConn] is called, and accepts no token.
 type Config struct {
+	PlayOnly bool // restrict live connections to play and session operations
 	// SocketPath, if set, is the Unix socket to listen on. It is created
 	// with 0600 permissions; a stale socket file is replaced.
 	SocketPath string

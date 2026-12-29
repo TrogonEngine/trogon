@@ -7,6 +7,7 @@ import (
 	"io/fs"
 )
 
+//go:embed distribute/tools/*.tmod
 //go:embed minimal/scenes minimal/screens minimal/locale minimal/graphs minimal/trogon.project.json signals prefabs
 var files embed.FS
 

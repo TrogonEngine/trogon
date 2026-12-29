@@ -332,6 +332,11 @@ func (sp *space) SphereCast(origin mgl32.Vec3, radius float32, dir mgl32.Vec3, m
 // traversal state are rebuilt, and the heights of the grounds, which never
 // change, are shared. Restoring itself emits no new events.
 func (sp *space) capture() (func() error, error) {
+	restore := sp.snapshot()
+	return func() error { restore(sp); return nil }, nil
+}
+
+func (sp *space) snapshot() func(*space) {
 	saved := space{
 		kin: slices.Clone(sp.kin), crushed: slices.Clone(sp.crushed),
 		statics: slices.Clone(sp.statics), keys: slices.Clone(sp.keys),
@@ -341,7 +346,7 @@ func (sp *space) capture() (func() error, error) {
 		hasDecks: sp.hasDecks, grounds: slices.Clone(sp.grounds), ploughed: slices.Clone(sp.ploughed),
 		d: sp.d.clone(),
 	}
-	return func() error {
+	return func(sp *space) {
 		pass := sp.pass
 		*sp = saved
 		sp.pass = pass // the meshes go by it
@@ -357,8 +362,7 @@ func (sp *space) capture() (func() error, error) {
 		sp.ploughed = slices.Clone(saved.ploughed)
 		sp.d = saved.d.clone()
 		sp.tree.build(sp.statics)
-		return nil
-	}, nil
+	}
 }
 
 // PlaceSphere requires a flat, solid support directly under the centre.

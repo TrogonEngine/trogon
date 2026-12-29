@@ -1,12 +1,10 @@
-// Command trogon-author converts source art and runs Lua tools away from
+// Command trogon-author converts source art away from
 // Studio's main process. No file is modified until conversion succeeds.
 package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -16,13 +14,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/hajimehoshi/go-mp3"
 	"github.com/mewkiz/flac"
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
-	"github.com/trogonengine/trogon/tools/author/script"
 )
 
 func main() {
@@ -34,27 +30,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) != 2 {
-		return errors.New("usage: trogon-author INPUT OUTPUT or trogon-author lua SCRIPT")
-	}
-	if args[0] == "lua" {
-		var points [][3]float64
-		if err := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&points); err != nil {
-			return err
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		p, err := script.Load(ctx, args[1])
-		if err != nil {
-			return err
-		}
-		defer p.Close()
-		for i, point := range points {
-			points[i], err = p.Call(ctx, "move", point, float64(i+1))
-			if err != nil {
-				return err
-			}
-		}
-		return json.NewEncoder(os.Stdout).Encode(points)
+		return errors.New("usage: trogon-author INPUT OUTPUT")
 	}
 	in, err := os.Open(args[0])
 	if err != nil {

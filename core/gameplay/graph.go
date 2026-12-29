@@ -26,10 +26,18 @@ type Graph struct {
 	Pending uint32     `god3:"id=5,name=pending,class=runtime"`
 }
 
-// Register lets tools or a custom scheduler drive graphs manually.
+// Script links an entity to a project .tmod file. Each play world owns
+// the running instances and their private state.
+//
+//god3:component name=gameplay.script id=52 version=1
+type Script struct {
+	File core.Text `god3:"id=1,name=file,class=authored"`
+}
+
+// Register adds the authored gameplay components for tools and games.
 // Games can instead include Plugin in their app.
 func Register(a *core.App) error {
-	return world.Register(a, GraphType())
+	return world.Register(a, GraphType(), world.Define[Script](Script{}))
 }
 
 // GraphType provides the same defaults to standalone simulation stores.

@@ -1996,7 +1996,7 @@ Show or hide frame time	Mostrar ou ocultar o tempo de quadro
 Show plain colours	Mostrar cores simples
 Show project-relative paths in the top bar.	Mostra os caminhos do projeto na barra de cima.
 Show technical files	Mostrar arquivos técnicos
-Show the View menu, tools, axes and object icons over the 3D view.	Mostra o menu Exibir, as ferramentas, os eixos e os ícones sobre a vista 3D.
+Show the View menu, tools, view cube and object icons over the 3D view.	Mostra o menu Exibir, as ferramentas, o cubo de visualização e os ícones sobre a vista 3D.
 Show the lines of the meshes	Mostrar as linhas das malhas
 Show the log	Mostrar o registro
 Show the scene as in the game	Mostrar a cena como no jogo
@@ -3427,3 +3427,226 @@ covered by %s	coberto por %s
 %d ms late	%d ms atrasado
 %d of %d events need attention	%d de %d eventos precisam de atenção
 Terrain %d	Terreno %d
+Entity script (.tmod)	Script da entidade (.tmod)
+Choose one script for the selection. Each object has its own state.	Escolha um script para a seleção. Cada objeto mantém seu próprio estado.
+Choose script	Escolher script
+Open script in editor	Abrir script no editor
+Reload this instance	Recarregar esta instância
+Keep matching variables	Manter variáveis com o mesmo nome
+Create and attach	Criar e vincular
+Start with a moving lift	Exemplo de elevador
+Script name	Nome do script
+Saved in scripts/. Undo removes the link and keeps the file.	Salvo em scripts/. Desfazer remove o vínculo e mantém o arquivo.
+Detach script	Desvincular script
+Keep the file	Manter o arquivo
+Project scripts	Scripts do projeto
+Refresh script list	Atualizar lista de scripts
+Transform tools (.tmod)	Ferramentas de transformação (.tmod)
+Preview changes in selection order. Selected children follow their parents.	Prévia na ordem da seleção. Os filhos selecionados acompanham os pais.
+Built-in tools	Ferramentas integradas
+Line up on X	Alinhar no eixo X
+Equal spacing	Espaçamento uniforme
+Build stairs	Criar escada
+Rise and run	Altura e profundidade
+Local coordinates	Coordenadas locais
+Scale objects	Redimensionar objetos
+Fan out rotations	Girar em leque
+Local Y axis	Eixo Y local
+Project tools	Ferramentas do projeto
+Save a built-in tool to the project to start editing it.	Salve uma ferramenta no projeto para começar a editá-la.
+Refresh project tools	Atualizar ferramentas do projeto
+Preview only. Esc cancels changes.	Prévia. Esc cancela as alterações.
+Apply in one undo step	Aplicar em uma única operação
+Copy original to tools/	Copiar original para tools/
+Choose another tool	Escolher outra ferramenta
+Changes the preview. The source file stays unchanged.	Altera a prévia e mantém o arquivo original.
+File changed. Review the new preview first.	O arquivo mudou. Confira a nova prévia antes de aplicar.
+No changes	Sem alterações
+Parameters	Parâmetros
+Script paused	Script pausado
+Reloaded %s	Recarregado %s
+Attached %s	Vinculado %s
+Watching tools/%s	Monitorando tools/%s
+Scripted lift	Elevador com script
+A moving platform with an editable .tmod script	Plataforma móvel com um script .tmod editável
+Checking entity scripts	Verificando scripts das entidades
+An entity script needs a transform.	Um script de entidade precisa de uma transformação.
+Ortho	Orto
+Persp	Persp
+View cube	Cubo de visualização
+Agent playtest	Teste com agente
+Runs the saved scene locally with Studio physics and scripts.	Simula a cena salva neste computador com a física e os scripts do Studio.
+Run 2D playtest	Testar em 2D
+Platforms and goals	Plataformas e objetivos
+Run 3D playtest	Testar em 3D
+Walking and jumping	Caminhada e saltos
+Save this scene before testing	Salve a cena antes de testar
+Last report	Último relatório
+Testing the scene and replaying failures	Testando a cena e reproduzindo falhas
+Playtest stopped	Teste interrompido
+Playtest incomplete	Teste incompleto
+No issues found in this run	Nenhum problema encontrado neste teste
+1 failure	1 falha
+%d failures	%d falhas
+%d to review	%d para revisar
+Simulation error	Erro de simulação
+Player stuck	Personagem preso
+Fall	Queda
+Possible dead end	Possível beco sem saída
+Goal not reached	Objetivo não alcançado
+Goal reached	Objetivo alcançado
+Missing sound	Som ausente
+Script error	Erro no script
+No player found. Idle simulation only.	Sem personagem. Simulação sem comandos.
+%s    /    %d cells explored	%s    /    %d células exploradas
+Stopped during idle test	Interrompido durante o teste sem comandos
+%d ticks	%d passos
+1 tick	1 passo
+Failure	Falha
+Run again	Testar de novo
+Copy report	Copiar relatório
+Playtest report copied	Relatório do teste copiado
+Open script	Abrir script
+No route reached the goal within the search budget. A longer run may find one.	Nenhuma rota chegou ao objetivo no tempo disponível. Um teste mais longo pode encontrar uma.
+The player fell below the level. Check whether this drop is intentional.	O personagem caiu para fora da fase. Confira se a queda era esperada.
+The player fell eight units below spawn. Check whether this drop is intentional.	O personagem caiu oito unidades abaixo do ponto de partida. Confira se a queda era esperada.
+The player moved around this area without finding a way out.	O personagem andou por esta área sem encontrar uma saída.
+The player could not move with any tested input.	Nenhum comando testado conseguiu mover o personagem.
+Seeds	Sementes
+Reproduced from the start	Reproduzido desde o início
+Replay differed from the original run	A reprodução foi diferente do teste original
+A playtest is already running	Já há um teste em andamento
+Incomplete	Incompleto
+Check failed	Falha na verificação
+Test steps	Etapas do teste
+External MCP access    /    2D	Acesso externo por MCP    /    2D
+External MCP access    /    3D	Acesso externo por MCP    /    3D
+MCP setup	Configurar MCP
+Open MCP report	Abrir relatório do MCP
+MCP playtest	Teste via MCP
+Run the setup command in a terminal, then reopen your external client. It starts a private simulation of the saved scene over standard input and output.	Execute o comando no terminal e reabra o cliente externo. Ele inicia uma simulação privada da cena salva usando a entrada e a saída padrão.
+Ask the agent to call trogon_inspect, try inputs and use trogon_publish. Reopen Agent playtest to see the report.	Peça ao agente para chamar trogon_inspect, testar comandos e usar trogon_publish. Reabra Teste com agente para ver o relatório.
+Configuration file	Arquivo de configuração
+Copied MCP setup	Configuração do MCP copiada
+Copy command	Copiar comando
+Copy config	Copiar configuração
+Live runtime	Jogo em execução
+Share Studio Play	Compartilhar a partida no Studio
+Saved scene	Cena salva
+Live sharing needs a development build. Build Studio with -tags agentapi and install mcp-bridge beside it.	Use uma versão de desenvolvimento. Compile o Studio com -tags agentapi e instale o mcp-bridge na mesma pasta.
+Start paused and share	Iniciar em pausa e compartilhar
+Waiting for agent input	Aguardar o agente
+Share this Play session	Compartilhar a partida atual
+Keep the current state	Manter o estado atual
+Stop sharing	Parar de compartilhar
+Disconnect clients	Desconectar clientes
+Local MCP clients can inspect and control this session. Stopping Play disconnects them. Only share with clients you trust.	Clientes MCP locais podem observar e controlar esta partida. Ao encerrar a partida, eles se desconectam. Compartilhe apenas com clientes de confiança.
+Connect a client	Conectar um cliente
+Sharing live Play over MCP	Compartilhando a partida via MCP
+Live sharing stopped	Compartilhamento encerrado
+Pause and stop sharing	Pausar e parar de compartilhar
+Run this command in a terminal and reopen your client. Enable sharing on the Play session you want to use.	Execute este comando no terminal e reabra o cliente. Ative o compartilhamento na partida que deseja usar.
+Ask the agent to inspect with look and move with do. Use mark and back to retry, or try to compare plans. Finish with release.	Peça ao agente para observar com look e jogar com do. Use mark e back para repetir ou try para comparar planos. Termine com release.
+Live playtest report	Relatório do teste ao vivo
+Ticks %d to %d	Ticks de %d a %d
+%d ticks under agent control	%d ticks sob controle do agente
+Recent agent inputs	Comandos recentes do agente
+Earlier inputs omitted	Comandos anteriores omitidos
+%d additional findings omitted	%d ocorrências adicionais omitidas
+The player fell eight units below the position where sharing started.	O personagem caiu oito unidades abaixo de onde estava no início do compartilhamento.
+Waiting for the first tick	Aguardando o primeiro tick
+Already paused when sharing started	Já estava pausado no início do compartilhamento
+Agent step history	Histórico de passos do agente
+Recent sessions	Sessões recentes
+1 step	1 passo
+Live session	Sessão ao vivo
+Step history is only available in memory	O histórico de passos está disponível apenas na memória
+Share a Play session over MCP to see the agent’s steps here.	Compartilhe uma partida via MCP para ver os passos do agente aqui.
+Filter by action, outcome or tick	Filtrar por ação, resultado ou tick
+Sessions	Sessões
+Copy history	Copiar histórico
+Agent step history copied	Histórico de passos do agente copiado
+Waiting for an agent to inspect or play this session.	Aguardando o agente inspecionar ou controlar a partida.
+%d earlier entries omitted	%d registros anteriores omitidos
+Agent sessions	Sessões do agente
+Inspect game with picture	Inspecionar jogo com imagem
+Inspect game	Inspecionar jogo
+Control released	Controle devolvido
+Hold %s	Segurar %s
+Tap %s	Pressionar %s
+Turn [%g, %g]	Girar [%g, %g]
+Limit reached	Limite atingido
+Condition unmet	Condição não atendida
+Interrupted	Interrompido
+Condition met	Condição atendida
+Completed	Concluído
+Connection %d	Conexão %d
+Step in request	Passo na solicitação
+Ticks played	Ticks executados
+Outcome	Resultado
+Script	Script
+Start position	Posição inicial
+End position	Posição final
+Requested frames	Quadros solicitados
+Requested picture	Imagem solicitada
+Agent replay	Replay do agente
+Replay	Replay
+Compare run	Comparar partida
+Next issue	Próxima falha
+Keep pictures	Salvar quadros
+Forget pictures	Remover do cache
+Replay pictures will be kept in the local cache	Os quadros do replay serão salvos no cache local
+Replay pictures will stay in memory only	Os quadros do replay ficarão apenas na memória
+Local play	Controle local
+Space to play    /    ← → to step	Espaço inicia    /    ← → por quadro
+Recorded path	Trajetória gravada
+No picture recorded	Sem imagem gravada
+Start sharing at spawn and let the agent play every tick.	Compartilhe desde o início e deixe o agente controlar todos os ticks.
+Wait for the current move to finish.	Aguarde o fim da ação atual.
+Choose a run of up to 36000 ticks.	Escolha uma partida de até 36000 ticks.
+No completed moves to run.	Nenhuma ação concluída para reproduzir.
+Replaying inputs on the saved scene	Repetindo os comandos na cena salva
+Replay comparison	Comparação do replay
+Recorded events and positions match	Eventos e posições conferem com a gravação
+The saved scene produced a different result	A cena salva produziu outro resultado
+Position differs by %.2f m	Diferença de %.2f m na posição
+Script error moved	O local do erro no script mudou
+Failure reproduced	Falha reproduzida
+Saved checkpoint %s	Checkpoint %s salvo
+Restored checkpoint %s	Checkpoint %s restaurado
+Plan %d of %d	Plano %d de %d
+Tested 1 plan	1 plano testado
+Tested %d plans	%d planos testados
+Tested plans	Planos testados
+Some plans are no longer in the local history.	Alguns planos já saíram do histórico local.
+Client permissions	Permissões dos clientes
+Observe	Observar
+Play and edit live objects	Jogar e editar objetos durante a partida
+Other clients	Outros clientes
+Stop sharing to change permissions.	Pare de compartilhar para alterar as permissões.
+Client activity	Atividade dos clientes
+Standalone game activity	Atividade do jogo fora do Studio
+No standalone game activity for this project.	Ainda não há atividade do jogo fora do Studio neste projeto.
+Connected clients	Clientes conectados
+Host frame rate	Taxa de quadros do aplicativo
+Slow frames / stalls	Quadros lentos / travamentos
+Go heap / peak	Heap do Go / pico
+Go heap above 512 MiB	Heap do Go acima de 512 MiB
+Possibly stuck	Possível bloqueio
+Client	Cliente
+Move live object	Mover objeto na partida
+Live edits changed this run. Start again without editing.	A partida teve edições ao vivo. Recomece sem editar.
+Saved checkpoints	Checkpoints salvos
+Checkpoint saved	Checkpoint salvo
+Keep checkpoint	Salvar checkpoint
+Save a checkpoint during a shared Play session.	Salve um checkpoint durante uma partida compartilhada.
+Save test	Salvar teste
+Regression tests	Testes de regressão
+Run regression tests	Executar testes de regressão
+Running regression tests	Executando testes de regressão
+Save a test from a replay recorded from spawn.	Salve um teste a partir de um replay gravado desde o início da partida.
+Watching scene and scripts	Monitorando cena e scripts
+Simulation failed	Falha na simulação
+Player fell	Queda do jogador
+Goal missed	Objetivo não alcançado
+Refresh	Atualizar

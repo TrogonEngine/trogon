@@ -73,7 +73,11 @@ func loadBlueprint(t *testing.T) blueprintCopy {
 }
 
 // scopeOf is the scope column for an access kind.
-func scopeOf(a agent.Access) string {
+func scopeOf(m agent.MethodInfo) string {
+	if m.Name == agent.MethodPlayEdit && m.Access == agent.AccessSim {
+		return "sim and edit:play"
+	}
+	a := m.Access
 	switch a {
 	case agent.AccessOpen:
 		return "open"
@@ -122,7 +126,7 @@ func TestAPISurfaceMatchesBlueprint(t *testing.T) {
 			t.Errorf("%s: %s is in the table but not registered in contracts/agent; build it or name the package that will", row, m.Name)
 			return
 		}
-		if got := scopeOf(info.Access); got != m.Scope {
+		if got := scopeOf(info); got != m.Scope {
 			t.Errorf("%s: %s needs %q; the copy says %q", row, m.Name, got, m.Scope)
 		}
 		if info.Doc == "" {
@@ -250,7 +254,7 @@ func reference(bp blueprintCopy) []byte {
 				ex = "`" + strings.ReplaceAll(c.String(), "|", `\|`) + "`"
 			}
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s<br>%s |\n", m.Name, scopeOf(info.Access), mut, strings.ReplaceAll(info.Doc, "|", `\|`), ex)
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s<br>%s |\n", m.Name, scopeOf(info), mut, strings.ReplaceAll(info.Doc, "|", `\|`), ex)
 	}
 	for _, r := range bp.Rows {
 		fmt.Fprintf(&b, "\n## %s (%s)\n\n| Method | Scope | Mutates | Description and example |\n|---|---|---|---|\n", r.Category, r.BuiltIn)
