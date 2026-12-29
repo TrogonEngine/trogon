@@ -62,6 +62,29 @@ The program prints `3 completed`, then `frame 2` and `frame 3`. An update closes
 - `Stats().Hitches` counts slow frames even when the writer is busy or the report limit or cooldown suppresses a file. Check `LastHitchReport` for the latest saved JSON. Enable `FlightTrace` to include an execution trace when available.
 - The watchdog checks individual update and draw halves. `HangLimit` defaults to five seconds. A negative value disables the watchdog. Enable `StallLimit` only for a host that continuously drives frames, since it also checks the gaps between halves.
 
+## Diagnose a scene inside a running game
+
+Keep a reference to the diagnostics plugin. Call `diag.BeginScene("garden")` on the frame thread after entering a scene or restoring a checkpoint. Use a display label safe for reports. This starts a new analysis window and leaves the full frame history and lifetime totals intact.
+
+Read `src.Stats().Diagnosis` from Go, `stats.diagnosis` from `perf.stats`, or `diagnosis` from a saved hitch report. No MCP connection is needed for local diagnosis. The report identifies the worst frame and its longest measured stage. It also counts how often slow frames coincided with a GC pause or shader pipeline compilation. Check those events in context before assigning a cause. Render-stage time measures host work and can include waits.
+
+| Status | Evidence |
+| --- | --- |
+| `no_data` | No completed active frames for the current scene. Transitions and hidden frames are excluded. |
+| `ok` | The frames in this window stayed within the configured limits. |
+| `spike` | Work exceeded `FrameBudget` at least once. |
+| `recurring` | At least 30 frames were observed and at least 10% exceeded the frame budget. |
+| `dropped_time` | The simulation clock dropped time in the window. |
+| `heap_growth` | Four or more consecutive post-GC samples increased by at least 8 MiB in total. Loading a scene can cause this. Repeat with the same content before investigating a leak. |
+| `heap_budget` | Live Go heap after collection exceeded `Config.HeapBudget` in bytes. Zero disables this check. |
+| `vram_budget` | Renderer memory exceeded the device budget. |
+
+Memory warnings take priority over dropped time and frame warnings. The underlying counters stay available. The live heap and renderer memory reflect the entire process and device. Changing scenes clears the timing window but does not free those allocations.
+
+To inspect object costs, import `github.com/trogonengine/trogon/diagnostics/sceneprofile` and call `sceneprofile.Capture(store, registry)` on the frame thread outside simulation systems. Supply the current `world.Store` and an `assets.Registry`, or nil for a headless world. The snapshot lists transformed objects and the full sizes of their referenced assets. Each allocation contributes once to `SceneRAM`. Capture on demand because the operation scans the scene and allocates an owned snapshot. Missing assets stay unloaded.
+
+Games built with `editor/starter` accept `-diagnose` to log changes and save hitch reports locally. The built-in provider uses the project's FPS cap or 60 FPS and warns above 512 MiB of live Go heap. Sharing with `-agent` alone exposes in-memory diagnostics without enabling file reports. A custom statistics provider keeps its own settings.
+
 ## Reports
 
 Reports go to `Config.Dir`, which defaults to `trogon-diag` in the system temporary directory. Defer [`ReportPanic`](crash.go) directly on the goroutine running the frame loop. It writes a report and rethrows the panic. `FatalOutput` separately enables process-wide runtime crash output.

@@ -69,6 +69,8 @@ type FrameStats struct {
 	// is right.
 	Allocs     uint64 `json:"allocs"`
 	AllocBytes uint64 `json:"alloc_bytes"`
+	// HeapLive is the live heap at the most recent completed collection.
+	HeapLive uint64 `json:"heap_live_bytes,omitempty"`
 	// UI counters cover packet preparation and overlay submission. Like
 	// Allocs, they include concurrent work. Zero samples means unmeasured.
 	UISamples int    `json:"ui_samples"`
@@ -117,6 +119,8 @@ type Window struct {
 // Stats is the reply to perf.stats: totals for the run, a summary of the
 // recent frames and the last frame in full.
 type Stats struct {
+	// Diagnosis summarizes active frames in the current scene.
+	Diagnosis Diagnosis `json:"diagnosis"`
 	// InputPresentP99 bounds the time from the oldest consumed event per
 	// image to the first update after presentation, over at most 1024 images.
 	InputPresentP99     time.Duration `json:"input_present_upper_p99_ns"`

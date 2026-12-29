@@ -487,6 +487,9 @@ func TestHitchReportForASlowFrame(t *testing.T) {
 		t.Fatalf("first report is for frame %d, after the slow frame 5", r.Frame)
 	}
 	if r.Frame == 5 {
+		if r.Diagnosis.WorstFrame != 5 || r.Diagnosis.WorstStage != "Update" || r.Diagnosis.OverBudget == 0 {
+			t.Fatalf("missing hitch diagnosis: %+v", r.Diagnosis)
+		}
 		last := r.Frames[len(r.Frames)-1]
 		if last.Frame != 5 || !last.Hitch || last.Update < 150*time.Millisecond {
 			t.Errorf("last frame of the report: %+v", last)

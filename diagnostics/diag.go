@@ -84,6 +84,9 @@ type Config struct {
 	// FrameBudget is the frame time the run aims for. Zero means
 	// [DefaultFrameBudget].
 	FrameBudget time.Duration
+	// HeapBudget sets an optional warning threshold for the live Go heap
+	// after a collection. Zero disables the threshold.
+	HeapBudget uint64
 	// HitchThreshold is the work time (update half plus draw halves) above
 	// which a frame is a hitch. Zero means twice FrameBudget; a negative
 	// value turns hitch detection off.
@@ -213,12 +216,14 @@ type Plugin struct {
 
 	// mu guards the ring and the published totals, which other goroutines
 	// read.
-	mu      sync.Mutex
-	ring    []perf.FrameStats
-	head    int // next slot to write
-	count   int // frames held
-	totals  totals
-	runtime runtimeSampler
+	mu          sync.Mutex
+	ring        []perf.FrameStats
+	head        int // next slot to write
+	count       int // frames held
+	scene       string
+	sceneFrames int // suffix of the ring belonging to this scene
+	totals      totals
+	runtime     runtimeSampler
 
 	hb heartbeat
 
