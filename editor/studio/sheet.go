@@ -53,9 +53,10 @@ type sheet struct {
 
 	home *projectHome // only at launch, before a project is open
 	// listen takes the next key press with its modifiers.
-	listen func(chord)
-	paste  func(string) string // makes one line of what the clipboard holds
-	mute   bool                // the text of that key press must not reach the field
+	listen  func(chord)
+	capture *shortcutCapture
+	paste   func(string) string // makes one line of what the clipboard holds
+	mute    bool                // the text of that key press must not reach the field
 
 	index, top, shown int
 	placed            bool // index is where the user left it
@@ -414,7 +415,9 @@ func (e *studio) hitSheet(pt image.Point) bool {
 		}
 	}
 	if s.listen != nil {
-		s.listen(chord{key: platform.KeyEscape})
+		if s.capture == nil || !pt.In(s.area) {
+			s.listen(chord{key: platform.KeyEscape})
+		}
 	} else if !pt.In(s.area) && !s.full {
 		e.leaveSheet()
 	}
@@ -428,6 +431,10 @@ func (e *studio) paintSheet(p painter) {
 		return
 	}
 	e.buttons = e.buttons[:0]
+	if s.capture != nil {
+		e.paintShortcutCapture(p, s.capture)
+		return
+	}
 	s.fill()
 
 	head := 48
@@ -441,7 +448,7 @@ func (e *studio) paintSheet(p painter) {
 		head += s.chart + 8
 	}
 	tail := 52
-	if s.side && s.problem != "" && len(s.foot) > 0 {
+	if (s.side || s.name == "key-presets" || s.name == "shortcuts") && s.problem != "" && len(s.foot) > 0 {
 		tail += 46
 	}
 	var r image.Rectangle
@@ -637,6 +644,10 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 	if len(s.all) == 0 {
 		if s.previewInput || s.selectOnly {
 			p.emptyAssetList(area, s.previewInput)
+			return
+		}
+		if s.name == "shortcuts" {
+			p.paintEmptyShortcuts(area)
 			return
 		}
 		if s.name == "files" {

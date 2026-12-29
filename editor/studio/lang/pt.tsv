@@ -3780,3 +3780,17 @@ Review the file names and permissions, then import again.	Confira os nomes e as 
 1 file	1 arquivo
 %s is used by	Arquivos que usam %s
 Type the path of a file	Digite o caminho de um arquivo.
+Unassigned	Sem atalho
+Find a command or shortcut	Buscar comando ou atalho
+Shortcuts are read-only in this session.	Nesta sessão, você só pode consultar os atalhos.
+No matching shortcuts	Nenhum atalho encontrado
+Try another search or clear the filters.	Tente outra busca ou limpe os filtros.
+Change shortcut	Alterar atalho
+Shortcut already in use	Atalho em uso
+These commands will lose this shortcut.	Estes comandos vão perder o atalho.
+Press the same shortcut again to reassign it.	Pressione o mesmo atalho novamente para reatribuí-lo.
+Press the new shortcut.	Pressione o novo atalho.
+Reassign	Reatribuir
+Remove shortcut	Remover atalho
+Customized	Personalizados
+This command will lose its shortcut.	Este comando vai perder o atalho.

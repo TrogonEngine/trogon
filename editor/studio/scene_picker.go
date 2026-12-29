@@ -3,8 +3,6 @@ package studio
 import (
 	"image"
 	"path"
-	"strconv"
-	"strings"
 
 	"github.com/trogonengine/trogon/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
@@ -34,20 +32,22 @@ func (e *studio) showScenePicker(ready, bare []string, filter sceneFilter) {
 	}
 	s := &sheet{name: "files", title: "Open scene", ask: "Find a scene", chart: 32, rowHeight: 44,
 		foot: []popupItem{{action{icon: "add", label: "New scene"}, e.askNewScene}}}
-	var counts [3]int
+	bar := sheetFilters{selected: int(filter), tabs: [3]filterTab{{"All scenes", "all"}, {"Open scenes", "open"}, {"Unsaved scenes", "unsaved"}}}
+	s.paintChart = bar.paint
 	s.rows = func(query string) []sheetRow {
-		counts = [3]int{}
+		bar.counts = [3]int{}
+		filter := sceneFilter(bar.selected)
 		var rows []sheetRow
 		for _, name := range names {
 			if !matches(query, name) {
 				continue
 			}
 			current := open[name]
-			counts[scenesAll]++
+			bar.counts[scenesAll]++
 			if current != nil {
-				counts[scenesOpen]++
+				bar.counts[scenesOpen]++
 				if current.Document.Dirty() {
-					counts[scenesUnsaved]++
+					bar.counts[scenesUnsaved]++
 				} else if filter == scenesUnsaved {
 					continue
 				}
@@ -65,44 +65,13 @@ func (e *studio) showScenePicker(ready, bare []string, filter sceneFilter) {
 		}
 		for _, name := range bare {
 			if open[name] == nil && matches(query, name) {
-				counts[scenesAll]++
+				bar.counts[scenesAll]++
 				if filter == scenesAll {
 					rows = append(rows, sheetRow{id: name, label: path.Base(name), raw: true, off: "its .meta file is missing"})
 				}
 			}
 		}
 		return rows
-	}
-	s.paintChart = func(p painter, r image.Rectangle) {
-		x, y := r.Min.X, r.Min.Y
-		for i, tab := range []struct{ label, id string }{{"All scenes", "all"}, {"Open scenes", "open"}, {"Unsaved scenes", "unsaved"}} {
-			label := tab.label
-			number := strconv.Itoa(counts[i])
-			w := p.width(label, theme.Small, true) + p.width(number, theme.Small, true) + 30
-			box := image.Rect(x, y, x+w, r.Max.Y)
-			ink := uint32(theme.Soft)
-			active := filter == sceneFilter(i)
-			if active {
-				ink = theme.Jade
-				p.box(box, 5, theme.Selected, theme.Selected)
-			} else if p.over(box) {
-				p.box(box, 5, theme.Raised, theme.Raised)
-			}
-			p.text(image.Rect(x+10, y, x+w, r.Max.Y), label, theme.Small, ink, true)
-			p.put(image.Rect(x, y, x+w-10, r.Max.Y), number, theme.Small, ink, true, alignRight)
-			p.register(box, button{name: label, role: "tab", selected: active, value: number, field: "sheet/files/filter/" + tab.id, do: func() {
-				filter = sceneFilter(i)
-				e.editSheet(s.text)
-			}})
-			x += w + 4
-		}
-		if filter != scenesAll || strings.TrimSpace(s.text) != "" {
-			a := action{label: "Clear filters"}
-			p.button(image.Rect(r.Max.X-p.actionWidth(a), y, r.Max.X, r.Max.Y), a, button{field: "sheet/files/clear", do: func() {
-				filter = scenesAll
-				e.editSheet("")
-			}})
-		}
 	}
 	s.paintDetail = func(p painter, r image.Rectangle, it sheetRow, fg uint32) {
 		right, mid := r.Max.X, (r.Min.Y+r.Max.Y)/2

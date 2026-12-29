@@ -6,8 +6,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-
-	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // matches reports whether every word of the query is in the text.
@@ -156,54 +154,22 @@ func (e *studio) openMainMenu() {
 
 // openShortcuts lists every key. A press on a row changes its key.
 func (e *studio) openShortcuts() {
-	s := &sheet{name: "shortcuts", title: "Shortcuts", ask: "Find a shortcut"}
-	const hint = "Choose a row to change its key"
-	s.note = hint
-	list := e.commandList()
-	var take []*command // who has the key that was pressed last
-	var wanted chord
-	stop := func() { s.listen, s.note, take = nil, hint, nil }
-	change := func(c *command) {
-		take = nil
-		s.problem = ""
-		s.note = "Press the new key for “" + c.label + "”. Backspace takes its key away, Esc cancels"
-		s.listen = func(key chord) {
-			s.problem = ""
-			if key.key == platform.KeyEscape {
-				stop()
-				return
-			}
-			if key == (chord{key: platform.KeyBackspace}) {
-				if s.problem = e.setShortcut(c, chord{}); s.problem == "" {
-					stop()
-				}
-				return
-			}
-			if err := key.free(); err != nil {
-				s.problem = sentence(err)
-				return
-			}
-			others := e.keyHolders(list, c, key)
-			if len(others) > 0 && (!slices.Equal(take, others) || wanted != key) {
-				if slices.ContainsFunc(others, func(o *command) bool { return o.id == "play.toggle" }) {
-					s.problem = "Play has " + key.String() + ". Give Play another key first"
-					return
-				}
-				take, wanted = others, key
-				s.problem = fmt.Sprintf("“%s” has %s. Press it again to take it", others[0].label, key)
-				if n := len(others) - 1; n > 0 {
-					s.problem = fmt.Sprintf("“%s” and %d more have %s. Press it again to take it", others[0].label, n, key)
-				}
-				return
-			}
-			if s.problem = e.setShortcut(c, key, others...); s.problem == "" {
-				stop()
-			}
-		}
+	const (
+		allKeys = iota
+		changedKeys
+		unassignedKeys
+	)
+	bar := sheetFilters{tabs: [3]filterTab{{"All shortcuts", "all"}, {"Customized", "changed"}, {"Unassigned", "unassigned"}}}
+	s := &sheet{
+		name: "shortcuts", title: "Shortcuts", ask: "Find a command or shortcut",
+		chart: 32, paintChart: bar.paint, paintDetail: paintShortcutRow,
+		rowHeight: 36, minRows: 11,
 	}
+	list := e.commandList()
 	s.rows = func(query string) []sheetRow {
 		var rows []sheetRow
 		group := ""
+		bar.counts = [3]int{}
 		changed := e.changedKeys()
 		add := func(title string, row sheetRow) {
 			if title != group {
@@ -218,37 +184,47 @@ func (e *studio) openShortcuts() {
 			if !matches(query, e.both(c.label)+" "+e.both(c.group)+" "+key) {
 				continue
 			}
-			row := sheetRow{id: c.id, label: c.label, key: key, do: func() { change(c) }}
-			if c.where != everywhere && c.where != inScene {
-				row.note = sentence(errorText(c.where.String()))
+			_, modified := changed[c.id]
+			bar.counts[allKeys]++
+			if modified {
+				bar.counts[changedKeys]++
 			}
 			if key == "" {
-				row.note = "No key"
+				bar.counts[unassignedKeys]++
+			}
+			if bar.selected == changedKeys && !modified || bar.selected == unassignedKeys && key != "" {
+				continue
+			}
+			row := sheetRow{id: c.id, icon: commandIcon(c), label: c.label, key: key, mark: modified, do: func() { e.captureShortcut(s, list, c) }}
+			if c.where != everywhere && c.where != inScene {
+				row.note = e.shortcutViews(c.where)
 			}
 			if e.apply == nil {
 				row.do = nil
 			}
-			if _, ok := changed[c.id]; ok {
-				row.mark = true
-				row.side = &popupItem{action{icon: "undo", label: "Reset"}, func() { stop(); s.problem = e.resetShortcut(list, c) }}
+			if modified && e.apply != nil {
+				row.side = &popupItem{action{icon: "undo", label: "Reset"}, func() { s.problem = e.resetShortcut(list, c); s.stale = true }}
 			}
 			add(c.group, row)
 		}
 		for _, g := range fixedKeys {
 			for _, k := range g.rows {
 				if matches(query, e.both(k[0])+" "+e.both(k[1])+" "+e.both(g.group)) {
-					add(g.group, sheetRow{label: k[1], key: k[0], dim: true})
+					bar.counts[allKeys]++
+					if bar.selected == allKeys {
+						add(g.group, sheetRow{label: k[1], key: k[0], dim: true})
+					}
 				}
 			}
 		}
 		s.foot = []popupItem{{action{icon: "button", label: "Presets"}, e.openKeyPresets}}
-		if len(changed) > 0 {
-			s.foot = append(s.foot, popupItem{action{icon: "undo", label: "Reset all"}, func() { stop(); s.problem = e.changeShortcuts("", nil) }})
+		if len(changed) > 0 && e.apply != nil {
+			s.foot = append(s.foot, popupItem{action{icon: "undo", label: "Reset all"}, func() { s.problem = e.changeShortcuts("", nil); s.stale = true }})
 		}
 		return rows
 	}
 	if e.apply == nil {
-		s.note = ""
+		s.note = "Shortcuts are read-only in this session."
 	}
 	e.showSheet(s)
 }

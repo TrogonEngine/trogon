@@ -193,7 +193,7 @@ Choose **Presets** in the list of shortcuts (**?**) to use the keys you know:
 | Log | Ctrl+Shift+J | Ctrl+Shift+J | Ctrl+Shift+C |
 | Run the graph again, turn handles in graph scenes | R, T | T, R | T, E |
 
-Press **?** for the list of all shortcuts. Choose a row, then press the new key. If another command has that key, Studio names it. Press the key again to take it. **Backspace** leaves the command without a key. **Reset all** brings the first keys back. The keys are stored with your Studio settings and work in every project.
+Press **?** to search by command or shortcut. Use **Customized** to review your changes or **Unassigned** to find commands without a key. Choose a command and press the new shortcut. If the key is in use, Studio lists the commands that would lose it. Choose **Reassign** or press the same shortcut again to confirm. **Esc** cancels the change and keeps your search. **Backspace** removes a shortcut. **Reset all** restores the defaults. Studio saves your shortcuts across projects.
 
 ### Look around the scene
 
