@@ -312,10 +312,17 @@ func (e *studio) settleStatus() {
 	e.spoke = now
 }
 
+func (e *studio) readyStatus() string {
+	if len(e.nodes) == 0 {
+		return "Ready"
+	}
+	return "Ready    /    Click an object to select it"
+}
+
 // restStatus is what the status line says when nothing happened.
 func (e *studio) restStatus() string {
 	if e.none() {
-		return "Ready    /    Click an object to select it"
+		return e.readyStatus()
 	}
 	if n := len(e.group); n > 1 {
 		return "Selected " + count(n)

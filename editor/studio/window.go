@@ -2,6 +2,7 @@ package studio
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"reflect"
 	"strings"
@@ -23,6 +24,7 @@ type windowState struct {
 
 type closePrompt struct {
 	failure string
+	page    int
 }
 
 // The native callback can run on the window thread. Veto the immediate
@@ -94,6 +96,10 @@ func (e *studio) closeKey(key platform.Key) {
 	switch key {
 	case platform.KeyEscape:
 		e.cancelClose()
+	case platform.KeyPageUp:
+		e.pagePending(-1)
+	case platform.KeyPageDown:
+		e.pagePending(1)
 	case platform.KeyEnter, platform.KeyNumpadEnter:
 		e.confirmClose(false)
 	}
@@ -179,57 +185,121 @@ func changeCount(d *document.Document) string {
 	return ""
 }
 
-func (e *studio) pendingFiles() string {
-	var files []string
+type pendingFile struct {
+	name     string
+	changes  int
+	settings bool
+}
+
+func (e *studio) pendingList() []pendingFile {
+	var files []pendingFile
 	if d := e.previewDoc; d != nil && d.dirty {
-		files = append(files, d.name)
+		files = append(files, pendingFile{name: d.name})
 	}
 	if u := e.surfaceEditor; u != nil && u.doc.Dirty() {
-		files = append(files, u.doc.Path())
+		files = append(files, pendingFile{name: u.doc.Path()})
 	}
 	for _, s := range e.open {
 		if s.Document.Dirty() {
-			files = append(files, s.Path+changeCount(s.Document))
+			files = append(files, pendingFile{name: s.Path, changes: s.Document.Changes()})
 		}
 	}
 	if s := e.design.s; s != nil {
 		if s.Edited() && s.Text() != s.SavedText() {
-			files = append(files, s.Path()+changeCount(s.JournalDocument()))
+			files = append(files, pendingFile{name: s.Path(), changes: s.JournalDocument().Changes()})
 		}
 		if look, dirty := s.LookDraft(); dirty {
-			files = append(files, look.Name)
+			files = append(files, pendingFile{name: look.Name})
 		}
 	}
 	if c := e.char.ed; c != nil && c.Dirty() {
-		files = append(files, c.Path()+changeCount(c.JournalDocument()))
+		files = append(files, pendingFile{name: c.Path(), changes: c.JournalDocument().Changes()})
 	}
 	if e.projectChanged() {
-		files = append(files, "Project settings")
+		files = append(files, pendingFile{name: "Project settings", settings: true})
 	}
-	return strings.Join(files, "   ·   ")
+	return files
+}
+
+func (e *studio) pendingFiles() string {
+	var names []string
+	for _, f := range e.pendingList() {
+		name := f.name
+		if f.changes > 0 {
+			name += " (" + plural(f.changes, "change") + ")"
+		}
+		names = append(names, name)
+	}
+	return strings.Join(names, "   ·   ")
+}
+
+const pendingPageSize = 6
+
+func (e *studio) pagePending(delta int) {
+	last := max(0, len(e.pendingList())-1) / pendingPageSize
+	e.closing.page = min(last, max(0, e.closing.page+delta))
+	e.painted = image.Point{}
+}
+
+func (p painter) pendingRow(r image.Rectangle, f pendingFile) {
+	x, mid := r.Min.X, (r.Min.Y+r.Max.Y)/2
+	icon, name := "scene-file", f.name
+	if f.settings {
+		icon, name = "settings", p.say(name)
+	}
+	p.icon(icon, x+20, mid, 16, theme.Soft)
+	count := "Unsaved edits"
+	if f.changes > 0 {
+		count = plural(f.changes, "change")
+	}
+	right := p.sceneStatus(r, r.Max.X-14, count, theme.Warn)
+	p.folderPath(image.Rect(x+38, r.Min.Y, right, r.Max.Y), name)
 }
 
 func (e *studio) paintClose(p painter) {
 	p.fill(image.Rectangle{Max: p.size}, theme.Edge)
 	e.paintWindowControls(p, topH)
-	width, height := 544, 229
+	files := e.pendingList()
+	last := max(0, len(files)-1) / pendingPageSize
+	e.closing.page = min(last, e.closing.page)
+	from := e.closing.page * pendingPageSize
+	to := min(len(files), from+pendingPageSize)
+	const width, pitch = 620, 40
+	height := 186 + pitch*min(pendingPageSize, len(files))
 	if e.closing.failure != "" {
 		height += 76
 	}
 	x, y := (p.size.X-width)/2, (p.size.Y-height)/2
-	left, right, bottom := x+26, x+width-26, y+height-24
+	left, right, bottom := x+24, x+width-24, y+height-20
 	p.box(image.Rect(x, y, x+width, y+height), 12, theme.Rail, theme.Bevel)
-	p.icon("trogon-logo", left+13, y+38, 26, 0)
-	p.text(image.Rect(left+38, y+20, right, y+56), "Save changes before closing Studio?", theme.Title, theme.Bright, true)
-	p.paragraph(left, right, y+68, e.pendingFiles(), theme.Soft, 3)
-	p.text(image.Rect(left, y+121, right, y+147), "Discard closes Studio without saving your remaining changes.", theme.Small, theme.Quiet, false)
-	if msg := e.closing.failure; msg != "" {
-		p.paragraph(left, right, y+155, "Studio stayed open. "+msg, theme.Danger, 4)
+	p.icon("trogon-logo", left+13, y+36, 26, 0)
+	p.text(image.Rect(left+38, y+18, right, y+54), "Save changes before closing Studio?", theme.Title, theme.Bright, true)
+	p.text(image.Rect(left, y+54, right-164, y+86), "Unsaved edits", theme.Small, theme.Soft, true)
+	if last > 0 {
+		p.put(image.Rect(left, y+54, right-88, y+86), fmt.Sprintf("%d–%d / %d", from+1, to, len(files)), theme.Small, theme.Soft, false, alignRight)
+		p.button(image.Rect(right-76, y+54, right-42, y+84), action{label: "‹", off: from == 0}, button{field: "close/prev", do: func() { e.pagePending(-1) }})
+		p.button(image.Rect(right-34, y+54, right, y+84), action{label: "›", off: to == len(files)}, button{field: "close/next", do: func() { e.pagePending(1) }})
 	}
-	p.hline(left, right, bottom-54, theme.Seam)
-	p.button(image.Rect(left, bottom-36, left+96, bottom), action{icon: "close", label: "Discard", tint: theme.Danger}, button{field: "close/discard", do: func() { e.confirmClose(true) }})
-	p.button(image.Rect(right-264, bottom-36, right-160, bottom), action{label: "Cancel", key: "Esc"}, button{field: "close/cancel", do: e.cancelClose})
-	p.button(image.Rect(right-148, bottom-36, right, bottom), action{icon: "save", label: "Save and close", primary: true}, button{field: "close/save", do: func() { e.confirmClose(false) }})
+	top := y + 92
+	p.box(image.Rect(left, top, right, top+(to-from)*pitch), 6, theme.Coal, theme.Seam)
+	for i, f := range files[from:to] {
+		if i > 0 {
+			p.hline(left+12, right-12, top, theme.Seam)
+		}
+		p.pendingRow(image.Rect(left, top, right, top+pitch), f)
+		top += pitch
+	}
+	p.text(image.Rect(left, top+4, right, top+32), "Discard closes Studio without saving your remaining changes.", theme.Small, theme.Quiet, false)
+	if msg := e.closing.failure; msg != "" {
+		p.paragraph(left, right, top+36, "Studio stayed open. "+msg, theme.Danger, 4)
+	}
+	discard := action{icon: "close", label: "Discard", tint: theme.Danger}
+	cancel := action{label: "Cancel", key: "Esc"}
+	save := action{icon: "save", label: "Save and close", primary: true}
+	saveAt := right - p.actionWidth(save)
+	p.button(image.Rect(left, bottom-36, left+p.actionWidth(discard), bottom), discard, button{field: "close/discard", do: func() { e.confirmClose(true) }})
+	p.button(image.Rect(saveAt-10-p.actionWidth(cancel), bottom-36, saveAt-10, bottom), cancel, button{field: "close/cancel", do: e.cancelClose})
+	p.button(image.Rect(saveAt, bottom-36, right, bottom), save, button{field: "close/save", do: func() { e.confirmClose(false) }})
 }
 
 // paintWindowControls returns the right edge available for editor commands.

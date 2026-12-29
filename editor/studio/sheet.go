@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"fmt"
 	"image"
 	"strings"
 	"time"
@@ -41,6 +42,16 @@ type sheet struct {
 	back          func() // what Esc does, instead of closing
 	side          bool   // at the right edge, so that the scene stays in sight
 	full          bool   // over the whole window
+	setup         *projectSetup
+	fileForm      *fileNameForm
+	previewInput  bool // render a scrollable list of files parsed from the text field
+	selectOnly    bool // a pointer selects a row, Enter or the footer accepts it
+	readOnly      bool // informative rows, with actions in the footer
+	minRows       int
+	rowHeight     int
+	paintDetail   func(painter, image.Rectangle, sheetRow, uint32)
+
+	home *projectHome // only at launch, before a project is open
 	// listen takes the next key press with its modifiers.
 	listen func(chord)
 	paste  func(string) string // makes one line of what the clipboard holds
@@ -57,6 +68,7 @@ type sheet struct {
 type sheetRow struct {
 	icon, label, note, key string
 	id                     string // for the access tree, when labels repeat
+	stamp                  string // local time in the file history
 	heading                bool
 	raw                    bool   // the label is not a text of Studio
 	off                    string // why it cannot be chosen
@@ -231,6 +243,11 @@ func (e *studio) sheetKey(key platform.Key, ctrl bool) {
 		e.painted = image.Point{}
 		return
 	}
+	if s.readOnly && s.ask == "" && key == platform.KeyTab && !ctrl && e.access.focus == "" && !e.access.browsing {
+		e.controlOrder()
+		e.moveFocus(-1, 1)
+		return
+	}
 	if s.key != nil && s.key(key, ctrl) {
 		e.painted = image.Point{}
 		return
@@ -296,6 +313,9 @@ func (e *studio) enterSheet() {
 	}
 	if err := s.enter(strings.TrimSpace(s.text)); err != nil {
 		s.problem = sentence(err)
+		if s.fileForm != nil && strings.HasSuffix(err.Error(), " exists already") {
+			s.problem = err.Error() // Keep the exact spelling of the path.
+		}
 	}
 	e.painted = image.Point{}
 }
@@ -420,7 +440,10 @@ func (e *studio) paintSheet(p painter) {
 	if s.paintChart != nil {
 		head += s.chart + 8
 	}
-	const tail = 52
+	tail := 52
+	if s.side && s.problem != "" && len(s.foot) > 0 {
+		tail += 46
+	}
 	var r image.Rectangle
 	room := image.Rectangle{Max: p.size}
 	switch {
@@ -429,24 +452,61 @@ func (e *studio) paintSheet(p painter) {
 		e.paintWindowControls(p, topH)
 		p.icon("trogon-logo", pad+14, topH/2, 28, 0)
 		p.text(image.Rect(pad+38, 0, p.size.X/2, topH), "Trogon Studio", theme.Title, theme.Bright, true)
+		if s.home != nil {
+			e.paintProjectHome(p)
+			return
+		}
 		w := min(720, p.size.X-48)
 		r = image.Rect((p.size.X-w)/2, topH+16, (p.size.X+w)/2, p.size.Y-32)
 	case s.side:
 		r = image.Rect(p.size.X-sheetSide-12, topH+12, p.size.X-12, p.size.Y-footH-12)
 	default:
 		w := min(sheetW, p.size.X-40)
-		h := min(head+tail+sheetRowH*max(1, len(s.all))+8, p.size.Y-2*36, 580)
-		if s.enter != nil {
+		rows := max(1, s.minRows, len(s.all))
+		if s.name == "files" {
+			rows = 9 // keep the search field and filters still as the result count changes
+		}
+		h := min(head+tail+max(sheetRowH, s.rowHeight)*rows+8, p.size.Y-2*36, 580)
+		if s.name == "build" {
+			h = head + tail + buildOptionsHeight()
+		}
+		if s.enter != nil && !s.previewInput {
 			h = head + tail + 40
+			if s.fileForm != nil {
+				h = fileFormHeight
+			}
 		}
 		y := max(36, (p.size.Y-h)/3)
+		r = image.Rect((p.size.X-w)/2, y, (p.size.X+w)/2, y+h)
+	}
+	if s.setup != nil {
+		// A setup sheet has the same compact layout at launch and in the editor.
+		h := head + tail + templateRowH*len(s.all) + 8
+		if s.enter != nil {
+			h = projectFormH
+		}
+		h = min(h, p.size.Y-topH-32)
+		w := min(sheetW, p.size.X-40)
+		y := max(topH+12, (p.size.Y-h)/2)
 		r = image.Rect((p.size.X-w)/2, y, (p.size.X+w)/2, y+h)
 	}
 	s.area = r
 	p.box(r.Inset(-1), 9, theme.Edge, theme.Edge)
 	p.box(r, 8, theme.Rail, theme.Bevel)
 	x0, x1, y := r.Min.X+18, r.Max.X-18, r.Min.Y+8
-	p.text(image.Rect(x0, y, x1-40, y+32), s.title, theme.Title, theme.Bright, true)
+	end := p.text(image.Rect(x0, y, x1-40, y+32), s.title, theme.Title, theme.Bright, true)
+	if s.previewInput {
+		p.put(image.Rect(end+10, y, x1-40, y+32), files(len(s.all)), theme.Small, theme.Quiet, true, alignRight)
+	}
+	if s.name == "commands" {
+		count := 0
+		for _, row := range s.all {
+			if row.open() {
+				count++
+			}
+		}
+		p.put(image.Rect(end+10, y, x1-40, y+32), fmt.Sprintf("%d available", count), theme.Small, theme.Quiet, false, alignRight)
+	}
 	if !s.full {
 		c := image.Rect(x1-26, y+2, x1+6, y+34)
 		if p.over(c) {
@@ -461,32 +521,15 @@ func (e *studio) paintSheet(p painter) {
 	}
 	y += 38
 	if s.note != "" {
-		p.text(image.Rect(x0, y-4, x1, y+16), s.note, theme.Small, theme.Quiet, false)
+		p.named(s.name == "pick" || s.name == "folders" || s.name == "versions").text(image.Rect(x0, y-4, x1, y+16), s.note, theme.Small, theme.Quiet, false)
 		y += 20
 	}
-	if s.ask != "" {
-		field := image.Rect(x0, y, x1, y+34)
-		in := p.well(field, true)
-		if s.enter == nil {
-			p.icon("search", in.Min.X+7, (y+y+34)/2, 14, theme.Quiet)
-			in.Min.X += 24
-		}
-		if s.text == "" {
-			p.vline(in.Min.X, y+9, y+25, theme.Bright)
-			p.text(image.Rect(in.Min.X+5, y, in.Max.X, y+34), s.ask, theme.Body, theme.Quiet, false)
-		} else {
-			v := []rune(s.text) // a long text shows its end, where the typing goes on
-			for len(v) > 1 && p.width(string(v), theme.Body, false) > in.Dx()-6 {
-				v = v[1:]
-			}
-			end := p.own().text(in, string(v), theme.Body, theme.Bright, false)
-			p.vline(end+2, y+9, y+25, theme.Bright)
-		}
-		role := "searchbox"
-		if s.enter != nil {
-			role = "textbox"
-		}
-		p.register(field, button{name: s.ask, role: role, value: s.text, editing: true, field: "sheet/text", do: func() {}})
+	if s.setup != nil && s.enter != nil {
+		e.paintProjectForm(p, x0, x1, y)
+	} else if s.fileForm != nil {
+		e.paintFileForm(p, x0, x1, y)
+	} else if s.ask != "" {
+		e.paintSheetInput(p, image.Rect(x0, y, x1, y+34))
 		y += 42
 	}
 	if s.paintChart != nil {
@@ -494,28 +537,19 @@ func (e *studio) paintSheet(p painter) {
 		y += s.chart + 8
 	}
 	bottom := r.Max.Y - tail
-	if s.enter == nil {
+	if s.name == "build" {
+		e.paintBuildOptions(p, image.Rect(x0, y, x1, bottom))
+	} else if s.enter == nil || s.previewInput {
 		e.paintSheetRows(p, image.Rect(r.Min.X+8, y, r.Max.X-8, bottom))
 	}
 
 	p.hline(r.Min.X+1, r.Max.X-1, bottom, theme.Seam)
-	right := x1 + 6
-	foot := s.foot
-	if s.enter != nil {
-		foot = append([]popupItem{{action{label: s.done, key: "Enter", primary: true}, e.enterSheet}}, foot...)
-	}
-	for _, it := range foot {
-		w := p.width(it.label, theme.Body, true) + 24
-		if it.key != "" && e.options().ButtonKeys {
-			w += p.width(it.key, theme.Caption, false) + 18
-		}
-		if it.icon != "" {
-			w += 24
-		}
-		p.button(image.Rect(right-w, bottom+10, right, bottom+10+ctlH), it.action, button{field: "sheet/foot/" + it.label, do: it.do})
-		right -= w + 8
-	}
+	right := e.paintSheetActions(p, x1+6, r.Max.Y-42)
 	switch {
+	case s.fileForm != nil || s.setup != nil && s.enter != nil:
+		// Validation is next to the name.
+	case s.problem != "" && tail > 52:
+		p.paragraph(x0, x1, bottom+8, s.problem, theme.Warn, 2)
 	case s.problem != "":
 		at := image.Rect(x0, bottom, right-6, r.Max.Y)
 		if p.width(s.problem, theme.Small, false) > at.Dx() {
@@ -523,7 +557,7 @@ func (e *studio) paintSheet(p painter) {
 		} else {
 			p.text(at, s.problem, theme.Small, theme.Warn, false)
 		}
-	case s.enter == nil && len(foot) == 0:
+	case s.enter == nil && len(s.foot) == 0:
 		x := x0
 		for _, k := range [][2]string{{"Up Down", "Choose"}, {"Enter", "Run"}, {"Esc", "Close"}} {
 			w := max(18, p.width(k[0], theme.Caption, false)+10)
@@ -533,27 +567,110 @@ func (e *studio) paintSheet(p painter) {
 	}
 }
 
+func (e *studio) paintSheetInput(p painter, field image.Rectangle) {
+	s, y := e.sheet, field.Min.Y
+	in := p.well(field, true)
+	if s.enter == nil {
+		p.icon("search", in.Min.X+7, (y+y+34)/2, 14, theme.Quiet)
+		in.Min.X += 24
+	}
+	if s.text == "" {
+		p.vline(in.Min.X, y+9, y+25, theme.Bright)
+		if s.setup == nil && s.fileForm == nil {
+			p.text(image.Rect(in.Min.X+5, y, in.Max.X, y+34), s.ask, theme.Body, theme.Quiet, false)
+		}
+	} else {
+		v := []rune(s.text) // a long text shows its end, where the typing goes on
+		for len(v) > 1 && p.own().width(string(v), theme.Body, false) > in.Dx()-6 {
+			v = v[1:]
+		}
+		end := p.own().text(in, string(v), theme.Body, theme.Bright, false)
+		p.vline(end+2, y+9, y+25, theme.Bright)
+	}
+	role := "searchbox"
+	if s.enter != nil {
+		role = "textbox"
+	}
+	p.register(field, button{name: s.ask, role: role, value: s.text, editing: true, field: "sheet/text", do: func() {}})
+}
+
+func (e *studio) paintSheetActions(p painter, right, y int) int {
+	s := e.sheet
+	foot := s.foot
+	if s.enter != nil {
+		off := s.setup != nil && projectNameProblem(strings.TrimSpace(s.text)) != "" || s.previewInput && len(s.all) == 0
+		if s.fileForm != nil {
+			_, problem := s.fileForm.destination(s.text)
+			off = problem != ""
+		}
+		foot = append([]popupItem{{action{label: s.done, key: "Enter", primary: true, off: off}, e.enterSheet}}, foot...)
+	}
+	for _, it := range foot {
+		w := p.width(it.label, theme.Body, true) + 24
+		if it.key != "" && e.options().ButtonKeys {
+			w += p.width(it.key, theme.Caption, false) + 18
+		}
+		if it.icon != "" {
+			w += 24
+		}
+		p.button(image.Rect(right-w, y, right, y+ctlH), it.action, button{field: "sheet/foot/" + it.label, do: it.do})
+		right -= w + 8
+	}
+	return right
+}
+
 func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 	s := e.sheet
-	s.shown = max(1, area.Dy()/sheetRowH)
-	if !s.placed {
+	pitch := max(sheetRowH, s.rowHeight)
+	if s.setup != nil {
+		pitch = templateRowH
+	}
+	if s.home != nil && area.Dy() >= 5*52 {
+		pitch = 52 // the project folder sits below the name
+	}
+	previous := s.shown
+	s.shown = max(1, area.Dy()/pitch)
+	if !s.placed || s.home != nil && s.shown < previous {
 		s.reveal()
 	}
 	s.top = max(0, min(s.top, len(s.all)-s.shown))
 	if len(s.all) == 0 {
+		if s.previewInput || s.selectOnly {
+			p.emptyAssetList(area, s.previewInput)
+			return
+		}
+		if s.name == "files" {
+			p.paintEmptyScenes(area)
+			return
+		}
 		p.text(image.Rect(area.Min.X+10, area.Min.Y, area.Max.X, area.Min.Y+sheetRowH), s.emptySheet(), theme.Body, theme.Quiet, false)
 		return
 	}
 	for i := s.top; i < min(len(s.all), s.top+s.shown); i++ {
 		it := s.all[i]
-		y := area.Min.Y + sheetRowH*(i-s.top)
-		r := image.Rect(area.Min.X, y, area.Max.X-rowInset+2, y+sheetRowH-2)
+		y := area.Min.Y + pitch*(i-s.top)
+		r := image.Rect(area.Min.X, y, area.Max.X-rowInset+2, y+pitch-2)
+		if s.setup != nil {
+			e.paintTemplateOption(p, r, it, i)
+			continue
+		}
 		if it.heading {
-			p.text(image.Rect(r.Min.X+10, y+4, r.Max.X, y+sheetRowH), it.label, theme.Small, theme.Quiet, true)
+			if s.name == "commands" {
+				p.hline(r.Min.X+10, r.Max.X-10, y+1, theme.Seam)
+			}
+			if it.raw {
+				p.own().text(image.Rect(r.Min.X+10, y, r.Max.X, y+sheetRowH), it.label, theme.Small, theme.Bright, false)
+			} else {
+				p.text(image.Rect(r.Min.X+10, y+4, r.Max.X, y+sheetRowH), it.label, theme.Small, theme.Quiet, true)
+			}
 			continue
 		}
 		fg, tint := uint32(theme.Soft), uint32(theme.Quiet)
 		switch {
+		case s.readOnly:
+			// Only the footer and explicit side controls are actionable.
+		case it.do == nil && it.off == "" && (s.name == "files-changed" || s.name == "compare"):
+			// The file history also lists read-only information.
 		case i == s.index:
 			p.box(r, 4, theme.Selected, theme.Selected)
 			fg, tint = theme.Bright, theme.Jade
@@ -565,36 +682,46 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 		}
 		if it.off != "" || it.dim {
 			fg, tint = theme.Quiet, 0x5f666d
+			if s.home != nil && it.off != "" {
+				tint = theme.Warn
+			}
 		}
 		x, x1, mid := r.Min.X+10, r.Max.X-10, (r.Min.Y+r.Max.Y)/2
 		if it.side != nil {
 			x1 -= 34
 		}
-		if it.swatch {
-			p.box(image.Rect(x-1, mid-8, x+15, mid+8), 3, it.ink, theme.Bevel)
-			x += 24
-		} else if it.icon != "" || it.raw {
-			if it.icon != "" {
-				p.icon(it.icon, x+7, mid, 14, tint)
+		if s.paintDetail != nil {
+			s.paintDetail(p, image.Rect(x, r.Min.Y, x1, r.Max.Y), it, fg)
+		} else {
+			if it.swatch {
+				p.box(image.Rect(x-1, mid-8, x+15, mid+8), 3, it.ink, theme.Bevel)
+				x += 24
+			} else if it.icon != "" || it.raw {
+				if it.icon != "" {
+					p.icon(it.icon, x+7, mid, 14, tint)
+				}
+				x += 24
 			}
-			x += 24
-		}
-		if it.key != "" {
-			for _, key := range strings.Split(it.key, "  ") {
-				x1 = p.keycap(x1, mid, key, theme.Soft, theme.Bevel) - 6
+			if it.key != "" {
+				for _, key := range strings.Split(it.key, "  ") {
+					x1 = p.keycap(x1, mid, key, theme.Soft, theme.Bevel) - 6
+				}
 			}
-		}
-		note, noteTint := it.note, uint32(theme.Quiet)
-		if it.off != "" {
-			note = sentence(errorText(it.off))
-		}
-		words := p
-		if it.raw {
-			words = p.own()
-		}
-		end := words.text(image.Rect(x, r.Min.Y, x1, r.Max.Y), it.label, theme.Body, fg, it.mark)
-		if room := image.Rect(end+14, r.Min.Y, x1-4, r.Max.Y); room.Dx() >= 40 {
-			p.put(room, note, theme.Small, noteTint, false, alignRight)
+			note := it.note
+			if s.name == "commands" && strings.TrimSpace(s.text) == "" {
+				note = ""
+			}
+			if it.off != "" {
+				note = sentence(errorText(it.off))
+			}
+			if s.home != nil {
+				p.projectLabel(image.Rect(x, y, x1, r.Max.Y), it, note, fg)
+			} else {
+				end := p.named(it.raw).text(image.Rect(x, r.Min.Y, x1, r.Max.Y), it.label, theme.Body, fg, it.mark)
+				if room := image.Rect(end+14, r.Min.Y, x1-4, r.Max.Y); room.Dx() >= 40 {
+					p.put(room, note, theme.Small, theme.Quiet, false, alignRight)
+				}
+			}
 		}
 		value := it.off
 		if value == "" {
@@ -613,10 +740,22 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 				ink = theme.Bright
 			}
 			p.icon(b.icon, (at.Min.X+at.Max.X)/2, mid, 13, ink)
-			p.register(at, button{name: b.label + " " + it.label, field: id + "/" + b.icon, do: b.do})
+			sideID := b.icon
+			if s.name == "files" && sideID == "copy" {
+				sideID = "group" // stable control ID for the duplicate command
+			}
+			p.register(at, button{name: b.label + " " + it.label, tip: b.label, field: id + "/" + sideID, do: b.do})
 		}
-		p.register(r, button{name: it.label, role: "listitem", value: value, shortcut: it.key, selected: it.mark, field: id, do: func() {
+		if s.readOnly {
+			p.register(r, button{name: it.label, raw: it.raw, role: "listitem", value: value, field: id, disabled: true})
+			continue
+		}
+		p.register(r, button{name: it.label, raw: s.name == "problems" || it.raw && s.paintDetail != nil, role: "listitem", value: value, shortcut: it.key, selected: it.mark || (s.name == "commands" || s.selectOnly) && i == s.index && it.open(), field: id, do: func() {
 			s.index, s.placed = i, true
+			if s.selectOnly {
+				s.problem = ""
+				return
+			}
 			e.runRow(it)
 		}})
 	}

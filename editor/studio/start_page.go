@@ -130,6 +130,7 @@ func (e *studio) openProjects() {
 	s := &sheet{name: "projects", title: "Open another project"}
 	if e.start {
 		s.title, s.note = "Projects", "Open a project you worked on, or start a new one"
+		s.home = &projectHome{}
 	}
 	if err != nil {
 		s.problem = sentence(err)
@@ -148,13 +149,17 @@ func (e *studio) openProjects() {
 			if !matches(query, p.Name+" "+p.Path) {
 				continue
 			}
-			row := sheetRow{id: p.Path, icon: "scene-file", label: p.Name, note: shortPath(p.Path), mark: p.Path == e.root, do: func() { e.chooseProject(p.Path) },
+			row := sheetRow{id: p.Path, icon: "scene-file", label: p.Name, raw: true, note: shortPath(p.Path), mark: p.Path == e.root, do: func() { e.chooseProject(p.Path) },
 				side: &popupItem{action{icon: "close", label: "Remove from the list:"}, func() {
 					if err := e.forgetProject(p.Path); err != nil {
 						s.problem = sentence(err)
 						return
 					}
 					list = slices.DeleteFunc(slices.Clone(list), func(o recentProject) bool { return o.Path == p.Path })
+					s.problem, s.placed, s.stale = "", false, true
+					if len(list) == 0 {
+						s.ask, s.text = "", ""
+					}
 				}}}
 			if missing[p.Path] {
 				row.icon, row.off = "warning", "missing: "+shortPath(p.Path)
@@ -198,15 +203,24 @@ func (e *studio) chooseProject(dir string) {
 
 // browseFolders walks the disk to a project, or to the folder for a new one.
 func (e *studio) browseFolders(dir string, create bool) {
+	var draft *projectSetup
+	if create {
+		draft = &projectSetup{dir: dir}
+	}
+	e.projectFolders(dir, draft)
+}
+
+func (e *studio) projectFolders(dir string, draft *projectSetup) {
+	create := draft != nil
 	s := &sheet{name: "folders", title: "Open a project", note: shortPath(dir), ask: "Find a folder here", back: e.openProjects}
 	if create {
 		s.title = "Folder for the new project"
-		s.back = func() { e.askNewProject(dir) }
+		s.back = func() { e.nameProject(draft) }
 	}
 	back := popupItem{action{label: "Back", key: "Esc"}, func() { s.back() }}
 	switch {
 	case create:
-		s.foot = []popupItem{{action{label: "Use this folder", primary: true}, func() { e.askNewProject(dir) }}, back}
+		s.foot = []popupItem{{action{label: "Use this folder", primary: true}, func() { draft.dir = dir; e.nameProject(draft) }}, back}
 	case project.Is(dir):
 		s.foot = []popupItem{{action{label: "Open this folder", primary: true}, func() { e.chooseProject(dir) }}, back}
 	default:
@@ -218,14 +232,14 @@ func (e *studio) browseFolders(dir string, create bool) {
 	}
 	var rows []sheetRow
 	if up := filepath.Dir(dir); up != dir {
-		rows = append(rows, sheetRow{id: "..", icon: "undo", label: "One folder up", note: shortPath(up), do: func() { e.browseFolders(up, create) }})
+		rows = append(rows, sheetRow{id: "..", icon: "undo", label: "One folder up", note: shortPath(up), do: func() { e.projectFolders(up, draft) }})
 	}
 	for _, f := range entries {
 		path := filepath.Join(dir, f.Name())
 		if strings.HasPrefix(f.Name(), ".") || !f.IsDir() && (f.Type()&os.ModeSymlink == 0 || !isDir(path)) {
 			continue
 		}
-		row := sheetRow{icon: "assets", label: f.Name(), do: func() { e.browseFolders(path, create) }}
+		row := sheetRow{icon: "assets", raw: true, label: f.Name(), do: func() { e.projectFolders(path, draft) }}
 		if project.Is(path) {
 			row.icon, row.note = "scene-file", "Project"
 			if !create {
@@ -246,23 +260,40 @@ func (e *studio) browseFolders(dir string, create bool) {
 }
 
 func (e *studio) askNewProject(dir string) {
-	e.showSheet(&sheet{name: "newproject", title: "New project", note: e.template().Name + ". Makes a folder with this name in " + shortPath(dir), ask: "Name of the project", done: "Create", back: func() { e.askTemplate(dir) },
-		foot: []popupItem{
-			{action{icon: "assets", label: "Other folder"}, func() { e.browseFolders(dir, true) }},
-			{action{label: "Back", key: "Esc"}, func() { e.askTemplate(dir) }},
-		},
-		enter: func(name string) error {
-			if name == "" {
-				return errors.New("type a name")
-			}
-			if strings.ContainsAny(name, `/\:*?"<>|`) || strings.HasPrefix(name, ".") {
-				return errors.New("use letters, digits, spaces, - and _ in the name")
-			}
-			path := filepath.Join(dir, name)
-			if err := project.CreateFrom(path, name, e.template().ID); err != nil {
-				return err
-			}
-			e.openNew(path, e.template().ID)
-			return nil
-		}})
+	e.nameProject(&projectSetup{dir: dir, fromHome: true})
+}
+
+func projectNameProblem(name string) string {
+	if name == "" {
+		return "Type a name"
+	}
+	if strings.ContainsAny(name, `/\:*?"<>|`) || strings.HasPrefix(name, ".") {
+		return "Remove special characters and avoid a leading dot"
+	}
+	return ""
+}
+
+func (e *studio) nameProject(d *projectSetup) {
+	s := &sheet{name: "newproject", title: "New project", setup: d, text: d.name, ask: "Name of the project", done: "Create"}
+	s.back = func() {
+		if d.fromHome {
+			e.openProjects()
+			return
+		}
+		d.name = s.text
+		e.chooseTemplate(d, e.openProjects)
+	}
+	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, s.back}}
+	s.enter = func(name string) error {
+		if problem := projectNameProblem(name); problem != "" {
+			return errors.New(problem)
+		}
+		path := filepath.Join(d.dir, name)
+		if err := project.CreateFrom(path, name, e.template().ID); err != nil {
+			return err
+		}
+		e.openNew(path, e.template().ID)
+		return nil
+	}
+	e.showSheet(s)
 }

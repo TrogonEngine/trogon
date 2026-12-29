@@ -50,20 +50,30 @@ type Build struct {
 	Step    func(text string, done, total int) // optional; total is 0 if nobody can tell
 }
 
+// BuildFolders resolves both paths and checks the destination before any
+// files are written. Studio can report the same error in its folder picker.
+func BuildFolders(root, out string) (string, string, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return "", "", err
+	}
+	out, err = filepath.Abs(out)
+	if err != nil {
+		return "", "", err
+	}
+	if inside(root, out) {
+		return "", "", errors.New("choose a folder outside the project")
+	}
+	return root, out, nil
+}
+
 // Run builds the program of the project. That can run code the project
 // brought along, so only call it for a project that the person trusts. It
 // returns the new folder, or removes what it began.
 func (b Build) Run(ctx context.Context) (folder string, err error) {
-	root, err := filepath.Abs(b.Root)
+	root, out, err := BuildFolders(b.Root, b.Out)
 	if err != nil {
 		return "", err
-	}
-	out, err := filepath.Abs(b.Out)
-	if err != nil {
-		return "", err
-	}
-	if inside(root, out) {
-		return "", errors.New("choose a folder outside the project")
 	}
 	src, err := os.OpenRoot(root)
 	if err != nil {

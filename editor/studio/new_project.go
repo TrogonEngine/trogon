@@ -20,21 +20,34 @@ func (e *studio) template() project.Template {
 	return t
 }
 
-var templateIcons = map[string]string{"empty": "scene-file", "first-person": "person", "lift": "scene-file", "platformer": "tile", "menu": "screen"}
+// A draft lives only while choosing a template, name or parent folder.
+type projectSetup struct {
+	dir, name string
+	fromHome  bool
+	pictures  projectHome
+}
 
-// askTemplate asks what a new project starts with. The next question is its
-// name.
 func (e *studio) askTemplate(dir string) {
-	e.showSheet(&sheet{name: "template", title: "New project", note: "Choose what to start with", back: e.openProjects, rows: func(string) []sheetRow {
+	e.chooseTemplate(&projectSetup{dir: dir}, e.openProjects)
+}
+
+func (e *studio) chooseTemplate(d *projectSetup, back func()) {
+	s := &sheet{name: "template", title: "New project", note: "Choose what to start with", setup: d, back: back}
+	s.rows = func(string) []sheetRow {
 		var rows []sheetRow
 		for _, t := range project.Templates {
-			rows = append(rows, sheetRow{id: t.ID, icon: templateIcons[t.ID], label: t.Name, note: t.About, mark: t.ID == e.template().ID, do: func() {
-				e.flow.start = t.ID
-				e.askNewProject(dir)
+			rows = append(rows, sheetRow{id: t.ID, label: t.Name, note: t.About, mark: t.ID == e.template().ID, do: func() {
+				e.flow.start, d.fromHome = t.ID, false
+				e.nameProject(d)
 			}})
 		}
 		return rows
-	}, foot: []popupItem{{action{label: "Back", key: "Esc"}, e.openProjects}}})
+	}
+	s.foot = []popupItem{
+		{action{label: "Next", key: "Enter", primary: true}, func() { e.runRow(s.all[s.index]) }},
+		{action{label: "Back", key: "Esc"}, back},
+	}
+	e.showSheet(s)
 }
 
 // askExample lists the example projects. Studio copies the one that is chosen

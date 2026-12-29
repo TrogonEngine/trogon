@@ -311,6 +311,8 @@ Press **Ctrl+Shift+M** to inspect [entity script errors](../../docs/guides/studi
 
 The two buttons at the left of the status bar open a panel below the view. **Problems** lists missing assets, references to objects that are gone, rules that do not work, assets that did not convert, and errors of the Go build or a crash of the game. Click a row to select the object, open the asset or open the Go file. A row goes away when its cause is fixed. Errors that happened, such as a failed save, have a button to dismiss them. Only the scene in front is checked. **Log** keeps the last 5000 lines. It follows new lines until you scroll up. In a small window, the graph panel hides while this panel is open.
 
+Search **Problems** by object, file or message. Search **Log** by source or message. Each tab remembers its own search and level. **All**, **Warnings** and **Errors** show counts for the current search. Select **Warnings** to see warnings alone, or **Errors** to see errors alone. The × in the search field clears only the text. If nothing matches, **Clear filters** restores all entries without deleting any messages.
+
 #### Keep changes from Play
 
 Play works on a copy, and Stop throws it away. If something changed, a button in the status bar offers to keep it. The list has what you changed (already chosen), what the game changed, and new and removed objects. **Keep** puts the chosen ones into the scene as one undo step. A change that names a new object, such as the exit of a portal, is chosen together with that object. Closing the scene or saving it as another file drops any remaining changes. Studio asks first if you changed something. Lists inside a component, components that the game added, and changes in the Go preview cannot be kept.
@@ -383,19 +385,21 @@ Click **Assets** in the title of the Hierarchy panel, or press **Ctrl+Shift+A**,
 
 The folders of the project are at the left of the panel. The button beside the path shows or folds them. The button left of **All kinds** changes the view: small pictures, large pictures or a list with kind, size and date. In the list, click a column to sort by it and click again to turn the order around. Studio hides technical files, such as the project settings and the data files of models. **Show technical files** in the same menu shows them.
 
-Click a file with **Ctrl** held to add it to the selection, or with **Shift** held to select all files up to it. Drag the files onto a folder, onto the list of folders or onto a part of the path to move them, or choose **Move to a folder** in the menu. Everything that uses them keeps working. If one file cannot move, none does. Files of `assets/` stay in `assets/`. **Place** puts several models side by side, as one undo step.
+Click a file with **Ctrl** held to add it to the selection, or with **Shift** held to select all files up to it. Drag the files onto a folder in the panel or in the path above it. To check the destination first, choose **Move to a folder**, search for a folder and select it. Check **Destination**, then click **Move here** or press **Enter**. Studio updates the links to the files. If one file cannot move, none does. Files of `assets/` stay in `assets/`. **Place** puts several models side by side, as one undo step.
 
 Select a model and click **Preview** to look at it from all sides. Drag to turn it and use the wheel to come closer. Click the play mark on a sound to hear it, and click again to stop. Long sounds play their first three minutes.
 
-**Import settings** shows how a file is imported: colours or data, compression and size of a picture, scale and pictures of a model, sharpness of reflections of an `.hdr` sky, and the loop of a sound. **Import again** applies them. The settings are saved in the `.meta` file beside the source, so everyone on the project gets them.
+**Import settings** shows the options for the selected picture, model, sky or sound. A mark beside a setting means its value differs from the default. **Reset to defaults** resets the options shown. **Cancel** leaves the file as it was. Click **Import again** to apply your changes. The settings are saved in the `.meta` file beside the source, so everyone on the project gets them.
 
 Right-click a file and choose **Add to favourites**. **Favourites** and **Recent** are above the folders. They belong to you and are not saved in the project.
 
 Drag a model into the 3D view to place it. The green box shows where it will stand. **Place** puts it into the middle of the view. Select a material and click **Apply** to put it on the selected objects, or drag it onto an object. If that object is part of the selection, the whole selection gets the material. Each of these is one undo step. A scene can only use files in `assets/`.
 
-**Import** copies files into the open folder. You can also drop files from your desktop on the window. If you drop models on the 3D view, they are imported and placed there. Files that could not be imported stay listed with the reason until you click **Dismiss**.
+**Import** copies files into the open folder. Paste one path per line and check the destination. Click **×** beside a name to remove it from the list, or **Clear list** to start over. Click **Import** to copy the remaining files. You can also drop files from your desktop on the window. If you drop models on the 3D view, they are imported and placed there. Files that could not be imported stay listed with the reason until you click **Dismiss**.
 
-**New** makes a folder, a material or a scene in the open folder. It never writes over a file. Right-click a file, or click **⋯**, to duplicate, rename, move or delete it. Studio lists what uses a file before it deletes it, and refuses while something does. A deleted file goes to the project's trash, and **Ctrl+Z** brings it back if you edited nothing since. **Undo delete** in the same menu does the same. Moves and import settings are undone the same way.
+**New** creates a folder, material, scene or screen. Check the final path under **Destination** before you click **Create**. Studio leaves existing files intact. Right-click a file or click **⋯** to duplicate, rename, move or delete it. For a rename, review the old and new paths and the files that link to it before clicking **Move it**.
+
+**Delete** checks which files depend on your selection. If any are in use, click the folder icon beside a dependency to find it in the panel. Otherwise, review the list and click the trash button to confirm. **Ctrl+Z** brings the files back if you have made no other edits since. **Undo delete** in the same menu does the same. Moves and import settings are undone the same way.
 
 ### Cameras
 

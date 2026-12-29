@@ -36,6 +36,8 @@ type problem struct {
 	key    string // tells it from the others
 	where  string // an object, a file or a line of code
 	text   string
+	label  bool // where is a Studio label, not an object or file name
+	raw    bool // compiler or script diagnostic
 	warn   bool
 	open   func()      // goes to where it is; nil for nowhere
 	source func()      // opens the associated script without editing the scene
@@ -150,7 +152,7 @@ func (e *studio) assetsFailed(err error) {
 // playFailed keeps why Play ended until Play starts again.
 func (e *studio) playFailed(err error) {
 	cause, _, _ := strings.Cut(err.Error(), "\n")
-	e.happened(problem{key: "play", where: "Play", text: sentence(errorText(cause))})
+	e.happened(problem{key: "play", where: "Play", label: true, text: sentence(errorText(cause))})
 }
 
 func (e *studio) dismiss(key string) {
@@ -313,7 +315,7 @@ func (e *studio) codeProblem(dir, line string) (problem, bool) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(dir, path)
 	}
-	return problem{key: "code/" + line, where: filepath.Base(path) + ":" + m[2], text: m[3], open: e.toCode(path, n)}, true
+	return problem{key: "code/" + line, where: filepath.Base(path) + ":" + m[2], text: m[3], raw: true, open: e.toCode(path, n)}, true
 }
 
 // noteGame follows the Go preview. Its problems stay after Stop, until a
@@ -355,13 +357,13 @@ func (e *studio) noteGame(s gamepreview.Status) {
 		}
 	}
 	if len(list) == 0 {
-		p := problem{where: "Go preview", text: sentence(errorText(s.Problem))}
+		p := problem{where: "Go preview", label: true, text: sentence(errorText(s.Problem))}
 		if crash >= 0 {
-			p.text = lines[crash].text
+			p.text, p.raw = lines[crash].text, true
 			for _, l := range lines[crash:] {
 				if m := stackLine.FindStringSubmatch(l.text); m != nil && !strings.Contains(m[1], "/src/runtime/") {
 					n, _ := strconv.Atoi(m[2])
-					p.where, p.open = filepath.Base(m[1])+":"+m[2], e.toCode(m[1], n)
+					p.where, p.open, p.label = filepath.Base(m[1])+":"+m[2], e.toCode(m[1], n), false
 					break
 				}
 			}
@@ -451,7 +453,7 @@ func (e *studio) scanProblems() []problem {
 	o := &e.out
 	var list []problem
 	if s := o.seen.journal; s != "" {
-		list = append(list, problem{key: "journal", where: "Recovery file", text: "Edits are not recorded, Studio tries again. " + sentence(errorText(s))})
+		list = append(list, problem{key: "journal", where: "Recovery file", label: true, text: "Edits are not recorded, Studio tries again. " + sentence(errorText(s))})
 	}
 	if code := o.seen.code; code != "" {
 		n := len(list)
@@ -461,11 +463,11 @@ func (e *studio) scanProblems() []problem {
 			}
 		}
 		if len(list) == n {
-			list = append(list, problem{key: "code", where: "Go code", text: sentence(errorText(code))})
+			list = append(list, problem{key: "code", where: "Go code", label: true, raw: true, text: code})
 		}
 	}
 	if o.seen.issue != "" {
-		list = append(list, problem{key: "graph", where: "Graph", text: sentence(errorText(o.seen.issue)), open: e.selectIssue})
+		list = append(list, problem{key: "graph", where: "Graph", label: true, text: sentence(errorText(o.seen.issue)), open: e.selectIssue})
 	}
 	return append(append(list, e.sceneProblems()...), e.commonProblems()...)
 }
@@ -536,6 +538,7 @@ func (e *studio) sceneProblems() []problem {
 				}
 				if check.err != nil {
 					add("script", check.err.Error(), false)
+					list[len(list)-1].raw = true
 					if check.readable {
 						list[len(list)-1].source = e.openController(file, check.err)
 					}

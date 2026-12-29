@@ -48,52 +48,15 @@ func (e *studio) hasOtherScene() error {
 }
 
 // openFiles lists the scenes of the project, the open ones first.
-func (e *studio) openFiles() {
+func (e *studio) openFiles() { e.openSceneList(scenesAll) }
+
+func (e *studio) openSceneList(filter sceneFilter) {
 	ready, bare, err := project.SceneFiles(e.root)
 	if err != nil {
 		e.fail(err)
 		return
 	}
-	s := &sheet{name: "files", title: "Open scene", ask: "Find a scene", foot: []popupItem{{action{icon: "add", label: "New scene"}, e.askNewScene}}}
-	s.rows = func(query string) []sheetRow {
-		var open, rest, off []sheetRow
-		for _, name := range ready {
-			if !matches(query, name) {
-				continue
-			}
-			row := sheetRow{id: name, icon: "scene-file", label: path.Base(name), note: path.Dir(name), do: func() {
-				e.closeSheet()
-				if err := e.openScene(name); err != nil {
-					e.fail(err)
-				}
-				e.redraw()
-			}, side: &popupItem{action{icon: "group", label: "Duplicate"}, func() { e.closeSheet(); e.duplicateScene(name) }}}
-			if row.note == "." {
-				row.note = ""
-			}
-			if e.startsHere(name) {
-				row.note = strings.TrimPrefix(row.note+"  ·  the game starts here", "  ·  ")
-			}
-			i := slices.IndexFunc(e.open, func(s *project.Scene) bool { return s.Path == name })
-			if i < 0 {
-				rest = append(rest, row)
-				continue
-			}
-			row.mark = e.open[i] == e.scene
-			row.note = strings.TrimPrefix(row.note+"  ·  open", "  ·  ")
-			if e.open[i].Document.Dirty() {
-				row.note += ", not saved"
-			}
-			open = append(open, row)
-		}
-		for _, name := range bare {
-			if matches(query, name) {
-				off = append(off, sheetRow{id: name, icon: "scene-file", label: path.Base(name), off: "its .meta file is missing"})
-			}
-		}
-		return slices.Concat(open, rest, off)
-	}
-	e.showSheet(s)
+	e.showScenePicker(ready, bare, filter)
 }
 
 // openScene brings the scene called name to the front and opens it first if
@@ -162,13 +125,10 @@ func (e *studio) askNewScene() {
 	if e.scene != nil {
 		folder = path.Dir(e.scene.Path)
 	}
-	where := folder + "/"
-	if folder == "." {
-		where = "the project folder"
-	}
 	e.closeSheet()
-	e.showSheet(&sheet{name: "new", title: "New scene", note: "Goes into " + where + ". It starts with a floor and the sun", ask: "Name of the scene", done: "Create",
-		foot: []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
+	e.showSheet(&sheet{name: "new", title: "New scene", ask: "Name of the scene", done: "Create",
+		fileForm: &fileNameForm{folder: folder},
+		foot:     []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
 		enter: func(text string) error {
 			name, err := project.SceneName(text, folder)
 			if err != nil {
@@ -245,7 +205,24 @@ func (e *studio) closeScene(name string) {
 	}
 	q := &sheet{name: "close", title: "Close " + path.Base(name) + "?"}
 	if dirty {
-		q.title = "Save " + path.Base(name) + " before closing it?"
+		q.title = "Save changes before closing this scene?"
+		q.chart = 42
+		q.paintChart = func(p painter, r image.Rectangle) {
+			p.box(r, 6, theme.Coal, theme.Seam)
+			p.pendingRow(r, pendingFile{name: name, changes: s.Document.Changes()})
+		}
+		q.rowHeight = 40
+		q.paintDetail = func(p painter, r image.Rectangle, it sheetRow, fg uint32) {
+			ink := uint32(theme.Soft)
+			switch it.icon {
+			case "close":
+				ink = theme.Danger
+			case "save":
+				ink = theme.Jade
+			}
+			p.icon(it.icon, r.Min.X+8, (r.Min.Y+r.Max.Y)/2, 16, ink)
+			p.text(image.Rect(r.Min.X+28, r.Min.Y, r.Max.X, r.Max.Y), it.label, theme.Body, fg, it.icon == "save")
+		}
 	}
 	if played > 0 {
 		q.note = "Closing it drops " + plural(played, "change") + " that you made in Play"
@@ -353,7 +330,7 @@ func (e *studio) paintSceneTabs(p painter) {
 		base[path.Base(s.Path)]++
 	}
 	off := e.game.host != nil || e.canSwitchScene() != nil || e.conflict != nil || e.recording != nil
-	x, end := 0, p.size.X-88
+	x, end := 0, p.size.X-130
 	n, active := len(e.open), slices.Index(e.open, e.scene)
 	count := max(1, (end-x)/150)
 	start := 0
@@ -409,7 +386,8 @@ func (e *studio) paintSceneTabs(p painter) {
 		e.tabPlaces = append(e.tabPlaces, tabPlace{s, tab})
 		x += w
 	}
-	if e.options().ShortcutHints {
-		p.put(image.Rect(p.size.X-84, top, p.size.X-10, bottom), e.keyText("Ctrl+Tab"), theme.Small, theme.Quiet, false, alignRight)
-	}
+	left := p.size.X - 124
+	p.vline(left-6, top+6, bottom-6, theme.Seam)
+	p.button(image.Rect(left, top+4, left+32, bottom-4), action{icon: "add", off: off}, button{name: "New scene", field: "tabs/new", tip: "New scene", do: e.askNewScene})
+	p.button(image.Rect(left+38, top+4, p.size.X-8, bottom-4), action{icon: "assets", label: fmt.Sprint(n), off: off}, button{name: "List open scenes", field: "tabs/list", tip: "List open scenes", do: func() { e.openSceneList(scenesOpen) }})
 }

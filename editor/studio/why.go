@@ -89,6 +89,7 @@ func firstOf(texts ...string) string {
 
 // whyFields are the reasons that do not depend on the scene.
 var whyFields = map[string]string{
+	"sheet/foot/Build":      "Choose a Go program before building.",
 	"project/apply":         "The settings file cannot be read. Repair it, then open this page again",
 	"project/presets":       "The settings file cannot be read. Repair it, then open this page again",
 	"project/preset/stage":  "This preset has the values you use now",
@@ -141,6 +142,9 @@ var whyFields = map[string]string{
 }
 
 func (e *studio) whyDisabled(b button) string {
+	if b.field == "sheet/foot/Create" && e.sheet != nil && e.sheet.setup != nil {
+		return projectNameProblem(strings.TrimSpace(e.sheet.text))
+	}
 	if s := whyFields[b.field]; s != "" {
 		return s
 	}

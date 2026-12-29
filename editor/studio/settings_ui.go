@@ -152,6 +152,8 @@ func (e *studio) paintSettings(p painter) {
 	inset := max(18, min(32, 26+(width-872)/8))
 	left, edge := split+inset, right-inset
 	p.box(image.Rect(x, y, right, bottom), 12, theme.Rail, theme.Bevel)
+	p.box(image.Rect(x+1, y+1, split, bottom-1), 11, theme.Coal, theme.Coal)
+	p.fill(image.Rect(split-12, y+1, split, bottom-1), theme.Coal)
 	p.vline(split, y+1, bottom-1, theme.Seam)
 	mid := 34
 	if e.draft != nil {
@@ -266,8 +268,8 @@ func (e *studio) paintSettings(p painter) {
 		}})
 	}
 	e.paintShortcutsLink(p, title, image.Rect(edge-266, y+75, edge-136, y+103))
-	p.text(image.Rect(left, y, left+167, y+68), title, 17, theme.Bright, true)
 	search := image.Rect(edge-292, y+16, edge-40, y+52)
+	p.text(image.Rect(left, y, min(left+167, search.Min.X-8), y+68), title, 17, theme.Bright, true)
 	line, fg := uint32(theme.Bevel), uint32(theme.Quiet)
 	if e.searching {
 		line = theme.Jade
@@ -276,14 +278,19 @@ func (e *studio) paintSettings(p painter) {
 	p.icon("search", search.Min.X+18, y+34, 15, theme.Quiet)
 	label := e.query
 	if label == "" && !e.searching {
-		label = "Search settings     Ctrl+F"
+		label = "Search settings"
+		p.keycap(search.Max.X-10, y+34, "Ctrl+F", theme.Soft, theme.Bevel)
 	} else {
 		fg = theme.Bright
 	}
 	if e.searching {
 		label += "|"
 	}
-	p.text(image.Rect(search.Min.X+34, y+16, search.Max.X-31, y+52), label, theme.Small, fg, false)
+	end := search.Max.X - 31
+	if e.query == "" && !e.searching {
+		end = search.Max.X - 72
+	}
+	p.named(e.query != "").text(image.Rect(search.Min.X+34, y+16, end, y+52), label, theme.Small, fg, false)
 	if e.query != "" {
 		clear := image.Rect(search.Max.X-31, y+18, search.Max.X-1, y+50)
 		p.icon("close", clear.Min.X+15, y+34, 14, theme.Quiet)
@@ -412,7 +419,7 @@ func (e *studio) paintSetting(p painter, opts *Settings, row setting, left, edge
 	}
 	text := edge - 176
 	if row.pictures {
-		text = edge - len(row.choices)*(pictureW+4) - 8
+		text = edge - len(row.choices)*(pictureWidth(row)+4) - 8
 	}
 	top, long := cy-23, p.width(row.help, theme.Small, false) > text-left
 	if long {
@@ -428,6 +435,9 @@ func (e *studio) paintSetting(p painter, opts *Settings, row setting, left, edge
 		p.text(image.Rect(left, cy, text, cy+23), row.help, theme.Small, theme.Quiet, false)
 	}
 	if row.pictures {
+		if name := row.format(*row.number); end+10+p.width(name, theme.Small, true) <= text && (e.scoped == nil || e.shared.Values.Studio[row.id] == nil) {
+			p.text(image.Rect(end+10, top, text, top+23), name, theme.Small, theme.Jade, true)
+		}
 		e.paintPictures(p, opts, row, edge, cy)
 		return
 	}
@@ -462,11 +472,19 @@ func (e *studio) paintSetting(p painter, opts *Settings, row setting, left, edge
 	}
 }
 
-const pictureW, pictureH = 34, 34
+const pictureH = 34
+
+func pictureWidth(row setting) int {
+	if row.id == "theme" {
+		return 52
+	}
+	return 34
+}
 
 // paintPictures shows what each value looks like: a small Studio for a theme
 // and a dot for an accent.
 func (e *studio) paintPictures(p painter, opts *Settings, row setting, edge, cy int) {
+	pictureW := pictureWidth(row)
 	x := edge - len(row.choices)*(pictureW+4) + 4
 	for i, value := range row.choices {
 		r := image.Rect(x+i*(pictureW+4), cy-pictureH/2, x+i*(pictureW+4)+pictureW, cy+pictureH/2)
@@ -494,10 +512,19 @@ func (e *studio) paintPictures(p painter, opts *Settings, row setting, edge, cy 
 			fill(image.Rect(in.Min.X+2, in.Min.Y+11, in.Min.X+9, in.Min.Y+13), theme.Quiet)
 			fill(image.Rect(in.Min.X+2, in.Min.Y+16, in.Min.X+9, in.Min.Y+18), theme.Jade)
 			fill(image.Rect(in.Min.X+2, in.Min.Y+21, in.Min.X+9, in.Min.Y+23), theme.Quiet)
-			fill(image.Rect(in.Min.X+16, in.Min.Y+12, in.Min.X+26, in.Min.Y+22), theme.Raised)
+			fill(image.Rect(in.Max.X-10, in.Min.Y+7, in.Max.X, in.Max.Y), theme.Steel)
+			fill(image.Rect(in.Max.X-8, in.Min.Y+11, in.Max.X-2, in.Min.Y+13), theme.Soft)
+			fill(image.Rect(in.Max.X-8, in.Min.Y+16, in.Max.X-2, in.Min.Y+18), theme.Quiet)
+			fill(image.Rect(in.Min.X+18, in.Min.Y+13, in.Min.X+31, in.Min.Y+23), theme.Raised)
+			fill(image.Rect(in.Min.X+19, in.Min.Y+15, in.Min.X+30, in.Min.Y+21), theme.Selected)
+			fill(image.Rect(in.Max.X-10, in.Min.Y+2, in.Max.X-2, in.Min.Y+5), theme.Orange)
 		} else {
 			fill(in.Inset(5), theme.Jade)
 			fill(image.Rect(in.Min.X, in.Max.Y-3, in.Max.X, in.Max.Y), theme.Selected)
+		}
+		if on {
+			p.box(image.Rect(r.Max.X-14, r.Max.Y-14, r.Max.X, r.Max.Y), 3, theme.Coal, theme.Jade)
+			p.icon("check", r.Max.X-7, r.Max.Y-7, 10, theme.Jade)
 		}
 		p.register(r, button{role: "radio", name: row.label + ", " + row.format(value), selected: on, field: fmt.Sprintf("settings/%s/%d", row.id, value), tip: row.format(value),
 			do: func() { *row.number = value; e.change(*opts) }})

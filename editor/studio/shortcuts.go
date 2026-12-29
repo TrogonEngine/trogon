@@ -21,17 +21,95 @@ func matches(query, text string) bool {
 	return true
 }
 
+func commandIcon(c *command) string {
+	switch c.id {
+	case "scene.new", "add.open":
+		return "add"
+	case "scene.open", "project.open":
+		return "assets"
+	case "file.save":
+		return "save"
+	case "studio.settings", "project.settings":
+		return "settings"
+	case "edit.undo":
+		return "undo"
+	case "edit.redo":
+		return "redo"
+	case "help.shortcuts":
+		return "button"
+	case "help.tour":
+		return "flag"
+	case "help.docs":
+		return "text"
+	}
+	switch c.group {
+	case "Add":
+		return "add"
+	case "Edit":
+		return "copy"
+	case "Play":
+		return "play"
+	case "Move":
+		return "move-tool"
+	case "Objects":
+		return "cube"
+	case "Character":
+		return "person"
+	case "UI Design":
+		return "screen"
+	case "Rooms and graphs":
+		return "hierarchy"
+	case "View":
+		return "eye"
+	case "Tools", "Extensions":
+		return "settings"
+	case "Help":
+		return "search"
+	}
+	return "scene-file"
+}
+
+// Group the unfiltered list in command-table order. The keyboard steps
+// over headings and can still reach unavailable commands to read why.
+func commandGroups(on, off []sheetRow) []sheetRow {
+	var order []string
+	groups := make(map[string][]sheetRow)
+	for _, row := range on {
+		group := row.note
+		if groups[group] == nil {
+			order = append(order, group)
+		}
+		groups[group] = append(groups[group], row)
+	}
+	var rows []sheetRow
+	for _, group := range order {
+		rows = append(rows, sheetRow{heading: true, label: group})
+		rows = append(rows, groups[group]...)
+	}
+	if len(off) > 0 {
+		rows = append(rows, sheetRow{heading: true, label: "Unavailable here"})
+		rows = append(rows, off...)
+	}
+	return rows
+}
+
 // openCommands is the search over everything Studio can do.
 func (e *studio) openCommands() {
 	list := e.commandList()
-	e.showSheet(&sheet{name: "commands", title: "Commands", ask: "Type what you want to do", rows: func(query string) []sheetRow {
+	e.showSheet(&sheet{name: "commands", title: "Commands", ask: "Search commands or type a shortcut", rows: func(query string) []sheetRow {
 		var on, off []sheetRow
+		query = strings.TrimSpace(query)
+		keyQuery := strings.ReplaceAll(plainText(query), " ", "")
 		for i := range list {
 			c := &list[i]
-			if !matches(query, e.both(c.label)+" "+e.both(c.group)) || c.id == "help.commands" || c.id == "view.all.alt" {
+			if c.id == "help.commands" || c.id == "view.all.alt" {
 				continue
 			}
-			row := sheetRow{id: c.id, label: c.label, note: c.group, key: e.keyLabel(c), do: func() {
+			key := e.keyLabel(c)
+			if query != "" && !matches(query, e.both(c.label)+" "+e.both(c.group)) && !slices.Contains(strings.Fields(plainText(key)), keyQuery) {
+				continue
+			}
+			row := sheetRow{id: c.id, icon: commandIcon(c), label: c.label, note: c.group, key: key, do: func() {
 				e.closeSheet()
 				e.runCommand(c)
 			}}
@@ -41,6 +119,9 @@ func (e *studio) openCommands() {
 			} else {
 				on = append(on, row)
 			}
+		}
+		if query == "" {
+			return commandGroups(on, off)
 		}
 		return append(on, off...)
 	}})

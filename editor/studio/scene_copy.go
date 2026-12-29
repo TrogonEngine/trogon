@@ -113,7 +113,7 @@ func (e *studio) askSaveAs() {
 
 func (e *studio) saveAsSheet(old *project.Scene) {
 	folder := path.Dir(old.Path)
-	e.showSheet(&sheet{name: "saveas", title: "Save " + path.Base(old.Path) + " as", note: "Goes into " + folderName(folder) + ". " + path.Base(old.Path) + " stays as you saved it last",
+	e.showSheet(&sheet{name: "saveas", title: "Save scene as", fileForm: &fileNameForm{folder: folder, original: old.Path},
 		ask: "New name of the scene", text: strings.TrimSuffix(path.Base(old.Path), ".scene"), done: "Save",
 		foot: []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
 		enter: func(text string) error {

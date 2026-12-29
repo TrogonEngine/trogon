@@ -3,7 +3,6 @@ package studio
 import (
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	"path/filepath"
 	"strings"
@@ -79,42 +78,33 @@ func (e *studio) askBuild() {
 		b.out = filepath.Dir(root)
 	}
 	b.folder, b.failed = "", nil
-	s := &sheet{name: "build", title: "Build game", note: "Makes a folder with a game that runs without Studio"}
+	s := &sheet{name: "build", title: "Build game"}
 	s.rows = func(string) []sheetRow {
-		rows := []sheetRow{{heading: true, label: "For which system?"}}
+		var rows []sheetRow
 		for i, t := range project.Targets {
-			row := sheetRow{id: t.ID, icon: "screen", label: t.Label, mark: i == b.target, do: func() { b.target, s.placed = i, false }}
-			switch t.OS {
-			case "js":
-				row.note = "Serve index.html over HTTPS or localhost"
-			case "android":
-				row.note = "Android SDK, NDK and Java required"
-			case "ios":
-				row.note = "Requires macOS and Xcode"
-			case "darwin":
-				row.note = "macOS asks before opening an unsigned game"
-			}
-			if i == b.target {
-				row.icon = "check"
-			}
-			rows = append(rows, row)
-		}
-		rows = append(rows,
-			sheetRow{heading: true, label: "Where to?"},
-			sheetRow{id: "folder", icon: "assets", label: "Folder", note: shortPath(b.out), do: func() {
-				e.pickFolder("Folder for the game", b.out, e.askBuild, func(dir string) { b.out = dir; e.askBuild() })
+			rows = append(rows, sheetRow{id: t.ID, label: t.Label, note: targetNote(t), mark: i == b.target, do: func() {
+				b.target, s.placed = i, false
 			}})
+		}
+		rows = append(rows, sheetRow{id: "folder", label: "Other folder", note: shortPath(b.out), do: func() {
+			e.pickFolder("Folder for the game", b.out, e.askBuild, func(dir string) {
+				if _, _, err := project.BuildFolders(e.root, dir); err != nil {
+					e.sheet.problem = sentence(err)
+					return
+				}
+				b.out = dir
+				e.askBuild()
+			})
+		}})
 		if e.game.dir == "" {
-			rows = append(rows, sheetRow{heading: true, label: "This project has no Go program yet, and a game needs one."},
-				sheetRow{id: "program", icon: "settings", label: "Choose the program in Project settings", do: func() { e.closeSheet(); e.showStartup() }})
+			rows = append(rows, sheetRow{id: "program", label: "Choose a program", do: func() { e.closeSheet(); e.showStartup() }})
 		}
 		return rows
 	}
-	build := popupItem{action{icon: "assets", label: "Build", primary: true}, e.startBuild}
-	if e.game.dir == "" {
-		build.off = true
+	s.foot = []popupItem{
+		{action{label: "Build", primary: true, off: e.game.dir == ""}, e.startBuild},
+		{action{label: "Cancel", key: "Esc"}, e.closeSheet},
 	}
-	s.foot = []popupItem{build}
 	e.showSheet(s)
 }
 
@@ -221,38 +211,41 @@ func (e *studio) built(folder string, err error) {
 // status bar says how it ended.
 func (e *studio) showBuild() {
 	b := &e.flow.build
-	s := &sheet{name: "building", title: "Build game"}
+	s := &sheet{name: "building", chart: 100, paintChart: e.paintBuildProgress}
 	s.rows = func(string) []sheetRow {
-		s.foot = nil
-		target := project.Targets[b.target]
-		s.note = target.Label + "    /    " + shortPath(b.out)
 		switch {
 		case b.running():
-			text := b.step + "…"
-			if b.total > 0 {
-				text = fmt.Sprintf("%s: %d of %d", b.step, b.done, b.total)
+			s.title = "Build game"
+			s.foot = []popupItem{
+				{action{label: "Run in background", primary: true}, e.closeSheet},
+				{action{label: "Stop"}, b.cancel},
 			}
-			s.foot = []popupItem{{action{label: "Stop"}, func() { b.cancel() }}}
-			return []sheetRow{{heading: true, label: text}, {heading: true, label: "The first build for a system takes a few minutes. You can close this and go on."}}
+			return []sheetRow{{heading: true, label: "You can keep editing while the game builds."}}
 		case b.failed != nil:
+			s.title = "Build failed"
 			s.foot = []popupItem{{action{label: "Try again", primary: true}, e.askBuild}}
-			rows := append([]sheetRow{{heading: true, label: "The game was not built."}}, textRows(sentence(b.failed))...)
+			// Keep compiler paths, case and identifiers exactly as reported.
+			rows := textRows(b.failed.Error())
+			for i := range rows {
+				rows[i].raw = true
+			}
 			return append(rows, sheetRow{id: "log", icon: "console", label: "Show the log", do: func() {
 				e.closeSheet()
 				if e.out.tab != logTab {
 					e.openOutput(logTab)
 				}
 			}})
-		}
-		s.foot = []popupItem{{action{label: "Build again"}, e.askBuild}}
-		return []sheetRow{
-			{heading: true, label: "Your game is ready: " + filepath.Base(b.folder)},
-			{id: "open", icon: "assets", label: "Open the folder", note: shortPath(b.folder), do: func() {
-				if err := e.openFolder(b.folder); err != nil {
-					s.problem = sentence(err)
-				}
-			}},
-			{id: "close", icon: "close", label: "Close", do: e.closeSheet},
+		default:
+			s.title = "Game built"
+			s.foot = []popupItem{{action{label: "Build again"}, e.askBuild}}
+			return []sheetRow{
+				{id: "open", icon: "assets", label: "Open the folder", do: func() {
+					if err := e.openFolder(b.folder); err != nil {
+						s.problem = sentence(err)
+					}
+				}},
+				{id: "close", icon: "close", label: "Close", do: e.closeSheet},
+			}
 		}
 	}
 	e.showSheet(s)

@@ -90,7 +90,7 @@ func (e *studio) scriptLoadFailed(failure *project.ScriptLoadError) {
 		name = n.name
 	}
 	e.happened(problem{
-		key: "play", where: name, text: failure.Err.Error(),
+		key: "play", where: name, raw: true, text: failure.Err.Error(),
 		open: e.toObject(id), source: e.openController(file, failure),
 		fixed: func() bool { return e.scene != scene || e.play != nil || e.linkedScript(id) != file },
 	})
@@ -112,7 +112,7 @@ func (e *studio) scriptFaults(first error) string {
 			status = "Script paused    /    " + name + "    /    " + detail
 		}
 		e.happened(problem{
-			key: "script/" + id.String(), where: name, text: "Script paused    /    " + detail,
+			key: "script/" + id.String(), where: name, raw: true, text: "Script paused    /    " + detail,
 			open: e.toObject(id), source: e.openController(file, fault),
 			fixed: func() bool { return e.play == nil || e.play.Scripts != bindings || bindings.Fault(id) == nil },
 		})
