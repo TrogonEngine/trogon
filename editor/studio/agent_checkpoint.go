@@ -76,6 +76,7 @@ func (e *studio) markRuntime(l *runtimeLink) (func() error, error) {
 		e.status, e.failed = status, failed
 		*l.report = report.liveSnapshot()
 		l.restoreHistory(history)
+		l.stopProfiling()
 		l.fell, l.restored = fell, true
 		e.refresh(e.current().id)
 		e.redraw()

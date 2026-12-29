@@ -30,6 +30,7 @@
     "play.history": "access=3 mutates=false",
     "play.look": "access=3 mutates=false",
     "play.mark": "access=5 mutates=false",
+    "play.profile": "access=3 mutates=false",
     "play.release": "access=5 mutates=true",
     "play.save": "access=5 mutates=true",
     "play.try": "access=5 mutates=true",
@@ -131,6 +132,7 @@
     "MethodPlayHistory": "\"play.history\"",
     "MethodPlayLook": "\"play.look\"",
     "MethodPlayMark": "\"play.mark\"",
+    "MethodPlayProfile": "\"play.profile\"",
     "MethodPlayRelease": "\"play.release\"",
     "MethodPlaySave": "\"play.save\"",
     "MethodPlayTry": "\"play.try\"",
@@ -748,6 +750,15 @@
       "steps": "[]agent.PlayStep",
       "stop": "[]string,omitempty"
     },
+    "PlayProfileParams": {
+      "baseline_ram_bytes": "uint64,omitempty",
+      "limit": "int,omitempty",
+      "object": "string,omitempty",
+      "offset": "int,omitempty",
+      "query": "string,omitempty",
+      "sample_ticks": "int,omitempty",
+      "sort": "string,omitempty"
+    },
     "PlayResult": {
       "(Meta)": "embedded",
       "about": "string,omitempty",
@@ -827,6 +838,7 @@
       "Knobs": "[]agent.PlayKnob",
       "Mark": "func() (func() error, error)",
       "Overlay": "func() *image.RGBA",
+      "Profile": "func(agent.PlayProfileParams) (interface {}, error)",
       "See": "func() interface {}",
       "View": "agent.PlayView"
     },

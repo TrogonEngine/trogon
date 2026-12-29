@@ -3794,3 +3794,56 @@ Reassign	Reatribuir
 Remove shortcut	Remover atalho
 Customized	Personalizados
 This command will lose its shortcut.	Este comando vai perder o atalho.
+Performance profiler	Perfil de desempenho
+Search objects, components or assets	Buscar objeto, componente ou recurso
+Object RAM estimate	RAM dos objetos (est.)
+Studio RSS	RAM do Studio (RSS)
+Go heap	Heap do Go
+Studio CPU	CPU do Studio
+Device VRAM	VRAM em uso
+Sampling for one second…	Coletando dados por um segundo…
+Select an object for its memory breakdown.	Selecione um objeto para ver o consumo por recurso.
+Unloaded assets excluded. See Overview.	Há recursos fora da memória. Veja o resumo.
+RAM estimate	RAM estimada
+GPU estimate	GPU estimada
+Triangles	Triângulos
+Logic / tick	Lógica / tick
+Overview	Resumo
+New sample	Nova amostra
+Performance report copied	Relatório de desempenho copiado
+Object usage	Consumo do objeto
+Asset not loaded	Recurso fora da memória
+Array	Lista
+Shared	Compartilhado
+Show in scene	Mostrar na cena
+Object is no longer in this scene.	O objeto saiu da cena.
+GPU upload estimate	Dados estimados para a GPU
+Graph per update	Grafo por atualização
+Script per update	Script por atualização
+Resources	Recursos
+Shared resources are divided among the objects that reference them.	O consumo de cada recurso compartilhado é dividido entre os objetos que o utilizam.
+Scene objects	Objetos da cena
+Unloaded assets	Recursos fora da memória
+Play ticks sampled	Ticks de jogo medidos
+Studio process	Processo do Studio
+Heap objects	Objetos no heap
+GC cycles	Ciclos de coleta de lixo
+Sample duration	Duração da amostra
+Renderer	Renderizador
+VRAM budget	Limite de VRAM
+Device heap	Heap da GPU
+Device heap budget	Limite do heap da GPU
+Render targets	Alvos de renderização
+Dropped mip levels	Níveis de mipmap descartados
+Over-budget uploads	Envios acima do limite
+Viewport frames	Quadros da vista
+Draw calls per frame	Chamadas de desenho por quadro
+Instances per frame	Instâncias por quadro
+Renderer unavailable	Renderizador indisponível
+Performance overview	Resumo de desempenho
+CPU uses one core as 100%. Object estimates exclude engine overhead.	Na CPU, 100% equivale a um núcleo. A estimativa dos objetos exclui o custo interno do motor.
+Compare scenes	Comparar cenas
+Each tab counts its own loaded assets. Select a scene to open its profiler.	Cada aba conta os recursos carregados que usa. Selecione uma cena para analisar o consumo.
+Highest RAM	Maior uso de RAM
+Most logic time	Maior tempo de lógica por tick
+RAM change since last sample	Variação de RAM desde a última amostra

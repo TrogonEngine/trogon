@@ -30,6 +30,30 @@ func (p *Plugin) playHistory(ctx context.Context, c *conn, params json.RawMessag
 	return raw, err
 }
 
+func (p *Plugin) playProfile(ctx context.Context, _ *conn, params json.RawMessage) (any, error) {
+	q, err := decode[agent.PlayProfileParams](params)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	err = p.do(ctx, func() error {
+		g, err := p.playable()
+		if err != nil {
+			return err
+		}
+		if g.Profile == nil {
+			return errorf(core.CodeNotFound, "this game has no shared profiler")
+		}
+		result, err := g.Profile(q)
+		if err != nil {
+			return errorf(core.CodeInvalid, "%s", err)
+		}
+		raw, err = json.Marshal(result)
+		return err
+	})
+	return raw, err
+}
+
 func (p *Plugin) playEdit(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
 	edit, err := decode[agent.PlayEditParams](params)
 	if err != nil {

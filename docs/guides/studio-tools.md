@@ -79,6 +79,8 @@ GOWORK=off CGO_ENABLED=0 go build -o ../bin/mcp-bridge ./agents/cmd/mcp-bridge
 | `{"op":"mark"}` | Take control and save the current point. Keep the returned `mark` ID. |
 | `{"op":"back","mark":"m1"}` | Restore the checkpoint with that ID, including the live report. |
 | `{"op":"try","plans":[{"steps":[{"hold":["right"],"ticks":12}]},{"steps":[{"hold":["right"],"tap":["jump"],"ticks":12}]}]}` | Test both routes from the current point, return a result for each in `tried` and restore the starting point. |
+| `{"op":"profile","sort":"ram","limit":10}` | Rank objects in the shared Studio preview by estimated memory. |
+| `{"op":"profile","sample_ticks":60}` | Observe the next 60 normal preview ticks without advancing or taking control. |
 | `{"op":"history"}` | Read up to 256 recent actions, connected profiles, frame timing and Go heap statistics. |
 | `{"op":"visual","baseline":"spawn","record":true}` | Store a PNG reference for this bridge profile and runtime directory. |
 | `{"op":"visual","baseline":"spawn"}` | Compare the game view against that reference. Omit the label to check only for a blank frame. |
@@ -174,6 +176,7 @@ Try asking “Inspect the level, test the first gap, adjust the jump timing base
 
 | MCP tool | Behavior |
 | --- | --- |
+| `trogon_profile` | Rank objects in the pinned scene at the current interactive tick. Replays accepted inputs in a separate copy to measure logic. |
 | `trogon_inspect` | Returns the current player state, available actions, checks, limits and bounded 2D platform and goal boxes. |
 | `trogon_step` | Holds an input, for example `{"action":"right","ticks":20,"expect":"moved"}`. Returns the updated state and a cumulative report. |
 | `trogon_reset` | Reloads the saved scene and linked scripts, clearing the private session on success. |
@@ -185,6 +188,17 @@ Try asking “Inspect the level, test the first gap, adjust the jump timing base
 Each step replays the accepted inputs against the same scene snapshot. A session allows 64 steps and 3,600 ticks at 60 Hz before reset. A failed expectation, simulation error, fall or goal ends an interactive attempt. A failed expectation describes the requested test. A missed goal during general exploration remains a review item. See `observations` for each completed step and `findings` for replay details.
 
 To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../agents/GETTING_STARTED.md#connect-an-agent).
+
+### Profile scene objects
+
+Use the **play** tool with `{"op":"profile"}` in a shared Studio preview. Use **trogon_profile** with the same arguments except `op` in a saved-scene session. Each request is limited to the scene already selected by the host. It cannot switch tabs or open a project path.
+
+1. Request `{"sort":"ram","limit":10}`. Save `scene_ram_bytes` and the first object's `id`. Use `next_offset` as `offset` to continue. The page limit is 50. The totals always describe the entire scene.
+2. Request `{"object":"<id>"}` to see the component list and up to 64 of the largest resource shares. Use `query` to search by name, ID, component or asset. Other sort orders are `gpu`, `triangles`, `components` and `logic`.
+3. For shared Play, request `{"op":"profile","sample_ticks":60}` and let the game run. A paused game stays paused. Read again with `{"op":"profile","sort":"logic"}` and check `remaining_ticks`. A capture can span 1 to 600 ticks. Restoring a checkpoint or ending sharing clears the capture. The saved-scene tool measures the accepted movement history on a private replay, preserving the interactive cursor.
+4. To compare with a previous measurement of the same scene, pass its positive `scene_ram_bytes` as `baseline_ram_bytes`. The signed `ram_change_bytes` shows growth or a reduction. Match objects by ID across samples.
+
+`ram_bytes` and `gpu_upload_bytes` are estimates. Each shared allocation contributes once per scene. Check `unloaded_assets` before comparing. A headless replay usually has no resident asset registry or GPU counters. `logic_ns` and `script_ns` are elapsed totals over `timed_ticks`. Missing call counts mean the corresponding handler was not observed. Use the [Studio profiler](../../editor/docs/getting-started.md#performance-profiler) to compare open scenes and see process measurements.
 
 ## Build game
 

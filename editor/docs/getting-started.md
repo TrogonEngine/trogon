@@ -321,6 +321,21 @@ Play works on a copy, and Stop throws it away. If something changed, a button in
 
 The arrow beside Play has **Play from this view**. The first player starts where the view stands; without a player, the first camera does. In the 2D view the player starts in the middle of the view. The scene itself does not change. A room layout always starts at its own player.
 
+#### Performance profiler
+
+Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it from the 3D **View** menu. The first column names the object. The list starts with the highest estimated RAM use. Click a heading to sort, then click it again to reverse the order. Search by name, ID, component or asset. Select a row to see the breakdown and choose **Show in scene** to select the object.
+
+**New sample** captures the object list and starts a one-second measurement. The overview compares RAM with the previous sample. The object breakdown shows any change for the same ID. Let Play run during the sample to measure graph and script time per simulation tick. The profiler never starts or unpauses Play. Opening a breakdown or copying the report ends the sample early. A dash means the measurement is unavailable. **Overview** shows the largest memory user, logic costs, heap and garbage collection, plus renderer counters when available. **Copy JSON** copies the whole snapshot, including rows outside the current filter.
+
+**Compare scenes** appears when several tabs are open. The list includes unsaved edits. Each tab counts its own resources, so avoid adding the totals across tabs. Select a scene to inspect it. Stop Play first to switch to a different scene.
+
+- **Object RAM** estimates the storage of components, text, arrays and the main buffers of loaded assets. Shared resources are divided among the objects that reference them. The estimate excludes unloaded assets, allocator overhead, unused storage, most caches and native engine internals. Deleting a row's object may free less than its share.
+- **GPU estimate** covers the mesh and texture upload payload before mip reduction. **Device VRAM** is the renderer’s separately measured memory. Triangle counts use the source mesh, before visibility tests and level selection.
+- **Studio CPU** and **Studio RSS** are Linux process metrics. One busy core is 100%. The heap is part of the process footprint. The frame rate reflects the sampled viewport, which can be idle while editing.
+- **Logic / tick** measures elapsed time inside graph and script handlers. Physics, drawing and unrelated work are outside that timing. For individual draw passes, use **View → GPU passes**.
+
+See [profiling through MCP](../../docs/guides/studio-tools.md#profile-scene-objects) to compare snapshots or fetch one object's allocation details.
+
 #### Colliders and frame time
 
 **Show or hide colliders** in the View menu draws them as lines: green blocks, orange is a trigger, blue is a character. A mesh with more than 6000 edges shows as a box. **Show or hide frame time** shows the time per frame, the CPU time and the draw calls. Studio only draws when something changes, so a view that does not move says "still".

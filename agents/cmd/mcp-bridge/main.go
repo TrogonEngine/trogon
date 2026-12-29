@@ -264,7 +264,7 @@ type tool = mcpstdio.Tool
 // host offers a much larger catalog. Discovery works before the game starts.
 func liveMethods() []agent.MethodInfo {
 	var methods []agent.MethodInfo
-	for _, name := range []string{agent.MethodPlayLook, agent.MethodPlayDo, agent.MethodPlayMark, agent.MethodPlayBack, agent.MethodPlayTry, agent.MethodPlayRelease, agent.MethodPlayHistory, agent.MethodPlayEdit} {
+	for _, name := range []string{agent.MethodPlayLook, agent.MethodPlayDo, agent.MethodPlayMark, agent.MethodPlayBack, agent.MethodPlayTry, agent.MethodPlayRelease, agent.MethodPlayHistory, agent.MethodPlayEdit, agent.MethodPlayProfile} {
 		m, _ := agent.Method(name)
 		methods = append(methods, m)
 	}

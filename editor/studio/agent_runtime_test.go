@@ -132,6 +132,7 @@ func TestAgentPlaytestLive(t *testing.T) {
 			logicCheck(t, bridge.Start())
 			defer func() { _ = in.Close(); cancel(); _ = bridge.Wait() }()
 			rd := bufio.NewReader(out)
+			var profile profileResult
 			var picture []byte
 			var film []uint64
 			var mark string
@@ -165,6 +166,11 @@ func TestAgentPlaytestLive(t *testing.T) {
 							logicCheck(t, err)
 							picture = data
 						}
+						if strings.Contains(args, `"op":"profile"`) {
+							profile = profileResult{}
+							logicCheck(t, json.Unmarshal([]byte(content[len(content)-1].Text), &profile))
+							return runtimeSnapshot{}
+						}
 						var r struct {
 							State struct {
 								runtimeSnapshot
@@ -187,6 +193,15 @@ func TestAgentPlaytestLive(t *testing.T) {
 						return r.State.runtimeSnapshot
 					}
 				}
+			}
+			call(`{"op":"profile","limit":1}`)
+			if profile.Scope != "shared_play" || profile.Tick != start || profile.RAM == 0 || len(profile.Objects) != 1 || profile.Scene != e.scene.Path {
+				t.Fatal("shared scene profile", profile)
+			}
+			target := profile.Objects[0].ID
+			call(fmt.Sprintf(`{"op":"profile","object":"%s","baseline_ram_bytes":%d}`, target, profile.RAM))
+			if profile.Change == nil || *profile.Change != 0 || len(profile.Objects) != 1 || len(profile.Objects[0].Components) == 0 {
+				t.Fatal("object profile", profile)
 			}
 			before := call(`{"op":"look"}`)
 			if before.Tick != start || before.Controlled || len(before.Objects) == 0 {
@@ -371,9 +386,17 @@ func TestAgentPlaytestLive(t *testing.T) {
 				}
 			}
 			action := map[string]string{"first-person": "forward", "platformer": "right", "lift": "idle"}[kind]
+			call(`{"op":"profile","sample_ticks":3}`)
+			if profile.Remaining != 3 || profile.Tick != start {
+				t.Fatal("profiling advanced play", profile)
+			}
 			got := call(fmt.Sprintf(`{"op":"do","steps":[{"hold":[%q],"ticks":20}],"stop":["fault"]}`, action))
 			if !got.Controlled || e.play != p || got.Tick != p.Tick || e.scene.Document.Dirty() {
 				t.Fatal(got, p.Tick)
+			}
+			call(`{"op":"profile","sort":"logic"}`)
+			if profile.Remaining != 0 || profile.Timed != 3 || profile.Tick != got.Tick {
+				t.Fatal("incorrect sampling window", profile)
 			}
 			trace := got.Report.Live
 			if trace.AgentTicks != int(got.Tick-start) || trace.EndTick != got.Tick || len(trace.Inputs) != 1 || trace.Inputs[0].Action != action || trace.Inputs[0].Tick != start+1 || trace.Inputs[0].Ticks != trace.AgentTicks {

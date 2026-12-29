@@ -80,6 +80,9 @@ type Runner struct {
 	// Supply a map to trace every graph, or leave nil for normal play.
 	// Step reuses the map and clears it on failure.
 	Traces map[uuid.UUID]Trace
+	// BeginProfile optionally starts a synchronous observation of one graph.
+	// The returned function ends the observation. Neither may mutate the world.
+	BeginProfile func(uuid.UUID) func()
 }
 
 // Trace describes one program's execution on the last completed tick.
@@ -143,6 +146,9 @@ func (r *Runner) queueSignals(e world.Entity) bool {
 }
 
 func (r *Runner) run(e world.Entity) bool {
+	if r.BeginProfile != nil {
+		defer r.BeginProfile(r.st.ID(e))()
+	}
 	st := r.st
 	g := st.Get(e, GraphComponentID).(*Graph)
 	r.Count++

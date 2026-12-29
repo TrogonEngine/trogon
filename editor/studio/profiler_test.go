@@ -1,0 +1,292 @@
+package studio
+
+import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/project"
+)
+
+// No Request implementation: profiling must never load the asset being measured.
+type profileRegistry struct {
+	assets.Registry
+	ids   map[assets.GUID]assets.Handle
+	data  map[assets.Handle]assets.Asset
+	reads int
+}
+
+func (r *profileRegistry) Lookup(g assets.GUID) (assets.Handle, bool) {
+	h, ok := r.ids[g]
+	return h, ok
+}
+func (r *profileRegistry) Get(h assets.Handle) (assets.Asset, bool) {
+	r.reads++
+	a, ok := r.data[h]
+	return a, ok
+}
+
+func TestObjectProfilerShares(t *testing.T) {
+	e := hierarchyStudio(t)
+	mesh, mat, tex := uuid.NewV4(), uuid.NewV4(), uuid.NewV4()
+	m := &assets.Material{Name: "Glass"}
+	m.Textures[0].Texture = assets.GUID(tex)
+	a := &assets.Mesh{Name: "Panel", Vertices: make([]byte, 137), Indices: make([]byte, 12), IndexFormat: assets.Index16, Materials: []assets.GUID{assets.GUID(mat)}}
+	texture := &assets.Texture{Name: "Blue", Format: assets.TexRGBA8, Width: 4, Height: 4, Mips: [][]byte{make([]byte, 65)}}
+	reg := &profileRegistry{ids: map[assets.GUID]assets.Handle{assets.GUID(mesh): 1, assets.GUID(mat): 2, assets.GUID(tex): 3}, data: map[assets.Handle]assets.Asset{1: a, 2: m, 3: texture}}
+	baseline := measureObjects(e.store(), e.nodes, nil)
+	for i := range 2 {
+		// A material reached from the mesh and the object counts only once.
+		e.nodes[i].mesh = gfx.MeshInstance{Mesh: mesh, Material: mat}
+	}
+	e.nodes[2].mesh.Mesh = uuid.NewV4()
+	got := measureObjects(e.store(), e.nodes, reg)
+	if reg.reads != 3 {
+		t.Fatalf("read shared data %d times", reg.reads)
+	}
+	var sum, upload uint64
+	for i := range 2 {
+		if len(got[i].Components) == 0 || got[i].RAM <= baseline[i].RAM || got[i].Triangles != 2 {
+			t.Fatal(got[i])
+		}
+		count := 0
+		for _, v := range got[i].Resources {
+			if v.Asset != "" {
+				count++
+				if v.Owners != 2 {
+					t.Fatal(v)
+				}
+			}
+		}
+		if count != 3 {
+			t.Fatal("missing dependencies", got[i])
+		}
+		sum += got[i].RAM - baseline[i].RAM
+		upload += got[i].GPU
+	}
+	want := assetPayload(a).item.RAM + assetPayload(m).item.RAM + assetPayload(texture).item.RAM
+	if sum != want || upload != uint64(a.GPUBytes()+texture.GPUBytes()) {
+		t.Fatalf("shared allocation inflated or lost: %d vs %d, upload %d", sum, want, upload)
+	}
+	if !got[2].Resources[len(got[2].Resources)-1].Missing || got[2].RAM != baseline[2].RAM {
+		t.Fatal("unloaded asset counted")
+	}
+	if !got[0].matchesQuery("blue panel") {
+		t.Fatal("search should include nested assets")
+	}
+}
+
+func TestObjectProfilerPanel(t *testing.T) {
+	e := hierarchyStudio(t)
+	writable(e)
+	before := docBytes(t, e)
+	e.openMainMenu()
+	clickField(t, e, "sheet/foot/Performance profiler")
+	s := e.sheet
+	if s == nil || s.name != "profiler" {
+		t.Fatal("missing profiler")
+	}
+	for _, lang := range []int{langEnglish, langPortuguese} {
+		e.prefs.Language = lang
+		for _, size := range []image.Point{{960, 600}, {1440, 900}} {
+			e.paint(size)
+			for _, b := range e.buttons {
+				if !b.bounds.In(s.area) {
+					t.Fatalf("%s out of panel %v: %v", b.name, s.area, b.bounds)
+				}
+			}
+		}
+	}
+	e.prefs.Language = langEnglish
+	if !s.animate(time.Now().Add(2*time.Second)) || s.animate(time.Now().Add(3*time.Second)) {
+		t.Fatal("sample did not stop")
+	}
+	clickField(t, e, "sheet/profiler/sort/5")
+	typeSheet(e, "world.parent")
+	if len(s.all) != 2 {
+		t.Fatal("component filter", len(s.all))
+	}
+	first := s.all[0].id
+	e.sheetKey(platform.KeyEnter, false)
+	if e.sheet.name != "profiler-report" {
+		t.Fatal("missing details")
+	}
+	e.sheetKey(platform.KeyEscape, false)
+	if e.sheet != s || e.sheet.text != "world.parent" {
+		t.Fatal("lost filter or selection")
+	}
+	clickField(t, e, "sheet/foot/New sample")
+	if s.text != "world.parent" {
+		t.Fatal("lost query on resampling")
+	}
+	clickField(t, e, "sheet/foot/Overview")
+	e.sheetKey(platform.KeyEscape, false)
+	clickField(t, e, "sheet/profiler/"+first)
+	clickField(t, e, "sheet/foot/Show in scene")
+	if e.sheet != nil || e.current().id.String() != first || !bytes.Equal(before, docBytes(t, e)) {
+		t.Fatal("selection changed the document")
+	}
+}
+
+func TestObjectProfilerPlayTiming(t *testing.T) {
+	e, _, _ := logicStudio(t, false)
+	logicCheck(t, os.Mkdir(filepath.Join(e.root, "scripts"), 0755))
+	const file = "scripts/sampling.tmod"
+	logicCheck(t, os.WriteFile(filepath.Join(e.root, file), []byte("func update(){x+=1}"), 0600))
+	e.entityScripts()
+	e.runRow(toolRow(t, e, file))
+	before := docBytes(t, e)
+	id := e.current().id
+	e.execute(keyPlay, false)
+	if e.play == nil || e.play.Scripts == nil {
+		t.Fatal(e.status)
+	}
+	sample := newUsageSample(e)
+	e.advance(3)
+	sample.finish(e, time.Now())
+	if e.play.Scripts.BeginProfile != nil || sample.report.Ticks != 3 {
+		t.Fatal("failed to release observer")
+	}
+	found := false
+	for _, o := range sample.report.Objects {
+		if o.ID == id {
+			found = true
+			if o.ScriptCalls != 3 {
+				t.Fatal("script calls", o.ScriptCalls)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("missing scripted object")
+	}
+	data, err := json.Marshal(sample.report)
+	if err != nil || !strings.Contains(string(data), id.String()) {
+		t.Fatal("missing stable ID", err)
+	}
+	e.openProfiler()
+	e.closeSheet()
+	if e.play.Scripts.BeginProfile != nil {
+		t.Fatal("leaked observer on close")
+	}
+	e.execute(keyPlay, false)
+	if !bytes.Equal(before, docBytes(t, e)) {
+		t.Fatal("timing changed the scene")
+	}
+}
+
+func TestObjectProfilerGraph(t *testing.T) {
+	e, _, _ := logicStudio(t, true)
+	e.execute(keyPlay, false)
+	if e.play == nil || e.play.Graphs == nil {
+		t.Fatal(e.status)
+	}
+	sample := newUsageSample(e)
+	e.advance(2)
+	sample.finish(e, time.Now())
+	calls := 0
+	for _, o := range sample.report.Objects {
+		calls += o.LogicCalls
+	}
+	if e.play.Graphs.BeginProfile != nil || calls == 0 || calls != 2*e.play.Graphs.Count {
+		t.Fatal("graph timing", calls)
+	}
+	e.execute(keyPlay, false)
+}
+
+func TestObjectProfilerScenes(t *testing.T) {
+	e := hierarchyStudio(t)
+	original := e.scene
+	const other = "scenes/Castelo.scene"
+	if err := project.CreateScene(e.root, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.openScene(other); err != nil {
+		t.Fatal(err)
+	}
+	e.execute(platform.KeyN, true)
+	if !e.scene.Document.Dirty() {
+		t.Fatal("test needs unsaved edits")
+	}
+	active := e.scene
+	before := docBytes(t, e)
+	e.openProfiler()
+	clickField(t, e, "sheet/foot/Compare scenes")
+	if e.scene != active || !bytes.Equal(before, docBytes(t, e)) {
+		t.Fatal("comparison changed the scene")
+	}
+	e.paint(image.Pt(960, 600))
+	if len(e.sheet.all) != 2 || !strings.Contains(e.sheet.all[0].note, "RAM") || !strings.Contains(e.sheet.all[1].note, "RAM") {
+		t.Fatal(sheetText(e))
+	}
+	clickField(t, e, "sheet/profiler-scenes/"+original.Path)
+	if e.scene != original || e.sheet == nil || e.sheet.name != "profiler" || !active.Document.Dirty() {
+		t.Fatal("scene switch discarded changes", e.status)
+	}
+}
+
+type profileRenderer struct {
+	graphicsControl
+	stats gfx.RenderStats
+}
+
+func (p *profileRenderer) Stats() gfx.RenderStats { return p.stats }
+
+func TestObjectProfilerCountersAndComparison(t *testing.T) {
+	e := hierarchyStudio(t)
+	renderer := &profileRenderer{stats: gfx.RenderStats{Draws: 12, Frames: 7, Instances: 30, Memory: gfx.MemoryStats{Total: 1 << 20}}}
+	e.graphics = renderer
+	e.openProfiler()
+	renderer.stats.Draws += 14
+	renderer.stats.Frames += 2
+	renderer.stats.Instances += 6
+	e.sheet.animate(time.Now().Add(2 * time.Second))
+	clickField(t, e, "sheet/foot/Overview")
+	e.paint(testSize)
+	check := func(name, value string) {
+		t.Helper()
+		for _, row := range e.sheet.all {
+			if row.label == name && row.note == value {
+				return
+			}
+		}
+		t.Fatalf("missing %s %s", name, value)
+	}
+	check("Draw calls per frame", "7.0")
+	check("Instances per frame", "3.0")
+	check("Device VRAM", "1.0 MB")
+	e.leaveSheet()
+	clickField(t, e, "sheet/foot/New sample")
+	clickField(t, e, "sheet/foot/Overview")
+	e.paint(testSize)
+	check("RAM change since last sample", "0 B")
+}
+
+func TestObjectProfilerRanking(t *testing.T) {
+	ids := []uuid.UUID{uuid.NewV4(), uuid.NewV4(), uuid.NewV4()}
+	list := []objectUsage{{Name: "A", ID: ids[0], RAM: 10, GPU: 5}, {Name: "B", ID: ids[1], RAM: 20, GPU: 50}, {Name: "C", ID: ids[2], RAM: 25, GPU: 8}}
+	q := agent.PlayProfileParams{Limit: 1, Offset: 1, Baseline: 60}
+	r, err := rankProfile("example.scene", "shared_play", 8, list, nil, q)
+	if err != nil || r.Matches != 3 || r.Next != 2 || len(r.Objects) != 1 || r.Objects[0].Name != "B" || r.Change == nil || *r.Change != -5 {
+		t.Fatal(r, err)
+	}
+	q.Sort, q.Offset = "gpu", 0
+	r, err = rankProfile("example.scene", "shared_play", 8, list, nil, q)
+	if err != nil || len(r.Objects) != 1 || r.Objects[0].Name != "B" {
+		t.Fatal(r, err)
+	}
+	for _, bad := range []agent.PlayProfileParams{{Limit: 51}, {SampleTicks: 601}, {Offset: -1}, {Sort: "bad"}} {
+		if checkProfile(bad) == nil {
+			t.Fatal("invalid profile request", bad)
+		}
+	}
+}

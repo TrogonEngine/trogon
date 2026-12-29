@@ -1,0 +1,457 @@
+package studio
+
+import (
+	"cmp"
+	"fmt"
+	"image"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"uuid"
+
+	theme "github.com/trogonengine/ui/style/studio"
+)
+
+var usageColumns = [...]struct{ key, label string }{
+	{"name", "Object"}, {"ram", "RAM estimate"}, {"gpu", "GPU estimate"}, {"triangles", "Triangles"}, {"logic", "Logic / tick"}, {"components", "Components"},
+}
+
+type profilerPanel struct {
+	sample    *usageSample
+	sheet     *sheet
+	column    int
+	ascending bool
+	byID      map[string]*objectUsage
+	ordered   []*objectUsage
+	// Keep filtering and sorting off the paint path while Play is moving.
+	cached []sheetRow
+	query  string
+}
+
+func (e *studio) openProfiler() {
+	if !e.canSheet() || e.scene == nil || e.scene.Document == nil {
+		return
+	}
+	v := &profilerPanel{column: 1}
+	s := &sheet{name: "profiler", title: "Performance profiler", ask: "Search objects, components or assets", width: 898, minRows: 10, rowHeight: 39, chart: 118}
+	v.sheet = s
+	s.paintChart = v.paintHeader
+	s.paintDetail = v.paintObject
+	s.rows = func(q string) []sheetRow { return v.rows(e, q) }
+	s.leavePreview = func() { v.sample.finish(e, time.Now()) }
+	s.animate = func(now time.Time) bool {
+		if v.sample.start.IsZero() || now.Sub(v.sample.start) < time.Second {
+			return false
+		}
+		v.complete(e, now)
+		return true
+	}
+	s.foot = []popupItem{
+		{action{icon: "refresh", label: "New sample", primary: true}, func() { v.capture(e) }},
+		{action{icon: "copy", label: "Copy JSON", off: e.win == nil}, func() {
+			v.complete(e, time.Now())
+			if err := v.sample.report.copy(e); err != nil {
+				s.problem = sentence(err)
+				return
+			}
+			s.problem = ""
+			e.status = "Performance report copied"
+			s.foot[1].icon = "check"
+		}},
+		{action{icon: "meter", label: "Overview"}, func() { v.complete(e, time.Now()); v.overview(e) }},
+	}
+	if len(e.open) > 1 {
+		s.foot = append(s.foot, popupItem{action{icon: "scene-file", label: "Compare scenes"}, func() { v.complete(e, time.Now()); v.scenes(e) }})
+	}
+	e.showSheet(s)
+	v.capture(e)
+}
+
+func (v *profilerPanel) capture(e *studio) {
+	prior := v.sample
+	if prior != nil {
+		prior.finish(e, time.Now())
+	}
+	v.sample = newUsageSample(e)
+	if prior != nil && prior.report.Scene == v.sample.report.Scene && prior.report.InPlay == v.sample.report.InPlay {
+		delta := int64(v.sample.report.SceneRAM) - int64(prior.report.SceneRAM)
+		v.sample.report.RAMChange = &delta
+		for i := range v.sample.report.Objects {
+			o := &v.sample.report.Objects[i]
+			if old := v.byID[o.ID.String()]; old != nil {
+				o.RAMChange = int64(o.RAM) - int64(old.RAM)
+			}
+		}
+	}
+	v.byID = make(map[string]*objectUsage, len(v.sample.report.Objects))
+	v.ordered = nil
+	for i := range v.sample.report.Objects {
+		o := &v.sample.report.Objects[i]
+		v.byID[o.ID.String()] = o
+		v.ordered = append(v.ordered, o)
+	}
+	v.sheet.foot[1].icon = "copy"
+	v.sort()
+	e.editSheet(v.sheet.text)
+}
+
+func (v *profilerPanel) complete(e *studio, now time.Time) {
+	if v.sample.start.IsZero() {
+		return
+	}
+	v.sample.finish(e, now)
+	v.cached = nil
+	if v.column == 4 {
+		v.sort()
+		v.sheet.placed = false
+		v.sheet.top = 0
+	}
+	v.sheet.stale = true
+}
+
+// Use the same ranking for Studio and both MCP transports.
+func compareUsage(a, b *objectUsage, key string, ascending bool) int {
+	var d int
+	switch key {
+	case "name":
+		d = cmp.Compare(a.Name, b.Name)
+	case "gpu":
+		d = cmp.Compare(a.GPU, b.GPU)
+	case "triangles":
+		d = cmp.Compare(a.Triangles, b.Triangles)
+	case "logic":
+		d = cmp.Compare(a.LogicNS+a.ScriptNS, b.LogicNS+b.ScriptNS)
+	case "components":
+		d = cmp.Compare(a.ComponentCount, b.ComponentCount)
+	default:
+		d = cmp.Compare(a.RAM, b.RAM)
+	}
+	if !ascending {
+		d = -d
+	}
+	return cmp.Or(d, cmp.Compare(a.Name, b.Name), a.ID.Compare(b.ID))
+}
+
+func (v *profilerPanel) sort() {
+	v.cached = nil
+	key := usageColumns[v.column].key
+	slices.SortFunc(v.ordered, func(a, b *objectUsage) int { return compareUsage(a, b, key, v.ascending) })
+}
+
+func (o *objectUsage) matchesQuery(q string) bool {
+	if q == "" {
+		return true
+	}
+	var b strings.Builder
+	b.WriteString(o.Name + " " + o.ID.String())
+	for _, c := range o.Components {
+		b.WriteString(" " + c.Name)
+	}
+	for _, a := range o.Resources {
+		b.WriteString(" " + a.Name + " " + a.Asset)
+	}
+	return matches(q, b.String())
+}
+
+func (v *profilerPanel) rows(e *studio, q string) []sheetRow {
+	if v.cached != nil && v.query == q {
+		return v.cached
+	}
+	v.cached, v.query = make([]sheetRow, 0, len(v.ordered)), q
+	for _, o := range v.ordered {
+		if !o.matchesQuery(q) {
+			continue
+		}
+		v.cached = append(v.cached, sheetRow{id: o.ID.String(), label: o.Name, raw: true, note: "RAM " + fileSize(int64(o.RAM)) + " · GPU " + fileSize(int64(o.GPU)), do: func() {
+			v.complete(e, time.Now())
+			v.detail(e, o)
+		}})
+	}
+	return v.cached
+}
+
+func (v *profilerPanel) metrics() [5][2]string {
+	r := &v.sample.report
+	values := [5][2]string{{"Object RAM estimate", fileSize(int64(r.SceneRAM))}, {"Studio RSS", "—"}, {"Go heap", fileSize(int64(r.HeapBytes))}, {"Studio CPU", "—"}, {"Device VRAM", "—"}}
+	if r.RSSBytes != 0 {
+		values[1][1] = fileSize(int64(r.RSSBytes))
+	}
+	if !v.sample.start.IsZero() {
+		values[3][1] = "…"
+	} else if r.ProcessCPUPercent != nil {
+		values[3][1] = fmt.Sprintf("%.1f%%", *r.ProcessCPUPercent)
+	}
+	if r.Renderer != nil {
+		values[4][1] = fileSize(int64(r.Renderer.VRAMBytes))
+	}
+	return values
+}
+
+func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
+	x, y, end := r.Min.X, r.Min.Y, r.Max.X
+	p.box(image.Rect(x, y, end, y+56), 6, theme.Coal, theme.Seam)
+	for i, item := range v.metrics() {
+		at := x + i*r.Dx()/5
+		next := x + (i+1)*r.Dx()/5
+		if i != 0 {
+			p.vline(at, y+10, y+46, theme.Seam)
+		}
+		p.text(image.Rect(at+12, y+4, next-4, y+25), item[0], theme.Small, theme.Quiet, false)
+		ink := uint32(theme.Bright)
+		if i == 0 {
+			ink = theme.Jade
+		}
+		p.own().text(image.Rect(at+12, y+24, next-4, y+51), item[1], theme.Title, ink, true)
+	}
+	y += 60
+	report := &v.sample.report
+	info := "Select an object for its memory breakdown."
+	if !v.sample.start.IsZero() {
+		info = "Sampling for one second…"
+	} else if report.MissingAssets > 0 {
+		info = "Unloaded assets excluded. See Overview."
+	}
+	at := p.text(image.Rect(x+3, y, end-190, y+24), info, theme.Small, theme.Soft, false)
+	count := fmt.Sprintf("%s   ·   %d / %d", path.Base(report.Scene), len(v.cached), len(v.ordered))
+	p.own().put(image.Rect(at+8, y, end-4, y+24), count+"   ·   "+report.Captured.Format("15:04:05"), theme.Small, theme.Quiet, false, alignRight)
+	y += 27
+	for i, col := range usageColumns {
+		label := col.label
+		box := usageColumn(image.Rect(x, y, end, r.Max.Y), i)
+		ink := uint32(theme.Soft)
+		active := i == v.column
+		if active {
+			ink = theme.Jade
+			p.box(box, 4, theme.Selected, theme.Selected)
+		} else if p.over(box) {
+			p.box(box, 4, theme.Raised, theme.Raised)
+		}
+		text := p.e.say(label)
+		if active {
+			if v.ascending {
+				text += " ↑"
+			} else {
+				text += " ↓"
+			}
+		}
+		align := alignRight
+		if i == 0 {
+			align = alignLeft
+		}
+		p.own().put(box.Inset(5), text, theme.Small, ink, true, align)
+		p.register(box, button{name: label, selected: active, field: "sheet/profiler/sort/" + strconv.Itoa(i), do: func() {
+			if active {
+				v.ascending = !v.ascending
+			} else {
+				v.column = i
+				v.ascending = i == 0
+			}
+			v.sort()
+			p.e.editSheet(v.sheet.text)
+		}})
+	}
+}
+
+func usageColumn(r image.Rectangle, i int) image.Rectangle {
+	// Leave more space for object names. The numeric columns share the rest.
+	w := min(118, r.Dx()*14/100)
+	left := r.Min.X
+	if i != 0 {
+		left = r.Max.X - (len(usageColumns)-i)*w
+	}
+	return image.Rect(left, r.Min.Y, r.Max.X-(len(usageColumns)-i-1)*w-2, r.Max.Y)
+}
+
+func usageTime(ns int64) string {
+	if ns >= 1000000 {
+		return fmt.Sprintf("%.2f ms", float64(ns)/1e6)
+	}
+	if ns < 1000 {
+		return fmt.Sprintf("%d ns", ns)
+	}
+	return fmt.Sprintf("%.1f µs", float64(ns)/1e3)
+}
+
+func (v *profilerPanel) paintObject(p painter, r image.Rectangle, it sheetRow, fg uint32) {
+	o := v.byID[it.id]
+	if o == nil {
+		return
+	}
+	logic := "—"
+	if ticks := v.sample.report.Ticks; ticks > 0 && o.LogicCalls+o.ScriptCalls > 0 && v.sample.start.IsZero() {
+		logic = usageTime((o.LogicNS + o.ScriptNS) / int64(ticks))
+	}
+	values := [...]string{o.Name, fileSize(int64(o.RAM)), fileSize(int64(o.GPU)), strconv.Itoa(o.Triangles), logic, strconv.Itoa(len(o.Components))}
+	mid := (r.Min.Y + r.Max.Y) / 2
+	for i, value := range values {
+		box := usageColumn(r, i)
+		ink := fg
+		if i == 0 {
+			p.icon("cube", box.Min.X+10, mid, 15, theme.Quiet)
+			p.own().text(image.Rect(box.Min.X+26, r.Min.Y, box.Max.X-5, r.Max.Y), value, theme.Body, ink, false)
+			continue
+		}
+		if v.column == i {
+			ink = theme.Jade
+		}
+		p.own().put(box.Inset(5), value, theme.Body, ink, i == v.column, alignRight)
+		if i == 1 && v.sample.report.SceneRAM > 0 && o.RAM > 0 {
+			x := box.Min.X + 6
+			end := box.Max.X - 6
+			y := r.Max.Y - 4
+			p.fill(image.Rect(x, y, end, y+2), theme.Bevel)
+			p.fill(image.Rect(x, y, x+max(1, int(float64(end-x)*float64(o.RAM)/float64(v.sample.report.SceneRAM))), y+2), theme.Jade)
+		}
+	}
+}
+
+func (v *profilerPanel) showReport(e *studio, title, note string, rows []sheetRow, object *objectUsage) {
+	back := func() { e.showSheet(v.sheet) }
+	s := &sheet{name: "profiler-report", title: title, note: note, width: 800, readOnly: true, back: back, dismiss: back, rows: func(string) []sheetRow { return rows }}
+	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}}
+	if object != nil {
+		s.foot = append(s.foot, popupItem{action{label: "Show in scene", icon: "selection", primary: true}, func() {
+			if e.at(object.ID) < 0 {
+				s.problem = "Object is no longer in this scene."
+				return
+			}
+			e.closeSheet()
+			e.selectIDs([]uuid.UUID{object.ID})
+		}})
+	}
+	e.showSheet(s)
+}
+
+func profileDelta(n int64) string {
+	if n > 0 {
+		return "+" + fileSize(n)
+	}
+	if n < 0 {
+		return "−" + fileSize(-n)
+	}
+	return "0 B"
+}
+
+func (v *profilerPanel) detail(e *studio, o *objectUsage) {
+	rows := []sheetRow{{label: o.Name, raw: true, note: o.ID.String()}, {label: "RAM estimate", note: fileSize(int64(o.RAM))}, {label: "GPU upload estimate", note: fileSize(int64(o.GPU))}, {label: "Triangles", note: strconv.Itoa(o.Triangles)}}
+	if v.sample.report.RAMChange != nil && o.RAMChange != 0 {
+		rows = append(rows, sheetRow{label: "RAM change since last sample", note: profileDelta(o.RAMChange)})
+	}
+	if total := v.sample.report.SceneRAM; total > 0 {
+		rows[1].note += fmt.Sprintf("   ·   %.1f%%", float64(o.RAM)*100/float64(total))
+	}
+	for _, t := range []struct {
+		name  string
+		calls int
+		ns    int64
+	}{{"Graph per update", o.LogicCalls, o.LogicNS}, {"Script per update", o.ScriptCalls, o.ScriptNS}} {
+		if t.calls > 0 {
+			rows = append(rows, sheetRow{label: t.name, note: usageTime(t.ns/int64(t.calls)) + " × " + strconv.Itoa(t.calls)})
+		}
+	}
+	for _, g := range []struct {
+		label string
+		items []profileItem
+	}{{"Resources", o.Resources}, {"Components", o.Components}} {
+		if len(g.items) == 0 {
+			continue
+		}
+		rows = append(rows, sheetRow{heading: true, label: g.label})
+		list := slices.Clone(g.items)
+		slices.SortStableFunc(list, func(a, b profileItem) int { return cmp.Compare(b.RAM, a.RAM) })
+		for _, part := range list {
+			label := part.Name
+			if part.Asset == "" {
+				if label == "Text" || label == "Array" {
+					label = e.say(label)
+				}
+			} else if part.Missing {
+				label = e.say(label) + " · " + part.Asset
+			} else if kind, name, ok := strings.Cut(label, " · "); ok {
+				label = e.say(strings.ToUpper(kind[:1])+kind[1:]) + " · " + name
+			}
+			note := fileSize(int64(part.RAM))
+			if part.GPU > 0 {
+				note += "   ·   GPU " + fileSize(int64(part.GPU))
+			}
+			if part.Owners > 1 {
+				note = e.say("Shared") + " × " + strconv.Itoa(part.Owners) + "   ·   " + note
+			}
+			if part.Missing {
+				note = "—"
+			}
+			rows = append(rows, sheetRow{label: label, raw: true, note: note})
+		}
+	}
+	v.showReport(e, "Object usage", "Shared resources are divided among the objects that reference them.", rows, o)
+}
+
+func (v *profilerPanel) overview(e *studio) {
+	r := &v.sample.report
+	rows := []sheetRow{}
+	section := func(name string) { rows = append(rows, sheetRow{heading: true, label: name}) }
+	line := func(name, note string) { rows = append(rows, sheetRow{label: name, note: note}) }
+	size := func(name string, n uint64) { line(name, fileSize(int64(n))) }
+	section("Scene objects")
+	line("Scene", r.Scene)
+	var biggest, slowest *objectUsage
+	for i := range r.Objects {
+		o := &r.Objects[i]
+		if biggest == nil || o.RAM > biggest.RAM {
+			biggest = o
+		}
+		if slowest == nil || o.ScriptNS+o.LogicNS > slowest.ScriptNS+slowest.LogicNS {
+			slowest = o
+		}
+	}
+	if biggest != nil && r.SceneRAM > 0 {
+		line("Highest RAM", biggest.Name+fmt.Sprintf("   ·   %.1f%%", float64(biggest.RAM)*100/float64(r.SceneRAM)))
+	}
+	if slowest != nil && r.Ticks > 0 && slowest.ScriptCalls+slowest.LogicCalls > 0 {
+		line("Most logic time", slowest.Name+"   ·   "+usageTime((slowest.ScriptNS+slowest.LogicNS)/int64(r.Ticks)))
+	}
+	line("Objects", strconv.Itoa(len(r.Objects)))
+	size("RAM estimate", r.SceneRAM)
+	if r.RAMChange != nil {
+		line("RAM change since last sample", profileDelta(*r.RAMChange))
+	}
+	size("GPU upload estimate", r.UploadBytes)
+	line("Triangles", strconv.Itoa(r.Triangles))
+	line("Unloaded assets", strconv.Itoa(r.MissingAssets))
+	line("Play ticks sampled", strconv.FormatUint(r.Ticks, 10))
+	section("Studio process")
+	metrics := v.metrics()
+	for _, m := range metrics[1:4] {
+		line(m[0], m[1])
+	}
+	line("Heap objects", strconv.FormatUint(r.HeapObjects, 10))
+	line("GC cycles", strconv.FormatUint(r.GCCycles, 10))
+	line("Sample duration", fmt.Sprintf("%.2f s", r.SampleSeconds))
+	section("Renderer")
+	if g := r.Renderer; g != nil {
+		size("Device VRAM", g.VRAMBytes)
+		if g.BudgetBytes > 0 {
+			size("VRAM budget", g.BudgetBytes)
+		}
+		if g.HeapBudgetBytes > 0 {
+			size("Device heap", g.HeapBytes)
+			size("Device heap budget", g.HeapBudgetBytes)
+		}
+		size("Meshes", g.MeshBytes)
+		size("Textures", g.TextureBytes)
+		size("Render targets", g.TargetBytes)
+		size("Shadows", g.ShadowBytes)
+		line("Dropped mip levels", strconv.FormatUint(g.DroppedMips, 10))
+		line("Over-budget uploads", strconv.FormatUint(g.OverBudget, 10))
+		if g.Frames > 0 && r.SampleSeconds > 0 {
+			line("Viewport frames", fmt.Sprintf("%d  ·  %.1f fps", g.Frames, float64(g.Frames)/r.SampleSeconds))
+			line("Draw calls per frame", fmt.Sprintf("%.1f", float64(g.Draws)/float64(g.Frames)))
+			line("Instances per frame", fmt.Sprintf("%.1f", float64(g.Instances)/float64(g.Frames)))
+		}
+	} else {
+		line("Renderer unavailable", "—")
+	}
+	v.showReport(e, "Performance overview", "CPU uses one core as 100%. Object estimates exclude engine overhead.", rows, nil)
+}

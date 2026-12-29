@@ -38,7 +38,16 @@ func playTools() []mcpstdio.Tool {
 		"expect": map[string]any{"type": "string", "description": "Optional check from trogon_inspect, evaluated after this hold."},
 	}, "action", "ticks")
 	explore := object(map[string]any{"ticks": map[string]any{"type": "integer", "minimum": 1, "maximum": 36000, "default": studio.AgentTicks, "description": "Ticks per exploration seed."}})
+	profile := object(map[string]any{
+		"sort":               map[string]any{"type": "string", "enum": []string{"ram", "gpu", "triangles", "components", "logic"}},
+		"query":              map[string]any{"type": "string", "maxLength": 128},
+		"object":             map[string]any{"type": "string", "description": "An exact object ID for component and resource details."},
+		"limit":              map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+		"offset":             map[string]any{"type": "integer", "minimum": 0},
+		"baseline_ram_bytes": map[string]any{"type": "integer", "minimum": 0},
+	})
 	return []mcpstdio.Tool{
+		{Name: "trogon_profile", Description: "Rank objects in the pinned scene at the current tick. Replay accepted inputs privately to time graphs and scripts. Asset and device data may be unavailable headlessly. Pass the previous scene_ram_bytes to calculate the change.", InputSchema: profile},
 		{Name: "trogon_regressions", Description: "Run saved regression tests against the current scene and scripts. Return pass, failure tick and source location.", InputSchema: empty},
 		{Name: "trogon_inspect", Description: "Read player state, available inputs, checks and limits. 2D boxes are [minX,minY,maxX,maxY].", InputSchema: empty},
 		{Name: "trogon_step", Description: "Apply one input to the private session and return its updated state and report. Steps accumulate until reset.", InputSchema: step},
@@ -137,6 +146,12 @@ func callPlayTool(ctx context.Context, play *studio.PlaySession, name string, ar
 		return jsonv2.Unmarshal(args, dst, jsonv2.RejectUnknownMembers(true))
 	}
 	switch name {
+	case "trogon_profile":
+		var q agent.PlayProfileParams
+		if err := decode(&q); err != nil {
+			return nil, err
+		}
+		return play.Profile(ctx, q)
 	case "trogon_step":
 		var move studio.AgentStep
 		if err := decode(&move); err != nil {

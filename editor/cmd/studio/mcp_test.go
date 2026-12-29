@@ -31,13 +31,18 @@ func TestAgentPlaytestMCP(t *testing.T) {
 {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"trogon_reset"}}
 {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"trogon_explore","arguments":{"ticks":200}}}
 {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"wrong_tool"}}
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"trogon_step","arguments":{"action":"right","ticks":3}}}
+{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"limit":2,"sort":"ram","baseline_ram_bytes":1}}}
+{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"trogon_inspect"}}
+{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"scene":"other.scene"}}}
+{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"limit":1000}}}
 `
 	var out bytes.Buffer
 	if err := runPlaytestMCP(t.Context(), studio.NewPlaySession(root, project.FirstScene, "2d"), bytes.NewBufferString(requests), &out); err != nil {
 		t.Fatal(err)
 	}
 	dec := json.NewDecoder(&out)
-	for i := 0; i < 13; i++ {
+	for i := 0; i < 18; i++ {
 		var msg struct {
 			ID     int
 			Error  *mcpstdio.Error
@@ -54,13 +59,13 @@ func TestAgentPlaytestMCP(t *testing.T) {
 			t.Fatal(i, msg)
 		}
 		r := msg.Result
-		if i == 1 && r.ProtocolVersion != "2025-11-25" || i == 2 && len(r.Tools) != 7 {
+		if i == 1 && r.ProtocolVersion != "2025-11-25" || i == 2 && len(r.Tools) != 8 {
 			t.Fatal(i, r)
 		}
 		if i < 3 || i == 12 {
 			continue
 		}
-		if r.IsError != (i == 3 || i == 4 || i == 6) || len(r.Content) != 1 {
+		if r.IsError != (i == 3 || i == 4 || i == 6 || i == 16 || i == 17) || len(r.Content) != 1 {
 			t.Fatal(i, r)
 		}
 		if r.IsError {
@@ -71,6 +76,14 @@ func TestAgentPlaytestMCP(t *testing.T) {
 			t.Fatal(err)
 		}
 		switch i {
+		case 14:
+			if v["scope"] != "saved_replay" || v["tick"] != float64(3) || v["timed_ticks"] != float64(3) || v["scene_ram_bytes"].(float64)-1 != v["ram_change_bytes"] || len(v["objects"].([]any)) != 2 {
+				t.Fatal(v)
+			}
+		case 15:
+			if v["tick"] != float64(3) || v["steps"] != float64(1) {
+				t.Fatal("profile moved interactive session", v)
+			}
 		case 5, 10:
 			if v["player"] != "Player" || v["tick"] != float64(0) {
 				t.Fatal(v)

@@ -167,6 +167,7 @@ var surfaceTypes = map[string]reflect.Type{
 	"PlayBackParams":     reflect.TypeFor[agent.PlayBackParams](),
 	"PlayDoParams":       reflect.TypeFor[agent.PlayDoParams](),
 	"PlayEditParams":     reflect.TypeFor[agent.PlayEditParams](),
+	"PlayProfileParams":  reflect.TypeFor[agent.PlayProfileParams](),
 	"PlayEvent":          reflect.TypeFor[agent.PlayEvent](),
 	"PlayLog":            reflect.TypeFor[agent.PlayLog](),
 	"PlayLookParams":     reflect.TypeFor[agent.PlayLookParams](),

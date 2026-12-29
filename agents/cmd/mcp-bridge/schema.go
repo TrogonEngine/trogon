@@ -68,6 +68,7 @@ var inputs = map[string]any{
 	agent.MethodFilesHistory:         agent.FilesHistoryParams{},
 	agent.MethodFilesRead:            agent.FilesReadParams{},
 	agent.MethodFilesRestore:         agent.FilesRestoreParams{},
+	agent.MethodPlayProfile:          agent.PlayProfileParams{},
 	agent.MethodPlayHistory:          struct{}{},
 	agent.MethodPlayEdit:             agent.PlayEditParams{},
 	agent.MethodPlayLook:             agent.PlayLookParams{},

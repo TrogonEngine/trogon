@@ -1281,6 +1281,7 @@ func (e *studio) advance(ticks int) {
 			return
 		}
 		if e.runtimeMCP != nil {
+			e.runtimeMCP.profileTick()
 			e.runtimeEvents(wasDone)
 		}
 		if e.play.Tick <= maxPreviewTicks && e.canShareRuntime() {

@@ -107,7 +107,7 @@ func TestAttachBeforeGameStarts(t *testing.T) {
 		t.Fatal(out.String())
 	}
 	var listing struct{ Result struct{ Tools []tool } }
-	if err := json.Unmarshal([]byte(lines[1]), &listing); err != nil || len(listing.Result.Tools) != 1 || listing.Result.Tools[0].Name != "play" || !strings.Contains(lines[1], `"enum":["look","do","mark","back","try","release","history","edit","visual"]`) {
+	if err := json.Unmarshal([]byte(lines[1]), &listing); err != nil || len(listing.Result.Tools) != 1 || listing.Result.Tools[0].Name != "play" || !strings.Contains(lines[1], `"enum":["look","do","mark","back","try","release","history","edit","profile","visual"]`) {
 		t.Fatal(lines[1], err)
 	}
 	if !strings.Contains(lines[2], "enable sharing") || !strings.Contains(lines[2], `"isError":true`) {
