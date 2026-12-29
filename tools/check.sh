@@ -163,12 +163,14 @@ test-editor() {
 	CGO_ENABLED=0 go test "${flags[@]}" ./editor/... || bad test-editor
 }
 
-# render_part i n: every n-th test of render's main package from the i-th.
+# Split the thousands of DXIL variants across all parts. Other top-level
+# tests stay on every n-th line of the list, starting at i.
 render_part() {
 	local names
-	names=$(awk -v i="$1" -v n="$2" 'NR % n == i % n' "$tmp/render.list" | paste -sd'|')
+	names=$(awk -v i="$1" -v n="$2" '$0 == "TestDXILTargets" || NR % n == i % n' "$tmp/render.list" | paste -sd'|')
 	[ -n "$names" ] || { echo "no tests in part $1/$2"; return 1; }
-	(cd render && "$tmp/render.test" "${flags[@]/#-/-test.}" -test.run "^($names)\$" > "$tmp/render.$1.log" 2>&1)
+	(cd render && "$tmp/render.test" "${flags[@]/#-/-test.}" -test.run "^($names)\$" \
+		-dxil.shard="$1" -dxil.shards="$2" > "$tmp/render.$1.log" 2>&1)
 	local status=$?
 	[ $status = 0 ] || cat "$tmp/render.$1.log"
 	echo "render part $1/$2: $(tail -n 1 "$tmp/render.$1.log")"
