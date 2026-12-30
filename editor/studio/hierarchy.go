@@ -63,7 +63,33 @@ type keptOrder struct {
 	refreshes, changes    uint64
 	order, parents, depth []int
 	holds                 []bool
+	find                  keptFind
 }
+
+// keptFind belongs to one scene order. Keep just one byte per node, even
+// for a search that shows the entire scene. Callers may edit their rows.
+type keptFind struct {
+	query            string
+	view             findView
+	matches, visible int
+	nodes            []nodeMatch
+}
+
+// These can change the searchable labels without changing the scene.
+type findView struct {
+	language int
+	reports  int // asset reports can rename meshes
+	types    int // registered component types
+	flat     bool
+}
+
+type nodeMatch uint8
+
+const (
+	noMatch nodeMatch = iota
+	matchAncestor
+	directMatch
+)
 
 // A treeRow is a row of the panel. faint marks a parent that shows only
 // because the search found something under it.
@@ -85,34 +111,25 @@ func (e *studio) treeRows() []treeRow {
 	return rows
 }
 
-// hierarchyRows counts direct matches in the same pass that includes their
-// ancestors. A negative count means the search field is empty.
+// hierarchyRows returns the visible rows and the number of direct matches.
+// A negative count means the search field is empty.
 func (e *studio) hierarchyRows() ([]treeRow, int) {
-	order, parents := e.sceneOrder()
+	order, _ := e.sceneOrder()
 	depth, holds := e.tree.kept.depth, e.tree.kept.holds
-	if found := e.finder(); found != nil {
-		hit, keep := make([]bool, len(e.nodes)), make([]bool, len(e.nodes))
-		matches, visible := 0, 0
-		for _, i := range slices.Backward(order) { // children come after their parent
-			if found(i) {
-				hit[i], keep[i] = true, true
-				matches++
-			}
-			if keep[i] {
-				visible++
-				if p := parents[i]; p >= 0 {
-					keep[p] = true
-				}
-			}
+	if query := strings.TrimSpace(e.tree.query); query != "" {
+		f := e.searchOrder(query)
+		if f.visible == 0 {
+			return []treeRow{}, 0
 		}
-		rows := make([]treeRow, 0, visible)
+		rows := make([]treeRow, 0, f.visible)
 		for _, i := range order {
-			if keep[i] {
-				rows = append(rows, treeRow{index: i, depth: depth[i], open: true, faint: !hit[i]})
+			if f.nodes[i] != noMatch {
+				rows = append(rows, treeRow{index: i, depth: depth[i], open: true, faint: f.nodes[i] == matchAncestor})
 			}
 		}
-		return rows, matches
+		return rows, f.matches
 	}
+	e.tree.kept.find = keptFind{}
 	rows := make([]treeRow, 0, len(order))
 	closed := -1 // the depth of the folded parent that hides what follows
 	for _, i := range order {
@@ -129,16 +146,55 @@ func (e *studio) hierarchyRows() ([]treeRow, int) {
 	return rows, -1
 }
 
+// searchOrder counts direct hits and opens their ancestors. Edits and
+// refreshes replace keptOrder. Play reuses the order across moving frames,
+// so it always reads the current nodes and components.
+func (e *studio) searchOrder(query string) keptFind {
+	c := &e.tree.kept
+	view := findView{language: e.options().Language, reports: e.out.reports, types: e.store().Types().Len(), flat: e.flat}
+	// A longer query can only lose matches, including for component
+	// names where dots and underscores are replaced by spaces.
+	refine := false
+	if e.play == nil && c.find.query != "" && c.find.view == view {
+		if query == c.find.query {
+			return c.find
+		}
+		refine = strings.HasPrefix(query, c.find.query)
+	}
+	found := e.nodeFinder(query)
+	f := keptFind{query: query, view: view, nodes: make([]nodeMatch, len(e.nodes))}
+	for _, i := range slices.Backward(c.order) { // children come after their parent
+		if (!refine || c.find.nodes[i] == directMatch) && found(i) {
+			f.nodes[i] = directMatch
+			f.matches++
+		}
+		if f.nodes[i] != noMatch {
+			f.visible++
+			if p := c.parents[i]; p >= 0 {
+				f.nodes[p] = matchAncestor
+			}
+		}
+	}
+	if e.play == nil {
+		c.find = f
+	}
+	return f
+}
+
 // plainWords writes a component's name the way people type it.
 var plainWords = strings.NewReplacer("_", " ", ".", " ")
 
 // finder returns the test of the search field, or nil while it is empty. It
 // matches the name of an object, what it is, and its components.
 func (e *studio) finder() func(int) bool {
-	query := plainText(strings.TrimSpace(e.tree.query))
+	return e.nodeFinder(strings.TrimSpace(e.tree.query))
+}
+
+func (e *studio) nodeFinder(query string) func(int) bool {
 	if query == "" {
 		return nil
 	}
+	query = plainText(query)
 	st, word := e.store(), plainWords.Replace(query)
 	var kinds []core.ComponentID
 	for i := range st.Types().Len() {

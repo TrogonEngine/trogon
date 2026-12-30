@@ -10,10 +10,12 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/editor/map2d"
 )
 
 var half = vec{.5, .5, .5}
@@ -530,5 +532,93 @@ func TestHierarchyFindAfterReparent(t *testing.T) {
 	s.tree.query = "unrelated"
 	if rows, count := s.hierarchyRows(); count != 0 || len(rows) != 0 {
 		t.Fatalf("empty result: %v, count %d", rows, count)
+	}
+}
+
+func TestHierarchyFindRefine(t *testing.T) {
+	s := familyStudio(t)
+	s.tree.query = "Box"
+	if _, n := s.hierarchyRows(); n != 5 {
+		t.Fatalf("initial matches %d", n)
+	}
+	s.tree.query += " 3"
+	want, n := s.hierarchyRows()
+	if n != 1 || len(want) != 3 || !want[0].faint || !want[1].faint || want[2].faint {
+		t.Fatalf("narrowed to %d matches, rows %+v", n, want)
+	}
+	// Stepping discards the ancestor rows in place. A repaint still needs them.
+	s.stepFound(1)
+	isCurrent(t, s, 3)
+	if rows, n := s.hierarchyRows(); n != 1 || !slices.Equal(rows, want) {
+		t.Fatalf("after stepping got %d matches, rows %+v", n, rows)
+	}
+	for _, tc := range []struct {
+		query   string
+		matches int
+	}{
+		{"Box 30", 0}, {"Box", 5}, {"gfx.mesh", 5}, {"gfx.mesh_instance", 5}, {"  ", -1},
+	} {
+		s.tree.query = tc.query
+		if _, n := s.hierarchyRows(); n != tc.matches {
+			t.Fatalf("%q got %d matches, want %d", tc.query, n, tc.matches)
+		}
+	}
+}
+
+func TestHierarchyFindLabels(t *testing.T) {
+	s := familyStudio(t)
+	opts := DefaultSettings()
+	s.scoped = &opts
+	opts.Language = langEnglish
+	s.tree.query = "cubo"
+	if _, n := s.hierarchyRows(); n != 0 {
+		t.Fatalf("matches in English %d", n)
+	}
+	opts.Language = langPortuguese
+	if _, n := s.hierarchyRows(); n != 5 {
+		t.Fatalf("matches in Portuguese %d", n)
+	}
+	s.nodes[0].mesh.Mesh = uuid.UUID{}
+	s.nodes[0].role = map2d.Goal
+	s.tree.query = "Goal"
+	if _, n := s.hierarchyRows(); n != 0 {
+		t.Fatalf("matches in 3D %d", n)
+	}
+	s.flat = true
+	if _, n := s.hierarchyRows(); n != 1 {
+		t.Fatalf("matches in 2D %d", n)
+	}
+	mesh := worldtest.ID(42)
+	s.nodes[0].mesh.Mesh = mesh
+	s.library = &library{sourceNames: map[uuid.UUID]string{mesh: "tree.glb"}}
+	s.tree.query = "folha"
+	if _, n := s.hierarchyRows(); n != 0 {
+		t.Fatalf("matches before asset rename %d", n)
+	}
+	s.library.sourceNames[mesh] = "folha.glb"
+	s.out.reports++
+	if _, n := s.hierarchyRows(); n != 1 {
+		t.Fatalf("matches after asset rename %d", n)
+	}
+}
+
+func TestHierarchyFindDuringPlay(t *testing.T) {
+	s := familyStudio(t)
+	s.execute(keyPlay, false)
+	if s.play == nil {
+		t.Fatal(s.status)
+	}
+	defer s.endSim()
+	defer s.execute(keyPlay, false)
+	s.tree.query = "gfx.mesh_instance"
+	if _, n := s.hierarchyRows(); n != 5 {
+		t.Fatalf("matches at start of Play %d", n)
+	}
+	// The running world can change while the panel keeps the same order.
+	st := s.store()
+	obj, _ := st.Lookup(worldtest.ID(3))
+	treeMust(t, st.Remove(obj, gfx.MeshInstanceComponentID))
+	if _, n := s.hierarchyRows(); n != 4 {
+		t.Fatalf("matches after removing a component in Play %d", n)
 	}
 }
