@@ -132,26 +132,49 @@ func (f findFilter) candidates(ents Entities, after uuid.UUID, visit func(uuid.U
 	}
 }
 
-// storeCandidates only asks about the requested components. Reading the UUID
-// after filtering avoids a round trip through the stable-ID index for misses.
+func (f findFilter) matchesName(s world.Store, names world.Accessor, e world.Entity) bool {
+	var name *world.Name
+	if names != nil {
+		name, _ = names.Get(e).(*world.Name)
+	} else {
+		name, _ = s.Get(e, world.NameComponentID).(*world.Name)
+	}
+	return name != nil && textmatch.Contains(name.Text.String(), f.name, strings.ToLower)
+}
+
 func (f findFilter) storeCandidates(s world.Store, after uuid.UUID, inBounds func(world.Entity) bool, visit func(uuid.UUID) bool) {
-	start, n := 0, s.Len()
+	start, end := 0, s.Len()
 	if after != (uuid.UUID{}) {
-		start = sort.Search(n, func(i int) bool { return s.ID(s.At(i)).Compare(after) > 0 })
+		start = sort.Search(end, func(i int) bool { return s.ID(s.At(i)).Compare(after) > 0 })
+	}
+	// Resolve the name column once. Custom stores can still use Get.
+	var names world.Accessor
+	if f.name != "" {
+		if r, ok := s.(world.Resolver); ok {
+			names = r.Resolve(world.NameComponentID)
+		}
+	}
+
+	// A short page over a common component can finish before a query would
+	// pay for itself. Probe a few rows, then query only the unvisited suffix.
+	const probe = 8
+	var ordered world.OrderedRows
+	if len(f.with) != 0 && end-start > probe {
+		ordered, _ = s.(world.OrderedRows)
+		if ordered != nil {
+			end = start + probe
+		}
 	}
 rows:
-	for i := start; i < n; i++ {
+	for i := start; i < end; i++ {
 		e := s.At(i)
 		for _, c := range f.with {
 			if !s.Has(e, c.ID) {
 				continue rows
 			}
 		}
-		if f.name != "" {
-			name, _ := s.Get(e, world.NameComponentID).(*world.Name)
-			if name == nil || !textmatch.Contains(name.Text.String(), f.name, strings.ToLower) {
-				continue
-			}
+		if f.name != "" && !f.matchesName(s, names, e) {
+			continue
 		}
 		if inBounds != nil && !inBounds(e) {
 			continue
@@ -160,6 +183,26 @@ rows:
 			return
 		}
 	}
+	if ordered == nil {
+		return
+	}
+	ids := make([]core.ComponentID, len(f.with))
+	for i, c := range f.with {
+		ids[i] = c.ID
+	}
+	if f.name == "" && inBounds == nil {
+		ordered.EachOrdered(ids, end, func(_ world.Entity, id uuid.UUID) bool { return visit(id) })
+		return
+	}
+	ordered.EachOrdered(ids, end, func(e world.Entity, id uuid.UUID) bool {
+		if f.name != "" && !f.matchesName(s, names, e) {
+			return true
+		}
+		if inBounds != nil && !inBounds(e) {
+			return true
+		}
+		return visit(id)
+	})
 }
 
 func intersects(b *agent.Bounds, lo, hi [3]float32) bool {
