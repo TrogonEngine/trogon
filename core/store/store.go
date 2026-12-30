@@ -29,7 +29,7 @@ type slot struct {
 	ct  *world.ComponentType
 	id  ecs.ID
 	typ reflect.Type // T, to box pointers into Ark storage as *T
-	acc *access      // for views; see Resolve
+	acc slotAccess   // for Get and views; see Resolve
 }
 
 // slotTable is every slot, in the order of the store's types once synced.
@@ -39,6 +39,13 @@ type slotTable struct {
 	index     [256]int16 // by Ark ID: the index in slots, -1 for a type not in it
 }
 
+// Store.Get validates the handle before resolving a potentially new slot.
+// Views resolve their slot once and validate each handle in Get.
+type slotAccess interface {
+	world.Accessor
+	getLive(ecs.Entity) any
+}
+
 // access is one component type resolved for a view: world.Accessor.
 type access struct {
 	s   *Store
@@ -46,20 +53,46 @@ type access struct {
 	typ reflect.Type
 }
 
-// Local transforms are accessed in bulk by projection systems. The typed
-// Ark map checks for the component and gets its address in a single lookup.
-type localAccess access
+// Scene queries read these columns in bulk. A typed Ark map checks for
+// presence and gets the pointer in one lookup without reflection.
+type column[T any] struct {
+	s    *Store
+	data *ecs.Map[T]
+}
 
-func (c *localAccess) Get(e world.Entity) any {
+func (c *column[T]) Get(e world.Entity) any {
 	if a, ok := c.s.ark(e); ok {
-		if p := c.s.hier.xf.GetUnchecked(a); p != nil {
-			return p
-		}
+		return c.getLive(a)
 	}
 	return nil
 }
 
-func (c *localAccess) Has(e world.Entity) bool { return (*access)(c).Has(e) }
+func (c *column[T]) getLive(a ecs.Entity) any {
+	if p := c.data.GetUnchecked(a); p != nil {
+		return p
+	}
+	return nil
+}
+
+func (c *column[T]) Has(e world.Entity) bool {
+	a, ok := c.s.ark(e)
+	return ok && c.data.HasUnchecked(a)
+}
+
+func (s *Store) accessor(sl *slot) slotAccess {
+	switch sl.typ {
+	case reflect.TypeFor[world.Transform]():
+		return &column[world.Transform]{s, s.hier.xf}
+	case reflect.TypeFor[world.Parent]():
+		return &column[world.Parent]{s, s.hier.par}
+	case reflect.TypeFor[world.GlobalTransform]():
+		return &column[world.GlobalTransform]{s, s.hier.gx}
+	case reflect.TypeFor[world.Name]():
+		return &column[world.Name]{s, ecs.NewMap[world.Name](s.w)}
+	default:
+		return &access{s: s, id: sl.id, typ: sl.typ}
+	}
+}
 
 // Get implements world.Accessor. It does not allocate.
 func (c *access) Get(e world.Entity) any {
@@ -67,6 +100,10 @@ func (c *access) Get(e world.Entity) any {
 	if !ok {
 		return nil
 	}
+	return c.getLive(a)
+}
+
+func (c *access) getLive(a ecs.Entity) any {
 	u := c.s.w.Unsafe()
 	if !u.HasUnchecked(a, c.id) {
 		return nil
@@ -96,13 +133,10 @@ type entry struct {
 // the depth-sorted hierarchy, and typed access to components that are
 // registered at run time by schema.
 //
-// Components registered through world.Types are reached through Ark's
-// Unsafe API by Ark component ID; Get boxes the pointer Ark returns as a
-// *T in an any, with reflect.NewAt. That is the one use of reflection at
-// run time: it neither walks nor copies the value and does not allocate.
-// Views resolve their component type once (world.Resolver). The engine's
-// own transform components, used every tick by propagation, are reached
-// through typed ecs.Maps instead.
+// Get and resolved views read names, parent links and transforms through
+// typed ecs.Maps. For dynamic components, Ark's Unsafe API supplies a
+// pointer that reflect.NewAt boxes as a *T without copying or allocating.
+// Views resolve their component type once (world.Resolver).
 //
 // Like every world.Store it is used on the goroutine that drives the App,
 // with one exception: systems that the scheduler runs at the same time
@@ -170,7 +204,6 @@ func NewStore(types *world.Types) *Store {
 		index: map[uuid.UUID]ecs.Entity{},
 	}
 	s.syncSlots()
-	s.hier.init(w)
 	return s
 }
 
@@ -191,8 +224,12 @@ func (s *Store) syncSlots() {
 			continue
 		}
 		sl := slot{ct: ct, id: ecs.TypeID(s.w, ct.GoType()), typ: ct.GoType()}
-		sl.acc = &access{s: s, id: sl.id, typ: sl.typ}
 		slots = slices.Insert(slots, j, sl)
+	}
+	// Register the supplied types first to preserve Ark's component order.
+	// Scene accessors then share the hierarchy's typed column maps.
+	if s.slots.Load() == nil {
+		s.hier.init(s.w)
 	}
 	t := &slotTable{slots: slots}
 	hasCollider, hasGlobal := false, false
@@ -200,6 +237,9 @@ func (s *Store) syncSlots() {
 		t.index[i] = -1
 	}
 	for j := range slots {
+		if slots[j].acc == nil {
+			slots[j].acc = s.accessor(&slots[j])
+		}
 		t.index[slots[j].id.Index()] = int16(j)
 		switch slots[j].ct.ID() {
 		case physics.ColliderComponentID:
@@ -225,9 +265,6 @@ func (s *Store) loadSlots() []slot {
 // Resolve implements world.Resolver.
 func (s *Store) Resolve(c core.ComponentID) world.Accessor {
 	if sl := s.slot(c); sl != nil {
-		if c == world.TransformComponentID && sl.typ == reflect.TypeFor[world.Transform]() {
-			return (*localAccess)(sl.acc)
-		}
 		return sl.acc
 	}
 	return nil
@@ -238,6 +275,11 @@ func (s *Store) Resolve(c core.ComponentID) world.Accessor {
 func (s *Store) slot(c core.ComponentID) *slot {
 	for range 2 {
 		slots := s.loadSlots()
+		// The built-in world IDs start at one and are usually contiguous.
+		// A partial or extended registry still uses the ordered lookup.
+		if c > 0 && c <= core.ComponentID(len(slots)) && slots[c-1].ct.ID() == c {
+			return &slots[c-1]
+		}
 		// Not slices.BinarySearchFunc, which copies a slot a step.
 		lo, hi := 0, len(slots)
 		for lo < hi {
@@ -587,11 +629,10 @@ func (s *Store) Get(e world.Entity, c core.ComponentID) any {
 	if !ok {
 		return nil
 	}
-	sl := s.slot(c)
-	if sl == nil || !s.w.Unsafe().HasUnchecked(a, sl.id) {
-		return nil
+	if sl := s.slot(c); sl != nil {
+		return sl.acc.getLive(a)
 	}
-	return s.box(sl, a)
+	return nil
 }
 
 // box returns a pointer to a's component of slot sl as a *T in an any. a
