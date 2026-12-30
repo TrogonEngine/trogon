@@ -262,3 +262,18 @@ func BenchmarkHierarchyEdit(b *testing.B) {
 		s.treeRows()
 	}
 }
+
+// BenchmarkHierarchyTyping adds and removes characters in a 10k-node scene.
+// Each iteration measures one changed query, including broadening the search.
+func BenchmarkHierarchyTyping(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	queries := [...]string{"marker 9", "marker 99", "marker 999", "marker 9999", "marker 999", "marker 99"}
+	i := 0
+	s.treeRows()
+	b.ReportAllocs()
+	for b.Loop() {
+		s.tree.query = queries[i]
+		s.treeRows()
+		i = (i + 1) % len(queries)
+	}
+}

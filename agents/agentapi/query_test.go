@@ -309,6 +309,9 @@ func BenchmarkEntityFindStore(b *testing.B) {
 		pos := [3]float32{float32(i % 100), 0, float32(i / 100)}
 		cmds[i] = agent.BatchCommand{Op: agent.OpSpawn, Entity: id(i + 1), Name: fmt.Sprint("Crate ", i),
 			Components: map[string]map[string]json.RawMessage{"world.transform": {"position": raw(pos)}}}
+		if i%1000 == 0 {
+			cmds[i].Components["world.sibling_order"] = map[string]json.RawMessage{}
+		}
 	}
 	if resp, err := s.call(agent.MethodCmdBatch, raw(agent.BatchParams{World: "edit:f", Commands: cmds})); err != nil || resp.Error != nil {
 		b.Fatalf("seed: %v %+v", err, resp.Error)
@@ -320,6 +323,8 @@ func BenchmarkEntityFindStore(b *testing.B) {
 	}{
 		{"name", agent.EntityFindParams{Name: "CRATE 9999"}, 1},
 		{"component", agent.EntityFindParams{With: []string{"world.editor_info"}}, 0},
+		{"rare", agent.EntityFindParams{With: []string{"world.sibling_order"}}, 10},
+		{"rareBounds", agent.EntityFindParams{With: []string{"world.transform", "world.sibling_order"}, Bounds: &agent.Bounds{Min: [3]float32{0, 0, 40}, Max: [3]float32{0, 0, 40}}}, 1},
 		{"both", agent.EntityFindParams{Name: "crate 9999", With: []string{"world.transform"}}, 1},
 		{"bounds", agent.EntityFindParams{Bounds: &agent.Bounds{Min: [3]float32{77, 0, 88}, Max: [3]float32{77, 0, 88}}}, 1},
 		{"last", agent.EntityFindParams{Name: "crate", Cursor: "1." + id(9999).String()}, 1},
