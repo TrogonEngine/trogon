@@ -98,3 +98,76 @@ func TestCompareUUID(t *testing.T) {
 		}
 	}
 }
+
+// A mesh expands to several triangles with the same ID. A character can
+// also share a collider ID. The previous order must preserve all ties even
+// if a new scan changes the IDs without changing its length.
+func TestShapeOrder(t *testing.T) {
+	var sp space
+	r := rand.New(rand.NewPCG(4, 29))
+	var order []int32
+	check := func(scan []shape) {
+		t.Helper()
+		want := slices.Clone(scan)
+		slices.SortStableFunc(want, byID)
+		got := slices.Clone(scan)
+		order = sp.sortShapes(got, order)
+		if !slices.Equal(got, want) {
+			t.Fatalf("sort differed from stable ID order for %d shapes", len(scan))
+		}
+	}
+	for _, n := range []int{0, 1, 2, 3, 256, 256, 0, 256, 17} {
+		scan := make([]shape, n)
+		for i := range scan {
+			scan[i] = shape{id: uuid.UUID{byte(r.IntN(32))}, rev: uint32(i)}
+		}
+		check(scan)
+		check(scan)
+		r.Shuffle(n, func(i, j int) { scan[i], scan[j] = scan[j], scan[i] })
+		check(scan)
+		for i := range scan {
+			scan[i].id = uuid.UUID{1}
+		}
+		check(scan)
+	}
+}
+
+// Include a removed platform, a new one, a changed one, and a moving mesh
+// with no triangles available. Only complete matches may push a character.
+func TestPlatformPushRanges(t *testing.T) {
+	platform := func(id byte) shape { return shape{id: uuid.UUID{id}, box: true} }
+	var sp space
+	for _, id := range []byte{1, 3, 4, 5, 6, 8, 10} {
+		sp.prior = append(sp.prior, platform(id))
+	}
+	for _, id := range []byte{8, 3, 7, 4, 2, 6, 5, 9} {
+		sh := platform(id)
+		sh.center[0] = .25
+		if id == 5 {
+			sh.rev++
+		}
+		if id == 6 {
+			sh.isMesh = true
+		}
+		sp.kin = append(sp.kin, sh)
+	}
+	for _, id := range []byte{2, 3, 3, 3, 4, 5, 7, 8, 8, 9} {
+		sp.dyn = append(sp.dyn, platform(id))
+	}
+	sp.collectPushes(true)
+	var want []translation
+	for _, x := range []struct {
+		id         byte
+		first, end int
+	}{{3, 1, 4}, {4, 4, 5}, {8, 7, 9}} {
+		want = append(want, translation{id: uuid.UUID{x.id}, first: x.first, end: x.end, dir: vec3{1, 0, 0}, distance: .25})
+	}
+	if !slices.Equal(sp.pushes, want) {
+		t.Fatalf("push ranges got %+v, want %+v", sp.pushes, want)
+	}
+	slices.Reverse(sp.kin)
+	sp.collectPushes(false)
+	if len(sp.pushes) != 0 || !slices.IsSortedFunc(sp.kin, byID) {
+		t.Fatal("platform state left stale after removing the last character")
+	}
+}

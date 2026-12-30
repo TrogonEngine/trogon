@@ -4,7 +4,6 @@ package physics
 
 import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
-	"slices"
 	"uuid"
 )
 
@@ -15,16 +14,29 @@ type translation struct {
 	distance   float32
 }
 
-func (sp *space) collectPushes() {
-	slices.SortFunc(sp.kin, byID)
+func (sp *space) collectPushes(hasCharacters bool) {
+	// Rigid bodies also need current and prior platforms in ID order.
+	// Only character motion needs the list of pushes.
+	sp.kinOrder = sp.sortShapes(sp.kin, sp.kinOrder)
 	sp.pushes = sp.pushes[:0]
+	if !hasCharacters {
+		return
+	}
+	// All three lists are ordered by ID. Advance to each platform once,
+	// keeping the first matching dynamic shape (a mesh can have many).
+	prior, start := 0, 0
 	for i := range sp.kin {
 		now := &sp.kin[i]
-		n, ok := slices.BinarySearchFunc(sp.prior, *now, byID)
-		if !ok {
+		for prior < len(sp.prior) && compareUUID(sp.prior[prior].id, now.id) < 0 {
+			prior++
+		}
+		if prior == len(sp.prior) {
+			break
+		}
+		prev := &sp.prior[prior]
+		if prev.id != now.id {
 			continue
 		}
-		prev := &sp.prior[n]
 		if prev.rot != now.rot || prev.half != now.half || prev.mesh != now.mesh || prev.rev != now.rev || prev.box != now.box || prev.radius != now.radius ||
 			!now.sameSolid(prev) {
 			continue
@@ -37,8 +49,13 @@ func (sp *space) collectPushes() {
 		if l < 1e-6 || l > maxCarry { // still, or it jumped, as for carry
 			continue
 		}
-		start, ok := slices.BinarySearchFunc(sp.dyn, *now, byID)
-		if !ok {
+		for start < len(sp.dyn) && compareUUID(sp.dyn[start].id, now.id) < 0 {
+			start++
+		}
+		if start == len(sp.dyn) {
+			break
+		}
+		if sp.dyn[start].id != now.id {
 			continue
 		}
 		end := start + 1

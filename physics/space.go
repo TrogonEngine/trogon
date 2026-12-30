@@ -54,6 +54,7 @@ type space struct {
 	pass                             uint64 // monotonically counts steps for mesh cache eviction
 	scanSame, scanWas                int
 	bodyOrder, charOrder, jointOrder refOrder
+	trigOrder, dynOrder, kinOrder    []int32      // scan indices in stable ID order
 	others                           []jointOther // by joint, in stable-ID order
 
 	cand []int32       // query scratch: statics, then len(statics)+dynamic index, then triggers (query)

@@ -298,6 +298,50 @@ func compareUUID(a, b uuid.UUID) int {
 	return cmp.Compare(binary.BigEndian.Uint64(a[8:]), binary.BigEndian.Uint64(b[8:]))
 }
 
+// sortShapes orders large shape records by moving indices first. Recheck
+// last tick's permutation even when the count is unchanged. Original index
+// breaks ties so mesh triangles and co-located characters keep scan order.
+func (sp *space) sortShapes(shapes []shape, order []int32) []int32 {
+	n := len(shapes)
+	if n < 2 {
+		return order
+	}
+	if len(order) != n {
+		order = slices.Grow(order[:0], n)[:n]
+		for i := range order {
+			order[i] = int32(i)
+		}
+	}
+	compare := func(a, b int32) int {
+		if c := compareUUID(shapes[a].id, shapes[b].id); c != 0 {
+			return c
+		}
+		return cmp.Compare(a, b)
+	}
+	if !slices.IsSortedFunc(order, compare) {
+		slices.SortFunc(order, compare)
+	}
+
+	// Walk each cycle once, marking completed destinations in query scratch.
+	sp.cand = append(sp.cand[:0], order...)
+	for i, src := range sp.cand {
+		if src == int32(i) {
+			continue
+		}
+		saved := shapes[i]
+		dst := int32(i)
+		for src != int32(i) {
+			shapes[dst] = shapes[src]
+			sp.cand[dst] = dst
+			dst, src = src, sp.cand[src]
+		}
+		shapes[dst] = saved
+		sp.cand[dst] = dst
+	}
+	sp.cand = sp.cand[:0]
+	return order
+}
+
 // step is the FixedUpdate system: sync colliders, move characters, simulate
 // rigid bodies, find trigger overlaps.
 func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
@@ -353,7 +397,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if p.bodies != 0 {
 		s.Each(p.withBodies, p.visitBody)
 	}
-	slices.SortStableFunc(sp.trig, byID) // keep mesh triangle order
+	sp.trigOrder = sp.sortShapes(sp.trig, sp.trigOrder)
 	// When every static is the one at its place in the last step's scan,
 	// the keys still match it.
 	// A checkpoint retains keys but discards the previous scan. An empty
@@ -389,7 +433,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		sp.dyn = append(sp.dyn, sh)
 	}
 	if len(sp.dyn) != len(p.chars) {
-		slices.SortStableFunc(sp.dyn, byID)
+		sp.dynOrder = sp.sortShapes(sp.dyn, sp.dynOrder)
 	}
 	p.syncBodies()
 	if len(p.woken) > 0 {
@@ -398,7 +442,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 			p.rigid.Get(e).Sleeping = false
 		}
 	}
-	sp.collectPushes()
+	sp.collectPushes(len(p.chars) != 0)
 
 	dt := float32(1) / float32(max(ctx.Time().TickRate, 1))
 	// The character shapes are still in p.chars order after the stable
