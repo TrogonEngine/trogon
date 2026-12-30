@@ -85,6 +85,12 @@ To inspect object costs, import `github.com/trogonengine/trogon/diagnostics/scen
 
 Games built with `editor/starter` accept `-diagnose` to log changes and save hitch reports locally. The built-in provider uses the project's FPS cap or 60 FPS and warns above 512 MiB of live Go heap. Sharing with `-agent` alone exposes in-memory diagnostics without enabling file reports. A custom statistics provider keeps its own settings.
 
+In a standalone window, `-diagnose` logs **Game startup** after the first image. Timing starts before reading project settings. `window_setup` covers opening the window and obtaining a usable graphics device. `app_start` includes plugin initialization and loading the initial scene. An opaque menu can appear before simulation. Transparent menus and HUDs wait for the normal composite. The largest stage and a suggested check describe the first image only.
+
+If the simulation runs without an image, `waiting_for_view` means the latest frame packet contains no view for the window. Check for an active camera or a custom view producer. A window view with no confirmed presentation reports `waiting_for_present`. Neither state invents an elapsed time for an image that has yet to appear.
+
+**Game scene drawn** records the first presentation of the launch scene with no renderer omissions. Unrelated background builds can still be pending. Both times are observed at the next update, so they include event loop delays. A scene switch or restore cancels unfinished measurement. The [MCP guide](../docs/guides/studio-tools.md#inspect-game-startup) lists the same measurements in nanoseconds.
+
 On the first memory warning in each scene visit, `-diagnose` also logs up to three objects and the largest referenced resident asset, including its owner count. Heap warnings rank estimated RAM. VRAM warnings rank estimated upload bytes, which exclude driver overhead and render targets. Look up the logged IDs in the Studio profiler or with `play.profile`. A large object is a lead to investigate. Its current cost alone cannot explain an earlier spike or establish a leak.
 
 The scan runs on the frame thread and allocates a snapshot. Its duration appears as `scan_time`. A scene change or checkpoint restore allows another scan. Frame time warnings alone never trigger a scan.

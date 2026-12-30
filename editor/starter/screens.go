@@ -71,6 +71,20 @@ func (g *game) openScreens(a *core.App, startup string) error {
 // covered reports whether a screen has the input, and not the player.
 func (g *game) covered() bool { return g.ui != nil && g.ui.Top() != "" }
 
+// Only a full, opaque menu can stand on its own before the scene exists.
+// Leave stale set so the first normal frame still draws the scene and UI.
+func (g *game) startupScreen(w, h int) *image.RGBA {
+	if !g.covered() || w <= 0 || h <= 0 {
+		return nil
+	}
+	g.over.update(g.ui, w, h)
+	if g.over.img == nil || !g.over.img.Opaque() {
+		return nil
+	}
+	g.over.damage = image.Rectangle{} // the window takes the whole image
+	return g.over.img
+}
+
 // collect keeps the events of a tick for the screens. A frame can run several
 // ticks or none, while the snapshot only has the events of the last one.
 func (g *game) collect(ctx *core.SystemCtx) {
@@ -79,8 +93,12 @@ func (g *game) collect(ctx *core.SystemCtx) {
 	}
 }
 
-func (g *game) input(*core.SystemCtx) {
+func (g *game) input(ctx *core.SystemCtx) {
 	if g.monitor != nil || g.diagnose {
+		if p := g.probe; p != nil && (p.status != "first_image" || p.complete || g.generation != 0) {
+			packets, _ := ctx.Resource[*gfx.Packets]()
+			g.recordStartup(g.win.Stats(), packets)
+		}
 		now := time.Now()
 		if g.monitor != nil && g.monitor.Frame(now) {
 			g.refreshDiagnosis()
@@ -164,7 +182,15 @@ func (g *game) screensChanged() bool {
 
 // addOverlay draws the screens over the scene in the game's own window.
 func (g *game) addOverlay(a *core.App, win *window.Plugin) error {
-	return a.AddSystem(core.Render, core.System{Name: "starter.screens", After: []string{render.SystemDraw}, WritesRes: core.Types(core.T[gfx.Renderer]()), Run: func(*core.SystemCtx) {
+	return a.AddSystem(core.Render, core.System{Name: "starter.screens", After: []string{render.SystemDraw}, WritesRes: core.Types(core.T[gfx.Renderer]()), Run: func(ctx *core.SystemCtx) {
+		if p := g.probe; p != nil && g.generation == 0 {
+			// Check on the render thread. Pending background work need
+			// not prevent this frame from including every requested draw.
+			r, _ := ctx.Resource[gfx.Renderer]()
+			if renderer, ok := r.(*render.Renderer); ok {
+				p.complete = renderer.SurfaceFrameComplete()
+			}
+		}
 		if g.ui == nil {
 			return
 		}

@@ -83,6 +83,57 @@ func TestProjectGraphics(t *testing.T) {
 	}
 }
 
+func TestStartupScreenNeedsAnOpaqueMenu(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "game")
+	if err := project.CreateFrom(root, "Game", "menu"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "screens", "partial.screen"), []byte(`Text { text: "Hello" }`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	u, err := gameui.New(gameui.Config{Files: os.DirFS(root), Folder: "screens"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &game{ui: u}
+	if err := u.Show("partial"); err != nil {
+		t.Fatal(err)
+	}
+	if g.startupScreen(640, 360) != nil {
+		t.Fatal("presented a HUD alone")
+	}
+	if err := u.Open("partial"); err != nil {
+		t.Fatal(err)
+	}
+	if g.startupScreen(640, 360) != nil || g.over.img == nil || !g.over.stale {
+		t.Fatal("a transparent menu must wait for the scene")
+	}
+	u.CloseAll()
+	if err := u.Open("menu"); err != nil {
+		t.Fatal(err)
+	}
+	if g.startupScreen(0, 0) != nil {
+		t.Fatal("presented a minimized window")
+	}
+	img := g.startupScreen(640, 360)
+	if img == nil || !img.Opaque() || !g.over.stale || !g.over.damage.Empty() {
+		t.Fatal("expected the full menu without consuming the next frame")
+	}
+	g.over.update(u, 640, 360)
+	if g.over.img != img || !g.over.damage.Empty() {
+		t.Fatal("unchanged menu needs a second upload", g.over.damage)
+	}
+	u.Focus("options")
+	g.over.update(u, 640, 360)
+	if g.over.damage.Empty() {
+		t.Fatal("lost the first focus change")
+	}
+	g.over.update(u, 320, 240)
+	if g.over.img.Bounds() != image.Rect(0, 0, 320, 240) {
+		t.Fatal("stale startup size")
+	}
+}
+
 // A window that draws only what changes still shows each change of the
 // screens, once.
 func TestScreensAskForFrames(t *testing.T) {

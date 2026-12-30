@@ -8,11 +8,120 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
+	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
+	"github.com/trogonengine/trogon/render/window"
 )
+
+type startupProbe struct {
+	opened, drive time.Time
+	status        string
+	complete      bool
+}
+
+// Point to the largest interval without attributing a display wait to the
+// GPU. The residual also includes the event loop and any initial simulation.
+func startupCheck(s *runtimeplay.Startup) (stage, check string) {
+	longest := s.FirstPresent - s.ProjectSetup - s.WindowSetup - s.AppStart - s.ScreenPrepare - s.ScreenSubmit
+	stage, check = "other", "Check the first frame, window visibility and presentation waits."
+	for _, part := range [...]struct {
+		duration     time.Duration
+		stage, check string
+	}{
+		{s.ProjectSetup, "project_setup", "Check project loading and development session setup."},
+		{s.WindowSetup, "window_setup", "Compare window and device setup with the same adapter and display."},
+		{s.AppStart, "app_start", "Check plugin initialization and loading of the first scene."},
+		{s.ScreenPrepare, "screen_prepare", "Check menu layout and rasterization at the startup resolution."},
+		{s.ScreenSubmit, "screen_submit", "Check the first overlay upload, pipeline setup and surface acquisition."},
+	} {
+		if part.duration > longest {
+			longest, stage, check = part.duration, part.stage, part.check
+		}
+	}
+	return stage, check
+}
+
+// Use the last published packet even when on-demand drawing never called
+// the renderer. An offscreen camera cannot supply a window image.
+func waitingForImage(packets *gfx.Packets) string {
+	if packets == nil {
+		return ""
+	}
+	frame, ok := packets.Front()
+	if !ok {
+		return ""
+	}
+	for i := range frame.Views {
+		if t := frame.Views[i].Target; t == gfx.TargetSurface || t == gfx.TargetPanel {
+			return "waiting_for_present"
+		}
+	}
+	return "waiting_for_view"
+}
+
+// Only publish transitions. A scene change or restore cannot finish the
+// launch measurement with another world's image.
+func (g *game) recordStartup(s window.Stats, packets *gfx.Packets) {
+	p := g.probe
+	if p == nil {
+		return
+	}
+	status := "first_image"
+	switch {
+	case g.generation != 0:
+		status = "interrupted"
+	case s.FirstPresent.IsZero():
+		status = waitingForImage(packets)
+	case p.complete:
+		status = "complete"
+	}
+	if status == "" || p.status == status {
+		return
+	}
+	start := &runtimeplay.Startup{
+		Scene: g.first, Status: status,
+		ProjectSetup: p.drive.Sub(p.opened), WindowSetup: s.DeviceReady.Sub(p.drive),
+		AppStart: s.AppStart, StartupScreen: s.StartupScreen,
+		ScreenPrepare: s.ScreenPrepare, ScreenSubmit: s.ScreenSubmit,
+	}
+	if !s.FirstPresent.IsZero() && (status != "interrupted" || p.status == "first_image") {
+		start.FirstPresent = s.FirstPresent.Sub(p.opened)
+		start.LargestStage, start.NextCheck = startupCheck(start)
+	}
+	switch status {
+	case "waiting_for_view":
+		start.NextCheck = "No view targets the window. Check the active camera or custom view producer."
+	case "waiting_for_present":
+		start.NextCheck = "A window view is pending. Check visibility and surface acquisition."
+	case "interrupted":
+		start.NextCheck = "The launch scene changed or was restored before its first complete image."
+		g.probe = nil
+	case "complete":
+		start.ScenePresent = s.LastPresent.Sub(p.opened)
+		g.probe = nil
+	}
+	if g.monitor != nil {
+		g.monitor.Startup = start
+	}
+	if g.diagnose && start.FirstPresent == 0 {
+		slog.Info("Game startup", "scene", start.Scene, "status", status, "check", start.NextCheck)
+	} else if g.diagnose && p.status != "first_image" {
+		slog.Info("Game startup", "scene", start.Scene, "first_present", start.FirstPresent,
+			"project_setup", start.ProjectSetup, "window_setup", start.WindowSetup,
+			"app_start", start.AppStart, "startup_screen", start.StartupScreen,
+			"screen_prepare", start.ScreenPrepare, "screen_submit", start.ScreenSubmit,
+			"largest_stage", start.LargestStage, "check", start.NextCheck)
+	}
+	p.status = status
+	if g.diagnose && start.ScenePresent > 0 {
+		slog.Info("Game scene drawn", "scene", start.Scene, "scene_present", start.ScenePresent,
+			"after_first_image", start.ScenePresent-start.FirstPresent)
+	}
+}
 
 // A shared development session can inspect the engine in memory. Writing
 // new hitch files and logging state transitions require -diagnose.

@@ -61,6 +61,8 @@ func TestStarterRuntime(t *testing.T) {
 		t.Fatalf("wrong forward key %d", code)
 	}
 	before := p.See().(runtimeplay.State)
+	launch := &runtimeplay.Startup{Scene: project.FirstScene, FirstPresent: time.Second}
+	g.monitor.Startup = launch
 	restore, err := p.Mark()
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +83,9 @@ func TestStarterRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile := raw.(runtimeplay.ProfileResult)
+	if profile.Startup == nil || *profile.Startup != *launch {
+		t.Fatal("profile lost the launch measurement", profile.Startup)
+	}
 	if profile.Scene != g.scene || profile.Scope != "standalone_game" || profile.Diagnosis == nil || *profile.Diagnosis != *d || len(profile.Objects) != 1 || profile.RAM == 0 || !reflect.DeepEqual(now, p.See()) {
 		t.Fatal("invalid standalone measurement", profile)
 	}
@@ -99,6 +104,9 @@ func TestStarterRuntime(t *testing.T) {
 		}
 		if d := p.History().(runtimeplay.Log).Diagnosis; d == nil || d.Frames != 0 || d.Status != "no_data" {
 			t.Fatal("diagnosis crossed replay boundary", d)
+		}
+		if s := p.History().(runtimeplay.Log).Startup; s == nil || *s != *launch {
+			t.Fatal("restore lost the launch measurement", s)
 		}
 		for range 30 {
 			if err := a.Frame(time.Second / 60); err != nil {

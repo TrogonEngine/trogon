@@ -23,6 +23,23 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
+// Startup is a snapshot of the standalone launch. Replace it as a whole
+// when the first complete scene arrives, since the writer retains snapshots.
+type Startup struct {
+	Scene         string        `json:"scene"`
+	Status        string        `json:"status"`
+	FirstPresent  time.Duration `json:"first_present_ns,omitempty"`
+	ScenePresent  time.Duration `json:"scene_present_ns,omitempty"`
+	ProjectSetup  time.Duration `json:"project_setup_ns"`
+	WindowSetup   time.Duration `json:"window_setup_ns"`
+	AppStart      time.Duration `json:"app_start_ns"`
+	ScreenPrepare time.Duration `json:"screen_prepare_ns,omitempty"`
+	ScreenSubmit  time.Duration `json:"screen_submit_ns,omitempty"`
+	StartupScreen bool          `json:"startup_screen"`
+	LargestStage  string        `json:"largest_stage,omitempty"`
+	NextCheck     string        `json:"next_check"`
+}
+
 // A Log describes one share, across scene changes and alternate plans.
 // Keep game actions, never raw requests, key codes or text input.
 type Log struct {
@@ -32,6 +49,7 @@ type Log struct {
 	Omitted     int             `json:"omitted"`
 	Clients     []string        `json:"clients"`
 	Performance Stats           `json:"performance"`
+	Startup     *Startup        `json:"startup,omitempty"`
 	Diagnosis   *perf.Diagnosis `json:"diagnosis,omitempty"`
 	Problem     string          `json:"problem,omitempty"`
 }

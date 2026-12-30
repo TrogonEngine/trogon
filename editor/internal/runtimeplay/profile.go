@@ -13,6 +13,7 @@ import (
 
 // ProfileResult describes a page of a scene measurement.
 type ProfileResult struct {
+	Startup    *Startup                `json:"startup,omitempty"`
 	Diagnosis  *perf.Diagnosis         `json:"diagnosis,omitempty"`
 	Scene      string                  `json:"scene"`
 	Scope      string                  `json:"scope"`

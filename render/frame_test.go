@@ -30,6 +30,9 @@ func TestSurfaceView(t *testing.T) {
 	if s := r.Stats(); s.SurfaceFrames != 1 || s.Pipelines.InFrame != 0 {
 		t.Fatalf("stats %+v", s)
 	}
+	if !r.SurfaceFrameComplete() {
+		t.Fatal("missed a complete window frame")
+	}
 	if err := r.ReadView(0, make([]byte, 100*50*4)); !errors.Is(err, gfx.ErrUnsupported) {
 		t.Fatalf("ReadView of a surface view = %v, want ErrUnsupported", err)
 	}
@@ -42,6 +45,9 @@ func TestSurfaceView(t *testing.T) {
 	}
 	if s := r.Stats(); s.SkippedViews != 1 || dev.Stats().Submits != submits {
 		t.Fatalf("a frame with no surface image: stats %+v, submits %d -> %d", s, submits, dev.Stats().Submits)
+	}
+	if r.SurfaceFrameComplete() {
+		t.Fatal("counted a minimized frame")
 	}
 
 	// Restored at a new size: the depth target follows the image.
@@ -57,6 +63,9 @@ func TestSurfaceView(t *testing.T) {
 	p.Views[0].Target = gfx.TargetOffscreen
 	if err := r.Render(p); err != nil {
 		t.Fatal(err)
+	}
+	if r.SurfaceFrameComplete() {
+		t.Fatal("counted an offscreen view as a window frame")
 	}
 	closeAll(t, r, dev)
 }

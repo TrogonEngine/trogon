@@ -211,6 +211,15 @@ In a shared standalone game built with `editor/starter`, request `{"op":"history
 
 Run Studio with `-diagnose` to add the editor's engine diagnosis to shared Play responses. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
 
+### Inspect game startup
+
+In a shared standalone game, both `{"op":"history"}` and `{"op":"profile","limit":1}` include `startup` once a frame packet or a first presentation is available. The record always names the launch scene. The active scene and its rolling `diagnosis` can change independently.
+
+- Check `status` if the game is running without an image. `waiting_for_view` means no view in the latest packet targets the window. Check the active camera. `waiting_for_present` means a window view exists and presentation is still pending. Both omit `first_present_ns`.
+- Compare `first_present_ns` and `scene_present_ns` from the same launch. A menu can appear at `first_image` while the renderer prepares the scene behind it. The second field appears at `complete` when the renderer draws the launch scene without omissions. Changing scenes or restoring a checkpoint early ends the measurement with `interrupted`.
+- Use `largest_stage` and `next_check` to investigate the first image. The timings in `project_setup_ns`, `window_setup_ns`, `app_start_ns`, `screen_prepare_ns` and `screen_submit_ns` are parts of `first_present_ns`. The optional screen timings measure CPU work preparing and submitting a startup screen. `startup_screen` is true when the window drew it before simulation.
+- The residual stage `other` includes presentation waits, event delivery and any simulation before the first image. The window observes presentation on the next update. This does not measure monitor scanout.
+
 ## Build game
 
 Use **Build game** in the Studio menu with a trusted project containing a Go game program. Choose a destination outside the project. Exports get a new directory, preserving earlier builds.

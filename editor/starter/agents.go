@@ -42,6 +42,7 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			if err != nil {
 				return nil, err
 			}
+			out.Startup = g.monitor.Startup
 			if g.performance != nil {
 				stats := g.performance.Stats()
 				out.Diagnosis = &stats.Diagnosis

@@ -31,6 +31,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"runtime"
 	"sync"
@@ -85,6 +86,11 @@ type Config struct {
 	// still pumps updates for safe-point jobs and watchdogs. This callback
 	// runs after FrameUpdate, before gogpu decides whether to draw.
 	NeedsDraw func() bool
+	// StartupScreen may supply a full-window picture in surface pixels
+	// after App.Start, before the first update. Return nil to wait for the
+	// scene. Frame generation needs paired simulation markers, so it skips
+	// this extra presentation.
+	StartupScreen func(width, height int) *image.RGBA
 	// RedrawOnChange asks the renderer whether a published scene needs
 	// presentation. NeedsDraw still wakes frames for UI and custom draws.
 	RedrawOnChange bool
@@ -180,6 +186,13 @@ type Stats struct {
 	// the update loop's own work.
 	Presents                 uint64
 	LastPresent, LastAcquire time.Time
+	// FirstPresent uses the same observation point as LastPresent.
+	// DeviceReady marks entry to App.Start after adapter selection.
+	// AppStart and the optional startup screen work precede simulation.
+	// StartupScreen records a successful draw outside the Draws/Images counts.
+	FirstPresent, DeviceReady             time.Time
+	AppStart, ScreenPrepare, ScreenSubmit time.Duration
+	StartupScreen                         bool
 	// LastDraw marks the end of that draw callback, including any FPS cap.
 	// LastPresent - LastDraw also includes the event loop before the next update.
 	LastDraw time.Time
@@ -733,6 +746,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			drawnAt := time.Unix(0, p.lastDraw.Load())
 			p.count(func(s *Stats) {
 				s.Presents++
+				s.FirstPresent = shown
 				s.LastPresent, s.LastAcquire, s.LastDraw = now, acquired, drawnAt
 			})
 		}
@@ -850,12 +864,17 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 				return
 			}
 			begun.Store(true)
+			start := time.Now()
 			if err := app.Start(); err != nil {
 				fail(fmt.Errorf("window: start: %w", err))
 				return
 			}
+			p.count(func(s *Stats) {
+				s.DeviceReady, s.AppStart = start, time.Since(start)
+			})
 			timing, _ = app.Resource[perf.InputPresenter]()
 			packets, _ = app.Resource[*gfx.Packets]()
+			p.drawStartup(dc)
 			started.Store(true)
 			p.log.Info("window: started", "backend", dc.Backend(), "scale", dc.ScaleFactor())
 			return

@@ -116,6 +116,7 @@ func firstScene(root string, s project.Settings) (string, error) {
 }
 
 func run(root, live string, rules []core.Plugin, access map[string]string, diagnose bool) error {
+	openedAt := time.Now()
 	f, err := project.ReadSettings(root)
 	if err != nil {
 		return err
@@ -162,6 +163,9 @@ func run(root, live string, rules []core.Plugin, access map[string]string, diagn
 	if g.win == nil {
 		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
 	}
+	if diagnose || host != nil {
+		g.probe = &startupProbe{opened: openedAt, drive: time.Now()}
+	}
 	return g.win.Drive(context.Background(), app)
 }
 
@@ -182,6 +186,9 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 		graphics.RedrawOnChange = false // Studio asks for each picture; see picture
 	} else {
 		frame.Title = cmp.Or(frame.Title, "Game")
+		if g.startup != "" {
+			frame.StartupScreen = g.startupScreen
+		}
 		if frame.RedrawOnChange {
 			frame.NeedsDraw = g.screensChanged
 		}
@@ -214,6 +221,7 @@ type game struct {
 	generation     uint64
 	performance    perf.Source
 	diagnose       bool
+	probe          *startupProbe
 	lastDiagnosis  time.Time
 	lastStatus     string
 	memoryReported bool
@@ -235,7 +243,7 @@ func (g *game) Build(a *core.App) error {
 	if err := a.AddSystem(core.FixedUpdate, core.System{Name: "starter.events", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.collect}); err != nil {
 		return err
 	}
-	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", Run: g.input}); err != nil {
+	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", ReadsRes: core.Types(core.T[*gfx.Packets]()), Run: g.input}); err != nil {
 		return err
 	}
 	if g.win != nil {

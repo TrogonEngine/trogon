@@ -46,7 +46,9 @@ func TestMenuTemplate(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	g.ui.Resize(1280, 720)
+	if g.startupScreen(1280, 720) == nil {
+		t.Fatal("missing startup menu")
+	}
 	step := func() {
 		t.Helper()
 		for range 3 {
