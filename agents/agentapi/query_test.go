@@ -367,3 +367,29 @@ func TestEntityFindBoxExtrema(t *testing.T) {
 		}
 	}
 }
+
+func TestEntityFindCustomBounds(t *testing.T) {
+	local := func(world.Store, world.Entity) ([3]float32, [3]float32, bool) {
+		return [3]float32{7, -1, -1}, [3]float32{8, 1, 1}, true
+	}
+	override := func(_ *core.World, _ agentapi.Entities, entity uuid.UUID) ([3]float32, [3]float32, bool) {
+		return [3]float32{7, -1, -1}, [3]float32{8, 1, 1}, entity == id(3)
+	}
+	// All three boxes have the same local extent. Only the middle one
+	// contains x=7 after translation. The host override selects the right one.
+	for _, tc := range []struct {
+		cfg  agentapi.Config
+		want int
+	}{
+		{agentapi.Config{LocalBounds: local}, 2},
+		{agentapi.Config{LocalBounds: local, Bounds: override}, 3},
+	} {
+		_, c := selectionRoom(t, tc.cfg)
+		var got agent.EntityFindResult
+		point := [3]float32{7, 0, 0}
+		c.ok(agent.MethodEntityFind, agent.EntityFindParams{World: selWorld, With: []string{"world.transform"}, Bounds: &agent.Bounds{Min: point, Max: point}}, &got)
+		if !slices.Equal(entityIDs(got.Entities), []uuid.UUID{id(tc.want)}) {
+			t.Errorf("got %v, want %v", entityIDs(got.Entities), id(tc.want))
+		}
+	}
+}

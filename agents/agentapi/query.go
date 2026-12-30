@@ -60,9 +60,8 @@ func (p *Plugin) entityGet(ctx context.Context, _ *conn, params json.RawMessage)
 
 // findFilter is entity.find's filters, checked.
 type findFilter struct {
-	name   string // lower case
-	with   []*core.ComponentSchema
-	bounds *agent.Bounds
+	name string // lower case
+	with []*core.ComponentSchema
 }
 
 // checkFind checks entity.find's parameters that need no world.
@@ -92,7 +91,7 @@ func checkFind(prm *agent.EntityFindParams) error {
 func (f findFilter) candidates(ents Entities, after uuid.UUID, visit func(uuid.UUID) bool) {
 	switch m := ents.(type) {
 	case *storeEntities:
-		f.storeCandidates(m.s, after, visit)
+		f.storeCandidates(m.s, after, nil, visit)
 	case *memEntities:
 		start := 0
 		if after != (uuid.UUID{}) {
@@ -135,7 +134,7 @@ func (f findFilter) candidates(ents Entities, after uuid.UUID, visit func(uuid.U
 
 // storeCandidates only asks about the requested components. Reading the UUID
 // after filtering avoids a round trip through the stable-ID index for misses.
-func (f findFilter) storeCandidates(s world.Store, after uuid.UUID, visit func(uuid.UUID) bool) {
+func (f findFilter) storeCandidates(s world.Store, after uuid.UUID, inBounds func(world.Entity) bool, visit func(uuid.UUID) bool) {
 	start, n := 0, s.Len()
 	if after != (uuid.UUID{}) {
 		start = sort.Search(n, func(i int) bool { return s.ID(s.At(i)).Compare(after) > 0 })
@@ -154,18 +153,22 @@ rows:
 				continue
 			}
 		}
+		if inBounds != nil && !inBounds(e) {
+			continue
+		}
 		if !visit(s.ID(e)) {
 			return
 		}
 	}
 }
 
-func (p *Plugin) intersects(w *core.World, ws *worldState, id uuid.UUID, b *agent.Bounds) bool {
-	lo, hi, ok := p.bounds(w, ws, id)
+func intersects(b *agent.Bounds, lo, hi [3]float32) bool {
 	for i := range 3 { // a NaN bound fails both tests
-		ok = ok && lo[i] <= b.Max[i] && hi[i] >= b.Min[i]
+		if !(lo[i] <= b.Max[i] && hi[i] >= b.Min[i]) {
+			return false
+		}
 	}
-	return ok
+	return true
 }
 
 // entityFind serves entity.find: the entities that pass every filter, in
@@ -202,7 +205,7 @@ func (p *Plugin) entityFind(ctx context.Context, _ *conn, params json.RawMessage
 			return &apiError{code: core.CodeConflict, rev: ws.rev,
 				msg: fmt.Sprintf("the cursor is from revision %d; the world is at %d: start again", cursorRev, ws.rev)}
 		}
-		f := &findFilter{name: strings.ToLower(prm.Name), bounds: prm.Bounds}
+		f := findFilter{name: strings.ToLower(prm.Name)}
 		if f.with, err = ws.mask(prm.With); err != nil {
 			return err
 		}
@@ -216,10 +219,7 @@ func (p *Plugin) entityFind(ctx context.Context, _ *conn, params json.RawMessage
 			return err
 		}
 		size := 0
-		f.candidates(ws.ents, after, func(id uuid.UUID) bool {
-			if f.bounds != nil && !p.intersects(w, ws, id, f.bounds) {
-				return true
-			}
+		visit := func(id uuid.UUID) bool {
 			if len(res.Entities) >= limit || size >= budget {
 				res.Truncated = true
 				return false
@@ -228,7 +228,28 @@ func (p *Plugin) entityFind(ctx context.Context, _ *conn, params json.RawMessage
 			res.Entities = append(res.Entities, e)
 			size += n
 			return true
-		})
+		}
+		if prm.Bounds == nil {
+			f.candidates(ws.ents, after, visit)
+		} else if a, ok := ws.ents.(*storeEntities); ok && p.cfg.Bounds == nil {
+			// Native rows already have a live handle. Resolve the UUID
+			// only for hits or the stand-in rule.
+			f.storeCandidates(a.s, after, func(e world.Entity) bool {
+				lo, hi, ok := storeBounds(a.s, e, p.cfg.LocalBounds)
+				if !ok {
+					lo, hi, ok = standinBounds(ws, a.s.ID(e))
+				}
+				return ok && intersects(prm.Bounds, lo, hi)
+			}, visit)
+		} else {
+			f.candidates(ws.ents, after, func(id uuid.UUID) bool {
+				lo, hi, ok := p.bounds(w, ws, id)
+				if !ok || !intersects(prm.Bounds, lo, hi) {
+					return true
+				}
+				return visit(id)
+			})
+		}
 		return nil
 	})
 	if err != nil {
