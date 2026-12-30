@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
@@ -87,7 +88,9 @@ func BenchmarkTextLookup(b *testing.B) {
 	b.Run("single", func(b *testing.B) {
 		i := 0
 		for b.Loop() {
-			names[i%len(names)].String()
+			if names[i%len(names)].String() == "" {
+				b.Fatal("missing name")
+			}
 			i++
 		}
 	})
@@ -102,4 +105,37 @@ func BenchmarkTextLookup(b *testing.B) {
 			}
 		})
 	})
+}
+
+// Concurrent inserts force table growth while previously issued handles
+// remain readable. All workers also race to intern the same string.
+func TestTextConcurrentGrowth(t *testing.T) {
+	var wg sync.WaitGroup
+	var common [8]core.Text
+	seed := core.MustText("seed")
+	for worker := range common {
+		wg.Go(func() {
+			for i := range 512 {
+				name := "Lâmpada " + strconv.Itoa(i*len(common)+worker)
+				h := core.MustText(name)
+				common[worker] = core.MustText("shared label")
+				if h.String() != name || seed.String() != "seed" || common[worker].String() != "shared label" {
+					t.Errorf("lost label %q during growth", name)
+					return
+				}
+				// Another writer may be filling the next slot as we read.
+				next := h + 1
+				if s := next.String(); s != "" && core.MustText(s) != next {
+					t.Errorf("partially published text %q", s)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	for _, h := range common {
+		if h != common[0] {
+			t.Fatal("duplicate handles for one string")
+		}
+	}
 }

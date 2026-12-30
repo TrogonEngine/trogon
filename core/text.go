@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 )
 
@@ -30,10 +31,18 @@ const ErrText Error = "core: bad text"
 // process exits, so it holds names and labels, which are few and set
 // rarely, never text that changes every frame.
 var texts = struct {
-	mu   sync.RWMutex
-	ids  map[string]Text
-	strs []string // indexed by Text; strs[0] is ""
-}{ids: map[string]Text{"": 0}, strs: []string{""}}
+	mu    sync.RWMutex
+	ids   map[string]Text
+	index atomic.Pointer[textIndex]
+}{ids: map[string]Text{"": 0}}
+
+// A published string never changes. The writer fills the next unused slot
+// before publishing its length. Growing the backing array publishes a new
+// index, so an in-flight reader can safely finish on the old one.
+type textIndex struct {
+	values []string
+	used   atomic.Uint64
+}
 
 // NewText returns the handle of s, adding s to the text table if it is new.
 // It fails with [ErrText] (code CodeInvalid) for a string longer than
@@ -59,8 +68,21 @@ func NewText(s string) (Text, error) {
 		return t, nil
 	}
 	s = string([]byte(s)) // own the bytes: s may share a large buffer
-	t = Text(len(texts.strs))
-	texts.strs = append(texts.strs, s)
+	t = Text(len(texts.ids))
+	idx := texts.index.Load()
+	if idx == nil || int(t) == len(idx.values) {
+		values := []string{""} // handle zero
+		if idx != nil {
+			values = idx.values
+		}
+		values = append(values, s)
+		idx = &textIndex{values: values[:cap(values)]}
+		idx.used.Store(uint64(t) + 1)
+		texts.index.Store(idx)
+	} else {
+		idx.values[t] = s
+		idx.used.Store(uint64(t) + 1)
+	}
 	texts.ids[s] = t
 	return t, nil
 }
@@ -78,12 +100,11 @@ func MustText(s string) Text {
 // String returns the text. A handle that was never issued (only possible
 // by converting an arbitrary number) returns "".
 func (t Text) String() string {
-	texts.mu.RLock()
-	defer texts.mu.RUnlock()
-	if uint64(t) >= uint64(len(texts.strs)) {
+	idx := texts.index.Load()
+	if idx == nil || uint64(t) >= idx.used.Load() {
 		return ""
 	}
-	return texts.strs[t]
+	return idx.values[t]
 }
 
 // TextTableLen returns the number of strings in the text table, the empty
@@ -91,5 +112,5 @@ func (t Text) String() string {
 func TextTableLen() int {
 	texts.mu.RLock()
 	defer texts.mu.RUnlock()
-	return len(texts.strs)
+	return len(texts.ids)
 }
