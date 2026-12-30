@@ -44,6 +44,8 @@ type space struct {
 	trig        []shape // trigger colliders, sorted by stable ID
 	rebuilt     uint64  // how many times the BVH was built (for tests)
 
+	pushLo, pushHi vec3 // extrema of the displacements used by pushOne, including zero
+
 	// Each pass visits a contiguous prefix of colliders in storage order.
 	// visitedWas excludes stale entries after a shorter pass. scanSame counts the
 	// statics in scan at the place they had in the last step's scan, of
