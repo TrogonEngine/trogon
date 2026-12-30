@@ -136,7 +136,10 @@ func (sp *space) sweep(p, q vec3, r float32, dir vec3, maxDist float32, mask uin
 func (sp *space) sweepExcept(p, q vec3, r float32, dir vec3, maxDist float32, mask uint32, ignore, pusher uuid.UUID) sweepHit {
 	lo, hi := sweptBounds(p, q, r, dir, maxDist)
 	sp.candidates(lo, hi, mask, ignore)
-	h := sp.advance(p, q, r, dir, maxDist, pusher)
+	h := sweepHit{dist: maxDist}
+	if len(sp.cand) > 0 {
+		h = sp.advance(p, q, r, dir, maxDist, pusher)
+	}
 	if len(sp.grounds) > 0 {
 		h = sp.sweepGrounds(p, q, r, dir, mask, h)
 	}

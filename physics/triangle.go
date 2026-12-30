@@ -81,7 +81,10 @@ func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
 			bs, bt, best = s, t, d
 		}
 	}
-	try(q, closestOnTriangle(q, a, b, c))
+	// A sphere has just one endpoint. Testing it again cannot improve best.
+	if !sameVector(&p, &q) {
+		try(q, closestOnTriangle(q, a, b, c))
+	}
 	s1, t1 := closestSegments(p, q, a, b)
 	try(s1, t1)
 	s1, t1 = closestSegments(p, q, b, c)
