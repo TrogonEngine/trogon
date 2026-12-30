@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/editor/project"
 )
 
-// Scene estimates, OS process measurements and GPU memory accounting are
+// Scene data, OS process measurements and GPU memory accounting are
 // different scopes. Never add them together or treat upload bytes as VRAM.
 type usageReport struct {
 	Systems   []perf.SystemCost `json:"systems,omitempty"`
@@ -91,7 +91,7 @@ func newUsageSample(e *studio) *usageSample {
 		r.Diagnosis = e.diagnosis()
 	}
 	r.ProcessUsage = runtimeplay.ReadProcessUsage()
-	r.Snapshot = sceneprofile.Summarize(measureObjects(e.store(), e.nodes, e.view.meshes.reg))
+	r.Snapshot = measureObjects(e.store(), e.nodes, e.view.meshes.reg)
 	if r.InPlay {
 		s.observePlay(e.play)
 	}

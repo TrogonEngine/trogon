@@ -14,6 +14,7 @@ import (
 
 // ProfileResult describes a page of a scene measurement.
 type ProfileResult struct {
+	sceneprofile.Storage
 	Sample
 	Game         *ProcessUsage           `json:"game_process,omitempty"`
 	BaselineID   string                  `json:"baseline_id,omitempty"`
@@ -89,10 +90,10 @@ func CheckProfile(q agent.PlayProfileParams) error {
 		return errors.New("group by object, asset, system or frame")
 	}
 	switch q.Sort {
-	case "", "ram", "growth", "gpu", "triangles", "components", "logic":
+	case "", "ram", "exclusive", "shared", "growth", "gpu", "triangles", "components", "logic":
 		return nil
 	}
-	return errors.New("sort by ram, growth, gpu, triangles, components or logic")
+	return errors.New("sort by ram, exclusive, shared, growth, gpu, triangles, components or logic")
 }
 
 func (out *ProfileResult) page(count int, q agent.PlayProfileParams) (int, int) {
@@ -149,7 +150,7 @@ func (b *ProfileBaseline) RankProfile(scene, scope string, tick uint64, report s
 	} else {
 		delta := int64(out.RAM) - int64(changes.PreviousRAM)
 		out.Change, out.Changes = &delta, changes
-		out.Note += " Changes cover the whole scene. Unchanged deltas are omitted. Owner changes can redistribute RAM without increasing asset size."
+		out.Note += " Changes cover the whole scene. Unchanged deltas are omitted. Sum exclusive changes, subtract removed exclusive bytes and add the shared change for the scene delta."
 	}
 	at := b.tick
 	out.BaselineID, out.BaselineTick = b.id, &at
@@ -158,7 +159,12 @@ func (b *ProfileBaseline) RankProfile(scene, scope string, tick uint64, report s
 
 func pageProfile(scene, scope string, tick uint64, report sceneprofile.Snapshot, q agent.PlayProfileParams, match func(string, string) bool) (ProfileResult, error) {
 	objects := report.Objects
-	out := ProfileResult{Scene: scene, Scope: scope, Tick: tick, RAM: report.SceneRAM, GPU: report.UploadBytes, Triangles: report.Triangles, Missing: report.MissingAssets, Count: len(objects), Objects: []sceneprofile.Object{}, Note: "RAM and uploads are estimates. Shared payloads are divided across objects. Unloaded assets are excluded."}
+	out := ProfileResult{
+		Storage: report.Storage, Scene: scene, Scope: scope, Tick: tick, RAM: report.SceneRAM,
+		GPU: report.UploadBytes, Triangles: report.Triangles, Missing: report.MissingAssets,
+		Count: len(objects), Objects: []sceneprofile.Object{},
+		Note: "Each row includes all referenced data. Add the objects' exclusive bytes to scene_shared_ram_bytes for the total. Missing assets and opaque data are excluded. Upload is source data. RSS and VRAM are separate.",
+	}
 	if q.Baseline > 0 {
 		delta := int64(out.RAM) - int64(q.Baseline)
 		out.Change = &delta
@@ -167,7 +173,7 @@ func pageProfile(scene, scope string, tick uint64, report sceneprofile.Snapshot,
 	if q.GroupBy == "asset" {
 		out.GroupBy = "asset"
 		out.Objects = nil
-		out.Note = "Each asset shows its full estimated size once. Missing assets have unknown costs. Query objects by asset ID to find owners."
+		out.Note = "Each asset shows its referenced storage. Overlaps count once in scene_asset_bytes. Missing or partial rows exclude unknown data. Query objects by asset ID to find owners."
 		items := report.Assets
 		if items == nil {
 			items = []sceneprofile.Resource{}

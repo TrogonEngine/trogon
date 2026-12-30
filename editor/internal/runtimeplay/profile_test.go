@@ -13,10 +13,12 @@ func TestProfileBaseline(t *testing.T) {
 	var b ProfileBaseline
 	a, z := uuid.NewV4(), uuid.NewV4()
 	read := func(tick uint64, q agent.PlayProfileParams) (ProfileResult, error) {
-		report := sceneprofile.Summarize([]sceneprofile.Object{
-			{ID: a, Name: "first", RAM: 1000 - tick, Resources: []sceneprofile.Resource{{Name: "large", Asset: "stone", RAM: 700 - tick, Owners: 1}}},
-			{ID: z, Name: "last", RAM: 10 + 2*tick, Resources: []sceneprofile.Resource{{Name: "small", Asset: "sand", RAM: 2 * tick, Owners: 1}}},
-		})
+		stone := sceneprofile.Resource{Name: "large", Asset: "stone", RAM: 700 - tick, Owners: 1}
+		sand := sceneprofile.Resource{Name: "small", Asset: "sand", RAM: 2 * tick, Owners: 1}
+		report := sceneprofile.Snapshot{SceneRAM: 1010 + tick, Storage: sceneprofile.Storage{AssetBytes: 700 + tick}, Assets: []sceneprofile.Resource{stone, sand}, Objects: []sceneprofile.Object{
+			{ID: a, Name: "first", RAM: 1000 - tick, ExclusiveRAM: 1000 - tick, Resources: []sceneprofile.Resource{stone}},
+			{ID: z, Name: "last", RAM: 10 + 2*tick, ExclusiveRAM: 10 + 2*tick, Resources: []sceneprofile.Resource{sand}},
+		}}
 		return b.RankProfile("cave", "shared_play", tick, report, q, func(q, s string) bool { return strings.Contains(s, q) })
 	}
 	pin := agent.PlayProfileParams{BaselineID: "capture", GroupBy: "asset", Query: "large", Limit: 1}

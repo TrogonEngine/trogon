@@ -201,7 +201,7 @@ func run() error {
 	if *access || *actions {
 		stopAccess = atspi.Start(&cfg)
 	}
-	if *diagnose || profile.ProfileDir != "" || profile.ExactAllocs {
+	if *diagnose || profile.ProfileDir != "" || runtimeplay.RequestedExactAllocs(flag.CommandLine) {
 		cfg.Plugins = append(cfg.Plugins, diagnostics.NewPlugin(profile))
 	}
 	err = studio.Run(context.Background(), cfg)

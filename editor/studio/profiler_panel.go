@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -18,7 +19,8 @@ import (
 type usageColumnSpec struct{ key, label string }
 
 var usageColumns = []usageColumnSpec{
-	{"name", "Object"}, {"ram", "RAM estimate"}, {"gpu", "GPU estimate"}, {"triangles", "Triangles"}, {"logic", "Logic / tick"}, {"components", "Components"},
+	{"name", "Object"}, {"ram", "Data"}, {"exclusive", "Exclusive"}, {"shared", "In common"},
+	{"gpu", "Upload"}, {"triangles", "Triangles"}, {"logic", "Logic / tick"}, {"components", "Comp."},
 }
 
 type profilerPanel struct {
@@ -41,7 +43,7 @@ func (e *studio) openProfiler() {
 		return
 	}
 	v := &profilerPanel{column: 1, columns: usageColumns}
-	s := &sheet{name: "profiler", title: "Performance profiler", ask: "Search objects, components or assets", width: 898, minRows: 10, rowHeight: 39, chart: 118}
+	s := &sheet{name: "profiler", title: "Performance profiler", ask: "Search objects, components or assets", width: 1040, minRows: 10, rowHeight: 39, chart: 118}
 	v.sheet = s
 	s.paintChart = v.paintHeader
 	s.paintDetail = v.paintObject
@@ -91,7 +93,7 @@ func (v *profilerPanel) capture(e *studio) {
 		changes := v.sample.report.Compare(prior.report.Baseline())
 		v.sample.report.Changes = &changes
 		if len(v.columns) == len(usageColumns) {
-			v.columns = slices.Insert(slices.Clone(usageColumns), 2, usageColumnSpec{"growth", "Δ RAM"})
+			v.columns = slices.Insert(slices.Clone(usageColumns), 2, usageColumnSpec{"growth", "Δ data"})
 			if v.column >= 2 {
 				v.column++
 			}
@@ -164,7 +166,7 @@ func (v *profilerPanel) rows(e *studio, q string) []sheetRow {
 		if q != "" && !matches(q, o.SearchText()) {
 			continue
 		}
-		v.cached = append(v.cached, sheetRow{id: o.ID.String(), label: o.Name, raw: true, note: "RAM " + fileSize(int64(o.RAM)) + " · GPU " + fileSize(int64(o.GPU)), do: func() {
+		v.cached = append(v.cached, sheetRow{id: o.ID.String(), label: o.Name, raw: true, note: e.say("Data") + " " + profileBytes(o.RAM) + " · " + e.say("Exclusive") + " " + profileBytes(o.ExclusiveRAM), do: func() {
 			v.complete(e, time.Now())
 			v.detail(e, o)
 		}})
@@ -174,7 +176,7 @@ func (v *profilerPanel) rows(e *studio, q string) []sheetRow {
 
 func (v *profilerPanel) metrics() [5][2]string {
 	r := &v.sample.report
-	values := [5][2]string{{"Object RAM estimate", fileSize(int64(r.SceneRAM))}, {"Studio RSS", "—"}, {"Go heap", fileSize(int64(r.HeapBytes))}, {"Studio CPU", "—"}, {"Device VRAM", "—"}}
+	values := [5][2]string{{"Scene data", fileSize(int64(r.SceneRAM))}, {"Studio RSS", "—"}, {"Go heap", fileSize(int64(r.HeapBytes))}, {"Studio CPU", "—"}, {"Device VRAM", "—"}}
 	if r.RSSBytes != 0 {
 		values[1][1] = fileSize(int64(r.RSSBytes))
 	}
@@ -210,6 +212,8 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 	info := "Select an object for its memory breakdown."
 	if !v.sample.start.IsZero() {
 		info = "Sampling for one second…"
+	} else if report.PartialAssets > 0 {
+		info = "Some resources have unmeasured storage. See Overview."
 	} else if report.MissingAssets > 0 {
 		info = "Unloaded assets excluded. See Overview."
 	}
@@ -230,11 +234,14 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 		}})
 	} else {
 		if report.Changes != nil {
-			info = "Δ RAM " + profileDelta(*report.RAMChange)
+			info = p.e.say("Δ data") + " " + profileDelta(*report.RAMChange)
 			if a := v.growingAsset; a.RAMChange > 0 {
 				info += "   ·   " + profileLabel(p.e, a) + " " + profileDelta(a.RAMChange)
 			} else {
 				info += "   ·   " + p.e.say("Resources") + " " + profileDelta(report.Changes.AssetChange)
+			}
+			if report.PartialAssets > 0 {
+				info += "   ·   " + p.e.say("Partial") + " " + strconv.Itoa(report.PartialAssets)
 			}
 			if report.MissingAssets > 0 {
 				info += "   ·   " + p.e.say("Unloaded assets") + " " + strconv.Itoa(report.MissingAssets)
@@ -292,8 +299,8 @@ func paintUsageColumns(p painter, r image.Rectangle, columns []usageColumnSpec, 
 func usageColumn(r image.Rectangle, i, count int) image.Rectangle {
 	// Leave more space for object names. The numeric columns share the rest.
 	w := min(118, r.Dx()*14/100)
-	if count == 7 {
-		w = min(106, r.Dx()/8)
+	if count >= 7 {
+		w = min(106, r.Dx()/(count+1))
 	}
 	left := r.Min.X
 	if i != 0 {
@@ -324,11 +331,15 @@ func (v *profilerPanel) paintObject(p painter, r image.Rectangle, it sheetRow, f
 		case "name":
 			value = o.Name
 		case "ram":
-			value = fileSize(int64(o.RAM))
+			value = byteCount(o.RAM)
+		case "exclusive":
+			value = byteCount(o.ExclusiveRAM)
+		case "shared":
+			value = byteCount(o.SharedRAM)
 		case "growth":
 			value = profileDelta(o.RAMChange)
 		case "gpu":
-			value = fileSize(int64(o.GPU))
+			value = byteCount(o.GPU)
 		case "triangles":
 			value = strconv.Itoa(o.Triangles)
 		case "logic":
@@ -349,7 +360,10 @@ func (v *profilerPanel) paintObject(p painter, r image.Rectangle, it sheetRow, f
 		if v.column == i {
 			ink = theme.Jade
 		}
-		p.own().put(box.Inset(5), value, theme.Body, ink, i == v.column, alignRight)
+		if (col.key == "ram" || col.key == "gpu") && value == "0 B" && (o.MissingAssets > 0 || o.PartialAssets > 0) {
+			value = "—"
+		}
+		paintUsageValue(p, box, value, ink, i == v.column)
 		if i == 1 && v.sample.report.SceneRAM > 0 && o.RAM > 0 {
 			x := box.Min.X + 6
 			end := box.Max.X - 6
@@ -380,34 +394,65 @@ func (v *profilerPanel) showReport(e *studio, title, note string, rows []sheetRo
 	e.showSheet(s)
 }
 
+// Keep the exact integer visible even where the sheet has little room.
+func paintUsageValue(p painter, box image.Rectangle, value string, ink uint32, active bool) {
+	size := theme.Body
+	if len(value) >= 10 && p.own().width(value, size, active) > box.Dx()-10 {
+		size = theme.Small
+		if p.own().width(value, size, active) > box.Dx()-10 {
+			value = strings.ReplaceAll(value, " ", "")
+		}
+	}
+	p.own().put(box.Inset(5), value, size, ink, active, alignRight)
+}
+
+func byteCount(n uint64) string {
+	digits := strconv.FormatUint(n, 10)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + " " + digits[i:]
+	}
+	return digits + " B"
+}
+
+func profileBytes(n uint64) string {
+	if n < 1024 {
+		return byteCount(n)
+	}
+	return fileSize(int64(n)) + "   ·   " + byteCount(n)
+}
+
 func profileDelta(n int64) string {
 	if n > 0 {
-		return "+" + fileSize(n)
+		return "+" + byteCount(uint64(n))
 	}
 	if n < 0 {
-		return "−" + fileSize(-n)
+		return "−" + byteCount(uint64(-n))
 	}
 	return "0 B"
 }
 
 func (v *profilerPanel) detail(e *studio, o *sceneprofile.Object) {
-	rows := []sheetRow{{label: o.Name, raw: true, note: o.ID.String()}, {label: "RAM estimate", note: fileSize(int64(o.RAM))}, {label: "GPU upload estimate", note: fileSize(int64(o.GPU))}, {label: "Triangles", note: strconv.Itoa(o.Triangles)}}
-	if v.sample.report.RAMChange != nil && o.RAMChange != 0 {
-		rows = append(rows, sheetRow{label: "RAM change since last sample", note: profileDelta(o.RAMChange)})
+	rows := []sheetRow{
+		{label: o.Name, raw: true, note: o.ID.String()},
+		{label: "Referenced data", note: profileBytes(o.RAM)},
+		{label: "Exclusive to this object", note: profileBytes(o.ExclusiveRAM)},
+		{label: "Shared with other objects", note: profileBytes(o.SharedRAM)},
+		{label: "Component slots", note: profileBytes(o.ComponentBytes)},
+		{label: "Upload source data", note: profileBytes(o.GPU)},
+		{label: "Triangles", note: strconv.Itoa(o.Triangles)},
+	}
+	if o.MissingAssets > 0 {
+		rows = append(rows, sheetRow{label: "Unloaded assets", note: strconv.Itoa(o.MissingAssets)})
+	}
+	if o.PartialAssets > 0 {
+		rows = append(rows, sheetRow{label: "Partially measured assets", note: strconv.Itoa(o.PartialAssets)})
+	}
+	if v.sample.report.RAMChange != nil {
+		rows = append(rows, sheetRow{label: "Change in referenced data", note: profileDelta(o.RAMChange)},
+			sheetRow{label: "Change in exclusive data", note: profileDelta(o.ExclusiveChange)})
 	}
 	if o.Added {
 		rows = append(rows, sheetRow{label: "New since last sample", icon: "add"})
-	}
-	if o.Redistributed != 0 {
-		rows = append(rows, sheetRow{label: "RAM shifted between objects", note: profileDelta(o.Redistributed)})
-		rows = append(rows, textRows(e.say("This part of the change comes from assets whose total size stayed the same."))...)
-	}
-	if total := v.sample.report.SceneRAM; total > 0 {
-		rows[1].note += fmt.Sprintf("   ·   %.1f%%", float64(o.RAM)*100/float64(total))
-	}
-	if o.SharedRAM != 0 {
-		rows = append(rows, sheetRow{label: "Exclusive RAM", note: fileSize(int64(o.RAM - o.SharedRAM))},
-			sheetRow{label: "Shared RAM (this object)", note: fileSize(int64(o.SharedRAM))})
 	}
 	for _, t := range []struct {
 		name     string
@@ -433,9 +478,12 @@ func (v *profilerPanel) detail(e *studio, o *sceneprofile.Object) {
 			if part.Missing {
 				label += " · " + part.Asset
 			}
-			note := fileSize(int64(part.RAM))
+			note := profileBytes(part.RAM)
+			if part.Partial {
+				label += " · " + e.say("Partial")
+			}
 			if part.GPU > 0 {
-				note += "   ·   GPU " + fileSize(int64(part.GPU))
+				note += "   ·   " + e.say("Upload") + " " + fileSize(int64(part.GPU))
 			}
 			if part.Owners > 1 {
 				note = e.say("Shared") + " × " + strconv.Itoa(part.Owners) + "   ·   " + note
@@ -446,7 +494,7 @@ func (v *profilerPanel) detail(e *studio, o *sceneprofile.Object) {
 			rows = append(rows, sheetRow{label: label, raw: true, note: note})
 		}
 	}
-	v.showReport(e, "Object usage", "Shared resources are divided among the objects that reference them.", rows, o)
+	v.showReport(e, "Object usage", "Shared data appears in full on each object and once in the scene total.", rows, o)
 }
 
 func (v *profilerPanel) overview(e *studio) {
@@ -469,20 +517,32 @@ func (v *profilerPanel) overview(e *studio) {
 		}
 	}
 	if biggest != nil && r.SceneRAM > 0 {
-		line("Highest RAM", biggest.Name+fmt.Sprintf("   ·   %.1f%%", float64(biggest.RAM)*100/float64(r.SceneRAM)))
+		line("Most referenced data", biggest.Name+"   ·   "+profileBytes(biggest.RAM))
 	}
 	if slowest != nil && r.Ticks > 0 && slowest.ScriptCalls+slowest.LogicCalls > 0 {
 		line("Most logic time", slowest.Name+"   ·   "+usageTime((slowest.ScriptNS+slowest.LogicNS)/int64(r.Ticks)))
 	}
 	line("Objects", strconv.Itoa(len(r.Objects)))
-	size("RAM estimate", r.SceneRAM)
+	line("Scene data", profileBytes(r.SceneRAM))
+	line("Exclusive across objects", profileBytes(r.SceneRAM-r.SharedBytes))
+	line("Shared across objects", profileBytes(r.SharedBytes))
+	line("Component slots", profileBytes(r.ComponentBytes))
+	line("Resident asset data", profileBytes(r.AssetBytes))
+	if r.Changes != nil && r.Changes.PreviousPartial != r.PartialAssets {
+		line("Partially measured assets", fmt.Sprintf("%d → %d", r.Changes.PreviousPartial, r.PartialAssets))
+	} else if r.PartialAssets > 0 {
+		line("Partially measured assets", strconv.Itoa(r.PartialAssets))
+	}
+	rows = append(rows, textRows(e.say("Counts component slots, interned values and distinct reachable buffers. Opaque data, unused engine capacity and allocator overhead are excluded."))...)
+
 	if r.RAMChange != nil {
-		line("RAM change since last sample", profileDelta(*r.RAMChange))
+		line("Scene data change", profileDelta(*r.RAMChange))
 	}
 	if c := r.Changes; c != nil {
-		line("New objects", fmt.Sprintf("%d   ·   %s", c.Added, profileDelta(int64(c.AddedRAM))))
-		line("Removed objects", fmt.Sprintf("%d   ·   %s", c.Removed, profileDelta(-int64(c.RemovedRAM))))
-		line("Resource RAM change", profileDelta(c.AssetChange))
+		line("New objects · exclusive", fmt.Sprintf("%d   ·   %s", c.Added, profileDelta(int64(c.AddedRAM))))
+		line("Removed objects · exclusive", fmt.Sprintf("%d   ·   %s", c.Removed, profileDelta(-int64(c.RemovedRAM))))
+		line("Shared data change", profileDelta(c.SharedChange))
+		line("Resource data change", profileDelta(c.AssetChange))
 		if a := v.growingAsset; a.RAMChange > 0 {
 			line("Largest resource increase", profileLabel(e, a)+"   ·   "+profileDelta(a.RAMChange))
 		}
@@ -490,7 +550,7 @@ func (v *profilerPanel) overview(e *studio) {
 			line("Unloaded assets", fmt.Sprintf("%d → %d", c.PreviousMissing, r.MissingAssets))
 		}
 	}
-	size("GPU upload estimate", r.UploadBytes)
+	line("Upload source data", profileBytes(r.UploadBytes))
 	line("Triangles", strconv.Itoa(r.Triangles))
 	if r.Changes == nil || r.Changes.PreviousMissing == r.MissingAssets {
 		line("Unloaded assets", strconv.Itoa(r.MissingAssets))
@@ -499,7 +559,14 @@ func (v *profilerPanel) overview(e *studio) {
 	section("Studio process")
 	metrics := v.metrics()
 	for _, m := range metrics[1:4] {
-		line(m[0], m[1])
+		value := m[1]
+		if m[0] == "Studio RSS" && r.RSSBytes > 0 {
+			value = profileBytes(r.RSSBytes)
+		}
+		if m[0] == "Go heap" {
+			value = profileBytes(r.HeapBytes)
+		}
+		line(m[0], value)
 	}
 	line("Heap objects", strconv.FormatUint(r.HeapObjects, 10))
 	line("GC cycles", strconv.FormatUint(r.GCCycles, 10))
@@ -528,5 +595,5 @@ func (v *profilerPanel) overview(e *studio) {
 	} else {
 		line("Renderer unavailable", "—")
 	}
-	v.showReport(e, "Performance overview", "CPU uses one core as 100%. Object estimates exclude engine overhead.", rows, nil)
+	v.showReport(e, "Performance overview", "One CPU core is 100%. Scene data and process RSS measure different things.", rows, nil)
 }

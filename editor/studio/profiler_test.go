@@ -55,13 +55,14 @@ func TestObjectProfilerShares(t *testing.T) {
 		e.nodes[i].mesh = gfx.MeshInstance{Mesh: mesh, Material: mat}
 	}
 	e.nodes[2].mesh.Mesh = uuid.NewV4()
-	got := measureObjects(e.store(), e.nodes, reg)
+	scan := measureObjects(e.store(), e.nodes, reg)
+	got := scan.Objects
 	if reg.reads != 3 {
 		t.Fatalf("read shared data %d times", reg.reads)
 	}
 	var sum, upload uint64
 	for i := range 2 {
-		if len(got[i].Components) == 0 || got[i].RAM <= baseline[i].RAM || got[i].Triangles != 2 {
+		if len(got[i].Components) == 0 || got[i].RAM <= baseline.Objects[i].RAM || got[i].Triangles != 2 {
 			t.Fatal(got[i])
 		}
 		count := 0
@@ -76,34 +77,37 @@ func TestObjectProfilerShares(t *testing.T) {
 		if count != 3 {
 			t.Fatal("missing dependencies", got[i])
 		}
-		sum += got[i].RAM - baseline[i].RAM
+		sum += got[i].RAM - baseline.Objects[i].RAM
 		upload += got[i].GPU
 	}
-	texRAM := uint64(reflect.TypeFor[assets.Texture]().Size() + reflect.TypeFor[[]byte]().Size() + 65)
-	want := uint64(reflect.TypeFor[assets.Mesh]().Size()+137+12+reflect.TypeFor[assets.GUID]().Size()+reflect.TypeFor[assets.Material]().Size()) + texRAM
-	if sum != want || upload != uint64(a.GPUBytes()+texture.GPUBytes()) {
-		t.Fatalf("shared allocation inflated or lost: %d vs %d, upload %d", sum, want, upload)
+	texRAM := uint64(reflect.TypeFor[assets.Texture]().Size() + reflect.TypeFor[[]byte]().Size() + 65 + 4)
+	want := uint64(reflect.TypeFor[assets.Mesh]().Size()+137+12+reflect.TypeFor[assets.GUID]().Size()+reflect.TypeFor[assets.Material]().Size()+5+5) + texRAM
+	if scan.SceneRAM-baseline.SceneRAM != want || scan.SharedBytes-baseline.SharedBytes != want || scan.AssetBytes != want || scan.UploadBytes != uint64(a.GPUBytes()+65) {
+		t.Fatal("scene duplicated or lost storage", scan)
 	}
-	if !got[2].Resources[len(got[2].Resources)-1].Missing || got[2].RAM != baseline[2].RAM {
+	if sum != 2*want || upload != 2*scan.UploadBytes {
+		t.Fatalf("shared allocation inflated or lost: %d vs %d, upload %d", sum, 2*want, upload)
+	}
+	if !got[2].Resources[len(got[2].Resources)-1].Missing || got[2].RAM != baseline.Objects[2].RAM {
 		t.Fatal("unloaded asset counted")
 	}
 	if !matches("blue panel", got[0].SearchText()) {
 		t.Fatal("search should include nested assets")
 	}
-	if got[0].SharedRAM+got[1].SharedRAM != want+baseline[0].SharedRAM+baseline[1].SharedRAM {
+	if got[0].SharedRAM+got[1].SharedRAM != 2*want+baseline.Objects[0].SharedRAM+baseline.Objects[1].SharedRAM {
 		t.Fatal("shared bytes counted as exclusive")
 	}
 	q := agent.PlayProfileParams{GroupBy: "asset", Limit: 1, Sort: "owners"}
-	r, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, got, nil, q)
-	if err != nil || r.Missing != 1 || r.Matches != 4 || r.Next != 1 || len(r.Assets) != 1 || r.Assets[0].Owners != 2 {
+	r, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, scan, nil, q)
+	if err != nil || r.SharedBytes != scan.SharedBytes || r.AssetBytes != want || r.Missing != 1 || r.Matches != 4 || r.Next != 1 || len(r.Assets) != 1 || r.Assets[0].Owners != 2 {
 		t.Fatal("asset ranking", r, err)
 	}
 	q.Query = tex.String()
-	texPage, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, got, nil, q)
-	if err != nil || texPage.RAM != r.RAM || texPage.Matches != 1 || len(texPage.Assets) != 1 || texPage.Assets[0].RAM != texRAM || texPage.Assets[0].GPU != uint64(texture.GPUBytes()) {
+	texPage, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, scan, nil, q)
+	if err != nil || texPage.RAM != r.RAM || texPage.Matches != 1 || len(texPage.Assets) != 1 || texPage.Assets[0].RAM != texRAM || texPage.Assets[0].GPU != 65 {
 		t.Fatal("full texture size", texPage, err)
 	}
-	users, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, got, nil, agent.PlayProfileParams{Query: tex.String()})
+	users, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, scan, nil, agent.PlayProfileParams{Query: tex.String()})
 	if err != nil || users.Matches != 2 || len(users.Objects) != 2 {
 		t.Fatal("indirect owners", users, err)
 	}
@@ -139,16 +143,24 @@ func TestObjectProfilerShares(t *testing.T) {
 		t.Fatal("filtering should only read the snapshot", reg.reads)
 	}
 
-	// The same payload goes from two owners to one. Only the ownership
-	// shares move. The entire scene and full asset estimates stay flat.
+	// Dropping a reference changes exclusivity but the remaining
+	// owner continues to reference the same number of bytes.
 	e.nodes[1].mesh = gfx.MeshInstance{}
 	clickField(t, e, "sheet/foot/New sample")
 	e.paint(testSize)
 	clickField(t, e, "sheet/profiler/sort/2")
 	e.paint(testSize)
-	if e.sheet.all[0].id != e.nodes[0].id.String() {
+	if e.sheet.all[len(e.sheet.all)-1].id != e.nodes[1].id.String() {
 		t.Fatal("growth order", sheetText(e))
 	}
+	clickField(t, e, "sheet/profiler/"+e.nodes[0].id.String())
+	e.paint(testSize)
+	for _, wantRow := range []sheetRow{{label: "Change in referenced data", note: "0 B"}, {label: "Change in exclusive data", note: profileDelta(int64(want))}} {
+		if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool { return row.label == wantRow.label && row.note == wantRow.note }) {
+			t.Fatal("remaining owner", sheetText(e))
+		}
+	}
+	e.leaveSheet()
 	clickField(t, e, "sheet/profiler/sort/2")
 	e.paint(testSize)
 	if e.sheet.all[0].id != e.nodes[1].id.String() {
@@ -156,13 +168,15 @@ func TestObjectProfilerShares(t *testing.T) {
 	}
 	clickField(t, e, "sheet/profiler/"+e.nodes[1].id.String())
 	e.paint(testSize)
-	if !strings.Contains(sheetText(e), "RAM shifted between objects") {
+	if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool {
+		return row.label == "Change in referenced data" && row.note == profileDelta(-int64(want))
+	}) {
 		t.Fatal(sheetText(e))
 	}
 	e.leaveSheet()
 	clickField(t, e, "sheet/foot/Overview")
 	e.paint(testSize)
-	if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool { return row.label == "Resource RAM change" && row.note == "0 B" }) {
+	if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool { return row.label == "Resource data change" && row.note == "0 B" }) {
 		t.Fatal(sheetText(e))
 	}
 	e.leaveSheet()
@@ -345,7 +359,7 @@ func TestObjectProfilerScenes(t *testing.T) {
 		t.Fatal("comparison changed the scene")
 	}
 	e.paint(image.Pt(960, 600))
-	if len(e.sheet.all) != 2 || !strings.Contains(e.sheet.all[0].note, "RAM") || !strings.Contains(e.sheet.all[1].note, "RAM") {
+	if len(e.sheet.all) != 2 || !strings.Contains(e.sheet.all[0].note, "Data") || !strings.Contains(e.sheet.all[1].note, "Data") {
 		t.Fatal(sheetText(e))
 	}
 	clickField(t, e, "sheet/profiler-scenes/"+original.Path)
@@ -514,19 +528,19 @@ func TestObjectProfilerCountersAndComparison(t *testing.T) {
 	clickField(t, e, "sheet/foot/New sample")
 	clickField(t, e, "sheet/foot/Overview")
 	e.paint(testSize)
-	check("RAM change since last sample", "0 B")
+	check("Scene data change", "0 B")
 }
 
 func TestObjectProfilerRanking(t *testing.T) {
 	ids := []uuid.UUID{uuid.NewV4(), uuid.NewV4(), uuid.NewV4()}
 	list := []sceneprofile.Object{{Name: "A", ID: ids[0], RAM: 10, GPU: 5}, {Name: "B", ID: ids[1], RAM: 20, GPU: 50}, {Name: "C", ID: ids[2], RAM: 25, GPU: 8}}
 	q := agent.PlayProfileParams{Limit: 1, Offset: 1, Baseline: 60}
-	r, err := rankProfile(&runtimeplay.ProfileBaseline{}, "example.scene", "shared_play", 8, list, nil, q)
+	r, err := rankProfile(&runtimeplay.ProfileBaseline{}, "example.scene", "shared_play", 8, sceneprofile.Snapshot{Objects: list, SceneRAM: 55}, nil, q)
 	if err != nil || r.Matches != 3 || r.Next != 2 || len(r.Objects) != 1 || r.Objects[0].Name != "B" || r.Change == nil || *r.Change != -5 {
 		t.Fatal(r, err)
 	}
 	q.Sort, q.Offset = "gpu", 0
-	r, err = rankProfile(&runtimeplay.ProfileBaseline{}, "example.scene", "shared_play", 8, list, nil, q)
+	r, err = rankProfile(&runtimeplay.ProfileBaseline{}, "example.scene", "shared_play", 8, sceneprofile.Snapshot{Objects: list, SceneRAM: 55}, nil, q)
 	if err != nil || len(r.Objects) != 1 || r.Objects[0].Name != "B" {
 		t.Fatal(r, err)
 	}
@@ -549,7 +563,7 @@ func TestStandaloneActivityProfiles(t *testing.T) {
 	percent := 140.0
 	m.Logic = &runtimeplay.LogicReport{Scene: "level.scene", Sample: runtimeplay.Sample{AfterTick: &after, Timed: 60, Trigger: "diagnosis", CPU: &percent, TickNS: 12e9, HandlerNS: 6e6}, Count: 1,
 		Top: []runtimeplay.Handler{{ID: id, Name: "Bridge", LogicCost: sceneprofile.LogicCost{ScriptCalls: 60, ScriptNS: 6e6, ScriptPeakNS: 1e6}}}}
-	m.Memory = &runtimeplay.MemoryReport{Scene: "level.scene", Tick: 35, RankBy: "ram", SceneRAM: 10000, Top: []sceneprofile.Object{{Name: "Castle", ID: id, RAM: 10000, SharedRAM: 1000}},
+	m.Memory = &runtimeplay.MemoryReport{Scene: "level.scene", Tick: 35, RankBy: "ram", SceneRAM: 10000, Top: []sceneprofile.Object{{Name: "Castle", ID: id, RAM: 10000, SharedRAM: 1000, ExclusiveRAM: 9000}},
 		Asset: &sceneprofile.Resource{Asset: "texture", Name: "mesh · Door", RAM: 1000, Owners: 2}}
 	if err := m.Save(); err != nil {
 		t.Fatal(err)
@@ -588,7 +602,7 @@ func TestStandaloneActivityProfiles(t *testing.T) {
 	}
 	clickField(t, e, "sheet/agent-activity/memory-"+id.String())
 	e.paint(testSize)
-	if !strings.Contains(sheetText(e), "Shared RAM (this object)") {
+	if !strings.Contains(sheetText(e), "Shared with other objects") {
 		t.Fatal(sheetText(e))
 	}
 	e.leaveSheet()
@@ -672,5 +686,11 @@ func TestProfilerRecordedVisitSelection(t *testing.T) {
 	e.leaveSheet()
 	if e.sheet != parent {
 		t.Fatal("lost recording sheet")
+	}
+}
+
+func TestProfileByteCounters(t *testing.T) {
+	if byteCount(12582912) != "12 582 912 B" || profileDelta(-12582912) != "−12 582 912 B" || profileDelta(1001) != "+1 001 B" {
+		t.Fatal("lost byte precision")
 	}
 }

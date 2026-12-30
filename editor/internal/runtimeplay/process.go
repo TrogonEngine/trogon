@@ -1,6 +1,6 @@
 package runtimeplay
 
-import "runtime/metrics"
+import "runtime"
 
 // ProcessUsage covers the whole host, including memory outside the current scene.
 type ProcessUsage struct {
@@ -11,8 +11,9 @@ type ProcessUsage struct {
 }
 
 func ReadProcessUsage() ProcessUsage {
-	mem := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/heap/objects:objects"}, {Name: "/gc/cycles/total:gc-cycles"}}
-	metrics.Read(mem)
-	rss := processRSS()
-	return ProcessUsage{HeapBytes: mem[0].Value.Uint64(), HeapObjects: mem[1].Value.Uint64(), GCCycles: mem[2].Value.Uint64(), RSSBytes: rss}
+	// This is an explicit, on-demand snapshot. Flush the runtime's local
+	// counters rather than using the inexpensive periodic heap samples.
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	return ProcessUsage{HeapBytes: mem.HeapAlloc, HeapObjects: mem.HeapObjects, GCCycles: uint64(mem.NumGC), RSSBytes: processRSS()}
 }

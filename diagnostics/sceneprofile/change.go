@@ -2,25 +2,14 @@ package sceneprofile
 
 import "uuid"
 
-// Baseline retains only sizes and ownership counts. It never pins a world,
-// component, resident asset or previous report.
+// Baseline holds counts, never the addresses, world or resident data.
 type Baseline struct {
-	objects       map[uuid.UUID]objectSize
-	assets        map[string]assetSize
-	ram, assetRAM uint64
-	missing       int
+	objects               map[uuid.UUID]objectSize
+	assets                map[string]assetSize
+	ram, shared, assetRAM uint64
+	missing, partial      int
 }
-
-type objectSize struct {
-	ram    uint64
-	shares []assetShare
-}
-
-type assetShare struct {
-	id  string
-	ram uint64
-}
-
+type objectSize struct{ ram, exclusive uint64 }
 type assetSize struct {
 	ram    uint64
 	owners int
@@ -29,89 +18,61 @@ type assetSize struct {
 // Baseline records the full scene before any filtering or pagination.
 func (s Snapshot) Baseline() Baseline {
 	b := Baseline{
-		objects: make(map[uuid.UUID]objectSize, len(s.Objects)),
-		assets:  make(map[string]assetSize, len(s.Assets)),
-		ram:     s.SceneRAM, missing: s.MissingAssets,
+		objects: make(map[uuid.UUID]objectSize, len(s.Objects)), assets: make(map[string]assetSize, len(s.Assets)),
+		ram: s.SceneRAM, shared: s.SharedBytes, assetRAM: s.AssetBytes, missing: s.MissingAssets, partial: s.PartialAssets,
 	}
-	links := 0
-	for _, a := range s.Assets {
-		links += a.Owners
-	}
-	shares := make([]assetShare, 0, links)
 	for i := range s.Objects {
 		o := &s.Objects[i]
-		start := len(shares)
-		for _, r := range o.Resources {
-			if r.Asset != "" && r.RAM > 0 {
-				shares = append(shares, assetShare{r.Asset, r.RAM})
-			}
-		}
-		b.objects[o.ID] = objectSize{o.RAM, shares[start:len(shares):len(shares)]}
+		b.objects[o.ID] = objectSize{o.RAM, o.ExclusiveRAM}
 	}
 	for _, a := range s.Assets {
 		b.assets[a.Asset] = assetSize{a.RAM, a.Owners}
-		b.assetRAM += a.RAM
 	}
 	return b
 }
 
-// Changes accounts for objects no longer present alongside the current
-// rows. AssetChange is already included in the scene delta. A transfer
-// between owners alone cannot increase the full asset estimate.
+// Changes reconciles the scene delta with all current ExclusiveChange
+// values minus RemovedRAM plus SharedChange. Object reference totals can
+// overlap. AssetChange is a separate view of the same data.
 type Changes struct {
 	PreviousRAM     uint64 `json:"previous_ram_bytes"`
 	PreviousMissing int    `json:"previous_unloaded_assets"`
+	PreviousPartial int    `json:"previous_partial_assets"`
 	Added           int    `json:"added_objects"`
-	AddedRAM        uint64 `json:"added_ram_bytes"`
+	AddedRAM        uint64 `json:"added_exclusive_bytes"`
 	Removed         int    `json:"removed_objects"`
-	RemovedRAM      uint64 `json:"removed_ram_bytes"`
+	RemovedRAM      uint64 `json:"removed_exclusive_bytes"`
+	SharedChange    int64  `json:"shared_change_bytes"`
 	AssetChange     int64  `json:"asset_ram_change_bytes"`
 }
 
-// Compare annotates the current complete snapshot in place, matching IDs
-// even when names, row order and owner counts have changed. Removed rows
-// contribute their old size only to the summary. No old scene is mutated.
+// Compare annotates the current complete snapshot by ID, even when row
+// order and owner counts have changed. No prior snapshot is mutated.
 func (s Snapshot) Compare(b Baseline) Changes {
 	c := Changes{
-		PreviousRAM: b.ram, PreviousMissing: b.missing,
-		Removed: len(b.objects), RemovedRAM: b.ram,
-		AssetChange: -int64(b.assetRAM),
+		PreviousRAM: b.ram, PreviousMissing: b.missing, PreviousPartial: b.partial,
+		Removed: len(b.objects), RemovedRAM: b.ram - b.shared,
+		AssetChange:  int64(s.AssetBytes) - int64(b.assetRAM),
+		SharedChange: int64(s.SharedBytes) - int64(b.shared),
 	}
-	// The number of owners can stay the same while their identities
-	// change. Compare exact shares, including odd-byte remainders.
-	stable := make(map[string]bool, len(s.Assets))
 	for i := range s.Assets {
 		a := &s.Assets[i]
 		old := b.assets[a.Asset]
 		a.RAMChange = int64(a.RAM) - int64(old.ram)
 		a.OwnerChange = a.Owners - old.owners
-		c.AssetChange += int64(a.RAM)
-		if a.RAMChange == 0 && a.RAM > 0 {
-			stable[a.Asset] = true
-		}
 	}
 	for i := range s.Objects {
 		o := &s.Objects[i]
 		old, found := b.objects[o.ID]
 		o.Added = !found
 		o.RAMChange = int64(o.RAM) - int64(old.ram)
-		o.Redistributed = 0
-		for _, part := range old.shares {
-			if stable[part.id] {
-				o.Redistributed -= int64(part.ram)
-			}
-		}
-		for _, part := range o.Resources {
-			if stable[part.Asset] {
-				o.Redistributed += int64(part.RAM)
-			}
-		}
+		o.ExclusiveChange = int64(o.ExclusiveRAM) - int64(old.exclusive)
 		if found {
 			c.Removed--
-			c.RemovedRAM -= old.ram
+			c.RemovedRAM -= old.exclusive
 		} else {
 			c.Added++
-			c.AddedRAM += o.RAM
+			c.AddedRAM += o.ExclusiveRAM
 		}
 	}
 	return c

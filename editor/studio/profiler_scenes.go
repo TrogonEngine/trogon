@@ -36,7 +36,10 @@ func (v *profilerPanel) scenes(e *studio) {
 		if scene.Document.Dirty() {
 			label += " *"
 		}
-		note := fmt.Sprintf("%s %d    ·    RAM %s    ·    GPU %s", e.say("Objects"), len(r.Objects), fileSize(int64(r.SceneRAM)), fileSize(int64(r.UploadBytes)))
+		note := fmt.Sprintf("%s %d    ·    %s %s    ·    %s %s", e.say("Objects"), len(r.Objects), e.say("Data"), fileSize(int64(r.SceneRAM)), e.say("Shared"), fileSize(int64(r.SharedBytes)))
+		if r.PartialAssets > 0 {
+			note += fmt.Sprintf("   ·   %s %d", e.say("Partial"), r.PartialAssets)
+		}
 		if r.MissingAssets > 0 {
 			note += fmt.Sprintf("    ·    %s %d", e.say("Unloaded assets"), r.MissingAssets)
 		}

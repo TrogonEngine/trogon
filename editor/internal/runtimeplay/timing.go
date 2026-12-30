@@ -36,8 +36,9 @@ type Handler struct {
 }
 
 // MemoryReport is the first memory warning in a scene visit, captured
-// separately from the moving diagnosis. The estimates include shared assets.
+// separately from the moving diagnosis. Rows include shared storage.
 type MemoryReport struct {
+	sceneprofile.Storage
 	Scene    string                 `json:"scene"`
 	Tick     uint64                 `json:"tick"`
 	Status   string                 `json:"status"`

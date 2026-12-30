@@ -23,11 +23,14 @@ func (e *studio) activityProfiles(s *sheet, l runtimeplay.Log, query string) []s
 	if m := l.Memory; m != nil {
 		if query == "" {
 			rows = append(rows, sheetRow{heading: true, label: "Memory warning snapshot"}, sheetRow{label: "Scene", note: fmt.Sprintf("%s  ·  #%d", m.Scene, m.Tick), dim: true})
-			label, total := "RAM estimate", m.SceneRAM
+			label, total := "Scene data", m.SceneRAM
 			if m.RankBy == "gpu" {
-				label, total = "GPU upload estimate", m.Upload
+				label, total = "Upload source data", m.Upload
 			}
-			rows = append(rows, sheetRow{label: label, note: fileSize(int64(total)), dim: true})
+			rows = append(rows, sheetRow{label: label, note: profileBytes(total), dim: true})
+			if m.PartialAssets > 0 {
+				rows = append(rows, sheetRow{label: "Partially measured assets", note: strconv.Itoa(m.PartialAssets), dim: true})
+			}
 			if m.Missing > 0 {
 				rows = append(rows, sheetRow{label: "Unloaded assets", note: strconv.Itoa(m.Missing), dim: true})
 			}
@@ -37,14 +40,15 @@ func (e *studio) activityProfiles(s *sheet, l runtimeplay.Log, query string) []s
 			if query != "" && !matches(query, obj.Name+" "+id+" "+m.Scene) {
 				continue
 			}
-			note := "RAM " + fileSize(int64(obj.RAM))
+			note := e.say("Data") + " " + fileSize(int64(obj.RAM))
 			if m.RankBy == "gpu" {
-				note = "GPU " + fileSize(int64(obj.GPU))
+				note = e.say("Upload") + " " + fileSize(int64(obj.GPU))
 			}
 			fields := []sheetRow{{label: obj.Name, raw: true, note: id},
-				{label: "RAM estimate", note: fileSize(int64(obj.RAM))},
-				{label: "Shared RAM (this object)", note: fileSize(int64(obj.SharedRAM))},
-				{label: "GPU upload estimate", note: fileSize(int64(obj.GPU))},
+				{label: "Referenced data", note: profileBytes(obj.RAM)},
+				{label: "Exclusive to this object", note: profileBytes(obj.ExclusiveRAM)},
+				{label: "Shared with other objects", note: profileBytes(obj.SharedRAM)},
+				{label: "Upload source data", note: profileBytes(obj.GPU)},
 				{label: "Components", note: strconv.Itoa(obj.ComponentCount)},
 				{label: "Triangles", note: strconv.Itoa(obj.Triangles)}}
 			rows = append(rows, detail("memory-"+id, obj.Name, note, m.Scene, fields))

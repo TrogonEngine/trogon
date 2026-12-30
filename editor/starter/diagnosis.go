@@ -222,7 +222,7 @@ func (g *game) captureScene() (sceneprofile.Snapshot, error) {
 }
 
 // One scan per scene visit, only with -diagnose and a memory warning.
-// These are current estimates, not allocations attributed to a past frame.
+// The scan describes current data independently of past allocations.
 func (g *game) reportMemory(d perf.Diagnosis) {
 	start := time.Now()
 	s, err := g.captureScene()
@@ -240,7 +240,7 @@ func (g *game) reportMemory(d perf.Diagnosis) {
 	})
 	sceneprofile.SortAssets(s.Assets, key)
 	if g.monitor != nil {
-		m := &runtimeplay.MemoryReport{Scene: g.scene, Tick: g.world.Tick(), Status: d.Status, RankBy: key,
+		m := &runtimeplay.MemoryReport{Storage: s.Storage, Scene: g.scene, Tick: g.world.Tick(), Status: d.Status, RankBy: key,
 			SceneRAM: s.SceneRAM, Upload: s.UploadBytes, Missing: s.MissingAssets, Count: len(s.Objects)}
 		for _, o := range s.Objects[:min(3, len(s.Objects))] {
 			if key == "gpu" && o.GPU == 0 {
@@ -256,20 +256,20 @@ func (g *game) reportMemory(d perf.Diagnosis) {
 		}
 		g.monitor.Memory = m
 	}
-	slog.Warn("Scene memory estimate", "scene", g.scene, "status", d.Status, "rank_by", key,
+	slog.Warn("Scene storage", "scene", g.scene, "status", d.Status, "rank_by", key,
 		"objects", len(s.Objects), "ram_bytes", s.SceneRAM, "gpu_upload_bytes", s.UploadBytes,
-		"unloaded_assets", s.MissingAssets, "scan_time", time.Since(start))
+		"shared_bytes", s.SharedBytes, "partial_assets", s.PartialAssets, "unloaded_assets", s.MissingAssets, "scan_time", time.Since(start))
 	for i, o := range s.Objects[:min(3, len(s.Objects))] {
 		if key == "gpu" && o.GPU == 0 {
 			break
 		}
-		slog.Info("Scene object estimate", "rank", i+1, "object", o.Name, "id", o.ID,
-			"ram_bytes", o.RAM, "shared_ram_bytes", o.SharedRAM, "gpu_upload_bytes", o.GPU)
+		slog.Info("Scene object storage", "rank", i+1, "object", o.Name, "id", o.ID,
+			"ram_bytes", o.RAM, "exclusive_ram_bytes", o.ExclusiveRAM, "shared_ram_bytes", o.SharedRAM, "gpu_upload_bytes", o.GPU)
 	}
 	if len(s.Assets) > 0 {
 		a := s.Assets[0]
 		if !a.Missing && (key != "gpu" || a.GPU > 0) {
-			slog.Info("Largest resident asset estimate", "name", a.Name, "id", a.Asset,
+			slog.Info("Largest resident asset", "name", a.Name, "id", a.Asset,
 				"owners", a.Owners, "ram_bytes", a.RAM, "gpu_upload_bytes", a.GPU)
 		}
 	}

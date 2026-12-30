@@ -39,9 +39,9 @@ func (v *profilerPanel) resources(e *studio) {
 		note: "Each resource is counted once. Select a row to see which objects use it.",
 		ask:  "Search by resource name or ID", back: back, dismiss: back,
 		foot: []popupItem{{action{label: "Back", key: "Esc"}, back}}}
-	columns := []usageColumnSpec{{"name", "Resource"}, {"ram", "RAM estimate"}, {"gpu", "GPU estimate"}, {"owners", "Objects"}}
+	columns := []usageColumnSpec{{"name", "Resource"}, {"ram", "Data"}, {"gpu", "Upload"}, {"owners", "Objects"}}
 	if v.sample.report.Changes != nil {
-		columns = append(columns, usageColumnSpec{"growth", "Δ RAM"})
+		columns = append(columns, usageColumnSpec{"growth", "Δ data"})
 	}
 	items := slices.Clone(v.sample.report.Assets)
 	byID := make(map[string]sceneprofile.Resource, len(items))
@@ -73,12 +73,15 @@ func (v *profilerPanel) resources(e *studio) {
 		query, cached = q, make([]sheetRow, 0, len(items))
 		for _, a := range items {
 			label := profileLabel(e, a)
+			if a.Partial {
+				label += " · " + e.say("Partial")
+			}
 			if q != "" && !matches(q, label+" "+a.Name+" "+a.Asset) {
 				continue
 			}
 			note := fmt.Sprintf("%s · %s %d", a.Asset, e.say("Objects"), a.Owners)
 			if !a.Missing {
-				note += " · RAM " + fileSize(int64(a.RAM)) + " · GPU " + fileSize(int64(a.GPU))
+				note += " · " + e.say("Data") + " " + profileBytes(a.RAM) + " · " + e.say("Upload") + " " + profileBytes(a.GPU)
 			}
 			cached = append(cached, sheetRow{id: a.Asset, raw: true, label: label, note: note, do: func() {
 				back()
@@ -102,14 +105,14 @@ func (v *profilerPanel) resources(e *studio) {
 			}
 		}
 		if !a.Missing {
-			values[0], values[1] = fileSize(int64(a.RAM)), fileSize(int64(a.GPU))
+			values[0], values[1] = byteCount(a.RAM), byteCount(a.GPU)
 		}
 		for i, value := range values[:len(columns)-1] {
 			ink := fg
 			if column == i+1 {
 				ink = theme.Jade
 			}
-			p.own().put(usageColumn(r, i+1, len(columns)).Inset(5), value, theme.Body, ink, column == i+1, alignRight)
+			paintUsageValue(p, usageColumn(r, i+1, len(columns)), value, ink, column == i+1)
 		}
 	}
 	e.showSheet(s)

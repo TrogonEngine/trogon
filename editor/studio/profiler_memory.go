@@ -10,7 +10,7 @@ import (
 
 // Include generated previews, entities in other projections and non-spatial
 // objects. A visible object and its backing entity are the same owner.
-func measureObjects(st world.Store, nodes []node, reg assets.Registry) []sceneprofile.Object {
+func measureObjects(st world.Store, nodes []node, reg assets.Registry) sceneprofile.Snapshot {
 	subjects := sceneprofile.Subjects(st)
 	byID := make(map[uuid.UUID]int, len(subjects))
 	for i := range subjects {

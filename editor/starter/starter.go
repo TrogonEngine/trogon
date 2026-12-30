@@ -66,7 +66,7 @@ func Main(rules ...core.Plugin) {
 	flag.Parse()
 	root, err := find(*dir)
 	if err == nil {
-		err = run(root, live, rules, access, *diagnose || profile.ExactAllocs, profile)
+		err = run(root, live, rules, access, *diagnose, profile)
 	}
 	if err != nil {
 		slog.Error("the game stopped", "error", err)
@@ -145,8 +145,10 @@ func run(root, live string, rules []core.Plugin, access map[string]string, diagn
 		}
 		rules = append(rules, host)
 	}
-	if diagnose || host != nil || profile.ProfileDir != "" || profile.ExactAllocs {
-		if (profile.ProfileDir != "" || profile.ExactAllocs) && providesDiagnostics(rules) {
+	explicit := runtimeplay.RequestedExactAllocs(flag.CommandLine)
+	diagnose = diagnose || explicit
+	if diagnose || host != nil || profile.ProfileDir != "" {
+		if (profile.ProfileDir != "" || explicit) && providesDiagnostics(rules) {
 			return errors.New("set recording options on the game's custom diagnostics plugin")
 		}
 		rules = withDiagnostics(rules, f.Values.Window.MaxFPS, diagnose, profile)

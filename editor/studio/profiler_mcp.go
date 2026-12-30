@@ -53,7 +53,7 @@ func (l *runtimeLink) profileTick(e *studio) {
 	}
 }
 
-func rankProfile(baseline *runtimeplay.ProfileBaseline, scene, scope string, tick uint64, objects []sceneprofile.Object, p *runtimeProfile, q agent.PlayProfileParams) (profileResult, error) {
+func rankProfile(baseline *runtimeplay.ProfileBaseline, scene, scope string, tick uint64, snapshot sceneprofile.Snapshot, p *runtimeProfile, q agent.PlayProfileParams) (profileResult, error) {
 	var out profileResult
 	if p != nil {
 		out.Remaining, out.Timed = p.remaining, p.sample.report.Ticks
@@ -65,9 +65,9 @@ func rankProfile(baseline *runtimeplay.ProfileBaseline, scene, scope string, tic
 				out.Frames = &r.Renderer.frameCounts
 			}
 		}
-		p.sample.timings.Apply(objects)
+		p.sample.timings.Apply(snapshot.Objects)
 	}
-	page, err := baseline.RankProfile(scene, scope, tick, sceneprofile.Summarize(objects), q, matches)
+	page, err := baseline.RankProfile(scene, scope, tick, snapshot, q, matches)
 	page.Sample = out.Sample
 	out.ProfileResult = page
 	if q.GroupBy != "asset" {
@@ -164,7 +164,7 @@ func (s *PlaySession) Profile(ctx context.Context, q agent.PlayProfileParams) (o
 	if reg, ok := g.app.Resource[assets.Registry](); ok {
 		registry = reg
 	}
-	out, err = rankProfile(&s.baseline, s.scene, "saved_replay", g.play.Tick, sceneprofile.Measure(st, sceneprofile.Subjects(st), registry), p, q)
+	out, err = rankProfile(&s.baseline, s.scene, "saved_replay", g.play.Tick, sceneprofile.Capture(st, registry), p, q)
 	if registry == nil {
 		out.Note += " Headless replay has no resident asset registry or device."
 	}

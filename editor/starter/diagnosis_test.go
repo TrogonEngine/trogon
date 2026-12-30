@@ -149,7 +149,7 @@ func TestGameReportsMemoryOncePerSceneWithoutAgent(t *testing.T) {
 		t.Fatal(sample)
 	}
 	log := output.String()
-	if strings.Count(log, "Scene memory estimate") != 1 || strings.Count(log, "Scene object estimate") != 3 || !strings.Contains(log, "rank_by=ram") || !strings.Contains(log, "objects=7") {
+	if strings.Count(log, "Scene storage") != 1 || strings.Count(log, "Scene object storage") != 3 || !strings.Contains(log, "rank_by=ram") || !strings.Contains(log, "objects=7") {
 		t.Fatal(log)
 	}
 	g.beginDiagnosis()

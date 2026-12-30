@@ -1,4 +1,4 @@
-// Package sceneprofile estimates object and resident asset costs from a
+// Package sceneprofile counts referenced data in a
 // world store. Capture on the frame thread, outside deterministic systems.
 package sceneprofile
 
@@ -18,7 +18,7 @@ import (
 // Component slots belong to one object. Interned values and resident assets
 // can be referenced by several objects, even through different materials.
 type Resource struct {
-	// Changes are populated on full assets, never on individual shares.
+	// Changes are populated on full asset rows.
 	RAMChange   int64  `json:"ram_change_bytes,omitempty"`
 	OwnerChange int    `json:"owner_change,omitempty"`
 	Name        string `json:"name"`
@@ -26,24 +26,30 @@ type Resource struct {
 	GPU         uint64 `json:"gpu_upload_bytes"`
 	Owners      int    `json:"owners"`
 	Asset       string `json:"asset,omitempty"`
+	Partial     bool   `json:"partial,omitempty"`
 	Missing     bool   `json:"missing,omitempty"`
 }
 
-// Object records one object and its shares of resident resources.
+// Object includes the full union of data reachable by this subject.
+// RAM = ExclusiveRAM + SharedRAM. Shared bytes also appear on other rows.
+// These figures describe storage, not RSS or bytes freed on deletion.
 type Object struct {
-	Added bool `json:"added,omitempty"`
-	// Redistributed is the part of RAMChange due to assets whose full size stayed constant.
-	Redistributed  int64      `json:"redistributed_ram_bytes,omitempty"`
-	RAMChange      int64      `json:"ram_change_bytes,omitempty"`
-	ID             uuid.UUID  `json:"id"`
-	Name           string     `json:"name"`
-	RAM            uint64     `json:"ram_bytes"`
-	SharedRAM      uint64     `json:"shared_ram_bytes"`
-	GPU            uint64     `json:"gpu_upload_bytes"`
-	Triangles      int        `json:"triangles"`
-	ComponentCount int        `json:"component_count"`
-	Components     []Resource `json:"components,omitempty"`
-	Resources      []Resource `json:"resources,omitempty"`
+	Added           bool       `json:"added,omitempty"`
+	ExclusiveChange int64      `json:"exclusive_change_bytes,omitempty"`
+	ExclusiveRAM    uint64     `json:"exclusive_ram_bytes"`
+	ComponentBytes  uint64     `json:"component_bytes"`
+	MissingAssets   int        `json:"unloaded_assets,omitempty"`
+	PartialAssets   int        `json:"partial_assets,omitempty"`
+	RAMChange       int64      `json:"ram_change_bytes,omitempty"`
+	ID              uuid.UUID  `json:"id"`
+	Name            string     `json:"name"`
+	RAM             uint64     `json:"ram_bytes"`
+	SharedRAM       uint64     `json:"shared_ram_bytes"`
+	GPU             uint64     `json:"gpu_upload_bytes"`
+	Triangles       int        `json:"triangles"`
+	ComponentCount  int        `json:"component_count"`
+	Components      []Resource `json:"components,omitempty"`
+	Resources       []Resource `json:"resources,omitempty"`
 	LogicCost
 }
 
@@ -51,7 +57,10 @@ type sharedPayload struct {
 	item         Resource
 	triangles    int
 	dependencies []assets.GUID
-	ordinal      int
+	owners       []int
+	root         assets.Asset
+	spans        []span
+	alone        uint64
 	last         int // one visit per object, including indirect references
 }
 
@@ -64,66 +73,39 @@ type sceneMemory struct {
 	links [][]*sharedPayload
 }
 
-func storage[T any](s []T) uint64 {
-	return uint64(cap(s)) * uint64(reflect.TypeFor[T]().Size())
-}
-
-// The CPU estimate covers the asset's in-memory structure and the principal
-// backing stores. GPUBytes is the full upload payload, before mip drops or
-// driver padding. The renderer reports actual device totals separately.
+// Only built-in, immutable asset formats are traversed. Names, nested
+// animation buffers and shared backing stores are included. For textures,
+// count the actual source mip bytes even if a format would predict more.
 func assetPayload(a assets.Asset) *sharedPayload {
-	p := &sharedPayload{}
+	p := &sharedPayload{root: a}
 	x := &p.item
 	x.Name = a.Kind().String()
-	x.RAM = uint64(reflect.Indirect(reflect.ValueOf(a)).Type().Size())
 	switch v := a.(type) {
 	case *assets.Mesh:
 		x.Name += " · " + v.Name
-		x.RAM += storage(v.Vertices) + storage(v.Indices) + storage(v.Submeshes) + storage(v.Materials) + storage(v.Meshlets) + storage(v.LODs) + storage(v.Morphs)
-		for _, lod := range v.LODs {
-			x.RAM += storage(lod.Indices) + storage(lod.Meshlets)
-		}
-		for _, m := range v.Morphs {
-			x.RAM += storage(m.Vertices) + storage(m.Position.Q) + storage(m.Normal.Q) + storage(m.Tangent.Q)
-		}
-		if v.Baked != nil {
-			x.RAM += storage(v.Baked.Data)
-		}
 		x.GPU = uint64(v.GPUBytes())
 		p.triangles = v.IndexCount() / 3
 		p.dependencies = v.Materials
 	case *assets.Texture:
 		x.Name += " · " + v.Name
-		x.RAM += storage(v.Mips)
-		for _, m := range v.Mips {
-			x.RAM += storage(m)
+		for _, mip := range v.Mips {
+			x.GPU += uint64(len(mip))
 		}
-		x.GPU = uint64(v.GPUBytes())
 	case *assets.Material:
 		x.Name += " · " + v.Name
-		x.RAM += storage(v.Features)
 		p.dependencies = v.Dependencies()
 	case *assets.Model:
 		x.Name += " · " + v.Name
-		x.RAM += storage(v.Nodes) + storage(v.Bindings) + storage(v.Animations)
-		for _, n := range v.Nodes {
-			x.RAM += storage(n.Materials) + storage(n.Morphs)
-		}
 		p.dependencies = v.Dependencies()
-	case *assets.Scene:
-		if v.Container != nil {
-			x.RAM += storage(v.Container.Chunks)
-			for _, chunk := range v.Container.Chunks {
-				x.RAM += storage(chunk.Data)
-			}
-		}
-	case *assets.Blob:
-		x.RAM += storage(v.Data)
 	case *assets.Shader:
 		x.Name += " · " + v.Name
-		x.RAM += uint64(len(v.Source)) + storage(v.Files) + storage(v.Lines)
+	case *assets.Blob, *assets.Scene:
+	default:
+		x.Partial = true
+		return p
 	}
 	x.Name = strings.TrimSuffix(x.Name, " · ")
+	p.trace(reflect.ValueOf(a))
 	return p
 }
 
@@ -132,6 +114,7 @@ func (m *sceneMemory) link(i int, p *sharedPayload) bool {
 		return false
 	}
 	p.last = i + 1
+	p.owners = append(p.owners, i)
 	p.item.Owners++
 	m.links[i] = append(m.links[i], p)
 	return true
@@ -174,11 +157,12 @@ func (m *sceneMemory) value(i int, v core.Value, asset bool) {
 		t := v.Text()
 		p := m.texts[t]
 		if p == nil {
-			n := len(t.String())
-			if n == 0 {
+			text := t.String()
+			if text == "" {
 				return
 			}
-			p = &sharedPayload{item: Resource{Name: "Text", RAM: uint64(n)}}
+			p = &sharedPayload{item: Resource{Name: "Text"}}
+			p.trace(reflect.ValueOf(text))
 			m.texts[t] = p
 		}
 		m.link(i, p)
@@ -193,21 +177,15 @@ func (m *sceneMemory) value(i int, v core.Value, asset bool) {
 			p = &sharedPayload{item: Resource{Name: "Array", RAM: uint64(n) * uint64(reflect.TypeFor[core.Value]().Size())}}
 			m.arrays[a] = p
 		}
-		if m.link(i, p) && (a.Element() == core.KindText || asset) {
+		// One interned UUID sequence can back both a plain data field
+		// and an asset field. Its first use does not determine its role.
+		first := m.link(i, p)
+		if (first && a.Element() == core.KindText) || (asset && a.Element() == core.KindUUID) {
 			for j := range n {
 				m.value(i, a.At(j), asset)
 			}
 		}
 	}
-}
-
-// Carry the remainder to the first owners so the sum of the rows is exact.
-func profileShare(bytes uint64, owners, ordinal int) uint64 {
-	n := bytes / uint64(owners)
-	if uint64(ordinal) < bytes%uint64(owners) {
-		n++
-	}
-	return n
 }
 
 // Subject identifies an object or a generated mesh with no store entity.
@@ -239,12 +217,12 @@ func Subjects(st world.Store) []Subject {
 
 // Capture snapshots all scene objects. Pass nil for reg without a resident registry.
 func Capture(st world.Store, reg assets.Registry) Snapshot {
-	return Summarize(Measure(st, Subjects(st), reg))
+	return Measure(st, Subjects(st), reg)
 }
 
-// Measure divides shared resources across the supplied objects. It never
+// Measure counts distinct data across the supplied objects. It never
 // loads missing assets or retains pointers into the world.
-func Measure(st world.Store, nodes []Subject, reg assets.Registry) []Object {
+func Measure(st world.Store, nodes []Subject, reg assets.Registry) Snapshot {
 	m := sceneMemory{registry: reg, files: make(map[assets.GUID]*sharedPayload), texts: make(map[core.Text]*sharedPayload), arrays: make(map[core.Array]*sharedPayload), links: make([][]*sharedPayload, len(nodes))}
 	objects := make([]Object, len(nodes))
 	types := st.Types()
@@ -259,7 +237,7 @@ func Measure(st world.Store, nodes []Subject, reg assets.Registry) []Object {
 					continue
 				}
 				size := uint64(t.GoType().Size())
-				obj.RAM += size
+				obj.ComponentBytes += size
 				obj.Components = append(obj.Components, Resource{Name: t.Name(), RAM: size, Owners: 1})
 				for _, f := range t.Schema().Fields {
 					asset := strings.HasPrefix(f.Reference, "asset:")
@@ -277,63 +255,27 @@ func Measure(st world.Store, nodes []Subject, reg assets.Registry) []Object {
 		m.asset(i, assets.GUID(n.Mesh.Mesh))
 		m.asset(i, assets.GUID(n.Mesh.Material))
 	}
-	for i, links := range m.links {
-		obj := &objects[i]
-		for _, p := range links {
-			part := p.item
-			part.RAM = profileShare(part.RAM, part.Owners, p.ordinal)
-			part.GPU = profileShare(part.GPU, part.Owners, p.ordinal)
-			p.ordinal++
-			obj.Resources = append(obj.Resources, part)
-			obj.RAM += part.RAM
-			if part.Owners > 1 {
-				obj.SharedRAM += part.RAM
-			}
-			obj.GPU += part.GPU
-			obj.Triangles += p.triangles
-		}
-	}
-	return objects
+	return m.snapshot(objects)
+}
+
+// Storage separates the scene union into non-additive views. Shared bytes
+// may also belong to assets. Component slots are always object-local.
+type Storage struct {
+	ComponentBytes uint64 `json:"scene_component_bytes"`
+	AssetBytes     uint64 `json:"scene_asset_bytes"`
+	SharedBytes    uint64 `json:"scene_shared_ram_bytes"`
+	PartialAssets  int    `json:"partial_assets"`
 }
 
 // Snapshot accounts for every referenced asset once in the totals.
 type Snapshot struct {
+	Storage
 	Objects       []Object   `json:"objects"`
 	Assets        []Resource `json:"assets"`
 	SceneRAM      uint64     `json:"scene_ram_bytes"`
 	UploadBytes   uint64     `json:"gpu_upload_bytes"`
 	Triangles     int        `json:"triangles"`
 	MissingAssets int        `json:"unloaded_assets"`
-}
-
-// Summarize combines object shares from a single measurement.
-func Summarize(objects []Object) Snapshot {
-	r := Snapshot{Objects: objects}
-	// Reassemble each asset's shares, including rounding remainders.
-	// Summing full payloads per object would inflate the scene total.
-	index := make(map[string]int)
-	for i := range r.Objects {
-		o := &r.Objects[i]
-		r.SceneRAM += o.RAM
-		r.UploadBytes += o.GPU
-		r.Triangles += o.Triangles
-		for _, a := range o.Resources {
-			if a.Asset == "" {
-				continue
-			}
-			if j, found := index[a.Asset]; found {
-				r.Assets[j].RAM += a.RAM
-				r.Assets[j].GPU += a.GPU
-				continue
-			}
-			index[a.Asset] = len(r.Assets)
-			r.Assets = append(r.Assets, a)
-			if a.Missing {
-				r.MissingAssets++
-			}
-		}
-	}
-	return r
 }
 
 // SortAssets orders resources by name, GPU upload, owners or RAM.
@@ -358,6 +300,10 @@ func SortAssets(items []Resource, key string) {
 func Compare(a, b *Object, key string, ascending bool) int {
 	var d int
 	switch key {
+	case "exclusive":
+		d = cmp.Compare(a.ExclusiveRAM, b.ExclusiveRAM)
+	case "shared":
+		d = cmp.Compare(a.SharedRAM, b.SharedRAM)
 	case "growth":
 		d = cmp.Compare(a.RAMChange, b.RAMChange)
 	case "name":

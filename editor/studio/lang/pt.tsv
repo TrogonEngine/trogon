@@ -3975,3 +3975,31 @@ Copy folder path	Copiar caminho da pasta
 Recorded frames	Quadros gravados
 Frames omitted at recording limit	Quadros omitidos pelo limite de gravação
 Heap sampling interval	Intervalo de amostragem do heap
+Exclusive	Exclusivo
+Upload	Envio GPU
+Δ data	Δ dados
+Scene data	Dados da cena
+Referenced data	Dados referenciados
+Exclusive to this object	Exclusivos deste objeto
+Shared with other objects	Compartilhados com outros objetos
+Shared data appears in full on each object and once in the scene total.	Cada objeto mostra o valor compartilhado integral. A cena o conta uma única vez.
+Component slots	Espaço dos componentes
+Upload source data	Dados de origem para envio à GPU
+Partially measured assets	Recursos com medição parcial
+Some resources have unmeasured storage. See Overview.	Alguns recursos têm dados sem medição. Veja o resumo.
+Change in referenced data	Variação dos dados referenciados
+Change in exclusive data	Variação dos dados exclusivos
+Partial	Parcial
+Most referenced data	Maior volume de dados referenciados
+Exclusive across objects	Dados exclusivos dos objetos
+Shared across objects	Dados compartilhados entre objetos
+Resident asset data	Dados dos recursos carregados
+Counts component slots, interned values and distinct reachable buffers. Opaque data, unused engine capacity and allocator overhead are excluded.	A conta inclui componentes, valores internados e buffers distintos. Exclui dados opacos, a reserva da engine e o custo do alocador.
+Scene data change	Variação dos dados da cena
+New objects · exclusive	Novos objetos · exclusivos
+Removed objects · exclusive	Objetos removidos · exclusivos
+Shared data change	Variação dos dados compartilhados
+Resource data change	Variação dos dados dos recursos
+One CPU core is 100%. Scene data and process RSS measure different things.	Um núcleo de CPU equivale a 100%. A memória residente do processo inclui mais do que os dados da cena.
+Comp.	Comp.
+In common	Em comum
