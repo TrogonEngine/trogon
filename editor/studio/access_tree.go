@@ -34,20 +34,22 @@ func (e *studio) canBrowse() bool {
 
 // sceneOrder walks visible entities parent first, retaining the hierarchy
 // panel's sibling order. A hidden parent makes its children roots.
-// The caller must not change the lists: ticks of Play that only move objects
-// leave them as they are, so they are kept.
+// The caller must not change the lists. In Edit the store's change
+// counter catches reparenting and sibling edits between refreshes. Play
+// refreshes the nodes on structural changes, but also moves them every tick.
 func (e *studio) sceneOrder() ([]int, []int) {
 	c := &e.tree.kept
-	if e.play != nil && c.play == e.play && c.refreshes == e.refreshes && len(c.parents) == len(e.nodes) {
+	st := e.store()
+	if c.scene == e.scene && c.play == e.play && c.refreshes == e.refreshes &&
+		len(c.parents) == len(e.nodes) && (e.play != nil || c.changes == st.Changes()) {
 		return c.order, c.parents
 	}
-	st := e.store()
-	byID := make(map[uuid.UUID]int, len(e.nodes))
-	for i, n := range e.nodes {
-		byID[n.id] = i
-	}
-	children := map[int][]int{}
-	for i, n := range e.nodes {
+	// Bucket zero holds the roots. The other buckets are indexed by the
+	// parent's node index plus one. Share one backing array across families.
+	parents := make([]int, len(e.nodes))
+	counts := make([]int, len(e.nodes)+1)
+	for i := range e.nodes {
+		n := &e.nodes[i]
 		p := -1
 		var parent uuid.UUID
 		if n.kind != authored && e.graph != nil {
@@ -57,14 +59,24 @@ func (e *studio) sceneOrder() ([]int, []int) {
 				parent = v.Entity
 			}
 		}
-		if j, ok := byID[parent]; ok && i != j {
+		if j := e.at(parent); j >= 0 && i != j {
 			p = j
 		}
-		children[p] = append(children[p], i)
+		parents[i] = p
+		counts[p+1]++
+	}
+	children := make([][]int, len(counts))
+	indices := make([]int, len(e.nodes))
+	for i, count := range counts {
+		children[i], indices = indices[:0:count], indices[count:]
+	}
+	for i, p := range parents {
+		children[p+1] = append(children[p+1], i)
 	}
 	e.sortSiblings(children)
-	var order []int
-	parents := make([]int, len(e.nodes))
+	order := make([]int, 0, len(e.nodes))
+	depth := make([]int, len(e.nodes))
+	holds := make([]bool, len(e.nodes))
 	seen := make([]bool, len(e.nodes))
 	var visit func(int, int)
 	visit = func(i, p int) {
@@ -74,18 +86,22 @@ func (e *studio) sceneOrder() ([]int, []int) {
 		seen[i] = true
 		order = append(order, i)
 		parents[i] = p
-		for _, child := range children[i] {
+		if p >= 0 {
+			depth[i], holds[p] = depth[p]+1, true
+		}
+		for _, child := range children[i+1] {
 			visit(child, i)
 		}
 	}
-	for _, i := range children[-1] {
+	for _, i := range children[0] {
 		visit(i, -1)
 	}
 	// A malformed cycle has no root. Visit each remaining node once.
 	for i := range e.nodes {
 		visit(i, -1)
 	}
-	*c = keptOrder{e.play, e.refreshes, order, parents}
+	*c = keptOrder{scene: e.scene, play: e.play, refreshes: e.refreshes, changes: st.Changes(),
+		order: order, parents: parents, depth: depth, holds: holds}
 	return order, parents
 }
 

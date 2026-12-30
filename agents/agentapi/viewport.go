@@ -320,7 +320,13 @@ func storeBounds(w *core.World, id uuid.UUID, local func(world.Store, world.Enti
 	}
 	lo = [3]float32{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
 	hi = [3]float32{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
-	for i := range 8 {
+	// With no rotation the two opposite corners cover all extrema, even
+	// when the scale is negative. Keep the same corner arithmetic.
+	step := 1
+	if g.Rotation == mgl32.QuatIdent() {
+		step = 7
+	}
+	for i := 0; i < 8; i += step {
 		var c mgl32.Vec3
 		for a := range 3 {
 			c[a] = box[i>>a&1][a] * g.Scale[a]

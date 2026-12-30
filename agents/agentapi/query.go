@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/textmatch"
 )
 
 // entityGet serves entity.get: one entity as world.tree returns it, with
@@ -83,25 +86,84 @@ func checkFind(prm *agent.EntityFindParams) error {
 	return nil
 }
 
-// matches tests an entity, the cheapest filter first.
-func (p *Plugin) matches(w *core.World, ws *worldState, id uuid.UUID, f *findFilter) bool {
-	if len(f.with) > 0 {
-		comps := ws.ents.Components(id)
-		for _, s := range f.with {
-			if !slices.Contains(comps, s.ID) {
-				return false
+// candidates visits the rows matching name and components in stable order.
+// The built-in stores can seek past the cursor and filter on a row directly.
+// Custom stores keep the Entities traversal contract.
+func (f findFilter) candidates(ents Entities, after uuid.UUID, visit func(uuid.UUID) bool) {
+	switch m := ents.(type) {
+	case *storeEntities:
+		f.storeCandidates(m.s, after, visit)
+	case *memEntities:
+		start := 0
+		if after != (uuid.UUID{}) {
+			start = sort.Search(len(m.ordered), func(i int) bool { return m.ordered[i].id.Compare(after) > 0 })
+		}
+	rows:
+		for _, e := range m.ordered[start:] {
+			for _, c := range f.with {
+				if _, ok := m.component(e, c.ID); !ok {
+					continue rows
+				}
+			}
+			if f.name != "" && !textmatch.Contains(e.name, f.name, strings.ToLower) {
+				continue
+			}
+			if !visit(e.id) {
+				return
 			}
 		}
+	default:
+		ents.Each(func(id uuid.UUID) bool {
+			if id.Compare(after) <= 0 {
+				return true
+			}
+			if len(f.with) != 0 {
+				comps := ents.Components(id)
+				for _, c := range f.with {
+					if !slices.Contains(comps, c.ID) {
+						return true
+					}
+				}
+			}
+			if f.name != "" && !textmatch.Contains(ents.Name(id), f.name, strings.ToLower) {
+				return true
+			}
+			return visit(id)
+		})
 	}
-	if f.name != "" && !strings.Contains(strings.ToLower(ws.ents.Name(id)), f.name) {
-		return false
+}
+
+// storeCandidates only asks about the requested components. Reading the UUID
+// after filtering avoids a round trip through the stable-ID index for misses.
+func (f findFilter) storeCandidates(s world.Store, after uuid.UUID, visit func(uuid.UUID) bool) {
+	start, n := 0, s.Len()
+	if after != (uuid.UUID{}) {
+		start = sort.Search(n, func(i int) bool { return s.ID(s.At(i)).Compare(after) > 0 })
 	}
-	if f.bounds == nil {
-		return true
+rows:
+	for i := start; i < n; i++ {
+		e := s.At(i)
+		for _, c := range f.with {
+			if !s.Has(e, c.ID) {
+				continue rows
+			}
+		}
+		if f.name != "" {
+			name, _ := s.Get(e, world.NameComponentID).(*world.Name)
+			if name == nil || !textmatch.Contains(name.Text.String(), f.name, strings.ToLower) {
+				continue
+			}
+		}
+		if !visit(s.ID(e)) {
+			return
+		}
 	}
+}
+
+func (p *Plugin) intersects(w *core.World, ws *worldState, id uuid.UUID, b *agent.Bounds) bool {
 	lo, hi, ok := p.bounds(w, ws, id)
 	for i := range 3 { // a NaN bound fails both tests
-		ok = ok && lo[i] <= f.bounds.Max[i] && hi[i] >= f.bounds.Min[i]
+		ok = ok && lo[i] <= b.Max[i] && hi[i] >= b.Min[i]
 	}
 	return ok
 }
@@ -154,8 +216,8 @@ func (p *Plugin) entityFind(ctx context.Context, _ *conn, params json.RawMessage
 			return err
 		}
 		size := 0
-		ws.ents.Each(func(id uuid.UUID) bool {
-			if prm.Cursor != "" && id.Compare(after) <= 0 || !p.matches(w, ws, id, f) {
+		f.candidates(ws.ents, after, func(id uuid.UUID) bool {
+			if f.bounds != nil && !p.intersects(w, ws, id, f.bounds) {
 				return true
 			}
 			if len(res.Entities) >= limit || size >= budget {

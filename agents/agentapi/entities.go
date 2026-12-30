@@ -58,13 +58,14 @@ type Entities interface {
 // entities in a map, kept in UUID order, with field values as core.Values.
 // It serves the world's command bus and feeds the state hash.
 type memEntities struct {
-	reg   *core.SchemaRegistry
-	ids   []uuid.UUID // sorted
-	byID  map[uuid.UUID]*memEntity
-	ncomp int
+	reg     *core.SchemaRegistry
+	ordered []*memEntity // by UUID, points to the same entities as byID
+	byID    map[uuid.UUID]*memEntity
+	ncomp   int
 }
 
 type memEntity struct {
+	id     uuid.UUID
 	parent uuid.UUID
 	name   string
 	rev    uint64
@@ -80,11 +81,11 @@ func newMemEntities(reg *core.SchemaRegistry) *memEntities {
 	return &memEntities{reg: reg, byID: make(map[uuid.UUID]*memEntity)}
 }
 
-func (m *memEntities) Len() int { return len(m.ids) }
+func (m *memEntities) Len() int { return len(m.ordered) }
 
 func (m *memEntities) Each(fn func(uuid.UUID) bool) {
-	for _, id := range m.ids {
-		if !fn(id) {
+	for _, e := range m.ordered {
+		if !fn(e.id) {
 			return
 		}
 	}
@@ -134,6 +135,11 @@ func (m *memEntities) entity(id uuid.UUID) (*memEntity, error) {
 	return e, nil
 }
 
+func (m *memEntities) index(id uuid.UUID) int {
+	i, _ := slices.BinarySearchFunc(m.ordered, id, func(e *memEntity, id uuid.UUID) int { return e.id.Compare(id) })
+	return i
+}
+
 func (m *memEntities) Spawn(id, parent uuid.UUID, name string, rev uint64) error {
 	if id == (uuid.UUID{}) {
 		return core.Codef(core.CodeInvalid, "nil entity ID")
@@ -144,9 +150,9 @@ func (m *memEntities) Spawn(id, parent uuid.UUID, name string, rev uint64) error
 	if parent != (uuid.UUID{}) && !m.Has(parent) {
 		return core.Codef(core.CodeNotFound, "parent %s does not exist", parent)
 	}
-	i, _ := slices.BinarySearchFunc(m.ids, id, uuid.UUID.Compare)
-	m.ids = slices.Insert(m.ids, i, id)
-	m.byID[id] = &memEntity{parent: parent, name: name, rev: rev}
+	e := &memEntity{id: id, parent: parent, name: name, rev: rev}
+	m.ordered = slices.Insert(m.ordered, m.index(id), e)
+	m.byID[id] = e
 	return nil
 }
 
@@ -154,8 +160,8 @@ func (m *memEntities) Despawn(id uuid.UUID) error {
 	if _, err := m.entity(id); err != nil {
 		return err
 	}
-	i, _ := slices.BinarySearchFunc(m.ids, id, uuid.UUID.Compare)
-	m.ids = slices.Delete(m.ids, i, i+1)
+	i := m.index(id)
+	m.ordered = slices.Delete(m.ordered, i, i+1)
 	delete(m.byID, id)
 	return nil
 }
@@ -279,10 +285,9 @@ func (m *memEntities) SetEntityRevision(id uuid.UUID, rev uint64) error {
 // name, and the authored and runtime fields of its components in ID
 // order. Editor and derived fields are not simulation state.
 func (m *memEntities) hash(h *core.StateHasher) {
-	h.Uint64(uint64(len(m.ids)))
-	for _, id := range m.ids {
-		e := m.byID[id]
-		h.UUID(id)
+	h.Uint64(uint64(len(m.ordered)))
+	for _, e := range m.ordered {
+		h.UUID(e.id)
 		h.UUID(e.parent)
 		h.String(e.name)
 		h.Uint64(uint64(len(e.comps)))

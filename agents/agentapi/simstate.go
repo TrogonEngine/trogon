@@ -59,10 +59,8 @@ type simSnapshot struct {
 
 // saveState implements [snapshotter]: a deep copy.
 func (m *memEntities) saveState() any {
-	c := &memEntities{reg: m.reg, ids: slices.Clone(m.ids), byID: make(map[uuid.UUID]*memEntity, len(m.byID)), ncomp: m.ncomp}
-	for id, e := range m.byID {
-		c.byID[id] = e.clone()
-	}
+	c := newMemEntities(m.reg)
+	c.copyEntities(m)
 	return c
 }
 
@@ -72,13 +70,19 @@ func (m *memEntities) loadState(saved any) error {
 	if !ok {
 		return fmt.Errorf("agentapi: a checkpoint of %T in the stand-in store", saved)
 	}
-	m.ids = slices.Clone(c.ids)
-	m.byID = make(map[uuid.UUID]*memEntity, len(c.byID))
-	for id, e := range c.byID {
-		m.byID[id] = e.clone()
-	}
-	m.ncomp = c.ncomp
+	m.copyEntities(c)
 	return nil
+}
+
+// Both indexes must refer to the same clone, never to a checkpoint's row.
+func (m *memEntities) copyEntities(src *memEntities) {
+	m.ordered = make([]*memEntity, len(src.ordered))
+	m.byID = make(map[uuid.UUID]*memEntity, len(src.ordered))
+	for i, row := range src.ordered {
+		e := row.clone()
+		m.ordered[i], m.byID[e.id] = e, e
+	}
+	m.ncomp = src.ncomp
 }
 
 func (e *memEntity) clone() *memEntity {

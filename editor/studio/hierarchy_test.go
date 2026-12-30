@@ -501,3 +501,34 @@ func treeMust(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// Moving an object without changing the number of nodes must invalidate a
+// previously computed order. Only direct matches count in the heading.
+func TestHierarchyFindAfterReparent(t *testing.T) {
+	s := familyStudio(t)
+	treeMust(t, s.scene.Document.Edit("Name", core.SetField(worldtest.ID(3), world.NameComponentID, 1, core.TextValue(core.MustText("Lâmpada AZUL")))))
+	s.refresh(worldtest.ID(4))
+	s.tree.query = "LAMpada azul"
+	check := func(want ...int) {
+		t.Helper()
+		rows, count := s.hierarchyRows()
+		if count != 1 || len(rows) != len(want) {
+			t.Fatalf("got %d direct matches, rows %v, want %v", count, rows, want)
+		}
+		for i, r := range rows {
+			if s.nodes[r.index].id != worldtest.ID(want[i]) || r.depth != i || r.faint != (i != len(want)-1) {
+				t.Fatalf("rows %v, want %v", rows, want)
+			}
+		}
+	}
+	check(1, 2, 3)
+	st := s.store()
+	child, _ := st.Lookup(worldtest.ID(3))
+	st.Get(child, world.ParentComponentID).(*world.Parent).Entity = worldtest.ID(5)
+	st.HierarchyChanged()
+	check(5, 3)
+	s.tree.query = "unrelated"
+	if rows, count := s.hierarchyRows(); count != 0 || len(rows) != 0 {
+		t.Fatalf("empty result: %v, count %d", rows, count)
+	}
+}
