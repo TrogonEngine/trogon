@@ -173,13 +173,29 @@ func closestSegments(p1, q1, p2, q2 vec3) (vec3, vec3) {
 	return madd(p1, d1, s), madd(p2, d2, t)
 }
 
+// Match only the canonical identity. A negative zero in a quaternion
+// component can change the signs of the zeros in the cross products.
+func identityBoxRotation(rot quat) bool {
+	return rot.W == 1 && math.Float32bits(rot.V[0])|math.Float32bits(rot.V[1])|math.Float32bits(rot.V[2]) == 0
+}
+
 // segmentBox returns the contact between the rounded segment p-q of radius
 // r and a box.
 func segmentBox(p, q vec3, r float32, center vec3, rot quat, half vec3) contact {
-	lp, lq := unrotate(rot, sub(p, center)), unrotate(rot, sub(q, center))
+	lp, lq := sub(p, center), sub(q, center)
+	// For finite coordinates both rotations by this identity leave every
+	// nonzero value intact and turn -0 into +0. Adding zero reproduces
+	// that rounding, including for the normal and point below.
+	aligned := identityBoxRotation(rot)
+	if aligned && finite3(lp) && finite3(lq) {
+		lp, lq = add(lp, vec3{}), add(lq, vec3{})
+	} else {
+		lp, lq = unrotate(rot, lp), unrotate(rot, lq)
+	}
+	var n, c vec3
+	var dist float32
 	if segmentHitsBox(lp, lq, half) {
 		best, bestAxis, bestSign := boxPush(lp, lq, half, r)
-		var n vec3
 		n[bestAxis] = bestSign
 		// The contact point: the deepest segment point, on the box face.
 		deep := lp
@@ -187,9 +203,18 @@ func segmentBox(p, q vec3, r float32, center vec3, rot quat, half vec3) contact 
 			deep = lq
 		}
 		deep[bestAxis] = bestSign * half[bestAxis]
-		return contact{dist: -best, normal: rotate(rot, n), point: add(center, rotate(rot, clampBox(deep, half)))}
+		c = clampBox(deep, half)
+		dist = -best
+	} else {
+		x := closestBoxPoint(lp, sub(lq, lp), half)
+		c = clampBox(x, half)
+		n, dist = normalize(sub(x, c))
+		dist -= r
 	}
-	return boxContact(closestBoxPoint(lp, sub(lq, lp), half), r, center, rot, half)
+	if aligned && finite3(n) && finite3(c) {
+		return contact{dist: dist, normal: add(n, vec3{}), point: add(center, add(c, vec3{}))}
+	}
+	return contact{dist: dist, normal: rotate(rot, n), point: add(center, rotate(rot, c))}
 }
 
 func boxPush(lp, lq, half vec3, r float32) (float32, int, float32) {
@@ -315,14 +340,6 @@ func roundedBoxOverlap(box, rounded *shape) bool {
 		}
 	}
 	return withinRadius(dist2Box(closestBoxPoint(p, d, half), half), r)
-}
-
-// boxContact is the contact between a box and a sphere of radius r at x,
-// in the box's frame, outside it.
-func boxContact(x vec3, r float32, center vec3, rot quat, half vec3) contact {
-	c := clampBox(x, half)
-	n, l := normalize(sub(x, c))
-	return contact{dist: l - r, normal: rotate(rot, n), point: add(center, rotate(rot, c))}
 }
 
 func clampBox(x, half vec3) vec3 {
