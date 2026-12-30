@@ -892,17 +892,33 @@ func (r *Renderer) MaterialProgram(name, wgsl string, features ...string) *gfx.S
 func (r *Renderer) Pipelines() gfx.PipelineCache { return r.cache }
 
 // BuiltinKeys returns the pipeline keys of the built-in passes and the
-// default material for offscreen views (output format Config.ColorFormat)
-// and outputs of the given formats (window surfaces). After
+// default material for offscreen views (output format Config.ColorFormat),
+// the device's window and any additional output formats. After
 // [Renderer.PrewarmSettings] they include those of every quality setting.
 func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
+	// A surface can use BGRA while offscreen views use RGBA. Queue the
+	// window's tone mapper first so completed passes can reach the screen
+	// while less common permutations are still building.
+	first := r.cfg.ColorFormat
+	if r.surf != nil {
+		if f := r.surf.SurfaceFormat(); f != gfx.FormatUndefined {
+			first = f
+			if !slices.Contains(outputs, f) {
+				outputs = append([]gfx.TextureFormat{f}, outputs...)
+			}
+		}
+	}
 	keys := []gfx.PipelineKey{
+		r.tonemapKey(first),
 		depthKey(false), depthKey(true), shadowKey(false), shadowKey(true),
 		fullscreenKey(ssaoShader, 0, aoFormat), fullscreenKey(ssaoShader, ssaoHorizon, aoFormat),
 		r.defMat.lit, r.defMat.capture, skyKey(), quadKey(),
 		fullscreenKey(envSkyShader, 0, hdrFormat), fullscreenKey(envSpecShader, 0, hdrFormat),
 		fullscreenKey(envIrrShader, 0, hdrFormat), errorKey(false), errorKey(true),
-		refractionKey(), volumeKey(), r.tonemapKey(r.cfg.ColorFormat), bloomDownKey(true), bloomDownKey(false), bloomUpKey(),
+		refractionKey(), volumeKey(), bloomDownKey(true), bloomDownKey(false), bloomUpKey(),
+	}
+	if first != r.cfg.ColorFormat {
+		keys = append(keys, r.tonemapKey(r.cfg.ColorFormat))
 	}
 	if r.drySurfaces {
 		dry := r.defMat.lit
@@ -1010,8 +1026,8 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 }
 
 // PrewarmBuiltins builds the pipelines of the built-in passes and the
-// default material now, for offscreen views and for outputs of the given
-// formats (pass a window surface's format). Those New queued for the
+// default material now, for offscreen views, the device's window and
+// any additional output formats. Those New queued for the
 // background builder and not yet started are built here instead.
 func (r *Renderer) PrewarmBuiltins(outputs ...gfx.TextureFormat) error {
 	return r.cache.Prewarm(r.BuiltinKeys(outputs...)...)

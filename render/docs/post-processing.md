@@ -12,7 +12,9 @@ Hold **Right** to travel from a cool box through the neutral centre into a warm 
 
 ## Configure a scene
 
-Call [SetPostProcess](../postprocess.go) between frames. Configure the look before prewarming to include the lens variant from the first rendered frame. With a window, pass the output format to `PrewarmBuiltins`.
+Call [SetPostProcess](../postprocess.go) between frames. Configure the look before prewarming to include the lens variant from the first rendered frame. The renderer automatically includes the window format reported by the device. Pass any additional output formats to `PrewarmBuiltins`.
+
+By default the background builder prepares the window tone mapper first. Once drawing starts, pipelines that a frame needs take priority over unused variants. For a loading screen that must wait until everything is ready, call `PrewarmBuiltins` before starting the frame loop. Check `RenderStats.Pipelines.InFrame` for builds that still ran during a frame.
 
 ```go
 base := render.PostProcess{Sharpen: .15}

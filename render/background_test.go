@@ -2,6 +2,7 @@ package render
 
 import (
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -12,6 +13,95 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
 )
+
+func TestWindowPipelinesQueuedAtStartup(t *testing.T) {
+	dev := null.New(null.Config{SurfaceWidth: 640, SurfaceHeight: 360})
+	r, err := New(dev, Config{Logger: quietLogger(), AntiAliasing: AAFXAA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, dev)
+	window := dev.SurfaceFormat()
+	if window == r.cfg.ColorFormat {
+		t.Fatal("test requires different window and offscreen formats")
+	}
+	keys := r.BuiltinKeys()
+	if keys[0] != r.tonemapKey(window) || !slices.Equal(keys, r.BuiltinKeys(window)) {
+		t.Fatal("window tone mapper must be first and requested once")
+	}
+	for _, k := range []gfx.PipelineKey{r.tonemapKey(window), blitKey(window), r.tonemapKey(r.cfg.ColorFormat)} {
+		if _, st := r.cache.state(k); st != pipePending && st != pipeReady {
+			t.Fatalf("pipeline not queued at startup: %+v", k)
+		}
+	}
+	m, err := r.CreateMesh(cube())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := packet([]gfx.MeshID{m}, 1)
+	p.Views[0].Target = gfx.TargetSurface
+	settle(t, r, p)
+	if s := r.Stats(); s.Pipelines.InFrame != 0 || s.SurfaceFrames == 0 || s.Instances == 0 {
+		t.Fatalf("in-frame builds %d, surface frames %d, instances %d", s.Pipelines.InFrame, s.SurfaceFrames, s.Instances)
+	}
+}
+
+func TestPrewarmWithoutWindowFormat(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	if s := r.Pipelines().Stats(); s.Background != 0 || s.Pending != 0 {
+		t.Fatalf("background prewarming disabled: %+v", s)
+	}
+	r.surf = nil
+	offscreen := r.BuiltinKeys()
+	r.surf = hdrTestSurface{Device: dev, format: gfx.FormatUndefined}
+	if !slices.Equal(offscreen, r.BuiltinKeys()) {
+		t.Fatal("queued pipelines for an undefined window format")
+	}
+	r.surf = hdrTestSurface{Device: dev, format: r.cfg.ColorFormat}
+	keys := r.BuiltinKeys()
+	count := 0
+	for _, k := range keys {
+		if k == r.tonemapKey(r.cfg.ColorFormat) {
+			count++
+		}
+	}
+	if count != 1 || !slices.Contains(keys, blitKey(r.cfg.ColorFormat)) {
+		t.Fatalf("expected one tone mapper and a copy pipeline, got %d tone mappers", count)
+	}
+}
+
+func TestVisibleBuildsTakePriority(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, dev := newRenderer(t, null.Config{}, Config{})
+		defer closeAll(t, r, dev)
+		c := r.cache
+		gate := make(chan struct{})
+		c.gate = gate
+		first, speculative := depthKey(false), shadowKey(true)
+		a, b := r.defMat.lit, skyKey()
+		c.Request(first, speculative, a, b)
+		synctest.Wait()      // the worker already took first
+		c.state(speculative) // a query outside the frame does not promote it
+		c.inFrame.Store(true)
+		for _, k := range []gfx.PipelineKey{b, a, b} {
+			if _, st := c.state(k); st != pipePending {
+				t.Fatalf("state %v, want pending", st)
+			}
+		}
+		c.inFrame.Store(false)
+		for _, want := range []gfx.PipelineKey{first, a, b, speculative} {
+			gate <- struct{}{}
+			synctest.Wait()
+			if _, ok := c.Lookup(want); !ok {
+				t.Fatalf("expected %q next", want.Shader)
+			}
+		}
+		if s := c.Stats(); s.Background != 4 || s.Pending != 0 || s.InFrame != 0 {
+			t.Fatalf("unexpected pipeline builds: %+v", s)
+		}
+	})
+}
 
 // grid is a mesh of 2*n*n triangles over the unit square.
 func grid(n int) *gfx.MeshData {
