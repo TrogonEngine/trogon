@@ -28,6 +28,8 @@ const StageCount = 6
 // FrameStats describes one frame: an update half and the draw halves that
 // followed it before the next update half.
 type FrameStats struct {
+	ExactAllocs bool       `json:"exact_allocs,omitempty"`
+	TopSystem   SystemTime `json:"top_system,omitzero"`
 	// Frame is the frame's number, as in [core.FrameTime.Frame].
 	Frame uint64 `json:"frame"`
 	// State is the application state at the end of the update half.
@@ -61,6 +63,8 @@ type FrameStats struct {
 	// Dropped is the simulation time the clock dropped in this frame
 	// instead of catching up (see [core.Clock.Dropped]).
 	Dropped time.Duration `json:"dropped_ns"`
+	// DropInput describes the clock advance only when time was dropped.
+	DropInput DropInput `json:"drop_input,omitzero"`
 
 	// Allocs and AllocBytes are the heap objects and bytes allocated by the
 	// whole process during the frame period. Unless exact counting is on,
@@ -69,6 +73,8 @@ type FrameStats struct {
 	// is right.
 	Allocs     uint64 `json:"allocs"`
 	AllocBytes uint64 `json:"alloc_bytes"`
+	// HeapLive is the live heap at the most recent completed collection.
+	HeapLive uint64 `json:"heap_live_bytes,omitempty"`
 	// UI counters cover packet preparation and overlay submission. Like
 	// Allocs, they include concurrent work. Zero samples means unmeasured.
 	UISamples int    `json:"ui_samples"`
@@ -117,6 +123,8 @@ type Window struct {
 // Stats is the reply to perf.stats: totals for the run, a summary of the
 // recent frames and the last frame in full.
 type Stats struct {
+	// Diagnosis summarizes active frames in the current scene.
+	Diagnosis Diagnosis `json:"diagnosis"`
 	// InputPresentP99 bounds the time from the oldest consumed event per
 	// image to the first update after presentation, over at most 1024 images.
 	InputPresentP99     time.Duration `json:"input_present_upper_p99_ns"`
@@ -174,6 +182,22 @@ type Source interface {
 	// Frames appends the recorded frames to dst, oldest first, and returns
 	// the extended slice.
 	Frames(dst []FrameStats) []FrameStats
+}
+
+// WindowTiming covers the interval the host passes to the frame clock.
+// AfterDraw runs from the end of the previous presented draw callback to
+// the next update, before any new FPS cap wait. It includes the event loop.
+type WindowTiming struct {
+	Elapsed   time.Duration `json:"elapsed_ns"`
+	AfterDraw time.Duration `json:"after_draw_ns,omitempty"`
+	Limiter   time.Duration `json:"limiter_ns,omitempty"`
+	Idle      time.Duration `json:"idle_ns,omitempty"`
+}
+
+// PacingRecorder is an optional extension of Source. A serial window
+// driver records a sample immediately before its matching FrameUpdate.
+type PacingRecorder interface {
+	RecordPacing(WindowTiming)
 }
 
 // InputPresenter receives one sample per input-bearing image from the host.

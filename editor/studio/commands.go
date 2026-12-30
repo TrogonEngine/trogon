@@ -242,6 +242,7 @@ func newCommandTable() []command {
 		{id: "view.passes", label: "GPU passes", group: "View", where: in3D, run: (*studio).captureFrame, off: captures},
 		{id: "view.navigation", label: "Navigation mesh", group: "View", where: in3D, off: edits, run: (*studio).openNavigation},
 		{id: "view.colliders", label: "Show or hide colliders", group: "View", where: in3D, run: (*studio).toggleColliders},
+		{id: "view.profiler", label: "Performance profiler", group: "View", where: inScene, run: (*studio).openProfiler},
 		{id: "view.stats", label: "Show or hide frame time", group: "View", where: in3D, run: (*studio).toggleStats},
 		{id: "view.problems", label: "Problems", group: "View", key: both(platform.KeyM), where: everywhere, run: func(e *studio) { e.openOutput(problemsTab) }},
 		{id: "view.log", label: "Log", group: "View", key: both(platform.KeyJ), where: inScene, run: func(e *studio) { e.openOutput(logTab) }},

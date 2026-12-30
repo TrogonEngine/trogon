@@ -46,6 +46,9 @@ func (p *Plugin) Build(app *core.App) error {
 type Bindings struct {
 	store world.Store
 	items []binding // stable ID order, independent of attach order
+	// BeginProfile optionally starts a synchronous observation of one update.
+	// The returned function ends the observation. Neither may mutate the world.
+	BeginProfile func(uuid.UUID) func()
 }
 
 type binding struct {
@@ -263,7 +266,14 @@ func (b *Bindings) step(dt time.Duration, get func(world.Entity) *world.Transfor
 		item.justPaused = false
 		if item.fault == nil {
 			before := tr.Position
+			var end func()
+			if b.BeginProfile != nil {
+				end = b.BeginProfile(item.id)
+			}
 			item.fault = item.instance.Update((*[3]float32)(&tr.Position), dt)
+			if end != nil {
+				end()
+			}
 			if manual {
 				b.touchPosition(before, tr.Position)
 			}

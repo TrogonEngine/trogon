@@ -158,6 +158,38 @@ func paint(img *image.RGBA, c color.RGBA, r image.Rectangle) {
 	draw.Draw(img, r, image.NewUniform(c), image.Point{}, draw.Src)
 }
 
+func TestStartupLayerSurvivesFirstDraw(t *testing.T) {
+	r := headless(t)
+	menu := fill(red, image.Rect(0, 0, frameSize, frameSize))
+	p := NewPlugin(Config{StartupScreen: func(w, h int) *image.RGBA {
+		if w != frameSize || h != frameSize {
+			t.Errorf("startup screen got %d x %d", w, h)
+		}
+		return menu
+	}})
+	t.Cleanup(func() { p.freeLayers(0) })
+	img, err := r.RenderToImage(frameSize, frameSize, p.drawStartup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHalves(t, img, red, red)
+	if s := p.Stats(); !s.StartupScreen || s.Draws != 0 || p.dc != nil || p.drawn != 1 {
+		t.Fatal("startup must leave a reusable layer outside simulation", s)
+	}
+	tex := p.layers[0].tex
+	left := image.Rect(0, 0, 8, frameSize)
+	paint(menu, green, left)
+	img = drawHalf(t, r, p, func() {
+		if err := p.DrawOverlayRegion(menu, left); err != nil {
+			t.Error(err)
+		}
+	})
+	wantHalves(t, img, green, red)
+	if len(p.layers) != 1 || p.layers[0].tex != tex {
+		t.Error("first draw replaced the menu texture")
+	}
+}
+
 // DrawFrame draws over a scene submitted before it and keeps the rest of it.
 func TestDrawFrameOverScene(t *testing.T) {
 	r, p := headless(t), NewPlugin(Config{})

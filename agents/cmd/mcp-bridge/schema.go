@@ -68,6 +68,7 @@ var inputs = map[string]any{
 	agent.MethodFilesHistory:         agent.FilesHistoryParams{},
 	agent.MethodFilesRead:            agent.FilesReadParams{},
 	agent.MethodFilesRestore:         agent.FilesRestoreParams{},
+	agent.MethodPlayProfile:          agent.PlayProfileParams{},
 	agent.MethodPlayHistory:          struct{}{},
 	agent.MethodPlayEdit:             agent.PlayEditParams{},
 	agent.MethodPlayLook:             agent.PlayLookParams{},
@@ -97,6 +98,19 @@ func addInputs(props map[string]any, method string) string {
 			schema := fieldSchema(f.Type)
 			if name == "world" {
 				schema["description"] = "edit:<doc>, ws:<id> or pie"
+			}
+			if method == agent.MethodPlayProfile {
+				switch name {
+				case "group_by":
+					schema["enum"] = []string{"object", "asset", "system", "frame"}
+					schema["description"] = "Group by asset for full sizes. Use its ID as an object query to find owners. System and frame read the active scene timeline without starting a sample."
+				case "sort":
+					schema["description"] = "Sort objects by ram (referenced), blocks (whole Go allocator slots on hosts built with trogonheap), exclusive, shared, growth, gpu, triangles, components or logic. Sort assets by ram, growth, gpu or owners. Growth requires a saved baseline_id. Systems use total, p95, p99, peak or worst. Frames use latest, work, period or alloc."
+				case "baseline_id":
+					schema["description"] = "Use capture to replace the shared scene reference or pass the returned ID to compare. Omit sample_ticks and baseline_ram_bytes."
+				case "sample_ticks":
+					schema["description"] = "Measure graphs and scripts for the next 1–600 normal ticks in shared Play or a standalone game. Poll profile with sort=logic and omit sample_ticks."
+				}
 			}
 			props[name] = schema
 		}

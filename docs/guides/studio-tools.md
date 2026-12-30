@@ -79,6 +79,9 @@ GOWORK=off CGO_ENABLED=0 go build -o ../bin/mcp-bridge ./agents/cmd/mcp-bridge
 | `{"op":"mark"}` | Take control and save the current point. Keep the returned `mark` ID. |
 | `{"op":"back","mark":"m1"}` | Restore the checkpoint with that ID, including the live report. |
 | `{"op":"try","plans":[{"steps":[{"hold":["right"],"ticks":12}]},{"steps":[{"hold":["right"],"tap":["jump"],"ticks":12}]}]}` | Test both routes from the current point, return a result for each in `tried` and restore the starting point. |
+| `{"op":"profile","sort":"ram","limit":10}` | Rank objects in the shared Studio preview by referenced storage. |
+| `{"op":"profile","group_by":"asset","sort":"owners"}` | Find resources used by the most objects. |
+| `{"op":"profile","sample_ticks":60}` | Measure the next 60 normal ticks of a shared preview or game without advancing or taking control. |
 | `{"op":"history"}` | Read up to 256 recent actions, connected profiles, frame timing and Go heap statistics. |
 | `{"op":"visual","baseline":"spawn","record":true}` | Store a PNG reference for this bridge profile and runtime directory. |
 | `{"op":"visual","baseline":"spawn"}` | Compare the game view against that reference. Omit the label to check only for a blank frame. |
@@ -174,6 +177,7 @@ Try asking “Inspect the level, test the first gap, adjust the jump timing base
 
 | MCP tool | Behavior |
 | --- | --- |
+| `trogon_profile` | Rank objects in the pinned scene at the current interactive tick. Replays accepted inputs in a separate copy to measure logic. |
 | `trogon_inspect` | Returns the current player state, available actions, checks, limits and bounded 2D platform and goal boxes. |
 | `trogon_step` | Holds an input, for example `{"action":"right","ticks":20,"expect":"moved"}`. Returns the updated state and a cumulative report. |
 | `trogon_reset` | Reloads the saved scene and linked scripts, clearing the private session on success. |
@@ -185,6 +189,69 @@ Try asking “Inspect the level, test the first gap, adjust the jump timing base
 Each step replays the accepted inputs against the same scene snapshot. A session allows 64 steps and 3,600 ticks at 60 Hz before reset. A failed expectation, simulation error, fall or goal ends an interactive attempt. A failed expectation describes the requested test. A missed goal during general exploration remains a review item. See `observations` for each completed step and `findings` for replay details.
 
 To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../agents/GETTING_STARTED.md#connect-an-agent).
+
+### Profile scene objects
+
+The object and scene results include decimal MB alongside the original byte counts. The [Trogon Go build](../../tools/forks/go/README.md) also accepts `{"op":"profile","sort":"blocks"}` for objects. Read `go_heap_blocks.block_mb` for the whole allocator slots reached by an object. The scene counts shared slots once. The `go_heap_blocks` field is omitted when there is no slot information. The standard build rejects this sort. Use `"sort":"ram"` for referenced data on either build.
+
+Use the **play** tool with `{"op":"profile"}` in a shared Studio preview. Use **trogon_profile** with the same arguments except `op` in a saved-scene session. Each request is limited to the scene already selected by the host. It cannot switch tabs or open a project path.
+
+1. Request `{"sort":"ram","limit":10}`. Save `scene_ram_bytes` and the first object's `id`. Use `next_offset` as `offset` to continue. The page limit is 50. The totals always describe the entire scene.
+2. Request `{"object":"<id>"}` to see the component list and up to 64 of the largest referenced resources. Use `query` to search by name, ID, component or asset. Other object sort orders are `exclusive`, `shared`, `gpu`, `triangles`, `components` and `logic`.
+3. For shared Play or a standalone game, request `{"op":"profile","sample_ticks":60}` and let the game run. A paused game stays paused. Read again with `{"op":"profile","sort":"logic"}` and check `remaining_ticks`. A capture can span 1 to 600 ticks. Restoring a checkpoint or ending sharing clears the capture. The saved-scene tool measures the accepted movement history on a private replay, preserving the interactive cursor.
+4. To compare only the total, pass the last positive `scene_ram_bytes` as `baseline_ram_bytes`. The signed `ram_change_bytes` shows the difference.
+
+#### Find which objects gained RAM
+
+1. Call `{"op":"profile","baseline_id":"capture","limit":1}`. Save the returned `baseline_id`. The reference covers the entire scene even with filtering and pagination.
+2. Let the scene change. Call `{"op":"profile","baseline_id":"<returned ID>","sort":"growth"}` to rank current objects by signed RAM change. Open an object with the same ID for the baseline and an `object` filter. For a saved scene, use **trogon_profile** without `op` and advance with **trogon_step**.
+3. Call `{"op":"profile","baseline_id":"<returned ID>","group_by":"asset","sort":"growth"}` to rank full resource sizes by change. `owner_change` tracks the number of users. Send `"capture"` only on the first request. For later pages use the returned ID, since another capture replaces the reference.
+
+The scene delta `ram_change_bytes` equals the sum of all current object `exclusive_change_bytes` minus `changes.removed_exclusive_bytes` plus `changes.shared_change_bytes`. An object's `ram_change_bytes` describes the change in its full referenced data. For example, losing one of two owners of an asset leaves the remaining owner's referenced size unchanged, but increases its exclusive bytes. `changes.asset_ram_change_bytes` measures the change in the union of asset storage. New objects have `added: true`. Zero changes on rows are omitted.
+
+Each shared host keeps one reference in memory. A new capture by any client replaces it. A standalone scene change, checkpoint restore, end of sharing or successful **trogon_reset** invalidates the previous ID. Recapture if the ID expires. Each read takes a fresh current measurement against the same reference. Send `sample_ticks` and `baseline_ram_bytes` in separate requests from `baseline_id`.
+
+Use `{"group_by":"asset","sort":"ram"}` to list full resource sizes, IDs and owner counts. Sort assets by `ram`, `gpu`, `owners` or, with a reference, `growth`. Query objects by asset ID to find direct and indirect users. On each object, `ram_bytes` equals `exclusive_ram_bytes` plus `shared_ram_bytes`. The scene total equals the sum of exclusive bytes across all objects plus `scene_shared_ram_bytes`. Both `scene_ram_bytes` and `scene_asset_bytes` count overlapping buffers once. Asset and component subtotals are already included in the scene.
+
+The byte count covers component slots, interned payloads and reachable asset storage. It excludes runtime tables, caches, allocator overhead and opaque data such as map contents. Check `partial_assets` and `unloaded_assets` for coverage. A resource with `partial: true` only includes measurable storage. A resource with `missing: true` has no measured data. `gpu_upload_bytes` is the source payload for mesh and mip uploads. RSS and device memory have separate scopes. A headless replay usually has no resident asset registry or GPU counters. `logic_ns` and `script_ns` are elapsed totals over `timed_ticks`. Missing call counts mean the corresponding handler was not observed.
+
+In shared Play, `studio_process` gives current heap usage, object count, garbage collection cycles and, on Linux, RSS. The renderer may provide `device_vram_bytes` and `device_vram_budget_bytes`. The timing window starts immediately after `sample_after_tick` and can end before the current `tick`. Completed captures report `sample_seconds` and, when available, `sample_render` counts for frames, draws and instances. Linux also reports `sample_cpu_percent` for intervals of at least 100 ms. One fully busy core is 100%. These measurements include the whole Studio process. Use the [Studio profiler](../../editor/docs/getting-started.md#performance-profiler) to compare open scenes.
+
+### Diagnose the running engine
+
+In a shared standalone game built with `editor/starter`, request `{"op":"history"}` to read `diagnosis` or `{"op":"profile","sort":"ram"}` to include referenced byte counts for the active world. The standalone scope is `standalone_game`. It also accepts asset grouping, object details, queries and pagination. A scene change or checkpoint restore starts a fresh analysis window and discards the previous timing sample.
+
+For a standalone recording, call `{"op":"profile","sample_ticks":60}` once, then poll `{"op":"profile","sort":"logic"}`. Wait for `remaining_ticks` to reach zero or disappear. A second start while a sample is running is rejected. Nothing advances while the clock is paused. Use the object's ID in a detail query for its current components and the most recent timings.
+
+- `sample_after_tick` is the last completed tick at the start. `timed_ticks` counts actual ticks, including multiple ticks in a catch-up frame. The top-level `tick` belongs to the current memory measurement.
+- `logic_ns` and `script_ns` are elapsed totals per object. Divide each by its call count for the average cost per call. `logic_peak_ns` and `script_peak_ns` report the single longest calls.
+- After the interval ends, compare `sample_handler_ns` with `sample_tick_ns`. The first sums all measured graphs and scripts. The second measures full simulation ticks, including physics, commands and state hashing. Drawing and presentation run outside those ticks.
+- `game_process` reports current heap usage, object count, GC cycles and Linux RSS. `sample_cpu_percent` measures the entire process on Linux for intervals of at least 100 ms, with 100% per busy core. `sample_seconds` is wall time and includes pauses.
+- `play.history` returns `logic_sample` with up to three objects ranked by combined handler time. It includes `next_check` after completion. `sample_trigger` distinguishes `request` from an automatic `diagnosis`. A completed sample can include objects since removed from the scene. With `-diagnose`, `memory_sample` records the first memory warning of that visit, independently of the current frame diagnosis.
+
+In shared Play or a shared starter game use the **play** tool for an engine timeline. These operations use the current host, without stepping the game, scanning scene objects or starting a CPU recording.
+
+| Request | What it shows |
+| --- | --- |
+| `{"op":"profile","group_by":"system","sort":"worst","limit":5}` | The systems with the most elapsed time on the slowest active frame. |
+| `{"op":"profile","group_by":"system","sort":"p95","query":"FixedUpdate"}` | Simulation systems ordered by their P95 per frame. |
+| `{"op":"profile","group_by":"frame","sort":"work"}` | The slowest updates and draws, with the largest system in each frame. |
+| `{"op":"profile","group_by":"frame","sort":"alloc"}` | Frames with the most Go allocation bytes for the process. |
+
+System sorting supports `total`, `p95`, `p99`, `peak` (maximum per-frame total) and `worst` (time in the host's slowest frame). Use `peak_call_ns` for the longest individual call. Studio and starter profiling use exact process counters by default. If `diagnosis.exact_allocs` is absent, the frame allocation counters are approximate. Frame sorting supports `latest`, `work`, `period` and `alloc`. Query by system, plugin or stage. Frame queries match the leading system and frame number. The window moves between reads, so compare `diagnosis.first_frame` and `last_frame` when paginating. Omit sample, object and baseline parameters. Pinned scene replay has no host timeline.
+
+Studio includes the editor's engine diagnosis by default. Use `-diagnose=false` to turn off the in-memory recorder. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
+
+If `diagnosis.drop_frames` is positive, compare `largest_drop.frame` with `largest_drop.previous_frame`. Check `drop_signal` and `signal_frames` for recurring patterns. A single `largest_drop.signal` can differ from the pattern behind `next_check`. The slowest frame in the full history can be unrelated. See [simulation time loss](../../diagnostics/GETTING_STARTED.md#investigate-simulation-time-loss) for the interval definitions.
+
+### Inspect game startup
+
+In a shared standalone game, both `{"op":"history"}` and `{"op":"profile","limit":1}` include `startup` once a frame packet or a first presentation is available. The record always names the launch scene. The active scene and its rolling `diagnosis` can change independently.
+
+- Check `status` if the game is running without an image. `waiting_for_view` means no view in the latest packet targets the window. Check the active camera. `waiting_for_present` means a window view exists and presentation is still pending. Both omit `first_present_ns`.
+- Compare `first_present_ns` and `scene_present_ns` from the same launch. A menu can appear at `first_image` while the renderer prepares the scene behind it. The second field appears at `complete` when the renderer draws the launch scene without omissions. Changing scenes or restoring a checkpoint early ends the measurement with `interrupted`.
+- Use `largest_stage` and `next_check` to investigate the first image. The timings in `project_setup_ns`, `window_setup_ns`, `app_start_ns`, `screen_prepare_ns` and `screen_submit_ns` are parts of `first_present_ns`. The optional screen timings measure CPU work preparing and submitting a startup screen. `startup_screen` is true when the window drew it before simulation.
+- The residual stage `other` includes presentation waits, event delivery and any simulation before the first image. The window observes presentation on the next update. This does not measure monitor scanout.
 
 ## Build game
 

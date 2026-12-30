@@ -10,6 +10,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/editor/project/module"
@@ -37,7 +38,7 @@ func TestProjectGraphics(t *testing.T) {
 	s := project.DefaultSettings()
 	s.Rendering.AntiAliasing, s.Rendering.ShadowSize = "fxaa", 1024
 	s.Modules = module.Values{"render.gi": json.RawMessage(`{"enabled":true,"bounces":2}`)}
-	g, a, err := compose(root, project.FirstScene, guid, s, src, true, nil)
+	g, a, err := compose(root, project.FirstScene, guid, s, src, true, withDiagnostics(nil, 60, false, diagnostics.Config{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +71,67 @@ func TestProjectGraphics(t *testing.T) {
 		}
 	}
 	r := a.MustResource[gfx.Renderer]().(*render.Renderer)
+	// One update closes the frame that produced the first scene picture.
+	if err := a.Frame(time.Second / 60); err != nil {
+		t.Fatal(err)
+	}
+	stats := g.performance.Stats()
+	if d := stats.Diagnosis; d.Frames == 0 || d.Scene != g.scene || d.VRAM != stats.Render.Memory.Total {
+		t.Fatalf("wrong engine diagnosis: %+v", d)
+	}
 	if gi := r.DynamicGI(); r.AntiAliasing() != render.AAFXAA || !gi.Enabled || gi.Bounces != 2 {
 		t.Fatal(r.AntiAliasing(), gi)
+	}
+}
+
+func TestStartupScreenNeedsAnOpaqueMenu(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "game")
+	if err := project.CreateFrom(root, "Game", "menu"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "screens", "partial.screen"), []byte(`Text { text: "Hello" }`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	u, err := gameui.New(gameui.Config{Files: os.DirFS(root), Folder: "screens"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &game{ui: u}
+	if err := u.Show("partial"); err != nil {
+		t.Fatal(err)
+	}
+	if g.startupScreen(640, 360) != nil {
+		t.Fatal("presented a HUD alone")
+	}
+	if err := u.Open("partial"); err != nil {
+		t.Fatal(err)
+	}
+	if g.startupScreen(640, 360) != nil || g.over.img == nil || !g.over.stale {
+		t.Fatal("a transparent menu must wait for the scene")
+	}
+	u.CloseAll()
+	if err := u.Open("menu"); err != nil {
+		t.Fatal(err)
+	}
+	if g.startupScreen(0, 0) != nil {
+		t.Fatal("presented a minimized window")
+	}
+	img := g.startupScreen(640, 360)
+	if img == nil || !img.Opaque() || !g.over.stale || !g.over.damage.Empty() {
+		t.Fatal("expected the full menu without consuming the next frame")
+	}
+	g.over.update(u, 640, 360)
+	if g.over.img != img || !g.over.damage.Empty() {
+		t.Fatal("unchanged menu needs a second upload", g.over.damage)
+	}
+	u.Focus("options")
+	g.over.update(u, 640, 360)
+	if g.over.damage.Empty() {
+		t.Fatal("lost the first focus change")
+	}
+	g.over.update(u, 320, 240)
+	if g.over.img.Bounds() != image.Rect(0, 0, 320, 240) {
+		t.Fatal("stale startup size")
 	}
 }
 

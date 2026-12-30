@@ -232,6 +232,14 @@ type GlobalRows interface {
 	EachGlobal(required, optional core.ComponentID, visit func(Entity, uuid.UUID, *GlobalTransform, any, any) bool)
 }
 
+// reserveEntities gives stores that support bulk loading a size hint.
+// Use counts from validated snapshots or already materialized inputs.
+func reserveEntities(s Store, n int) {
+	if r, ok := s.(interface{ ReserveEntities(int) }); ok && n > 0 {
+		r.ReserveEntities(n)
+	}
+}
+
 // TypeSet is a set of component types: bit j%64 of word j/64 stands for the
 // j-th type of a store's [Types].
 type TypeSet [4]uint64

@@ -42,6 +42,7 @@ func (e *studio) openViewMenu() {
 	}})
 	add("view.colliders", "selection", "Colliders", e.colliders.on, false)
 	add("view.navigation", "ruler", "Navigation mesh", e.ruler.probe != nil, false)
+	add("view.profiler", "meter", "Performance profiler", false, false)
 	add("view.stats", "meter", "Frame time", e.stats.on, false)
 	for i, id := range []string{"view.shade.lit", "view.shade.plain", "view.shade.lines"} {
 		add(id, []string{"shaded-lit", "light", "grid"}[i], shadeNames[i], e.view.shade == shading(i), i == 0)

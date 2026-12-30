@@ -129,7 +129,11 @@ func (e *studio) openCommands() {
 // no room for a button of each.
 func (e *studio) openMainMenu() {
 	list := e.commandList()
-	e.showSheet(&sheet{name: "menu", title: "Studio menu", foot: e.menuFoot(), rows: func(string) []sheetRow {
+	foot := e.menuFoot()
+	if c := findCommand(list, "view.profiler"); c != nil && e.applies(c) {
+		foot = append(foot, popupItem{action{icon: "meter", label: c.label, off: e.whyOff(c) != nil}, e.openProfiler})
+	}
+	e.showSheet(&sheet{name: "menu", title: "Studio menu", foot: foot, rows: func(string) []sheetRow {
 		var rows []sheetRow
 		for _, it := range [][2]string{
 			{"scene.new", "add"}, {"scene.open", "assets"}, {"project.open", "scene-file"}, {"file.save", "save"},

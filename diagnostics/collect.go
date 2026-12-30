@@ -23,7 +23,8 @@ type frameRecorder struct {
 	mark       time.Duration // time of the last stage edge
 	drawStart  time.Duration
 	beginState core.AppState
-	dropped    time.Duration // the clock's Dropped at the last update half's end
+	dropped    time.Duration     // the clock's Dropped at the last update half's end
+	pacing     perf.WindowTiming // supplied before this update by a window host
 
 	lastHitch   time.Duration // when the last hitch report was started
 	hitchReport bool          // a report has been started at least once
@@ -36,6 +37,9 @@ type frameRecorder struct {
 }
 
 func (f *frameRecorder) init(exactAllocs bool) { f.alloc.init(exactAllocs) }
+
+// RecordPacing implements [perf.PacingRecorder] on the frame thread.
+func (p *Plugin) RecordPacing(t perf.WindowTiming) { p.frame.pacing = t }
 
 // MeasureUI runs a section on the serial frame driver. Accumulate all
 // update and draw sections, including repeated draws of the same packet.
@@ -63,10 +67,14 @@ func (p *Plugin) frameBegin(c *core.SystemCtx) {
 	d := f.alloc.read()
 	if f.open {
 		f.cur.Allocs, f.cur.AllocBytes = d.objects, d.bytes
+		f.cur.HeapLive = d.live
 		f.cur.GCCycles, f.cur.GCPauses, f.cur.GCPauseMax = d.cycles, d.pauses, d.pauseMax
 		p.commit(t)
+	} else if p.watch != nil {
+		// Redraws before the first update do not belong to any frame.
+		clear(p.watch.running)
 	}
-	f.cur = perf.FrameStats{Frame: c.Time().Frame, Start: t}
+	f.cur = perf.FrameStats{ExactAllocs: f.alloc.exact, Frame: c.Time().Frame, Start: t}
 	f.open, f.drawing = true, false
 	f.beginState = p.app.AppState()
 	f.mark = t
@@ -132,6 +140,14 @@ func (p *Plugin) updateEnd(c *core.SystemCtx) {
 	d := p.app.Clock().Dropped()
 	f.cur.Dropped = d - f.dropped
 	f.dropped = d
+	if f.cur.Dropped > 0 {
+		elapsed, scale, transition := p.app.ClockInput()
+		f.cur.DropInput = perf.DropInput{
+			Input: elapsed, Accepted: c.Time().Delta, Scale: scale,
+			Limit: p.app.Clock().MaxTicksPerFrame(), Transition: transition, Window: f.pacing,
+		}
+	}
+	f.pacing = perf.WindowTiming{}
 	p.hb.state.Store(uint32(f.cur.State))
 	p.hb.halfStart.Store(0)
 	p.hb.halfEnd.Store(int64(t) + 1)
@@ -212,9 +228,14 @@ func (p *Plugin) commit(t time.Duration) {
 
 	clock := p.app.Clock()
 	p.mu.Lock()
+	p.commitSystems(cur)
+	if p.capture != nil {
+		p.capture.add(cur, p.scene, p.visit, p.costs, p.head, f.render.Memory)
+	}
 	p.ring[p.head] = *cur
 	p.head = (p.head + 1) % len(p.ring)
 	p.count = min(p.count+1, len(p.ring))
+	p.sceneFrames = min(p.sceneFrames+1, p.count)
 	tt := &p.totals
 	tt.frames++
 	tt.tick = clock.Tick()
@@ -291,9 +312,13 @@ func (p *Plugin) Stats() perf.Stats {
 	}
 
 	w := &s.Recent
+	check := analysis{work: p.work[:0]}
 	w.Frames = p.count
 	for i := range p.count {
 		fr := &p.ring[(p.head-1-i+2*len(p.ring))%len(p.ring)]
+		if i < p.sceneFrames {
+			check.add(fr, p.cfg.FrameBudget)
+		}
 		if i == 0 {
 			s.Last = *fr
 		}
@@ -316,6 +341,7 @@ func (p *Plugin) Stats() perf.Stats {
 			w.Hitches++
 		}
 	}
+	s.Diagnosis = check.finish(p.scene, p.cfg.FrameBudget, p.cfg.HeapBudget, tt.render.Memory)
 	if n := p.count; n > 0 {
 		if w.UIFrames > 0 {
 			w.UIAllocsAvg /= float64(w.UIFrames)
@@ -334,6 +360,7 @@ func (p *Plugin) Stats() perf.Stats {
 // allocDelta is what the process allocated and collected between two
 // reads.
 type allocDelta struct {
+	live           uint64
 	objects, bytes uint64
 	cycles, pauses uint32
 	pauseMax       time.Duration
@@ -342,7 +369,7 @@ type allocDelta struct {
 // allocReader reads the allocation and GC counters once per frame without
 // allocating: the samples and the previous pause histogram are kept.
 type allocReader struct {
-	samples [4]metrics.Sample
+	samples [5]metrics.Sample
 	prev    [3]uint64
 	pauses  []uint64 // previous counts of the pause histogram
 	exact   bool
@@ -354,11 +381,12 @@ const (
 	mAllocBytes   = "/gc/heap/allocs:bytes"
 	mGCCycles     = "/gc/cycles/total:gc-cycles"
 	mGCPauses     = "/sched/pauses/total/gc:seconds"
+	mHeapLive     = "/gc/heap/live:bytes"
 )
 
 func (r *allocReader) init(exact bool) {
 	r.exact = exact
-	for i, name := range [...]string{mAllocObjects, mAllocBytes, mGCCycles, mGCPauses} {
+	for i, name := range [...]string{mAllocObjects, mAllocBytes, mGCCycles, mGCPauses, mHeapLive} {
 		r.samples[i].Name = name
 	}
 	r.read()
@@ -383,6 +411,9 @@ func (r *allocReader) read() allocDelta {
 		cycles:  uint32(now[2] - r.prev[2]),
 	}
 	r.prev = now
+	if v := r.samples[4].Value; v.Kind() == metrics.KindUint64 {
+		d.live = v.Uint64()
+	}
 
 	if v := r.samples[3].Value; v.Kind() == metrics.KindFloat64Histogram {
 		h := v.Float64Histogram()
@@ -420,7 +451,7 @@ type runtimeSampler struct {
 
 func (r *runtimeSampler) init() {
 	for i, name := range [...]string{
-		"/gc/heap/live:bytes", "/sched/goroutines:goroutines", mGCCycles, mGCPauses, "/sched/latencies:seconds",
+		mHeapLive, "/sched/goroutines:goroutines", mGCCycles, mGCPauses, "/sched/latencies:seconds",
 	} {
 		r.samples[i].Name = name
 	}

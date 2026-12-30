@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/trogon/assets/link"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
@@ -361,6 +362,7 @@ func smooth(r *render.Renderer, mode int) error {
 }
 
 func (e *studio) Init(a *core.App) error {
+	e.performance, _ = a.Resource[perf.Source]()
 	e.simulate = e.simulation
 	if pk, ok := a.Resource[*gfx.Packets](); ok {
 		pk.AddChangeSource(e.machineChanged)
@@ -1281,6 +1283,7 @@ func (e *studio) advance(ticks int) {
 			return
 		}
 		if e.runtimeMCP != nil {
+			e.runtimeMCP.profileTick(e)
 			e.runtimeEvents(wasDone)
 		}
 		if e.play.Tick <= maxPreviewTicks && e.canShareRuntime() {

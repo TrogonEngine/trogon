@@ -134,6 +134,7 @@ func Instantiate(s Store, sc *Scene, m core.ClassMask) (skipped int, err error) 
 	if err := sc.checkFields(types, s, m); err != nil {
 		return 0, err
 	}
+	reserveEntities(s, len(sc.Entities))
 	for i := range sc.Entities {
 		se := &sc.Entities[i]
 		e, err := s.Spawn(se.ID)

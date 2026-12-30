@@ -150,6 +150,8 @@ func (p *Plugin) handlerFor(name string) handler {
 		return p.filesRead
 	case agent.MethodFilesRestore:
 		return p.filesRestore
+	case agent.MethodPlayProfile:
+		return p.playProfile
 	case agent.MethodPlayHistory:
 		return p.playHistory
 	case agent.MethodPlayEdit:

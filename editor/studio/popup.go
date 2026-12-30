@@ -136,7 +136,9 @@ func (e *studio) paintMenu(p painter) {
 		w = max(w, row)
 	}
 	w = max(190, w)
-	h := 34 + popupRow*len(m.items) + 6
+	// Keep long menus inside compact windows without shrinking shorter menus.
+	pitch := min(popupRow, max(24, (p.size.Y-48)/max(1, len(m.items))))
+	h := 34 + pitch*len(m.items) + 6
 	x := max(4, min(m.at.X, p.size.X-w-4))
 	y := max(4, min(m.at.Y, p.size.Y-h-4))
 	r := image.Rect(x, y, x+w, y+h)
@@ -146,7 +148,7 @@ func (e *studio) paintMenu(p painter) {
 	p.hline(x+1, x+w-1, y+31, theme.Seam)
 	y += 35
 	for i, it := range m.items {
-		row := image.Rect(x+4, y, x+w-4, y+popupRow)
+		row := image.Rect(x+4, y, x+w-4, y+pitch)
 		if it.rule {
 			p.hline(x+1, x+w-1, y-1, theme.Seam)
 		}
@@ -159,6 +161,6 @@ func (e *studio) paintMenu(p painter) {
 			}
 			p.item(row, it.action, button{role: "menuitem", field: "menu/" + it.label, selected: it.mark, do: func() { e.runMenu(i) }})
 		}
-		y += popupRow
+		y += pitch
 	}
 }

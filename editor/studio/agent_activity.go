@@ -55,6 +55,9 @@ func (e *studio) showActivity(external bool, back func()) {
 		title = "Standalone game activity"
 	}
 	s := &sheet{name: "agent-activity", title: title, back: back}
+	if external {
+		s.width = 800
+	}
 	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}, {action{label: "Refresh", icon: "refresh"}, func() { e.showActivity(external, back) }}}
 	var log runtimeplay.Log
 	refresh := func() {
@@ -86,6 +89,9 @@ func (e *studio) showActivity(external bool, back func()) {
 		return true
 	}
 	s.ask = "Filter by action, outcome or tick"
+	if external {
+		s.ask = "Filter by object, scene, action or tick"
+	}
 	s.rows = func(query string) []sheetRow {
 		if !external && e.runtimeMCP != nil {
 			refresh()
@@ -109,6 +115,21 @@ func (e *studio) showActivity(external bool, back func()) {
 			if p.MemoryWarning {
 				rows = append(rows, sheetRow{label: "Go heap above 512 MiB", icon: "warning", dim: true})
 			}
+			// A running clock can be within budget while the window still
+			// has no image. Put the missing view ahead of healthy frames.
+			var launch []sheetRow
+			if external && log.Startup != nil {
+				launch = e.startupRows(log.Startup)
+				if log.Startup.FirstPresent == 0 {
+					rows = append(rows, launch...)
+					launch = nil
+				}
+			}
+			rows = append(rows, e.activityProfiles(s, log, query)...)
+			rows = append(rows, e.diagnosisRows(log.Diagnosis)...)
+			rows = append(rows, launch...)
+		} else {
+			rows = e.activityProfiles(s, log, query)
 		}
 		for i := len(log.Entries) - 1; i >= 0; i-- {
 			m := log.Entries[i]

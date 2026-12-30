@@ -84,6 +84,7 @@ type pipelineCache struct {
 	pipes         map[gfx.PipelineKey]gfx.PipelineID
 	failed        map[gfx.PipelineKey]error
 	pending       map[gfx.PipelineKey]chan struct{} // nil while queued, closed on build completion
+	visible       map[gfx.PipelineKey]bool          // queued builds a frame has already needed
 	queue         []gfx.PipelineKey
 	stats         gfx.PipelineStats
 	closed        bool
@@ -115,6 +116,7 @@ func newPipelineCache(dev gfx.Device, log *slog.Logger, maxVariants int, include
 		pipes:         make(map[gfx.PipelineKey]gfx.PipelineID),
 		failed:        make(map[gfx.PipelineKey]error),
 		pending:       make(map[gfx.PipelineKey]chan struct{}),
+		visible:       make(map[gfx.PipelineKey]bool),
 		reloadState:   make(map[string]*gfx.ShaderReload),
 		wake:          make(chan struct{}, 1),
 		done:          make(chan struct{}),
@@ -215,7 +217,10 @@ func (c *pipelineCache) state(key gfx.PipelineKey) (gfx.PipelineID, pipeState) {
 		c.stats.Hits++
 		return id, pipeReady
 	}
-	if _, ok := c.pending[key]; ok {
+	if done, ok := c.pending[key]; ok {
+		if done == nil && c.inFrame.Load() {
+			c.visible[key] = true
+		}
 		return 0, pipePending
 	}
 	if _, ok := c.failed[key]; ok {
@@ -374,8 +379,7 @@ func (c *pipelineCache) worker() {
 				return
 			}
 		}
-		k := c.queue[0]
-		c.queue = c.queue[1:]
+		k := c.nextBuildLocked()
 		gate := c.gate
 		c.mu.Unlock()
 		if gate != nil {
@@ -387,6 +391,22 @@ func (c *pipelineCache) worker() {
 		}
 		_, _ = c.build(k, buildBackground) // failures are recorded and logged
 	}
+}
+
+// Keep the frame thread's work constant. The worker picks the oldest
+// visible request ahead of speculative prewarming. Reloads still go first.
+func (c *pipelineCache) nextBuildLocked() gfx.PipelineKey {
+	if len(c.visible) != 0 && !c.visible[c.queue[0]] {
+		for i, k := range c.queue {
+			if c.visible[k] {
+				c.queue = slices.Delete(c.queue, i, i+1)
+				return k
+			}
+		}
+	}
+	k := c.queue[0]
+	c.queue = c.queue[1:]
+	return k
 }
 
 // Settled implements [gfx.PipelineCache].
@@ -459,6 +479,7 @@ func (c *pipelineCache) build(key gfx.PipelineKey, kind buildKind) (id gfx.Pipel
 		c.mu.Lock()
 	}
 	done := make(chan struct{})
+	delete(c.visible, key)
 	c.pending[key] = done
 	delete(c.failed, key)
 	c.mu.Unlock()
@@ -1012,6 +1033,7 @@ func (c *pipelineCache) close() error {
 		}
 	}
 	clear(c.pending)
+	clear(c.visible)
 	c.queue = nil
 	for _, st := range c.staged {
 		if st.b != nil {

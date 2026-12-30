@@ -3794,3 +3794,222 @@ Reassign	Reatribuir
 Remove shortcut	Remover atalho
 Customized	Personalizados
 This command will lose its shortcut.	Este comando vai perder o atalho.
+Performance profiler	Perfil de desempenho
+Search objects, components or assets	Buscar objeto, componente ou recurso
+Object RAM estimate	RAM dos objetos (est.)
+Studio RSS	RAM do Studio (RSS)
+Go heap	Heap do Go
+Studio CPU	CPU do Studio
+Device VRAM	VRAM em uso
+Sampling for one second…	Coletando dados por um segundo…
+Select an object for its memory breakdown.	Selecione um objeto para ver o consumo por recurso.
+Unloaded assets excluded. See Overview.	Há recursos fora da memória. Veja o resumo.
+RAM estimate	RAM estimada
+GPU estimate	GPU estimada
+Triangles	Triângulos
+Logic / tick	Lógica / tick
+Overview	Resumo
+New sample	Nova amostra
+Performance report copied	Relatório de desempenho copiado
+Object usage	Consumo do objeto
+Asset not loaded	Recurso fora da memória
+Array	Lista
+Shared	Compartilhado
+Show in scene	Mostrar na cena
+Object is no longer in this scene.	O objeto saiu da cena.
+GPU upload estimate	Dados estimados para a GPU
+Graph per update	Grafo por atualização
+Script per update	Script por atualização
+Resources	Recursos
+Shared resources are divided among the objects that reference them.	O consumo de cada recurso compartilhado é dividido entre os objetos que o utilizam.
+Scene objects	Objetos da cena
+Unloaded assets	Recursos fora da memória
+Play ticks sampled	Ticks de jogo medidos
+Studio process	Processo do Studio
+Heap objects	Objetos no heap
+GC cycles	Ciclos de coleta de lixo
+Sample duration	Duração da amostra
+Renderer	Renderizador
+VRAM budget	Limite de VRAM
+Device heap	Heap da GPU
+Device heap budget	Limite do heap da GPU
+Render targets	Alvos de renderização
+Dropped mip levels	Níveis de mipmap descartados
+Over-budget uploads	Envios acima do limite
+Viewport frames	Quadros da vista
+Draw calls per frame	Chamadas de desenho por quadro
+Instances per frame	Instâncias por quadro
+Renderer unavailable	Renderizador indisponível
+Performance overview	Resumo de desempenho
+CPU uses one core as 100%. Object estimates exclude engine overhead.	Na CPU, 100% equivale a um núcleo. A estimativa dos objetos exclui o custo interno do motor.
+Compare scenes	Comparar cenas
+Each tab counts its own loaded assets. Select a scene to open its profiler.	Cada aba conta os recursos carregados que usa. Selecione uma cena para analisar o consumo.
+Highest RAM	Maior uso de RAM
+Most logic time	Maior tempo de lógica por tick
+RAM change since last sample	Variação de RAM desde a última amostra
+Resource	Recurso
+Scene resources	Recursos da cena
+Each resource is counted once. Select a row to see which objects use it.	Cada recurso é contado uma vez. Selecione uma linha para ver quais objetos o utilizam.
+Search by resource name or ID	Buscar recurso por nome ou ID
+Exclusive RAM	RAM exclusiva
+Shared RAM (this object)	Parcela da RAM compartilhada
+Clear resource filter	Limpar filtro de recurso
+Engine diagnosis	Diagnóstico do motor
+Waiting for active frames	Aguardando quadros ativos
+Within budget	Dentro do limite
+Frame time spike	Pico no tempo de quadro
+Repeated slow frames	Quadros lentos recorrentes
+Go heap above budget	Heap do Go acima do limite
+Live heap is growing	O heap em uso está crescendo
+VRAM above budget	VRAM acima do limite
+Simulation time lost	Tempo de simulação perdido
+Frames over budget	Quadros acima do limite
+Slowest frame	Quadro mais lento
+Longest stage in that frame	Etapa mais demorada nesse quadro
+Heap growth after GC	Crescimento do heap após coleta
+Live heap / budget	Heap em uso / limite
+VRAM / budget	VRAM em uso / limite
+Slow frames with compilation / GC	Quadros lentos com compilação / coleta
+Compare texture, mesh and render target sizes with the device budget.	Compare o tamanho de texturas, malhas e alvos de renderização com o limite da GPU.
+Compare retained objects and loaded resources against the heap budget.	Compare o uso dos objetos retidos e dos recursos carregados com o limite do heap.
+Repeat the same scene after loading finishes and compare post-GC heap snapshots.	Repita a cena após o carregamento e compare o heap após cada coleta de lixo.
+Game startup	Inicialização do jogo
+Launch scene	Cena de abertura
+First image	Primeira imagem
+First complete scene	Primeira cena completa
+Project setup	Preparação do projeto
+Window and device	Janela e dispositivo
+Application startup	Início da aplicação
+Screen preparation	Preparação da tela
+Screen submission	Envio da tela
+No view targets the window. Check the active camera or custom view producer.	Nenhuma vista aponta para a janela. Verifique a câmera ativa ou o sistema que gera as vistas.
+A window view is pending. Check visibility and surface acquisition.	A janela aguarda uma imagem. Verifique se está visível e se a superfície está disponível.
+The launch scene changed or was restored before its first complete image.	A cena mudou ou foi restaurada antes de exibir a primeira imagem completa.
+Affected frames / total loss	Quadros afetados / perda total
+Most frequent signal	Sinal mais frequente
+Signal at largest loss	Sinal na maior perda
+Clock interval	Intervalo do relógio
+Simulation speed	Velocidade da simulação
+FPS limiter	Limitador de FPS
+Idle sleep	Espera ociosa
+Update and draw	Atualização e desenho
+Outside stages	Fora das etapas
+Largest loss	Maior perda
+Ticks / limit	Ticks / limite
+Clock input / accepted	Tempo recebido / aceito
+Window interval before pacing	Intervalo da janela antes do ajuste
+Previous frame	Quadro anterior
+Work / time outside stages	Trabalho / tempo fora das etapas
+Previous frame’s longest stage	Etapa mais demorada do quadro anterior
+After draw / event loop	Após desenho / eventos
+FPS limiter / idle sleep	Limitador de FPS / espera ociosa
+Compare simulation speed with the maximum ticks per frame.	Compare a velocidade da simulação com o limite de ticks por quadro.
+Compare the supplied frame delta with the clock catch-up limit.	Compare o intervalo recebido com o limite de recuperação do relógio.
+Compare the FPS cap with the simulation tick rate and catch-up limit.	Compare o limite de FPS com a frequência de simulação e o limite de ticks.
+Check on-demand drawing and the duration of idle sleeps.	Verifique o desenho sob demanda e a duração das esperas ociosas.
+Check presentation waits and event processing after the previous draw.	Verifique a espera pela apresentação da imagem e os eventos após o desenho anterior.
+Inspect the longest stage of the frame before the simulation loss.	Inspecione a etapa mais demorada do quadro anterior à perda de tempo de simulação.
+Check waits and scheduling outside the update and draw stages.	Verifique as esperas e o agendamento fora das etapas de atualização e desenho.
+Check pipeline compilation on slow frames and prewarm the affected variants.	Verifique as compilações nos quadros lentos e pré-compile as variantes afetadas.
+Compare GC pauses with slow frames and check allocation hot spots.	Compare as pausas da coleta com os quadros lentos e investigue os picos de alocação.
+Check tick count, simulation systems and per-object logic time.	Verifique os ticks, os sistemas da simulação e o tempo de lógica de cada objeto.
+Compare draw counts and GPU passes on the worst frame.	Compare as chamadas de desenho e as passagens da GPU no quadro mais lento.
+Inspect the longest stage on the worst frame in the trace.	Investigue a etapa mais demorada do quadro mais lento no registro de execução.
+Δ RAM	Δ RAM
+New since last sample	Novo desde a última amostra
+RAM shifted between objects	RAM redistribuída entre objetos
+This part of the change comes from assets whose total size stayed the same.	Essa parcela vem de recursos cujo tamanho total permaneceu igual.
+Largest resource increase	Maior aumento entre os recursos
+Resource RAM change	Variação da RAM dos recursos
+Filter by object, scene, action or tick	Filtrar por objeto, cena, ação ou tick
+Memory warning snapshot	Amostra do alerta de memória
+Largest resource	Maior recurso
+Logic sample	Amostra de lógica
+Automatic logic sample	Amostra automática de lógica
+Game CPU (one core = 100%)	CPU do jogo (um núcleo = 100%)
+No graphs or scripts ran in this sample. Check physics and other simulation systems.	Nenhum grafo ou script rodou nesta amostra. Confira a física e os outros sistemas da simulação.
+Time per tick / graph and script share	Tempo por tick / parcela de grafos e scripts
+Graphs and scripts took over half the tick time. Inspect their call counts and peaks.	Grafos e scripts usaram mais da metade do tempo dos ticks. Confira o número de chamadas e os picos.
+Most tick time was outside graphs and scripts. Check physics and other simulation systems.	Os ticks gastaram a maior parte do tempo fora dos grafos e scripts. Confira a física e os outros sistemas da simulação.
+Frames over budget in FixedUpdate	Quadros acima do limite em FixedUpdate
+Systems	Sistemas
+System	Sistema
+Engine systems	Sistemas da engine
+Select a frame or a system. Parallel durations can overlap.	Selecione um quadro ou sistema. Os tempos de sistemas paralelos podem se sobrepor.
+Search systems, plugins or stages	Buscar sistemas, plugins ou etapas
+Calls	Chamadas
+Total time	Tempo total
+Frame work	Trabalho do quadro
+Frame budget	Limite por quadro
+Frame interval	Intervalo do quadro
+Simulation ticks	Ticks de simulação
+Process allocations (estimate)	Alocações do processo (estimativa)
+Process allocations (exact)	Alocações do processo (contagem exata)
+GC pauses	Pausas do GC
+Top system in that frame	Sistema com maior tempo nesse quadro
+Longest call	Chamada mais longa
+Frame details	Detalhes do quadro
+System timing	Tempo do sistema
+Plugin	Plugin
+Stage	Etapa
+Frames run	Quadros com execução
+Mean per call	Média por chamada
+Per active frame · P50 / P95 / P99	Por quadro com execução · P50 / P95 / P99
+Peak frame	Quadro de pico
+Cost in slowest frame	Tempo no quadro mais lento
+Frame work · P50 / P95 / P99	Trabalho por quadro · P50 / P95 / P99
+CPU and heap	CPU e heap
+Studio CPU and heap	CPU e heap do Studio
+Profiles include the whole Studio process and may contain local paths.	Os perfis incluem todo o processo do Studio e podem conter caminhos locais.
+CPU samples	Amostras de CPU
+Heap snapshots	Capturas do heap
+Allocation counters	Contadores de alocação
+Recording runs in the background. Heap snapshots trigger garbage collection and can briefly pause the editor.	A gravação ocorre em segundo plano. Capturas do heap forçam a coleta de lixo e podem pausar o editor por instantes.
+Last recording	Última gravação
+Allocated during capture	Memória alocada durante a captura
+Allocations / frees	Alocações / liberações
+Total GC pause	Tempo total de pausa do GC
+Record 10 seconds	Gravar 10 segundos
+Recording Studio CPU and heap for 10 seconds	Gravando CPU e heap do Studio por 10 segundos
+Copy folder path	Copiar caminho da pasta
+Recorded frames	Quadros gravados
+Frames omitted at recording limit	Quadros omitidos pelo limite de gravação
+Heap sampling interval	Intervalo de amostragem do heap
+Exclusive	Exclusivo
+Upload	Envio GPU
+Δ data	Δ dados
+Scene data	Dados da cena
+Referenced data	Dados referenciados
+Exclusive to this object	Exclusivos deste objeto
+Shared with other objects	Compartilhados com outros objetos
+Shared data appears in full on each object and once in the scene total.	Cada objeto mostra o valor compartilhado integral. A cena o conta uma única vez.
+Component slots	Espaço dos componentes
+Upload source data	Dados de origem para envio à GPU
+Partially measured assets	Recursos com medição parcial
+Some resources have unmeasured storage. See Overview.	Alguns recursos têm dados sem medição. Veja o resumo.
+Change in referenced data	Variação dos dados referenciados
+Change in exclusive data	Variação dos dados exclusivos
+Partial	Parcial
+Most referenced data	Maior volume de dados referenciados
+Exclusive across objects	Dados exclusivos dos objetos
+Shared across objects	Dados compartilhados entre objetos
+Resident asset data	Dados dos recursos carregados
+Counts component slots, interned values and distinct reachable buffers. Opaque data, unused engine capacity and allocator overhead are excluded.	A conta inclui componentes, valores internados e buffers distintos. Exclui dados opacos, a reserva da engine e o custo do alocador.
+Scene data change	Variação dos dados da cena
+New objects · exclusive	Novos objetos · exclusivos
+Removed objects · exclusive	Objetos removidos · exclusivos
+Shared data change	Variação dos dados compartilhados
+Resource data change	Variação dos dados dos recursos
+One CPU core is 100%. Scene data and process RSS measure different things.	Um núcleo de CPU equivale a 100%. A memória residente do processo inclui mais do que os dados da cena.
+Comp.	Comp.
+In common	Em comum
+Go blocks	Blocos Go
+Go allocator · experimental	Alocador do Go · experimental
+Referenced blocks	Blocos referenciados
+Whole blocks	Tamanho total dos blocos
+Blocks shared across objects	Blocos compartilhados entre objetos
+Blocks that may pack tiny values	Blocos que podem agrupar valores pequenos
+References without a Go heap block	Referências sem bloco identificado no heap do Go
+Includes whole backing blocks, even for a slice or a component in a pool. Shared blocks count once per scene. Physical RAM is measured separately for the process.	Inclui o bloco inteiro, mesmo quando o objeto usa só um trecho. Cada bloco conta uma vez na cena. A RAM física é medida separadamente para o processo.
+Blocks containing components	Blocos que contêm componentes
+Memory in MB	Memória em MB

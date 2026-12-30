@@ -2,6 +2,7 @@ package starter
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/trogonengine/trogon/agents/attach"
@@ -20,13 +21,64 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 	if err != nil {
 		return err
 	}
+	if err := a.SetTickObserver(g.timingTick); err != nil {
+		return err
+	}
 	g.monitor = runtimeplay.NewMonitor(g.root)
 	g.liveHost = host
 	a.SetResource(&agent.Playable{
 		About:    "Live game. Y is up, positions are in metres. Walk with forward, back, left and right. Tap jump to jump. While a screen is open, use the directions, next, accept and cancel. Use mark, back and try across menus and scene changes. Use history for diagnostics. Each restore includes one neutral tick. Release control when finished.",
 		Controls: controls,
 		Mark:     g.mark,
-		History:  func() any { return g.monitor.Review(host.Sessions()) },
+		Profile: func(q agent.PlayProfileParams) (any, error) {
+			if err := runtimeplay.CheckProfile(q); err != nil {
+				return nil, err
+			}
+			if runtimeplay.EngineQuery(q) {
+				return runtimeplay.EngineProfile(g.performance, g.scene, "standalone_game", q, matchProfile)
+			}
+			if q.SampleTicks > 0 && g.timing != nil && g.timing.Remaining > 0 {
+				return nil, errors.New("a timing sample is already running")
+			}
+			if q.Sort == "logic" && q.SampleTicks == 0 && g.timing == nil {
+				return nil, errors.New("request sample_ticks before sorting by logic")
+			}
+			process := runtimeplay.ReadProcessUsage()
+			snapshot, err := g.captureScene()
+			if err != nil {
+				return nil, err
+			}
+			if g.timing != nil && q.SampleTicks == 0 {
+				g.timing.costs.Apply(snapshot.Objects)
+			}
+			out, err := g.baseline.RankProfile(g.scene, "standalone_game", a.Clock().Tick(), snapshot, q, matchProfile)
+			if err != nil {
+				return nil, err
+			}
+			if q.SampleTicks > 0 {
+				if err := g.startTiming(q.SampleTicks, "request"); err != nil {
+					return nil, err
+				}
+			}
+			if g.timing != nil {
+				out.Sample = g.timing.Sample
+				out.Note += " Handler times are elapsed nanoseconds over timed_ticks. Peaks are individual calls."
+			}
+			out.Game = &process
+			out.Startup = g.monitor.Startup
+			if g.performance != nil {
+				stats := g.performance.Stats()
+				out.Diagnosis = &stats.Diagnosis
+				if stats.Render.Frames > 0 {
+					out.VRAM, out.VRAMBudget = &stats.Render.Memory.Total, stats.Render.Memory.Budget
+				}
+			}
+			return out, nil
+		},
+		History: func() any {
+			g.refreshDiagnosis()
+			return g.monitor.Review(host.Sessions())
+		},
 		Edit: func(edit agent.PlayEditParams) error {
 			if g.world == nil {
 				return errors.New("no active game scene")
@@ -55,6 +107,16 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 		},
 	})
 	return nil
+}
+
+func matchProfile(query, text string) bool {
+	text = strings.ToLower(text)
+	for word := range strings.FieldsSeq(strings.ToLower(query)) {
+		if !strings.Contains(text, word) {
+			return false
+		}
+	}
+	return true
 }
 
 // Retain an exact in-world checkpoint plus the starter's portable state.
@@ -96,6 +158,7 @@ func (g *game) mark() (func() error, error) {
 		if err := valid(); err != nil {
 			return err
 		}
+		g.clearTiming()
 		if g.world == w && w.Alive() {
 			if err := w.RestoreResources(cp); err != nil {
 				return err
@@ -131,6 +194,7 @@ func (g *game) mark() (func() error, error) {
 			}
 		}
 		g.generation++
+		g.beginDiagnosis()
 		g.events, g.last = nil, time.Time{}
 		app.Clock().Restore(tick)
 		events()

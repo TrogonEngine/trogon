@@ -1,0 +1,99 @@
+diff --git a/src/runtime/trogon_heap.go b/src/runtime/trogon_heap.go
+new file mode 100644
+index 00000000..aeacee07
+--- /dev/null
++++ b/src/runtime/trogon_heap.go
+@@ -0,0 +1,46 @@
++// Experimental local addition for the Trogon profiler, Go 1.27.1.
++package runtime
++
++import "unsafe"
++
++// TrogonBlock identifies one allocation slot while its original references
++// stay alive. Never persist these keys or compare them between snapshots.
++// Bytes includes allocator rounding and inline metadata. MayPack is true
++// for the pointer-free class also used for tiny allocations.
++type TrogonBlock struct {
++	base    uintptr
++	Bytes   uintptr
++	MayPack bool
++}
++
++// TrogonBlockFor accepts only a valid pointer into live Go data.
++// Stack, static data and user arenas have no supported slot here.
++// Read fixed span metadata without sampling, walking or changing the heap.
++// Keep the source alive through the call and through any use as an identity.
++//
++//go:nosplit
++func TrogonBlockFor(p unsafe.Pointer) (TrogonBlock, bool) {
++	if p == nil || heapObjectsCanMove() {
++		return TrogonBlock{}, false
++	}
++	addr := uintptr(p)
++	s := spanOfHeap(addr)
++	if s == nil || s.isUserArenaChunk {
++		return TrogonBlock{}, false
++	}
++	b := TrogonBlock{base: s.objBase(addr), Bytes: s.elemsize, MayPack: s.spanclass.noscan() && s.spanclass.sizeclass() == tinySizeClass}
++	KeepAlive(p)
++	return b, true
++}
++
++// TrogonBlockID is an opaque one-word key. Only compare identities from
++// the same capture while the original references are kept alive.
++type TrogonBlockID struct{ base uintptr }
++
++func (b TrogonBlock) ID() TrogonBlockID { return TrogonBlockID{b.base} }
++
++// Contains tests another live pointer against a previously resolved slot.
++// A zero block cannot match. Do not use this across captures or a mutation.
++func (b TrogonBlock) Contains(p unsafe.Pointer) bool {
++	return uintptr(p)-b.base < b.Bytes
++}
+diff --git a/src/runtime/trogon_heap_test.go b/src/runtime/trogon_heap_test.go
+new file mode 100644
+index 00000000..6fb298cf
+--- /dev/null
++++ b/src/runtime/trogon_heap_test.go
+@@ -0,0 +1,41 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package runtime_test
++
++import (
++	"runtime"
++	"testing"
++	"unsafe"
++)
++
++var trogonStatic [64]byte
++var trogonKeep [2][]byte
++
++func TestTrogonHeap(t *testing.T) {
++	var stack [64]byte
++	for _, p := range []unsafe.Pointer{nil, unsafe.Pointer(&trogonStatic[0]), unsafe.Pointer(&stack[0])} {
++		if _, ok := runtime.TrogonBlockFor(p); ok {
++			t.Fatal("non-heap memory was counted as an allocation")
++		}
++	}
++	// Keep buffers on the heap throughout the capture.
++	trogonKeep = [2][]byte{make([]byte, 103), make([]byte, 103)}
++	defer func() { trogonKeep = [2][]byte{} }()
++	first := unsafe.Pointer(&trogonKeep[0][0])
++	last := unsafe.Pointer(&trogonKeep[0][102])
++	other := unsafe.Pointer(&trogonKeep[1][0])
++	b, ok := runtime.TrogonBlockFor(first)
++	if !ok || b.Bytes < 103 || b.MayPack || !b.Contains(last) || b.Contains(other) {
++		t.Fatal("incorrect block bounds")
++	}
++	interior, ok := runtime.TrogonBlockFor(last)
++	if !ok || b.ID() != interior.ID() {
++		t.Fatal("lost identity of interior pointer")
++	}
++	separate, ok := runtime.TrogonBlockFor(other)
++	if !ok || b.ID() == separate.ID() {
++		t.Fatal("merged independent buffers")
++	}
++}

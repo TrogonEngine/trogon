@@ -13,19 +13,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/perf"
 )
 
 // hitchJob asks the writer for a report of the frames in Plugin.snap.
 type hitchJob struct {
-	frame  uint64 // the hitch frame
-	frames int    // frames copied into snap
-	at     time.Time
+	scene       string
+	sceneFrames int
+	memory      gfx.MemoryStats
+	frame       uint64 // the hitch frame
+	frames      int    // frames copied into snap
+	at          time.Time
 }
 
 // HitchReport is the content of a hitch report file: the frames the ring
 // held when the hitch frame finished, the hitch frame last.
 type HitchReport struct {
+	Diagnosis perf.Diagnosis    `json:"diagnosis"`
 	Frame     uint64            `json:"frame"`
 	Time      time.Time         `json:"time"`
 	Threshold time.Duration     `json:"threshold_ns"`
@@ -51,9 +56,10 @@ func (p *Plugin) hitch(t time.Duration, frame uint64) {
 	}
 	p.mu.Lock()
 	n := p.copyRingLocked(p.snap)
+	job := hitchJob{frame: frame, frames: n, scene: p.scene, sceneFrames: p.sceneFrames, memory: p.totals.render.Memory, at: time.Now()}
 	p.mu.Unlock()
 	select {
-	case p.hitchCh <- hitchJob{frame: frame, frames: n, at: time.Now()}:
+	case p.hitchCh <- job:
 		f.hitchReport, f.lastHitch = true, t
 	default:
 		p.hitchBusy.Store(false)
@@ -85,7 +91,12 @@ func (p *Plugin) hitchWriter(ctx context.Context) error {
 func (p *Plugin) writeHitch(job hitchJob) (report, tracePath string, err error) {
 	base := reportBase("hitch", job.at, job.frame)
 	tracePath, _ = p.writeFlightTrace(base)
+	check := analysis{work: make([]time.Duration, 0, job.sceneFrames)}
+	for i := range min(job.frames, job.sceneFrames) {
+		check.add(&p.snap[job.frames-1-i], p.cfg.FrameBudget)
+	}
 	r := HitchReport{
+		Diagnosis: check.finish(job.scene, p.cfg.FrameBudget, p.cfg.HeapBudget, job.memory),
 		Frame:     job.frame,
 		Time:      job.at,
 		Threshold: p.cfg.HitchThreshold,

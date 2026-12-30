@@ -2,6 +2,7 @@ package world
 
 import (
 	"math/bits"
+	"slices"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
@@ -258,14 +259,16 @@ func (b *CommandBuffer) Reset() {
 // empties the buffer. seed is the world seed.
 func (b *CommandBuffer) Flush(s Store, seed uint64) FlushStats {
 	var st FlushStats
-	// Resolve every spawn's ID first, in buffer order.
-	b.spawns = b.spawns[:0]
-	for i := range b.ops {
-		if b.ops[i].kind == opSpawn && b.ops[i].ref.pending != 0 {
-			n := s.SpawnCounter()
-			s.SetSpawnCounter(n + 1)
-			b.spawns = append(b.spawns, DeriveID(seed, n))
+	// Spawn numbers pending refs consecutively, in buffer order.
+	// Explicit IDs consume no sequence number. Resolve the dense range
+	// directly, including pending entities destroyed in this same flush.
+	b.spawns = slices.Grow(b.spawns[:0], int(b.pending))[:b.pending]
+	if b.pending != 0 {
+		n := s.SpawnCounter()
+		for i := range b.spawns {
+			b.spawns[i] = DeriveID(seed, n+uint64(i))
 		}
+		s.SetSpawnCounter(n + uint64(b.pending))
 	}
 	// Collect the destroyed IDs; a repeat is a duplicate.
 	b.dead.reset()
@@ -281,6 +284,10 @@ func (b *CommandBuffer) Flush(s Store, seed uint64) FlushStats {
 			continue
 		}
 		b.dead.add(id)
+	}
+	// Avoid reserving a whole batch that the destroy pass could cancel.
+	if len(b.dead.list) == 0 && b.pending != 0 {
+		reserveEntities(s, int(b.pending))
 	}
 	// Everything but destroys, in order.
 	b.added.reset()

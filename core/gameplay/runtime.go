@@ -27,15 +27,25 @@ func (p Plugin) Build(a *core.App) error {
 	if err := Register(a); err != nil {
 		return err
 	}
-	runner := new(Runner)
+	// Each play world owns its program cache and optional observer.
+	// Neither belongs to replay state or survives a scene teardown.
+	if err := a.AddWorldHooks(core.WorldHooks{Owner: p.ID(), Create: func(w *core.World) error {
+		if w.Mode() == core.WorldPlay {
+			w.SetDerivedResource(new(Runner))
+		}
+		return nil
+	}}); err != nil {
+		return err
+	}
 	return a.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
 		Decl: core.System{
-			Name:   "gameplay.run",
-			Before: append([]string{"world.propagate"}, p.Before...),
-			Writes: core.Types(core.T[Graph](), core.T[world.Transform](), core.T[gfx.SceneLight]()),
+			Name:      "gameplay.run",
+			Before:    append([]string{"world.propagate"}, p.Before...),
+			WritesRes: core.Types(core.T[*Runner]()),
+			Writes:    core.Types(core.T[Graph](), core.T[world.Transform](), core.T[gfx.SceneLight]()),
 		},
 		Run: func(_ *core.SystemCtx, w *core.World, st world.Store) {
-			if err := runner.Step(st, w.Tick()); err != nil {
+			if err := w.MustResource[*Runner]().Step(st, w.Tick()); err != nil {
 				panic(err)
 			}
 		},
@@ -80,6 +90,9 @@ type Runner struct {
 	// Supply a map to trace every graph, or leave nil for normal play.
 	// Step reuses the map and clears it on failure.
 	Traces map[uuid.UUID]Trace
+	// BeginProfile optionally starts a synchronous observation of one graph.
+	// The returned function ends the observation. Neither may mutate the world.
+	BeginProfile func(uuid.UUID) func()
 }
 
 // Trace describes one program's execution on the last completed tick.
@@ -143,6 +156,9 @@ func (r *Runner) queueSignals(e world.Entity) bool {
 }
 
 func (r *Runner) run(e world.Entity) bool {
+	if r.BeginProfile != nil {
+		defer r.BeginProfile(r.st.ID(e))()
+	}
 	st := r.st
 	g := st.Get(e, GraphComponentID).(*Graph)
 	r.Count++

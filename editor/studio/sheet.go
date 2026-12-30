@@ -48,6 +48,7 @@ type sheet struct {
 	selectOnly    bool // a pointer selects a row, Enter or the footer accepts it
 	readOnly      bool // informative rows, with actions in the footer
 	minRows       int
+	width         int // desired width for reports with multiple columns
 	rowHeight     int
 	paintDetail   func(painter, image.Rectangle, sheetRow, uint32)
 
@@ -468,7 +469,7 @@ func (e *studio) paintSheet(p painter) {
 	case s.side:
 		r = image.Rect(p.size.X-sheetSide-12, topH+12, p.size.X-12, p.size.Y-footH-12)
 	default:
-		w := min(sheetW, p.size.X-40)
+		w := min(max(sheetW, s.width), p.size.X-40)
 		rows := max(1, s.minRows, len(s.all))
 		if s.name == "files" {
 			rows = 9 // keep the search field and filters still as the result count changes

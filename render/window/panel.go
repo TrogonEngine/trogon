@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"time"
 
 	"github.com/gogpu/gpucontext"
 	gogpu "github.com/trogonengine/platform"
@@ -20,6 +21,35 @@ type layer struct {
 func (p *Plugin) beginDraw(dc *gogpu.Context) {
 	p.dc, p.asked, p.gotImage = dc, false, false
 	p.freeLayers(p.drawn)
+}
+
+// The device is ready in the first draw callback. Reuse the layer on the
+// first simulation frame just as for consecutive DrawOverlayRegion calls.
+func (p *Plugin) drawStartup(dc *gogpu.Context) {
+	if p.cfg.StartupScreen == nil || p.cfg.FrameTiming != nil {
+		return
+	}
+	w, h := dc.SurfaceSize()
+	if w == 0 || h == 0 {
+		return
+	}
+	start := time.Now()
+	img := p.cfg.StartupScreen(int(w), int(h))
+	ready := time.Now()
+	p.count(func(s *Stats) { s.ScreenPrepare = ready.Sub(start) })
+	if img == nil {
+		return
+	}
+	p.beginDraw(dc)
+	err := p.DrawOverlay(img)
+	p.dc = nil
+	p.count(func(s *Stats) {
+		s.ScreenSubmit = time.Since(ready)
+		s.StartupScreen = err == nil && p.gotImage
+	})
+	if err != nil {
+		p.log.Warn("window: cannot draw startup screen", "error", err)
+	}
 }
 
 // freeLayers frees all layers but the first keep, and counts none as drawn.

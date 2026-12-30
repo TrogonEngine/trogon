@@ -26,9 +26,11 @@ import (
 	"github.com/trogonengine/trogon/core"
 	contract "github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -49,6 +51,9 @@ func init() { runtime.LockOSThread() } // the window belongs to the main thread
 // Main runs the game and ends the process when it fails. It takes the project
 // from the working folder, or from beside the program in a finished build.
 func Main(rules ...core.Plugin) {
+	diagnose := flag.Bool("diagnose", false, "log local performance diagnoses and save hitch reports")
+	var profile diagnostics.Config
+	runtimeplay.ProfileFlags(flag.CommandLine, &profile)
 	dir := flag.String("project", "", "folder of the project (default: here, or beside the program)")
 	var live string
 	access := map[string]string{}
@@ -61,7 +66,7 @@ func Main(rules ...core.Plugin) {
 	flag.Parse()
 	root, err := find(*dir)
 	if err == nil {
-		err = run(root, live, rules, access)
+		err = run(root, live, rules, access, *diagnose, profile)
 	}
 	if err != nil {
 		slog.Error("the game stopped", "error", err)
@@ -113,7 +118,8 @@ func firstScene(root string, s project.Settings) (string, error) {
 	return ready[0], nil
 }
 
-func run(root, live string, rules []core.Plugin, access map[string]string) error {
+func run(root, live string, rules []core.Plugin, access map[string]string, diagnose bool, profile diagnostics.Config) error {
+	openedAt := time.Now()
 	f, err := project.ReadSettings(root)
 	if err != nil {
 		return err
@@ -139,9 +145,23 @@ func run(root, live string, rules []core.Plugin, access map[string]string) error
 		}
 		rules = append(rules, host)
 	}
+	explicit := runtimeplay.RequestedExactAllocs(flag.CommandLine)
+	diagnose = diagnose || explicit
+	if diagnose || host != nil || profile.ProfileDir != "" {
+		if (profile.ProfileDir != "" || explicit) && providesDiagnostics(rules) {
+			return errors.New("set recording options on the game's custom diagnostics plugin")
+		}
+		rules = withDiagnostics(rules, f.Values.Window.MaxFPS, diagnose, profile)
+	}
 	g, app, err := compose(root, scene, guid, f.Values, files, inStudio(), rules)
 	if err != nil {
 		return err
+	}
+	g.diagnose = diagnose
+	if host == nil && diagnose {
+		if err := app.SetTickObserver(g.timingTick); err != nil {
+			return err
+		}
 	}
 	if host != nil {
 		unregister, err := attach.Register(live, "Game · "+filepath.Base(root)+" · "+scene)
@@ -152,10 +172,12 @@ func run(root, live string, rules []core.Plugin, access map[string]string) error
 		if err := g.offerRuntime(app, host); err != nil {
 			return err
 		}
-		defer g.monitor.Publish(nil)
 	}
 	if g.win == nil {
 		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
+	}
+	if diagnose || host != nil {
+		g.probe = &startupProbe{opened: openedAt, drive: time.Now()}
 	}
 	return g.win.Drive(context.Background(), app)
 }
@@ -177,6 +199,9 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 		graphics.RedrawOnChange = false // Studio asks for each picture; see picture
 	} else {
 		frame.Title = cmp.Or(frame.Title, "Game")
+		if g.startup != "" {
+			frame.StartupScreen = g.startupScreen
+		}
 		if frame.RedrawOnChange {
 			frame.NeedsDraw = g.screensChanged
 		}
@@ -200,13 +225,21 @@ func (types) Build(a *core.App) error     { return map2d.RegisterOwn(a) }
 // game plays one scene.
 type game struct {
 	core.BasePlugin
-	root, scene string
-	world       *core.World
-	lock        func(bool)
-	walk        walker
-	monitor     *runtimeplay.Monitor
-	liveHost    attach.Plugin
-	generation  uint64
+	root, scene    string
+	world          *core.World
+	lock           func(bool)
+	walk           walker
+	monitor        *runtimeplay.Monitor
+	liveHost       attach.Plugin
+	generation     uint64
+	performance    perf.Source
+	diagnose       bool
+	probe          *startupProbe
+	lastDiagnosis  time.Time
+	lastStatus     string
+	memoryReported bool
+	timing         *logicSample
+	baseline       runtimeplay.ProfileBaseline
 
 	first   string // the scene that the game starts with
 	startup string // the screen that opens first
@@ -222,10 +255,15 @@ func (*game) ID() string                  { return "starter.game" }
 func (*game) Requires() []core.Capability { return []core.Capability{world.Capability} }
 
 func (g *game) Build(a *core.App) error {
+	if g.monitor != nil || g.diagnose {
+		if err := a.AddSystem(core.Update, core.System{Name: "starter.profile.report", Alone: true, Run: g.timingUpdate}); err != nil {
+			return err
+		}
+	}
 	if err := a.AddSystem(core.FixedUpdate, core.System{Name: "starter.events", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.collect}); err != nil {
 		return err
 	}
-	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", Run: g.input}); err != nil {
+	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", ReadsRes: core.Types(core.T[*gfx.Packets]()), Run: g.input}); err != nil {
 		return err
 	}
 	if g.win != nil {
@@ -244,8 +282,17 @@ func (g *game) Init(a *core.App) error {
 	if g.world, err = s.Play(a); err != nil {
 		return err
 	}
+	g.performance, _ = a.Resource[perf.Source]()
+	g.beginDiagnosis()
 	if err := g.openScreens(a, g.startup); err != nil {
 		return fmt.Errorf("screens: %w", err)
+	}
+	if g.monitor != nil {
+		group, err := a.NewTaskGroup("starter.history", nil)
+		if err != nil {
+			return err
+		}
+		return g.monitor.StartWriter(group)
 	}
 	return nil
 }

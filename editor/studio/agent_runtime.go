@@ -22,6 +22,8 @@ import (
 // resources or worlds are registered with the socket host. All reads and
 // input application happen between Studio frames, on the editor goroutine.
 type runtimeLink struct {
+	profile      *runtimeProfile
+	baseline     runtimeplay.ProfileBaseline
 	monitor      *runtimeplay.Monitor
 	unregister   func()
 	app          *core.App
@@ -87,7 +89,12 @@ func (e *studio) shareRuntime() error {
 	l.app.SetResource(&agent.Playable{
 		About:    "Live Studio Play. The state tick is the actual preview tick. Use mark to save, back to restore that exact preview tick, or try to compare plans from here and return. Distances in metres, Y up. Hold named actions together, e.g. right and jump. In 3D, turn [right,down] uses 0.003 radians per unit per tick. Use picture to see the game or film for a sequence. Stop on goal, fell or fault. Read /report for findings and recent inputs. Release control when done.",
 		Controls: l.controls, Events: &l.events, See: func() any { return e.runtimeState() }, View: runtimeView{e},
-		History: func() any { return l.monitor.Review(l.plugin.Sessions()) },
+		History: func() any {
+			review := l.monitor.Review(l.plugin.Sessions())
+			review.Diagnosis = e.diagnosis()
+			return review
+		},
+		Profile: func(q agent.PlayProfileParams) (any, error) { return e.profileRuntime(l, q) },
 		Edit: func(edit agent.PlayEditParams) error {
 			if e.play != l.preview || e.drag != nil {
 				return errors.New("finish the current interaction")
@@ -137,6 +144,7 @@ func (s *session) stopRuntimeMCP() error {
 	if l == nil {
 		return nil
 	}
+	l.stopProfiling()
 	if l.unregister != nil {
 		l.unregister()
 	}

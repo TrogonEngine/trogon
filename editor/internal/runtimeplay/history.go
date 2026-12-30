@@ -1,10 +1,12 @@
 package runtimeplay
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math"
 	"os"
@@ -17,19 +19,41 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
+
+// Startup is a snapshot of the standalone launch. Replace it as a whole
+// when the first complete scene arrives, since the writer retains snapshots.
+type Startup struct {
+	Scene         string        `json:"scene"`
+	Status        string        `json:"status"`
+	FirstPresent  time.Duration `json:"first_present_ns,omitempty"`
+	ScenePresent  time.Duration `json:"scene_present_ns,omitempty"`
+	ProjectSetup  time.Duration `json:"project_setup_ns"`
+	WindowSetup   time.Duration `json:"window_setup_ns"`
+	AppStart      time.Duration `json:"app_start_ns"`
+	ScreenPrepare time.Duration `json:"screen_prepare_ns,omitempty"`
+	ScreenSubmit  time.Duration `json:"screen_submit_ns,omitempty"`
+	StartupScreen bool          `json:"startup_screen"`
+	LargestStage  string        `json:"largest_stage,omitempty"`
+	NextCheck     string        `json:"next_check"`
+}
 
 // A Log describes one share, across scene changes and alternate plans.
 // Keep game actions, never raw requests, key codes or text input.
 type Log struct {
-	Updated     time.Time `json:"updated"`
-	Started     time.Time `json:"started"`
-	Entries     []Entry   `json:"entries"`
-	Omitted     int       `json:"omitted"`
-	Clients     []string  `json:"clients"`
-	Performance Stats     `json:"performance"`
-	Problem     string    `json:"problem,omitempty"`
+	Memory      *MemoryReport   `json:"memory_sample,omitempty"`
+	Logic       *LogicReport    `json:"logic_sample,omitempty"`
+	Updated     time.Time       `json:"updated"`
+	Started     time.Time       `json:"started"`
+	Entries     []Entry         `json:"entries"`
+	Omitted     int             `json:"omitted"`
+	Clients     []string        `json:"clients"`
+	Performance Stats           `json:"performance"`
+	Startup     *Startup        `json:"startup,omitempty"`
+	Diagnosis   *perf.Diagnosis `json:"diagnosis,omitempty"`
+	Problem     string          `json:"problem,omitempty"`
 }
 
 type Entry struct {
@@ -61,6 +85,7 @@ type Stats struct {
 type Monitor struct {
 	Log
 	path         string
+	writer       *historyWriter
 	last, window time.Time
 	frames       int
 	active       int
@@ -116,19 +141,101 @@ func ReadLog(root string) (Log, error) {
 	return l, nil
 }
 
+func saveLog(path string, l Log) error {
+	data, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return core.WriteFileAtomic(path, data)
+}
+
+// StartWriter keeps JSON encoding and both filesystem syncs off the frame
+// thread. The monitor has one producer. Each snapshot includes the retained
+// history, so a newer waiting snapshot can replace an older one.
+func (m *Monitor) StartWriter(group *core.TaskGroup) error {
+	if m.path == "" {
+		return nil
+	}
+	if m.writer != nil {
+		return errors.New("runtime history writer already started")
+	}
+	path := m.path
+	w := &historyWriter{pending: make(chan Log, 1), failure: make(chan error, 1)}
+	if err := group.Go("runtime history", func(ctx context.Context) error {
+		return w.run(ctx, func(l Log) error { return saveLog(path, l) })
+	}); err != nil {
+		return err
+	}
+	m.writer = w
+	return nil
+}
+
+type historyWriter struct {
+	pending chan Log
+	failure chan error
+}
+
+func (w *historyWriter) run(ctx context.Context, save func(Log) error) error {
+	var last Log
+	for {
+		select {
+		case last = <-w.pending:
+			if err := save(last); err != nil {
+				select {
+				case w.failure <- err:
+				default:
+				}
+			}
+		case <-ctx.Done():
+			// The frame loop has stopped. Persist the final action and leave
+			// no connected clients in Studio, even if an earlier save was slow.
+			select {
+			case last = <-w.pending:
+			default:
+				if len(last.Clients) == 0 {
+					return nil
+				}
+			}
+			last.Clients = nil
+			last.Updated = time.Now()
+			if err := save(last); err != nil {
+				slog.Warn("Could not save final runtime history", "error", err)
+			}
+			return nil
+		}
+	}
+}
+
 func (m *Monitor) Save() error {
 	if m.path == "" {
 		return nil
 	}
 	m.Updated = time.Now()
-	data, err := json.Marshal(m.Log)
-	if err != nil {
-		return err
+	w := m.writer
+	if w == nil {
+		return saveLog(m.path, m.Log)
 	}
-	if err = os.MkdirAll(filepath.Dir(m.path), 0700); err != nil {
-		return err
+	l := m.Log
+	l.Entries = slices.Clone(l.Entries)
+	l.Clients = slices.Clone(l.Clients)
+	if l.Diagnosis != nil {
+		d := *l.Diagnosis
+		l.Diagnosis = &d
 	}
-	return core.WriteFileAtomic(m.path, data)
+	select {
+	case <-w.pending:
+	default:
+	}
+	w.pending <- l
+	select {
+	case err := <-w.failure:
+		return err
+	default:
+		return nil
+	}
 }
 
 // Frame measures host frames instead of the agent's requested simulation

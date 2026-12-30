@@ -17,7 +17,9 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/editor/internal/atspi"
+	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/editor/internal/studioupdate"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/editor/project/launch"
@@ -71,6 +73,9 @@ func run() error {
 		return err
 	}
 	cfg := studio.Config{Resume: resume, Settings: &prefs}
+	profile := diagnostics.Config{MeasureSystems: true, HangLimit: -1, HitchThreshold: -1}
+	runtimeplay.ProfileFlags(flag.CommandLine, &profile)
+	diagnose := flag.Bool("diagnose", true, "include engine frame diagnostics in the Studio profiler")
 	flag.Uint64Var(&cfg.PreviewMaxMemoryBytes, "preview-memory", 0, "Linux address space ceiling in bytes per preview process (0 inherits limits)")
 	flag.StringVar(&cfg.Preview, "preview", "", "trusted Go main package directory to build and watch during scene Play")
 	if pathErr == nil {
@@ -195,6 +200,9 @@ func run() error {
 	}
 	if *access || *actions {
 		stopAccess = atspi.Start(&cfg)
+	}
+	if *diagnose || profile.ProfileDir != "" || runtimeplay.RequestedExactAllocs(flag.CommandLine) {
+		cfg.Plugins = append(cfg.Plugins, diagnostics.NewPlugin(profile))
 	}
 	err = studio.Run(context.Background(), cfg)
 	stopAccess()

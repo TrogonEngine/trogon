@@ -10,6 +10,13 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
+// SurfaceFrameComplete reports whether the last render acquired the window
+// surface and submitted without omissions. Like Settled.Incomplete this says
+// nothing about GPU completion. It does not poll the queue or the build cache.
+func (r *Renderer) SurfaceFrameComplete() bool {
+	return r.drawn && r.frameSurf.acquired && r.frameSurf.ok && !r.lastIncomp
+}
+
 // MonitorConfig enables delayed pass timings. A zero History disables the
 // monitor. Interval is the sample spacing in submitted frames (default 1).
 // FrameBudget optionally controls main-view quality. Views holds independent

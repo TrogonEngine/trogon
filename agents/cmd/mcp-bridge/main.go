@@ -264,7 +264,7 @@ type tool = mcpstdio.Tool
 // host offers a much larger catalog. Discovery works before the game starts.
 func liveMethods() []agent.MethodInfo {
 	var methods []agent.MethodInfo
-	for _, name := range []string{agent.MethodPlayLook, agent.MethodPlayDo, agent.MethodPlayMark, agent.MethodPlayBack, agent.MethodPlayTry, agent.MethodPlayRelease, agent.MethodPlayHistory, agent.MethodPlayEdit} {
+	for _, name := range []string{agent.MethodPlayLook, agent.MethodPlayDo, agent.MethodPlayMark, agent.MethodPlayBack, agent.MethodPlayTry, agent.MethodPlayRelease, agent.MethodPlayHistory, agent.MethodPlayEdit, agent.MethodPlayProfile} {
 		m, _ := agent.Method(name)
 		methods = append(methods, m)
 	}
@@ -340,7 +340,7 @@ func (b *bridge) callTool(params json.RawMessage) (*toolResult, *rpcError) {
 		}
 	}
 	if b.eng.attachDir != "" && !listed(liveMethods(), method) {
-		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "live play supports look, do, mark, back, try, release, history, visual and edit"}
+		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "live play supports look, do, mark, back, try, release, history, profile, visual and edit"}
 	}
 	if p.Name == "cmd" && op == "preview" {
 		methods := b.eng.refreshCatalog()

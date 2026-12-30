@@ -13,6 +13,7 @@ const (
 	// MethodPlayLook describes the game now, without advancing it.
 	MethodPlayLook    = "play.look"
 	MethodPlayHistory = "play.history"
+	MethodPlayProfile = "play.profile"
 	MethodPlayEdit    = "play.edit"
 	// MethodPlayDo holds and taps controls for exact ticks.
 	MethodPlayDo = "play.do"
@@ -31,6 +32,7 @@ const (
 // playMethods are the methods this file adds; [Methods] lists them.
 func playMethods() []MethodInfo {
 	return []MethodInfo{
+		{MethodPlayProfile, AccessRead, false, "Rank scene objects by RAM, GPU uploads or logic time."},
 		{MethodPlayHistory, AccessRead, false, "Recent actions, clients and performance."},
 		{MethodPlayEdit, AccessSim, true, "Move a live object by ID in local metres."},
 		{MethodPlayLook, AccessRead, false, "Game, controls, state and events. picture adds a PNG."},
@@ -74,7 +76,9 @@ type Playable struct {
 	// Activity optionally observes play requests on the app goroutine.
 	Activity func(PlayActivity)
 	History  func() any
-	Edit     func(PlayEditParams) error
+	// Profile reads costs of the shared scene, without taking control or stepping.
+	Profile func(PlayProfileParams) (any, error)
+	Edit    func(PlayEditParams) error
 	// Knobs are numbers that an agent may change while the game runs, to find
 	// good ones, such as the speed of an enemy.
 	Knobs []PlayKnob
@@ -174,6 +178,20 @@ func (l *PlayLog) Since(n uint64) (events []PlayEvent, missed uint64) {
 		events = append(events, l.ring[i%maxPlayEvents])
 	}
 	return events, missed
+}
+
+// PlayProfileParams filters a bounded report of the current scene. No file
+// path, world identifier or object mutation is accepted here.
+type PlayProfileParams struct {
+	GroupBy     string `json:"group_by,omitempty"` // object (default), asset, system or frame
+	Sort        string `json:"sort,omitempty"`
+	Query       string `json:"query,omitempty"`
+	Object      string `json:"object,omitempty"`
+	Limit       int    `json:"limit,omitempty"`
+	Offset      int    `json:"offset,omitempty"`
+	BaselineID  string `json:"baseline_id,omitempty"` // "capture" or a previous profile’s ID
+	Baseline    uint64 `json:"baseline_ram_bytes,omitempty"`
+	SampleTicks int    `json:"sample_ticks,omitempty"`
 }
 
 // PlayEditParams target one transform in the running copy.

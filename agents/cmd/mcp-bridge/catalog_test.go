@@ -107,7 +107,7 @@ func TestAttachBeforeGameStarts(t *testing.T) {
 		t.Fatal(out.String())
 	}
 	var listing struct{ Result struct{ Tools []tool } }
-	if err := json.Unmarshal([]byte(lines[1]), &listing); err != nil || len(listing.Result.Tools) != 1 || listing.Result.Tools[0].Name != "play" || !strings.Contains(lines[1], `"enum":["look","do","mark","back","try","release","history","edit","visual"]`) {
+	if err := json.Unmarshal([]byte(lines[1]), &listing); err != nil || len(listing.Result.Tools) != 1 || listing.Result.Tools[0].Name != "play" || !strings.Contains(lines[1], `"enum":["look","do","mark","back","try","release","history","edit","profile","visual"]`) {
 		t.Fatal(lines[1], err)
 	}
 	if !strings.Contains(lines[2], "enable sharing") || !strings.Contains(lines[2], `"isError":true`) {
@@ -151,6 +151,7 @@ func TestToolInputs(t *testing.T) {
 		{"world", "since", "integer"}, {"cmd", "commands", "array"}, {"cmd", "dry_run", "boolean"},
 		{"job", "job", "string"}, {"sim", "job", "boolean"}, {"test", "scenario", "object"},
 		{"entity", "entity", "string"}, {"viewport", "screen", "string"},
+		{"play", "group_by", "string"}, {"play", "sample_ticks", "integer"},
 	} {
 		p, ok := props(tc.group)[tc.field].(map[string]any)
 		if !ok || p["type"] != tc.kind {
