@@ -163,17 +163,24 @@ test-editor() {
 	CGO_ENABLED=0 go test "${flags[@]}" ./editor/... || bad test-editor
 }
 
-# Split the thousands of DXIL variants across all parts. Other top-level
-# tests stay on every n-th line of the list, starting at i.
+# Keep the DXIL variants distributed across every shard, with a separate
+# Go test timer for shader compilation and the rest of the render suite.
 render_part() {
-	local names
-	names=$(awk -v i="$1" -v n="$2" '$0 == "TestDXILTargets" || NR % n == i % n' "$tmp/render.list" | paste -sd'|')
+	local names status=0
+	names=$(awk -v i="$1" -v n="$2" '$0 != "TestDXILTargets" && NR % n == i % n' "$tmp/render.list" | paste -sd'|')
 	[ -n "$names" ] || { echo "no tests in part $1/$2"; return 1; }
-	(cd render && "$tmp/render.test" "${flags[@]/#-/-test.}" -test.run "^($names)\$" \
-		-dxil.shard="$1" -dxil.shards="$2" > "$tmp/render.$1.log" 2>&1)
+	render_run "$1.dxil" TestDXILTargets -dxil.shard="$1" -dxil.shards="$2" || status=1
+	render_run "$1" "$names" || status=1
+	return "$status"
+}
+
+render_run() {
+	local part=$1 names=$2
+	shift 2
+	(cd render && "$tmp/render.test" "${flags[@]/#-/-test.}" -test.run "^($names)\$" "$@" > "$tmp/render.$part.log" 2>&1)
 	local status=$?
-	[ $status = 0 ] || cat "$tmp/render.$1.log"
-	echo "render part $1/$2: $(tail -n 1 "$tmp/render.$1.log")"
+	[ $status = 0 ] || cat "$tmp/render.$part.log"
+	echo "render part $part: $(tail -n 1 "$tmp/render.$part.log")"
 	return $status
 }
 
