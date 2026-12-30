@@ -147,3 +147,60 @@ func TestAssetReviewDraft(t *testing.T) {
 		}
 	}
 }
+
+func TestAssetImpactReturnFocus(t *testing.T) {
+	for _, timing := range []string{"before repaint", "after repaint"} {
+		t.Run(timing, func(t *testing.T) {
+			s := newAssetStudio(t)
+			s.userDir = t.TempDir()
+			s.click("assets/open")
+			s.wait()
+			s.click("assets/crumb/.")
+			s.click("assets/folder/parts")
+			const file = "parts/hair_a.gltf"
+			s.click("assets/file/" + file)
+			s.execute(platform.KeyEnter, true)
+			for range len(s.buttons) {
+				if s.access.focus == "assets/more" {
+					break
+				}
+				s.execute(platform.KeyRight, false)
+			}
+			s.paint(s.size)
+			if s.access.focus != "assets/more" {
+				t.Fatal("cannot focus More")
+			}
+			s.execute(platform.KeyEnter, false)
+			s.paint(s.size)
+			if s.menu == nil {
+				t.Fatal("no file menu")
+			}
+			for range s.menu.items {
+				s.execute(platform.KeyDown, false)
+				if s.menu.items[s.menu.index].label == "Delete" {
+					break
+				}
+			}
+			if s.menu.items[s.menu.index].label != "Delete" {
+				t.Fatal("missing Delete action")
+			}
+			s.execute(platform.KeyEnter, false)
+			if timing == "after repaint" {
+				s.paint(s.size)
+			}
+			s.wait()
+			s.paint(s.size)
+			if s.sheet == nil || s.sheet.name != "used" || !s.sheet.readOnly {
+				t.Fatal("expected a read-only dependency list")
+			}
+			s.execute(platform.KeyEscape, false)
+			s.paint(s.size)
+			if s.sheet != nil || s.assetPanel.file != file || len(s.fileSteps) != 0 || !s.exists(file) {
+				t.Fatal("closing review changed the selection or files")
+			}
+			if s.access.focus != "assets/more" {
+				t.Fatalf("focus after closing review = %q, want assets/more", s.access.focus)
+			}
+		})
+	}
+}
