@@ -27,7 +27,7 @@ func queryCrowd(n int) *space {
 }
 
 func BenchmarkDynamicQueries(b *testing.B) {
-	for _, n := range []int{32, 128, 200, 512, 2048, 8192} {
+	for _, n := range []int{32, 64, 96, 128, 200, 512, 2048, 8192} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
 			sp := queryCrowd(n)
 			pad := vec3{1.5, 2, 1.5}
