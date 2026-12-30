@@ -28,6 +28,8 @@ const StageCount = 6
 // FrameStats describes one frame: an update half and the draw halves that
 // followed it before the next update half.
 type FrameStats struct {
+	ExactAllocs bool       `json:"exact_allocs,omitempty"`
+	TopSystem   SystemTime `json:"top_system,omitzero"`
 	// Frame is the frame's number, as in [core.FrameTime.Frame].
 	Frame uint64 `json:"frame"`
 	// State is the application state at the end of the update half.

@@ -70,8 +70,11 @@ func (p *Plugin) frameBegin(c *core.SystemCtx) {
 		f.cur.HeapLive = d.live
 		f.cur.GCCycles, f.cur.GCPauses, f.cur.GCPauseMax = d.cycles, d.pauses, d.pauseMax
 		p.commit(t)
+	} else if p.watch != nil {
+		// Redraws before the first update do not belong to any frame.
+		clear(p.watch.running)
 	}
-	f.cur = perf.FrameStats{Frame: c.Time().Frame, Start: t}
+	f.cur = perf.FrameStats{ExactAllocs: f.alloc.exact, Frame: c.Time().Frame, Start: t}
 	f.open, f.drawing = true, false
 	f.beginState = p.app.AppState()
 	f.mark = t
@@ -225,6 +228,10 @@ func (p *Plugin) commit(t time.Duration) {
 
 	clock := p.app.Clock()
 	p.mu.Lock()
+	p.commitSystems(cur)
+	if p.capture != nil {
+		p.capture.add(cur, p.scene, p.visit, p.costs, p.head, f.render.Memory)
+	}
 	p.ring[p.head] = *cur
 	p.head = (p.head + 1) % len(p.ring)
 	p.count = min(p.count+1, len(p.ring))
@@ -305,7 +312,7 @@ func (p *Plugin) Stats() perf.Stats {
 	}
 
 	w := &s.Recent
-	var check analysis
+	check := analysis{work: p.work[:0]}
 	w.Frames = p.count
 	for i := range p.count {
 		fr := &p.ring[(p.head-1-i+2*len(p.ring))%len(p.ring)]

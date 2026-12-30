@@ -125,13 +125,15 @@ func (g *game) recordStartup(s window.Stats, packets *gfx.Packets) {
 
 // A shared development session can inspect the engine in memory. Writing
 // new hitch files and logging state transitions require -diagnose.
-func withDiagnostics(rules []core.Plugin, fps int, reports bool) []core.Plugin {
-	for _, plugin := range rules {
-		if slices.Contains(plugin.Provides(), perf.CapStats) {
-			return rules
-		}
+func providesDiagnostics(rules []core.Plugin) bool {
+	return slices.ContainsFunc(rules, func(plugin core.Plugin) bool { return slices.Contains(plugin.Provides(), perf.CapStats) })
+}
+
+func withDiagnostics(rules []core.Plugin, fps int, reports bool, cfg diagnostics.Config) []core.Plugin {
+	if providesDiagnostics(rules) {
+		return rules
 	}
-	cfg := diagnostics.Config{HeapBudget: 512 << 20, HangLimit: -1}
+	cfg.MeasureSystems, cfg.HeapBudget, cfg.HangLimit = true, 512<<20, -1
 	if fps > 0 {
 		cfg.FrameBudget = time.Second / time.Duration(fps)
 	}
@@ -195,7 +197,8 @@ func (g *game) refreshDiagnosis() {
 	}
 	slog.Warn("Game performance", "scene", g.scene, "status", d.Status,
 		"slow_frames", d.OverBudget, "frames", d.Frames, "worst_frame", d.WorstFrame,
-		"work", d.WorstWork, "stage", d.WorstStage, "slow_with_compiles", d.SlowWithCompiles,
+		"work", d.WorstWork, "stage", d.WorstStage, "p95_work", d.Work.P95, "p99_work", d.Work.P99,
+		"top_system", d.WorstSystem.Name, "system_time", d.WorstSystem.Total, "system_calls", d.WorstSystem.Calls, "slow_with_compiles", d.SlowWithCompiles,
 		"slow_with_gc", d.SlowWithGC, "live_heap", d.HeapLive, "heap_budget", d.HeapBudget,
 		"heap_growth", d.HeapGrowth, "vram", d.VRAM, "vram_budget", d.VRAMBudget, "check", d.Next)
 	switch d.Status {

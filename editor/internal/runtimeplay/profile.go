@@ -57,6 +57,23 @@ func CheckProfile(q agent.PlayProfileParams) error {
 	if q.Sort == "growth" && (q.BaselineID == "" || q.BaselineID == "capture") {
 		return errors.New("sort by growth requires a previously captured baseline_id")
 	}
+	if EngineQuery(q) {
+		if q.BaselineID != "" || q.Baseline != 0 || q.SampleTicks != 0 || q.Object != "" {
+			return errors.New("system and frame reports do not take object, baseline or sampling options")
+		}
+		if q.GroupBy == "system" {
+			switch q.Sort {
+			case "", "total", "p95", "p99", "peak", "worst":
+				return nil
+			}
+			return errors.New("sort systems by total, p95, p99, peak or worst")
+		}
+		switch q.Sort {
+		case "", "latest", "work", "period", "alloc":
+			return nil
+		}
+		return errors.New("sort frames by latest, work, period or alloc")
+	}
 	switch q.GroupBy {
 	case "asset":
 		if q.Object != "" {
@@ -69,7 +86,7 @@ func CheckProfile(q agent.PlayProfileParams) error {
 		return errors.New("sort assets by ram, growth, gpu or owners")
 	case "", "object":
 	default:
-		return errors.New("group by object or asset")
+		return errors.New("group by object, asset, system or frame")
 	}
 	switch q.Sort {
 	case "", "ram", "growth", "gpu", "triangles", "components", "logic":
@@ -106,6 +123,9 @@ type ProfileBaseline struct {
 func (b *ProfileBaseline) RankProfile(scene, scope string, tick uint64, report sceneprofile.Snapshot, q agent.PlayProfileParams, match func(string, string) bool) (ProfileResult, error) {
 	if err := CheckProfile(q); err != nil {
 		return ProfileResult{}, err
+	}
+	if EngineQuery(q) {
+		return ProfileResult{}, errors.New("system and frame reports require a running host")
 	}
 	var saved sceneprofile.Baseline
 	var changes *sceneprofile.Changes

@@ -34,6 +34,9 @@ type Drop struct {
 // measures update plus draw. Host waits, including idle time, are excluded.
 // Correlation with compilation or GC is evidence to check, not causation.
 type Diagnosis struct {
+	ExactAllocs      bool          `json:"exact_allocs,omitempty"`
+	Work             Distribution  `json:"work,omitzero"`
+	WorstSystem      SystemTime    `json:"worst_frame_system,omitzero"`
 	Scene            string        `json:"scene,omitempty"`
 	Status           string        `json:"status"`
 	Next             string        `json:"next_check,omitempty"`

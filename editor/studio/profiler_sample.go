@@ -14,10 +14,12 @@ import (
 // Scene estimates, OS process measurements and GPU memory accounting are
 // different scopes. Never add them together or treat upload bytes as VRAM.
 type usageReport struct {
-	Diagnosis *perf.Diagnosis `json:"diagnosis,omitempty"`
-	Scene     string          `json:"scene"`
-	Captured  time.Time       `json:"captured"`
-	InPlay    bool            `json:"in_play"`
+	Systems   []perf.SystemCost `json:"systems,omitempty"`
+	Frames    []perf.FrameWork  `json:"frame_timeline,omitempty"`
+	Diagnosis *perf.Diagnosis   `json:"diagnosis,omitempty"`
+	Scene     string            `json:"scene"`
+	Captured  time.Time         `json:"captured"`
+	InPlay    bool              `json:"in_play"`
 	sceneprofile.Snapshot
 	Changes                  *sceneprofile.Changes `json:"changes,omitempty"`
 	RAMChange                *int64                `json:"ram_change_bytes,omitempty"`
@@ -79,7 +81,15 @@ func newUsageSample(e *studio) *usageSample {
 	r.Captured = time.Now()
 	r.Scene = e.scene.Path
 	r.InPlay = e.play != nil
-	r.Diagnosis = e.diagnosis()
+	if src, ok := e.performance.(perf.SystemSource); ok {
+		if profile := src.SystemProfile(); profile != nil && profile.Diagnosis.Scene == r.Scene {
+			r.Diagnosis = &profile.Diagnosis
+			r.Systems, r.Frames = profile.Systems, profile.Frames
+		}
+	}
+	if r.Diagnosis == nil {
+		r.Diagnosis = e.diagnosis()
+	}
 	r.ProcessUsage = runtimeplay.ReadProcessUsage()
 	r.Snapshot = sceneprofile.Summarize(measureObjects(e.store(), e.nodes, e.view.meshes.reg))
 	if r.InPlay {

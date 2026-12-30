@@ -3932,3 +3932,46 @@ Time per tick / graph and script share	Tempo por tick / parcela de grafos e scri
 Graphs and scripts took over half the tick time. Inspect their call counts and peaks.	Grafos e scripts usaram mais da metade do tempo dos ticks. Confira o número de chamadas e os picos.
 Most tick time was outside graphs and scripts. Check physics and other simulation systems.	Os ticks gastaram a maior parte do tempo fora dos grafos e scripts. Confira a física e os outros sistemas da simulação.
 Frames over budget in FixedUpdate	Quadros acima do limite em FixedUpdate
+Systems	Sistemas
+System	Sistema
+Engine systems	Sistemas da engine
+Select a frame or a system. Parallel durations can overlap.	Selecione um quadro ou sistema. Os tempos de sistemas paralelos podem se sobrepor.
+Search systems, plugins or stages	Buscar sistemas, plugins ou etapas
+Calls	Chamadas
+Total time	Tempo total
+Frame work	Trabalho do quadro
+Frame budget	Limite por quadro
+Frame interval	Intervalo do quadro
+Simulation ticks	Ticks de simulação
+Process allocations (estimate)	Alocações do processo (estimativa)
+Process allocations (exact)	Alocações do processo (contagem exata)
+GC pauses	Pausas do GC
+Top system in that frame	Sistema com maior tempo nesse quadro
+Longest call	Chamada mais longa
+Frame details	Detalhes do quadro
+System timing	Tempo do sistema
+Plugin	Plugin
+Stage	Etapa
+Frames run	Quadros com execução
+Mean per call	Média por chamada
+Per active frame · P50 / P95 / P99	Por quadro com execução · P50 / P95 / P99
+Peak frame	Quadro de pico
+Cost in slowest frame	Tempo no quadro mais lento
+Frame work · P50 / P95 / P99	Trabalho por quadro · P50 / P95 / P99
+CPU and heap	CPU e heap
+Studio CPU and heap	CPU e heap do Studio
+Profiles include the whole Studio process and may contain local paths.	Os perfis incluem todo o processo do Studio e podem conter caminhos locais.
+CPU samples	Amostras de CPU
+Heap snapshots	Capturas do heap
+Allocation counters	Contadores de alocação
+Recording runs in the background. Heap snapshots trigger garbage collection and can briefly pause the editor.	A gravação ocorre em segundo plano. Capturas do heap forçam a coleta de lixo e podem pausar o editor por instantes.
+Last recording	Última gravação
+Allocated during capture	Memória alocada durante a captura
+Allocations / frees	Alocações / liberações
+Total GC pause	Tempo total de pausa do GC
+Record 10 seconds	Gravar 10 segundos
+Recording Studio CPU and heap for 10 seconds	Gravando CPU e heap do Studio por 10 segundos
+Copy folder path	Copiar caminho da pasta
+Recorded frames	Quadros gravados
+Frames omitted at recording limit	Quadros omitidos pelo limite de gravação
+Heap sampling interval	Intervalo de amostragem do heap

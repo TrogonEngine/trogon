@@ -83,6 +83,9 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 	if err := runtimeplay.CheckProfile(q); err != nil {
 		return nil, err
 	}
+	if runtimeplay.EngineQuery(q) {
+		return runtimeplay.EngineProfile(e.performance, e.scene.Path, "shared_play", q, matches)
+	}
 	process := runtimeplay.ReadProcessUsage()
 	st := e.play.Store()
 	nodes := sceneprofile.Subjects(st)
@@ -120,6 +123,9 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 func (s *PlaySession) Profile(ctx context.Context, q agent.PlayProfileParams) (out profileResult, err error) {
 	if err = runtimeplay.CheckProfile(q); err != nil {
 		return out, err
+	}
+	if runtimeplay.EngineQuery(q) {
+		return out, errors.New("record system and frame profiles in a running host")
 	}
 	if q.SampleTicks != 0 {
 		return out, errors.New("only shared Play can sample future ticks")

@@ -599,7 +599,9 @@ func TestSystemWatchParallel(t *testing.T) {
 	for i, id := range []core.TypeID{core.T[*r0](), core.T[*r1](), core.T[*r2](), core.T[*r3]()} {
 		systems = append(systems, core.System{Name: fmt.Sprintf("game.part%d", i), WritesRes: core.Types(id), Run: busy})
 	}
-	d := NewPlugin(quietConfig(t))
+	cfg := quietConfig(t)
+	cfg.MeasureSystems = true
+	d := NewPlugin(cfg)
 	app := core.NewApp(d, &systemsPlugin{systems: map[core.Stage][]core.System{core.Update: systems}})
 	if err := app.SetSystemWorkers(4); err != nil {
 		t.Fatal(err)
@@ -623,6 +625,15 @@ func TestSystemWatchParallel(t *testing.T) {
 	trace.Stop()
 	if err != nil {
 		t.Fatal(err)
+	}
+	profile := d.SystemProfile()
+	if len(profile.Systems) != 4 {
+		t.Fatal(profile.Systems)
+	}
+	for _, s := range profile.Systems {
+		if s.Calls != 4 || s.PeakCall <= 0 || s.Total < s.PeakCall {
+			t.Fatal(s)
+		}
 	}
 	w := findWatch(t, d)
 	labelled := 0

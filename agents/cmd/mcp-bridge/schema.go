@@ -102,10 +102,10 @@ func addInputs(props map[string]any, method string) string {
 			if method == agent.MethodPlayProfile {
 				switch name {
 				case "group_by":
-					schema["enum"] = []string{"object", "asset"}
-					schema["description"] = "Group by asset for full sizes. Use its ID as an object query to find owners."
+					schema["enum"] = []string{"object", "asset", "system", "frame"}
+					schema["description"] = "Group by asset for full sizes. Use its ID as an object query to find owners. System and frame read the active scene timeline without starting a sample."
 				case "sort":
-					schema["description"] = "Sort objects by ram, growth, gpu, triangles, components or logic. Sort assets by ram, growth, gpu or owners. Growth requires a saved baseline_id."
+					schema["description"] = "Sort objects by ram, growth, gpu, triangles, components or logic. Sort assets by ram, growth, gpu or owners. Growth requires a saved baseline_id. Systems use total, p95, p99, peak or worst. Frames use latest, work, period or alloc."
 				case "baseline_id":
 					schema["description"] = "Use capture to replace the shared scene reference or pass the returned ID to compare. Omit sample_ticks and baseline_ram_bytes."
 				case "sample_ticks":

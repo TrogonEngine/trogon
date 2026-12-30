@@ -72,6 +72,10 @@ const (
 // detection and the watchdog are on, reports go to [DefaultDir], and the
 // flight recorder and fatal crash output are off.
 type Config struct {
+	// ProfileDir opts into one local CPU and heap recording during startup.
+	// ProfileFor defaults to ten seconds. Empty ProfileDir disables recording.
+	ProfileDir string
+	ProfileFor time.Duration
 	// OnFrame observes each completed frame on the frame thread.
 	// The next update includes the cost of this callback.
 	OnFrame func(perf.FrameStats)
@@ -129,6 +133,9 @@ type Config struct {
 	// FlightTraceAge is how much trace the recorder keeps. Zero means
 	// [DefaultFlightTraceAge].
 	FlightTraceAge time.Duration
+	// MeasureSystems records elapsed time by scheduled system. Retains one
+	// counter per system per ring slot. Skips the diagnostics plugin itself.
+	MeasureSystems bool
 	// ExactAllocs counts each frame's allocations with
 	// runtime.ReadMemStats, which stops the world briefly every frame.
 	// Without it the counts come from runtime/metrics and are exact only
@@ -182,6 +189,7 @@ func DefaultDir() string { return filepath.Join(os.TempDir(), "trogon-diag") }
 // withDefaults returns cfg with zero fields filled in.
 func (cfg Config) withDefaults() Config {
 	cfg.Dir = cmp.Or(cfg.Dir, DefaultDir())
+	cfg.ProfileFor = cmp.Or(cfg.ProfileFor, 10*time.Second)
 	cfg.FrameBudget = cmp.Or(cfg.FrameBudget, DefaultFrameBudget)
 	cfg.HitchThreshold = cmp.Or(cfg.HitchThreshold, 2*cfg.FrameBudget)
 	cfg.HitchCooldown = cmp.Or(cfg.HitchCooldown, DefaultHitchCooldown)
@@ -205,12 +213,14 @@ type Plugin struct {
 	latency                   [1024]time.Duration
 	latencyCount, latencyHead int
 
-	app      *core.App
-	watch    *systemWatch // the system observer; frame goroutine only
-	renderer gfx.Renderer // nil without a renderer
-	caps     string       // the renderer's caps, formatted in Init
-	epoch    time.Time
-	now      func() time.Duration // monotonic time since epoch; replaced in tests
+	app       *core.App
+	latest    atomic.Pointer[Capture]
+	recording atomic.Bool
+	watch     *systemWatch // the system observer; frame goroutine only
+	renderer  gfx.Renderer // nil without a renderer
+	caps      string       // the renderer's caps, formatted in Init
+	epoch     time.Time
+	now       func() time.Duration // monotonic time since epoch; replaced in tests
 
 	frame frameRecorder // touched only by the frame goroutine
 
@@ -218,9 +228,13 @@ type Plugin struct {
 	// read.
 	mu          sync.Mutex
 	ring        []perf.FrameStats
+	work        []time.Duration // scratch for nearest ranks, under mu
+	costs       []systemHistory
 	head        int // next slot to write
 	count       int // frames held
 	scene       string
+	capture     *recordWindow
+	visit       uint64
 	sceneFrames int // suffix of the ring belonging to this scene
 	totals      totals
 	runtime     runtimeSampler
@@ -268,6 +282,7 @@ func NewPlugin(cfg Config) *Plugin {
 	p.now = func() time.Duration { return time.Since(p.epoch) }
 	p.ring = make([]perf.FrameStats, p.cfg.RingFrames)
 	p.snap = make([]perf.FrameStats, p.cfg.RingFrames)
+	p.work = make([]time.Duration, p.cfg.RingFrames)
 	p.hitchCh = make(chan hitchJob, 1)
 	p.hb.stage.Store(-1)
 	return p
@@ -352,6 +367,9 @@ func (p *Plugin) Build(app *core.App) error {
 // crash output, as configured.
 func (p *Plugin) Init(app *core.App) error {
 	p.watch.size(app.SystemCount())
+	if p.cfg.MeasureSystems {
+		p.initSystems(app.SystemCount())
+	}
 	for _, e := range edges() {
 		order := app.SystemOrder(e.stage)
 		at := len(order) - 1
@@ -398,6 +416,11 @@ func (p *Plugin) Init(app *core.App) error {
 	}
 	if p.cfg.HangLimit > 0 {
 		if err := p.tasks.Go("watchdog", p.watchdog); err != nil {
+			return p.initFailed(err)
+		}
+	}
+	if p.cfg.ProfileDir != "" {
+		if _, err := p.Record(p.cfg.ProfileDir, p.cfg.ProfileFor); err != nil {
 			return p.initFailed(err)
 		}
 	}

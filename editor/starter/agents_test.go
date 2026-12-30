@@ -16,6 +16,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/mods/scripting"
@@ -43,7 +44,7 @@ func TestStarterRuntime(t *testing.T) {
 	}
 	g := &game{root: root, scene: project.FirstScene}
 	plugins := []core.Plugin{store.NewPlugin(), types{}, cameraType{}, assets.NewPlugin(assets.Config{Source: src}), physics.NewPlugin(), gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, scripting.NewPlugin(), g, host}
-	a := core.NewApp(withDiagnostics(plugins, 60, false)...)
+	a := core.NewApp(withDiagnostics(plugins, 60, false, diagnostics.Config{})...)
 	if err := g.offerRuntime(a, host); err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +78,22 @@ func TestStarterRuntime(t *testing.T) {
 	d := p.History().(runtimeplay.Log).Diagnosis
 	if d == nil || d.Frames == 0 || d.Scene != g.scene || d.Budget != time.Second/60 {
 		t.Fatal("missing scene diagnosis", d)
+	}
+	for _, q := range []agent.PlayProfileParams{{GroupBy: "system", Sort: "p95", Limit: 1}, {GroupBy: "frame", Sort: "work", Limit: 1}} {
+		reply, err := p.Profile(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := reply.(runtimeplay.EnginePage)
+		if page.Diagnosis != *d || page.Scene != g.scene || page.Next != 1 || page.Matches < 2 || !reflect.DeepEqual(now, p.See()) {
+			t.Fatal("invalid host scope", page)
+		}
+		if q.GroupBy == "frame" && (len(page.Frames) != 1 || page.Frames[0].Frame != d.WorstFrame || page.Frames[0].Top != d.WorstSystem) {
+			t.Fatal(page)
+		}
+		if q.GroupBy == "system" && (len(page.Systems) != 1 || page.Systems[0].Name == "" || page.Systems[0].Calls == 0) {
+			t.Fatal(page)
+		}
 	}
 	raw, err := p.Profile(agent.PlayProfileParams{Limit: 1, BaselineID: "capture"})
 	if err != nil {

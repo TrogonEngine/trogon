@@ -88,12 +88,18 @@ func (e *studio) diagnosisRows(d *perf.Diagnosis) []sheetRow {
 		}
 	}
 	line("Frames over budget", fmt.Sprintf("%d / %d   ·   %s", d.OverBudget, d.Frames, usageTime(int64(d.Budget))))
+	if d.Work.P99 > 0 {
+		line("Frame work · P50 / P95 / P99", percentileText(d.Work))
+	}
 	line("Slowest frame", fmt.Sprintf("#%d   ·   %s", d.WorstFrame, usageTime(int64(d.WorstWork))))
 	if d.FixedOverBudget > 0 {
 		line("Frames over budget in FixedUpdate", fmt.Sprintf("%d / %d", d.FixedOverBudget, d.Frames))
 	}
 	if d.WorstStage != "" {
 		line("Longest stage in that frame", d.WorstStage+"   ·   "+usageTime(int64(d.StageTime)))
+	}
+	if s := d.WorstSystem; s.Calls > 0 {
+		line("Top system in that frame", fmt.Sprintf("%s   ·   %s   (%d×)", s.Name, usageTime(int64(s.Total)), s.Calls))
 	}
 	if d.HeapGrowth > 0 {
 		line("Heap growth after GC", profileDelta(int64(d.HeapGrowth)))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/diagnostics"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/editor/project/module"
@@ -37,7 +38,7 @@ func TestProjectGraphics(t *testing.T) {
 	s := project.DefaultSettings()
 	s.Rendering.AntiAliasing, s.Rendering.ShadowSize = "fxaa", 1024
 	s.Modules = module.Values{"render.gi": json.RawMessage(`{"enabled":true,"bounces":2}`)}
-	g, a, err := compose(root, project.FirstScene, guid, s, src, true, withDiagnostics(nil, 60, false))
+	g, a, err := compose(root, project.FirstScene, guid, s, src, true, withDiagnostics(nil, 60, false, diagnostics.Config{}))
 	if err != nil {
 		t.Fatal(err)
 	}

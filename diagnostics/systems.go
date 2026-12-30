@@ -4,6 +4,7 @@ import (
 	"context"
 	"runtime/pprof"
 	"runtime/trace"
+	"time"
 
 	"github.com/trogonengine/trogon/core"
 )
@@ -28,6 +29,8 @@ const (
 // one system. Its state is therefore kept per system, in slices sized in
 // Init, when the schedule is final.
 type systemWatch struct {
+	now     func() time.Duration
+	running []systemTimer
 	self    string            // diag's plugin ID
 	labels  []context.Context // by SystemCtx.ID; built on a system's first run
 	regions []systemRegion    // by SystemCtx.ID
@@ -71,9 +74,24 @@ func (w *systemWatch) SystemStart(c *core.SystemCtx) {
 		r.region = *trace.StartRegion(context.Background(), c.System())
 		r.open = true
 	}
+	if w.running != nil && c.Plugin() != w.self {
+		s := &w.running[id]
+		if s.name == "" {
+			s.name, s.plugin, s.stage = c.System(), c.Plugin(), c.Stage().String()
+		}
+		s.start = w.now()
+	}
 }
 
 func (w *systemWatch) SystemEnd(c *core.SystemCtx) {
+	if w.running != nil && c.Plugin() != w.self {
+		end := w.now()
+		s := &w.running[c.ID()]
+		elapsed := end - s.start
+		s.total += elapsed
+		s.calls++
+		s.peak = max(s.peak, elapsed)
+	}
 	if r := &w.regions[c.ID()]; r.open {
 		r.open = false
 		r.region.End()

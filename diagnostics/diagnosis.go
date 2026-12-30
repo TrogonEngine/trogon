@@ -16,6 +16,7 @@ func (p *Plugin) BeginScene(label string) {
 		p.frame.cur.Settling = true
 	}
 	p.mu.Lock()
+	p.visit++
 	p.scene, p.sceneFrames = label, 0
 	p.mu.Unlock()
 }
@@ -23,6 +24,7 @@ func (p *Plugin) BeginScene(label string) {
 // Fold newest first, directly over the ring or a hitch writer's snapshot.
 // Do no work on the simulation path and keep Stats allocation-free.
 type analysis struct {
+	work          []time.Duration
 	d             perf.Diagnosis
 	pending       perf.Drop
 	counts        [dropKinds]int
@@ -42,10 +44,14 @@ func (a *analysis) add(f *perf.FrameStats, budget time.Duration) {
 	d := &a.d
 	if d.Frames == 0 {
 		d.Last, d.HeapLive = f.Frame, f.HeapLive
+		d.ExactAllocs = f.ExactAllocs
 	}
 	d.First = f.Frame
 	d.Frames++
 	work := f.Update + f.Draw
+	if a.work != nil {
+		a.work = append(a.work, work)
+	}
 	// An application state transition limits catch-up to one tick by design.
 	if f.Dropped > 0 && !f.DropInput.Transition {
 		d.Dropped += f.Dropped
@@ -53,6 +59,7 @@ func (a *analysis) add(f *perf.FrameStats, budget time.Duration) {
 		a.pending = perf.Drop{Frame: f.Frame, Lost: f.Dropped, Ticks: f.Ticks, DropInput: f.DropInput}
 	}
 	if d.Frames == 1 || work > d.WorstWork {
+		d.WorstSystem = f.TopSystem
 		d.WorstFrame, d.WorstWork, d.WorstAllocBytes = f.Frame, work, f.AllocBytes
 		d.WorstStage, d.StageTime = longestStage(f)
 	}
@@ -181,6 +188,7 @@ func (a analysis) finish(scene string, budget time.Duration, heapBudget uint64, 
 		a.addLoss(nil, budget)
 	}
 	d := a.d
+	d.Work = distribution(a.work)
 	d.Scene, d.Budget, d.HeapBudget = scene, budget, heapBudget
 	d.VRAM, d.VRAMBudget = mem.Total, mem.Budget
 	// Prefer the most frequent observation. Break ties with the largest

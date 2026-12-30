@@ -34,6 +34,9 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			if err := runtimeplay.CheckProfile(q); err != nil {
 				return nil, err
 			}
+			if runtimeplay.EngineQuery(q) {
+				return runtimeplay.EngineProfile(g.performance, g.scene, "standalone_game", q, matchProfile)
+			}
 			if q.SampleTicks > 0 && g.timing != nil && g.timing.Remaining > 0 {
 				return nil, errors.New("a timing sample is already running")
 			}

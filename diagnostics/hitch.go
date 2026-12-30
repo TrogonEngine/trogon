@@ -91,7 +91,7 @@ func (p *Plugin) hitchWriter(ctx context.Context) error {
 func (p *Plugin) writeHitch(job hitchJob) (report, tracePath string, err error) {
 	base := reportBase("hitch", job.at, job.frame)
 	tracePath, _ = p.writeFlightTrace(base)
-	var check analysis
+	check := analysis{work: make([]time.Duration, 0, job.sceneFrames)}
 	for i := range min(job.frames, job.sceneFrames) {
 		check.add(&p.snap[job.frames-1-i], p.cfg.FrameBudget)
 	}

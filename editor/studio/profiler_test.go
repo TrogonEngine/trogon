@@ -598,3 +598,79 @@ func TestStandaloneActivityProfiles(t *testing.T) {
 		t.Fatal(sheetText(e))
 	}
 }
+
+type profileTimeline struct {
+	profileSource
+	snapshot perf.SystemProfile
+}
+
+func (s *profileTimeline) SystemProfile() *perf.SystemProfile { return &s.snapshot }
+
+func TestProfilerSystemExplorer(t *testing.T) {
+	e := hierarchyStudio(t)
+	src := &profileTimeline{}
+	e.performance = src
+	a, b := perf.SystemTime{Name: "game.physics", Stage: "FixedUpdate", Plugin: "physics", Calls: 2, Total: 8 * time.Millisecond}, perf.SystemTime{Name: "game.paint", Stage: "Render", Plugin: "draw", Calls: 1, Total: 6 * time.Millisecond}
+	src.snapshot = perf.SystemProfile{
+		Diagnosis: perf.Diagnosis{Scene: e.scene.Path, Frames: 2, Status: "ok", First: 1, Last: 2, Budget: 16 * time.Millisecond, WorstFrame: 2, WorstWork: b.Total, ExactAllocs: true},
+		Frames:    []perf.FrameWork{{Frame: 1, Top: a, Work: a.Total / 2}, {Frame: 2, Top: b, Work: b.Total}},
+		Systems:   []perf.SystemCost{{SystemTime: a, Frames: 2, Peak: a.Total / 2, PeakFrame: 1}, {SystemTime: b, Frames: 1, Peak: b.Total, PeakFrame: 2}},
+	}
+	e.openProfiler()
+	clickField(t, e, "sheet/foot/Systems")
+	e.paint(testSize)
+	if e.sheet.name != "profiler-systems" || len(e.sheet.all) != 2 || e.sheet.all[0].label != a.Name {
+		t.Fatal(sheetText(e))
+	}
+	clickField(t, e, "sheet/profiler-systems/sort/5")
+	e.paint(testSize)
+	if e.sheet.all[0].label != b.Name || src.snapshot.Systems[0].Name != a.Name {
+		t.Fatal("sort mutated the source")
+	}
+	typeSheet(e, "FixedUpdate")
+	if len(e.sheet.all) != 1 || e.sheet.all[0].label != a.Name {
+		t.Fatal(sheetText(e))
+	}
+	clickField(t, e, "sheet/profiler-systems/1")
+	e.paint(testSize)
+	if !strings.Contains(sheetText(e), "Mean per call") || e.sheet.note != a.Name {
+		t.Fatal(sheetText(e))
+	}
+	e.leaveSheet()
+	clickField(t, e, "sheet/profiler-systems/frame/2")
+	e.paint(testSize)
+	if text := sheetText(e); !strings.Contains(text, b.Name) || !strings.Contains(text, "Process allocations (exact)") {
+		t.Fatal(text)
+	}
+	e.leaveSheet()
+	if e.sheet.text != "FixedUpdate" {
+		t.Fatal("lost system filter")
+	}
+	e.leaveSheet()
+	if e.sheet.name != "profiler" {
+		t.Fatal(e.sheet.name)
+	}
+}
+
+func TestProfilerRecordedVisitSelection(t *testing.T) {
+	e := hierarchyStudio(t)
+	parent := &sheet{name: "capture-parent"}
+	first := &perf.SystemProfile{Diagnosis: perf.Diagnosis{Scene: "room", Frames: 1, First: 23, Last: 23}, Frames: []perf.FrameWork{{Frame: 23}}}
+	second := &perf.SystemProfile{Diagnosis: perf.Diagnosis{Scene: "room", Frames: 1, First: 75, Last: 75}, Frames: []perf.FrameWork{{Frame: 75}}}
+	e.recordedVisits(parent, []*perf.SystemProfile{first, second})
+	clickField(t, e, "sheet/profiler-visits/1")
+	clickField(t, e, "sheet/profiler-systems/frame/75")
+	e.paint(testSize)
+	if e.sheet.note != "#75   ·   room" || !strings.Contains(sheetText(e), "Process allocations (estimate)") {
+		t.Fatal(sheetText(e))
+	}
+	e.leaveSheet()
+	e.leaveSheet()
+	if e.sheet.name != "profiler-visits" {
+		t.Fatal(e.sheet.name)
+	}
+	e.leaveSheet()
+	if e.sheet != parent {
+		t.Fatal("lost recording sheet")
+	}
+}

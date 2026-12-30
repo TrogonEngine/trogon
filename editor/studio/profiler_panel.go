@@ -10,6 +10,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 	theme "github.com/trogonengine/ui/style/studio"
 )
@@ -68,6 +69,9 @@ func (e *studio) openProfiler() {
 		{action{icon: "meter", label: "Overview"}, func() { v.complete(e, time.Now()); v.overview(e) }},
 		{action{icon: "assets", label: "Resources"}, func() { v.complete(e, time.Now()); v.resources(e) }},
 	}
+	if _, ok := e.performance.(perf.SystemSource); ok {
+		s.foot = append(s.foot, popupItem{action{label: "Systems"}, func() { v.complete(e, time.Now()); v.systems(e) }})
+	}
 	if len(e.open) > 1 {
 		s.foot = append(s.foot, popupItem{action{icon: "scene-file", label: "Compare scenes"}, func() { v.complete(e, time.Now()); v.scenes(e) }})
 	}
@@ -118,6 +122,9 @@ func (v *profilerPanel) capture(e *studio) {
 		o := &v.sample.report.Objects[i]
 		v.byID[o.ID.String()] = o
 		v.ordered = append(v.ordered, o)
+	}
+	if len(v.sheet.foot) > 4 && v.sheet.foot[4].label == "Systems" {
+		v.sheet.foot[4].off = len(v.sample.report.Systems) == 0
 	}
 	v.sheet.foot[1].icon = "copy"
 	v.sheet.foot[3].off = len(v.sample.report.Assets) == 0
@@ -357,6 +364,9 @@ func (v *profilerPanel) showReport(e *studio, title, note string, rows []sheetRo
 	back := func() { e.showSheet(v.sheet) }
 	s := &sheet{name: "profiler-report", title: title, note: note, width: 800, readOnly: true, back: back, dismiss: back, rows: func(string) []sheetRow { return rows }}
 	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}}
+	if object == nil {
+		e.addCaptureAction(s)
+	}
 	if object != nil {
 		s.foot = append(s.foot, popupItem{action{label: "Show in scene", icon: "selection", primary: true, off: e.at(object.ID) < 0}, func() {
 			if e.at(object.ID) < 0 {

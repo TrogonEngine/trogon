@@ -113,6 +113,32 @@ On the first memory warning in each scene visit, `-diagnose` also logs up to thr
 
 The scan runs on the frame thread and allocates a snapshot. Its duration appears as `scan_time`. A scene change or checkpoint restore allows another scan. Frame time warnings alone never trigger a scan.
 
+## Record CPU and heap profiles
+
+In Studio open **Performance profiler → Overview → CPU and heap**. To record startup in the Studio command or a standalone starter game, pass `-profile-dir` with a local directory and optionally `-profile-for` with a duration. Recording ends after ten seconds by default or on clean shutdown. Each run creates its own folder. The CPU profiler is process-wide and accepts one recording at a time. Treat the files as private because native profiles can include source paths. MCP clients cannot start a native capture or choose its destination.
+
+```sh
+./trogon-player -project ./game -profile-dir ./profiles -profile-for 10s
+```
+
+Run these commands inside the new recording folder. Keep the matching unstripped binary and source for line-level inspection.
+
+```sh
+go tool pprof -top cpu.pprof
+go tool pprof -tags cpu.pprof
+go tool pprof -top -sample_index=inuse_space -base before.pprof after.pprof
+go tool pprof -top -sample_index=alloc_space -base before.pprof after.pprof
+```
+
+- `cpu.pprof` samples CPU use across all threads. The labels `trogon.plugin` and `trogon.system` identify work inside scheduled systems. Waiting can increase wall time with very few CPU samples. Use the interactive `go tool pprof cpu.pprof` commands `top -cum` and `list` to follow callers and source lines.
+- `before.pprof` and `after.pprof` describe the Go heap after a forced collection at each boundary. Compare live memory with `inuse_space` and allocation volume with `alloc_space`. A retained difference can include caches and profiling work. Repeat the same workload before concluding that memory leaks.
+- `process.json` records elapsed time and differences in process-wide Go allocation, free and GC counters. These include background work and recording overhead. The heap profiles attribute blocks to allocation stacks by sampling. For a separate, slower run with every Go heap block recorded from process start, set `GODEBUG=memprofilerate=1` in the process environment. Check `heap_sample_rate_bytes` in the result. Neither method assigns exact RSS or device memory to individual scene objects.
+- `systems.json` groups complete active frames by scene visit. Each window includes frame work percentiles, system timings and a timeline. Captures skip transitions and frames that straddle the capture boundaries. They preserve the first frames up to `capacity_frames`, bounded by the requested duration, system count and a 4,096-frame maximum. Check `omitted_frames` for overflow. CPU and heap profiles still cover the requested interval unless shutdown interrupts it.
+
+Use `-exact-allocs` for a separate investigation of per-frame allocation counts. It reads the runtime counters at frame boundaries, briefly pausing all Go execution. It also enables diagnosis in the game. Without this flag frame allocation estimates can be uneven. The heap sampling rate and per-frame counting are independent. For comparable performance benchmarks keep exact allocation instrumentation off.
+
+Custom hosts can enable `diagnostics.Config.MeasureSystems`, assert `perf.SystemSource` on the statistics provider and request `SystemProfile()`. The returned snapshot is independent of later frames. The system timer excludes the diagnostic systems themselves. The summary uses nearest ranks over active frames. A system's distribution counts only frames where the system ran. Repeated draws and catch-up ticks contribute multiple calls to that frame. Avoid summing parallel durations. For an explicit local recording call `Plugin.Record` and poll `Capture.Result`.
+
 ## Reports
 
 Reports go to `Config.Dir`, which defaults to `trogon-diag` in the system temporary directory. Defer [`ReportPanic`](crash.go) directly on the goroutine running the frame loop. It writes a report and rethrows the panic. `FatalOutput` separately enables process-wide runtime crash output.

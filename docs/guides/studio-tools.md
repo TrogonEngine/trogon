@@ -227,7 +227,18 @@ For a standalone recording, call `{"op":"profile","sample_ticks":60}` once, then
 - `game_process` reports current heap usage, object count, GC cycles and Linux RSS. `sample_cpu_percent` measures the entire process on Linux for intervals of at least 100 ms, with 100% per busy core. `sample_seconds` is wall time and includes pauses.
 - `play.history` returns `logic_sample` with up to three objects ranked by combined handler time. It includes `next_check` after completion. `sample_trigger` distinguishes `request` from an automatic `diagnosis`. A completed sample can include objects since removed from the scene. With `-diagnose`, `memory_sample` records the first memory warning of that visit, independently of the current frame diagnosis.
 
-Run Studio with `-diagnose` to add the editor's engine diagnosis to shared Play responses. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
+In shared Play or a shared starter game use the **play** tool for an engine timeline. These operations use the current host, without stepping the game, scanning scene objects or starting a CPU recording.
+
+| Request | What it shows |
+| --- | --- |
+| `{"op":"profile","group_by":"system","sort":"worst","limit":5}` | The systems with the most elapsed time on the slowest active frame. |
+| `{"op":"profile","group_by":"system","sort":"p95","query":"FixedUpdate"}` | Simulation systems ordered by their P95 per frame. |
+| `{"op":"profile","group_by":"frame","sort":"work"}` | The slowest updates and draws, with the largest system in each frame. |
+| `{"op":"profile","group_by":"frame","sort":"alloc"}` | Frames with the most Go allocation bytes for the process. |
+
+System sorting supports `total`, `p95`, `p99`, `peak` (maximum per-frame total) and `worst` (time in the host's slowest frame). Use `peak_call_ns` for the longest individual call. Frame sorting supports `latest`, `work`, `period` and `alloc`. Query by system, plugin or stage. Frame queries match the leading system and frame number. The window moves between reads, so compare `diagnosis.first_frame` and `last_frame` when paginating. Omit sample, object and baseline parameters. Pinned scene replay has no host timeline.
+
+Studio includes the editor's engine diagnosis by default. Use `-diagnose=false` to turn off the in-memory recorder. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
 
 If `diagnosis.drop_frames` is positive, compare `largest_drop.frame` with `largest_drop.previous_frame`. Check `drop_signal` and `signal_frames` for recurring patterns. A single `largest_drop.signal` can differ from the pattern behind `next_check`. The slowest frame in the full history can be unrelated. See [simulation time loss](../../diagnostics/GETTING_STARTED.md#investigate-simulation-time-loss) for the interval definitions.
 
