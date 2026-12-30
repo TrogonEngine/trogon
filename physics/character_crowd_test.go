@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // A kinematic collider and a character may share an ID. Moving the
@@ -132,6 +133,45 @@ func BenchmarkCrowdTriggerQueries(b *testing.B) {
 				for _, p := range positions {
 					dst = sc.sp.OverlapSphere(p, 1.5, f, dst[:0])
 				}
+			}
+		})
+	}
+}
+
+// The platforms move back and forth without changing IDs or storage order.
+// Include a separate test of kinematic sorting without any trigger queries.
+func BenchmarkKinematicCrowd(b *testing.B) {
+	for _, tc := range []struct {
+		n         int
+		character bool
+	}{{32, false}, {512, false}, {2048, false}, {2048, true}} {
+		n := tc.n
+		name := fmt.Sprint(n)
+		if tc.character {
+			name += "-character"
+		}
+		b.Run(name, func(b *testing.B) {
+			sc := newScene(b)
+			platform := kinematic(cube(.5))
+			moving := make([]world.Entity, n)
+			for i := range moving {
+				moving[i] = sc.solid(i+1, vec3{float32(i%32) * 3, 0, float32(i/32) * 3}, ident(), platform)
+			}
+			if tc.character {
+				sc.character(n+1, vec3{0, .5, 0})
+			}
+			step := func() {
+				for _, e := range moving {
+					x := sc.xf(e)
+					x.Position[1] = .1 - x.Position[1]
+				}
+				sc.tick(1)
+			}
+			step()
+			step()
+			b.ReportAllocs()
+			for b.Loop() {
+				step()
 			}
 		})
 	}
