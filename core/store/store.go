@@ -1544,6 +1544,7 @@ func (h *hierarchy) propagate(s *Store) {
 	all := h.all
 	h.all = false
 	var changed uint64
+	var composed world.GlobalTransform
 	for k := range h.sweep {
 		n := &h.sweep[k]
 		if n.e == (ecs.Entity{}) {
@@ -1554,13 +1555,10 @@ func (h *hierarchy) propagate(s *Store) {
 			f |= markLocal
 		}
 		l, gp := h.poses.GetUnchecked(n.e)
+		// Keep the cache intact until interpolation has read the previous
+		// output, including when the GlobalTransform component is absent.
 		g := &h.global[k]
-		// Without a live GlobalTransform the cached pose is also the
-		// previous tick's output. Save it only for this uncommon case.
-		var previous world.GlobalTransform
-		if gp == nil {
-			previous = *g
-		}
+		next := g
 		globalChanged := false
 		if n.parent < 0 {
 			// A root's last global pose is also its last local pose.
@@ -1568,13 +1566,13 @@ func (h *hierarchy) propagate(s *Store) {
 			root := (*world.GlobalTransform)(l)
 			if !sameBits(g, root) {
 				globalChanged = true
-				*g = *root
+				next = root
 				f |= markLocal
 			}
 		} else if f&markLocal != 0 || !sameLocal(l, &h.local[k]) {
-			next := compose(&h.global[n.parent], l)
-			globalChanged = !sameBits(g, &next)
-			*g = next
+			composed = compose(&h.global[n.parent], l)
+			next = &composed
+			globalChanged = !sameBits(g, next)
 			h.local[k] = *l
 			f |= markLocal
 		}
@@ -1590,12 +1588,12 @@ func (h *hierarchy) propagate(s *Store) {
 		st := &h.interp[n.e.ID()]
 		last := gp
 		if last == nil {
-			last = &previous
+			last = g
 		}
-		different := *last != *g
+		different := *last != *next
 		// Compare before overwriting the previous pose. Equal float values
 		// may have different zero signs. NaNs count as writes as before.
-		settle := different || !sameBits(last, g)
+		settle := different || !sameBits(last, next)
 		if gp != nil && different {
 			if s.journal != nil {
 				s.markTransform(handle(n.e))
@@ -1609,13 +1607,16 @@ func (h *hierarchy) propagate(s *Store) {
 		}
 		skip := st.e != n.e || st.parent != pe || st.teleport || (n.parent >= 0 && h.flags[n.parent]&outSkip != 0)
 		if skip {
-			st.prev, st.fresh = *g, h.passes
+			st.prev, st.fresh = *next, h.passes
 			st.e, st.parent, st.teleport = n.e, pe, false
 		} else {
 			st.prev = *last
 		}
+		if globalChanged {
+			*g = *next
+		}
 		if gp != nil {
-			*gp = *g
+			*gp = *next
 		}
 		f = 0
 		if skip {
@@ -1637,21 +1638,27 @@ func (h *hierarchy) propagate(s *Store) {
 
 // sameLocal reports whether a and b hold the same bits.
 func sameLocal(a, b *world.Transform) bool {
-	return sameVec(&a.Position, &b.Position) && sameVec(&a.Scale, &b.Scale) && sameVec(&a.Rotation.V, &b.Rotation.V) &&
-		math.Float32bits(a.Rotation.W) == math.Float32bits(b.Rotation.W)
+	return sameBits((*world.GlobalTransform)(a), (*world.GlobalTransform)(b))
 }
 
 // sameBits reports whether a and b hold the same bits: unlike ==, it tells
 // -0 from 0, and a NaN equals itself.
 func sameBits(a, b *world.GlobalTransform) bool {
-	return sameVec(&a.Position, &b.Position) && sameVec(&a.Scale, &b.Scale) && sameVec(&a.Rotation.V, &b.Rotation.V) &&
-		math.Float32bits(a.Rotation.W) == math.Float32bits(b.Rotation.W)
+	// Movement often changes only position. For stationary objects
+	// test all remaining fields together.
+	if vecDiff(&a.Position, &b.Position) != 0 {
+		return false
+	}
+	return vecDiff(&a.Scale, &b.Scale)|
+		vecDiff(&a.Rotation.V, &b.Rotation.V)|
+		(math.Float32bits(a.Rotation.W)^math.Float32bits(b.Rotation.W)) == 0
 }
 
-func sameVec(a, b *mgl32.Vec3) bool {
-	return ((math.Float32bits(a[0]) ^ math.Float32bits(b[0])) |
+// OR the differing bits so equal changes on two axes cannot cancel.
+func vecDiff(a, b *mgl32.Vec3) uint32 {
+	return (math.Float32bits(a[0]) ^ math.Float32bits(b[0])) |
 		(math.Float32bits(a[1]) ^ math.Float32bits(b[1])) |
-		(math.Float32bits(a[2]) ^ math.Float32bits(b[2]))) == 0
+		(math.Float32bits(a[2]) ^ math.Float32bits(b[2]))
 }
 
 // previous returns a's previous pose; see [Store.Previous].
