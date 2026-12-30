@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/binary"
 	"slices"
 	"uuid"
 
@@ -8,6 +9,13 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
+)
+
+// Cap the temporary storage per sparse query. Only larger intersections
+// use the 24 KiB buffer. The common case keeps a 3 KiB buffer.
+const (
+	smallOrderedBatch = 128
+	maxOrderedBatch   = 1024
 )
 
 // EachOrdered implements world.OrderedRows. Resolve the component IDs once
@@ -26,10 +34,26 @@ func (s *Store) EachOrdered(with []core.ComponentID, start int, visit func(world
 	s.settle()
 	rows := s.sorted[start:]
 	if len(ids) != 0 && len(rows) >= 256 {
-		var hits [128]entry
-		if selected, ok := s.orderedSubset(ids, rows, hits[:]); ok {
-			rows, ids = selected, nil // all selected rows already match
+		q := ecs.NewUnsafeFilter(s.w, ids...).Query()
+		count := q.Count()
+		switch {
+		case count == 0:
+			q.Close()
+			return
+		case count == len(s.sorted):
+			ids = nil // every row matches
+		case count <= min(maxOrderedBatch, len(rows)/16):
+			// Sorting a small intersection costs less than testing the
+			// unvisited suffix. Both paths exhaust q before calling visit.
+			if count <= smallOrderedBatch {
+				var scratch [smallOrderedBatch]entry
+				s.visitSubset(&q, rows[0].id, scratch[:0], visit)
+			} else {
+				s.visitLargeSubset(&q, rows[0].id, visit)
+			}
+			return
 		}
+		q.Close()
 	}
 	u := s.w.Unsafe()
 scan:
@@ -45,32 +69,79 @@ scan:
 	}
 }
 
-// orderedSubset uses archetype counts to skip an empty or universal filter.
-// For rare matches, sorting the intersection is cheaper than checking every
-// entity. Bound the work by both scratch size and the unvisited suffix.
-// Return false for a direct scan. Never hold the query during a callback.
-func (s *Store) orderedSubset(ids []ecs.ID, rows, scratch []entry) ([]entry, bool) {
-	q := ecs.NewUnsafeFilter(s.w, ids...).Query()
-	defer q.Close()
-	count := q.Count()
-	switch {
-	case count == 0:
-		return nil, true
-	case count == len(s.sorted):
-		return rows, true
-	case count > min(len(scratch), len(rows)/16):
-		return nil, false
-	}
-	first := rows[0].id
-	hits := scratch[:0]
+// Keep the large scratch array out of the stack frame of every query.
+//
+//go:noinline
+func (s *Store) visitLargeSubset(q *ecs.UnsafeQuery, first uuid.UUID, visit func(world.Entity, uuid.UUID) bool) {
+	var scratch [maxOrderedBatch]entry
+	s.visitSubset(q, first, scratch[:0], visit)
+}
+
+func (s *Store) visitSubset(q *ecs.UnsafeQuery, first uuid.UUID, hits []entry, visit func(world.Entity, uuid.UUID) bool) {
 	for q.Next() {
 		a := q.Entity()
 		id := s.ids.GetUnchecked(a).id
-		if id.Compare(first) >= 0 {
+		if !lessID(&id, &first) {
 			hits = append(hits, entry{id: id, e: a})
 		}
 	}
-	// Ark's table order can change on edits.
-	slices.SortFunc(hits, func(a, b entry) int { return a.id.Compare(b.id) })
-	return hits, true
+	// Next closed the query. Ark's table order can change on edits.
+	sortEntries(hits)
+	for _, row := range hits {
+		if !visit(handle(row.e), row.id) {
+			return
+		}
+	}
+}
+
+// Two unsigned big-endian words give the byte order of UUID.Compare,
+// including IDs that differ only in the last byte.
+func lessID(a, b *uuid.UUID) bool {
+	ah, bh := binary.BigEndian.Uint64(a[:8]), binary.BigEndian.Uint64(b[:8])
+	if ah != bh {
+		return ah < bh
+	}
+	return binary.BigEndian.Uint64(a[8:]) < binary.BigEndian.Uint64(b[8:])
+}
+
+func sortEntries(rows []entry) {
+	if len(rows) < 2 {
+		return
+	}
+	if len(rows) > maxOrderedBatch {
+		slices.SortFunc(rows, func(a, b entry) int { return a.id.Compare(b.id) })
+		return
+	}
+	// Recognize existing runs, including reversed rows, before sorting.
+	// Live IDs are unique, so one comparison gives the direction.
+	forward := lessID(&rows[0].id, &rows[1].id)
+	i := 2
+	for i < len(rows) && lessID(&rows[i-1].id, &rows[i].id) == forward {
+		i++
+	}
+	if i == len(rows) {
+		if !forward {
+			slices.Reverse(rows)
+		}
+		return
+	}
+
+	// Shellsort with Ciura gaps for bounded batches. Compare in place
+	// rather than copying a pair of entries on every comparison.
+	for _, gap := range [...]int{701, 301, 132, 57, 23, 10, 4, 1} {
+		for i := gap; i < len(rows); i++ {
+			if !lessID(&rows[i].id, &rows[i-gap].id) {
+				continue
+			}
+			v, j := rows[i], i
+			for {
+				rows[j] = rows[j-gap]
+				j -= gap
+				if j < gap || !lessID(&v.id, &rows[j-gap].id) {
+					break
+				}
+			}
+			rows[j] = v
+		}
+	}
 }

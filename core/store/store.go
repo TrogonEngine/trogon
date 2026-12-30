@@ -360,7 +360,7 @@ func (s *Store) Spawn(id uuid.UUID) (world.Entity, error) {
 	}
 	a := s.base.NewEntity(&stableID{id: id}, &revision{})
 	s.index[id] = a
-	if n := len(s.sorted); len(s.added) == 0 && (n == 0 || s.sorted[n-1].id.Compare(id) < 0) {
+	if n := len(s.sorted); len(s.added) == 0 && (n == 0 || lessID(&s.sorted[n-1].id, &id)) {
 		// Increasing IDs can keep appending without an ordered read.
 		// Reclaim holes before growing, but only if enough accumulated
 		// to amortize the scan over the destroys that made them.
@@ -507,12 +507,12 @@ func (s *Store) settleLocked() {
 		}
 	}
 	s.added = s.added[:0]
-	slices.SortFunc(add, func(a, b entry) int { return a.id.Compare(b.id) })
+	sortEntries(add)
 	// Merge from the back, in place: stable IDs are unique among the living.
 	i, j := len(s.sorted)-1, len(add)-1
 	s.sorted = slices.Grow(s.sorted, len(add))[:len(s.sorted)+len(add)]
 	for k := len(s.sorted) - 1; j >= 0; k-- {
-		if i >= 0 && s.sorted[i].id.Compare(add[j].id) > 0 {
+		if i >= 0 && lessID(&add[j].id, &s.sorted[i].id) {
 			s.sorted[k] = s.sorted[i]
 			i--
 		} else {
