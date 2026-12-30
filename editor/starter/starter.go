@@ -225,6 +225,7 @@ type game struct {
 	lastDiagnosis  time.Time
 	lastStatus     string
 	memoryReported bool
+	baseline       runtimeplay.ProfileBaseline
 
 	first   string // the scene that the game starts with
 	startup string // the screen that opens first

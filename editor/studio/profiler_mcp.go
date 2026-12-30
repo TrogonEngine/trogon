@@ -50,6 +50,7 @@ func (l *runtimeLink) stopProfiling() {
 		p.sample.finishPlay()
 	}
 	l.profile = nil
+	l.baseline = runtimeplay.ProfileBaseline{}
 }
 
 func (l *runtimeLink) profileTick(e *studio) {
@@ -62,7 +63,7 @@ func (l *runtimeLink) profileTick(e *studio) {
 	}
 }
 
-func rankProfile(scene, scope string, tick uint64, objects []sceneprofile.Object, p *runtimeProfile, q agent.PlayProfileParams) (profileResult, error) {
+func rankProfile(baseline *runtimeplay.ProfileBaseline, scene, scope string, tick uint64, objects []sceneprofile.Object, p *runtimeProfile, q agent.PlayProfileParams) (profileResult, error) {
 	var out profileResult
 	if p != nil {
 		out.Remaining, out.Timed = p.remaining, p.sample.report.Ticks
@@ -91,7 +92,7 @@ func rankProfile(scene, scope string, tick uint64, objects []sceneprofile.Object
 			}
 		}
 	}
-	page, err := runtimeplay.RankProfile(scene, scope, tick, sceneprofile.Summarize(objects), q, matches)
+	page, err := baseline.RankProfile(scene, scope, tick, sceneprofile.Summarize(objects), q, matches)
 	out.ProfileResult = page
 	if q.GroupBy != "asset" {
 		out.Note += " Logic and script times are elapsed nanoseconds over timed_ticks."
@@ -113,7 +114,7 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 	if q.SampleTicks > 0 {
 		timing = nil
 	}
-	out, err := rankProfile(e.scene.Path, "shared_play", e.play.Tick, sceneprofile.Measure(st, nodes, e.view.meshes.reg), timing, q)
+	out, err := rankProfile(&l.baseline, e.scene.Path, "shared_play", e.play.Tick, sceneprofile.Measure(st, nodes, e.view.meshes.reg), timing, q)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +182,7 @@ func (s *PlaySession) Profile(ctx context.Context, q agent.PlayProfileParams) (o
 	if reg, ok := g.app.Resource[assets.Registry](); ok {
 		registry = reg
 	}
-	out, err = rankProfile(s.scene, "saved_replay", g.play.Tick, sceneprofile.Measure(st, sceneprofile.Subjects(st), registry), p, q)
+	out, err = rankProfile(&s.baseline, s.scene, "saved_replay", g.play.Tick, sceneprofile.Measure(st, sceneprofile.Subjects(st), registry), p, q)
 	if registry == nil {
 		out.Note += " Headless replay has no resident asset registry or device."
 	}

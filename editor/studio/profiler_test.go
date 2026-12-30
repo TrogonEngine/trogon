@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,16 +94,16 @@ func TestObjectProfilerShares(t *testing.T) {
 		t.Fatal("shared bytes counted as exclusive")
 	}
 	q := agent.PlayProfileParams{GroupBy: "asset", Limit: 1, Sort: "owners"}
-	r, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, q)
+	r, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, got, nil, q)
 	if err != nil || r.Missing != 1 || r.Matches != 4 || r.Next != 1 || len(r.Assets) != 1 || r.Assets[0].Owners != 2 {
 		t.Fatal("asset ranking", r, err)
 	}
 	q.Query = tex.String()
-	texPage, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, q)
+	texPage, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, got, nil, q)
 	if err != nil || texPage.RAM != r.RAM || texPage.Matches != 1 || len(texPage.Assets) != 1 || texPage.Assets[0].RAM != texRAM || texPage.Assets[0].GPU != uint64(texture.GPUBytes()) {
 		t.Fatal("full texture size", texPage, err)
 	}
-	users, err := rankProfile(e.scene.Path, "shared_play", 0, got, nil, agent.PlayProfileParams{Query: tex.String()})
+	users, err := rankProfile(&runtimeplay.ProfileBaseline{}, e.scene.Path, "shared_play", 0, got, nil, agent.PlayProfileParams{Query: tex.String()})
 	if err != nil || users.Matches != 2 || len(users.Objects) != 2 {
 		t.Fatal("indirect owners", users, err)
 	}
@@ -137,6 +138,43 @@ func TestObjectProfilerShares(t *testing.T) {
 	if reg.reads != 6 {
 		t.Fatal("filtering should only read the snapshot", reg.reads)
 	}
+
+	// The same payload goes from two owners to one. Only the ownership
+	// shares move. The entire scene and full asset estimates stay flat.
+	e.nodes[1].mesh = gfx.MeshInstance{}
+	clickField(t, e, "sheet/foot/New sample")
+	e.paint(testSize)
+	clickField(t, e, "sheet/profiler/sort/2")
+	e.paint(testSize)
+	if e.sheet.all[0].id != e.nodes[0].id.String() {
+		t.Fatal("growth order", sheetText(e))
+	}
+	clickField(t, e, "sheet/profiler/sort/2")
+	e.paint(testSize)
+	if e.sheet.all[0].id != e.nodes[1].id.String() {
+		t.Fatal("reduction order", sheetText(e))
+	}
+	clickField(t, e, "sheet/profiler/"+e.nodes[1].id.String())
+	e.paint(testSize)
+	if !strings.Contains(sheetText(e), "RAM shifted between objects") {
+		t.Fatal(sheetText(e))
+	}
+	e.leaveSheet()
+	clickField(t, e, "sheet/foot/Overview")
+	e.paint(testSize)
+	if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool { return row.label == "Resource RAM change" && row.note == "0 B" }) {
+		t.Fatal(sheetText(e))
+	}
+	e.leaveSheet()
+	clickField(t, e, "sheet/foot/Resources")
+	clickField(t, e, "sheet/profiler-resources/sort/4")
+	clickField(t, e, "sheet/profiler-resources/"+tex.String())
+	e.nodes[0].mesh = gfx.MeshInstance{}
+	clickField(t, e, "sheet/foot/New sample")
+	e.paint(testSize)
+	if len(e.sheet.all) != len(got) {
+		t.Fatal("filter still refers to an absent resource", sheetText(e))
+	}
 }
 
 func TestObjectProfilerNonSpatial(t *testing.T) {
@@ -151,9 +189,20 @@ func TestObjectProfilerNonSpatial(t *testing.T) {
 		t.Fatal("non-spatial host cannot be selected in the viewport")
 	}
 	session := NewPlaySession(e.root, "grove.scene", "3d")
-	report, err := session.Profile(t.Context(), agent.PlayProfileParams{Query: "Grove"})
+	report, err := session.Profile(t.Context(), agent.PlayProfileParams{Query: "Grove", BaselineID: "capture"})
 	if err != nil || report.RAM == 0 || report.Matches != 1 || report.Objects[0].Name != "Grove" {
 		t.Fatal("missing graph in saved replay", report, err)
+	}
+	q := agent.PlayProfileParams{BaselineID: report.BaselineID, Sort: "growth"}
+	again, err := session.Profile(t.Context(), q)
+	if err != nil || again.Changes == nil || *again.Change != 0 {
+		t.Fatal(again, err)
+	}
+	if _, err := session.Reset(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Profile(t.Context(), q); err == nil {
+		t.Fatal("reset kept old reference")
 	}
 }
 
@@ -421,7 +470,18 @@ func TestObjectProfilerRuntimeCounters(t *testing.T) {
 	if result.Timed != 1 || result.VRAM == nil || *result.VRAM != 512 || result.VRAMBudget != 1024 || result.Frames == nil || *result.Frames != (frameCounts{Frames: 3, Draws: 12, Instances: 32}) {
 		t.Fatal("wrong render interval", result)
 	}
+	saved, err := e.profileRuntime(link, agent.PlayProfileParams{BaselineID: "capture"})
+	logicCheck(t, err)
+	comp := agent.PlayProfileParams{BaselineID: saved.(profileResult).BaselineID, Sort: "growth"}
+	after, err := e.profileRuntime(link, comp)
+	logicCheck(t, err)
+	if after.(profileResult).Changes == nil || *after.(profileResult).Change != 0 {
+		t.Fatal(after)
+	}
 	link.stopProfiling()
+	if _, err := e.profileRuntime(link, comp); err == nil {
+		t.Fatal("retained profile after restore")
+	}
 	e.runtimeMCP = nil
 	e.graphics = nil
 	e.execute(keyPlay, false)
@@ -461,12 +521,12 @@ func TestObjectProfilerRanking(t *testing.T) {
 	ids := []uuid.UUID{uuid.NewV4(), uuid.NewV4(), uuid.NewV4()}
 	list := []sceneprofile.Object{{Name: "A", ID: ids[0], RAM: 10, GPU: 5}, {Name: "B", ID: ids[1], RAM: 20, GPU: 50}, {Name: "C", ID: ids[2], RAM: 25, GPU: 8}}
 	q := agent.PlayProfileParams{Limit: 1, Offset: 1, Baseline: 60}
-	r, err := rankProfile("example.scene", "shared_play", 8, list, nil, q)
+	r, err := rankProfile(&runtimeplay.ProfileBaseline{}, "example.scene", "shared_play", 8, list, nil, q)
 	if err != nil || r.Matches != 3 || r.Next != 2 || len(r.Objects) != 1 || r.Objects[0].Name != "B" || r.Change == nil || *r.Change != -5 {
 		t.Fatal(r, err)
 	}
 	q.Sort, q.Offset = "gpu", 0
-	r, err = rankProfile("example.scene", "shared_play", 8, list, nil, q)
+	r, err = rankProfile(&runtimeplay.ProfileBaseline{}, "example.scene", "shared_play", 8, list, nil, q)
 	if err != nil || len(r.Objects) != 1 || r.Objects[0].Name != "B" {
 		t.Fatal(r, err)
 	}

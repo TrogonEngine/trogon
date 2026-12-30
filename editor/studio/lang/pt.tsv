@@ -3915,3 +3915,9 @@ Compare GC pauses with slow frames and check allocation hot spots.	Compare as pa
 Check tick count, simulation systems and per-object logic time.	Verifique os ticks, os sistemas da simulação e o tempo de lógica de cada objeto.
 Compare draw counts and GPU passes on the worst frame.	Compare as chamadas de desenho e as passagens da GPU no quadro mais lento.
 Inspect the longest stage on the worst frame in the trace.	Investigue a etapa mais demorada do quadro mais lento no registro de execução.
+Δ RAM	Δ RAM
+New since last sample	Novo desde a última amostra
+RAM shifted between objects	RAM redistribuída entre objetos
+This part of the change comes from assets whose total size stayed the same.	Essa parcela vem de recursos cujo tamanho total permaneceu igual.
+Largest resource increase	Maior aumento entre os recursos
+Resource RAM change	Variação da RAM dos recursos

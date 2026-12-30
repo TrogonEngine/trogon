@@ -751,6 +751,7 @@
       "stop": "[]string,omitempty"
     },
     "PlayProfileParams": {
+      "baseline_id": "string,omitempty",
       "baseline_ram_bytes": "uint64,omitempty",
       "group_by": "string,omitempty",
       "limit": "int,omitempty",

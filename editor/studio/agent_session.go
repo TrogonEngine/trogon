@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/playtest"
@@ -24,6 +25,7 @@ type PlaySession struct {
 	state             AgentState
 	steps             []AgentStep
 	last              *AgentReport
+	baseline          runtimeplay.ProfileBaseline
 }
 
 func NewPlaySession(root, scene, mode string) *PlaySession {

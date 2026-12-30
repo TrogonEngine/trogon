@@ -21,13 +21,15 @@ var usageColumns = []usageColumnSpec{
 }
 
 type profilerPanel struct {
-	sample      *usageSample
-	sheet       *sheet
-	column      int
-	ascending   bool
-	byID        map[string]*sceneprofile.Object
-	ordered     []*sceneprofile.Object
-	assetFilter sceneprofile.Resource
+	columns      []usageColumnSpec
+	sample       *usageSample
+	sheet        *sheet
+	column       int
+	ascending    bool
+	byID         map[string]*sceneprofile.Object
+	ordered      []*sceneprofile.Object
+	assetFilter  sceneprofile.Resource
+	growingAsset sceneprofile.Resource
 	// Keep filtering and sorting off the paint path while Play is moving.
 	cached []sheetRow
 	query  string
@@ -37,7 +39,7 @@ func (e *studio) openProfiler() {
 	if !e.canSheet() || e.scene == nil || e.scene.Document == nil {
 		return
 	}
-	v := &profilerPanel{column: 1}
+	v := &profilerPanel{column: 1, columns: usageColumns}
 	s := &sheet{name: "profiler", title: "Performance profiler", ask: "Search objects, components or assets", width: 898, minRows: 10, rowHeight: 39, chart: 118}
 	v.sheet = s
 	s.paintChart = v.paintHeader
@@ -82,10 +84,31 @@ func (v *profilerPanel) capture(e *studio) {
 	if prior != nil && prior.report.Scene == v.sample.report.Scene && prior.report.InPlay == v.sample.report.InPlay {
 		delta := int64(v.sample.report.SceneRAM) - int64(prior.report.SceneRAM)
 		v.sample.report.RAMChange = &delta
-		for i := range v.sample.report.Objects {
-			o := &v.sample.report.Objects[i]
-			if old := v.byID[o.ID.String()]; old != nil {
-				o.RAMChange = int64(o.RAM) - int64(old.RAM)
+		changes := v.sample.report.Compare(prior.report.Baseline())
+		v.sample.report.Changes = &changes
+		if len(v.columns) == len(usageColumns) {
+			v.columns = slices.Insert(slices.Clone(usageColumns), 2, usageColumnSpec{"growth", "Δ RAM"})
+			if v.column >= 2 {
+				v.column++
+			}
+		}
+	} else {
+		v.columns = usageColumns
+		v.column, v.ascending = 1, false
+		v.assetFilter = sceneprofile.Resource{}
+	}
+	v.growingAsset = sceneprofile.Resource{}
+	for _, a := range v.sample.report.Assets {
+		if a.RAMChange > v.growingAsset.RAMChange {
+			v.growingAsset = a
+		}
+	}
+	if id := v.assetFilter.Asset; id != "" {
+		v.assetFilter = sceneprofile.Resource{}
+		for _, a := range v.sample.report.Assets {
+			if a.Asset == id {
+				v.assetFilter = a
+				break
 			}
 		}
 	}
@@ -108,7 +131,7 @@ func (v *profilerPanel) complete(e *studio, now time.Time) {
 	}
 	v.sample.finish(e, now)
 	v.cached = nil
-	if v.column == 4 {
+	if v.columns[v.column].key == "logic" {
 		v.sort()
 		v.sheet.placed = false
 		v.sheet.top = 0
@@ -118,7 +141,7 @@ func (v *profilerPanel) complete(e *studio, now time.Time) {
 
 func (v *profilerPanel) sort() {
 	v.cached = nil
-	key := usageColumns[v.column].key
+	key := v.columns[v.column].key
 	slices.SortFunc(v.ordered, func(a, b *sceneprofile.Object) int { return sceneprofile.Compare(a, b, key, v.ascending) })
 }
 
@@ -199,12 +222,25 @@ func (v *profilerPanel) paintHeader(p painter, r image.Rectangle) {
 			p.e.editSheet(v.sheet.text)
 		}})
 	} else {
-		at = p.text(image.Rect(x+3, y, end-190, y+24), info, theme.Small, theme.Soft, false)
+		if report.Changes != nil {
+			info = "Δ RAM " + profileDelta(*report.RAMChange)
+			if a := v.growingAsset; a.RAMChange > 0 {
+				info += "   ·   " + profileLabel(p.e, a) + " " + profileDelta(a.RAMChange)
+			} else {
+				info += "   ·   " + p.e.say("Resources") + " " + profileDelta(report.Changes.AssetChange)
+			}
+			if report.MissingAssets > 0 {
+				info += "   ·   " + p.e.say("Unloaded assets") + " " + strconv.Itoa(report.MissingAssets)
+			}
+			at = p.own().text(image.Rect(x+3, y, end-190, y+24), info, theme.Small, theme.Soft, false)
+		} else {
+			at = p.text(image.Rect(x+3, y, end-190, y+24), info, theme.Small, theme.Soft, false)
+		}
 	}
 	count := fmt.Sprintf("%s   ·   %d / %d", path.Base(report.Scene), len(v.cached), len(v.ordered))
 	p.own().put(image.Rect(at+8, y, end-4, y+24), count+"   ·   "+report.Captured.Format("15:04:05"), theme.Small, theme.Quiet, false, alignRight)
 	y += 27
-	paintUsageColumns(p, image.Rect(x, y, end, r.Max.Y), usageColumns, v.column, v.ascending, func(i int, ascending bool) {
+	paintUsageColumns(p, image.Rect(x, y, end, r.Max.Y), v.columns, v.column, v.ascending, func(i int, ascending bool) {
 		v.column, v.ascending = i, ascending
 		v.sort()
 		p.e.editSheet(v.sheet.text)
@@ -249,6 +285,9 @@ func paintUsageColumns(p painter, r image.Rectangle, columns []usageColumnSpec, 
 func usageColumn(r image.Rectangle, i, count int) image.Rectangle {
 	// Leave more space for object names. The numeric columns share the rest.
 	w := min(118, r.Dx()*14/100)
+	if count == 7 {
+		w = min(106, r.Dx()/8)
+	}
 	left := r.Min.X
 	if i != 0 {
 		left = r.Max.X - (count-i)*w
@@ -271,14 +310,29 @@ func (v *profilerPanel) paintObject(p painter, r image.Rectangle, it sheetRow, f
 	if o == nil {
 		return
 	}
-	logic := "—"
-	if ticks := v.sample.report.Ticks; ticks > 0 && o.LogicCalls+o.ScriptCalls > 0 && v.sample.start.IsZero() {
-		logic = usageTime((o.LogicNS + o.ScriptNS) / int64(ticks))
-	}
-	values := [...]string{o.Name, fileSize(int64(o.RAM)), fileSize(int64(o.GPU)), strconv.Itoa(o.Triangles), logic, strconv.Itoa(len(o.Components))}
 	mid := (r.Min.Y + r.Max.Y) / 2
-	for i, value := range values {
-		box := usageColumn(r, i, len(usageColumns))
+	for i, col := range v.columns {
+		var value string
+		switch col.key {
+		case "name":
+			value = o.Name
+		case "ram":
+			value = fileSize(int64(o.RAM))
+		case "growth":
+			value = profileDelta(o.RAMChange)
+		case "gpu":
+			value = fileSize(int64(o.GPU))
+		case "triangles":
+			value = strconv.Itoa(o.Triangles)
+		case "logic":
+			value = "—"
+			if ticks := v.sample.report.Ticks; ticks > 0 && o.LogicCalls+o.ScriptCalls > 0 && v.sample.start.IsZero() {
+				value = usageTime((o.LogicNS + o.ScriptNS) / int64(ticks))
+			}
+		case "components":
+			value = strconv.Itoa(o.ComponentCount)
+		}
+		box := usageColumn(r, i, len(v.columns))
 		ink := fg
 		if i == 0 {
 			p.icon("cube", box.Min.X+10, mid, 15, theme.Quiet)
@@ -330,6 +384,13 @@ func (v *profilerPanel) detail(e *studio, o *sceneprofile.Object) {
 	rows := []sheetRow{{label: o.Name, raw: true, note: o.ID.String()}, {label: "RAM estimate", note: fileSize(int64(o.RAM))}, {label: "GPU upload estimate", note: fileSize(int64(o.GPU))}, {label: "Triangles", note: strconv.Itoa(o.Triangles)}}
 	if v.sample.report.RAMChange != nil && o.RAMChange != 0 {
 		rows = append(rows, sheetRow{label: "RAM change since last sample", note: profileDelta(o.RAMChange)})
+	}
+	if o.Added {
+		rows = append(rows, sheetRow{label: "New since last sample", icon: "add"})
+	}
+	if o.Redistributed != 0 {
+		rows = append(rows, sheetRow{label: "RAM shifted between objects", note: profileDelta(o.Redistributed)})
+		rows = append(rows, textRows(e.say("This part of the change comes from assets whose total size stayed the same."))...)
 	}
 	if total := v.sample.report.SceneRAM; total > 0 {
 		rows[1].note += fmt.Sprintf("   ·   %.1f%%", float64(o.RAM)*100/float64(total))
@@ -408,9 +469,22 @@ func (v *profilerPanel) overview(e *studio) {
 	if r.RAMChange != nil {
 		line("RAM change since last sample", profileDelta(*r.RAMChange))
 	}
+	if c := r.Changes; c != nil {
+		line("New objects", fmt.Sprintf("%d   ·   %s", c.Added, profileDelta(int64(c.AddedRAM))))
+		line("Removed objects", fmt.Sprintf("%d   ·   %s", c.Removed, profileDelta(-int64(c.RemovedRAM))))
+		line("Resource RAM change", profileDelta(c.AssetChange))
+		if a := v.growingAsset; a.RAMChange > 0 {
+			line("Largest resource increase", profileLabel(e, a)+"   ·   "+profileDelta(a.RAMChange))
+		}
+		if c.PreviousMissing != r.MissingAssets {
+			line("Unloaded assets", fmt.Sprintf("%d → %d", c.PreviousMissing, r.MissingAssets))
+		}
+	}
 	size("GPU upload estimate", r.UploadBytes)
 	line("Triangles", strconv.Itoa(r.Triangles))
-	line("Unloaded assets", strconv.Itoa(r.MissingAssets))
+	if r.Changes == nil || r.Changes.PreviousMissing == r.MissingAssets {
+		line("Unloaded assets", strconv.Itoa(r.MissingAssets))
+	}
 	line("Play ticks sampled", strconv.FormatUint(r.Ticks, 10))
 	section("Studio process")
 	metrics := v.metrics()

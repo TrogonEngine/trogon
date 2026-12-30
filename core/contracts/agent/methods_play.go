@@ -189,6 +189,7 @@ type PlayProfileParams struct {
 	Object      string `json:"object,omitempty"`
 	Limit       int    `json:"limit,omitempty"`
 	Offset      int    `json:"offset,omitempty"`
+	BaselineID  string `json:"baseline_id,omitempty"` // "capture" or a previous profile’s ID
 	Baseline    uint64 `json:"baseline_ram_bytes,omitempty"`
 	SampleTicks int    `json:"sample_ticks,omitempty"`
 }

@@ -147,6 +147,7 @@ func (g *game) beginDiagnosis() {
 	}
 	g.lastStatus = ""
 	g.memoryReported = false
+	g.baseline = runtimeplay.ProfileBaseline{}
 	if g.monitor != nil {
 		g.monitor.Diagnosis = nil
 	}

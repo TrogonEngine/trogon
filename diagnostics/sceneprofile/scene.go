@@ -18,16 +18,22 @@ import (
 // Component slots belong to one object. Interned values and resident assets
 // can be referenced by several objects, even through different materials.
 type Resource struct {
-	Name    string `json:"name"`
-	RAM     uint64 `json:"ram_bytes"`
-	GPU     uint64 `json:"gpu_upload_bytes"`
-	Owners  int    `json:"owners"`
-	Asset   string `json:"asset,omitempty"`
-	Missing bool   `json:"missing,omitempty"`
+	// Changes are populated on full assets, never on individual shares.
+	RAMChange   int64  `json:"ram_change_bytes,omitempty"`
+	OwnerChange int    `json:"owner_change,omitempty"`
+	Name        string `json:"name"`
+	RAM         uint64 `json:"ram_bytes"`
+	GPU         uint64 `json:"gpu_upload_bytes"`
+	Owners      int    `json:"owners"`
+	Asset       string `json:"asset,omitempty"`
+	Missing     bool   `json:"missing,omitempty"`
 }
 
 // Object records one object and its shares of resident resources.
 type Object struct {
+	Added bool `json:"added,omitempty"`
+	// Redistributed is the part of RAMChange due to assets whose full size stayed constant.
+	Redistributed  int64      `json:"redistributed_ram_bytes,omitempty"`
 	RAMChange      int64      `json:"ram_change_bytes,omitempty"`
 	ID             uuid.UUID  `json:"id"`
 	Name           string     `json:"name"`
@@ -338,6 +344,8 @@ func SortAssets(items []Resource, key string) {
 	slices.SortFunc(items, func(a, b Resource) int {
 		var d int
 		switch key {
+		case "growth":
+			d = cmp.Compare(b.RAMChange, a.RAMChange)
 		case "name":
 			d = cmp.Compare(a.Name, b.Name)
 		case "gpu":
@@ -353,6 +361,8 @@ func SortAssets(items []Resource, key string) {
 func Compare(a, b *Object, key string, ascending bool) int {
 	var d int
 	switch key {
+	case "growth":
+		d = cmp.Compare(a.RAMChange, b.RAMChange)
 	case "name":
 		d = cmp.Compare(a.Name, b.Name)
 	case "gpu":

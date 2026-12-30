@@ -40,6 +40,9 @@ func (v *profilerPanel) resources(e *studio) {
 		ask:  "Search by resource name or ID", back: back, dismiss: back,
 		foot: []popupItem{{action{label: "Back", key: "Esc"}, back}}}
 	columns := []usageColumnSpec{{"name", "Resource"}, {"ram", "RAM estimate"}, {"gpu", "GPU estimate"}, {"owners", "Objects"}}
+	if v.sample.report.Changes != nil {
+		columns = append(columns, usageColumnSpec{"growth", "Δ RAM"})
+	}
 	items := slices.Clone(v.sample.report.Assets)
 	byID := make(map[string]sceneprofile.Resource, len(items))
 	for _, a := range items {
@@ -91,11 +94,17 @@ func (v *profilerPanel) resources(e *studio) {
 		mid := r.Min.Y + r.Dy()/2
 		p.own().text(image.Rect(first.Min.X+5, r.Min.Y+2, first.Max.X, mid+2), row.label, theme.Body, fg, false)
 		p.own().text(image.Rect(first.Min.X+5, mid, first.Max.X, r.Max.Y-2), row.id, theme.Small, theme.Quiet, false)
-		values := [3]string{"—", "—", strconv.Itoa(a.Owners)}
+		values := [4]string{"—", "—", strconv.Itoa(a.Owners)}
+		if v.sample.report.Changes != nil {
+			values[3] = profileDelta(a.RAMChange)
+			if a.OwnerChange != 0 {
+				values[2] += fmt.Sprintf(" (%+d)", a.OwnerChange)
+			}
+		}
 		if !a.Missing {
 			values[0], values[1] = fileSize(int64(a.RAM)), fileSize(int64(a.GPU))
 		}
-		for i, value := range values {
+		for i, value := range values[:len(columns)-1] {
 			ink := fg
 			if column == i+1 {
 				ink = theme.Jade

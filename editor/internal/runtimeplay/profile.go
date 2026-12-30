@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/perf"
@@ -13,26 +14,29 @@ import (
 
 // ProfileResult describes a page of a scene measurement.
 type ProfileResult struct {
-	Startup    *Startup                `json:"startup,omitempty"`
-	Diagnosis  *perf.Diagnosis         `json:"diagnosis,omitempty"`
-	Scene      string                  `json:"scene"`
-	Scope      string                  `json:"scope"`
-	Tick       uint64                  `json:"tick"`
-	RAM        uint64                  `json:"scene_ram_bytes"`
-	Change     *int64                  `json:"ram_change_bytes,omitempty"`
-	GPU        uint64                  `json:"gpu_upload_bytes"`
-	VRAM       *uint64                 `json:"device_vram_bytes,omitempty"`
-	VRAMBudget uint64                  `json:"device_vram_budget_bytes,omitempty"`
-	Triangles  int                     `json:"triangles"`
-	Missing    int                     `json:"unloaded_assets"`
-	Count      int                     `json:"object_count"`
-	AssetCount int                     `json:"asset_count"`
-	GroupBy    string                  `json:"group_by"`
-	Assets     []sceneprofile.Resource `json:"assets,omitzero"`
-	Matches    int                     `json:"matches"`
-	Next       int                     `json:"next_offset,omitempty"`
-	Objects    []sceneprofile.Object   `json:"objects,omitzero"`
-	Note       string                  `json:"note"`
+	BaselineID   string                  `json:"baseline_id,omitempty"`
+	BaselineTick *uint64                 `json:"baseline_tick,omitempty"`
+	Changes      *sceneprofile.Changes   `json:"changes,omitempty"`
+	Startup      *Startup                `json:"startup,omitempty"`
+	Diagnosis    *perf.Diagnosis         `json:"diagnosis,omitempty"`
+	Scene        string                  `json:"scene"`
+	Scope        string                  `json:"scope"`
+	Tick         uint64                  `json:"tick"`
+	RAM          uint64                  `json:"scene_ram_bytes"`
+	Change       *int64                  `json:"ram_change_bytes,omitempty"`
+	GPU          uint64                  `json:"gpu_upload_bytes"`
+	VRAM         *uint64                 `json:"device_vram_bytes,omitempty"`
+	VRAMBudget   uint64                  `json:"device_vram_budget_bytes,omitempty"`
+	Triangles    int                     `json:"triangles"`
+	Missing      int                     `json:"unloaded_assets"`
+	Count        int                     `json:"object_count"`
+	AssetCount   int                     `json:"asset_count"`
+	GroupBy      string                  `json:"group_by"`
+	Assets       []sceneprofile.Resource `json:"assets,omitzero"`
+	Matches      int                     `json:"matches"`
+	Next         int                     `json:"next_offset,omitempty"`
+	Objects      []sceneprofile.Object   `json:"objects,omitzero"`
+	Note         string                  `json:"note"`
 }
 
 // CheckProfile rejects invalid queries before inspecting a scene.
@@ -40,25 +44,36 @@ func CheckProfile(q agent.PlayProfileParams) error {
 	if q.Limit < 0 || q.Limit > 50 || q.Offset < 0 || len([]rune(q.Query)) > 128 || len(q.Object) > 36 || q.Baseline > 1<<63-1 || q.SampleTicks < 0 || q.SampleTicks > 600 {
 		return errors.New("use limit 1–50, a nonnegative offset, query up to 128 characters and at most 600 sample ticks")
 	}
+	if q.BaselineID != "" {
+		if q.Baseline > 0 || q.SampleTicks != 0 {
+			return errors.New("use baseline_id separately from baseline_ram_bytes and sample_ticks")
+		}
+		if q.BaselineID != "capture" && len(q.BaselineID) != 36 {
+			return errors.New("use capture or the baseline_id of a previous profile")
+		}
+	}
+	if q.Sort == "growth" && (q.BaselineID == "" || q.BaselineID == "capture") {
+		return errors.New("sort by growth requires a previously captured baseline_id")
+	}
 	switch q.GroupBy {
 	case "asset":
 		if q.Object != "" {
 			return errors.New("use object grouping to inspect a single object")
 		}
 		switch q.Sort {
-		case "", "ram", "gpu", "owners":
+		case "", "ram", "growth", "gpu", "owners":
 			return nil
 		}
-		return errors.New("sort assets by ram, gpu or owners")
+		return errors.New("sort assets by ram, growth, gpu or owners")
 	case "", "object":
 	default:
 		return errors.New("group by object or asset")
 	}
 	switch q.Sort {
-	case "", "ram", "gpu", "triangles", "components", "logic":
+	case "", "ram", "growth", "gpu", "triangles", "components", "logic":
 		return nil
 	}
-	return errors.New("sort by ram, gpu, triangles, components or logic")
+	return errors.New("sort by ram, growth, gpu, triangles, components or logic")
 }
 
 func (out *ProfileResult) page(count int, q agent.PlayProfileParams) (int, int) {
@@ -75,11 +90,51 @@ func (out *ProfileResult) page(count int, q agent.PlayProfileParams) (int, int) 
 	return first, last
 }
 
-// RankProfile pages a measured snapshot. It takes ownership of the snapshot.
-func RankProfile(scene, scope string, tick uint64, report sceneprofile.Snapshot, q agent.PlayProfileParams, match func(string, string) bool) (ProfileResult, error) {
+// ProfileBaseline holds one optional reference per host. Its ID changes
+// on every capture so two readers can never silently compare different
+// samples. Clear it on a scene change or rewind, including a same-path reload.
+type ProfileBaseline struct {
+	id, scene, scope string
+	tick             uint64
+	sizes            sceneprofile.Baseline
+}
+
+// RankProfile takes ownership of the snapshot. Capture all rows before
+// filtering, and only replace the reference after a successful request.
+func (b *ProfileBaseline) RankProfile(scene, scope string, tick uint64, report sceneprofile.Snapshot, q agent.PlayProfileParams, match func(string, string) bool) (ProfileResult, error) {
 	if err := CheckProfile(q); err != nil {
 		return ProfileResult{}, err
 	}
+	var saved sceneprofile.Baseline
+	var changes *sceneprofile.Changes
+	switch q.BaselineID {
+	case "":
+	case "capture":
+		saved = report.Baseline()
+	default:
+		if b.id != q.BaselineID || b.scene != scene || b.scope != scope || tick < b.tick {
+			return ProfileResult{}, errors.New("profile baseline expired. Capture a new baseline in the current scene")
+		}
+		diff := report.Compare(b.sizes)
+		changes = &diff
+	}
+	out, err := pageProfile(scene, scope, tick, report, q, match)
+	if err != nil || q.BaselineID == "" {
+		return out, err
+	}
+	if q.BaselineID == "capture" {
+		*b = ProfileBaseline{id: uuid.NewV4().String(), scene: scene, scope: scope, tick: tick, sizes: saved}
+	} else {
+		delta := int64(out.RAM) - int64(changes.PreviousRAM)
+		out.Change, out.Changes = &delta, changes
+		out.Note += " Changes cover the whole scene. Unchanged deltas are omitted. Owner changes can redistribute RAM without increasing asset size."
+	}
+	at := b.tick
+	out.BaselineID, out.BaselineTick = b.id, &at
+	return out, nil
+}
+
+func pageProfile(scene, scope string, tick uint64, report sceneprofile.Snapshot, q agent.PlayProfileParams, match func(string, string) bool) (ProfileResult, error) {
 	objects := report.Objects
 	out := ProfileResult{Scene: scene, Scope: scope, Tick: tick, RAM: report.SceneRAM, GPU: report.UploadBytes, Triangles: report.Triangles, Missing: report.MissingAssets, Count: len(objects), Objects: []sceneprofile.Object{}, Note: "RAM and uploads are estimates. Shared payloads are divided across objects. Unloaded assets are excluded."}
 	if q.Baseline > 0 {

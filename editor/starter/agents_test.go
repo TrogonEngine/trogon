@@ -78,7 +78,7 @@ func TestStarterRuntime(t *testing.T) {
 	if d == nil || d.Frames == 0 || d.Scene != g.scene || d.Budget != time.Second/60 {
 		t.Fatal("missing scene diagnosis", d)
 	}
-	raw, err := p.Profile(agent.PlayProfileParams{Limit: 1})
+	raw, err := p.Profile(agent.PlayProfileParams{Limit: 1, BaselineID: "capture"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +88,11 @@ func TestStarterRuntime(t *testing.T) {
 	}
 	if profile.Scene != g.scene || profile.Scope != "standalone_game" || profile.Diagnosis == nil || *profile.Diagnosis != *d || len(profile.Objects) != 1 || profile.RAM == 0 || !reflect.DeepEqual(now, p.See()) {
 		t.Fatal("invalid standalone measurement", profile)
+	}
+	compare := agent.PlayProfileParams{BaselineID: profile.BaselineID, Sort: "growth"}
+	delta, err := p.Profile(compare)
+	if err != nil || delta.(runtimeplay.ProfileResult).Changes == nil || *delta.(runtimeplay.ProfileResult).Change != 0 {
+		t.Fatal(delta, err)
 	}
 	if _, err := p.Profile(agent.PlayProfileParams{SampleTicks: 1}); err == nil {
 		t.Fatal("accepted unsupported per-tick timing")
@@ -104,6 +109,9 @@ func TestStarterRuntime(t *testing.T) {
 		}
 		if d := p.History().(runtimeplay.Log).Diagnosis; d == nil || d.Frames != 0 || d.Status != "no_data" {
 			t.Fatal("diagnosis crossed replay boundary", d)
+		}
+		if _, err := p.Profile(compare); err == nil {
+			t.Fatal("baseline crossed replay boundary")
 		}
 		if s := p.History().(runtimeplay.Log).Startup; s == nil || *s != *launch {
 			t.Fatal("restore lost the launch measurement", s)

@@ -105,7 +105,9 @@ func addInputs(props map[string]any, method string) string {
 					schema["enum"] = []string{"object", "asset"}
 					schema["description"] = "Group by asset for full sizes. Use its ID as an object query to find owners."
 				case "sort":
-					schema["description"] = "Sort objects by ram, gpu, triangles, components or logic. Sort assets by ram, gpu or owners."
+					schema["description"] = "Sort objects by ram, growth, gpu, triangles, components or logic. Sort assets by ram, growth, gpu or owners. Growth requires a saved baseline_id."
+				case "baseline_id":
+					schema["description"] = "Use capture to replace the shared scene reference or pass the returned ID to compare. Omit sample_ticks and baseline_ram_bytes."
 				case "sample_ticks":
 					schema["description"] = "Observe the next 1–600 Play ticks. Poll profile without this field for results."
 				}

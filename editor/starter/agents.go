@@ -38,7 +38,7 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			if err != nil {
 				return nil, err
 			}
-			out, err := runtimeplay.RankProfile(g.scene, "standalone_game", a.Clock().Tick(), snapshot, q, matchProfile)
+			out, err := g.baseline.RankProfile(g.scene, "standalone_game", a.Clock().Tick(), snapshot, q, matchProfile)
 			if err != nil {
 				return nil, err
 			}

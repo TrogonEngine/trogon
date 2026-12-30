@@ -20,7 +20,8 @@ type usageReport struct {
 	Captured  time.Time       `json:"captured"`
 	InPlay    bool            `json:"in_play"`
 	sceneprofile.Snapshot
-	RAMChange         *int64 `json:"ram_change_bytes,omitempty"`
+	Changes           *sceneprofile.Changes `json:"changes,omitempty"`
+	RAMChange         *int64                `json:"ram_change_bytes,omitempty"`
 	processUsage      `json:"studio_process"`
 	ProcessCPUPercent *float64     `json:"sample_cpu_percent,omitempty"`
 	SampleSeconds     float64      `json:"sample_seconds"`

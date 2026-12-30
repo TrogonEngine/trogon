@@ -23,6 +23,7 @@ import (
 // input application happen between Studio frames, on the editor goroutine.
 type runtimeLink struct {
 	profile      *runtimeProfile
+	baseline     runtimeplay.ProfileBaseline
 	monitor      *runtimeplay.Monitor
 	unregister   func()
 	app          *core.App
