@@ -277,3 +277,43 @@ func BenchmarkHierarchyTyping(b *testing.B) {
 		i = (i + 1) % len(queries)
 	}
 }
+
+// BenchmarkHierarchyTypingMixed varies names across the scene. Each step
+// types or deletes one character, or replaces the query with another name.
+func BenchmarkHierarchyTypingMixed(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	names := [...]string{"Lamp post", "Table", "Player", "Wall", "Floor", "Tree", "Light", "Door"}
+	// Scene IDs are random. Use tree order so each run includes the same
+	// ancestors, rotating names across the four depths of each chain.
+	order, _ := s.sceneOrder()
+	for i, index := range order {
+		s.nodes[index].name = fmt.Sprintf("%s %d", names[(i+i/4)%len(names)], i)
+	}
+	var typing []string
+	const target = "lamp post 9824"
+	for i := 1; i <= len(target); i++ {
+		typing = append(typing, target[:i])
+	}
+	for i := len(target) - 1; i > 1; i-- {
+		typing = append(typing, target[:i])
+	}
+	for _, tc := range []struct {
+		name    string
+		queries []string
+	}{
+		{"type-delete", typing},
+		{"replace", []string{"lamp", "door", "floor", "player", "tree"}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			s.tree.query = ""
+			s.treeRows()
+			i := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				s.tree.query = tc.queries[i]
+				s.treeRows()
+				i = (i + 1) % len(tc.queries)
+			}
+		})
+	}
+}
