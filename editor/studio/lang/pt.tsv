@@ -3873,7 +3873,43 @@ Slow frames with compilation / GC	Quadros lentos com compilação / coleta
 Compare texture, mesh and render target sizes with the device budget.	Compare o tamanho de texturas, malhas e alvos de renderização com o limite da GPU.
 Compare retained objects and loaded resources against the heap budget.	Compare o uso dos objetos retidos e dos recursos carregados com o limite do heap.
 Repeat the same scene after loading finishes and compare post-GC heap snapshots.	Repita a cena após o carregamento e compare o heap após cada coleta de lixo.
-Check simulation catch-up, tick cost and host stalls.	Verifique o custo por tick e se houve travamentos ou atrasos na simulação.
+Game startup	Inicialização do jogo
+Launch scene	Cena de abertura
+First image	Primeira imagem
+First complete scene	Primeira cena completa
+Project setup	Preparação do projeto
+Window and device	Janela e dispositivo
+Application startup	Início da aplicação
+Screen preparation	Preparação da tela
+Screen submission	Envio da tela
+No view targets the window. Check the active camera or custom view producer.	Nenhuma vista aponta para a janela. Verifique a câmera ativa ou o sistema que gera as vistas.
+A window view is pending. Check visibility and surface acquisition.	A janela aguarda uma imagem. Verifique se está visível e se a superfície está disponível.
+The launch scene changed or was restored before its first complete image.	A cena mudou ou foi restaurada antes de exibir a primeira imagem completa.
+Affected frames / total loss	Quadros afetados / perda total
+Most frequent signal	Sinal mais frequente
+Signal at largest loss	Sinal na maior perda
+Clock interval	Intervalo do relógio
+Simulation speed	Velocidade da simulação
+FPS limiter	Limitador de FPS
+Idle sleep	Espera ociosa
+Update and draw	Atualização e desenho
+Outside stages	Fora das etapas
+Largest loss	Maior perda
+Ticks / limit	Ticks / limite
+Clock input / accepted	Tempo recebido / aceito
+Window interval before pacing	Intervalo da janela antes do ajuste
+Previous frame	Quadro anterior
+Work / time outside stages	Trabalho / tempo fora das etapas
+Previous frame’s longest stage	Etapa mais demorada do quadro anterior
+After draw / event loop	Após desenho / eventos
+FPS limiter / idle sleep	Limitador de FPS / espera ociosa
+Compare simulation speed with the maximum ticks per frame.	Compare a velocidade da simulação com o limite de ticks por quadro.
+Compare the supplied frame delta with the clock catch-up limit.	Compare o intervalo recebido com o limite de recuperação do relógio.
+Compare the FPS cap with the simulation tick rate and catch-up limit.	Compare o limite de FPS com a frequência de simulação e o limite de ticks.
+Check on-demand drawing and the duration of idle sleeps.	Verifique o desenho sob demanda e a duração das esperas ociosas.
+Check presentation waits and event processing after the previous draw.	Verifique a espera pela apresentação da imagem e os eventos após o desenho anterior.
+Inspect the longest stage of the frame before the simulation loss.	Inspecione a etapa mais demorada do quadro anterior à perda de tempo de simulação.
+Check waits and scheduling outside the update and draw stages.	Verifique as esperas e o agendamento fora das etapas de atualização e desenho.
 Check pipeline compilation on slow frames and prewarm the affected variants.	Verifique as compilações nos quadros lentos e pré-compile as variantes afetadas.
 Compare GC pauses with slow frames and check allocation hot spots.	Compare as pausas da coleta com os quadros lentos e investigue os picos de alocação.
 Check tick count, simulation systems and per-object logic time.	Verifique os ticks, os sistemas da simulação e o tempo de lógica de cada objeto.

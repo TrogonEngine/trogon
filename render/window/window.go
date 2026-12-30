@@ -704,6 +704,8 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 
 	var packets *gfx.Packets
 	var timing perf.InputPresenter
+	var pacing perf.PacingRecorder
+	var interval perf.WindowTiming
 	var drawn core.InputStamp
 	// The primary window is created inside Run. Install its veto before
 	// the first update, independently of the shutdown callback below.
@@ -744,6 +746,9 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			}
 			acquired := time.Unix(0, p.acquired.Load())
 			drawnAt := time.Unix(0, p.lastDraw.Load())
+			if pacing != nil && !first && !drawnAt.Before(last) && !drawnAt.After(now) {
+				interval.AfterDraw = now.Sub(drawnAt)
+			}
 			p.count(func(s *Stats) {
 				s.Presents++
 				s.FirstPresent = shown
@@ -767,7 +772,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 		limitBeforePresent = limit != nil && p.limitAtDraw(first)
 		if limit != nil && !limitBeforePresent {
-			limit.Wait()
+			interval.Limiter += waitForLimit(limit, pacing)
 			now = time.Now()
 		}
 		if err := ctx.Err(); err != nil {
@@ -814,7 +819,13 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			}
 			timed = true
 		}
-		if err := app.FrameUpdate(p.pace(dt)); err != nil {
+		delta := p.pace(dt)
+		if pacing != nil {
+			interval.Elapsed = dt
+			pacing.RecordPacing(interval)
+			interval = perf.WindowTiming{}
+		}
+		if err := app.FrameUpdate(delta); err != nil {
 			if timed {
 				_ = p.cfg.FrameTiming.Abort()
 				timed = false
@@ -831,7 +842,13 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		// Otherwise idle updates must sleep to avoid spinning.
 		if p.idle(app.Rendering()) && runtime.GOOS != "js" && !(first && limitBeforePresent) {
 			if rest := period() - time.Since(now); rest > 0 {
-				time.Sleep(rest)
+				if pacing == nil {
+					time.Sleep(rest)
+				} else {
+					start := time.Now()
+					time.Sleep(rest)
+					interval.Idle = time.Since(start)
+				}
 				p.count(func(s *Stats) { s.Sleeps++ })
 			}
 		}
@@ -873,6 +890,8 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 				s.DeviceReady, s.AppStart = start, time.Since(start)
 			})
 			timing, _ = app.Resource[perf.InputPresenter]()
+			source, _ := app.Resource[perf.Source]()
+			pacing, _ = source.(perf.PacingRecorder)
 			packets, _ = app.Resource[*gfx.Packets]()
 			p.drawStartup(dc)
 			started.Store(true)
@@ -908,7 +927,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 		p.dc = nil
 		if err == nil && limitBeforePresent {
-			limit.Wait()
+			interval.Limiter += waitForLimit(limit, pacing)
 		}
 		w, h := dc.SurfaceSize()
 		p.count(func(s *Stats) {
@@ -972,6 +991,21 @@ func (p *Plugin) ClipboardRead() (string, error) { return p.gp.ClipboardRead() }
 
 // ClipboardWrite offers text to the system clipboard on the update thread.
 func (p *Plugin) ClipboardWrite(s string) error { return p.gp.ClipboardWrite(s) }
+
+// The limiter can run on either side of presentation. Charge the wait
+// to the next clock interval, and skip timestamp reads without a recorder.
+func waitForLimit(limit *core.FrameLimiter, pacing perf.PacingRecorder) time.Duration {
+	if pacing == nil {
+		limit.Wait()
+		return 0
+	}
+	before, start := limit.Waits(), time.Now()
+	limit.Wait()
+	if limit.Waits() == before {
+		return 0
+	}
+	return time.Since(start)
+}
 
 func (c Config) onDemand() bool { return c.NeedsDraw != nil || c.RedrawOnChange }
 

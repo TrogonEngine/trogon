@@ -174,6 +174,14 @@ func (g *game) refreshDiagnosis() {
 		}
 		return
 	}
+	if loss := d.LargestDrop; loss.Lost > 0 {
+		slog.Warn("Game simulation time lost", "scene", g.scene, "frames", d.DropFrames,
+			"total", d.Dropped, "largest", loss.Lost, "frame", loss.Frame, "largest_signal", loss.Signal,
+			"drop_signal", d.DropSignal, "signal_frames", d.SignalFrames,
+			"input", loss.Input, "accepted", loss.Accepted, "speed", loss.Scale, "ticks", loss.Ticks, "tick_limit", loss.Limit,
+			"previous_frame", loss.Previous, "previous_work", loss.Work, "previous_stage", loss.Stage,
+			"outside_work", loss.Outside, "window_interval", loss.Window.Elapsed, "after_draw", loss.Window.AfterDraw, "fps_limit", loss.Window.Limiter, "idle", loss.Window.Idle)
+	}
 	slog.Warn("Game performance", "scene", g.scene, "status", d.Status,
 		"slow_frames", d.OverBudget, "frames", d.Frames, "worst_frame", d.WorstFrame,
 		"work", d.WorstWork, "stage", d.WorstStage, "slow_with_compiles", d.SlowWithCompiles,

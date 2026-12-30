@@ -318,6 +318,46 @@ type profileSource struct {
 func (s *profileSource) Stats() perf.Stats      { return perf.Stats{Diagnosis: s.d} }
 func (s *profileSource) BeginScene(name string) { s.d = perf.Diagnosis{Status: "no_data", Scene: name} }
 
+func TestStandaloneActivityTiming(t *testing.T) {
+	cache := t.TempDir()
+	for _, env := range []string{"XDG_CACHE_HOME", "HOME", "LOCALAPPDATA"} {
+		t.Setenv(env, cache)
+	}
+	e := hierarchyStudio(t)
+	m := runtimeplay.NewMonitor(e.root)
+	m.Startup = &runtimeplay.Startup{Scene: "launch.scene", Status: "complete", FirstPresent: time.Second, ScenePresent: 2 * time.Second, WindowSetup: 750 * time.Millisecond}
+	m.Diagnosis = &perf.Diagnosis{Scene: "current.scene", Status: "dropped_time", Frames: 20, DropFrames: 3, Dropped: 55 * time.Millisecond, DropSignal: "fps_limit", SignalFrames: 2,
+		LargestDrop: perf.Drop{Signal: "after_draw", Frame: 12, Previous: 11, Lost: 30 * time.Millisecond, Period: 97 * time.Millisecond, Work: time.Millisecond, Outside: 96 * time.Millisecond,
+			DropInput: perf.DropInput{Input: 97 * time.Millisecond, Accepted: 67 * time.Millisecond, Limit: 4, Scale: 1, Window: perf.WindowTiming{AfterDraw: 95 * time.Millisecond}}},
+	}
+	show := func() {
+		t.Helper()
+		if err := m.Save(); err != nil {
+			t.Fatal(err)
+		}
+		e.showActivity(true, e.closeSheet)
+		e.paint(testSize)
+	}
+	show()
+	text := sheetText(e)
+	for _, row := range e.sheet.all {
+		text += "\n" + row.note
+	}
+	for _, token := range []string{"launch.scene", "current.scene", "First complete scene", "Previous frame", "#11", "Largest loss", "#12", "95.00 ms", "Window and device", "FPS limiter", "2 / 3", "Signal at largest loss"} {
+		if !strings.Contains(text, token) {
+			t.Fatal("missing", token, text)
+		}
+	}
+	e.closeSheet()
+	m.Startup = &runtimeplay.Startup{Scene: "empty.scene", Status: "waiting_for_view"}
+	m.Diagnosis = &perf.Diagnosis{Scene: "empty.scene", Frames: 3, Status: "ok"}
+	show()
+	if text := sheetText(e); !strings.Contains(text, "active camera") || strings.Index(text, "active camera") > strings.Index(text, "Within budget") || strings.Contains(text, "First image") || strings.Contains(text, "Largest loss") {
+		t.Fatal("misleading startup information", text)
+	}
+	e.closeSheet()
+}
+
 func TestObjectProfilerEngineDiagnosis(t *testing.T) {
 	e := hierarchyStudio(t)
 	source := &profileSource{}

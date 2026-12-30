@@ -211,6 +211,8 @@ In a shared standalone game built with `editor/starter`, request `{"op":"history
 
 Run Studio with `-diagnose` to add the editor's engine diagnosis to shared Play responses. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
 
+If `diagnosis.drop_frames` is positive, compare `largest_drop.frame` with `largest_drop.previous_frame`. Check `drop_signal` and `signal_frames` for recurring patterns. A single `largest_drop.signal` can differ from the pattern behind `next_check`. The slowest frame in the full history can be unrelated. See [simulation time loss](../../diagnostics/GETTING_STARTED.md#investigate-simulation-time-loss) for the interval definitions.
+
 ### Inspect game startup
 
 In a shared standalone game, both `{"op":"history"}` and `{"op":"profile","limit":1}` include `startup` once a frame packet or a first presentation is available. The record always names the launch scene. The active scene and its rolling `diagnosis` can change independently.

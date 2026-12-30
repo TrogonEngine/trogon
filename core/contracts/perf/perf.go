@@ -61,6 +61,8 @@ type FrameStats struct {
 	// Dropped is the simulation time the clock dropped in this frame
 	// instead of catching up (see [core.Clock.Dropped]).
 	Dropped time.Duration `json:"dropped_ns"`
+	// DropInput describes the clock advance only when time was dropped.
+	DropInput DropInput `json:"drop_input,omitzero"`
 
 	// Allocs and AllocBytes are the heap objects and bytes allocated by the
 	// whole process during the frame period. Unless exact counting is on,
@@ -178,6 +180,22 @@ type Source interface {
 	// Frames appends the recorded frames to dst, oldest first, and returns
 	// the extended slice.
 	Frames(dst []FrameStats) []FrameStats
+}
+
+// WindowTiming covers the interval the host passes to the frame clock.
+// AfterDraw runs from the end of the previous presented draw callback to
+// the next update, before any new FPS cap wait. It includes the event loop.
+type WindowTiming struct {
+	Elapsed   time.Duration `json:"elapsed_ns"`
+	AfterDraw time.Duration `json:"after_draw_ns,omitempty"`
+	Limiter   time.Duration `json:"limiter_ns,omitempty"`
+	Idle      time.Duration `json:"idle_ns,omitempty"`
+}
+
+// PacingRecorder is an optional extension of Source. A serial window
+// driver records a sample immediately before its matching FrameUpdate.
+type PacingRecorder interface {
+	RecordPacing(WindowTiming)
 }
 
 // InputPresenter receives one sample per input-bearing image from the host.

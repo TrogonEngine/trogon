@@ -99,9 +99,12 @@ type frameState struct {
 	state          AppState
 	settle         bool // the app state changed and no update half has clamped its delta for it yet
 
-	index uint64        // update halves begun
-	delta time.Duration // the current frame's clamped real delta
-	ticks int           // ticks the current frame has run so far
+	index         uint64        // update halves begun
+	delta         time.Duration // the current frame's clamped real delta
+	inputDelta    time.Duration // before catch-up and transition clamps
+	inputScale    float64       // scale when the clock advanced
+	inputSettling bool          // clamped for an app state transition
+	ticks         int           // ticks the current frame has run so far
 
 	// busy is set while a frame half runs. It is what makes a re-entrant or
 	// concurrent call an error rather than a torn frame. A system that
@@ -168,6 +171,15 @@ func (a *App) FrameConfig() FrameConfig {
 // Ordinary play worlds share the App's tick counter. Step-only worlds keep
 // their own counters. See [World.Tick] and [World.RequestTicks].
 func (a *App) Clock() *Clock { return &a.frame.clock }
+
+// ClockInput reports the elapsed time before clamping, the simulation speed
+// and whether an app state change limited catch-up to one tick. Profilers
+// read this after PreUpdate, once the clock has advanced. A system may
+// already have changed the speed again by the end of the update.
+func (a *App) ClockInput() (elapsed time.Duration, scale float64, settling bool) {
+	f := &a.frame
+	return f.inputDelta, f.inputScale, f.inputSettling
+}
 
 // Events returns the simulation event bus: the bus that [SystemCtx.Emit]
 // and [SystemCtx.Events] use, swapped at the start of every fixed tick. A
@@ -422,6 +434,7 @@ func (a *App) runUpdate(dt time.Duration) error {
 	// The clock advances after PreUpdate, so that a pause, a tick request
 	// or a change of app state made there (they arrive as queued requests
 	// and host events) applies to this frame.
+	f.inputDelta, f.inputScale, f.inputSettling = max(dt, 0), c.TimeScale(), f.settle
 	if f.settle {
 		f.settle = false
 		var more time.Duration

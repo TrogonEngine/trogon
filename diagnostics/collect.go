@@ -23,7 +23,8 @@ type frameRecorder struct {
 	mark       time.Duration // time of the last stage edge
 	drawStart  time.Duration
 	beginState core.AppState
-	dropped    time.Duration // the clock's Dropped at the last update half's end
+	dropped    time.Duration     // the clock's Dropped at the last update half's end
+	pacing     perf.WindowTiming // supplied before this update by a window host
 
 	lastHitch   time.Duration // when the last hitch report was started
 	hitchReport bool          // a report has been started at least once
@@ -36,6 +37,9 @@ type frameRecorder struct {
 }
 
 func (f *frameRecorder) init(exactAllocs bool) { f.alloc.init(exactAllocs) }
+
+// RecordPacing implements [perf.PacingRecorder] on the frame thread.
+func (p *Plugin) RecordPacing(t perf.WindowTiming) { p.frame.pacing = t }
 
 // MeasureUI runs a section on the serial frame driver. Accumulate all
 // update and draw sections, including repeated draws of the same packet.
@@ -133,6 +137,14 @@ func (p *Plugin) updateEnd(c *core.SystemCtx) {
 	d := p.app.Clock().Dropped()
 	f.cur.Dropped = d - f.dropped
 	f.dropped = d
+	if f.cur.Dropped > 0 {
+		elapsed, scale, transition := p.app.ClockInput()
+		f.cur.DropInput = perf.DropInput{
+			Input: elapsed, Accepted: c.Time().Delta, Scale: scale,
+			Limit: p.app.Clock().MaxTicksPerFrame(), Transition: transition, Window: f.pacing,
+		}
+	}
+	f.pacing = perf.WindowTiming{}
 	p.hb.state.Store(uint32(f.cur.State))
 	p.hb.halfStart.Store(0)
 	p.hb.halfEnd.Store(int64(t) + 1)

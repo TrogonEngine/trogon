@@ -331,6 +331,10 @@ Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it 
 
 Launch Studio with `-diagnose` to add **Engine diagnosis** to **Overview** and the JSON snapshot. This reads the last 300 Studio frames, limited to the current scene and mode. It identifies the slowest frame and its longest stage, reports repeated slow frames and memory pressure, and suggests what to inspect next. This history precedes the one-second object sample and includes editor work. For the game alone, run its starter executable with `-diagnose`. See [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game) for thresholds and local reports.
 
+For **Simulation time lost**, compare the largest loss with the preceding frame. **Work / time outside stages** separates the update and draw work from the rest of the period. Check the FPS limiter, idle sleep and the interval after drawing before changing scene assets.
+
+**Standalone game activity** shows the current diagnosis from shared game history. **Game startup** lists the original scene, first image and first complete scene separately. A game without a window view shows guidance for checking the camera.
+
 With `-diagnose`, the standalone game logs up to three objects and the largest loaded asset referenced by the scene on its first memory warning. Search for a logged ID to inspect the object or find the users of an asset. A heap warning ranks estimated RAM. A VRAM warning ranks estimated upload sizes.
 
 For example, if four objects use the same 20 MB texture, each object's estimate includes 5 MB. **Resources** shows the full 20 MB. Reducing the texture resolution can benefit all four objects. Removing one object leaves the other three using the same texture.

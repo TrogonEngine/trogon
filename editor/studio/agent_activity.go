@@ -112,7 +112,18 @@ func (e *studio) showActivity(external bool, back func()) {
 			if p.MemoryWarning {
 				rows = append(rows, sheetRow{label: "Go heap above 512 MiB", icon: "warning", dim: true})
 			}
+			// A running clock can be within budget while the window still
+			// has no image. Put the missing view ahead of healthy frames.
+			var launch []sheetRow
+			if external && log.Startup != nil {
+				launch = e.startupRows(log.Startup)
+				if log.Startup.FirstPresent == 0 {
+					rows = append(rows, launch...)
+					launch = nil
+				}
+			}
 			rows = append(rows, e.diagnosisRows(log.Diagnosis)...)
+			rows = append(rows, launch...)
 		}
 		for i := len(log.Entries) - 1; i >= 0; i-- {
 			m := log.Entries[i]

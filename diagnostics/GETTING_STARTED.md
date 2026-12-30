@@ -74,12 +74,24 @@ Read `src.Stats().Diagnosis` from Go, `stats.diagnosis` from `perf.stats`, or `d
 | `ok` | The frames in this window stayed within the configured limits. |
 | `spike` | Work exceeded `FrameBudget` at least once. |
 | `recurring` | At least 30 frames were observed and at least 10% exceeded the frame budget. |
-| `dropped_time` | The simulation clock dropped time in the window. |
+| `dropped_time` | The simulation clock dropped time outside an application state transition. |
 | `heap_growth` | Four or more consecutive post-GC samples increased by at least 8 MiB in total. Loading a scene can cause this. Repeat with the same content before investigating a leak. |
 | `heap_budget` | Live Go heap after collection exceeded `Config.HeapBudget` in bytes. Zero disables this check. |
 | `vram_budget` | Renderer memory exceeded the device budget. |
 
 Memory warnings take priority over dropped time and frame warnings. The underlying counters stay available. The live heap and renderer memory reflect the entire process and device. Changing scenes clears the timing window but does not free those allocations.
+
+### Investigate simulation time loss
+
+The clock consumes the interval since the last update before running the current ticks. A loss at frame 13 may follow slow work at frame 12. `drop_frames` counts affected frames. `dropped_ns` adds their lost simulation time. `largest_drop` records the largest event, preferring the most recent on a tie. A deliberate one-tick clamp on a focus or visibility change stays in raw frame and lifetime totals and is excluded from this alert.
+
+- Compare `input_ns` and `accepted_ns` before applying `time_scale`. At 60 ticks per second and a limit of four ticks per frame the clock can accept about 66.67 ms of real time. Accelerated simulation can exceed the tick limit even with no input clamp.
+- When the preceding active frame is still in the same scene window, compare `previous_work_ns` with `outside_work_ns`. Their sum is the interval between update starts. A host can supply a different delta, for example during manual playback or display pacing.
+- An instrumented window also reports `window.elapsed_ns` before pacing and may report waits for the FPS limiter, idle sleeps and `after_draw_ns`. The latter spans the end of the last presented draw callback through the next update, including event delivery. It does not isolate GPU execution. These intervals overlap the previous period.
+- `signal` selects a check for this event. A scaled tick overflow takes priority. A window wait longer than half its interval points to `fps_limit`, `idle` or `after_draw`. Otherwise inspect the supplied delta, previous frame work or time outside the stages. Missing adjacent frames leave only the clock evidence.
+- `drop_signal` names the most frequent observation across all affected frames. `signal_frames` counts its occurrences. On a tie, the largest loss wins if its signal is among the tied observations. The recommendation for `dropped_time` follows this frequency so one spike cannot hide a repeating wait.
+
+Saved hitch reports still use update and draw work as the trigger. An idle wait by itself will not write a report. Read the rolling diagnosis or use `-diagnose` for loss alerts.
 
 To inspect object costs, import `github.com/trogonengine/trogon/diagnostics/sceneprofile` and call `sceneprofile.Capture(store, registry)` on the frame thread outside simulation systems. Supply the current `world.Store` and an `assets.Registry`, or nil for a headless world. The snapshot lists all entities, including non-spatial graph hosts, and the full sizes of their referenced assets. Each allocation contributes once to `SceneRAM`. Capture on demand because the operation scans the scene and allocates an owned snapshot. Missing assets stay unloaded.
 
