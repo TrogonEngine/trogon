@@ -95,9 +95,20 @@ func (e *studio) fileImpactSheet(title, note string, rows []sheetRow) {
 			e.painted = image.Point{}
 		}}
 	}
+	// The dependency check finishes asynchronously. A repaint may have
+	// already returned keyboard focus from the file menu to its invoker.
+	a := &e.access
+	focus, scope := a.focus, e.accessScope()
 	e.showSheet(&sheet{name: "used", title: title, note: note, readOnly: true, rowHeight: 46, paintDetail: paintAssetDetail,
 		rows: func(string) []sheetRow { return rows },
 		foot: []popupItem{{action{label: "Close", key: "Esc"}, e.closeSheet}}})
+	if scope == "" && e.sheet != nil {
+		if n := len(a.returns); n > 0 && a.returns[n-1].child == "menu" {
+			a.returns[n-1].child = "sheet"
+		} else if focus != "" {
+			a.returns = append(a.returns, modalReturn{child: "sheet", id: focus})
+		}
+	}
 }
 
 // The review list is informational. Pressing Enter on a file must never
