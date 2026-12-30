@@ -108,11 +108,19 @@ func (g *dynamicGrid) overlap(shapes []shape, lo, hi vec3, mask uint32, offset i
 	}
 	for i := range shapes {
 		s := &shapes[i]
-		if s.layer&mask != 0 && overlaps(lo, hi, s.lo, s.hi) {
+		if s.layer&mask != 0 && s.overlapsBounds(&lo, &hi) {
 			out = append(out, int32(offset+i))
 		}
 	}
 	return out
+}
+
+// Read the bounds in place during linear scans. Reject on the ground
+// plane first, since nearby characters often share the same height.
+func (s *shape) overlapsBounds(lo, hi *vec3) bool {
+	return lo[2] <= s.hi[2] && s.lo[2] <= hi[2] &&
+		lo[0] <= s.hi[0] && s.lo[0] <= hi[0] &&
+		lo[1] <= s.hi[1] && s.lo[1] <= hi[1]
 }
 
 // A local query also checks the preceding cell on each axis, since a

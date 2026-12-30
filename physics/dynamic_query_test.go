@@ -180,3 +180,35 @@ func TestGridRebuildAfterReplacement(t *testing.T) {
 		}
 	}
 }
+
+// Exercise both the small-list scan and the fallback for broad queries.
+// Include exact face touches, other floors, filtered layers and a prefix.
+func TestDynamicScanBounds(t *testing.T) {
+	for _, n := range []int{64, 256} {
+		sp := queryCrowd(n)
+		for i := range sp.dyn {
+			s := &sp.dyn[i]
+			s.layer = 1 << (i % 4)
+			y := float32(i%7 - 3)
+			s.lo[1], s.hi[1] = y, y+1
+		}
+		for i := range sp.dyn {
+			p := sp.dyn[i].hi
+			for _, pad := range []vec3{{}, {1, 0, 2}, {100, 1, 100}} {
+				lo, hi := sub(p, pad), add(p, pad)
+				mask := uint32(i % 16)
+				got := sp.grid.overlap(sp.dyn, lo, hi, mask, 9, []int32{4, 2})
+				want := []int32{4, 2}
+				for j := range sp.dyn {
+					s := &sp.dyn[j]
+					if s.layer&mask != 0 && overlaps(lo, hi, s.lo, s.hi) {
+						want = append(want, int32(9+j))
+					}
+				}
+				if !slices.Equal(got, want) {
+					t.Fatalf("n=%d lo=%v hi=%v mask=%d: got %v, want %v", n, lo, hi, mask, got, want)
+				}
+			}
+		}
+	}
+}
