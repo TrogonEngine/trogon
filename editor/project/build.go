@@ -50,20 +50,30 @@ type Build struct {
 	Step    func(text string, done, total int) // optional; total is 0 if nobody can tell
 }
 
+// BuildFolders resolves both paths and checks the destination before any
+// files are written. Studio can report the same error in its folder picker.
+func BuildFolders(root, out string) (string, string, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return "", "", err
+	}
+	out, err = filepath.Abs(out)
+	if err != nil {
+		return "", "", err
+	}
+	if inside(root, out) {
+		return "", "", errors.New("choose a folder outside the project")
+	}
+	return root, out, nil
+}
+
 // Run builds the program of the project. That can run code the project
 // brought along, so only call it for a project that the person trusts. It
 // returns the new folder, or removes what it began.
 func (b Build) Run(ctx context.Context) (folder string, err error) {
-	root, err := filepath.Abs(b.Root)
+	root, out, err := BuildFolders(b.Root, b.Out)
 	if err != nil {
 		return "", err
-	}
-	out, err := filepath.Abs(b.Out)
-	if err != nil {
-		return "", err
-	}
-	if inside(root, out) {
-		return "", errors.New("choose a folder outside the project")
 	}
 	src, err := os.OpenRoot(root)
 	if err != nil {
@@ -102,12 +112,6 @@ func (b Build) Run(ctx context.Context) (folder string, err error) {
 	if web {
 		program = "game.wasm"
 	}
-	if !mobile {
-		b.step("Building the program", 0, 0)
-		if err := b.compile(ctx, filepath.Join(tmp, program)); err != nil {
-			return "", err
-		}
-	}
 	data := tmp
 	if web || mobile {
 		data = filepath.Join(tmp, "data")
@@ -131,6 +135,18 @@ func (b Build) Run(ctx context.Context) (folder string, err error) {
 	}
 	if err := dst.Close(); err != nil { // Windows renames no open folder
 		return "", err
+	}
+	// Validate the actual copy, including prefab overrides, so an edit made
+	// during the Go build cannot change which scripts the game will see.
+	b.step("Checking entity scripts", 0, 0)
+	if err := checkGameScripts(ctx, data, files); err != nil {
+		return "", err
+	}
+	if !mobile {
+		b.step("Building the program", 0, 0)
+		if err := b.compile(ctx, filepath.Join(tmp, program)); err != nil {
+			return "", err
+		}
 	}
 	if mobile || web {
 		if err = b.portable(ctx, tmp, files); err != nil {
@@ -237,6 +253,9 @@ func gameFiles(files fs.FS) ([]string, error) {
 			return nil
 		case !d.Type().IsRegular():
 			return fmt.Errorf("%s is a link. Put the file itself into the project", name)
+		case path.Dir(name) == "tools" && path.Ext(name) == ".tmod":
+			// Project transform tools only run in Studio. Keep game and mod scripts elsewhere.
+			return nil
 		case strings.HasSuffix(name, ".screen.scenario.json"), path.Ext(name) == ".go" || slices.Contains([]string{"go.mod", "go.sum", "go.work", "go.work.sum"}, d.Name()):
 			return nil
 		}

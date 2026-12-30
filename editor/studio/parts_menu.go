@@ -42,7 +42,7 @@ var needs = map[string]string{
 func addable(ct *world.ComponentType) bool {
 	name := ct.Name()
 	return !hiddenPart(name) && editablePart(ct) && !strings.HasPrefix(name, "map2d.") && !strings.HasPrefix(name, "worlds.") &&
-		name != "gameplay.graph" && name != "physics.compound"
+		!strings.HasPrefix(name, "gameplay.") && name != "physics.compound"
 }
 
 // onlyOne reports whether a scene has a single one of a component.
@@ -68,6 +68,11 @@ func (e *studio) addPartMenu(at image.Point) {
 	}
 	st, objects := e.store(), e.selectedObjects()
 	l := &listBox{hint: "Search components", none: "No component with this name", index: 0}
+	// The picker validates the source first. Adding a default script
+	// component would leave an empty file reference in the scene.
+	if e.canEntityScript() == nil && slices.ContainsFunc(e.subjects(), func(id uuid.UUID) bool { return e.linkedScript(id) == "" }) {
+		l.items = append(l.items, listItem{icon: "text", label: "Entity script (.tmod)", note: "Gameplay", words: "script tmod controller", do: e.entityScripts})
+	}
 	for i := range st.Types().Len() {
 		ct := st.Types().At(i)
 		if !addable(ct) || e.onlyOne(ct.ID()) && (len(objects) > 1 || e.sceneHas(ct.ID())) ||
@@ -266,7 +271,7 @@ func (e *studio) partMenu(ct *world.ComponentType, at image.Point) {
 	e.showMenu(name, at, []popupItem{
 		{action{icon: "import-asset", label: "Copy", off: off || ct.Name() == "gameplay.graph"}, func() { e.copyPart(ct) }},
 		{action{icon: "add", label: paste, off: fixed || e.canPastePart() != nil}, e.pastePart},
-		{action{icon: "undo", label: reset, off: off || ct.Name() == "gameplay.graph" || ct.ID() == gfx.SceneImpostorComponentID}, func() { e.resetPart(ct) }},
+		{action{icon: "undo", label: reset, off: off || ct.Name() == "gameplay.graph" || ct.Name() == "gameplay.script" || ct.ID() == gfx.SceneImpostorComponentID}, func() { e.resetPart(ct) }},
 		{action{icon: "selection", label: top, off: ct.ID() == world.TransformComponentID}, func() { e.keepOnTop(ct) }},
 		{action{icon: "trash", label: "Remove", off: fixed || ct.ID() == world.TransformComponentID}, func() { e.removePart(ct) }},
 	})

@@ -49,6 +49,7 @@ const (
 // playControl is the state of the game being played. It is used on the App
 // goroutine only.
 type playControl struct {
+	agentID  string
 	owner    uint32 // the session that plays, 0 for none
 	paused   bool   // the clock before
 	accepted core.SourceMask
@@ -105,7 +106,7 @@ func (c *playControl) wrote(st agent.PlayStep) {
 // and one that was asked for when a call broke off.
 func (c *playControl) catchUp(tick uint64) {
 	if c.call != nil {
-		c.call.cut()
+		c.call.cut("interrupted")
 	}
 	if tick > c.runTick {
 		st := c.last
@@ -143,6 +144,10 @@ func (p *Plugin) watchPlayer(ctx *core.SystemCtx) {
 		c.runTick = in.Tick()
 	}
 }
+
+// Playing reports whether a session owns the game controls. Call between
+// frames on the App goroutine only.
+func (p *Plugin) Playing() bool { return p.play.owner != 0 }
 
 func (p *Plugin) playable() (*agent.Playable, error) {
 	g, ok := p.app.Resource[*agent.Playable]()
@@ -190,6 +195,7 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 		return nil, &apiError{code: core.CodeBusy, retry: 100 * time.Millisecond, msg: "a sim.* call is stepping the clock"}
 	}
 	clk, in := p.app.Clock(), p.app.Input()
+	c.agentID = s.agentID
 	c.owner, c.paused, c.accepted = s.id, clk.Paused(), in.Accepted()
 	clk.SetPaused(true)
 	in.SetAccepted(core.Sources(core.SourceAgent))
@@ -216,6 +222,9 @@ func (p *Plugin) releaseGame(id uint32) {
 	c.hands.Drop()
 	p.app.Input().SetAccepted(c.accepted) // releases what was held
 	p.app.Clock().SetPaused(c.paused)
+	if g, _ := p.app.Resource[*agent.Playable](); g != nil && g.Activity != nil {
+		g.Activity(agent.PlayActivity{Method: agent.MethodPlayRelease, Session: id, Agent: c.agentID})
+	}
 }
 
 // retirePlayer gives the game and its input back at the next safe point, for a
@@ -231,21 +240,24 @@ func (p *Plugin) retirePlayer(id uint32) {
 
 // playCall plays the steps of play.do, or of one plan of play.try.
 type playCall struct {
-	p     *Plugin
-	s     *session
-	steps []agent.PlayStep
-	stop  []string
-	see   []string
-	res   *agent.PlayResult
-	tests []*plays.Test // by step
-	allow *int          // ticks left for this call and its fellows
-	began uint64        // events before the call
-	step  int
-	left  int // ticks of the step
-	first bool
-	asked bool   // a tick was asked for and not yet counted
-	due   uint64 // the tick asked for
-	now   uint64 // the last tick seen
+	p       *Plugin
+	s       *session
+	steps   []agent.PlayStep
+	stop    []string
+	see     []string
+	res     *agent.PlayResult
+	tests   []*plays.Test // by step
+	allow   *int          // ticks left for this call and its fellows
+	began   uint64        // events before the call
+	step    int
+	left    int // ticks of the step
+	first   bool
+	asked   bool   // a tick was asked for and not yet counted
+	due     uint64 // the tick asked for
+	now     uint64 // the last tick seen
+	observe func(agent.PlayActivity)
+	picture bool
+	film    int
 }
 
 // newPlayCall checks all that can be checked without the game.
@@ -301,6 +313,7 @@ func (p *Plugin) playDo(ctx context.Context, c *conn, params json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
+	call.picture, call.film = prm.Picture, prm.Film
 	if err := p.do(ctx, func() error {
 		if prm.Picture || prm.Film > 0 {
 			if err := p.draws(); err != nil {
@@ -414,17 +427,27 @@ func (c *playCall) start() error {
 	c.due = c.p.app.Clock().Tick()
 	pc.catchUp(c.due)
 	pc.call = c
+	c.observe = g.Activity
 	return nil
+}
+
+func (c *playCall) notifyStep(ended string) {
+	if c.observe != nil {
+		c.observe(agent.PlayActivity{Method: agent.MethodPlayDo, Session: c.s.id, Agent: c.s.agentID,
+			Step: &c.steps[c.step], Index: c.step + 1, Count: len(c.steps),
+			Ended: ended, Picture: c.picture, Film: c.film})
+	}
 }
 
 // cut ends the call where it is, and writes down the part of its step that
 // was played.
-func (c *playCall) cut() {
+func (c *playCall) cut(why string) {
 	pc := &c.p.play
 	pc.call = nil
 	if c.step < 0 || c.step >= len(c.steps) {
 		return
 	}
+	c.notifyStep(why)
 	st := c.steps[c.step]
 	n := st.Ticks - c.left
 	if c.asked {
@@ -524,6 +547,7 @@ func (p *Plugin) press(g *agent.Playable, st *agent.PlayStep, first bool) error 
 
 // passed writes down the finished step and reports whether it was the last.
 func (c *playCall) passed() bool {
+	c.notifyStep(agent.PlayDone)
 	c.p.play.wrote(c.steps[c.step])
 	c.res.Steps++
 	c.step++
@@ -536,6 +560,7 @@ func (c *playCall) next(g *agent.Playable) error {
 	for {
 		st := &c.steps[c.step]
 		c.left, c.first = st.Ticks, true
+		c.notifyStep("")
 		if !plays.Skips(st) {
 			return nil
 		}
@@ -562,7 +587,7 @@ func (c *playCall) met(g *agent.Playable) (bool, error) {
 }
 
 func (c *playCall) end(g *agent.Playable, why string) error {
-	c.cut()
+	c.cut(why)
 	c.res.Ended = why
 	return c.p.playState(c.s, g, c.see, c.res)
 }
@@ -642,7 +667,13 @@ func (p *Plugin) playLook(ctx context.Context, c *conn, params json.RawMessage) 
 		for _, k := range g.Knobs {
 			res.Knobs = append(res.Knobs, agent.PlayKnobValue{Name: k.Name, About: k.About, Value: k.Get(), Min: k.Min, Max: k.Max})
 		}
-		return p.playState(c.sess, g, prm.See, res)
+		if err := p.playState(c.sess, g, prm.See, res); err != nil {
+			return err
+		}
+		if g.Activity != nil {
+			g.Activity(agent.PlayActivity{Method: agent.MethodPlayLook, Session: c.sess.id, Agent: c.sess.agentID, Picture: prm.Picture})
+		}
+		return nil
 	})
 	if err == nil && prm.Picture {
 		p.playPicture(ctx, c.sess, prm.Width, res)
@@ -676,6 +707,9 @@ func (p *Plugin) playMark(ctx context.Context, c *conn, params json.RawMessage) 
 			res.Dropped = pc.marks[0].id
 			pc.marks = slices.Delete(pc.marks, 0, 1)
 		}
+		if g.Activity != nil {
+			g.Activity(agent.PlayActivity{Method: agent.MethodPlayMark, Session: c.sess.id, Agent: c.sess.agentID, Mark: m.id})
+		}
 		return p.playState(c.sess, g, nil, res)
 	})
 }
@@ -700,7 +734,7 @@ func (p *Plugin) playBack(ctx context.Context, c *conn, params json.RawMessage) 
 	}); err != nil {
 		return nil, err
 	}
-	if err := p.rewind(ctx, m); err != nil {
+	if err := p.rewind(ctx, m, agent.PlayActivity{Method: agent.MethodPlayBack, Session: c.sess.id, Agent: c.sess.agentID, Mark: m.id}); err != nil {
 		return nil, err
 	}
 	return res, p.do(ctx, func() error {
@@ -716,7 +750,7 @@ func (p *Plugin) playBack(ctx context.Context, c *conn, params json.RawMessage) 
 // brings the picture back too: what is drawn follows from the state only as
 // the game runs. The controls go back first, so that the game sees in that
 // tick how what was held at the mark is let go, as it will in the saved run.
-func (p *Plugin) rewind(ctx context.Context, m playMark) error {
+func (p *Plugin) rewind(ctx context.Context, m playMark, activity agent.PlayActivity) error {
 	var due uint64
 	if err := p.do(ctx, func() error {
 		g, err := p.playable()
@@ -746,6 +780,9 @@ func (p *Plugin) rewind(ctx context.Context, m playMark) error {
 		due = p.app.Clock().Tick() + 1
 		pc.run, pc.runTick = m.run, due
 		pc.wrote(agent.PlayStep{Ticks: 1})
+		if activity.Method != "" && g.Activity != nil {
+			g.Activity(activity)
+		}
 		p.app.Clock().RequestTicks(1)
 		return nil
 	}); err != nil {
@@ -816,9 +853,9 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		return nil, err
 	}
 	res := &agent.PlayTryResult{Tried: []agent.PlayTried{}}
-	for _, call := range calls {
+	for i, call := range calls {
 		// Every plan starts as play.do will after this call.
-		if err = p.rewind(ctx, here); err != nil {
+		if err = p.rewind(ctx, here, agent.PlayActivity{Method: agent.MethodPlayTry, Session: c.sess.id, Agent: c.sess.agentID, Index: i + 1, Count: len(calls)}); err != nil {
 			break
 		}
 		if err = p.do(ctx, func() error { return p.forget(c.sess) }); err != nil {
@@ -837,7 +874,7 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 	// its deadline, its session or what the session may change.
 	home, cancel := context.WithTimeout(context.Background(), 2*playMargin)
 	defer cancel()
-	err = errors.Join(err, p.rewind(home, here), p.do(home, func() error {
+	err = errors.Join(err, p.rewind(home, here, agent.PlayActivity{Method: agent.MethodPlayTry, Session: c.sess.id, Agent: c.sess.agentID, Count: len(res.Tried)}), p.do(home, func() error {
 		res.Tick = p.app.Clock().Tick()
 		return p.forget(c.sess)
 	}))
@@ -965,11 +1002,43 @@ func (p *Plugin) pictureAccess(s *session, on bool, width int) error {
 
 // draws returns an error if the host cannot draw the game.
 func (p *Plugin) draws() error {
+	if g, _ := p.app.Resource[*agent.Playable](); g != nil && g.View != nil {
+		return nil
+	}
 	r, _ := p.app.Resource[gfx.Renderer]()
 	if packets, _ := p.app.Resource[*gfx.Packets](); r == nil || packets == nil {
 		return errorf(core.CodeInvalid, "this host draws no pictures; the state says what is there")
 	}
 	return nil
+}
+
+// Bound the allocation and charge the session before calling into the host.
+// A pending picture may be retried without ever repeating the input.
+func (p *Plugin) capturePlayView(s *session, v agent.PlayView, width int) (*image.RGBA, error) {
+	src := v.Size()
+	if src.X <= 0 || src.Y <= 0 || src.X > 16384 || src.Y > 16384 {
+		return nil, errorf(core.CodeInvalid, "the game's picture has no usable size")
+	}
+	w := min(src.X, width, p.limits.MaxCaptureWidth)
+	h := max(1, src.Y*w/src.X)
+	if h > p.limits.MaxCaptureHeight {
+		h = p.limits.MaxCaptureHeight
+		w = max(1, src.X*h/src.Y)
+	}
+	if err := s.pixels.take(min(int64(w*h), p.limits.CapturePixels.Burst), p.now(), "capture pixels"); err != nil {
+		return nil, err
+	}
+	img, err := v.Capture(image.Pt(w, h))
+	if err != nil {
+		return nil, err
+	}
+	if img == nil {
+		return nil, &apiError{code: core.CodeBusy, retry: 50 * time.Millisecond, msg: "waiting for the game view to be ready"}
+	}
+	if img.Rect != image.Rect(0, 0, w, h) {
+		return nil, errorf(core.CodeInvalid, "the host returned an unexpected game picture size")
+	}
+	return img, nil
 }
 
 // playImage draws the last frame of the game again, at its own size since
@@ -979,6 +1048,10 @@ func (p *Plugin) playImage(ctx context.Context, s *session, width int) (*image.R
 	err := p.do(ctx, func() error {
 		g, err := p.playable()
 		if err != nil {
+			return err
+		}
+		if g.View != nil {
+			img, err = p.capturePlayView(s, g.View, width)
 			return err
 		}
 		if err := p.draws(); err != nil {

@@ -136,16 +136,19 @@ func (e *studio) sortAssets(by assetSort) {
 	e.saveAssetKeep()
 }
 
+// setAssetMode keeps the current file in view after the columns change.
+func (e *studio) setAssetMode(mode assetMode) {
+	e.assetKeep.Mode = mode
+	e.assetPanel.list.top, e.assetPanel.list.reveal = 0, true
+	e.saveAssetKeep()
+}
+
 // assetViewMenu holds how the panel looks.
 func (e *studio) assetViewMenu(at image.Point) {
 	k := &e.assetKeep
 	var items []popupItem
 	for i, m := range assetModes {
-		items = append(items, popupItem{action{icon: m.icon, label: m.name, mark: k.Mode == assetMode(i)}, func() {
-			k.Mode = assetMode(i)
-			e.assetPanel.list.top, e.assetPanel.list.reveal = 0, true
-			e.saveAssetKeep()
-		}})
+		items = append(items, popupItem{action{icon: m.icon, label: m.name, mark: k.Mode == assetMode(i)}, func() { e.setAssetMode(assetMode(i)) }})
 	}
 	for i, name := range assetSorts {
 		a := action{icon: noIcon, label: "Sort by " + strings.ToLower(name), mark: k.Sort == assetSort(i), rule: i == 0}

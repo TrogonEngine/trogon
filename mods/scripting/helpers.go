@@ -34,6 +34,7 @@ func bodyLimits(body *ast.BlockStmt, slots int) limits {
 }
 
 type helper struct {
+	sourceMap
 	body   *ast.BlockStmt
 	params []string
 	busy   bool
@@ -48,7 +49,7 @@ func numeric(t ast.Expr) bool {
 
 // Register every signature first so calls can refer to later declarations.
 // Compile unused helpers too, including their full graphs and numeric bounds.
-func compileHelpers(file *ast.File, api API, actions Actions, initial Values) (map[string]*helper, error) {
+func compileHelpers(src sourceMap, file *ast.File, api API, actions Actions, initial Values) (map[string]*helper, error) {
 	helpers := map[string]*helper{}
 	for _, d := range file.Decls {
 		fn, ok := d.(*ast.FuncDecl)
@@ -60,20 +61,20 @@ func compileHelpers(file *ast.File, api API, actions Actions, initial Values) (m
 		_, action := actions[name]
 		_, variable := initial[name]
 		if event || action || variable || name == "_" || len(name) > 64 || name == "subject" || builtinArity(name) > 0 || helpers[name] != nil {
-			return nil, fmt.Errorf("invalid, reserved or duplicate helper %q", name)
+			return nil, src.at(fn.Name.Pos()).wrap(fmt.Errorf("invalid, reserved or duplicate helper %q", name))
 		}
 		results := fn.Type.Results.List
 		if fn.Recv != nil || fn.Type.TypeParams != nil || fn.Body == nil || len(results) != 1 || len(results[0].Names) != 0 || !numeric(results[0].Type) {
-			return nil, fmt.Errorf("%s: expected func helper(args number) number { ... }", name)
+			return nil, src.at(fn.Pos()).wrap(fmt.Errorf("%s: expected func helper(args number) number { ... }", name))
 		}
-		helper := &helper{body: fn.Body}
+		helper := &helper{sourceMap: src, body: fn.Body}
 		for _, param := range fn.Type.Params.List {
 			if !numeric(param.Type) || len(param.Names) == 0 || len(helper.params)+len(param.Names) > maxArgs {
-				return nil, fmt.Errorf("%s: expected up to %d named number parameters", name, maxArgs)
+				return nil, src.at(param.Pos()).wrap(fmt.Errorf("%s: expected up to %d named number parameters", name, maxArgs))
 			}
 			for _, id := range param.Names {
 				if id.Name == "_" || len(id.Name) > 64 || slices.Contains(helper.params, id.Name) {
-					return nil, fmt.Errorf("%s: invalid or duplicate parameter %q", name, id.Name)
+					return nil, src.at(id.Pos()).wrap(fmt.Errorf("%s: invalid or duplicate parameter %q", name, id.Name))
 				}
 				helper.params = append(helper.params, id.Name)
 			}
@@ -102,10 +103,10 @@ func (h *helper) compile(helpers map[string]*helper) error {
 		ret, _ = body[len(body)-1].(*ast.ReturnStmt)
 	}
 	if ret == nil || len(ret.Results) != 1 {
-		return errors.New("numeric helper must end with a single return value")
+		return h.at(h.body.Rbrace).wrap(errors.New("numeric helper must end with a single return value"))
 	}
 	// Only the parameters, locals and other pure helpers are in scope.
-	c := compiler{names: h.params, helpers: helpers, limits: bodyLimits(h.body, len(h.params))}
+	c := compiler{sourceMap: h.sourceMap, names: h.params, helpers: helpers, limits: bodyLimits(h.body, len(h.params))}
 	steps, err := c.sequence(body[:len(body)-1])
 	if err != nil {
 		return err
@@ -125,17 +126,17 @@ func (h *helper) compile(helpers map[string]*helper) error {
 
 func builtinArity(name string) int {
 	switch name {
-	case "abs":
+	case "abs", "round", "ceil", "floor":
 		return 1
-	case "min", "max":
+	case "min", "max", "snap":
 		return 2
-	case "clamp":
+	case "clamp", "lerp":
 		return 3
 	}
 	return 0
 }
 
-func (h *compiler) numericCall(name string, list []ast.Expr) (expression, error) {
+func (h *compiler) numericCall(at location, name string, list []ast.Expr) (expression, error) {
 	arity := builtinArity(name)
 	fn := h.helpers[name]
 	if fn != nil {
@@ -155,8 +156,31 @@ func (h *compiler) numericCall(name string, list []ast.Expr) (expression, error)
 		args[i] = x
 	}
 	switch name {
-	case "abs":
-		return func(f *frame) float64 { return math.Abs(args[0](f)) }, nil
+	case "abs", "round", "ceil", "floor":
+		fn := math.Abs
+		switch name {
+		case "round":
+			fn = math.Round
+		case "ceil":
+			fn = math.Ceil
+		case "floor":
+			fn = math.Floor
+		}
+		return func(f *frame) float64 { return fn(args[0](f)) }, nil
+	case "snap":
+		return func(f *frame) float64 {
+			x, step := args[0](f), args[1](f)
+			if step <= 0 {
+				f.fail(at, "snap step must be positive")
+				return 0
+			}
+			return f.checked(at, math.Round(x/step)*step)
+		}, nil
+	case "lerp":
+		return func(f *frame) float64 {
+			a, b, t := args[0](f), args[1](f), args[2](f)
+			return f.checked(at, a+(b-a)*t)
+		}, nil
 	case "min":
 		return func(f *frame) float64 { return min(args[0](f), args[1](f)) }, nil
 	case "max":
@@ -165,7 +189,7 @@ func (h *compiler) numericCall(name string, list []ast.Expr) (expression, error)
 		return func(f *frame) float64 {
 			value, lo, hi := args[0](f), args[1](f), args[2](f)
 			if lo > hi {
-				f.invalid = true
+				f.fail(at, "clamp bounds are reversed")
 				return 0
 			}
 			return min(max(value, lo), hi)

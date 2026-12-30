@@ -1,0 +1,15 @@
+// Move one metre up and back from the starting height.
+var base = 0
+var phase = 0
+
+func init() {
+    base = y
+}
+
+func update() {
+    phase += dt
+    if phase >= 2 { phase -= 2 }
+    t := 1 - abs(1 - phase)
+    // Ease in and out at the two stops.
+    y = base + t * t * (3 - 2 * t)
+}

@@ -115,12 +115,27 @@ func (e *studio) gizmoFrame(size image.Point) (gizmoFrame, bool) {
 	return g, g.project(g.pivot).In(vp)
 }
 
-func (g gizmoFrame) project(point vec) image.Point {
+func (g gizmoFrame) projected(point vec) axisPoint {
 	q := g.inverse.Rotate(point.Sub(g.eye))
 	vp := g.viewport
 	k := g.focal / -q[2]
-	return image.Pt(int(math.Round(float64(float32(vp.Min.X+vp.Max.X)/2+q[0]*k))),
-		int(math.Round(float64(float32(vp.Min.Y+vp.Max.Y)/2-q[1]*k))))
+	return axisPoint{float32(vp.Min.X+vp.Max.X)/2 + q[0]*k, float32(vp.Min.Y+vp.Max.Y)/2 - q[1]*k}
+}
+
+func (g gizmoFrame) project(point vec) image.Point {
+	return axisPixel(g.projected(point))
+}
+
+const ringSteps = 72
+
+func (g gizmoFrame) ring(axis int) [ringSteps]axisPoint {
+	a, b := g.axes[(axis+1)%3], g.axes[(axis+2)%3]
+	var pts [ringSteps]axisPoint
+	for j := range pts {
+		s, c := math.Sincos(2 * math.Pi * float64(j) / ringSteps)
+		pts[j] = g.projected(g.pivot.Add(a.Mul(g.radius * float32(c))).Add(b.Mul(g.radius * float32(s))))
+	}
+	return pts
 }
 
 type handleKind int
@@ -171,11 +186,11 @@ func (g gizmoFrame) paths(mode gizmoMode) []handlePath {
 					point(l, l), point(l, h), point(h, h), point(h, l), point(l, l)}})
 			}
 		} else if mode == turnHandles {
-			var ring []image.Point
-			for j := 0; j <= 72; j++ {
-				s, c := math.Sincos(2 * math.Pi * float64(j) / 72)
-				ring = append(ring, point(float32(c), float32(s)))
+			ring := make([]image.Point, ringSteps+1)
+			for j, q := range g.ring(i) {
+				ring[j] = axisPixel(q)
 			}
+			ring[ringSteps] = ring[0]
 			paths = append(paths, handlePath{transformHandle{ringHandle, i}, ring})
 		}
 	}
@@ -213,22 +228,27 @@ func (e *studio) grabHandle(pt, size image.Point) bool {
 	if !ok || !pt.In(g.viewport) {
 		return false
 	}
-	// The axes meet here. Leave the middle of the object for a free drag.
-	if c := pt.Sub(g.project(g.pivot)); e.handles == moveHandles && c.X*c.X+c.Y*c.Y < 9*9 {
-		return false
-	}
-	best := 7.0
-	var hit transformHandle
-	for _, path := range g.paths(e.handles) {
-		if d := path.distance(pt); d < best {
-			hit, best = path.transformHandle, d
-		}
-	}
-	if best == 7 {
+	hit, ok := g.handleAt(e.handles, g.paths(e.handles), pt)
+	if !ok {
 		return false
 	}
 	e.beginTransform(g, hit, pt)
 	return true
+}
+
+func (g gizmoFrame) handleAt(mode gizmoMode, paths []handlePath, pt image.Point) (transformHandle, bool) {
+	// The axes meet here. Leave the middle of the object for a free drag.
+	if c := pt.Sub(g.project(g.pivot)); mode == moveHandles && c.X*c.X+c.Y*c.Y < 9*9 {
+		return transformHandle{}, false
+	}
+	best := 7.0
+	var hit transformHandle
+	for _, path := range paths {
+		if d := path.distance(pt); d < best {
+			hit, best = path.transformHandle, d
+		}
+	}
+	return hit, best < 7
 }
 
 func (e *studio) paintGizmo(p painter) {
@@ -236,43 +256,52 @@ func (e *studio) paintGizmo(p painter) {
 	if !ok {
 		return
 	}
-	fill := func(r image.Rectangle, col uint32) {
-		if r = r.Intersect(g.viewport); !r.Empty() {
-			p.fill(r, col)
+	paths := g.paths(e.handles)
+	var target transformHandle
+	var active bool
+	if d := e.drag; d != nil && d.transform != nil {
+		target, active = d.transform.handle, true
+	} else if p.over(g.viewport) {
+		target, active = g.handleAt(e.handles, paths, e.mouse)
+	}
+	pivot := g.project(g.pivot)
+	bounds := image.Rectangle{Min: pivot, Max: pivot.Add(image.Pt(1, 1))}
+	for _, path := range paths {
+		for _, pt := range path.points {
+			bounds = bounds.Union(image.Rectangle{Min: pt, Max: pt.Add(image.Pt(1, 1))})
 		}
 	}
-	for _, path := range g.paths(e.handles) {
-		ink := [3]uint32{theme.AxisX, theme.AxisY, theme.AxisZ}[path.axis]
+	l := p.axisLayer(bounds.Inset(-11).Intersect(g.viewport))
+	// Plane handles sit behind the arrows. Their visible fill is inset
+	// slightly, while the full projected quad is still draggable.
+	for _, path := range paths {
+		if path.kind == planeHandle {
+			l.plane(path, active && target == path.transformHandle)
+		}
+	}
+	for _, path := range paths {
+		hot := active && target == path.transformHandle
+		ink := axisColor(path.axis)
 		if path.kind == uniformHandle {
 			ink = theme.Bright
 		}
-		if d := e.drag; d != nil && d.transform != nil && d.transform.handle == path.transformHandle {
+		if hot {
 			ink = theme.Orange
 		}
-		for _, width := range []int{2, 1} {
-			color := ink
-			if width == 2 {
-				color = theme.Edge
-			}
-			for i, q := range path.points[1:] {
-				strokeSegment(fill, g.viewport, path.points[i], q, width, color)
-			}
-		}
-		if path.kind != planeHandle && path.kind != ringHandle {
-			q := path.points[1]
-			box := image.Rect(q.X-10, q.Y-10, q.X+11, q.Y+11)
-			if !box.In(g.viewport) {
-				continue
-			}
-			if path.kind == axisHandle {
-				p.box(box, 10, theme.Edge, ink)
-				p.put(box, "XYZ"[path.axis:path.axis+1], theme.Small, ink, true, alignMid)
-			} else {
-				p.box(box.Inset(2), 2, theme.Edge, ink)
-				fill(box.Inset(6), ink)
-			}
+		switch path.kind {
+		case axisHandle:
+			l.arrow(path.points[0], path.points[1], ink, hot)
+		case stretchHandle, uniformHandle:
+			a, b := axisAt(path.points[0]), axisAt(path.points[1])
+			l.stroke(a, b, 2.8, theme.Edge, 142)
+			l.stroke(a, b, 1.55, ink, 255)
+			l.square(b, 5.5, theme.Edge)
+			l.square(b, 4.5, ink)
+		case ringHandle:
+			l.rotationRing(g.ring(path.axis), ink, hot)
 		}
 	}
+	l.draw(&e.handleImage)
 }
 
 // A small status readout works even where the viewport is too narrow for labels.

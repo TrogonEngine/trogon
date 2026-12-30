@@ -17,6 +17,7 @@ var partNames = map[string]string{
 	"physics.body": "Rigid body", "physics.character": "Character body", "physics.compound": "Collider parts",
 	"world.transform": "Transform", "map2d.body": "2D body", "map2d.movement": "2D movement", "map2d.platform": "2D platform",
 	"map2d.polygon": "2D polygon", "map2d.projection": "2D projection", "gameplay.graph": "Gameplay",
+	"gameplay.script": "Entity script (.tmod)",
 }
 
 var partTips = map[string]string{

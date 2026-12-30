@@ -1,0 +1,8 @@
+// Multiply the existing dimensions, preserving proportions.
+var factor = 1.25
+
+func move() {
+    sx *= factor
+    sy *= factor
+    sz *= factor
+}

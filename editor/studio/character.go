@@ -415,7 +415,11 @@ func (e *studio) paintCharacter(p painter) {
 		p.button(image.Rect(pad, bottom+pad, dock.Max.X-pad, bottom+pad+ctlH), action{icon: "refresh", label: "Next part", key: "]"}, press(platform.KeyRightBracket, false))
 		bottom -= ctlH + 5
 		split := dock.Dx() / 2
-		p.button(image.Rect(pad, bottom+pad, split-2, bottom+pad+ctlH), action{label: "Review", key: "J", off: c.clips != nil}, button{field: "reimport/open", do: e.reviewCharacter})
+		review := action{label: "Review", key: "J", off: c.clips != nil}
+		if p.actionWidth(review) > split-2-pad {
+			review.key = ""
+		}
+		p.button(image.Rect(pad, bottom+pad, split-2, bottom+pad+ctlH), review, button{field: "reimport/open", do: e.reviewCharacter})
 		if c.stage != nil {
 			p.button(image.Rect(pad, bottom+pad-ctlH-5, dock.Max.X-pad, bottom+pad-5), action{icon: "person", label: "Back to the stage", key: "Esc", primary: true}, button{field: "stage/return", do: e.closeBuild})
 		}
@@ -493,8 +497,10 @@ func (e *studio) paintMorphs(p painter, dock image.Rectangle, slot string) {
 		}
 	}
 	part, worn := asm.Slot(slot)
-	p.text(image.Rect(x0, y+14, x1, y+38), humanize(slot), theme.Title, theme.Bright, true)
-	p.text(image.Rect(x0, y+40, x1, y+58), attach, theme.Caption, theme.Quiet, false)
+	p.box(image.Rect(x0, y+15, x0+36, y+51), 8, theme.Selected, theme.Selected)
+	p.icon("person", x0+18, y+33, 19, theme.Jade)
+	p.text(image.Rect(x0+48, y+9, x1, y+34), humanize(slot), theme.Title, theme.Bright, true)
+	p.text(image.Rect(x0+48, y+37, x1, y+55), attach, theme.Caption, theme.Soft, false)
 	y += 66
 	if worn {
 		for _, s := range []string{part.ID, part.Rights} {
@@ -518,19 +524,33 @@ func (e *studio) paintMorphs(p painter, dock image.Rectangle, slot string) {
 	}
 	if e.play == nil && c.clips == nil && len(asm.FaceMorphs()) > 0 && bottom-y >= rowH+2*(ctlH+5) {
 		bottom -= 2 * (ctlH + 5)
+		// Give each slot a number of its own. Long translated verbs need only
+		// fit once on each row, even in the narrowest inspector.
+		start := x0 + max(68, (x1-x0)/3)
+		p.hline(dock.Min.X, dock.Max.X, bottom, theme.Seam)
+		p.text(image.Rect(x0, bottom+5, start-4, bottom+5+ctlH), "Save", theme.Small, theme.Soft, true)
+		p.text(image.Rect(x0, bottom+10+ctlH, start-4, bottom+10+2*ctlH), "Apply", theme.Small, theme.Soft, true)
 		for i := range 3 {
 			key := platform.Key1 + platform.Key(i)
-			left, right := x0+(x1-x0)*i/3, x0+(x1-x0)*(i+1)/3-3
+			left, right := start+(x1-start)*i/3, start+(x1-start)*(i+1)/3-3
 			stored := len(c.ed.Preset().Faces[i+1]) > 0
 			label := fmt.Sprintf("Store %d", i+1)
 			if stored {
 				label = fmt.Sprintf("Replace %d", i+1)
 			}
-			p.button(image.Rect(left, bottom+5, right, bottom+5+ctlH), action{label: label}, press(key, true))
-			p.button(image.Rect(left, bottom+10+ctlH, right, bottom+10+2*ctlH), action{label: fmt.Sprintf("Face %d", i+1), off: !stored}, press(key, false))
+			save, apply := press(key, true), press(key, false)
+			save.name, save.tip = label, label
+			apply.name = fmt.Sprintf("Apply face %d", i+1)
+			apply.tip = apply.name
+			if !stored {
+				apply.tip = fmt.Sprintf("Store a face here first with Ctrl+%d", i+1)
+			}
+			number := fmt.Sprint(i + 1)
+			p.button(image.Rect(left, bottom+5, right, bottom+5+ctlH), action{label: number}, save)
+			p.button(image.Rect(left, bottom+10+ctlH, right, bottom+10+2*ctlH), action{label: number, off: !stored}, apply)
 		}
 	}
-	count := max(1, (bottom-y)/31)
+	count := max(1, (bottom-y+4)/(rowH+4))
 	first := c.morph / count * count
 	p.scroll(dock.Max.X-5, y, bottom, first, count, len(ws))
 	for i := first; i < min(first+count, len(ws)); i++ {

@@ -79,7 +79,7 @@ fn hit_moon(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 
 // A secondary hit can be behind the eye. Test the view's resident light
 // records in world space, including the tail omitted from raster clusters.
-fn local_unprojected(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
+fn local_irradiance(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
 #ifdef TROGON_LIGHT_EXTRAS
     if (!hit_shares(shadow_mask(k))) { return vec3<f32>(0.0); }
 #endif
@@ -91,47 +91,49 @@ fn local_unprojected(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3
     let dir = delta * inverseSqrt(d2);
     var f = d2 / (at.w * at.w);
     var factor = dot(n, dir) / d2;
-    var polygon: AreaShape;
-    var cap: AreaShape;
-    var has_cap = false;
-    var front = true;
-#ifdef TROGON_LIGHT_EXTRAS
-    if (is_tube(shape.w)) {
-        let tube = tube_facing(-delta, rt_lights[k].cone.xyz, rt_lights[k].cone.w);
-        f = tube.past / (at.w * at.w);
-        if (f >= 1.0) { return vec3<f32>(0.0); }
-        polygon = area_shape(-delta, tube.right, tube.up, 2u, n, eye);
-        has_cap = tube.end_radius > 0.0;
-        if (has_cap) { cap = tube_end(tube, n, eye); }
-    } else
-#endif
     if (kind >= 2u) {
-        front = dot(delta, shape.xyz) < 0.0;
-        if (!front && (kind & 1u) == 0u) { return vec3<f32>(0.0); }
         let side = rt_lights[k].cone;
-        let right = side.xyz;
-        let up = cross(shape.xyz, normalize(right)) * side.w;
-        var uv = vec2<f32>(dot(-delta,right),dot(-delta,up)) / vec2<f32>(dot(right,right),side.w*side.w);
-        if (kind >= 4u) {
-            uv /= max(length(uv),1.0);
-        } else {
-            uv = clamp(uv,vec2<f32>(-1.0),vec2<f32>(1.0));
+        var front = dot(delta, shape.xyz) < 0.0;
+        var polygon: AreaShape;
+        var cap: AreaShape;
+        var capped = false;
+#ifdef TROGON_LIGHT_EXTRAS
+        let tube = is_tube(shape.w);
+        if (tube) {
+            let t = tube_facing(-delta, side.xyz, side.w);
+            f = t.past / (at.w * at.w);
+            if (f >= 1.0) { return vec3<f32>(0.0); }
+            front = true;
+            polygon = area_shape(-delta, t.right, t.up, 2u, n, eye);
+            capped = t.end_radius > 0.0;
+            if (capped) { cap = tube_end(t, n, eye); }
+        } else
+#endif
+        {
+            if (!front && (kind & 1u) == 0u) { return vec3<f32>(0.0); }
+            let right = side.xyz;
+            let up = cross(shape.xyz, normalize(right)) * side.w;
+            var uv = vec2<f32>(dot(-delta,right),dot(-delta,up)) / vec2<f32>(dot(right,right),side.w*side.w);
+            if (kind >= 4u) {
+                uv /= max(length(uv),1.0);
+            } else {
+                uv = clamp(uv,vec2<f32>(-1.0),vec2<f32>(1.0));
+            }
+            let off = delta + right * uv.x + up * uv.y;
+            f = dot(off,off) / (at.w * at.w);
+            if (f >= 1.0) { return vec3<f32>(0.0); }
+            polygon = area_shape(-delta, right, up, kind, n, eye);
         }
-        let off = delta + right * uv.x + up * uv.y;
-        f = dot(off,off) / (at.w * at.w);
-        if (f >= 1.0) { return vec3<f32>(0.0); }
-        polygon = area_shape(-delta, right, up, kind, n, eye);
-    }
-    if (kind >= 2u) {
-        // Keep one integral call site for panels, tube strips and end discs.
+        // DXIL inlines the polygon integral at each call. Share it across
+        // panels, tube strips and the optional end disc.
         let identity = mat3x3<f32>(vec3<f32>(1,0,0),vec3<f32>(0,1,0),vec3<f32>(0,0,1));
         factor = 0.0;
-        for (var i = 0u; i < select(1u, 2u, has_cap); i++) {
-            if (i != 0u) { polygon = cap; }
+        for (var j=0u; j<select(1u,2u,capped); j++) {
+            if (j==1u) { polygon = cap; }
             factor += area_form_factor(identity, polygon, front);
         }
 #ifdef TROGON_LIGHT_EXTRAS
-        if (is_tube(shape.w)) { factor = min(factor, 1.0); }
+        if (tube) { factor = min(factor, 1.0); }
 #endif
     } else if (kind == 1u) {
         let cone = rt_lights[k].cone.xy;
@@ -144,8 +146,8 @@ fn local_unprojected(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3
 }
 
 fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
-    let value = local_unprojected(k,p,n,eye);
-    if all(value == vec3<f32>(0.0)) { return value; }
+    let value = local_irradiance(k,p,n,eye);
+    if (!any(value>vec3<f32>(0.0))) {return value;}
     return value * ray_projection(k,p);
 }
 

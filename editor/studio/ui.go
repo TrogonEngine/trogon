@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/extension"
 	"github.com/trogonengine/trogon/editor/layout"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -22,6 +23,7 @@ const keyPlay = platform.KeyF1 + 4
 type button struct {
 	name, role, value, shortcut string
 	disabled, selected, editing bool
+	raw                         bool // already localized or verbatim, including the tooltip
 	unavailable                 error
 	bounds                      image.Rectangle
 	key                         platform.Key
@@ -263,7 +265,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 		e.pressStage(pt)
 		return
 	}
-	if e.char.on || e.overAssets(pt) {
+	if e.char.on || e.overAssets(pt) || e.outputShown() && pt.In(e.outputRect(size)) {
 		return
 	}
 	if e.design.on {
@@ -582,53 +584,31 @@ func (e *studio) paintTop(p painter) {
 	}
 
 	edge := e.paintWindowControls(p, topH)
-	playWidth, saveWidth := 108, 82
-	playKey, playLabel, saveLabel := functionKey(e.options().PlayKey), "Play", "Save"
+	// Keep the action names even at the minimum width. The icons and
+	// shortcut are optional, the command and its access name are not.
+	compact := w < 1180
+	play := action{icon: "play", label: "Play", key: functionKey(e.options().PlayKey), primary: true}
+	saveAction := action{icon: "save", label: "Save"}
 	if e.game.dir != "" && !e.design.on && !e.char.on {
-		playLabel, playWidth = "Run Go", 128
+		play.label = "Run Go"
 	}
-	if w < 1160 {
-		playWidth, saveWidth, playKey, saveLabel = 80, 38, "", ""
+	if compact {
+		play.icon, play.key, saveAction.icon = "", "", ""
 	}
-	if w < 1030 {
-		playWidth, playLabel = 30, ""
+	playWidth, saveWidth := p.actionWidth(play), p.actionWidth(saveAction)
+	if e.viewIndex() < 2 && e.program == nil {
+		playWidth += playMoreW + 1
 	}
-	playWidth += playMoreW + 1
-	// The view switch keeps the middle; the title and commands take the sides.
-	// Give the longer view names space even at the minimum window width.
-	cell := min(100, 88+max(0, w-960)/8)
-	const inset, gap = 4, 2
-	group := image.Rect(0, 0, cell*len(views)+2*inset+gap*(len(views)-1), 40)
-	commands := playWidth + 12 + saveWidth + 12 + 2*36
-	left := min((w-group.Dx())/2-16, edge-commands-12-group.Dx())
-	group = group.Add(image.Pt(left, mid-group.Dy()/2))
-	next := group.Min.X + inset
-	p.box(group, 7, theme.Coal, theme.Seam)
-	for i, v := range views {
-		width := cell + 12
-		if i < 2 {
-			width = cell - 12
-		}
-		r := image.Rect(next, group.Min.Y+inset, next+width, group.Max.Y-inset)
-		next = r.Max.X + gap
-		fg, tint, on := uint32(theme.Quiet), uint32(theme.Quiet), e.viewIndex() == i
-		switch {
-		case on:
-			p.box(r, 5, theme.Raised, theme.Bevel)
-			fg, tint = theme.Bright, theme.Jade
-		case p.over(r):
-			fg, tint = theme.Bright, theme.Bright
-		}
-		label := v.name
-		if v.toggle == keyCanvas {
-			label = "UI Design"
-		}
-		tw := p.width(label, theme.Small, on)
-		x := r.Min.X + (r.Dx()-tw-20)/2
-		p.icon(v.icon, x+7, mid, 14, tint)
-		p.text(image.Rect(x+20, r.Min.Y, r.Max.X, r.Max.Y), label, theme.Small, fg, on)
-		p.register(r, button{name: v.name + " view", role: "tab", shortcut: v.key, selected: on, field: "view/" + v.name, do: func() { e.show(i) }})
+	const gap = 8
+	commands := playWidth + saveWidth + 2*gap + 2*36
+	switch {
+	case e.recording != nil:
+		commands = 226
+	case e.play != nil || e.game.host != nil || e.design.live != nil:
+		stop, _ := e.stopButton(w, edge, mid)
+		commands = stop.Dx() + 8 + e.playControlsWidth()
 	}
+	group := e.paintViewTabs(p, edge-commands-12, compact)
 
 	name, dirty := e.title()
 	if e.options().ShowPaths {
@@ -641,12 +621,17 @@ func (e *studio) paintTop(p painter) {
 			name = e.scene.Path
 		}
 	}
-	x, x1 := pad+38, group.Min.X-16
+	x, x1 := pad+38, group.Min.X-8
 	x1 = e.paintFileButtons(p, x1)
 	if dirty {
 		x1 -= 14
 	}
-	x = p.own().text(image.Rect(x, 0, x1, topH), name, theme.Body, theme.Bright, true)
+	// A long path keeps the file name visible.
+	title := image.Rect(x, 0, x1, topH)
+	if e.options().ShowPaths && p.own().width(name, theme.Body, true) > title.Dx() {
+		name = filepath.Base(name)
+	}
+	x = p.own().text(title, name, theme.Body, theme.Bright, true)
 	if dirty {
 		p.box(image.Rect(x+7, mid-3, x+13, mid+3), 3, theme.Warn, theme.Warn)
 	}
@@ -669,22 +654,36 @@ func (e *studio) paintTop(p painter) {
 		if e.held {
 			mode = "Paused"
 		}
-		p.put(image.Rect(group.Max.X+8, 0, e.paintPlayButtons(p, r)-12, topH), p.playMode(mode, group.Max.X+8, r.Min.X), theme.Small, theme.Orange, true, alignRight)
+		from, to := group.Max.X+8, e.paintPlayButtons(p, r)-12
+		if e.held && e.play != nil {
+			mode = fmt.Sprintf("Frame %d", e.play.Tick)
+		}
+		if !dirty && x1-x >= p.width(mode, theme.Small, true)+28 {
+			tint := uint32(theme.Orange)
+			if e.held {
+				tint = theme.Jade
+			}
+			p.box(image.Rect(x+14, mid-3, x+20, mid+3), 3, tint, tint)
+			p.text(image.Rect(x+26, 0, x1, topH), mode, theme.Small, tint, true)
+		} else if to > from {
+			p.put(image.Rect(from, 0, to, topH), p.playMode(mode, to-from), theme.Small, theme.Orange, true, alignRight)
+		}
 		return
 	}
 	r := e.paintPlayMore(p, image.Rect(edge-playWidth, mid-17, edge, mid+17))
-	p.button(r, action{icon: "play", label: playLabel, key: playKey, primary: true}, press(keyPlay, false))
+	p.button(r, play, press(keyPlay, false))
 	if e.program != nil {
 		e.paintCodeStatus(p, group.Max.X+8, r.Min.X-12, mid)
 		return
 	}
-	save := image.Rect(r.Min.X-12-saveWidth, r.Min.Y, r.Min.X-12, r.Max.Y)
-	p.button(save, action{icon: "save", label: saveLabel, off: !dirty && !e.unsaved()}, press(platform.KeyS, true))
+	save := image.Rect(r.Min.X-gap-saveWidth, r.Min.Y, r.Min.X-gap, r.Max.Y)
+	saveAction.off = !dirty && !e.unsaved()
+	p.button(save, saveAction, press(platform.KeyS, true))
 	for i, a := range []struct {
 		icon string
 		key  platform.Key
 	}{{"redo", platform.KeyY}, {"undo", platform.KeyZ}} {
-		b := image.Rect(save.Min.X-12-36*(i+1), r.Min.Y, save.Min.X-14-36*i, r.Max.Y)
+		b := image.Rect(save.Min.X-gap-36*(i+1), r.Min.Y, save.Min.X-gap-2-36*i, r.Max.Y)
 		tint := uint32(theme.Soft)
 		if p.over(b) {
 			p.box(b, 5, theme.Steel, theme.Steel)
@@ -786,6 +785,7 @@ func (e *studio) paintFoot(p painter) {
 	y := h - footH
 	p.fill(image.Rect(0, y, w, h), theme.Coal)
 	x := e.paintNotice(p, e.paintOutputButtons(p, y), y)
+	x = e.paintBuildStatus(p, x, y)
 	if e.program != nil && e.program.problem != nil {
 		p.icon("warning", x+7, y+footH/2, 14, theme.Danger)
 		msg := strings.Join(strings.Fields(e.program.problem.Error()), " ")
@@ -924,6 +924,7 @@ func (e *studio) paintScene(p painter) {
 			e.paintFlat(p)
 			if !e.bare() {
 				e.paintFlatBadges(p)
+				e.paintMapTools(p)
 			}
 		} else {
 			if !e.bare() {
@@ -989,9 +990,13 @@ func (e *studio) paintScene(p painter) {
 	// Reserve one hierarchy row, even when a full model page and
 	// extension commands share the smallest window.
 	var listTop int
-	if e.library != nil && e.library.group != nil && e.play == nil && e.conflict == nil && e.game.host == nil {
-		listTop = p.panel(dock, e.treeTitle(), "")
-		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Assets"}, button{field: "assets/open", selected: e.assetPanel != nil, tip: "Show or hide the files of the project", do: e.toggleAssets})
+	if e.canToggleAssets() {
+		title := e.treeTitle()
+		listTop = p.panel(dock, title, "")
+		q := p
+		q.out = q.size
+		start := dock.Min.X + pad + q.width(title, theme.Body, true) + helpSize + 8
+		e.paintAssetToggle(p, image.Rect(start, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5))
 	} else {
 		listTop = p.panel(dock, "Hierarchy", e.treeCount())
 	}
@@ -1062,6 +1067,35 @@ func (e *studio) paintSidePanel(p painter, mid image.Rectangle) {
 	}
 }
 
+// inspectorIdentity keeps the scene's type when known. A node without a
+// visual representation can still have a collider, script or other component.
+func (e *studio) inspectorIdentity(n node) (icon, label string) {
+	icon, _, _, _ = n.look(e.flat)
+	label = e.what(n)
+	if label == "Group" || label == "Empty" && n.parenting {
+		return icon, "Object group"
+	}
+	if label == "Empty" {
+		st := e.store()
+		if obj, ok := st.Lookup(n.id); ok {
+			var first *world.ComponentType
+			for i := range st.Types().Len() {
+				ct := st.Types().At(i)
+				if !st.Has(obj, ct.ID()) || hiddenPart(ct.Name()) || !editablePart(ct) {
+					continue
+				}
+				if first == nil || partRank(ct.Name()) < partRank(first.Name()) {
+					first = ct
+				}
+			}
+			if first != nil {
+				return partIcon(first.Name()), partName(first.Name())
+			}
+		}
+	}
+	return icon, label
+}
+
 // paintInspector draws the selected entity.
 func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 	if e.compare.run != nil {
@@ -1100,13 +1134,18 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		return
 	}
 	_, name, _, _ := n.look(e.flat)
-	e.paintName(p, image.Rect(x0, y+14, x1, y+38), name)
+	icon, kind := e.inspectorIdentity(n)
+	badge := image.Rect(x0, y+15, x0+36, y+51)
+	p.box(badge, 8, theme.Selected, theme.Selected)
+	p.icon(icon, x0+18, y+33, 19, theme.Jade)
+	labelX := x0 + 48
+	e.paintName(p, image.Rect(labelX, y+13, x1, y+37), name)
 	idEnd := x1
 	if _, has := e.logicGraph(); has && e.logicAvailable() {
 		idEnd = x1 - 105
 		p.button(image.Rect(x1-100, y+36, x1, y+62), action{label: "Gameplay"}, button{field: "gameplay/open", do: e.openLogic})
 	}
-	p.text(image.Rect(x0, y+40, idEnd, y+58), e.what(n), theme.Small, theme.Quiet, false)
+	p.text(image.Rect(labelX, y+37, idEnd, y+55), kind, theme.Small, theme.Soft, false)
 	y += 68
 	if next, shown := e.paintPrefab(p, dock, y); shown {
 		return

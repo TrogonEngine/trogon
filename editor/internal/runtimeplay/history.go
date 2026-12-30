@@ -1,0 +1,282 @@
+package runtimeplay
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime/metrics"
+	"slices"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/world"
+)
+
+// A Log describes one share, across scene changes and alternate plans.
+// Keep game actions, never raw requests, key codes or text input.
+type Log struct {
+	Updated     time.Time `json:"updated"`
+	Started     time.Time `json:"started"`
+	Entries     []Entry   `json:"entries"`
+	Omitted     int       `json:"omitted"`
+	Clients     []string  `json:"clients"`
+	Performance Stats     `json:"performance"`
+	Problem     string    `json:"problem,omitempty"`
+}
+
+type Entry struct {
+	At      time.Time  `json:"at"`
+	Agent   string     `json:"agent"`
+	Session uint32     `json:"session"`
+	Scene   string     `json:"scene"`
+	Method  string     `json:"method"`
+	Action  string     `json:"action,omitempty"`
+	From    uint64     `json:"from"`
+	To      uint64     `json:"to"`
+	Before  [3]float32 `json:"before"`
+	After   [3]float32 `json:"after"`
+	Ended   string     `json:"ended,omitempty"`
+	Fault   string     `json:"fault,omitempty"`
+	Stuck   bool       `json:"possibly_stuck,omitempty"`
+}
+
+type Stats struct {
+	FPS           float64 `json:"host_fps"`
+	SlowFrames    int     `json:"frames_over_33ms"`
+	Stalls        int     `json:"stalls_over_250ms"`
+	Longest       int64   `json:"longest_frame_ms"`
+	Heap          uint64  `json:"heap_bytes"`
+	Peak          uint64  `json:"peak_heap_bytes"`
+	MemoryWarning bool    `json:"heap_over_512mib"`
+}
+
+type Monitor struct {
+	Log
+	path         string
+	last, window time.Time
+	frames       int
+	active       int
+}
+
+func logFile(root string) (string, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "Trogon", "runtime-history", fmt.Sprintf("%x.json", sha256.Sum256([]byte(abs)))), nil
+}
+
+func NewMonitor(root string) *Monitor {
+	m := &Monitor{Log: Log{Started: time.Now()}, active: -1}
+	if root != "" {
+		var err error
+		m.path, err = logFile(root)
+		if err != nil {
+			m.Problem = err.Error()
+		}
+	}
+	return m
+}
+
+func ReadLog(root string) (Log, error) {
+	name, err := logFile(root)
+	if err != nil {
+		return Log{}, err
+	}
+	fi, err := os.Stat(name)
+	if err != nil {
+		return Log{}, err
+	}
+	if fi.Size() > 4<<20 {
+		return Log{}, errors.New("oversized runtime history")
+	}
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return Log{}, err
+	}
+	var l Log
+	if json.Unmarshal(b, &l) != nil || len(l.Entries) > 256 {
+		return Log{}, errors.New("invalid runtime history")
+	}
+	if time.Since(l.Updated) > 4*time.Second {
+		l.Clients = nil
+	}
+	return l, nil
+}
+
+func (m *Monitor) Save() error {
+	if m.path == "" {
+		return nil
+	}
+	m.Updated = time.Now()
+	data, err := json.Marshal(m.Log)
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(m.path), 0700); err != nil {
+		return err
+	}
+	return core.WriteFileAtomic(m.path, data)
+}
+
+// Frame measures host frames instead of the agent's requested simulation
+// ticks. Sample live Go allocations at most once per second.
+func (m *Monitor) Frame(now time.Time) bool {
+	s := &m.Performance
+	if !m.last.IsZero() {
+		d := now.Sub(m.last)
+		s.Longest = max(s.Longest, d.Milliseconds())
+		if d > time.Second/30 {
+			s.SlowFrames++
+		}
+		if d > 250*time.Millisecond {
+			s.Stalls++
+		}
+		m.frames++
+	}
+	m.last = now
+	if now.Sub(m.window) < time.Second {
+		return false
+	}
+	if !m.window.IsZero() {
+		s.FPS = math.Round(float64(m.frames)*10/now.Sub(m.window).Seconds()) / 10
+	}
+	m.frames = 0
+	m.window = now
+	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(samples)
+	s.Heap = samples[0].Value.Uint64()
+	s.Peak = max(s.Peak, s.Heap)
+	s.MemoryWarning = s.Heap > 512<<20
+	return true
+}
+
+// Publish refreshes the standalone activity panel while a client is
+// attached, even when the game is waiting for its next input.
+func (m *Monitor) Publish(sessions []agent.SessionInfo) {
+	if len(m.Clients) == 0 && len(sessions) == 0 {
+		return
+	}
+	m.Clients = m.Review(sessions).Clients
+	if err := m.Save(); err != nil {
+		m.Problem = err.Error()
+	}
+}
+
+func (m *Monitor) Observe(a agent.PlayActivity, s State) {
+	if a.Ended != "" {
+		if m.active < 0 {
+			return
+		}
+		entry := &m.Entries[m.active]
+		entry.To, entry.After, entry.Ended = s.Tick, s.Position, a.Ended
+		for _, o := range s.Objects {
+			if o.Fault != "" {
+				entry.Fault = o.Fault[:min(len(o.Fault), 1024)]
+				break
+			}
+		}
+		if s.Tick >= entry.From+90 && s.Screen == "" && a.Step != nil {
+			for _, key := range a.Step.Hold {
+				if key == "left" || key == "right" || key == "forward" || key == "back" {
+					dx, dz := s.Position[0]-entry.Before[0], s.Position[2]-entry.Before[2]
+					entry.Stuck = dx*dx+dz*dz < .0001
+				}
+			}
+		}
+		m.active = -1
+	} else {
+		if len(m.Entries) == 256 {
+			m.Entries = slices.Delete(m.Entries, 0, 1)
+			m.Omitted++
+			if m.active >= 0 {
+				m.active--
+			}
+		}
+		entry := Entry{At: time.Now(), Agent: a.Agent, Session: a.Session, Method: a.Method, From: s.Tick, To: s.Tick, Scene: s.Scene, Before: s.Position, After: s.Position, Action: a.Mark}
+		if a.Step != nil {
+			var actions []string
+			if len(a.Step.Hold) > 0 {
+				actions = append(actions, strings.Join(a.Step.Hold, "+"))
+			}
+			for _, tap := range a.Step.Tap {
+				actions = append(actions, "tap "+tap)
+			}
+			if v := a.Step.Turn; v != nil {
+				actions = append(actions, fmt.Sprintf("turn %g,%g", v[0], v[1]))
+			}
+			if len(actions) == 0 {
+				actions = append(actions, "idle")
+			}
+			entry.Action = strings.Join(actions, " / ")
+			if len(entry.Action) > 512 {
+				entry.Action = entry.Action[:512]
+			}
+			m.active = len(m.Entries)
+		}
+		if a.Method == agent.MethodPlayTry {
+			entry.Action = fmt.Sprintf("%d/%d", a.Index, a.Count)
+			if a.Index == 0 {
+				entry.Action = fmt.Sprintf("%d plans", a.Count)
+			}
+		}
+		if a.Edit != nil {
+			entry.Action = fmt.Sprintf("%s %v", a.Edit.Object, a.Edit.Position)
+		}
+		m.Entries = append(m.Entries, entry)
+	}
+	if m.path != "" {
+		if err := m.Save(); err != nil {
+			m.Problem = err.Error()
+		}
+	}
+}
+
+func (m *Monitor) Review(sessions []agent.SessionInfo) Log {
+	out := m.Log
+	clients := make(map[string]bool)
+	for _, s := range sessions {
+		if !s.Detached {
+			clients[s.AgentID.Text] = true
+		}
+	}
+	out.Clients = slices.Sorted(maps.Keys(clients))
+	return out
+}
+
+// Edit never mutates an authored document or interprets a script.
+func Edit(st world.Store, edit agent.PlayEditParams) error {
+	id, err := uuid.Parse(edit.Object)
+	if err != nil || len(edit.Position) != 3 {
+		return errors.New("expected object UUID and local x, y, z")
+	}
+	h, ok := st.Lookup(id)
+	if !ok {
+		return errors.New("unknown object")
+	}
+	tr, ok := st.Get(h, world.TransformComponentID).(*world.Transform)
+	if !ok {
+		return errors.New("missing transform")
+	}
+	for _, v := range edit.Position {
+		if !(v >= -1e6 && v <= 1e6) {
+			return errors.New("position outside the supported range")
+		}
+	}
+	copy(tr.Position[:], edit.Position)
+	st.Touch()
+	st.Propagate()
+	return nil
+}

@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"time"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 // Step is one tick of a preview's behaviour. It may change the running
@@ -24,7 +26,11 @@ type Preview struct {
 	// Graphs is optional for hosts driving the simulation manually.
 	// Leave nil when gameplay.Plugin already runs the world's fixed ticks.
 	Graphs *gameplay.Runner
-	step   Step
+	// Scripts holds manually driven instances. A handler fault pauses one
+	// entity and leaves the rest of the preview running.
+	Scripts     *scripting.Bindings
+	ScriptFault error
+	step        Step
 }
 
 // StartPreview forks the scene with Play. step may be nil for a copy that
@@ -34,7 +40,23 @@ func (s *Scene) StartPreview(step Step) (*Preview, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Preview{World: w, step: step}, nil
+	p := &Preview{World: w, step: step}
+	if !w.HasResource[*scripting.Bindings]() {
+		scripts, err := readSceneScripts(s.Root, p.Store())
+		if err == nil && len(scripts) > 0 {
+			p.Scripts, err = scripting.NewManualBindings(w)
+			if err == nil {
+				err = bindScripts(p.Scripts, scripts)
+			}
+		}
+		if err != nil {
+			return nil, errors.Join(err, p.Stop())
+		}
+		if p.Scripts != nil {
+			p.Store().Propagate()
+		}
+	}
+	return p, nil
 }
 
 // Store returns the running copy's entities.
@@ -75,6 +97,10 @@ func (p *Preview) Step() (err error) {
 			return fmt.Errorf("preview tick %d: %w", tick, err)
 		}
 	}
+	if p.Scripts != nil {
+		dt := time.Second / time.Duration(p.World.App().Clock().TickRate())
+		p.ScriptFault = p.Scripts.Step(dt)
+	}
 	st.Propagate()
 	p.Tick = tick
 	return nil
@@ -87,5 +113,10 @@ func (p *Preview) Stop() error {
 	if w == nil || !w.Alive() {
 		return nil
 	}
-	return w.App().DestroyWorld(w)
+	var err error
+	if p.Scripts != nil {
+		err = p.Scripts.Close()
+		p.Scripts = nil
+	}
+	return errors.Join(err, w.App().DestroyWorld(w))
 }

@@ -13,14 +13,12 @@ import (
 func (o *output) emptyLog() string {
 	switch {
 	case o.find.text != "":
-		return "No line has these words. Try fewer, or press Esc to show all lines."
+		return "Try fewer words or clear the filters."
 	case o.level != logInfo:
-		return "No lines of this kind. Press the button at the top right to show all."
+		return "Choose another level or clear the filters."
 	}
-	return "Nothing here yet. Press Play: what the game prints shows here."
+	return "Press Play to see messages from the game."
 }
-
-const emptyProblems = "No problems found. Broken files and failed scripts show here, with a button to go to them."
 
 // emptySheet is what a list with a search field shows when nothing matches.
 func (s *sheet) emptySheet() string {
@@ -30,17 +28,38 @@ func (s *sheet) emptySheet() string {
 	return "Nothing here yet"
 }
 
-// paintEmptyView says in the middle of a view without objects how to add one.
+// Offer the same searchable object menu in the empty canvas as in the
+// hierarchy. Leave a small viewport to the view controls and tutorial.
 func (e *studio) paintEmptyView(p painter) {
-	if len(e.nodes) > 0 || e.scene == nil || e.play != nil || e.graph != nil || !e.canLook() || !e.canMenu() {
+	if len(e.nodes) != 0 || e.graph != nil || !e.canLook() || !e.canMenu() || e.menu != nil || e.drag != nil {
 		return
 	}
 	v := e.viewRect(p.size)
-	mid := (v.Min.Y + v.Max.Y) / 2
-	at := func(dy int) image.Rectangle { return image.Rect(v.Min.X+8, mid+dy, v.Max.X-8, mid+dy+22) }
-	line := "Press " + e.tourKeys("add.open") + " or right-click here to add an object"
-	w := min(v.Dx()-16, p.width(line, theme.Small, false)+32)
-	p.box(image.Rect((v.Min.X+v.Max.X-w)/2, mid-32, (v.Min.X+v.Max.X+w)/2, mid+30), 6, theme.Coal, theme.Seam)
-	p.put(at(-24), "This scene is empty", theme.Body, theme.Bright, true, alignMid)
-	p.put(at(0), line, theme.Small, theme.Soft, false, alignMid)
+	if e.flow.next.on || e.tourShown() {
+		v.Max.Y -= 156
+	}
+	if v.Dx() < 240 || v.Dy() < 240 {
+		return
+	}
+	mid := v.Min.Add(v.Size().Div(2))
+	a := action{icon: "add", label: "Add object", key: "Shift+A"}
+	if p.actionWidth(a) > v.Dx()-2*pad {
+		a.key = ""
+	}
+	w := p.actionWidth(a)
+	r := image.Rect(mid.X-w/2, mid.Y+4, mid.X-w/2+w, mid.Y+4+ctlH)
+	// Back the text with an opaque surface: the game can clear to any colour.
+	w = max(w, p.width("This scene is empty", theme.Title, true)) + 2*pad
+	box := image.Rect(mid.X-w/2, mid.Y-48, mid.X-w/2+w, r.Max.Y+16)
+	if !e.flat && e.stats.on && box.Min.Y < v.Min.Y+128 {
+		return
+	}
+	for _, b := range e.buttons {
+		if b.bounds.Overlaps(box) {
+			return
+		}
+	}
+	p.box(box, 8, theme.Rail, theme.Bevel)
+	p.put(image.Rect(v.Min.X, mid.Y-36, v.Max.X, mid.Y-4), "This scene is empty", theme.Title, theme.Bright, true, alignMid)
+	p.button(r, a, button{field: "empty/add", do: func() { e.addMenu(r.Min) }})
 }

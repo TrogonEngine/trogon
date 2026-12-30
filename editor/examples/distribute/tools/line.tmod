@@ -1,0 +1,8 @@
+// Place objects at equal intervals along the local X axis.
+var spacing = 2
+
+func move() {
+    x = firstX + (index - 1) * spacing
+    y = firstY
+    z = firstZ
+}

@@ -9,8 +9,7 @@ import (
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
-// The axes in the corner of the 3D view turn with it. A click on an end
-// looks at the scene from there.
+// Each face of the view cube looks at the scene from one of these sides.
 var sides = [...]struct {
 	name       string
 	axis       int
@@ -27,9 +26,9 @@ var sides = [...]struct {
 }
 
 const (
-	axesReach = 34 // from the middle to the middle of an end
-	axesBall  = 10
-	axesWidth = 134
+	axesReach = 35 // from the middle to the centre of the hit target
+	axesHit   = 11
+	axesWidth = 92
 )
 
 // lookFrom turns the view to one side, or to the opposite one if it is
@@ -54,7 +53,7 @@ func (e *studio) paintAxes(p painter) {
 		return
 	}
 	left := r.Max.X - 10 - axesWidth
-	mid := image.Pt(left+axesWidth/2, r.Min.Y+10+axesReach+axesBall)
+	mid := image.Pt(left+axesWidth/2, r.Min.Y+7+axesReach+axesHit)
 	turn := e.view.rotation().Conjugate()
 	type end struct {
 		side  int
@@ -62,11 +61,23 @@ func (e *studio) paintAxes(p painter) {
 		depth float32
 	}
 	var ends []end
+	var basis [3]axisPoint
 	for i, s := range sides {
 		var way vec
 		way[s.axis] = s.sign
 		d := turn.Rotate(way)
-		ends = append(ends, end{i, mid.Add(image.Pt(int(math.Round(float64(d[0]*axesReach))), int(math.Round(float64(-d[1]*axesReach))))), d[2]})
+		if s.sign > 0 {
+			basis[s.axis] = axisPoint{d[0], -d[1]}
+		}
+		// Spread the auxiliary hit targets around the cube. A side aimed
+		// directly at the camera uses the face itself instead.
+		offset := axisPoint{d[0], -d[1]}
+		if offset.Len() > .12 {
+			offset = offset.Normalize().Mul(axesReach)
+		} else {
+			offset = axisPoint{}
+		}
+		ends = append(ends, end{i, mid.Add(axisPixel(offset)), d[2]})
 	}
 	slices.SortStableFunc(ends, func(a, b end) int {
 		switch {
@@ -77,57 +88,98 @@ func (e *studio) paintAxes(p painter) {
 		}
 		return 0
 	})
-	ball := func(at image.Point) image.Rectangle {
-		return image.Rect(at.X-axesBall, at.Y-axesBall, at.X+axesBall, at.Y+axesBall)
+	hitBox := func(at image.Point) image.Rectangle {
+		return image.Rect(at.X-axesHit, at.Y-axesHit, at.X+axesHit, at.Y+axesHit)
 	}
-	for _, n := range ends {
-		s := sides[n.side]
-		ink := [3]uint32{theme.AxisX, theme.AxisY, theme.AxisZ}[s.axis]
-		b := ball(n.at)
-		fill, letter := uint32(theme.Edge), ink
-		if s.sign > 0 {
-			strokeSegment(p.fill, r, mid, n.at, 1, ink)
-			fill, letter = ink, theme.Edge
-		} else {
-			b = b.Inset(2)
-		}
-		if p.over(b) {
-			fill, letter = theme.Bright, theme.Edge
-		}
-		p.box(b, b.Dx()/2, fill, ink)
-		if s.sign > 0 {
-			p.put(b, "XYZ"[s.axis:s.axis+1], theme.Small, letter, true, alignMid)
-		}
-	}
+	center := axisAt(mid)
+	cube := hitBox(mid).Inset(-9)
+	centered := false
+	bounds := hitBox(mid).Inset(-axesReach - 2)
+	area := bounds.Inset(-4)
+	area.Max.Y = mid.Y + 74
+	reveal := p.over(area)
+	l := p.axisLayer(bounds)
 	// The end in front takes the press; one behind it keeps what still shows.
 	var taken []image.Rectangle
+	hot := -1
 	for _, n := range slices.Backward(ends) {
-		s, b := sides[n.side], ball(n.at)
+		s, b := sides[n.side], hitBox(n.at)
+		if n.at == mid {
+			if centered {
+				continue
+			}
+			b, centered = cube, true
+		} else {
+			b = beside(b, cube)
+		}
 		for _, o := range taken {
 			b = beside(b, o)
 		}
-		if min(b.Dx(), b.Dy()) < axesBall/2 {
-			continue // a second press on the end in front looks from here
+		if min(b.Dx(), b.Dy()) < axesHit/2 {
+			continue
 		}
 		taken = append(taken, b)
-		p.register(b, button{name: s.name + " view", field: "axes/" + s.name, do: func() { e.lookFrom(n.side) }})
+		if p.over(b) {
+			hot = n.side
+		}
+		if reveal && n.at != mid {
+			l.viewTick(center, axisAt(n.at), hot == n.side)
+		}
+		sign := "+"
+		if s.sign < 0 {
+			sign = "-"
+		}
+		p.register(b, button{name: s.name + " view", field: "axes/" + s.name, tip: s.name + " view\n" + sign + "XYZ"[s.axis:s.axis+1], do: func() { e.lookFrom(n.side) }})
 	}
+	// Pick a visible face by intersecting the orthographic camera ray
+	// with the three facing planes. The nearest plane bounds the cube.
+	faceAt := func(pt image.Point) int {
+		q := axisAt(pt).Sub(center)
+		best := float32(math.MaxFloat32)
+		side := ends[len(ends)-1].side
+		for _, n := range ends {
+			if n.depth <= 0 {
+				continue
+			}
+			s := sides[n.side]
+			z := (cubeHalf - s.sign*basis[s.axis].Dot(q)) / n.depth
+			if z < best {
+				best, side = z, n.side
+			}
+		}
+		return side
+	}
+	if hot < 0 && p.over(cube) {
+		hot = faceAt(e.mouse)
+	}
+	if !centered {
+		p.register(cube, button{name: "View cube", field: "view/cube", tip: sides[faceAt(e.mouse)].name + " view",
+			begin: func(pt image.Point) { e.lookFrom(faceAt(pt)); e.redraw() },
+			do:    func() { e.lookFrom(faceAt(mid)) }})
+	}
+	for _, n := range ends {
+		if n.depth > 0 {
+			l.cubeFace(center, basis, n.side, hot == n.side)
+		}
+	}
+	l.draw(&e.cubeImage)
 
 	state, tip := "on", "Perspective is on\nFar things look smaller. Click to turn it off."
 	if e.view.ortho {
 		state, tip = "off", "Perspective is off\nThings keep their size at any distance. Click to turn it on."
 	}
-	// In a corner that no end of an axis reaches, so that it is always free.
-	b := ball(mid.Add(image.Pt(46, 46)))
-	ink, face, icon := uint32(theme.Soft), uint32(theme.Rail), "cube"
+	b := image.Rect(mid.X-29, mid.Y+49, mid.X+29, mid.Y+71)
+	ink, face, label := uint32(theme.Soft), uint32(theme.Rail), "Persp"
 	if e.view.ortho {
-		icon = "tile"
+		label = "Ortho"
 	}
 	if p.over(b) {
 		ink, face = theme.Edge, theme.Bright
 	}
-	p.box(b, 5, face, theme.Bevel)
-	p.icon(icon, b.Min.X+axesBall, b.Min.Y+axesBall, 13, ink)
+	if reveal {
+		p.box(b, 5, face, theme.Bevel)
+		p.put(b, label, theme.Small, ink, true, alignMid)
+	}
 	p.register(b, button{name: "Perspective", value: state, selected: !e.view.ortho, shortcut: "O", field: "axes/perspective", tip: tip, do: e.toggleOrtho})
 }
 

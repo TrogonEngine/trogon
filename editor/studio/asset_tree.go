@@ -115,6 +115,7 @@ func (e *studio) paintAssetTree(p painter, r image.Rectangle) {
 	ui := e.assetPanel
 	t := &ui.tree
 	t.area = r
+	p.fill(r, theme.Coal)
 	p.vline(r.Max.X-1, r.Min.Y, r.Max.Y, theme.Seam)
 	y := r.Min.Y
 	for _, k := range []assetKind{favouriteKind, recentKind} {
@@ -172,7 +173,16 @@ func (e *studio) paintAssetTree(p painter, r image.Rectangle) {
 		if f.dir == "." {
 			name, q = "Project", p
 		}
-		q.text(image.Rect(x+20, row.Min.Y, row.Max.X-2, row.Max.Y), name, theme.Small, ink, on)
+		labelX := x + 20
+		if row.Max.X-labelX >= 85 {
+			tint := uint32(theme.Quiet)
+			if on {
+				tint = theme.Jade
+			}
+			p.icon("assets", labelX+7, (row.Min.Y+row.Max.Y)/2, 13, tint)
+			labelX += 21
+		}
+		q.text(image.Rect(labelX, row.Min.Y, row.Max.X-2, row.Max.Y), name, theme.Small, ink, on)
 		row.Min.X = x + 18
 		p.register(row, button{name: "Folder " + name, value: f.dir, tip: folderTipOf(f.dir), field: "assets/tree/" + f.dir, selected: on, do: func() { ui.open(f.dir) }})
 	}

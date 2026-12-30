@@ -149,8 +149,15 @@ func (e *studio) paintFlat(p painter) {
 			p.hline(vp.Min.X, vp.Max.X, origin.Y, 0x8f4742)
 		}
 	}
+	s := e.drawFlatScene(p, vp)
+	e.paintFlatGuides(p, vp, c, s)
+}
+
+// drawFlatScene is shared by the editor and the game-only Play picture.
+func (e *studio) drawFlatScene(p painter, vp image.Rectangle) *scene2d.Scene {
 	e.paintTileMaps(p, vp)
 	s := e.flatScene(vp)
+	c := s.Camera
 	for _, i := range s.Order() {
 		if e.nodes[i].hidden {
 			continue
@@ -173,6 +180,10 @@ func (e *studio) paintFlat(p painter) {
 			p.hline(r.Min.X, r.Max.X, r.Min.Y, up(q.Color.R)<<16|up(q.Color.G)<<8|up(q.Color.B))
 		}
 	}
+	return s
+}
+
+func (e *studio) paintFlatGuides(p painter, vp image.Rectangle, c scene2d.Camera, s *scene2d.Scene) {
 	e.paintTileCursor(p, vp)
 	if r := e.compare.run; r != nil && r.Done() {
 		f := r.Frames[e.compare.at]

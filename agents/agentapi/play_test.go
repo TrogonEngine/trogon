@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -580,6 +581,53 @@ func TestPlayRefusesBeforeItPlays(t *testing.T) {
 	right.See = []string{"/Ticks", "/X"}
 	if r := c.play(agent.MethodPlayDo, right); string(r.State) != `{"/Ticks":3,"/X":3}` {
 		t.Errorf("the refused call played too: %s", r.State)
+	}
+}
+
+// A host can draw a game view without giving the bridge its renderer.
+type corridorView struct {
+	corridor
+	source   image.Point
+	captures int
+}
+
+func (v *corridorView) Build(app *core.App) error {
+	if err := v.corridor.Build(app); err != nil {
+		return err
+	}
+	g, _ := app.Resource[*agent.Playable]()
+	g.View = v
+	return nil
+}
+func (v *corridorView) Size() image.Point { return v.source }
+func (v *corridorView) Capture(size image.Point) (*image.RGBA, error) {
+	v.captures++
+	switch v.captures {
+	case 1:
+		return nil, nil // warming up
+	case 3:
+		size.X++ // incorrect response on the next call
+	}
+	return image.NewRGBA(image.Rectangle{Max: size}), nil
+}
+
+func TestPlayHostView(t *testing.T) {
+	h := newHarness(t, agentapi.Config{Limits: agent.Limits{MaxCaptureWidth: 100, MaxCaptureHeight: 80}}, &corridorView{source: image.Pt(200, 400)})
+	look := agent.PlayLookParams{Picture: true, Width: 100}
+	h.session("reader", tokenR).fail(agent.MethodPlayLook, look, core.CodeDenied)
+	c := h.session("a", tokenA)
+	c.fail(agent.MethodPlayLook, agent.PlayLookParams{Picture: true, Width: 101}, core.CodeQuota)
+	do := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3})
+	do.Picture, do.Width = true, 100
+	if r := c.play(agent.MethodPlayDo, do); r.Seen.Ticks != 3 || r.Width != 40 || r.Height != 80 || len(r.PNG) == 0 || r.NoPicture != "" {
+		t.Fatalf("retry should only repeat capture: %+v", r)
+	}
+	if r := c.play(agent.MethodPlayDo, do); r.Seen.Ticks != 6 || r.PNG != nil || !strings.Contains(r.NoPicture, "size") {
+		t.Fatalf("mismatched image: %+v", r)
+	}
+	invalid := newHarness(t, agentapi.Config{}, &corridorView{source: image.Pt(0, 400)}).session("a", tokenA)
+	if r := invalid.play(agent.MethodPlayLook, look); r.PNG != nil || !strings.Contains(r.NoPicture, "size") {
+		t.Fatalf("invalid source: %+v", r)
 	}
 }
 

@@ -195,8 +195,13 @@ func (e *studio) paintFind(p painter, dock image.Rectangle, y int) int {
 	r := image.Rect(dock.Min.X+rowInset, y+6, dock.Max.X-rowInset, y+6+findH)
 	if e.play == nil && e.program == nil && e.scene != nil {
 		at := image.Rect(r.Max.X-findH, r.Min.Y, r.Max.X, r.Max.Y)
-		p.box(at, 5, theme.Raised, theme.Bevel)
-		p.iconButton(at, "add", 15, button{name: "Add object", field: "add/open", shortcut: "Shift+A", tip: "Add an object. Drag a row of the list into the view to say where.", do: func() { e.addMenu(e.addCorner()) }})
+		edge := uint32(theme.Selected)
+		if p.over(at) {
+			edge = theme.Jade
+		}
+		p.box(at, 5, theme.Selected, edge)
+		p.icon("add", at.Min.X+findH/2, at.Min.Y+findH/2, 16, theme.Jade)
+		p.register(at, button{name: "Add object", field: "add/open", shortcut: "Shift+A", tip: "Add an object. Drag a row of the list into the view to say where.", do: func() { e.addMenu(e.addCorner()) }})
 		r.Max.X = at.Min.X - 4
 	}
 	if e.foldable() {
@@ -225,13 +230,16 @@ func (e *studio) paintFind(p painter, dock image.Rectangle, y int) int {
 	label, ink := t.query, uint32(theme.Bright)
 	if t.typing {
 		label += "|"
-		for r := []rune(label); len(r) > 1 && p.width(label, theme.Small, false) > in.Dx(); label = string(r) {
+		for r := []rune(label); len(r) > 1 && p.own().width(label, theme.Small, false) > in.Dx(); label = string(r) {
 			r = r[1:] // the end is what the user types
 		}
 	} else if label == "" {
 		label, ink = "Find by name or type", theme.Quiet
+		if p.width(label, theme.Small, false) > in.Dx() {
+			label = "Find objects"
+		}
 	}
-	p.text(in, label, theme.Small, ink, false)
+	p.named(t.query != "").text(in, label, theme.Small, ink, false)
 	p.register(r, button{name: "Find objects", role: "searchbox", value: t.query, editing: t.typing, shortcut: "Ctrl+F", field: "tree/find", do: e.beginFind})
 	return r.Max.Y + 6
 }
@@ -334,6 +342,8 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow, trouble
 
 	if ink := n.markInk(); ink != 0 {
 		p.box(image.Rect(r.Min.X, r.Min.Y+4, r.Min.X+3, r.Max.Y-4), 1, ink, ink)
+	} else if selected {
+		p.box(image.Rect(r.Min.X, r.Min.Y+5, r.Min.X+3, r.Max.Y-5), 1, theme.Jade, theme.Jade)
 	}
 	if n.prefab && !n.hidden && !row.faint {
 		tint = prefabInk
@@ -347,6 +357,10 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow, trouble
 	mid := (r.Min.Y + r.Max.Y) / 2
 	// Deep levels stop moving right, so that a narrow panel keeps the names.
 	x := r.Min.X + min(indentStep*row.depth, r.Dx()/3)
+	// Keep depth guides within the same indent cap as the arrows.
+	for guide := r.Min.X + foldW/2; guide <= x+foldW/2-indentStep; guide += indentStep {
+		p.vline(guide, r.Min.Y-1, r.Max.Y+1, theme.Bevel)
+	}
 	body := r
 	if row.parent {
 		fold := image.Rect(r.Min.X, r.Min.Y, x+foldW, r.Max.Y)
@@ -372,9 +386,7 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow, trouble
 			cell := image.Rect(body.Max.X-markW, r.Min.Y, body.Max.X, r.Max.Y)
 			body.Max.X = cell.Min.X
 			field := "tree/" + strings.ToLower(what) + "/" + id.String()
-			// Rows stay calm: the marks show where one is set, and on the row
-			// that the pointer or the keyboard is on.
-			if set || over || e.access.focus == field {
+			if selected || set || over || e.access.focus == field {
 				glyph, ink := off, uint32(theme.Quiet)
 				if set {
 					glyph = on
@@ -414,7 +426,7 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow, trouble
 	p.icon(icon, x+8, mid, 14, tint)
 	x += 22
 	// The name may take the row; the note gives way first.
-	name := min(p.width(label, theme.Body, bold), end-x)
+	name := min(p.own().width(label, theme.Body, bold), end-x)
 	if room := image.Rect(x+name+10, r.Min.Y, end, r.Max.Y); room.Dx() >= 24 {
 		p.put(room, note, theme.Small, noteTint, false, alignRight)
 	}
