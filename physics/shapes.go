@@ -209,7 +209,7 @@ func closestBoxPoint(lp, d, half vec3) vec3 {
 	}
 	// Each axis starts inside its slab or moves away from it. No
 	// coordinate can get closer, even after rounding. The search prefers
-	// t=0 on ties. Do not mirror this test at t=1, which loses ties.
+	// t=0 on ties. At t=1 we must rule out ties first.
 	if startsClosest(lp[0], d[0], half[0]) && startsClosest(lp[1], d[1], half[1]) &&
 		startsClosest(lp[2], d[2], half[2]) && finite3(d) {
 		return madd(lp, d, 0)
@@ -219,6 +219,16 @@ func closestBoxPoint(lp, d, half vec3) vec3 {
 		y := slabGap(lp[1]+float32(d[1]*t), half[1])
 		z := slabGap(lp[2]+float32(d[2]*t), half[2])
 		return float32(x*x) + float32(y*y) + float32(z*z)
+	}
+	// From the other end, the same slab test means every squared gap
+	// is nonincreasing as t approaches 1, even with float32 rounding.
+	// Beating the previous representable t then beats every earlier t.
+	// On a tie, keep the search below to recover the original point.
+	const beforeEnd float32 = 1 - 0x1p-24
+	last := madd(lp, d, 1)
+	if startsClosest(last[0], -d[0], half[0]) && startsClosest(last[1], -d[1], half[1]) &&
+		startsClosest(last[2], -d[2], half[2]) && f(1) < f(beforeEnd) {
+		return last
 	}
 	lo, hi := float32(0), float32(1)
 	const g = 0.618034
