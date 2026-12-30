@@ -89,6 +89,9 @@ func (e *studio) diagnosisRows(d *perf.Diagnosis) []sheetRow {
 	}
 	line("Frames over budget", fmt.Sprintf("%d / %d   ·   %s", d.OverBudget, d.Frames, usageTime(int64(d.Budget))))
 	line("Slowest frame", fmt.Sprintf("#%d   ·   %s", d.WorstFrame, usageTime(int64(d.WorstWork))))
+	if d.FixedOverBudget > 0 {
+		line("Frames over budget in FixedUpdate", fmt.Sprintf("%d / %d", d.FixedOverBudget, d.Frames))
+	}
 	if d.WorstStage != "" {
 		line("Longest stage in that frame", d.WorstStage+"   ·   "+usageTime(int64(d.StageTime)))
 	}

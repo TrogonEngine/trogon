@@ -327,7 +327,7 @@ Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it 
 
 **New sample** captures the object list and starts a one-second measurement. Choose it again to reveal **Δ RAM** for objects and resources in the same scene. Click the heading to find the biggest increases, then click again for decreases. **Overview** counts new and removed objects, including their estimated sizes. The object breakdown identifies changes in the share of assets whose total sizes stayed constant. Open **Resources** to check full sizes and changes in owner counts. A larger share can explain an increase even when the asset stayed the same size.
 
-Let Play run during the sample to measure graph and script time per simulation tick. The profiler never starts or unpauses Play. Opening a breakdown or copying the report ends the sample early. A dash means the measurement is unavailable. **Overview** shows the largest memory user, logic costs, heap and garbage collection, plus renderer counters when available. **Copy JSON** copies the whole snapshot, including rows outside the current filter.
+Let Play run during the sample to measure graph and script time per simulation tick. Open an object to see average time per call, call count and the longest individual call. The profiler never starts or unpauses Play. Opening a breakdown or copying the report ends the sample early. A dash means the measurement is unavailable. **Overview** shows the largest memory user, logic costs, heap and garbage collection, plus renderer counters when available. **Copy JSON** copies the whole snapshot, including rows outside the current filter.
 
 **Resources** lists each referenced asset once. Sort by RAM, GPU upload size or the number of objects that use it. Select an asset to filter the object list by its ID, including indirect references through materials. You can still search within that list. Use the × beside the asset name to clear the filter. An object's detail shows its exclusive RAM and its share of shared data separately.
 
@@ -336,6 +336,10 @@ Launch Studio with `-diagnose` to add **Engine diagnosis** to **Overview** and t
 For **Simulation time lost**, compare the largest loss with the preceding frame. **Work / time outside stages** separates the update and draw work from the rest of the period. Check the FPS limiter, idle sleep and the interval after drawing before changing scene assets.
 
 **Standalone game activity** shows the current diagnosis from shared game history. **Game startup** lists the original scene, first image and first complete scene separately. A game without a window view shows guidance for checking the camera.
+
+A shared game can report a **Logic sample** requested over MCP. With `-diagnose`, it also takes one automatic sample of 60 ticks when repeated slow frames or lost simulation time point to fixed updates. Compare the time spent in graphs and scripts with the whole tick. Select one of the three highest-cost objects to check its ID, call counts and peaks. The current scene and the measured interval are shown separately from startup. You can filter by object name, ID or scene.
+
+**Memory warning snapshot** shows the scene estimates at the first warning of that visit. Select an object for its RAM share, uploads, components and triangles. These read-only details describe the running game, which may differ from the open document.
 
 With `-diagnose`, the standalone game logs up to three objects and the largest loaded asset referenced by the scene on its first memory warning. Search for a logged ID to inspect the object or find the users of an asset. A heap warning ranks estimated RAM. A VRAM warning ranks estimated upload sizes.
 

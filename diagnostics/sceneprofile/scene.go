@@ -44,10 +44,7 @@ type Object struct {
 	ComponentCount int        `json:"component_count"`
 	Components     []Resource `json:"components,omitempty"`
 	Resources      []Resource `json:"resources,omitempty"`
-	LogicNS        int64      `json:"logic_ns,omitempty"`
-	ScriptNS       int64      `json:"script_ns,omitempty"`
-	LogicCalls     int        `json:"logic_calls,omitempty"`
-	ScriptCalls    int        `json:"script_calls,omitempty"`
+	LogicCost
 }
 
 type sharedPayload struct {

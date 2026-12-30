@@ -21,6 +21,9 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 	if err != nil {
 		return err
 	}
+	if err := a.SetTickObserver(g.timingTick); err != nil {
+		return err
+	}
 	g.monitor = runtimeplay.NewMonitor(g.root)
 	g.liveHost = host
 	a.SetResource(&agent.Playable{
@@ -31,17 +34,34 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			if err := runtimeplay.CheckProfile(q); err != nil {
 				return nil, err
 			}
-			if q.SampleTicks != 0 || q.Sort == "logic" {
-				return nil, errors.New("per-object logic timing needs Studio Play. The game reports frame stages in diagnosis")
+			if q.SampleTicks > 0 && g.timing != nil && g.timing.Remaining > 0 {
+				return nil, errors.New("a timing sample is already running")
 			}
+			if q.Sort == "logic" && q.SampleTicks == 0 && g.timing == nil {
+				return nil, errors.New("request sample_ticks before sorting by logic")
+			}
+			process := runtimeplay.ReadProcessUsage()
 			snapshot, err := g.captureScene()
 			if err != nil {
 				return nil, err
+			}
+			if g.timing != nil && q.SampleTicks == 0 {
+				g.timing.costs.Apply(snapshot.Objects)
 			}
 			out, err := g.baseline.RankProfile(g.scene, "standalone_game", a.Clock().Tick(), snapshot, q, matchProfile)
 			if err != nil {
 				return nil, err
 			}
+			if q.SampleTicks > 0 {
+				if err := g.startTiming(q.SampleTicks, "request"); err != nil {
+					return nil, err
+				}
+			}
+			if g.timing != nil {
+				out.Sample = g.timing.Sample
+				out.Note += " Handler times are elapsed nanoseconds over timed_ticks. Peaks are individual calls."
+			}
+			out.Game = &process
 			out.Startup = g.monitor.Startup
 			if g.performance != nil {
 				stats := g.performance.Stats()
@@ -135,6 +155,7 @@ func (g *game) mark() (func() error, error) {
 		if err := valid(); err != nil {
 			return err
 		}
+		g.clearTiming()
 		if g.world == w && w.Alive() {
 			if err := w.RestoreResources(cp); err != nil {
 				return err

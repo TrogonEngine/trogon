@@ -150,6 +150,11 @@ func run(root, live string, rules []core.Plugin, access map[string]string, diagn
 		return err
 	}
 	g.diagnose = diagnose
+	if host == nil && diagnose {
+		if err := app.SetTickObserver(g.timingTick); err != nil {
+			return err
+		}
+	}
 	if host != nil {
 		unregister, err := attach.Register(live, "Game · "+filepath.Base(root)+" · "+scene)
 		if err != nil {
@@ -225,6 +230,7 @@ type game struct {
 	lastDiagnosis  time.Time
 	lastStatus     string
 	memoryReported bool
+	timing         *logicSample
 	baseline       runtimeplay.ProfileBaseline
 
 	first   string // the scene that the game starts with
@@ -241,6 +247,11 @@ func (*game) ID() string                  { return "starter.game" }
 func (*game) Requires() []core.Capability { return []core.Capability{world.Capability} }
 
 func (g *game) Build(a *core.App) error {
+	if g.monitor != nil || g.diagnose {
+		if err := a.AddSystem(core.Update, core.System{Name: "starter.profile.report", Alone: true, Run: g.timingUpdate}); err != nil {
+			return err
+		}
+	}
 	if err := a.AddSystem(core.FixedUpdate, core.System{Name: "starter.events", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.collect}); err != nil {
 		return err
 	}

@@ -109,7 +109,7 @@ func addInputs(props map[string]any, method string) string {
 				case "baseline_id":
 					schema["description"] = "Use capture to replace the shared scene reference or pass the returned ID to compare. Omit sample_ticks and baseline_ram_bytes."
 				case "sample_ticks":
-					schema["description"] = "Observe the next 1–600 Play ticks. Poll profile without this field for results."
+					schema["description"] = "Measure graphs and scripts for the next 1–600 normal ticks in shared Play or a standalone game. Poll profile with sort=logic and omit sample_ticks."
 				}
 			}
 			props[name] = schema

@@ -41,6 +41,7 @@ type Diagnosis struct {
 	First            uint64        `json:"first_frame,omitempty"`
 	Last             uint64        `json:"last_frame,omitempty"`
 	Budget           time.Duration `json:"budget_ns"`
+	FixedOverBudget  int           `json:"fixed_over_budget_frames,omitempty"`
 	OverBudget       int           `json:"over_budget_frames"`
 	WorstFrame       uint64        `json:"worst_frame,omitempty"`
 	WorstWork        time.Duration `json:"worst_work_ns"`

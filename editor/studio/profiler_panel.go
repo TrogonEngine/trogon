@@ -400,12 +400,12 @@ func (v *profilerPanel) detail(e *studio, o *sceneprofile.Object) {
 			sheetRow{label: "Shared RAM (this object)", note: fileSize(int64(o.SharedRAM))})
 	}
 	for _, t := range []struct {
-		name  string
-		calls int
-		ns    int64
-	}{{"Graph per update", o.LogicCalls, o.LogicNS}, {"Script per update", o.ScriptCalls, o.ScriptNS}} {
+		name     string
+		calls    int
+		ns, peak int64
+	}{{"Graph per update", o.LogicCalls, o.LogicNS, o.LogicPeakNS}, {"Script per update", o.ScriptCalls, o.ScriptNS, o.ScriptPeakNS}} {
 		if t.calls > 0 {
-			rows = append(rows, sheetRow{label: t.name, note: usageTime(t.ns/int64(t.calls)) + " × " + strconv.Itoa(t.calls)})
+			rows = append(rows, sheetRow{label: t.name, note: usageTime(t.ns/int64(t.calls)) + " × " + strconv.Itoa(t.calls) + "   ·   " + e.say("Peak") + " " + usageTime(t.peak)})
 		}
 	}
 	for _, g := range []struct {

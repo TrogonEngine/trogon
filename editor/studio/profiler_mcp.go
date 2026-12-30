@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/assets"
@@ -18,13 +17,8 @@ import (
 // The client can supply the total from a previous response for comparison.
 type profileResult struct {
 	runtimeplay.ProfileResult
-	Process   *processUsage `json:"studio_process,omitempty"`
-	AfterTick *uint64       `json:"sample_after_tick,omitempty"`
-	Seconds   float64       `json:"sample_seconds,omitempty"`
-	CPU       *float64      `json:"sample_cpu_percent,omitempty"`
-	Frames    *frameCounts  `json:"sample_render,omitempty"`
-	Timed     uint64        `json:"timed_ticks"`
-	Remaining int           `json:"remaining_ticks,omitempty"`
+	Process *runtimeplay.ProcessUsage `json:"studio_process,omitempty"`
+	Frames  *frameCounts              `json:"sample_render,omitempty"`
 }
 
 // Keep only timing counters between reads. No borrowed component or asset
@@ -35,12 +29,8 @@ type runtimeProfile struct {
 	remaining int
 }
 
-func startTiming(play *project.Preview, nodes []sceneprofile.Subject, ticks int) *runtimeProfile {
+func startTiming(play *project.Preview, ticks int) *runtimeProfile {
 	p := &runtimeProfile{remaining: ticks, afterTick: play.Tick}
-	p.sample.report.Objects = make([]sceneprofile.Object, len(nodes))
-	for i := range nodes {
-		p.sample.report.Objects[i].ID = nodes[i].ID
-	}
 	p.sample.observePlay(play)
 	return p
 }
@@ -75,24 +65,10 @@ func rankProfile(baseline *runtimeplay.ProfileBaseline, scene, scope string, tic
 				out.Frames = &r.Renderer.frameCounts
 			}
 		}
-	}
-	if p != nil {
-		timed := make(map[uuid.UUID]*sceneprofile.Object)
-		for i := range p.sample.report.Objects {
-			o := &p.sample.report.Objects[i]
-			if o.LogicCalls+o.ScriptCalls > 0 {
-				timed[o.ID] = o
-			}
-		}
-		for i := range objects {
-			o := &objects[i]
-			if t := timed[o.ID]; t != nil {
-				o.LogicNS, o.ScriptNS = t.LogicNS, t.ScriptNS
-				o.LogicCalls, o.ScriptCalls = t.LogicCalls, t.ScriptCalls
-			}
-		}
+		p.sample.timings.Apply(objects)
 	}
 	page, err := baseline.RankProfile(scene, scope, tick, sceneprofile.Summarize(objects), q, matches)
+	page.Sample = out.Sample
 	out.ProfileResult = page
 	if q.GroupBy != "asset" {
 		out.Note += " Logic and script times are elapsed nanoseconds over timed_ticks."
@@ -107,7 +83,7 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 	if err := runtimeplay.CheckProfile(q); err != nil {
 		return nil, err
 	}
-	process := readProcessUsage()
+	process := runtimeplay.ReadProcessUsage()
 	st := e.play.Store()
 	nodes := sceneprofile.Subjects(st)
 	timing := l.profile
@@ -125,7 +101,7 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 		if e.play.Graphs != nil && e.play.Graphs.BeginProfile != nil || e.play.Scripts != nil && e.play.Scripts.BeginProfile != nil {
 			return nil, errors.New("wait for the current Studio sample to finish")
 		}
-		l.profile = startTiming(e.play, nodes, q.SampleTicks)
+		l.profile = startTiming(e.play, q.SampleTicks)
 		l.profile.sample.startCounters(e)
 		out.AfterTick = &l.profile.afterTick
 		out.Remaining = q.SampleTicks
@@ -162,7 +138,7 @@ func (s *PlaySession) Profile(ctx context.Context, q agent.PlayProfileParams) (o
 	if err = g.start(); err != nil {
 		return out, err
 	}
-	p := startTiming(g.play, sceneprofile.Subjects(g.play.Store()), 0)
+	p := startTiming(g.play, 0)
 	for _, step := range s.steps {
 		for range step.Ticks {
 			if int(g.play.Tick) >= s.state.Tick {

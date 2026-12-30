@@ -89,6 +89,9 @@ func (e *studio) showActivity(external bool, back func()) {
 		return true
 	}
 	s.ask = "Filter by action, outcome or tick"
+	if external {
+		s.ask = "Filter by object, scene, action or tick"
+	}
 	s.rows = func(query string) []sheetRow {
 		if !external && e.runtimeMCP != nil {
 			refresh()
@@ -122,8 +125,11 @@ func (e *studio) showActivity(external bool, back func()) {
 					launch = nil
 				}
 			}
+			rows = append(rows, e.activityProfiles(s, log, query)...)
 			rows = append(rows, e.diagnosisRows(log.Diagnosis)...)
 			rows = append(rows, launch...)
+		} else {
+			rows = e.activityProfiles(s, log, query)
 		}
 		for i := len(log.Entries) - 1; i >= 0; i-- {
 			m := log.Entries[i]

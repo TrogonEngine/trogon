@@ -43,6 +43,8 @@ type Startup struct {
 // A Log describes one share, across scene changes and alternate plans.
 // Keep game actions, never raw requests, key codes or text input.
 type Log struct {
+	Memory      *MemoryReport   `json:"memory_sample,omitempty"`
+	Logic       *LogicReport    `json:"logic_sample,omitempty"`
 	Updated     time.Time       `json:"updated"`
 	Started     time.Time       `json:"started"`
 	Entries     []Entry         `json:"entries"`

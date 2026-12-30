@@ -536,3 +536,65 @@ func TestObjectProfilerRanking(t *testing.T) {
 		}
 	}
 }
+
+func TestStandaloneActivityProfiles(t *testing.T) {
+	cache := t.TempDir()
+	for _, env := range []string{"XDG_CACHE_HOME", "HOME", "LOCALAPPDATA"} {
+		t.Setenv(env, cache)
+	}
+	e := hierarchyStudio(t)
+	m := runtimeplay.NewMonitor(e.root)
+	id := uuid.NewV4()
+	after := uint64(20)
+	percent := 140.0
+	m.Logic = &runtimeplay.LogicReport{Scene: "level.scene", Sample: runtimeplay.Sample{AfterTick: &after, Timed: 60, Trigger: "diagnosis", CPU: &percent, TickNS: 12e9, HandlerNS: 6e6}, Count: 1,
+		Top: []runtimeplay.Handler{{ID: id, Name: "Bridge", LogicCost: sceneprofile.LogicCost{ScriptCalls: 60, ScriptNS: 6e6, ScriptPeakNS: 1e6}}}}
+	m.Memory = &runtimeplay.MemoryReport{Scene: "level.scene", Tick: 35, RankBy: "ram", SceneRAM: 10000, Top: []sceneprofile.Object{{Name: "Castle", ID: id, RAM: 10000, SharedRAM: 1000}},
+		Asset: &sceneprofile.Resource{Asset: "texture", Name: "mesh · Door", RAM: 1000, Owners: 2}}
+	if err := m.Save(); err != nil {
+		t.Fatal(err)
+	}
+	e.showActivity(true, e.closeSheet)
+	e.paint(testSize)
+	if text := sheetText(e); !strings.Contains(text, "Automatic logic sample") || !strings.Contains(text, "Memory warning snapshot") {
+		t.Fatal(text)
+	}
+	tinyShare := false
+	for _, row := range e.sheet.all {
+		if strings.Contains(row.note, "<0.1%") {
+			tinyShare = true
+		}
+	}
+	if !tinyShare {
+		t.Fatal("small positive handler share rounded to zero")
+	}
+	typeSheet(e, "bridge")
+	if len(e.sheet.all) != 1 || e.sheet.all[0].note != "100.0 µs / tick" {
+		t.Fatal(sheetText(e))
+	}
+	clickField(t, e, "sheet/agent-activity/logic-"+id.String())
+	e.paint(testSize)
+	if e.sheet.name != "agent-object" || !strings.Contains(sheetText(e), "Script per update") || !strings.Contains(sheetText(e), "Peak") {
+		t.Fatal(sheetText(e))
+	}
+	e.leaveSheet()
+	if e.sheet.text != "bridge" {
+		t.Fatal("lost activity filter")
+	}
+	e.editSheet(id.String())
+	e.paint(testSize)
+	if len(e.sheet.all) != 2 {
+		t.Fatal(sheetText(e))
+	}
+	clickField(t, e, "sheet/agent-activity/memory-"+id.String())
+	e.paint(testSize)
+	if !strings.Contains(sheetText(e), "Shared RAM (this object)") {
+		t.Fatal(sheetText(e))
+	}
+	e.leaveSheet()
+	e.editSheet("Door")
+	e.paint(testSize)
+	if !strings.Contains(sheetText(e), "Largest resource") {
+		t.Fatal(sheetText(e))
+	}
+}

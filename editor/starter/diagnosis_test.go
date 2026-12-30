@@ -129,6 +129,7 @@ func TestGameReportsMemoryOncePerSceneWithoutAgent(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&output, nil)))
 	source := &testPerformance{status: "heap_budget"}
 	g.performance = source
+	g.monitor = runtimeplay.NewMonitor("")
 	g.refreshDiagnosis()
 	if output.Len() != 0 || g.memoryReported {
 		t.Fatal("diagnosis without opt-in", output.String())
@@ -143,14 +144,21 @@ func TestGameReportsMemoryOncePerSceneWithoutAgent(t *testing.T) {
 		source.status = status
 		g.refreshDiagnosis()
 	}
+	sample := g.monitor.Memory
+	if sample == nil || sample.RankBy != "ram" || sample.Count != 7 || len(sample.Top) != 3 || sample.Top[0].RAM == 0 || sample.Top[0].Components != nil {
+		t.Fatal(sample)
+	}
 	log := output.String()
 	if strings.Count(log, "Scene memory estimate") != 1 || strings.Count(log, "Scene object estimate") != 3 || !strings.Contains(log, "rank_by=ram") || !strings.Contains(log, "objects=7") {
 		t.Fatal(log)
 	}
 	g.beginDiagnosis()
+	if g.monitor.Memory != nil {
+		t.Fatal("retained snapshot")
+	}
 	source.status = "vram_budget"
 	g.refreshDiagnosis()
-	if !strings.Contains(output.String(), "rank_by=gpu") {
+	if !strings.Contains(output.String(), "rank_by=gpu") || g.monitor.Memory == nil || g.monitor.Memory.RankBy != "gpu" || sample.RankBy != "ram" {
 		t.Fatal("missing GPU ranking after restore", output.String())
 	}
 }

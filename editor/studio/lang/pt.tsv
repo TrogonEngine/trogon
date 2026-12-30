@@ -3921,3 +3921,14 @@ RAM shifted between objects	RAM redistribuída entre objetos
 This part of the change comes from assets whose total size stayed the same.	Essa parcela vem de recursos cujo tamanho total permaneceu igual.
 Largest resource increase	Maior aumento entre os recursos
 Resource RAM change	Variação da RAM dos recursos
+Filter by object, scene, action or tick	Filtrar por objeto, cena, ação ou tick
+Memory warning snapshot	Amostra do alerta de memória
+Largest resource	Maior recurso
+Logic sample	Amostra de lógica
+Automatic logic sample	Amostra automática de lógica
+Game CPU (one core = 100%)	CPU do jogo (um núcleo = 100%)
+No graphs or scripts ran in this sample. Check physics and other simulation systems.	Nenhum grafo ou script rodou nesta amostra. Confira a física e os outros sistemas da simulação.
+Time per tick / graph and script share	Tempo por tick / parcela de grafos e scripts
+Graphs and scripts took over half the tick time. Inspect their call counts and peaks.	Grafos e scripts usaram mais da metade do tempo dos ticks. Confira o número de chamadas e os picos.
+Most tick time was outside graphs and scripts. Check physics and other simulation systems.	Os ticks gastaram a maior parte do tempo fora dos grafos e scripts. Confira a física e os outros sistemas da simulação.
+Frames over budget in FixedUpdate	Quadros acima do limite em FixedUpdate

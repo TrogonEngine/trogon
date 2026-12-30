@@ -81,7 +81,7 @@ GOWORK=off CGO_ENABLED=0 go build -o ../bin/mcp-bridge ./agents/cmd/mcp-bridge
 | `{"op":"try","plans":[{"steps":[{"hold":["right"],"ticks":12}]},{"steps":[{"hold":["right"],"tap":["jump"],"ticks":12}]}]}` | Test both routes from the current point, return a result for each in `tried` and restore the starting point. |
 | `{"op":"profile","sort":"ram","limit":10}` | Rank objects in the shared Studio preview by estimated memory. |
 | `{"op":"profile","group_by":"asset","sort":"owners"}` | Find resources used by the most objects. |
-| `{"op":"profile","sample_ticks":60}` | Observe the next 60 normal preview ticks without advancing or taking control. |
+| `{"op":"profile","sample_ticks":60}` | Measure the next 60 normal ticks of a shared preview or game without advancing or taking control. |
 | `{"op":"history"}` | Read up to 256 recent actions, connected profiles, frame timing and Go heap statistics. |
 | `{"op":"visual","baseline":"spawn","record":true}` | Store a PNG reference for this bridge profile and runtime directory. |
 | `{"op":"visual","baseline":"spawn"}` | Compare the game view against that reference. Omit the label to check only for a blank frame. |
@@ -196,7 +196,7 @@ Use the **play** tool with `{"op":"profile"}` in a shared Studio preview. Use **
 
 1. Request `{"sort":"ram","limit":10}`. Save `scene_ram_bytes` and the first object's `id`. Use `next_offset` as `offset` to continue. The page limit is 50. The totals always describe the entire scene.
 2. Request `{"object":"<id>"}` to see the component list and up to 64 of the largest resource shares. Use `query` to search by name, ID, component or asset. Other sort orders are `gpu`, `triangles`, `components` and `logic`.
-3. For shared Play, request `{"op":"profile","sample_ticks":60}` and let the game run. A paused game stays paused. Read again with `{"op":"profile","sort":"logic"}` and check `remaining_ticks`. A capture can span 1 to 600 ticks. Restoring a checkpoint or ending sharing clears the capture. The saved-scene tool measures the accepted movement history on a private replay, preserving the interactive cursor.
+3. For shared Play or a standalone game, request `{"op":"profile","sample_ticks":60}` and let the game run. A paused game stays paused. Read again with `{"op":"profile","sort":"logic"}` and check `remaining_ticks`. A capture can span 1 to 600 ticks. Restoring a checkpoint or ending sharing clears the capture. The saved-scene tool measures the accepted movement history on a private replay, preserving the interactive cursor.
 4. To compare only the total, pass the last positive `scene_ram_bytes` as `baseline_ram_bytes`. The signed `ram_change_bytes` shows the difference.
 
 #### Find which objects gained RAM
@@ -217,7 +217,15 @@ In shared Play, `studio_process` gives current heap usage, object count, garbage
 
 ### Diagnose the running engine
 
-In a shared standalone game built with `editor/starter`, request `{"op":"history"}` to read `diagnosis` or `{"op":"profile","sort":"ram"}` to include object estimates for the active world. The standalone scope is `standalone_game`. It also accepts asset grouping, object details, queries and pagination. Use shared Studio Play for `sample_ticks` and per-object logic timing. A scene change or checkpoint restore starts a fresh analysis window.
+In a shared standalone game built with `editor/starter`, request `{"op":"history"}` to read `diagnosis` or `{"op":"profile","sort":"ram"}` to include object estimates for the active world. The standalone scope is `standalone_game`. It also accepts asset grouping, object details, queries and pagination. A scene change or checkpoint restore starts a fresh analysis window and discards the previous timing sample.
+
+For a standalone recording, call `{"op":"profile","sample_ticks":60}` once, then poll `{"op":"profile","sort":"logic"}`. Wait for `remaining_ticks` to reach zero or disappear. A second start while a sample is running is rejected. Nothing advances while the clock is paused. Use the object's ID in a detail query for its current components and the most recent timings.
+
+- `sample_after_tick` is the last completed tick at the start. `timed_ticks` counts actual ticks, including multiple ticks in a catch-up frame. The top-level `tick` belongs to the current memory measurement.
+- `logic_ns` and `script_ns` are elapsed totals per object. Divide each by its call count for the average cost per call. `logic_peak_ns` and `script_peak_ns` report the single longest calls.
+- After the interval ends, compare `sample_handler_ns` with `sample_tick_ns`. The first sums all measured graphs and scripts. The second measures full simulation ticks, including physics, commands and state hashing. Drawing and presentation run outside those ticks.
+- `game_process` reports current heap usage, object count, GC cycles and Linux RSS. `sample_cpu_percent` measures the entire process on Linux for intervals of at least 100 ms, with 100% per busy core. `sample_seconds` is wall time and includes pauses.
+- `play.history` returns `logic_sample` with up to three objects ranked by combined handler time. It includes `next_check` after completion. `sample_trigger` distinguishes `request` from an automatic `diagnosis`. A completed sample can include objects since removed from the scene. With `-diagnose`, `memory_sample` records the first memory warning of that visit, independently of the current frame diagnosis.
 
 Run Studio with `-diagnose` to add the editor's engine diagnosis to shared Play responses. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
 

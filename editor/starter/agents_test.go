@@ -94,8 +94,36 @@ func TestStarterRuntime(t *testing.T) {
 	if err != nil || delta.(runtimeplay.ProfileResult).Changes == nil || *delta.(runtimeplay.ProfileResult).Change != 0 {
 		t.Fatal(delta, err)
 	}
+	if _, err := p.Profile(agent.PlayProfileParams{Sort: "logic"}); err == nil {
+		t.Fatal("returned untimed ranking")
+	}
+	sample, err := p.Profile(agent.PlayProfileParams{SampleTicks: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := sample.(runtimeplay.ProfileResult)
+	if run.Remaining != 2 || run.Timed != 0 || run.AfterTick == nil || *run.AfterTick != now.Tick || run.Game == nil || run.Game.HeapBytes == 0 || !reflect.DeepEqual(now, p.See()) {
+		t.Fatal(run)
+	}
 	if _, err := p.Profile(agent.PlayProfileParams{SampleTicks: 1}); err == nil {
-		t.Fatal("accepted unsupported per-tick timing")
+		t.Fatal("replaced a running sample")
+	}
+	if err := a.Frame(60 * time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	sample, err = p.Profile(agent.PlayProfileParams{Sort: "logic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = sample.(runtimeplay.ProfileResult)
+	if run.Remaining != 0 || run.Timed != 2 || run.Trigger != "request" || run.Tick <= *run.AfterTick+run.Timed || run.Seconds <= 0 {
+		t.Fatal(run)
+	}
+	if r := p.History().(runtimeplay.Log).Logic; r == nil || r.Timed != 2 || r.Scene != g.scene {
+		t.Fatal("missing timing summary", r)
+	}
+	if _, err = p.Profile(agent.PlayProfileParams{SampleTicks: 20}); err != nil {
+		t.Fatal(err)
 	}
 	if now.Position[2] >= before.Position[2] || now.Tick <= before.Tick || now.Scene != project.FirstScene {
 		t.Fatal(now)
@@ -109,6 +137,9 @@ func TestStarterRuntime(t *testing.T) {
 		}
 		if d := p.History().(runtimeplay.Log).Diagnosis; d == nil || d.Frames != 0 || d.Status != "no_data" {
 			t.Fatal("diagnosis crossed replay boundary", d)
+		}
+		if g.timing != nil || p.History().(runtimeplay.Log).Logic != nil {
+			t.Fatal("restore retained timing")
 		}
 		if _, err := p.Profile(compare); err == nil {
 			t.Fatal("baseline crossed replay boundary")

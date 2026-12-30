@@ -192,11 +192,11 @@ func TestDiagnosisWorkAndSceneBoundaries(t *testing.T) {
 		step()
 	}
 	got := d.Stats().Diagnosis
-	if got.Status != "recurring" || got.Scene != "garden" || got.OverBudget != 3 || got.Frames != 30 || got.WorstStage != "FixedUpdate" || got.StageTime != 22*time.Millisecond || got.Next == "" {
+	if got.Status != "recurring" || got.Scene != "garden" || got.OverBudget != 3 || got.FixedOverBudget != 3 || got.Frames != 30 || got.WorstStage != "FixedUpdate" || got.StageTime != 22*time.Millisecond || got.Next == "" {
 		t.Fatalf("unexpected diagnosis: %+v", got)
 	}
 	step()
-	if next := d.Stats().Diagnosis; next.Status != "spike" || next.OverBudget != 2 || next.First != 2 {
+	if next := d.Stats().Diagnosis; next.Status != "spike" || next.OverBudget != 2 || next.FixedOverBudget != 2 || next.First != 2 {
 		t.Fatal("window did not wrap", next)
 	}
 	d.BeginScene("cave")

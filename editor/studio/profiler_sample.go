@@ -2,13 +2,12 @@ package studio
 
 import (
 	"encoding/json"
-	"runtime/metrics"
 	"time"
-	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
+	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
@@ -20,27 +19,13 @@ type usageReport struct {
 	Captured  time.Time       `json:"captured"`
 	InPlay    bool            `json:"in_play"`
 	sceneprofile.Snapshot
-	Changes           *sceneprofile.Changes `json:"changes,omitempty"`
-	RAMChange         *int64                `json:"ram_change_bytes,omitempty"`
-	processUsage      `json:"studio_process"`
-	ProcessCPUPercent *float64     `json:"sample_cpu_percent,omitempty"`
-	SampleSeconds     float64      `json:"sample_seconds"`
-	Ticks             uint64       `json:"timed_ticks"`
-	Renderer          *renderUsage `json:"renderer,omitempty"`
-}
-
-type processUsage struct {
-	HeapBytes   uint64 `json:"heap_bytes"`
-	HeapObjects uint64 `json:"heap_objects"`
-	GCCycles    uint64 `json:"gc_cycles"`
-	RSSBytes    uint64 `json:"rss_bytes,omitempty"`
-}
-
-func readProcessUsage() processUsage {
-	mem := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/heap/objects:objects"}, {Name: "/gc/cycles/total:gc-cycles"}}
-	metrics.Read(mem)
-	rss, _ := studioProcessUsage()
-	return processUsage{HeapBytes: mem[0].Value.Uint64(), HeapObjects: mem[1].Value.Uint64(), GCCycles: mem[2].Value.Uint64(), RSSBytes: rss}
+	Changes                  *sceneprofile.Changes `json:"changes,omitempty"`
+	RAMChange                *int64                `json:"ram_change_bytes,omitempty"`
+	runtimeplay.ProcessUsage `json:"studio_process"`
+	ProcessCPUPercent        *float64     `json:"sample_cpu_percent,omitempty"`
+	SampleSeconds            float64      `json:"sample_seconds"`
+	Ticks                    uint64       `json:"timed_ticks"`
+	Renderer                 *renderUsage `json:"renderer,omitempty"`
 }
 
 type frameCounts struct {
@@ -65,6 +50,7 @@ type renderUsage struct {
 
 type usageSample struct {
 	report                   usageReport
+	timings                  sceneprofile.Timings
 	start                    time.Time
 	cpu                      time.Duration
 	frames, draws, instances uint64
@@ -94,7 +80,7 @@ func newUsageSample(e *studio) *usageSample {
 	r.Scene = e.scene.Path
 	r.InPlay = e.play != nil
 	r.Diagnosis = e.diagnosis()
-	r.processUsage = readProcessUsage()
+	r.ProcessUsage = runtimeplay.ReadProcessUsage()
 	r.Snapshot = sceneprofile.Summarize(measureObjects(e.store(), e.nodes, e.view.meshes.reg))
 	if r.InPlay {
 		s.observePlay(e.play)
@@ -109,55 +95,27 @@ func (s *usageSample) startCounters(e *studio) {
 		g.Frames, g.Draws, g.Instances = 0, 0, 0
 		s.report.Renderer = g
 	}
-	_, s.cpu = studioProcessUsage()
+	s.cpu = runtimeplay.ProcessCPU()
 	s.start = time.Now()
-}
-
-// Preview handlers run serially. Reuse the end callback across all objects
-// so timing never allocates per tick or reads clocks in simulation code.
-func usageTimer(objects map[uuid.UUID]*sceneprofile.Object, script bool) func(uuid.UUID) func() {
-	var current *sceneprofile.Object
-	var start time.Time
-	end := func() {
-		elapsed := time.Since(start).Nanoseconds()
-		if current == nil {
-			return
-		}
-		if script {
-			current.ScriptNS += elapsed
-			current.ScriptCalls++
-		} else {
-			current.LogicNS += elapsed
-			current.LogicCalls++
-		}
-	}
-	return func(id uuid.UUID) func() {
-		current = objects[id]
-		start = time.Now()
-		return end
-	}
 }
 
 // Only observe normal ticks. Opening the report never steps or unpauses Play.
 func (s *usageSample) observePlay(play *project.Preview) {
-	objects := make(map[uuid.UUID]*sceneprofile.Object, len(s.report.Objects))
-	for i := range s.report.Objects {
-		o := &s.report.Objects[i]
-		objects[o.ID] = o
-	}
+	s.timings = make(sceneprofile.Timings)
 	first := play.Tick
 	graphs, scripts := play.Graphs, play.Scripts
 	if graphs != nil && graphs.BeginProfile == nil {
-		graphs.BeginProfile = usageTimer(objects, false)
+		graphs.BeginProfile = s.timings.Observer(false)
 	} else {
 		graphs = nil
 	}
 	if scripts != nil && scripts.BeginProfile == nil {
-		scripts.BeginProfile = usageTimer(objects, true)
+		scripts.BeginProfile = s.timings.Observer(true)
 	} else {
 		scripts = nil
 	}
 	s.finishPlay = func() {
+		s.timings.Apply(s.report.Objects)
 		if graphs != nil {
 			graphs.BeginProfile = nil
 		}
@@ -180,7 +138,7 @@ func (s *usageSample) finish(e *studio, now time.Time) {
 	}
 	r := &s.report
 	r.SampleSeconds = max(0, now.Sub(s.start).Seconds())
-	_, cpu := studioProcessUsage()
+	cpu := runtimeplay.ProcessCPU()
 	if s.cpu >= 0 && cpu >= s.cpu && r.SampleSeconds >= 0.1 {
 		percent := 100 * (cpu - s.cpu).Seconds() / r.SampleSeconds
 		r.ProcessCPUPercent = &percent

@@ -133,6 +133,7 @@ func (g *game) change(a *core.App, name string) error {
 		return err
 	}
 	if old := g.world; old != nil {
+		g.clearTiming()
 		g.generation++
 		g.world = nil
 		if err := a.DestroyWorld(old); err != nil {

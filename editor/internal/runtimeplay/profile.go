@@ -14,6 +14,8 @@ import (
 
 // ProfileResult describes a page of a scene measurement.
 type ProfileResult struct {
+	Sample
+	Game         *ProcessUsage           `json:"game_process,omitempty"`
 	BaselineID   string                  `json:"baseline_id,omitempty"`
 	BaselineTick *uint64                 `json:"baseline_tick,omitempty"`
 	Changes      *sceneprofile.Changes   `json:"changes,omitempty"`

@@ -58,6 +58,11 @@ func (a *analysis) add(f *perf.FrameStats, budget time.Duration) {
 	}
 	if budget > 0 && work > budget {
 		d.OverBudget++
+		// Preserve repeated simulation overruns even when a presentation
+		// delay or a memory warning takes priority in the diagnosis.
+		if f.Stages[core.FixedUpdate] > budget {
+			d.FixedOverBudget++
+		}
 		if f.PipelineCompiles > 0 {
 			d.SlowWithCompiles++
 		}

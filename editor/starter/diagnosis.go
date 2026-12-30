@@ -145,15 +145,20 @@ func (g *game) beginDiagnosis() {
 	if src, ok := g.performance.(interface{ BeginScene(string) }); ok {
 		src.BeginScene(g.scene)
 	}
+	g.clearTiming()
 	g.lastStatus = ""
 	g.memoryReported = false
 	g.baseline = runtimeplay.ProfileBaseline{}
 	if g.monitor != nil {
 		g.monitor.Diagnosis = nil
+		g.monitor.Memory = nil
 	}
 }
 
 func (g *game) refreshDiagnosis() {
+	if p := g.timing; p != nil && p.Remaining > 0 && g.monitor != nil && (g.monitor.Logic == nil || g.monitor.Logic.Timed != p.Timed) {
+		g.monitor.Logic = &runtimeplay.LogicReport{Scene: g.scene, Sample: p.Sample, Count: len(p.costs)}
+	}
 	if g.performance == nil {
 		return
 	}
@@ -164,7 +169,12 @@ func (g *game) refreshDiagnosis() {
 	if g.monitor != nil {
 		g.monitor.Diagnosis = &d
 	}
-	if !g.diagnose || d.Status == "no_data" || d.Status == g.lastStatus {
+	if !g.diagnose || d.Status == "no_data" {
+		return
+	}
+	// The slowest stage can change within a single recurring incident.
+	g.diagnoseLogic(d)
+	if d.Status == g.lastStatus {
 		return
 	}
 	prior := g.lastStatus
@@ -226,6 +236,23 @@ func (g *game) reportMemory(d perf.Diagnosis) {
 		return sceneprofile.Compare(&a, &b, key, false)
 	})
 	sceneprofile.SortAssets(s.Assets, key)
+	if g.monitor != nil {
+		m := &runtimeplay.MemoryReport{Scene: g.scene, Tick: g.world.Tick(), Status: d.Status, RankBy: key,
+			SceneRAM: s.SceneRAM, Upload: s.UploadBytes, Missing: s.MissingAssets, Count: len(s.Objects)}
+		for _, o := range s.Objects[:min(3, len(s.Objects))] {
+			if key == "gpu" && o.GPU == 0 {
+				break
+			}
+			o.Components, o.Resources = nil, nil
+			m.Top = append(m.Top, o)
+		}
+		if len(s.Assets) > 0 {
+			if a := s.Assets[0]; !a.Missing && (key != "gpu" || a.GPU > 0) {
+				m.Asset = &a
+			}
+		}
+		g.monitor.Memory = m
+	}
 	slog.Warn("Scene memory estimate", "scene", g.scene, "status", d.Status, "rank_by", key,
 		"objects", len(s.Objects), "ram_bytes", s.SceneRAM, "gpu_upload_bytes", s.UploadBytes,
 		"unloaded_assets", s.MissingAssets, "scan_time", time.Since(start))

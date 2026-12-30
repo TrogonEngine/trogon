@@ -1,4 +1,4 @@
-package studio
+package runtimeplay
 
 import (
 	"os"
@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// RSS includes native allocations and shared pages of the Studio process.
-func studioProcessUsage() (uint64, time.Duration) {
+// RSS includes native allocations and shared pages of the current process.
+func processRSS() uint64 {
 	var rss uint64
 	if data, err := os.ReadFile("/proc/self/statm"); err == nil {
 		fields := strings.Fields(string(data))
@@ -18,9 +18,14 @@ func studioProcessUsage() (uint64, time.Duration) {
 			rss = pages * uint64(os.Getpagesize())
 		}
 	}
+	return rss
+}
+
+// ProcessCPU returns elapsed user and kernel CPU time or -1 when unavailable.
+func ProcessCPU() time.Duration {
 	var u syscall.Rusage
 	if syscall.Getrusage(syscall.RUSAGE_SELF, &u) != nil {
-		return rss, -1
+		return -1
 	}
-	return rss, time.Duration(u.Utime.Nano() + u.Stime.Nano())
+	return time.Duration(u.Utime.Nano() + u.Stime.Nano())
 }
