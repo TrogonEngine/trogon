@@ -83,13 +83,17 @@ type findView struct {
 	flat     bool
 }
 
+// A miss records the byte length of a prefix that ruled the node out.
+// The high bit marks a visible row, including the parents of hits.
 type nodeMatch uint8
 
 const (
-	noMatch nodeMatch = iota
-	matchAncestor
-	directMatch
+	showRow    nodeMatch = 1 << 7
+	longPrefix           = showRow - 1 // retest misses at or above this length
 )
+
+func (m nodeMatch) visible() bool         { return m&showRow != 0 }
+func (m nodeMatch) rejectedAt() nodeMatch { return m &^ showRow }
 
 // A treeRow is a row of the panel. faint marks a parent that shows only
 // because the search found something under it.
@@ -123,8 +127,8 @@ func (e *studio) hierarchyRows() ([]treeRow, int) {
 		}
 		rows := make([]treeRow, 0, f.visible)
 		for _, i := range order {
-			if f.nodes[i] != noMatch {
-				rows = append(rows, treeRow{index: i, depth: depth[i], open: true, faint: f.nodes[i] == matchAncestor})
+			if f.nodes[i].visible() {
+				rows = append(rows, treeRow{index: i, depth: depth[i], open: true, faint: f.nodes[i].rejectedAt() != 0})
 			}
 		}
 		return rows, f.matches
@@ -152,26 +156,40 @@ func (e *studio) hierarchyRows() ([]treeRow, int) {
 func (e *studio) searchOrder(query string) keptFind {
 	c := &e.tree.kept
 	view := findView{language: e.options().Language, reports: e.out.reports, types: e.store().Types().Len(), flat: e.flat}
-	// A longer query can only lose matches, including for component
-	// names where dots and underscores are replaced by spaces.
-	refine := false
+	// Dots and underscores in component names are replaced by spaces, so
+	// appending text can only lose hits. Backspace preserves all direct
+	// hits and only needs to retest misses outside the shared prefix.
+	shared := 0
 	if e.play == nil && c.find.query != "" && c.find.view == view {
 		if query == c.find.query {
 			return c.find
 		}
-		refine = strings.HasPrefix(query, c.find.query)
+		limit := min(len(query), len(c.find.query), int(longPrefix)-1)
+		for shared < limit && query[shared] == c.find.query[shared] {
+			shared++
+		}
 	}
 	found := e.nodeFinder(query)
 	f := keptFind{query: query, view: view, nodes: make([]nodeMatch, len(e.nodes))}
+	miss := nodeMatch(min(len(query), int(longPrefix)))
 	for _, i := range slices.Backward(c.order) { // children come after their parent
-		if (!refine || c.find.nodes[i] == directMatch) && found(i) {
-			f.nodes[i] = directMatch
-			f.matches++
+		var rejected nodeMatch
+		if shared > 0 {
+			rejected = c.find.nodes[i].rejectedAt()
 		}
-		if f.nodes[i] != noMatch {
+		switch {
+		case rejected != 0 && int(rejected) <= shared:
+			f.nodes[i] |= rejected
+		case (shared == len(query) && rejected == 0) || found(i):
+			f.nodes[i] = showRow
+			f.matches++
+		default:
+			f.nodes[i] |= miss
+		}
+		if f.nodes[i].visible() {
 			f.visible++
 			if p := c.parents[i]; p >= 0 {
-				f.nodes[p] = matchAncestor
+				f.nodes[p] = showRow
 			}
 		}
 	}

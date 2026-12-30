@@ -622,3 +622,28 @@ func TestHierarchyFindDuringPlay(t *testing.T) {
 		t.Fatalf("matches after removing a component in Play %d", n)
 	}
 }
+
+// Exercise backspace, replacing a suffix and pasting a long Unicode query.
+// A fresh search must produce the same matches and the same ancestor rows.
+func TestHierarchyFindPrefixChanges(t *testing.T) {
+	s := familyStudio(t)
+	long := strings.Repeat("鳥", 90)
+	s.nodes[s.at(worldtest.ID(2))].name = "Lâmpada"
+	s.nodes[s.at(worldtest.ID(3))].name = "Lâmpada azul"
+	s.nodes[s.at(worldtest.ID(4))].name = long + "azul"
+	for _, q := range []string{
+		"la", "lampada", "lampada azul", "lampada a", "lampada b", "lampada", "lâmp", "lãmp",
+		"lâmpada", "Box 5", "Box 1", "Box", "gfx.mesh", "gfx.mesh_instance", "gfx.mesh_i", "gfx.",
+		long + "verde", long + "azul", long, long + "a", long[:126], long[:129], long + "z", "鳥",
+	} {
+		s.tree.query = q
+		rows, n := s.hierarchyRows()
+		saved := s.tree.kept.find
+		s.tree.kept.find = keptFind{}
+		fresh, want := s.hierarchyRows()
+		s.tree.kept.find = saved
+		if n != want || !slices.Equal(rows, fresh) {
+			t.Fatalf("query %q got %d matches %v, fresh search got %d matches %v", q, n, rows, want, fresh)
+		}
+	}
+}
