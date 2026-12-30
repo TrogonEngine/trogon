@@ -116,3 +116,50 @@ func TestClosestBoxEndTies(t *testing.T) {
 		}
 	}
 }
+
+// A rotation by the canonical identity still adds two signed zeros. The
+// result on a zero coordinate must match the original cross products.
+func TestSegmentBoxSignedZeros(t *testing.T) {
+	nz := math.Float32frombits(1 << 31)
+	coords := []float32{0, nz, 1, -1, .5, -.5, 2, -2}
+	signed := func(mask int) vec3 {
+		return vec3{coords[mask&1], coords[(mask>>1)&1], coords[(mask>>2)&1]}
+	}
+	for mask := range 8 {
+		rot := quat{W: 1, V: signed(mask)}
+		half := vec3{1, 1, 1}
+		for _, x := range coords {
+			for _, y := range coords {
+				for _, z := range coords {
+					p := vec3{x, y, z}
+					if mask == 0 {
+						want := add(p, vec3{})
+						if !same3(rotate(rot, p), want) || !same3(unrotate(rot, p), want) {
+							t.Fatalf("identity rotation changes zero signs for %v", p)
+						}
+					}
+					for _, q := range [...]vec3{p, {x, y + .75, z}} {
+						center := signed(7 - mask)
+						got := segmentBox(p, q, .25, center, rot, half)
+						want := referenceSegmentBox(p, q, .25, center, rot, half)
+						if !same(got.dist, want.dist) || !same3(got.normal, want.normal) || !same3(got.point, want.point) {
+							t.Fatalf("mask=%d p=%v q=%v: got %+v, want %+v", mask, p, q, got, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestFiniteBits(t *testing.T) {
+	for _, bits := range []uint32{0, 1, 0x007fffff, 0x00800000, 0x7f7fffff, 0x7f800000, 0x7f800001, 0x7fc00000, 0x7fffffff} {
+		for _, sign := range []uint32{0, 1 << 31} {
+			x := math.Float32frombits(bits | sign)
+			want := !math.IsNaN(float64(x)) && !math.IsInf(float64(x), 0)
+			if finite(x) != want || finite3(vec3{0, x, 1}) != want {
+				t.Fatalf("finite(%08x): want %t", bits|sign, want)
+			}
+		}
+	}
+}
