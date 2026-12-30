@@ -315,7 +315,10 @@ func withinRadius(d2, r float32) bool {
 
 func roundedBoxOverlap(box, rounded *shape) bool {
 	p := unrotate(box.rot, sub(rounded.a, box.center))
-	q := unrotate(box.rot, sub(rounded.b, box.center))
+	q := p
+	if !sameVector(&rounded.a, &rounded.b) {
+		q = unrotate(box.rot, sub(rounded.b, box.center))
+	}
 	half, r := box.half, rounded.radius
 	if segmentHitsBox(p, q, half) {
 		push, _, _ := boxPush(p, q, half, r)
@@ -334,7 +337,11 @@ func roundedBoxOverlap(box, rounded *shape) bool {
 		}
 		// For 0 <= t <= 1 every rounded coordinate lies between the
 		// endpoints. The distance between the two AABBs is a lower bound.
-		gap := vmax(sub(vmax(vmin(p, last), neg(vmax(p, last))), half), vec3{})
+		gap := vec3{
+			intervalGap(p[0], last[0], half[0]),
+			intervalGap(p[1], last[1], half[1]),
+			intervalGap(p[2], last[2], half[2]),
+		}
 		if !withinRadius(dot(gap, gap), r) {
 			return false
 		}
@@ -347,8 +354,23 @@ func clampBox(x, half vec3) vec3 {
 }
 
 func dist2Box(x, half vec3) float32 {
-	d := sub(x, clampBox(x, half))
-	return dot(d, d)
+	gx, gy, gz := slabGap(x[0], half[0]), slabGap(x[1], half[1]), slabGap(x[2], half[2])
+	return float32(gx*gx) + float32(gy*gy) + float32(gz*gz)
+}
+
+// intervalGap returns the separation between finite endpoints a and b
+// taken as an interval and the box slab [-half,half].
+func intervalGap(a, b, half float32) float32 {
+	if a > b {
+		a, b = b, a
+	}
+	if a > half {
+		return a - half
+	}
+	if b < -half {
+		return -half - b
+	}
+	return 0
 }
 
 // segmentHitsBox reports whether the segment p-q meets the box [-half,

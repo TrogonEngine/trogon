@@ -163,3 +163,32 @@ func TestFiniteBits(t *testing.T) {
 		}
 	}
 }
+
+// Exercise tangency and immediate neighbours at scales where squared
+// gaps can become subnormal or overflow. The reference uses clampBox.
+func TestRoundedBoxLimits(t *testing.T) {
+	for _, s := range []float32{1e-22, 1e-7, 1, 1 << 25, 1e18, 1e20} {
+		b := shape{box: true, rot: ident(), half: vec3{s, s, s}}
+		for _, ab := range [][2]vec3{
+			{{2, 0, 0}, {2, 0, 0}},
+			{{2, 3, 0}, {2, -3, 0}},
+			{{2, -3, 2}, {2, 3, 2}},
+			{{-2, 2, -3}, {-2, 2, 3}},
+			{{-2, 2, 3}, {-2, 2, -3}},
+			{{-3, -2, 0}, {2, -2, -2}},
+		} {
+			q := shape{a: scale(ab[0], s), b: scale(ab[1], s)}
+			d := referenceSegmentBox(q.a, q.b, 0, b.center, b.rot, b.half).dist
+			for _, r := range []float32{0, s, math.Nextafter32(d, 0), d, math.Nextafter32(d, math.MaxFloat32)} {
+				if math.IsInf(float64(r), 0) {
+					continue
+				}
+				q.radius = r
+				want := referenceSegmentBox(q.a, q.b, r, b.center, b.rot, b.half).dist < 0
+				if got := roundedBoxOverlap(&b, &q); got != want {
+					t.Fatalf("scale=%g a=%v b=%v radius=%g: got %v, want %v", s, q.a, q.b, r, got, want)
+				}
+			}
+		}
+	}
+}
