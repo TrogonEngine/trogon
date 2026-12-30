@@ -120,7 +120,7 @@ func (e *studio) runtimeEvents(wasDone bool) {
 		t.record(l.input(t.EndTick))
 	}
 	pos, player := playerPosition(e.play.Store(), l.player)
-	l.recordProgress(pos, player)
+	l.recordProgress(pos, player, len(e.byHand) != 0)
 	if err := e.play.ScriptFault; err != nil {
 		found := false
 		var first *AgentSource

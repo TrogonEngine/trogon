@@ -62,3 +62,27 @@ func TestAgentRegression(t *testing.T) {
 		t.Fatal("saved incomplete run")
 	}
 }
+
+func TestReplayRejectsManualPlayChanges(t *testing.T) {
+	root := t.TempDir()
+	a := &historyArchive{path: filepath.Join(root, "history.json")}
+	h := &agentHistory{Scene: project.FirstScene, Mode: "3d", Steps: 1}
+	m := &historyEntry{Method: agent.MethodPlayDo, Requested: 2, Held: "forward"}
+	h.append(m)
+	l := runtimeLink{history: h, archive: a, current: m, driving: true, report: &AgentReport{Live: &LiveTrace{EndTick: 1}}}
+	l.recordProgress([3]float64{}, false, true)
+	l.report.Live.EndTick++
+	l.recordProgress([3]float64{}, false, false)
+	l.activity(agent.PlayActivity{Ended: agent.PlayDone})
+	l.finishHistory()
+	logicCheck(t, a.problem)
+	restored := historyArchive{path: a.path}
+	logicCheck(t, restored.load(h.Scene))
+	r := newAgentReplay(nil, restored.sessions[0])
+	if _, err := r.saveTest(root, h.Scene); err == nil || !strings.Contains(err.Error(), "Live edits") {
+		t.Fatalf("expected rejection of live edits, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "tests", "play")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected test directory: %v", err)
+	}
+}
