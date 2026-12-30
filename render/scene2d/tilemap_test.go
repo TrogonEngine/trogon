@@ -12,6 +12,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/map2d"
+	"github.com/trogonengine/trogon/render"
 )
 
 // tileWorld is a 20 by 10 map of 1 m cells whose bottom left corner is at
@@ -360,6 +361,14 @@ func BenchmarkTileMap(b *testing.B) {
 func TestTileMapResizedAfterShow(t *testing.T) {
 	for _, grid := range []map2d.Grid{map2d.Square, map2d.Isometric, map2d.Hexagonal} {
 		s := newStage(t, 64, 64)
+		// A background pipeline finishing between reads can change the
+		// backdrop's alpha even if the tile stays in exactly the same place.
+		if err := s.r.(*render.Renderer).PrewarmBuiltins(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.p.Prewarm(gfx.FormatRGBA8Unorm); err != nil {
+			t.Fatal(err)
+		}
 		m, err := map2d.New(4, 4, 1, map2d.Sheet{Tile: [2]int{8, 8}})
 		if err != nil {
 			t.Fatal(err)
@@ -374,6 +383,9 @@ func TestTileMapResizedAfterShow(t *testing.T) {
 			}
 			if err := s.r.ReadView(0, img.Pix); err != nil {
 				t.Fatal(err)
+			}
+			if s.r.Settled(0).Incomplete {
+				t.Fatalf("grid %d: incomplete frame", grid)
 			}
 			return img.Pix
 		}
