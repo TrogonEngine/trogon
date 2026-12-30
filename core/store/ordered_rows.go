@@ -18,30 +18,23 @@ const (
 	maxOrderedBatch   = 1024
 )
 
-// EachOrdered implements world.OrderedRows. Resolve the component IDs once
-// for both the archetype query and the direct scan of the stable-ID index.
+// EachOrdered implements world.OrderedRows.
 func (s *Store) EachOrdered(with []core.ComponentID, start int, visit func(world.Entity, uuid.UUID) bool) {
-	var local [8]ecs.ID
-	ids := slices.Grow(local[:0], len(with))
-	for _, c := range with {
-		sl := s.slot(c)
-		if sl == nil {
-			return
-		}
-		ids = append(ids, sl.id)
-	}
-
 	s.settle()
 	rows := s.sorted[start:]
-	if len(ids) != 0 && len(rows) >= 256 {
-		q := ecs.NewUnsafeFilter(s.w, ids...).Query()
+	if len(with) != 0 && len(rows) >= 256 {
+		// Ark copies the mask before query releases the shared ID buffer.
+		q, ok := s.query(with)
+		if !ok {
+			return
+		}
 		count := q.Count()
 		switch {
 		case count == 0:
 			q.Close()
 			return
 		case count == len(s.sorted):
-			ids = nil // every row matches
+			with = nil // every row matches
 		case count <= min(maxOrderedBatch, len(rows)/16):
 			// Sorting a small intersection costs less than testing the
 			// unvisited suffix. Both paths exhaust q before calling visit.
@@ -55,6 +48,18 @@ func (s *Store) EachOrdered(with []core.ComponentID, start int, visit func(world
 		}
 		q.Close()
 	}
+	// A direct scan needs its own IDs because the visitor can issue a
+	// second query on this store. Resolve once outside the row loop.
+	var local [8]ecs.ID
+	ids := slices.Grow(local[:0], len(with))
+	for _, c := range with {
+		sl := s.slot(c)
+		if sl == nil {
+			return
+		}
+		ids = append(ids, sl.id)
+	}
+
 	u := s.w.Unsafe()
 scan:
 	for _, row := range rows {

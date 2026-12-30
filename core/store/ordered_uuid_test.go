@@ -98,3 +98,49 @@ func checkUUIDPages(t *testing.T, makeID func(int) uuid.UUID) {
 	}
 	check(1025)
 }
+
+// A nested query can reuse the store's mask buffer while the outer query
+// is scanning dense rows or visiting a sorted batch.
+func TestOrderedQueryReuse(t *testing.T) {
+	s := store.NewStore(worldtest.NewTypes())
+	for i := range 1024 {
+		e, err := s.Spawn(worldtest.ID(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i%2 == 0 {
+			if _, err := s.Add(e, worldtest.BodyComponentID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i%64 == 0 {
+			if _, err := s.Add(e, worldtest.MarkerComponentID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		id   core.ComponentID
+		want int
+	}{
+		{worldtest.BodyComponentID, 512},
+		{worldtest.MarkerComponentID, 16},
+	} {
+		with := []core.ComponentID{tc.id}
+		got := 0
+		s.EachOrdered(with, 0, func(e world.Entity, id uuid.UUID) bool {
+			got++
+			if got == 1 {
+				s.Each([]core.ComponentID{world.NameComponentID}, func(world.Entity) bool { return false })
+			}
+			return true
+		})
+		if got != tc.want {
+			t.Fatalf("after nested query got %d, want %d", got, tc.want)
+		}
+		visit := func(world.Entity, uuid.UUID) bool { return true }
+		if n := testing.AllocsPerRun(25, func() { s.EachOrdered(with, 0, visit) }); n != 0 {
+			t.Errorf("ordered component %d allocated %v times after warmup", tc.id, n)
+		}
+	}
+}
