@@ -232,3 +232,33 @@ func BenchmarkSelectedScene(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkHierarchySearch measures a full rebuild of visible and offscreen
+// rows as the user types, including the parents of matching objects.
+func BenchmarkHierarchySearch(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	for _, tc := range []struct{ name, query string }{
+		{"idle", ""}, {"name", "marker 99"}, {"miss", "missing object"}, {"kind", "empty"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			s.tree.query = tc.query
+			s.treeRows() // the initial paint has established the scene order
+			b.ReportAllocs()
+			for b.Loop() {
+				s.treeRows()
+			}
+		})
+	}
+}
+
+// BenchmarkHierarchyEdit forces a new order on every search.
+func BenchmarkHierarchyEdit(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	s.tree.query = "marker 99"
+	st := s.store()
+	b.ReportAllocs()
+	for b.Loop() {
+		st.Touch()
+		s.treeRows()
+	}
+}

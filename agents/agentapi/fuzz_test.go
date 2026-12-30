@@ -28,12 +28,21 @@ type fuzzServer struct {
 
 func startFuzzServer(tb testing.TB) *fuzzServer {
 	tb.Helper()
+	s := startQueryServer(tb)
+	if resp, err := s.call(agent.MethodCmdBatch, raw(agent.BatchParams{World: "edit:f", Commands: room()})); err != nil || resp.Error != nil {
+		tb.Fatalf("seed room: %v %+v", err, resp.Error)
+	}
+	return s
+}
+
+func startQueryServer(tb testing.TB, extra ...core.Plugin) *fuzzServer {
+	tb.Helper()
 	p := agentapi.NewPlugin(agentapi.Config{Tokens: testTokens(), StepOnly: true, Limits: agent.Limits{
 		Calls:    agent.Rate{PerSecond: 1e9, Burst: 1 << 40},
 		Commands: agent.Rate{PerSecond: 1e9, Burst: 1 << 40},
 		Entities: agent.Rate{PerSecond: 1e9, Burst: 1 << 40},
 	}})
-	app := core.NewApp(gamePlugin{}, p)
+	app := core.NewApp(append([]core.Plugin{gamePlugin{}, p}, extra...)...)
 	if err := app.Start(); err != nil {
 		tb.Fatal(err)
 	}
@@ -62,7 +71,6 @@ func startFuzzServer(tb testing.TB) *fuzzServer {
 		{agent.MethodSessionOpen, agent.OpenParams{AgentID: "a", Token: tokenA}},
 		{agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:f"}},
 		{agent.MethodWorldCreate, agent.CreateWorldParams{World: "edit:f"}},
-		{agent.MethodCmdBatch, agent.BatchParams{World: "edit:f", Commands: room()}},
 	} {
 		raw, _ := json.Marshal(c.params)
 		if resp, err := s.call(c.method, raw); err != nil || resp.Error != nil {

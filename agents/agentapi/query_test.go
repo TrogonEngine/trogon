@@ -299,3 +299,71 @@ func TestDiffByteCap(t *testing.T) {
 		t.Fatal("nothing after the large revision")
 	}
 }
+
+// BenchmarkEntityFindStore includes the protocol round trip and the same
+// world store as a scene. Most queries return one row or none.
+func BenchmarkEntityFindStore(b *testing.B) {
+	s := startQueryServer(b, store.NewPlugin())
+	cmds := make([]agent.BatchCommand, 10_000)
+	for i := range cmds {
+		pos := [3]float32{float32(i % 100), 0, float32(i / 100)}
+		cmds[i] = agent.BatchCommand{Op: agent.OpSpawn, Entity: id(i + 1), Name: fmt.Sprint("Crate ", i),
+			Components: map[string]map[string]json.RawMessage{"world.transform": {"position": raw(pos)}}}
+	}
+	if resp, err := s.call(agent.MethodCmdBatch, raw(agent.BatchParams{World: "edit:f", Commands: cmds})); err != nil || resp.Error != nil {
+		b.Fatalf("seed: %v %+v", err, resp.Error)
+	}
+	for _, tc := range []struct {
+		name string
+		prm  agent.EntityFindParams
+		want int
+	}{
+		{"name", agent.EntityFindParams{Name: "CRATE 9999"}, 1},
+		{"component", agent.EntityFindParams{With: []string{"world.editor_info"}}, 0},
+		{"both", agent.EntityFindParams{Name: "crate 9999", With: []string{"world.transform"}}, 1},
+		{"bounds", agent.EntityFindParams{Bounds: &agent.Bounds{Min: [3]float32{77, 0, 88}, Max: [3]float32{77, 0, 88}}}, 1},
+		{"last", agent.EntityFindParams{Name: "crate", Cursor: "1." + id(9999).String()}, 1},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			tc.prm.World = "edit:f"
+			prm := raw(tc.prm)
+			resp, err := s.call(agent.MethodEntityFind, prm)
+			var got agent.EntityFindResult
+			if err != nil || resp.Error != nil || json.Unmarshal(resp.Result, &got) != nil || len(got.Entities) != tc.want || got.Truncated {
+				b.Fatalf("unexpected result: %v %+v %d entities", err, resp.Error, len(got.Entities))
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if resp, err := s.call(agent.MethodEntityFind, prm); err != nil || resp.Error != nil {
+					b.Fatalf("find: %v %+v", err, resp.Error)
+				}
+			}
+		})
+	}
+}
+
+// A mirrored scale inverts two extrema. With rotation the x extrema can
+// instead be on two of the other six corners.
+func TestEntityFindBoxExtrema(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, store.NewPlugin())
+	c := h.session("a", tokenA)
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: selWorld}, nil)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: selWorld, Commands: []agent.BatchCommand{
+		placed(1, "mirror", uuid.UUID{}, [3]float32{3, 0, 0}, upright, [3]float32{-4, 1, -2}),
+		placed(2, "turned", uuid.UUID{}, [3]float32{}, [4]float32{0, 0, .38268343, .92387953}, [3]float32{1, 1, 1}),
+	}}, nil)
+	for _, tt := range []struct {
+		point [3]float32
+		want  int
+	}{
+		{[3]float32{1, .5, -1}, 1},
+		{[3]float32{5, -.5, 1}, 1},
+		{[3]float32{.7, 0, 0}, 2},
+	} {
+		var got agent.EntityFindResult
+		c.ok(agent.MethodEntityFind, agent.EntityFindParams{World: selWorld, Bounds: &agent.Bounds{Min: tt.point, Max: tt.point}}, &got)
+		if !slices.Equal(entityIDs(got.Entities), []uuid.UUID{id(tt.want)}) {
+			t.Errorf("point %v: got %v, want %v", tt.point, entityIDs(got.Entities), id(tt.want))
+		}
+	}
+}
