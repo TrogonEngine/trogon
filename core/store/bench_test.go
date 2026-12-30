@@ -115,3 +115,40 @@ func BenchmarkSceneReads(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkWorldTransform measures the live path before propagation, when
+// the last computed global pose may be stale.
+func BenchmarkWorldTransform(b *testing.B) {
+	s := store.NewStore(worldtest.NewTypes())
+	var chain [16]cw.Entity
+	for i := range chain {
+		e, err := s.Spawn(worldtest.ID(i))
+		if err != nil {
+			b.Fatal(err)
+		}
+		chain[i] = e
+		if _, err := s.Add(e, cw.TransformComponentID); err != nil {
+			b.Fatal(err)
+		}
+		if i > 0 {
+			p, err := s.Add(e, cw.ParentComponentID)
+			if err != nil {
+				b.Fatal(err)
+			}
+			p.(*cw.Parent).Entity = worldtest.ID(i - 1)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		level int
+	}{{"root", 0}, {"child", 1}, {"four", 3}, {"sixteen", 15}} {
+		b.Run(tc.name, func(b *testing.B) {
+			e := chain[tc.level]
+			for b.Loop() {
+				if _, ok := cw.WorldTransform(s, e); !ok {
+					b.Fatal("missing transform")
+				}
+			}
+		})
+	}
+}
