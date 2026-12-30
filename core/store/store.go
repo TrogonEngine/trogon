@@ -1063,7 +1063,7 @@ type hierarchy struct {
 	at     []int32                 // Ark entity ID -> index in sweep, -1 for none
 	sweep  []sweepNode             // parents before children; removed nodes are holes
 	flags  []uint8                 // per sweep node
-	local  []world.Transform       // child locals only, roots use global for both
+	local  []world.Transform       // indexed by sweep, empty for a flat hierarchy
 	global []world.GlobalTransform // per sweep node: what it last composed and wrote
 	holes  int
 	// orphans counts, for each stable ID a node's world.parent names
@@ -1081,8 +1081,9 @@ type hierarchy struct {
 	oldLocal            []world.Transform
 	oldGlobal           []world.GlobalTransform
 
-	// Render interpolation (blueprint §3): each entity's pose at the last
-	// two propagates, indexed by Ark entity ID.
+	// Render interpolation (blueprint §3) stores the previous pose by Ark
+	// entity ID. The current pose lives in GlobalTransform or, for an
+	// entity without that component, in the sweep's global cache.
 	interp []interpState
 	passes uint64 // counts propagates
 }
@@ -1091,10 +1092,10 @@ type hierarchy struct {
 // belongs to: a state whose e is another entity (a reused Ark ID) or the
 // zero entity is fresh.
 type interpState struct {
-	e, parent  ecs.Entity // parent: the resolved parent at the last propagate
-	prev, curr world.GlobalTransform
-	teleport   bool
-	fresh      uint64 // the last propagate that skipped the blend, 0 for none
+	e, parent ecs.Entity // parent: the resolved parent at the last propagate
+	prev      world.GlobalTransform
+	teleport  bool
+	fresh     uint64 // the last propagate that skipped the blend, 0 for none
 }
 
 // node is a sweep node while a rebuild orders them.
@@ -1104,7 +1105,7 @@ type node struct {
 	depth        int32
 	old          int32 // index in the old sweep, -1 for a new node
 	pid          uuid.UUID
-	orphan       bool
+	orphan, hasP bool
 }
 
 type sweepNode struct {
@@ -1118,9 +1119,9 @@ type sweepNode struct {
 	children     int32 // nodes whose link is this one
 	// pid is the stable ID its world.parent named when it was linked, nil
 	// for none; orphan means it is counted under pid in orphans.
-	pid    uuid.UUID
-	orphan bool
-	hasG   bool
+	pid        uuid.UUID
+	orphan     bool
+	hasG, hasP bool // component presence, even if Parent names the nil UUID
 }
 
 func (h *hierarchy) init(w *ecs.World) {
@@ -1156,17 +1157,14 @@ func (h *hierarchy) mark(a ecs.Entity, m uint8) {
 // it was linked, then it rebuilds the sweep if the hierarchy is dirty.
 func (h *hierarchy) update(s *Store) {
 	if h.scan && !h.dirty {
-		n := len(h.sweep) // a relinked node may move past the end
-		for k := 0; k < n && !h.dirty; k++ {
-			a := h.sweep[k].e
-			if a == (ecs.Entity{}) {
-				continue
+		end := len(h.sweep) // a relinked node may move past the end
+		for k := 0; k < end && !h.dirty; k++ {
+			n := &h.sweep[k]
+			if !n.hasP {
+				continue // roots without a Parent and holes
 			}
-			var pid uuid.UUID
-			if h.par.Has(a) {
-				pid = h.par.Get(a).Entity
-			}
-			if pid != h.sweep[k].pid {
+			a := n.e
+			if h.par.GetUnchecked(a).Entity != n.pid {
 				h.reparent(s, a)
 			}
 		}
@@ -1198,10 +1196,15 @@ func (h *hierarchy) insert(s *Store, a ecs.Entity) {
 	k := int32(len(h.sweep))
 	h.sweep = append(h.sweep, sweepNode{e: a, parent: -1, link: -1, hasG: h.gx.Has(a)})
 	h.flags = append(h.flags, markLocal)
-	h.local = append(h.local, world.Transform{})
+	if len(h.local) != 0 {
+		h.local = append(h.local, world.Transform{})
+	}
 	h.global = append(h.global, world.GlobalTransform{})
 	h.at[a.ID()] = k
-	h.link(s, k)
+	if p := h.par.GetUnchecked(a); p != nil {
+		h.sweep[k].hasP = true
+		h.link(s, k, p.Entity)
+	}
 }
 
 // remove removes a's node: its entity is destroyed or lost its
@@ -1219,7 +1222,10 @@ func (h *hierarchy) remove(a ecs.Entity) {
 	h.bury(k)
 	h.at[a.ID()] = -1
 	for n := len(h.sweep); n > 0 && h.sweep[n-1].e == (ecs.Entity{}); n-- {
-		h.sweep, h.flags, h.local, h.global = h.sweep[:n-1], h.flags[:n-1], h.local[:n-1], h.global[:n-1]
+		h.sweep, h.flags, h.global = h.sweep[:n-1], h.flags[:n-1], h.global[:n-1]
+		if len(h.local) != 0 {
+			h.local = h.local[:n-1]
+		}
 		h.holes--
 	}
 	if h.holes > 64 && h.holes*4 > len(h.sweep) {
@@ -1239,9 +1245,13 @@ func (h *hierarchy) reparent(s *Store, a ecs.Entity) {
 	if k < 0 {
 		return // not a node: a world.parent without a transform does nothing
 	}
+	// Add initializes Parent to the nil UUID. Keep the presence bit even
+	// when the target is unchanged: the caller may fill it in afterwards.
+	p := h.par.GetUnchecked(a)
+	h.sweep[k].hasP = p != nil
 	var pid uuid.UUID
-	if h.par.Has(a) {
-		pid = h.par.Get(a).Entity
+	if p != nil {
+		pid = p.Entity
 	}
 	if pid == h.sweep[k].pid {
 		return
@@ -1252,7 +1262,7 @@ func (h *hierarchy) reparent(s *Store, a ecs.Entity) {
 	}
 	h.unlink(k)
 	h.flags[k] |= markLocal
-	h.link(s, k)
+	h.link(s, k, pid)
 }
 
 // globalChanged updates a's node after its world.global_transform was
@@ -1268,12 +1278,11 @@ func (h *hierarchy) globalChanged(a ecs.Entity) {
 // its world.parent names, as a rebuild would. A node with no children
 // cannot be part of a cycle, so it is a child of that node, moved to the
 // end of the sweep if that node comes after it.
-func (h *hierarchy) link(s *Store, k int32) {
-	a := h.sweep[k].e
-	if !h.par.Has(a) {
+func (h *hierarchy) link(s *Store, k int32, pid uuid.UUID) {
+	if pid == (uuid.UUID{}) {
 		return
 	}
-	pid := h.par.Get(a).Entity
+	a := h.sweep[k].e
 	h.sweep[k].pid = pid
 	p := int32(-1)
 	if pe, ok := s.index[pid]; ok {
@@ -1283,14 +1292,17 @@ func (h *hierarchy) link(s *Store, k int32) {
 		p = h.find(pe)
 	}
 	if p < 0 {
-		if pid != (uuid.UUID{}) {
-			h.orphans[pid]++
-			h.sweep[k].orphan = true
-		}
+		h.orphans[pid]++
+		h.sweep[k].orphan = true
 		return
 	}
 	if p > k {
 		k = h.move(k)
+	}
+	// A root uses the cached global pose as its last local pose. Start
+	// storing separate locals when the first child is attached.
+	if len(h.local) == 0 {
+		h.local = slices.Grow(h.local, len(h.sweep))[:len(h.sweep)]
 	}
 	n := &h.sweep[k]
 	n.parent, n.link, n.depth = p, p, h.sweep[p].depth+1
@@ -1318,7 +1330,9 @@ func (h *hierarchy) move(k int32) int32 {
 	j := int32(len(h.sweep))
 	h.sweep = append(h.sweep, h.sweep[k])
 	h.flags = append(h.flags, h.flags[k]|markLocal)
-	h.local = append(h.local, h.local[k])
+	if len(h.local) != 0 {
+		h.local = append(h.local, h.local[k])
+	}
 	h.global = append(h.global, h.global[k])
 	h.at[h.sweep[j].e.ID()] = j
 	h.bury(k)
@@ -1366,7 +1380,6 @@ func (h *hierarchy) rebuild(s *Store) {
 	n := len(h.nodes)
 	h.oldSweep, h.sweep = h.sweep, slices.Grow(h.oldSweep[:0], n)[:n]
 	h.oldFlags, h.flags = h.flags, slices.Grow(h.oldFlags[:0], n)[:n]
-	h.oldLocal, h.local = h.local, slices.Grow(h.oldLocal[:0], n)[:n]
 	h.oldGlobal, h.global = h.global, slices.Grow(h.oldGlobal[:0], n)[:n]
 	h.at = slices.Grow(h.at[:0], len(s.handles))[:len(s.handles)]
 	for i := range h.at {
@@ -1381,10 +1394,12 @@ func (h *hierarchy) rebuild(s *Store) {
 	clear(h.orphans)
 	for i := range h.nodes {
 		n := &h.nodes[i]
-		if !h.par.Has(n.e) {
+		parent := h.par.GetUnchecked(n.e)
+		if parent == nil {
 			continue
 		}
-		pid := h.par.Get(n.e).Entity
+		n.hasP = true
+		pid := parent.Entity
 		n.pid = pid
 		if pe, ok := s.index[pid]; ok {
 			if p := h.at[pe.ID()]; p >= 0 {
@@ -1461,6 +1476,11 @@ func (h *hierarchy) rebuild(s *Store) {
 		h.perm[h.counts[d]] = int32(i)
 		h.counts[d]++
 	}
+	// Only depths above zero need separate local poses.
+	h.oldLocal, h.local = h.local, h.oldLocal[:0]
+	if len(h.counts) > 1 {
+		h.local = slices.Grow(h.local, n)[:n]
+	}
 	// stack[i] is node i's place in the sweep.
 	h.stack = slices.Grow(h.stack[:0], len(h.nodes))[:len(h.nodes)]
 	for k, i := range h.perm {
@@ -1468,7 +1488,7 @@ func (h *hierarchy) rebuild(s *Store) {
 	}
 	for k, i := range h.perm {
 		n := &h.nodes[i]
-		sn := sweepNode{e: n.e, parent: -1, link: -1, depth: n.depth, pid: n.pid, orphan: n.orphan, hasG: h.gx.Has(n.e)}
+		sn := sweepNode{e: n.e, parent: -1, link: -1, depth: n.depth, pid: n.pid, orphan: n.orphan, hasG: h.gx.HasUnchecked(n.e), hasP: n.hasP}
 		var pe ecs.Entity
 		if n.parent >= 0 {
 			sn.parent, pe = h.stack[n.parent], h.nodes[n.parent].e
@@ -1476,13 +1496,16 @@ func (h *hierarchy) rebuild(s *Store) {
 		if n.link >= 0 {
 			sn.link = h.stack[n.link]
 		}
-		f, l, g := markLocal, world.Transform{}, world.GlobalTransform{}
+		f, g := markLocal, world.GlobalTransform{}
 		if n.old >= 0 {
 			o := &h.oldSweep[n.old]
-			f, l, g = h.oldFlags[n.old]&(markLocal|markGlobal), h.oldLocal[n.old], h.oldGlobal[n.old]
+			f, g = h.oldFlags[n.old]&(markLocal|markGlobal), h.oldGlobal[n.old]
 			var ope ecs.Entity
 			if o.parent >= 0 {
 				ope = h.oldSweep[o.parent].e
+				if n.parent >= 0 {
+					h.local[k] = h.oldLocal[n.old]
+				}
 			}
 			if ope != pe || h.interp[n.e.ID()].e != n.e {
 				f |= markLocal // a new parent, or a transform removed and added again
@@ -1490,7 +1513,7 @@ func (h *hierarchy) rebuild(s *Store) {
 				f |= markGlobal
 			}
 		}
-		h.sweep[k], h.flags[k], h.local[k], h.global[k] = sn, f, l, g
+		h.sweep[k], h.flags[k], h.global[k] = sn, f, g
 		h.at[n.e.ID()] = int32(k)
 	}
 	for k := range h.sweep {
@@ -1532,6 +1555,12 @@ func (h *hierarchy) propagate(s *Store) {
 		}
 		l, gp := h.poses.GetUnchecked(n.e)
 		g := &h.global[k]
+		// Without a live GlobalTransform the cached pose is also the
+		// previous tick's output. Save it only for this uncommon case.
+		var previous world.GlobalTransform
+		if gp == nil {
+			previous = *g
+		}
 		globalChanged := false
 		if n.parent < 0 {
 			// A root's last global pose is also its last local pose.
@@ -1561,7 +1590,7 @@ func (h *hierarchy) propagate(s *Store) {
 		st := &h.interp[n.e.ID()]
 		last := gp
 		if last == nil {
-			last = &st.curr
+			last = &previous
 		}
 		different := *last != *g
 		// Compare before overwriting the previous pose. Equal float values
@@ -1588,7 +1617,6 @@ func (h *hierarchy) propagate(s *Store) {
 		if gp != nil {
 			*gp = *g
 		}
-		st.curr = *g
 		f = 0
 		if skip {
 			f = outSkip | outChanged
@@ -1648,40 +1676,30 @@ func (h *hierarchy) forget(a ecs.Entity) {
 // which this form cannot hold (blueprint §15.7, shear_residual). Every
 // product is rounded to float32 explicitly (convention D2).
 func compose(p *world.GlobalTransform, l *world.Transform) world.GlobalTransform {
-	v := mgl32.Vec3{
-		float32(p.Scale[0] * l.Position[0]),
-		float32(p.Scale[1] * l.Position[1]),
-		float32(p.Scale[2] * l.Position[2]),
-	}
+	x := float32(p.Scale[0] * l.Position[0])
+	y := float32(p.Scale[1] * l.Position[1])
+	z := float32(p.Scale[2] * l.Position[2])
+	// Rotate the scaled position by q. Keep t = 2*cross(q.V, v)
+	// and the second cross product in registers, preserving D2 order.
+	q := &p.Rotation
+	tx := float32(2 * (float32(q.V[1]*z) - float32(q.V[2]*y)))
+	ty := float32(2 * (float32(q.V[2]*x) - float32(q.V[0]*z)))
+	tz := float32(2 * (float32(q.V[0]*y) - float32(q.V[1]*x)))
+	cx := float32(q.V[1]*tz) - float32(q.V[2]*ty)
+	cy := float32(q.V[2]*tx) - float32(q.V[0]*tz)
+	cz := float32(q.V[0]*ty) - float32(q.V[1]*tx)
 	return world.GlobalTransform{
-		Position: p.Position.Add(rotate(p.Rotation, v)),
+		Position: mgl32.Vec3{
+			p.Position[0] + float32(x+float32(q.W*tx)+cx),
+			p.Position[1] + float32(y+float32(q.W*ty)+cy),
+			p.Position[2] + float32(z+float32(q.W*tz)+cz),
+		},
 		Rotation: mulQuat(p.Rotation, l.Rotation),
 		Scale: mgl32.Vec3{
 			float32(p.Scale[0] * l.Scale[0]),
 			float32(p.Scale[1] * l.Scale[1]),
 			float32(p.Scale[2] * l.Scale[2]),
 		},
-	}
-}
-
-// rotate rotates v by the unit quaternion q: v + w*t + cross(q.v, t) with
-// t = 2*cross(q.v, v).
-func rotate(q mgl32.Quat, v mgl32.Vec3) mgl32.Vec3 {
-	t := cross(q.V, v)
-	t = mgl32.Vec3{float32(2 * t[0]), float32(2 * t[1]), float32(2 * t[2])}
-	c := cross(q.V, t)
-	return mgl32.Vec3{
-		float32(v[0] + float32(q.W*t[0]) + c[0]),
-		float32(v[1] + float32(q.W*t[1]) + c[1]),
-		float32(v[2] + float32(q.W*t[2]) + c[2]),
-	}
-}
-
-func cross(a, b mgl32.Vec3) mgl32.Vec3 {
-	return mgl32.Vec3{
-		float32(float32(a[1]*b[2]) - float32(a[2]*b[1])),
-		float32(float32(a[2]*b[0]) - float32(a[0]*b[2])),
-		float32(float32(a[0]*b[1]) - float32(a[1]*b[0])),
 	}
 }
 
