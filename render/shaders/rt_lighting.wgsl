@@ -22,8 +22,8 @@ fn ray_projection(k:u32,p:vec3<f32>)->vec3<f32> {
     let distance = max(length(delta),0.0001);
     let dir = delta/distance;
     var gain=1.0;
-    if kind<1.5 {
-        if light.cone.w>=0.0 || rt_coverage[0]>1u {gain=projector_gain(light,dir);}
+    if kind<1.5 && (light.cone.w>=0.0 || rt_coverage[0]>1u) {
+        gain=projector_gain(light,dir);
     }
     if image==0u || rt_coverage[0]<=1u {return vec3<f32>(gain);}
     var st=vec3<f32>(0.0);

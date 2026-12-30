@@ -28,10 +28,11 @@ fn projector_gain(light:Light,dir:vec3<f32>)->f32{
     let a=vec2<u32>(st);
     let b=min(a+vec2<u32>(1u),vec2<u32>(255u));
     let t=fract(st);
+    // Keep the four bilinear taps at one call site on inlining targets.
     var taps:array<f32,4>;
     for(var i=0u;i<4u;i++){
-        let corner=vec2<u32>(i&1u,i>>1u);
-        taps[i]=projector_tap(start,select(a,b,corner==vec2<u32>(1u)));
+        let corner=select(a,b,(vec2<u32>(i)&vec2<u32>(1u,2u))!=vec2<u32>(0u));
+        taps[i]=projector_tap(start,corner);
     }
     return mix(mix(taps[0],taps[1],t.x),mix(taps[2],taps[3],t.x),t.y);
 }
