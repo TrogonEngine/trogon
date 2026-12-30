@@ -157,7 +157,10 @@ type Store struct {
 // NewStore returns an empty store for the component types in types. Types
 // added to types later are picked up when first used.
 func NewStore(types *world.Types) *Store {
-	w := ecs.NewWorld()
+	// Ark reserves this many rows in every distinct archetype, including
+	// temporary ones used while constructing an entity. Grow hot columns
+	// on demand. Keep the default relation capacity.
+	w := ecs.NewWorld(64, 128)
 	s := &Store{
 		types: types,
 		w:     w,
@@ -288,6 +291,20 @@ func (s *Store) structural() {
 // structural operations update lastStructural, never concurrent field writes.
 func (s *Store) StructureChangedSince(since uint64) bool {
 	return since < s.lastStructural || since > s.changes.Load()
+}
+
+// ReserveEntities pre-sizes the lookup and ordering buffers of a fresh
+// store for a validated load. Leave existing worlds and their storage
+// untouched. A hint is never a limit on subsequent spawns.
+func (s *Store) ReserveEntities(n int) {
+	if n < 1 || n > world.MaxEntities || len(s.handles) != 0 || cap(s.sorted) >= n {
+		return
+	}
+	s.index = make(map[uuid.UUID]ecs.Entity, n)
+	s.sorted = make([]entry, 0, n)
+	// Ark starts IDs after two reserved entities. Spawn still handles
+	// any ID beyond this initial capacity.
+	s.handles = make([]ecs.Entity, 0, n+2)
 }
 
 // Spawn implements world.Store.
@@ -498,9 +515,13 @@ func (s *Store) Add(e world.Entity, c core.ComponentID) (any, error) {
 	if u.HasUnchecked(a, sl.id) {
 		return nil, core.Codef(core.CodeConflict, "add: entity %s already has component %q", s.ids.Get(a).id, sl.ct.Name())
 	}
-	u.Add(a, sl.id)
-	if c == world.TransformComponentID && !s.hier.gx.Has(a) {
-		s.hier.gx.Add(a, new(world.IdentityGlobal()))
+	// Add the local and derived poses in one archetype transition.
+	// An explicitly supplied global pose must keep its existing value.
+	if c == world.TransformComponentID && !s.hier.gx.HasUnchecked(a) {
+		u.Add(a, sl.id, s.hier.globalID)
+		*s.hier.gx.GetUnchecked(a) = world.IdentityGlobal()
+	} else {
+		u.Add(a, sl.id)
 	}
 	p := s.box(sl, a)
 	sl.ct.Init(p)
@@ -530,12 +551,13 @@ func (s *Store) Remove(e world.Entity, c core.ComponentID) error {
 	if sl == nil || !s.w.Unsafe().HasUnchecked(a, sl.id) {
 		return core.Codef(core.CodeNotFound, "remove: entity has no component %d", c)
 	}
-	s.w.Unsafe().Remove(a, sl.id)
+	if c == world.TransformComponentID && s.hier.gx.HasUnchecked(a) {
+		s.w.Unsafe().Remove(a, sl.id, s.hier.globalID)
+	} else {
+		s.w.Unsafe().Remove(a, sl.id)
+	}
 	switch c {
 	case world.TransformComponentID:
-		if s.hier.gx.Has(a) {
-			s.hier.gx.Remove(a)
-		}
 		s.hier.remove(a)
 		s.hier.forget(a)
 	case world.ParentComponentID:
@@ -986,10 +1008,11 @@ const (
 // HierarchyChanged, when the full rebuild did it before: a world.parent
 // written through a pointer is seen at the same propagate as then.
 type hierarchy struct {
-	xf    *ecs.Map[world.Transform]
-	par   *ecs.Map[world.Parent]
-	gx    *ecs.Map[world.GlobalTransform]
-	poses *ecs.Map2[world.Transform, world.GlobalTransform]
+	xf       *ecs.Map[world.Transform]
+	par      *ecs.Map[world.Parent]
+	gx       *ecs.Map[world.GlobalTransform]
+	globalID ecs.ID
+	poses    *ecs.Map2[world.Transform, world.GlobalTransform]
 
 	// dirty means the sweep must be rebuilt before it is used; scan, that
 	// the parent links must be checked against the world.parent values.
@@ -1063,6 +1086,7 @@ func (h *hierarchy) init(w *ecs.World) {
 	h.xf = ecs.NewMap[world.Transform](w)
 	h.par = ecs.NewMap[world.Parent](w)
 	h.gx = ecs.NewMap[world.GlobalTransform](w)
+	h.globalID = ecs.ComponentID[world.GlobalTransform](w)
 	h.poses = ecs.NewMap2[world.Transform, world.GlobalTransform](w)
 	h.orphans = map[uuid.UUID]int32{}
 	h.dirty = true
@@ -1110,12 +1134,9 @@ func (h *hierarchy) update(s *Store) {
 	h.rebuild(s)
 }
 
-// grow makes at and interp cover every Ark entity ID of s.
-func (h *hierarchy) grow(s *Store) {
-	for len(h.at) < len(s.handles) {
-		h.at = append(h.at, -1)
-	}
-	if n := len(s.handles); len(h.interp) < n {
+// Keep interpolation history for existing handles during growth.
+func (h *hierarchy) growInterpolation(n int) {
+	if len(h.interp) < n {
 		h.interp = append(h.interp, make([]interpState, n-len(h.interp))...)
 	}
 }
@@ -1129,7 +1150,10 @@ func (h *hierarchy) insert(s *Store, a ecs.Entity) {
 		h.dirty = true // nodes already name it: they become its children
 		return
 	}
-	h.grow(s)
+	for len(h.at) < len(s.handles) {
+		h.at = append(h.at, -1)
+	}
+	h.growInterpolation(len(s.handles))
 	k := int32(len(h.sweep))
 	h.sweep = append(h.sweep, sweepNode{e: a, parent: -1, link: -1, hasG: h.gx.Has(a)})
 	h.flags = append(h.flags, markLocal)
@@ -1279,16 +1303,30 @@ func (h *hierarchy) rebuild(s *Store) {
 	h.dirty = false
 	s.settle()
 	h.nodes = h.nodes[:0]
+	// On the first large rebuild count actual transforms. Script-only
+	// entities should not reserve a node or pose.
+	if cap(h.nodes) == 0 && len(s.sorted) > 32 {
+		count := 0
+		for _, en := range s.sorted {
+			if h.xf.Has(en.e) {
+				count++
+			}
+		}
+		h.nodes = make([]node, 0, count)
+	}
 	for _, en := range s.sorted {
 		if h.xf.Has(en.e) {
 			h.nodes = append(h.nodes, node{e: en.e, parent: -1, link: -1, depth: -1, old: h.find(en.e)})
 		}
 	}
-	h.grow(s)
-	h.oldSweep, h.sweep = h.sweep, h.oldSweep[:0]
-	h.oldFlags, h.flags = h.flags, h.oldFlags[:0]
-	h.oldLocal, h.local = h.local, h.oldLocal[:0]
-	h.oldGlobal, h.global = h.global, h.oldGlobal[:0]
+	// Rebuild knows the final length. Reserve each destination once,
+	// keeping the previous sweep available for the interpolation history.
+	h.growInterpolation(len(s.handles))
+	n := len(h.nodes)
+	h.oldSweep, h.sweep = h.sweep, slices.Grow(h.oldSweep[:0], n)[:n]
+	h.oldFlags, h.flags = h.flags, slices.Grow(h.oldFlags[:0], n)[:n]
+	h.oldLocal, h.local = h.local, slices.Grow(h.oldLocal[:0], n)[:n]
+	h.oldGlobal, h.global = h.global, slices.Grow(h.oldGlobal[:0], n)[:n]
 	h.at = slices.Grow(h.at[:0], len(s.handles))[:len(s.handles)]
 	for i := range h.at {
 		h.at[i] = -1
@@ -1411,10 +1449,7 @@ func (h *hierarchy) rebuild(s *Store) {
 				f |= markGlobal
 			}
 		}
-		h.sweep = append(h.sweep, sn)
-		h.flags = append(h.flags, f)
-		h.local = append(h.local, l)
-		h.global = append(h.global, g)
+		h.sweep[k], h.flags[k], h.local[k], h.global[k] = sn, f, l, g
 		h.at[n.e.ID()] = int32(k)
 	}
 	for k := range h.sweep {

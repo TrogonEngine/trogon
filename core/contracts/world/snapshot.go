@@ -123,6 +123,7 @@ func LoadWorld(s Store, data []byte, m core.ClassMask) error {
 	if err != nil {
 		return err
 	}
+	reserveEntities(s, int(n))
 	if err := r.entities(s, s.Types(), n, m, nil); err != nil {
 		return err
 	}

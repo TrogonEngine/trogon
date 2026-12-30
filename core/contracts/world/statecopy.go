@@ -59,6 +59,7 @@ func (c *StateCopy) Restore(s Store) error {
 	if s.Len() != 0 {
 		return fmt.Errorf("%w: StateCopy.Restore needs an empty store", ErrSnapshot)
 	}
+	reserveEntities(s, len(c.entities))
 	types, values := c.types, c.values
 	for _, ce := range c.entities {
 		e, err := s.Spawn(ce.id)
