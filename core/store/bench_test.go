@@ -79,3 +79,39 @@ func BenchmarkStateCopy10k(b *testing.B) {
 		c.Take(s, core.SnapshotPersist)
 	}
 }
+
+// BenchmarkSceneReads visits stable IDs spread across different archetypes.
+// Name is sparse, Transform is present on every entity, Body is game defined.
+func BenchmarkSceneReads(b *testing.B) {
+	s := benchStore(b, 10_000)
+	for i := 0; i < s.Len(); i += 2 {
+		p, err := s.Add(s.At(i), cw.NameComponentID)
+		if err != nil {
+			b.Fatal(err)
+		}
+		p.(*cw.Name).Text = core.MustText("Box")
+	}
+	for _, tc := range []struct {
+		name string
+		id   core.ComponentID
+		want int
+	}{
+		{"name", cw.NameComponentID, 5000},
+		{"pose", cw.TransformComponentID, 10000},
+		{"body", worldtest.BodyComponentID, 10000},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				got := 0
+				for i := range s.Len() {
+					if s.Get(s.At(i), tc.id) != nil {
+						got++
+					}
+				}
+				if got != tc.want {
+					b.Fatalf("got %d, want %d", got, tc.want)
+				}
+			}
+		})
+	}
+}

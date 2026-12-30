@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -74,4 +75,31 @@ func TestTextHashAndEncoding(t *testing.T) {
 	if want := []byte{1, byte(core.KindText), 4, 'd', 'o', 'o', 'r'}; string(b) != string(want) {
 		t.Errorf("encoding %x, want %x", b, want)
 	}
+}
+
+// BenchmarkTextLookup exercises the handle-to-string direction used for
+// names, scene serialization and hashing, including simultaneous readers.
+func BenchmarkTextLookup(b *testing.B) {
+	var names [4096]core.Text
+	for i := range names {
+		names[i] = core.MustText("Marker " + strconv.Itoa(i))
+	}
+	b.Run("single", func(b *testing.B) {
+		i := 0
+		for b.Loop() {
+			names[i%len(names)].String()
+			i++
+		}
+	})
+	b.Run("parallel", func(b *testing.B) {
+		b.RunParallel(func(pb *testing.PB) {
+			i := 0
+			for pb.Next() {
+				if names[i%len(names)].String() == "" {
+					b.Error("missing name")
+				}
+				i++
+			}
+		})
+	})
 }
