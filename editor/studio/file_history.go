@@ -25,6 +25,7 @@ import (
 	"github.com/trogonengine/trogon/editor/character"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/project"
+	theme "github.com/trogonengine/ui/style/studio"
 )
 
 const (
@@ -200,12 +201,14 @@ func (e *studio) canShowFiles() error {
 // showFileHistory lists what changed on disk, whoever did it.
 func (e *studio) showFileHistory() {
 	h := &e.versions
-	s := &sheet{name: "files-changed", title: "File history", ask: "Find a file"}
+	s := &sheet{name: "files-changed", title: "File history"}
 	s.rows = func(query string) []sheetRow {
 		s.note, s.foot = "", nil
+		s.ask, s.rowHeight, s.paintDetail = "", sheetRowH, nil
 		switch {
 		case !h.on:
-			s.foot = []popupItem{{action{label: "Keep file history", primary: true}, e.keepFiles}}
+			s.foot = []popupItem{{action{label: "Keep file history", primary: true}, e.keepFiles}, {action{label: "Cancel", key: "Esc"}, e.closeSheet}}
+			s.rowHeight = 40
 			rows := []sheetRow{
 				{heading: true, label: "Keep older versions of every file in this project"},
 				{icon: "undo", label: "Go back when a change breaks something"},
@@ -219,6 +222,7 @@ func (e *studio) showFileHistory() {
 		case !h.ready:
 			return []sheetRow{{icon: "refresh", label: "Copying the project", dim: true}}
 		}
+		s.ask, s.rowHeight, s.paintDetail = "Find a file", 44, paintFileChange
 		s.note = "Kept since " + strings.ToLower(when(h.since, time.Now()))
 		if h.busy {
 			s.note = "Rolling back"
@@ -240,11 +244,7 @@ func (e *studio) showFileHistory() {
 				day = d
 				rows = append(rows, sheetRow{heading: true, label: d})
 			}
-			note := r.Time.Local().Format("15:04")
-			if dir := path.Dir(r.Path); dir != "." {
-				note = dir + "  " + note
-			}
-			rows = append(rows, sheetRow{id: fmt.Sprint(r.Seq), icon: changeIcon(r.Change), label: path.Base(r.Path), raw: true, note: note,
+			rows = append(rows, sheetRow{id: fmt.Sprint(r.Seq), icon: changeIcon(r.Change), label: path.Base(r.Path), raw: true, note: r.Path, stamp: r.Time.Local().Format("15:04"),
 				do:   func() { e.showVersions(r.Path) },
 				side: &popupItem{action{icon: "undo", label: "Roll everything back to before"}, func() { e.planRollback(r) }}})
 		}
@@ -257,6 +257,31 @@ func (e *studio) showFileHistory() {
 		return rows
 	}
 	e.showSheet(s)
+}
+
+func paintFileChange(p painter, r image.Rectangle, it sheetRow, fg uint32) {
+	x, mid := r.Min.X, (r.Min.Y+r.Max.Y)/2
+	if it.stamp == "" {
+		p.icon(it.icon, x+8, mid, 14, theme.Quiet)
+		p.text(image.Rect(x+26, r.Min.Y, r.Max.X, r.Max.Y), it.label, theme.Body, fg, false)
+		return
+	}
+	status, ink := "Edited", uint32(theme.Soft)
+	switch it.icon {
+	case "add":
+		status, ink = "Added", theme.Jade
+	case "trash":
+		status, ink = "Deleted", theme.Warn
+	}
+	p.icon(it.icon, x+8, mid, 15, ink)
+	p.put(r, it.stamp, theme.Small, theme.Soft, false, alignRight)
+	right := p.sceneStatus(r, r.Max.X-64, status, ink)
+	p.own().text(image.Rect(x+26, mid-20, right, mid+1), it.label, theme.Body, fg, true)
+	dir := path.Dir(it.note)
+	if dir == "." {
+		dir = p.say("Project folder")
+	}
+	p.own().text(image.Rect(x+26, mid, right, mid+18), dir, theme.Small, theme.Quiet, false)
 }
 
 // canUndoRollback reports whether nothing changed since the last rollback.
@@ -310,7 +335,7 @@ func byteText(n int64) string {
 // showVersions lists the versions of one file.
 func (e *studio) showVersions(name string) {
 	var versions []filehistory.Record
-	s := &sheet{name: "versions", title: path.Base(name), note: name, back: e.showFileHistory, foot: []popupItem{{action{label: "Back", key: "Esc"}, e.showFileHistory}}}
+	s := &sheet{name: "versions", title: path.Base(name), note: name, rowHeight: 48, paintDetail: paintRevision, back: e.showFileHistory, foot: []popupItem{{action{label: "Back", key: "Esc"}, e.showFileHistory}}}
 	loaded := false
 	s.rows = func(string) []sheetRow {
 		if !loaded {
@@ -318,7 +343,7 @@ func (e *studio) showVersions(name string) {
 		}
 		var rows []sheetRow
 		for i, v := range versions {
-			r := sheetRow{id: fmt.Sprint(v.Seq), icon: changeIcon(v.Change), label: when(v.Time, time.Now()), note: byteText(v.Size), do: func() { e.compareVersion(name, v) }}
+			r := sheetRow{id: fmt.Sprint(v.Seq), icon: changeIcon(v.Change), label: when(v.Time, time.Now()), stamp: byteText(v.Size), note: byteText(v.Size), do: func() { e.compareVersion(name, v) }}
 			switch {
 			case v.Change == filehistory.Deleted:
 				r.note, r.off = "", "the file was deleted"
@@ -342,6 +367,31 @@ func (e *studio) showVersions(name string) {
 	})
 }
 
+func paintRevision(p painter, r image.Rectangle, it sheetRow, fg uint32) {
+	x, mid := r.Min.X, (r.Min.Y+r.Max.Y)/2
+	status, ink := "Earlier version", uint32(theme.Soft)
+	switch {
+	case it.icon == "refresh":
+		p.text(r, it.label, theme.Body, theme.Quiet, false)
+		return
+	case it.mark:
+		status, ink = "Current", theme.Jade
+	case it.off != "":
+		status, ink = sentence(errorText(it.off)), theme.Warn
+	case it.icon == "flag":
+		status = "First version"
+	}
+	p.icon(it.icon, x+8, mid, 16, ink)
+	p.text(image.Rect(x+26, mid-21, r.Max.X-182, mid+2), it.label, theme.Body, fg, true)
+	p.text(image.Rect(x+26, mid, r.Max.X-182, mid+20), it.stamp, theme.Small, theme.Quiet, false)
+	if it.open() && !it.mark {
+		p.put(image.Rect(x, mid-20, r.Max.X, mid+2), status, theme.Small, ink, true, alignRight)
+		p.put(image.Rect(x, mid, r.Max.X, mid+20), "Compare with current", theme.Small, theme.Jade, false, alignRight)
+	} else {
+		p.put(r, status, theme.Small, ink, true, alignRight)
+	}
+}
+
 // compared is what a file holds in two versions.
 type compared struct {
 	then, now         []byte
@@ -355,9 +405,9 @@ func (e *studio) compareVersion(name string, v filehistory.Record) {
 	rows := []sheetRow{{icon: "refresh", label: "Reading the versions", dim: true}}
 	s := &sheet{name: "compare", title: path.Base(name), note: when(v.Time, time.Now()) + " compared with now", back: back}
 	s.rows = func(string) []sheetRow { return rows }
-	s.foot = []popupItem{
-		{action{icon: "undo", label: "Go back to this version", primary: true}, func() { e.rollBack(v.Seq, name, false) }},
-		{action{label: "Back", key: "Esc"}, back}}
+	restore := popupItem{action{icon: "undo", label: "Go back to this version", primary: true}, func() { e.rollBack(v.Seq, name, false) }}
+	cancel := popupItem{action{label: "Back", key: "Esc"}, back}
+	s.foot = []popupItem{cancel}
 	e.showSheet(s)
 	root := e.root
 	askLog(e, func(l *filehistory.Log) (compared, error) {
@@ -372,9 +422,15 @@ func (e *studio) compareVersion(name string, v filehistory.Record) {
 		}
 		return c, err
 	}, func(c compared, err error) {
-		if rows = compareRows(c); err != nil {
+		if err != nil {
 			rows, s.problem = nil, sentence(err)
+			return
 		}
+		rows = compareRows(c)
+		if len(rows) > 0 && rows[0].heading {
+			s.paintDetail = paintDiffLine
+		}
+		s.foot = []popupItem{restore, cancel}
 	})
 }
 
@@ -414,7 +470,7 @@ func compareRows(c compared) []sheetRow {
 	case bytes.Equal(c.then, c.now):
 		return []sheetRow{{icon: "check", label: "The same as now", dim: true}}
 	}
-	rows := []sheetRow{{heading: true, label: "Lines with a minus were there then. Lines with a plus are new"}}
+	rows := []sheetRow{{heading: true, label: "Changes from this version to the current file"}}
 	for _, l := range diffLines(splitLines(c.then), splitLines(c.now)) {
 		if len(rows) > maxDiffRows {
 			rows = append(rows, sheetRow{icon: "more-options", label: "More lines changed", dim: true})
@@ -434,6 +490,30 @@ func compareRows(c compared) []sheetRow {
 		rows = append(rows, r)
 	}
 	return rows
+}
+
+// The sign and the column label distinguish additions and removals even
+// without colour. Keep user text, including whitespace, out of translation.
+func paintDiffLine(p painter, r image.Rectangle, it sheetRow, fg uint32) {
+	x, mid := r.Min.X, (r.Min.Y+r.Max.Y)/2
+	var status string
+	var ink, background uint32
+	switch it.icon {
+	case "minus":
+		status, ink, background = "Before", theme.Danger, theme.Coal
+	case "add":
+		status, ink, background = "Now", theme.Jade, theme.Selected
+	case "more-options":
+		p.icon(it.icon, x+8, mid, 14, theme.Quiet)
+	}
+	if status != "" {
+		p.fill(image.Rect(x-8, r.Min.Y, r.Max.X+8, r.Max.Y), background)
+		p.fill(image.Rect(x-8, r.Min.Y, x-5, r.Max.Y), ink)
+		p.icon(it.icon, x+8, mid, 15, ink)
+		p.put(image.Rect(r.Max.X-80, r.Min.Y, r.Max.X, r.Max.Y), status, theme.Small, ink, true, alignRight)
+		fg = theme.Bright
+	}
+	p.named(it.raw).text(image.Rect(x+32, r.Min.Y, r.Max.X-90, r.Max.Y), it.label, theme.Body, fg, false)
 }
 
 // planRollback shows what going back to before r would change.

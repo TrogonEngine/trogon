@@ -339,14 +339,14 @@ func TestMoveAsset(t *testing.T) {
 	s.sheetEnter(target)
 	s.wait()
 	s.capture("review")
-	s.sheetRow("Leave it where it is")
+	s.click("sheet/foot/Cancel")
 	if !bytes.Equal(old, s.read("guide.character")) || s.exists(target) {
 		t.Fatal("cancel changed the project")
 	}
 	s.askMove()
 	s.sheetEnter(target)
 	s.wait()
-	s.sheetRow("Move it")
+	s.click("sheet/foot/Move it")
 	s.wait()
 	if ui.file != target || len(ui.index.Consumers[target]) != 2 || !bytes.Contains(s.read("guide.character"), []byte(target+"#HairA")) {
 		t.Fatal(ui.note, ui.file)

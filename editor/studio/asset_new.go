@@ -43,12 +43,7 @@ func (e *studio) askNewAsset(what, ext string) {
 		return
 	}
 	dir := ui.dir
-	note := map[string]string{
-		"folder":   "Goes into " + folderName(dir),
-		"material": "Goes into " + folderName(dir) + ". It starts as a plain light grey",
-		"scene":    "Goes into " + folderName(dir) + ". It starts with a floor and the sun",
-	}[what]
-	e.showSheet(&sheet{name: "asset", title: "New " + what, note: note, ask: "Name of the " + what, done: "Create",
+	e.showSheet(&sheet{name: "asset", title: "New " + what, fileForm: &fileNameForm{kind: what, ext: ext, folder: dir}, ask: "Name of the " + what, done: "Create",
 		foot: []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
 		enter: func(text string) error {
 			name, err := assetName(text, dir, ext)

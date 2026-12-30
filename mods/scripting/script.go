@@ -2,10 +2,12 @@
 package scripting
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"maps"
 	"math"
@@ -70,6 +72,7 @@ type handler struct {
 // Only event fields and private variables have entries in fields. Other
 // names denote the current function's parameters and block-scoped locals.
 type compiler struct {
+	sourceMap
 	names   []string
 	fields  []Field
 	actions Actions
@@ -83,7 +86,7 @@ type frame struct {
 	base     int
 	subject  string
 	requests []Request
-	invalid  bool
+	fault    *SourceError
 }
 
 // A handler borrows its own frame, even when a program runs concurrently.
@@ -154,8 +157,8 @@ func (p *Program) RunAt(event, subject string, v, state Values) ([]Request, erro
 		f.slots[i] = x
 	}
 	h.run(f)
-	if f.invalid {
-		return nil, fmt.Errorf("%s: invalid arithmetic or action argument", event)
+	if f.fault != nil {
+		return nil, fmt.Errorf("%s: %w", event, f.fault)
 	}
 	for i, name := range h.names {
 		if h.fields[i].ReadOnly {
@@ -168,6 +171,14 @@ func (p *Program) RunAt(event, subject string, v, state Values) ([]Request, erro
 		}
 	}
 	return f.requests, nil
+}
+
+func (f *frame) checked(at location, x float64) float64 {
+	if !finite(x) {
+		f.fail(at, "non-finite arithmetic result")
+		return 0
+	}
+	return x
 }
 
 func finite(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }
@@ -189,9 +200,19 @@ func CompileActions(source []byte, api API, actions Actions, matches func(string
 	if len(api) == 0 {
 		return nil, errors.New("game does not expose gameplay hooks")
 	}
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "game.tmod", append([]byte("package mod; "), source...), parser.SkipObjectResolution)
+	const header = "package mod\n"
+	src := sourceMap{files: token.NewFileSet()}
+	file, err := parser.ParseFile(src.files, "", append([]byte(header), source...), parser.SkipObjectResolution)
 	if err != nil {
+		// The caller knows the filename. Report the physical location in
+		// its source, excluding our package clause and ignoring //line.
+		if list, ok := err.(scanner.ErrorList); ok && len(list) > 0 {
+			first := list[0]
+			before := source[:min(len(source), max(0, first.Pos.Offset-len(header)))]
+			line := 1 + bytes.Count(before, []byte{'\n'})
+			column := len(before) - bytes.LastIndexByte(before, '\n')
+			return nil, &SourceError{Line: line, Column: column, Err: errors.New(first.Msg)}
+		}
 		return nil, err
 	}
 	nodes, depth := 0, 0
@@ -219,19 +240,19 @@ func CompileActions(source []byte, api API, actions Actions, matches func(string
 			continue
 		}
 		if decl.Tok != token.VAR || len(decl.Specs) != 1 {
-			return nil, errors.New("expected var name = number")
+			return nil, src.at(decl.Pos()).wrap(errors.New("expected var name = number"))
 		}
 		spec := decl.Specs[0].(*ast.ValueSpec)
 		if len(spec.Names) != 1 || len(spec.Values) != 1 || spec.Type != nil || len(initial) >= 16 {
-			return nil, errors.New("expected up to 16 numeric variables")
+			return nil, src.at(spec.Pos()).wrap(errors.New("expected up to 16 numeric variables"))
 		}
 		name := spec.Names[0].Name
 		if _, exists := initial[name]; exists || name == "_" || len(name) > 64 {
-			return nil, fmt.Errorf("invalid or duplicate variable %q", name)
+			return nil, src.at(spec.Pos()).wrap(fmt.Errorf("invalid or duplicate variable %q", name))
 		}
 		for _, event := range api {
 			if _, exists := event[name]; exists {
-				return nil, fmt.Errorf("variable shadows game field %q", name)
+				return nil, src.at(spec.Pos()).wrap(fmt.Errorf("variable shadows game field %q", name))
 			}
 		}
 		sign := 1.0
@@ -242,15 +263,15 @@ func CompileActions(source []byte, api API, actions Actions, matches func(string
 		}
 		literal, ok := val.(*ast.BasicLit)
 		if !ok || (literal.Kind != token.FLOAT && literal.Kind != token.INT) {
-			return nil, errors.New("expected numeric initializer")
+			return nil, src.at(val.Pos()).wrap(errors.New("expected numeric initializer"))
 		}
 		n, err := strconv.ParseFloat(literal.Value, 64)
 		if err != nil || !finite(n) {
-			return nil, errors.New("invalid variable initializer")
+			return nil, src.at(val.Pos()).wrap(errors.New("invalid variable initializer"))
 		}
 		initial[name] = sign * n
 	}
-	helpers, err := compileHelpers(file, api, actions, initial)
+	helpers, err := compileHelpers(src, file, api, actions, initial)
 	if err != nil {
 		return nil, err
 	}
@@ -264,15 +285,15 @@ func CompileActions(source []byte, api API, actions Actions, matches func(string
 			continue // validated by compileHelpers
 		}
 		if !ok || fn.Recv != nil || fn.Type.TypeParams != nil || fn.Type.Params.NumFields() != 0 || fn.Body == nil {
-			return nil, errors.New("expected func event() { ... }")
+			return nil, src.at(d.Pos()).wrap(errors.New("expected func event() { ... }"))
 		}
 		event := fn.Name.Name
 		fields, ok := api[event]
 		if !ok {
-			return nil, fmt.Errorf("unknown event %q", event)
+			return nil, src.at(fn.Name.Pos()).wrap(fmt.Errorf("unknown event %q", event))
 		}
 		if _, exists := out[event]; exists {
-			return nil, fmt.Errorf("duplicate event %q", event)
+			return nil, src.at(fn.Name.Pos()).wrap(fmt.Errorf("duplicate event %q", event))
 		}
 		h := handler{inputs: len(fields)}
 		if len(fields)+len(initial) > len(frame{}.slots) {
@@ -294,7 +315,7 @@ func CompileActions(source []byte, api API, actions Actions, matches func(string
 			h.fields = append(h.fields, Field{Min: -math.MaxFloat64, Max: math.MaxFloat64})
 		}
 		c := compiler{
-			names: h.names, fields: h.fields, actions: actions, matches: matches,
+			sourceMap: src, names: h.names, fields: h.fields, actions: actions, matches: matches,
 			helpers: helpers, limits: bodyLimits(fn.Body, len(h.names)),
 		}
 		h.run, err = c.stmt(fn.Body)
@@ -326,6 +347,14 @@ func (h *compiler) sequence(list []ast.Stmt) (statement, error) {
 }
 
 func (h *compiler) stmt(s ast.Stmt) (statement, error) {
+	run, err := h.compileStmt(s)
+	if err != nil {
+		return nil, h.at(s.Pos()).wrap(err)
+	}
+	return run, nil
+}
+
+func (h *compiler) compileStmt(s ast.Stmt) (statement, error) {
 	switch s := s.(type) {
 	case *ast.BlockStmt:
 		n := len(h.names)
@@ -384,17 +413,36 @@ func (h *compiler) stmt(s ast.Stmt) (statement, error) {
 		if err != nil {
 			return nil, err
 		}
+		at := h.at(call.Pos())
 		return func(f *frame) {
 			value := rhs(f)
-			if value < spec.Min || value > spec.Max || (spec.Whole && math.Trunc(value) != value) || len(f.requests) >= 16 {
-				f.invalid = true
+			if value < spec.Min || value > spec.Max || (spec.Whole && math.Trunc(value) != value) {
+				f.fail(at, "invalid action argument")
+				return
+			}
+			if len(f.requests) >= 16 {
+				f.fail(at, "more than 16 actions in one handler")
 				return
 			}
 			f.requests = append(f.requests, Request{Name: name, Target: target, Value: value})
 		}, nil
 	case *ast.AssignStmt:
-		if (s.Tok != token.ASSIGN && s.Tok != token.DEFINE) || len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+		if len(s.Lhs) != 1 || len(s.Rhs) != 1 {
 			break
+		}
+		var op token.Token
+		switch s.Tok {
+		case token.ASSIGN, token.DEFINE:
+		case token.ADD_ASSIGN:
+			op = token.ADD
+		case token.SUB_ASSIGN:
+			op = token.SUB
+		case token.MUL_ASSIGN:
+			op = token.MUL
+		case token.QUO_ASSIGN:
+			op = token.QUO
+		default:
+			return nil, errors.New("unsupported assignment operator")
 		}
 		name, ok := s.Lhs[0].(*ast.Ident)
 		if !ok {
@@ -412,7 +460,13 @@ func (h *compiler) stmt(s ast.Stmt) (statement, error) {
 		} else if i < 0 || (i < len(h.fields) && h.fields[i].ReadOnly) {
 			return nil, fmt.Errorf("cannot write %q", name.Name)
 		}
-		rhs, err := h.expr(s.Rhs[0])
+		// Resolve compound assignments as ordinary expressions so faults,
+		// field bounds and helper slot accounting follow the same rules.
+		value := s.Rhs[0]
+		if op != token.ILLEGAL {
+			value = &ast.BinaryExpr{X: name, OpPos: s.TokPos, Op: op, Y: value}
+		}
+		rhs, err := h.expr(value)
 		if err != nil {
 			return nil, err
 		}
@@ -438,6 +492,14 @@ func truth(b bool) float64 {
 }
 
 func (h *compiler) expr(e ast.Expr) (expression, error) {
+	run, err := h.compileExpr(e)
+	if err != nil {
+		return nil, h.at(e.Pos()).wrap(err)
+	}
+	return run, nil
+}
+
+func (h *compiler) compileExpr(e ast.Expr) (expression, error) {
 	switch e := e.(type) {
 	case *ast.CallExpr:
 		name, ok := e.Fun.(*ast.Ident)
@@ -445,7 +507,7 @@ func (h *compiler) expr(e ast.Expr) (expression, error) {
 			break
 		}
 		if name.Name != "subject" {
-			return h.numericCall(name.Name, e.Args)
+			return h.numericCall(h.at(name.Pos()), name.Name, e.Args)
 		}
 		if len(e.Args) != 1 || h.matches == nil {
 			break
@@ -507,13 +569,14 @@ func (h *compiler) expr(e ast.Expr) (expression, error) {
 		if binary == nil {
 			break
 		}
+		at := h.at(e.OpPos)
 		return func(f *frame) float64 {
-			z := binary(x(f), y(f))
-			if !finite(z) {
-				f.invalid = true
+			a, b := x(f), y(f)
+			if op == token.QUO && b == 0 {
+				f.fail(at, "division by zero")
 				return 0
 			}
-			return z
+			return f.checked(at, binary(a, b))
 		}, nil
 	}
 	return nil, errors.New("expected a number, field, arithmetic or comparison")

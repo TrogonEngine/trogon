@@ -300,7 +300,7 @@ func TestDeleteSeveralAssets(t *testing.T) {
 		t.Fatal("no question", ui.note)
 	}
 	s.capture("delete-several")
-	s.sheetRow("Move them to the trash")
+	s.click("sheet/foot/Move them to the trash")
 	s.wait()
 	if s.exists(pic1) || s.exists(pic3+".meta") || !s.exists(pic4) || len(s.fileSteps) != 1 {
 		t.Fatal(ui.note)

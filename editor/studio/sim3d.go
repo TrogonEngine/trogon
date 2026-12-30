@@ -70,7 +70,7 @@ func (e *studio) ticked() {
 		return
 	}
 	e.sim.seen = playMark{}
-	if e.play.Graphs == nil || e.play.Graphs.Count == 0 {
+	if e.play.Scripts == nil && (e.play.Graphs == nil || e.play.Graphs.Count == 0) {
 		e.sim.seen = playMark{e.play.Store().Changes(), e.refreshes}
 	}
 }
@@ -106,21 +106,46 @@ func (e *studio) simulation() project.Step {
 	}
 	return func(play world.Store, _ uint64) error {
 		quiet := e.quiet(play)
-		if e.sim == nil {
-			var src assets.Source
-			if e.library != nil {
-				src = e.library
-			}
-			s, err := newSim3D(src, e.log)
-			if err != nil {
-				return err
-			}
-			s.ground = e.view.terrain
-			e.sim = s
+		if err := e.prepareSimulation(); err != nil {
+			return err
+		}
+		if e.sim.app.Clock().Tick() == 0 {
 			e.beginWalk(play)
 		}
+		if f := e.restoring; f != nil {
+			e.sim.keys, e.sim.leap, e.sim.free = f.Keys, f.Leap, f.Free
+			e.view.yaw, e.view.pitch = f.Yaw, f.Pitch
+			defer func() { e.sim.keys = 0 }()
+		} else if l := e.runtimeMCP; l != nil && l.driving {
+			free := e.sim.free
+			e.sim.keys, e.sim.free, e.sim.leap = l.keys, false, false
+			if x, y := l.app.Input().Snapshot().Motion(); (x != 0 || y != 0) && e.sim.player != (uuid.UUID{}) {
+				e.view.turnHead(-x*.003, y*.003)
+			}
+			defer func() { e.sim.keys, e.sim.free = 0, free }()
+		}
+		e.nextInput = previewInput{Keys: e.sim.keys, Leap: e.sim.leap, Free: e.sim.free, Yaw: e.view.yaw, Pitch: e.view.pitch}
 		return e.sim.step(play, e.view.yaw, quiet)
 	}
+}
+
+// A checkpoint at spawn needs the empty physics world. The first actual
+// tick still takes the camera and binds the player, including after rewind.
+func (e *studio) prepareSimulation() error {
+	if e.sim != nil {
+		return nil
+	}
+	var src assets.Source
+	if e.library != nil {
+		src = e.library
+	}
+	s, err := newSim3D(src, e.log)
+	if err != nil {
+		return err
+	}
+	s.ground = e.view.terrain
+	e.sim = s
+	return nil
 }
 
 func newSim3D(src assets.Source, log *slog.Logger) (*sim3D, error) {

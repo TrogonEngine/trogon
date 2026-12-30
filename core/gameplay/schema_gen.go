@@ -8,7 +8,8 @@ import (
 
 // Component IDs, from the //god3:component lines.
 const (
-	GraphComponentID core.ComponentID = 19
+	GraphComponentID  core.ComponentID = 19
+	ScriptComponentID core.ComponentID = 52
 )
 
 // RegisterSchemas registers the schema of every component in this package
@@ -16,6 +17,7 @@ const (
 func RegisterSchemas(r *core.SchemaRegistry) error {
 	for _, s := range []core.ComponentSchema{
 		Graph{}.Schema(),
+		Script{}.Schema(),
 	} {
 		if err := r.Register(s); err != nil {
 			return err
@@ -171,6 +173,84 @@ func (c *Graph) DecodeState(src []byte, classes core.ClassMask) error {
 		}
 		if class == core.Derived || !classes.Has(class) {
 			return core.ClassNotStored("gameplay.graph", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of Script.
+func (Script) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 52, Name: "gameplay.script", Version: 1,
+		Doc: "Script links an entity to a project .tmod file. Each play world owns the running instances and their private state.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "file", Kind: core.KindText, Class: core.Authored},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if Script has no such field.
+func (c *Script) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.TextValue(c.File), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if Script has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *Script) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindText {
+			return core.KindMismatch("gameplay.script", id, core.KindText, v)
+		}
+		c.File = v.Text()
+		return nil
+	}
+	return core.UnknownField("gameplay.script", id)
+}
+
+// HashState feeds the authored and runtime fields of Script to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *Script) HashState(h *core.StateHasher) {
+	h.Uint32(52)
+	h.Value(core.TextValue(c.File))
+}
+
+// AppendState appends the fields of Script whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *Script) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.TextValue(c.File))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *Script) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gameplay.script", d.Field(), class)
 		}
 		if err := c.SetField(d.Field(), d.Value()); err != nil {
 			return err

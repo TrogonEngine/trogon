@@ -1,0 +1,471 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "@1@",
+      "components": {
+        "world.name": {"text": "Lift"},
+        "world.transform": {"position": [0, 0.26, 0]},
+        "gameplay.script": {"file": "scripts/lift.tmod"}
+      }
+    },
+    {
+      "id": "@2@",
+      "components": {
+        "world.name": {"text": "Platform"},
+        "world.transform": {"position": [0, 0, 0], "scale": [1.31, 0.098, 0.81]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [1, 0.41, 0.033, 1]}
+      }
+    },
+    {
+      "id": "@3@",
+      "components": {
+        "world.name": {"text": "Deck"},
+        "world.transform": {"position": [0, 0.108, 0], "scale": [1.25, 0.013, 0.76]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@4@",
+      "components": {
+        "world.name": {"text": "Skirt"},
+        "world.transform": {"position": [0, -0.146, 0], "scale": [1.18, 0.05, 0.6]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@5@",
+      "components": {
+        "world.name": {"text": "Caution stripe"},
+        "world.transform": {"position": [-1.04, 0, 0.812], "scale": [0.065, 0.098, 0.005]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.013, 0.026, 0.042, 1]}
+      }
+    },
+    {
+      "id": "@6@",
+      "components": {
+        "world.name": {"text": "Caution stripe"},
+        "world.transform": {"position": [-0.78, 0, 0.812], "scale": [0.065, 0.098, 0.005]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.013, 0.026, 0.042, 1]}
+      }
+    },
+    {
+      "id": "@7@",
+      "components": {
+        "world.name": {"text": "Caution stripe"},
+        "world.transform": {"position": [0.78, 0, 0.812], "scale": [0.065, 0.098, 0.005]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.013, 0.026, 0.042, 1]}
+      }
+    },
+    {
+      "id": "@8@",
+      "components": {
+        "world.name": {"text": "Caution stripe"},
+        "world.transform": {"position": [1.04, 0, 0.812], "scale": [0.065, 0.098, 0.005]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.013, 0.026, 0.042, 1]}
+      }
+    },
+    {
+      "id": "@9@",
+      "components": {
+        "world.name": {"text": "Carriage"},
+        "world.transform": {"position": [-1.21, 0.22, -0.745], "scale": [0.1, 0.31, 0.09]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [1, 0.41, 0.033, 1]}
+      }
+    },
+    {
+      "id": "@10@",
+      "components": {
+        "world.name": {"text": "Carriage"},
+        "world.transform": {"position": [1.21, 0.22, -0.745], "scale": [0.1, 0.31, 0.09]},
+        "world.parent": {"entity": "@1@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [1, 0.41, 0.033, 1]}
+      }
+    },
+    {
+      "id": "@11@",
+      "components": {
+        "world.name": {"text": "Cargo A"},
+        "world.transform": {"position": [-0.45, 0.55, 0.01]},
+        "world.parent": {"entity": "@1@"}
+      }
+    },
+    {
+      "id": "@12@",
+      "components": {
+        "world.name": {"text": "Crate"},
+        "world.transform": {"position": [0, 0, 0], "scale": [0.422, 0.422, 0.422]},
+        "world.parent": {"entity": "@11@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@13@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [-0.2659, 0, 0], "scale": [0.0363, 0.428, 0.428]},
+        "world.parent": {"entity": "@11@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.9, 0.075, 0.026, 1]}
+      }
+    },
+    {
+      "id": "@14@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [0.2659, 0, 0], "scale": [0.0363, 0.428, 0.428]},
+        "world.parent": {"entity": "@11@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.9, 0.075, 0.026, 1]}
+      }
+    },
+    {
+      "id": "@15@",
+      "components": {
+        "world.name": {"text": "Label"},
+        "world.transform": {"position": [0, 0.02, 0.43], "scale": [0.1266, 0.0633, 0.008]},
+        "world.parent": {"entity": "@11@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.97, 0.9, 1]}
+      }
+    },
+    {
+      "id": "@16@",
+      "components": {
+        "world.name": {"text": "Cargo B"},
+        "world.transform": {"position": [0.47, 0.452, 0.11]},
+        "world.parent": {"entity": "@1@"}
+      }
+    },
+    {
+      "id": "@17@",
+      "components": {
+        "world.name": {"text": "Crate"},
+        "world.transform": {"position": [0, 0, 0], "scale": [0.324, 0.324, 0.324]},
+        "world.parent": {"entity": "@16@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.04, 0.34, 0.36, 1]}
+      }
+    },
+    {
+      "id": "@18@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [-0.2041, 0, 0], "scale": [0.0279, 0.33, 0.33]},
+        "world.parent": {"entity": "@16@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@19@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [0.2041, 0, 0], "scale": [0.0279, 0.33, 0.33]},
+        "world.parent": {"entity": "@16@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@20@",
+      "components": {
+        "world.name": {"text": "Label"},
+        "world.transform": {"position": [0, 0.02, 0.332], "scale": [0.0972, 0.0486, 0.008]},
+        "world.parent": {"entity": "@16@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.97, 0.9, 1]}
+      }
+    },
+    {
+      "id": "@21@",
+      "components": {
+        "world.name": {"text": "Apron"},
+        "world.transform": {"position": [0, -0.11, 0], "scale": [50, 0.1, 50]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.185, 0.29, 0.345, 1]}
+      }
+    },
+    {
+      "id": "@22@",
+      "components": {
+        "world.name": {"text": "Base"},
+        "world.transform": {"position": [0, 0.014, 0], "scale": [1.68, 0.024, 1.04]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.013, 0.026, 0.042, 1]}
+      }
+    },
+    {
+      "id": "@23@",
+      "components": {
+        "world.name": {"text": "Guide rail"},
+        "world.transform": {"position": [-1.51, 1.485, -0.815], "scale": [0.14, 1.46, 0.14]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.04, 0.34, 0.36, 1]}
+      }
+    },
+    {
+      "id": "@24@",
+      "components": {
+        "world.name": {"text": "Guide slot"},
+        "world.transform": {"position": [-1.51, 1.47, -0.661], "scale": [0.066, 1.29, 0.014]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@25@",
+      "components": {
+        "world.name": {"text": "Support"},
+        "world.transform": {"position": [-1.51, 0.182, -0.815], "scale": [0.224, 0.18, 0.227]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@26@",
+      "components": {
+        "world.name": {"text": "Foot trim"},
+        "world.transform": {"position": [-1.51, 0.357, -0.815], "scale": [0.215, 0.036, 0.22]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [1, 0.41, 0.033, 1]}
+      }
+    },
+    {
+      "id": "@27@",
+      "components": {
+        "world.name": {"text": "Lane stripe"},
+        "world.transform": {"position": [-2.1, 0.002, 0.42], "scale": [0.043, 0.01, 1.78]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@28@",
+      "components": {
+        "world.name": {"text": "Bolt"},
+        "world.transform": {"position": [-1.51, 2.825, -0.595], "scale": [0.055, 0.055, 0.04]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.32, 0.49, 0.53, 1]}
+      }
+    },
+    {
+      "id": "@29@",
+      "components": {
+        "world.name": {"text": "Guide rail"},
+        "world.transform": {"position": [1.51, 1.485, -0.815], "scale": [0.14, 1.46, 0.14]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.04, 0.34, 0.36, 1]}
+      }
+    },
+    {
+      "id": "@30@",
+      "components": {
+        "world.name": {"text": "Guide slot"},
+        "world.transform": {"position": [1.51, 1.47, -0.661], "scale": [0.066, 1.29, 0.014]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@31@",
+      "components": {
+        "world.name": {"text": "Support"},
+        "world.transform": {"position": [1.51, 0.182, -0.815], "scale": [0.224, 0.18, 0.227]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@32@",
+      "components": {
+        "world.name": {"text": "Foot trim"},
+        "world.transform": {"position": [1.51, 0.357, -0.815], "scale": [0.215, 0.036, 0.22]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [1, 0.41, 0.033, 1]}
+      }
+    },
+    {
+      "id": "@33@",
+      "components": {
+        "world.name": {"text": "Lane stripe"},
+        "world.transform": {"position": [2.1, 0.002, 0.42], "scale": [0.043, 0.01, 1.78]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@34@",
+      "components": {
+        "world.name": {"text": "Bolt"},
+        "world.transform": {"position": [1.51, 2.825, -0.595], "scale": [0.055, 0.055, 0.04]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.32, 0.49, 0.53, 1]}
+      }
+    },
+    {
+      "id": "@35@",
+      "components": {
+        "world.name": {"text": "Crossbeam"},
+        "world.transform": {"position": [0, 2.825, -0.815], "scale": [1.765, 0.15, 0.185]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@36@",
+      "components": {
+        "world.name": {"text": "Crossbeam trim"},
+        "world.transform": {"position": [0, 2.74, -0.617], "scale": [1.24, 0.025, 0.025]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.04, 0.34, 0.36, 1]}
+      }
+    },
+    {
+      "id": "@37@",
+      "components": {
+        "world.name": {"text": "Status light"},
+        "world.transform": {"position": [0, 2.881, -0.61], "scale": [0.24, 0.041, 0.023]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [1, 0.41, 0.033, 1]}
+      }
+    },
+    {
+      "id": "@38@",
+      "components": {
+        "world.name": {"text": "Floor line"},
+        "world.transform": {"position": [0, 0.002, 2.16], "scale": [2.14, 0.01, 0.04]},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@39@",
+      "components": {
+        "world.name": {"text": "Waiting cargo"},
+        "world.transform": {"position": [-2.94, 0.432, 0.015]}
+      }
+    },
+    {
+      "id": "@40@",
+      "components": {
+        "world.name": {"text": "Crate"},
+        "world.transform": {"position": [0, 0, 0], "scale": [0.437, 0.437, 0.437]},
+        "world.parent": {"entity": "@39@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.04, 0.34, 0.36, 1]}
+      }
+    },
+    {
+      "id": "@41@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [-0.2753, 0, 0], "scale": [0.0376, 0.443, 0.443]},
+        "world.parent": {"entity": "@39@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@42@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [0.2753, 0, 0], "scale": [0.0376, 0.443, 0.443]},
+        "world.parent": {"entity": "@39@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@43@",
+      "components": {
+        "world.name": {"text": "Label"},
+        "world.transform": {"position": [0, 0.02, 0.445], "scale": [0.1311, 0.06555, 0.008]},
+        "world.parent": {"entity": "@39@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.97, 0.9, 1]}
+      }
+    },
+    {
+      "id": "@44@",
+      "components": {
+        "world.name": {"text": "Spare cargo"},
+        "world.transform": {"position": [-2.93, 1.199, 0.015]}
+      }
+    },
+    {
+      "id": "@45@",
+      "components": {
+        "world.name": {"text": "Crate"},
+        "world.transform": {"position": [0, 0, 0], "scale": [0.322, 0.322, 0.322]},
+        "world.parent": {"entity": "@44@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.77, 0.5, 1]}
+      }
+    },
+    {
+      "id": "@46@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [-0.2029, 0, 0], "scale": [0.0277, 0.328, 0.328]},
+        "world.parent": {"entity": "@44@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.9, 0.075, 0.026, 1]}
+      }
+    },
+    {
+      "id": "@47@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [0.2029, 0, 0], "scale": [0.0277, 0.328, 0.328]},
+        "world.parent": {"entity": "@44@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.9, 0.075, 0.026, 1]}
+      }
+    },
+    {
+      "id": "@48@",
+      "components": {
+        "world.name": {"text": "Label"},
+        "world.transform": {"position": [0, 0.02, 0.33], "scale": [0.0966, 0.0483, 0.008]},
+        "world.parent": {"entity": "@44@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.97, 0.9, 1]}
+      }
+    },
+    {
+      "id": "@49@",
+      "components": {
+        "world.name": {"text": "Loading zone"},
+        "world.transform": {"position": [2.85, 0.413, -0.54]}
+      }
+    },
+    {
+      "id": "@50@",
+      "components": {
+        "world.name": {"text": "Crate"},
+        "world.transform": {"position": [0, 0, 0], "scale": [0.417, 0.417, 0.417]},
+        "world.parent": {"entity": "@49@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.9, 0.075, 0.026, 1]}
+      }
+    },
+    {
+      "id": "@51@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [-0.2627, 0, 0], "scale": [0.0359, 0.423, 0.423]},
+        "world.parent": {"entity": "@49@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@52@",
+      "components": {
+        "world.name": {"text": "Band"},
+        "world.transform": {"position": [0.2627, 0, 0], "scale": [0.0359, 0.423, 0.423]},
+        "world.parent": {"entity": "@49@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.026, 0.066, 0.096, 1]}
+      }
+    },
+    {
+      "id": "@53@",
+      "components": {
+        "world.name": {"text": "Label"},
+        "world.transform": {"position": [0, 0.02, 0.425], "scale": [0.1251, 0.06255, 0.008]},
+        "world.parent": {"entity": "@49@"},
+        "gfx.mesh_instance": {"mesh": "0193a000-0000-7000-8000-000000000001", "color": [0.95, 0.97, 0.9, 1]}
+      }
+    },
+    {
+      "id": "@54@",
+      "components": {
+        "world.name": {"text": "Camera"},
+        "world.transform": {"position": [3.55, 3.6, 5.5], "rotation": [-0.1580556, 0.2788157, 0.0465788, 0.9461029]},
+        "gfx.camera": {"fov_y": 0.65, "clear": [0.16, 0.26, 0.31, 1]}
+      }
+    },
+    {
+      "id": "@55@",
+      "components": {
+        "world.name": {"text": "Sun"},
+        "world.transform": {"position": [0, 6, 0], "rotation": [-0.4777144, -0.1591048, -0.08897131, 0.8593767]},
+        "gfx.sun": {"shadows": true}
+      }
+    }
+  ]
+}

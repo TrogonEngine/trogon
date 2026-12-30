@@ -90,13 +90,16 @@ TESTING
 
 // methodLines lists the whole API before login, then only operations the
 // session can use on at least one target. The server still checks each call.
-func methodLines(s *session, readOnly bool) []agent.MethodLine {
+func (p *Plugin) methodLines(s *session, readOnly bool) []agent.MethodLine {
 	var scopes []agent.Scope
 	if s != nil {
 		scopes = s.scopes
 	}
 	var out []agent.MethodLine
 	for _, m := range agent.Methods() {
+		if p.cfg.PlayOnly && !liveMethod(m.Name) {
+			continue
+		}
 		scope, allowed := methodScope(m, scopes)
 		if s != nil && (!allowed || readOnly && m.Mutates) {
 			continue
@@ -114,6 +117,9 @@ func methodScope(m agent.MethodInfo, scopes []agent.Scope) (string, bool) {
 	case agent.AccessCapture:
 		return string(agent.ScopeCapture), agent.Holds(scopes, agent.ScopeCapture)
 	case agent.AccessSim:
+		if m.Name == agent.MethodPlayEdit {
+			return "sim and edit:play", agent.Holds(scopes, agent.ScopeSim) && agent.Holds(scopes, agent.EditScope("play"))
+		}
 		return string(agent.ScopeSim), agent.Holds(scopes, agent.ScopeSim)
 	case agent.AccessFiles:
 		return string(agent.ScopeFiles), agent.Holds(scopes, agent.ScopeFiles)
@@ -153,7 +159,7 @@ func (p *Plugin) helpGuide(_ context.Context, c *conn, params json.RawMessage) (
 	}
 	limits := fmt.Sprintf("\ncmd.batch limits after prefab expansion: %d commands per batch, %d created entities per batch. Session token buckets refill at %.0f commands per minute and %.0f created entities per minute (bursts %d and %d). Use op instance with entity (new root UUID), prefab (asset GUID), optional parent and overrides in prefab space.\n",
 		p.limits.MaxBatchCommands, p.batchEntityLimit(), 60*p.limits.Commands.PerSecond, 60*p.limits.Entities.PerSecond, p.limits.Commands.Burst, p.limits.Entities.Burst)
-	return &agent.GuideResult{GuideVersion: GuideVersion, APIVersion: agent.APIVersion, Text: status + guideText + limits, Methods: methodLines(c.sess, readOnly)}, nil
+	return &agent.GuideResult{GuideVersion: GuideVersion, APIVersion: agent.APIVersion, Text: status + guideText + limits, Methods: p.methodLines(c.sess, readOnly)}, nil
 }
 
 func (p *Plugin) sessionOpen(_ context.Context, c *conn, params json.RawMessage) (any, error) {
@@ -170,7 +176,7 @@ func (p *Plugin) sessionOpen(_ context.Context, c *conn, params json.RawMessage)
 	}
 	c.sess = s
 	readOnly := p.readOnly.Load()
-	return &agent.OpenResult{Session: s.id, APIVersion: agent.APIVersion, Scopes: s.scopes, Methods: methodLines(s, readOnly),
+	return &agent.OpenResult{Session: s.id, APIVersion: agent.APIVersion, Scopes: s.scopes, Methods: p.methodLines(s, readOnly),
 		Limits: p.limits, ReadOnly: readOnly, Resume: p.opened(s)}, nil
 }
 

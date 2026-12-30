@@ -43,7 +43,11 @@ func (g *game) openScreens(a *core.App, startup string) error {
 		if name == "" {
 			name = g.first
 		}
+		generation := g.generation
 		a.Post(func() {
+			if g.generation != generation {
+				return
+			}
 			if err := g.change(a, name); err != nil {
 				slog.Error("the scene does not start", "scene", name, "error", err)
 			}
@@ -76,6 +80,9 @@ func (g *game) collect(ctx *core.SystemCtx) {
 }
 
 func (g *game) input(*core.SystemCtx) {
+	if g.monitor != nil && g.monitor.Frame(time.Now()) {
+		g.monitor.Publish(g.liveHost.Sessions())
+	}
 	if g.ui == nil {
 		return
 	}
@@ -101,6 +108,7 @@ func (g *game) change(a *core.App, name string) error {
 		return err
 	}
 	if old := g.world; old != nil {
+		g.generation++
 		g.world = nil
 		if err := a.DestroyWorld(old); err != nil {
 			return err

@@ -213,7 +213,7 @@ func (e *studio) playBegan() {
 // whyStill says why nothing will move in the running copy, or nothing if
 // something can.
 func (e *studio) whyStill() string {
-	if e.playing.over != nil || e.script != nil || e.route != nil || e.walk != nil || e.program != nil || e.char.on || e.design.on {
+	if e.playing.over != nil || e.script != nil || e.route != nil || e.walk != nil || e.program != nil || e.char.on || e.design.on || e.play.Scripts != nil {
 		return ""
 	}
 	st, body := e.play.Store(), false
@@ -314,8 +314,9 @@ func (e *studio) cardBox(p painter, r image.Rectangle) {
 	p.box(r, 7, theme.Rail, theme.Bevel)
 }
 
-// paintPlayMode draws the speed and the size of Play left of Pause, and
-// returns where the free room ends.
+const runtimeButtonWidth = 62
+
+// paintPlayMode draws the controls left of Pause and returns the free edge.
 func (e *studio) paintPlayMode(p painter, stop image.Rectangle, x int) int {
 	v := &e.playing
 	draw := func(w int, on bool, b button) image.Rectangle {
@@ -329,19 +330,32 @@ func (e *studio) paintPlayMode(p painter, stop image.Rectangle, x int) int {
 		return r
 	}
 	s := playSpeeds[v.slow]
-	r := draw(34, v.slow != 0, button{name: "Speed: " + s.name, field: "play/speed", tip: "Slow motion\nFull, half or quarter speed.", do: e.nextSpeed})
+	r := draw(playControlW, v.slow != 0, button{name: "Speed: " + s.name, field: "play/speed", tip: "Slow motion\nFull, half or quarter speed.", do: e.nextSpeed})
 	p.put(r, s.short, theme.Small, theme.Bright, true, alignMid)
 	name := "Use the whole window"
 	if v.full {
 		name = "Show the panels again"
 	}
-	r = draw(34, v.full, button{name: name, field: "play/full", do: e.togglePlayFull})
+	r = draw(playControlW, v.full, button{name: name, field: "play/full", do: e.togglePlayFull})
 	p.icon("selection", (r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2, 16, theme.Bright)
+	if e.canShareRuntime() {
+		on := e.runtimeMCP != nil
+		label, color := "MCP", uint32(theme.Bright)
+		if on {
+			label, color = "MCP ON", theme.Orange
+			if e.agentDriving() {
+				label = "AGENT"
+			}
+		}
+		r = draw(runtimeButtonWidth, on, button{name: "Live runtime", field: "play/mcp", do: e.openRuntimeMCP})
+		p.put(r, label, theme.Small, color, true, alignMid)
+	}
 	return x
 }
 
 func playViewCommands() []command {
 	return []command{
+		{id: "play.agent", label: "Agent playtest", group: "Play", where: inScene, run: (*studio).openAgentPlaytest, off: (*studio).canAgentPlaytest},
 		{id: "play.restart", label: "Restart Play", group: "Play", key: chord{key: platform.KeyR, ctrl: true, shift: true}, where: inScene, run: (*studio).restartPlay, off: (*studio).canRestart},
 		{id: "play.speed", label: "Slow motion: full, half or quarter speed", group: "Play", where: inScene, run: (*studio).nextSpeed, off: (*studio).canSlow},
 		{id: "play.full", label: "Play in the whole window", group: "Play", where: inScene, run: (*studio).togglePlayFull, off: (*studio).canPlayFull},
@@ -358,12 +372,10 @@ func valueText(f core.FieldSchema, v core.Value) string {
 	return shortValue(f, v)
 }
 
-// playMode is the name of what plays, as long as the bar has room for between
-// from and Stop. The status line says it in full.
-func (p painter) playMode(mode string, from, stop int) string {
-	const buttons = 4*36 + 6 + 12
+// playMode fits the name in the gap left by the actual controls.
+func (p painter) playMode(mode string, width int) string {
 	for _, s := range []string{mode, strings.Fields(mode)[0]} {
-		if p.width(s, theme.Small, true) <= stop-buttons-from {
+		if p.width(s, theme.Small, true) <= width {
 			return s
 		}
 	}
@@ -374,11 +386,8 @@ func (p painter) playMode(mode string, from, stop int) string {
 // beside it stay clear of the view tabs.
 func (e *studio) stopButton(w, edge, mid int) (image.Rectangle, action) {
 	a, width := action{icon: "stop", label: "Stop", key: functionKey(e.options().PlayKey), primary: true}, 108
-	if w < 1160 {
-		a.key, width = "", 78
-	}
-	if w < 1030 {
-		a.label, width = "", 34
+	if w < 1180 {
+		a.icon, a.key, width = "", "", 62
 	}
 	return image.Rect(edge-width, mid-17, edge, mid+17), a
 }

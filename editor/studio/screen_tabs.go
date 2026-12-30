@@ -119,6 +119,12 @@ func (e *studio) paintScreenTabs(p painter) {
 	p.button(image.Rect(172, top+5, 246+wide, bottom-5), action{icon: "add", label: "New"}, button{name: "New screen", field: "screen/new", tip: "Make a screen in " + folderName(e.screenFolder()), do: func() { e.askNewScreen(e.screenFolder()) }})
 	x := 254 + wide
 	end := p.size.X - 154
+	if e.canToggleAssets() {
+		// The designer has no scene hierarchy to open the project files from.
+		at := image.Rect(p.size.X-122, top+5, p.size.X-10, bottom-5)
+		e.paintAssetToggle(p, at)
+		end = at.Min.X - 154
+	}
 	n := len(d.files)
 	active := slices.Index(d.files, filepath.ToSlash(d.s.Path()))
 	start, count := 0, max(1, (end-x)/158)
@@ -133,7 +139,7 @@ func (e *studio) paintScreenTabs(p painter) {
 		if d.names[name] > 1 {
 			name = file
 		}
-		w := min(max(134, p.width(name, theme.Small, true)+58), (end-x)/max(1, min(n, start+count)-i))
+		w := min(max(134, p.own().width(name, theme.Small, true)+58), (end-x)/max(1, min(n, start+count)-i))
 		tab := image.Rect(x, top, x+w, bottom-1)
 		fg, icon := uint32(theme.Soft), uint32(theme.Quiet)
 		switch {
@@ -151,6 +157,6 @@ func (e *studio) paintScreenTabs(p painter) {
 		x += w
 	}
 	if n > 1 {
-		p.put(image.Rect(p.size.X-88, top, p.size.X-12, bottom), "Ctrl+Tab", theme.Small, theme.Quiet, false, alignMid)
+		p.put(image.Rect(end+74, top, end+150, bottom), "Ctrl+Tab", theme.Small, theme.Quiet, false, alignMid)
 	}
 }

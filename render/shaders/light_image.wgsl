@@ -24,8 +24,15 @@ fn light_image_level(first: u32, bits: u32, level: u32, uv: vec2<f32>, wrap: boo
         x = vec2<i32>(a.x, a.x + 1) & vec2<i32>(last);
     }
     let y = clamp(vec2<i32>(a.y, a.y + 1), vec2<i32>(0), vec2<i32>(last)) * i32(size);
-    return mix(mix(light_image_texel(base + u32(y.x + x.x)), light_image_texel(base + u32(y.x + x.y)), part.x),
-               mix(light_image_texel(base + u32(y.y + x.x)), light_image_texel(base + u32(y.y + x.y)), part.x), part.y);
+    // Keep the original horizontal then vertical interpolation order.
+    // A single fetch site shares the inlined RGB9E5 decoder across taps.
+    var taps: array<vec3<f32>,4>;
+    for (var i=0u; i<4u; i++) {
+        let column = select(x.x, x.y, (i & 1u) != 0u);
+        let row = select(y.x, y.y, i >= 2u);
+        taps[i] = light_image_texel(base + u32(row + column));
+    }
+    return mix(mix(taps[0],taps[1],part.x),mix(taps[2],taps[3],part.x),part.y);
 }
 
 // light_image is picture index (from one) at uv over the picture's mean,
@@ -40,8 +47,11 @@ fn light_image(index: u32, uv: vec2<f32>, blur: f32, wrap: bool) -> vec3<f32> {
     var color = vec3<f32>(0.0);
     for (var j=0u;j<select(1u,2u,fade>0.0);j++) {
         let first = select(head.x,head.y,j!=0u);
-        var sample = light_image_level(first,head.w,level,uv,wrap);
-        if (part>0.0) {sample=mix(sample,light_image_level(first,head.w,level+1u,uv,wrap),part);}
+        var sample = vec3<f32>(0.0);
+        for (var m=0u; m<select(1u,2u,part>0.0); m++) {
+            let value = light_image_level(first,head.w,level+m,uv,wrap);
+            if (m==0u) {sample=value;} else {sample=mix(sample,value,part);}
+        }
         color = mix(color,sample,select(1.0,fade,j!=0u));
     }
     return color * bitcast<vec3<f32>>(lighting_row(row + 1u).xyz);

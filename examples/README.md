@@ -16,6 +16,8 @@ go run ./cmd/headless -backend software -out cubes.png
 go run ./cmd/window
 ```
 
+Run `go run ./examples/tmod` to move a [scripted lift](tmod/lift.tmod) without a window. The demo prints its height every 30 ticks during one round trip.
+
 For a detailed still on Vulkan, render at twice the requested width and height with 4× MSAA. The final PNG keeps the requested dimensions.
 
 ```sh

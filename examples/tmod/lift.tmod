@@ -1,0 +1,23 @@
+// Travel between 0 and 3 metres, reversing at each end.
+var direction = 1
+
+func init() {
+    y = 0
+}
+
+func update() {
+    y += direction * 3 * dt
+    // Round the float32 transform to tenths of a millimetre at this tick rate.
+    y = snap(y, 0.0001)
+    if y >= 3 {
+        y = 3
+        direction = -1
+    } else if y <= 0 {
+        y = 0
+        direction = 1
+    }
+}
+
+func destroy() {
+    y = 0
+}

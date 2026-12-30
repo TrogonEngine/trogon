@@ -27,6 +27,7 @@ type Template struct {
 var Templates = []Template{
 	{ID: "empty", Name: "Empty", About: "A floor, a cube and the sun"},
 	{ID: "first-person", Name: "3D first person", About: "A player who walks, looks and jumps", program: true},
+	{ID: "lift", Name: "Scripted lift", About: "A moving platform with an editable .tmod script", program: true},
 	{ID: "platformer", Name: "2D platformer", About: "Tiles, a player and a goal", Flat: true},
 	{ID: "menu", Name: "Menu only", About: "A screen with a title and buttons", program: true, screen: "screens/menu.screen"},
 }

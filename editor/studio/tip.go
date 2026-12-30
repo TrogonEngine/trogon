@@ -26,7 +26,8 @@ type tipArea struct {
 	r    image.Rectangle
 	text string
 	keys string // the shortcut, after a tip of one line
-	side bool   // about a row of a menu: the tip stands beside it
+	raw  bool
+	side bool // about a row of a menu: the tip stands beside it
 }
 
 const (
@@ -138,6 +139,7 @@ func (e *studio) paintTip(p painter) {
 	if !t.shown || (e.menu != nil) != t.at.side || e.sheet != nil || e.char.draft != nil {
 		return
 	}
+	p = p.named(t.at.raw)
 	const step, margin = 17, 10
 	title, body, ok := strings.Cut(t.at.text, "\n")
 	if !ok {

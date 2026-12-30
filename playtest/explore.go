@@ -61,6 +61,12 @@ type SoundChecker interface {
 	SilentEvents() []string
 }
 
+// AreaChecker reports an actual game event, such as contact with a moving
+// goal. When implemented, it replaces the point-in-box test for each area.
+type AreaChecker interface {
+	ReachedArea(name string) bool
+}
+
 // Area is a box that the character should be able to reach.
 type Area struct {
 	Name     string

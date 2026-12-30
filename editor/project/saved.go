@@ -7,12 +7,14 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 // Saved is a scene as it was last saved, for a program that plays it.
 type Saved struct {
-	GUID assets.GUID
-	data []byte // the snapshot that Scene.Play would take
+	GUID    assets.GUID
+	data    []byte // the snapshot that Scene.Play would take
+	scripts []sceneScript
 }
 
 // ReadSaved reads the scene name of the project in root for playing. Unlike
@@ -37,6 +39,7 @@ func ReadSaved(app *core.App, root, name string) (*Saved, error) {
 	st, _ := world.StoreOf(w)
 	if _, err = world.Instantiate(st, sc, core.ScenePersist); err == nil {
 		s.data = world.AppendWorld(nil, st, core.SnapshotPersist)
+		s.scripts, err = readSceneScripts(root, st)
 	}
 	if err = errors.Join(err, app.DestroyWorld(w)); err != nil {
 		return nil, err
@@ -54,6 +57,16 @@ func (s *Saved) Play(app *core.App) (*core.World, error) {
 	st, _ := world.StoreOf(w)
 	if err := world.LoadWorld(st, s.data, core.SnapshotPersist); err != nil {
 		return nil, errors.Join(err, app.DestroyWorld(w))
+	}
+	if len(s.scripts) > 0 {
+		set, ok := w.Resource[*scripting.Bindings]()
+		if !ok {
+			return nil, errors.Join(errors.New("scene scripts require scripting.NewPlugin()"), app.DestroyWorld(w))
+		}
+		if err := bindScripts(set, s.scripts); err != nil {
+			return nil, errors.Join(err, app.DestroyWorld(w))
+		}
+		st.Propagate()
 	}
 	return w, nil
 }

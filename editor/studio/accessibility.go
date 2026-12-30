@@ -332,10 +332,16 @@ func (e *studio) publishAccess(size image.Point) {
 			b.value = ""
 		}
 		name := b.name
-		if (b.role != "listitem" || b.field != "") && !strings.HasPrefix(b.field, "tab/") {
+		projectName := b.role == "listitem" && (strings.HasPrefix(b.field, "sheet/projects/") ||
+			(strings.HasPrefix(b.field, "sheet/folders/") || strings.HasPrefix(b.field, "sheet/pick/")) && !strings.HasSuffix(b.field, "/.."))
+		if !b.raw && !projectName && (b.role != "listitem" || b.field != "") && !strings.HasPrefix(b.field, "tab/") {
 			name = e.say(name) // the others are names that the user gave
 		}
-		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: name, Role: role, Value: e.say(b.value), Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Description: e.say(b.tip), Focused: !a.inactive && (id == a.focus || b.editing)})
+		value, description := b.value, b.tip
+		if !b.raw && b.field != "sheet/foot/Other folder" && b.field != "sheet/build/folder" {
+			value, description = e.say(value), e.say(description)
+		}
+		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: name, Role: role, Value: value, Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Description: description, Focused: !a.inactive && (id == a.focus || b.editing)})
 	}
 	if designer {
 		e.appendDesignerAccess(&s)
@@ -344,6 +350,24 @@ func (e *studio) publishAccess(size image.Point) {
 		s.Objects = e.objectTree()
 	}
 	s.Title, s.Status = e.say(s.Title), e.say(s.Status)
+	if sh := e.sheet; sh != nil && s.Status == "" {
+		switch sh.name {
+		case "building":
+			b := &e.flow.build
+			switch {
+			case b.running():
+				s.Status = strings.TrimSpace(e.say(b.step) + " " + e.say(b.progress()))
+			case b.failed != nil:
+				s.Status = b.failed.Error()
+			default:
+				s.Status = b.folder
+			}
+		case "newproject":
+			if sh.text != "" {
+				s.Status = e.say(projectNameProblem(strings.TrimSpace(sh.text)))
+			}
+		}
+	}
 	a.publish(s)
 }
 

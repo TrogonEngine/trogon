@@ -112,6 +112,7 @@ func (e *studio) paintAssets(p painter) {
 	ui.want = ui.want[:0]
 	ui.list.step = ui.step.Load()
 	p.fill(r, theme.Rail)
+	p.fill(image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+assetBarH), theme.Coal)
 	p.hline(r.Min.X, r.Max.X, r.Min.Y, theme.Seam)
 	e.paintAssetEdge(p, r)
 	e.paintAssetBar(p, image.Rect(r.Min.X, r.Min.Y+3, r.Max.X, r.Min.Y+assetBarH))
@@ -126,6 +127,37 @@ func (e *studio) paintAssets(p painter) {
 	area.Min.Y = e.paintImportReport(p, area)
 	e.paintAssetTiles(p, area, list)
 	e.paintAssetFoot(p, foot)
+}
+
+func (e *studio) canToggleAssets() bool {
+	return e.library != nil && e.library.group != nil && e.play == nil && e.conflict == nil && e.game.host == nil
+}
+
+// The count and Help stay visible even in a narrow hierarchy. Fit a
+// compact folder icon when there isn't room for the label.
+func (e *studio) paintAssetToggle(p painter, r image.Rectangle) {
+	q := p
+	q.out = q.size
+	label, icon := "Assets", "assets"
+	w := q.width(label, theme.Small, true) + 40
+	if w > r.Dx() {
+		icon = ""
+		w -= 22
+	}
+	if w > r.Dx() {
+		label, icon, w = "", "assets", 30
+	}
+	r.Min.X = r.Max.X - w
+	on := e.assetsShown()
+	fill, line := uint32(theme.Steel), uint32(theme.Bevel)
+	if on {
+		fill, line = theme.Selected, theme.Selected
+	}
+	if p.over(r) {
+		line = theme.Jade
+	}
+	p.box(r, 5, fill, line)
+	p.viewTool(r.Min.X, r.Min.Y, w, icon, label, "", on, button{name: "Assets", field: "assets/open", tip: "Show or hide the files of the project", shortcut: "Ctrl+Shift+A", do: e.toggleAssets})
 }
 
 // paintAssetEdge is the upper edge of the panel. Dragging it changes the
@@ -184,9 +216,36 @@ func (e *studio) paintAssetBar(p painter, r image.Rectangle) {
 		label = "" // the search needs the room
 	}
 	put("kind", kind.icon, label, "Show: "+kind.name, "Show only one kind of file", ui.index == nil, func(at image.Point) { e.kindMenu(at) })
-	put("view", assetModes[e.assetKeep.Mode].icon, "", "View: "+assetModes[e.assetKeep.Mode].name, "Pictures or a list, the order, and what shows", false, func(at image.Point) { e.assetViewMenu(at) })
+	// Keep the complete view menu in compact panels. In a larger panel,
+	// each display mode is one click away next to the search field.
+	modes := x-r.Min.X > 300
+	viewIcon := assetModes[e.assetKeep.Mode].icon
+	if modes {
+		viewIcon = "chevron-down"
+	}
+	put("view", viewIcon, "", "View: "+assetModes[e.assetKeep.Mode].name, "Pictures or a list, the order, and what shows", false, func(at image.Point) { e.assetViewMenu(at) })
 
-	field := image.Rect(r.Min.X+8, y0, min(x, r.Min.X+8+300), y1)
+	if modes {
+		w := y1 - y0
+		x -= (w + 2) * len(assetModes)
+		p.box(image.Rect(x-2, y0, x+(w+2)*len(assetModes), y1), 5, theme.Rail, theme.Bevel)
+		for i, m := range assetModes {
+			left := x + (w+2)*i
+			at := image.Rect(left, y0+2, left+w, y1-2)
+			on := assetMode(i) == e.assetKeep.Mode
+			tint := uint32(theme.Soft)
+			if on {
+				p.box(at, 4, theme.Selected, theme.Selected)
+				tint = theme.Jade
+			} else if p.over(at) {
+				p.box(at, 4, theme.Steel, theme.Steel)
+			}
+			p.icon(m.icon, left+w/2, (y0+y1)/2, 14, tint)
+			p.register(at, button{role: "radio", name: m.name, tip: m.name, field: fmt.Sprintf("assets/mode/%d", i), selected: on, do: func() { e.setAssetMode(assetMode(i)) }})
+		}
+		x -= 10
+	}
+	field := image.Rect(r.Min.X+8, y0, min(x, r.Min.X+8+360), y1)
 	p.well(field, ui.typing)
 	mid := (field.Min.Y + field.Max.Y) / 2
 	p.icon("search", field.Min.X+14, mid, 13, theme.Quiet)
@@ -341,18 +400,35 @@ func (e *studio) paintAssetTiles(p painter, area image.Rectangle, list []assetEn
 	l.top = max(0, min(l.top, l.total-l.rows))
 	if len(list) == 0 && ui.index != nil {
 		title, what := "This folder is empty", "Drop files here, or choose Import or New."
+		technicalOnly := !ui.searching() && slices.ContainsFunc(ui.index.Items, func(it browser.Item) bool { return path.Dir(it.Path) == ui.dir })
 		switch {
 		case ui.kind == favouriteKind && ui.search.text == "":
 			title, what = "No favourites yet", "Right-click a file and choose Add to favourites."
 		case ui.kind == recentKind && ui.search.text == "":
 			title, what = "Nothing here yet", "Files that you place, open or play show up here."
-		case !ui.searching() && slices.ContainsFunc(ui.index.Items, func(it browser.Item) bool { return path.Dir(it.Path) == ui.dir }):
+		case technicalOnly:
 			title, what = "Only technical files here", "The menu left of All kinds can show them."
 		case ui.searching():
 			title, what = "Nothing found", "Try part of a name, or show all kinds."
 		}
-		p.text(image.Rect(area.Min.X+6, area.Min.Y+4, area.Max.X, area.Min.Y+26), title, theme.Body, theme.Soft, true)
-		p.text(image.Rect(area.Min.X+6, area.Min.Y+26, area.Max.X, area.Min.Y+46), what, theme.Small, theme.Quiet, false)
+		// Leave the drop target clear and put the most useful action inside it.
+		y := area.Min.Y + max(0, (area.Dy()-84)/2)
+		p.put(image.Rect(area.Min.X, y, area.Max.X, y+22), title, theme.Body, theme.Bright, true, alignMid)
+		p.put(image.Rect(area.Min.X, y+22, area.Max.X, y+42), what, theme.Small, theme.Quiet, false, alignMid)
+		a := action{icon: "import-asset", label: "Import files", off: ui.busy()}
+		b := button{field: "assets/empty/import", do: e.askImport}
+		switch {
+		case ui.searching():
+			a = action{icon: "assets", label: "Show folders"}
+			b = button{field: "assets/empty/folders", do: func() { ui.open(ui.dir) }}
+		case technicalOnly:
+			a = action{icon: "settings", label: "Show technical files"}
+			b = button{field: "assets/empty/technical", do: func() { e.assetKeep.Technical = true; e.saveAssetKeep() }}
+		}
+		if width := p.actionWidth(a); width <= area.Dx() && y+80 <= area.Max.Y {
+			x := area.Min.X + (area.Dx()-width)/2
+			p.button(image.Rect(x, y+48, x+width, y+80), a, b)
+		}
 		return
 	}
 	w := area.Dx() / l.cols
@@ -370,11 +446,12 @@ func (e *studio) paintAssetTiles(p painter, area image.Rectangle, list []assetEn
 func (e *studio) paintAssetTile(p painter, r image.Rectangle, a assetEntry, i, size int) {
 	ui := e.assetPanel
 	picked := !a.folder && ui.picked(a.path)
+	p.box(r, 6, theme.Coal, theme.Bevel)
 	fg := e.paintAssetBack(p, r, a, picked)
 	mid := (r.Min.X + r.Max.X) / 2
 	pic := image.Rect(mid-size/2, r.Min.Y+3, mid+size/2, r.Min.Y+3+size)
 	if a.folder {
-		p.icon("assets", mid, (pic.Min.Y+pic.Max.Y)/2, size*7/10, theme.Soft)
+		p.icon("assets", mid, (pic.Min.Y+pic.Max.Y)/2, size*6/10, theme.Jade)
 	} else {
 		e.paintThumb(p, pic, a.path)
 	}
@@ -404,7 +481,7 @@ func (e *studio) paintAssetBack(p painter, r image.Rectangle, a assetEntry, pick
 	case a.folder && e.dropsOn(a.path):
 		p.box(r, 4, theme.Steel, theme.Jade)
 	case picked:
-		p.box(r, 4, theme.Selected, theme.Selected)
+		p.box(r, 4, theme.Selected, theme.Jade)
 	case p.over(r):
 		p.box(r, 4, theme.Steel, theme.Steel)
 	default:

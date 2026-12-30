@@ -11,7 +11,7 @@ func isIcon(b button) bool {
 // its shortcut.
 func (e *studio) buttonTip(b button) tipArea {
 	if b.tip != "" || !isIcon(b) {
-		return tipArea{r: b.bounds, text: b.tip}
+		return tipArea{r: b.bounds, text: b.tip, raw: b.raw}
 	}
 	keys := b.shortcut
 	switch {

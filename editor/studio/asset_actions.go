@@ -77,18 +77,45 @@ func (e *studio) askImport() {
 	if ui == nil || ui.busy() {
 		return
 	}
-	e.showSheet(&sheet{name: "import", title: "Import files", note: "Copies them into " + folderName(ui.dir) + ". You can also drop files on the window", ask: "Paste files, or type their paths", done: "Import",
-		paste: func(text string) string { return strings.Join(importPaths(text), string(filepath.ListSeparator)) },
-		foot:  []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
-		enter: func(text string) error {
-			files := importPaths(text)
-			if len(files) == 0 {
-				return errors.New("type the path of a file")
-			}
-			e.closeSheet()
-			e.importFiles(files, nil)
-			return nil
-		}})
+	s := &sheet{name: "import", title: "Import files", ask: "Paste files, or type their paths", done: "Import", previewInput: true, readOnly: true,
+		minRows: 4, rowHeight: 46, paintDetail: paintAssetDetail, chart: 38}
+	s.paste = func(text string) string {
+		joined := strings.Join(importPaths(text), string(filepath.ListSeparator))
+		if joined != "" && s.text != "" && !strings.HasSuffix(s.text, string(filepath.ListSeparator)) {
+			return string(filepath.ListSeparator) + joined
+		}
+		return joined
+	}
+	s.rows = func(text string) []sheetRow {
+		var rows []sheetRow
+		names := importPaths(text)
+		for i, name := range names {
+			row := sheetRow{label: name, raw: true, id: fmt.Sprint(i), icon: assetKinds[kindOf(name)].icon}
+			row.side = &popupItem{action{icon: "close", label: "Remove from list"}, func() {
+				remaining := slices.Delete(slices.Clone(names), i, i+1)
+				e.editSheet(strings.Join(remaining, string(filepath.ListSeparator)))
+			}}
+			rows = append(rows, row)
+		}
+		return rows
+	}
+	s.paintChart = func(p painter, r image.Rectangle) {
+		p.assetPathLine(r, "Destination", ui.dir)
+		s.foot = []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}}
+		if len(s.all) > 0 {
+			s.foot = append(s.foot, popupItem{action{label: "Clear list"}, func() { e.editSheet("") }})
+		}
+	}
+	s.enter = func(text string) error {
+		files := importPaths(text)
+		if len(files) == 0 {
+			return errors.New("type the path of a file")
+		}
+		e.closeSheet()
+		e.importFiles(files, nil)
+		return nil
+	}
+	e.showSheet(s)
 }
 
 // importFiles copies files from outside the project into the open folder and
@@ -170,9 +197,9 @@ func (e *studio) showImportProblems() {
 	}
 	var rows []sheetRow
 	for i, f := range ui.report.failed {
-		rows = append(rows, sheetRow{id: fmt.Sprint(i), icon: "warning", label: f.name, note: f.why})
+		rows = append(rows, sheetRow{id: fmt.Sprint(i), icon: "warning", label: f.name, raw: true, note: f.why})
 	}
-	e.showSheet(&sheet{name: "failed", title: "Not imported", note: "The other files are in the project", rows: func(string) []sheetRow { return rows },
+	e.showSheet(&sheet{name: "failed", title: "Not imported", readOnly: true, rowHeight: 54, paintDetail: paintImportFailure, note: "Review the file names and permissions, then import again.", rows: func(string) []sheetRow { return rows },
 		foot: []popupItem{{action{label: "Close", key: "Esc", primary: true}, e.closeSheet}}})
 }
 
@@ -199,6 +226,24 @@ func (e *studio) duplicateAsset() {
 	})
 }
 
+// moveTarget is shared by the destination preview and the move review.
+func moveTarget(from, text string) (string, error) {
+	to := path.Clean(filepath.ToSlash(strings.TrimSpace(text)))
+	if to == "." || !filepath.IsLocal(to) || strings.Contains(to, "\\") {
+		return "", errors.New("enter a path inside the project")
+	}
+	if path.Ext(to) == "" {
+		to += path.Ext(from)
+	}
+	if !strings.EqualFold(path.Ext(from), path.Ext(to)) || strings.ContainsAny(to, "#\x00\r\n:") {
+		return "", errors.New("keep the original file extension and use a valid path")
+	}
+	if to == from {
+		return to, errors.New("type a new path")
+	}
+	return to, nil
+}
+
 // askMove asks for a new path, and then shows what the move changes.
 func (e *studio) askMove() {
 	ui := e.assetPanel
@@ -206,14 +251,12 @@ func (e *studio) askMove() {
 	if _, ok := ui.item(from); !ok || ui.busy() {
 		return
 	}
-	e.showSheet(&sheet{name: "move", title: "Rename or move " + path.Base(from), note: "The folder must exist. Everything that uses the file keeps working", ask: "New path in the project", text: from, done: "Continue",
+	e.showSheet(&sheet{name: "move", title: "Rename or move", fileForm: &fileNameForm{kind: "move", original: from}, ask: "New path in the project", text: from, done: "Continue",
 		foot: []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
-		enter: func(to string) error {
-			if to = path.Clean(filepath.ToSlash(to)); to == from || to == "." {
-				return errors.New("type a new path")
-			}
-			if path.Ext(to) == "" {
-				to += path.Ext(from)
+		enter: func(text string) error {
+			to, err := moveTarget(from, text)
+			if err != nil {
+				return err
 			}
 			if _, err := os.Lstat(e.assetFile(to)); err == nil {
 				return fmt.Errorf("%s exists already", to)
@@ -230,23 +273,9 @@ func (e *studio) reviewMove(from, to string) {
 		if err != nil {
 			return err
 		}
-		res.then = func() { e.confirmMove(plan) }
+		res.then = func() { e.moveReview(plan) }
 		return nil
 	})
-}
-
-func (e *studio) confirmMove(plan browser.MovePlan) {
-	note := "No other file has to change"
-	if n := len(plan.Rewrites); n > 0 {
-		note = "Studio corrects the path in " + files(n)
-	}
-	e.showSheet(&sheet{name: "confirm", title: "Move " + path.Base(plan.From) + " to " + plan.To + "?", note: note, rows: func(string) []sheetRow {
-		var rows []sheetRow
-		for _, file := range plan.Rewrites {
-			rows = append(rows, sheetRow{icon: assetKinds[kindOf(file)].icon, label: file, note: "path changes"})
-		}
-		return append([]sheetRow{{icon: "check", label: "Move it", do: func() { e.closeSheet(); e.moveAsset(plan) }}, {icon: "undo", label: "Leave it where it is", do: e.closeSheet}}, rows...)
-	}})
 }
 
 func (e *studio) moveAsset(plan browser.MovePlan) {
@@ -335,6 +364,7 @@ func (e *studio) showLinks() {
 			goes := func(rows []sheetRow) []sheetRow {
 				for i := range rows {
 					if file := rows[i].id; file != "" {
+						rows[i].raw = true
 						rows[i].do = func() { e.closeSheet(); ui.show(file); e.painted = image.Point{} }
 					}
 				}
@@ -360,7 +390,8 @@ func (e *studio) showLinks() {
 			if len(uses) > 0 {
 				rows = append(append(rows, sheetRow{heading: true, label: "It uses"}), goes(uses)...)
 			}
-			e.showSheet(&sheet{name: "links", title: "What uses " + path.Base(item.Path), note: note, rows: func(string) []sheetRow { return rows }})
+			e.showSheet(&sheet{name: "links", title: "What uses " + path.Base(item.Path), note: note, ask: "Find a file",
+				minRows: 4, rowHeight: 46, paintDetail: paintAssetDetail, rows: func(query string) []sheetRow { return matchingLinks(rows, query) }})
 		}
 		return nil
 	})
@@ -411,14 +442,8 @@ func (e *studio) confirmDelete(item browser.Item) {
 		if n == 1 {
 			verb = "uses"
 		}
-		e.showSheet(&sheet{name: "used", title: base + " is in use", note: fmt.Sprintf("%s %s it. Take it out there first, then delete it", files(n), verb), rows: func(string) []sheetRow { return users },
-			foot: []popupItem{{action{label: "Close", key: "Esc", primary: true}, e.closeSheet}}})
+		e.fileImpactSheet(base+" is in use", fmt.Sprintf("%s %s it. Take it out there first, then delete it", files(n), verb), users)
 		return
 	}
-	e.showSheet(&sheet{name: "delete", title: "Delete " + base + "?", note: "No scene, prefab or asset uses it. Code of the game still could", rows: func(string) []sheetRow {
-		return []sheetRow{
-			{icon: "trash", label: "Move it to the trash", do: func() { e.closeSheet(); e.deleteAssets([]browser.Item{item}) }},
-			{icon: "undo", label: "Keep it", do: e.closeSheet},
-		}
-	}})
+	e.trashSheet([]browser.Item{item})
 }

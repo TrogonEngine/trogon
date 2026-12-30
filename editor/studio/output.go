@@ -20,10 +20,12 @@ type output struct {
 	problems
 	log logStore
 
-	tab    outputTab
-	level  logLevel // the lowest that shows
-	find   lineEdit
-	typing bool // the search field has the keyboard
+	tab          outputTab
+	level        logLevel // logInfo shows all lines
+	find         lineEdit
+	problemLevel logLevel
+	problemFind  lineEdit
+	typing       bool // the active tab's search field has the keyboard
 
 	// scrolled is off while the log follows its end. at is then the number
 	// of its first line, which stays in place when older ones are dropped.
@@ -48,7 +50,6 @@ const (
 )
 
 const (
-	outputHead   = 38
 	minOutput    = 150
 	outputRow    = 24
 	maxLogFind   = 80
@@ -118,17 +119,19 @@ func (e *studio) problemSheet() {
 	e.showSheet(&sheet{name: "problems", title: "Problems", ask: "Find a problem", rows: func(query string) []sheetRow {
 		var rows []sheetRow
 		for _, p := range e.problems() {
-			if !matches(query, p.where+" "+p.text) {
+			if !e.matchesProblem(p, query) {
 				continue
 			}
-			row := sheetRow{id: p.key, icon: "warning", label: strings.TrimPrefix(p.where+": "+p.text, ": "), dim: p.warn, do: func() {
+			row := sheetRow{id: p.key, icon: "warning", label: e.problemLabel(p), raw: true, dim: p.warn, do: func() {
 				if p.open != nil {
 					e.closeSheet()
 					p.open()
 					e.redraw()
 				}
 			}}
-			if p.event {
+			if p.source != nil {
+				row.side = &popupItem{action{icon: "text", label: "Open script in editor"}, func() { e.closeSheet(); p.source() }}
+			} else if p.event {
 				row.side = &popupItem{action{icon: "close", label: "Dismiss"}, func() { e.dismiss(p.key) }}
 			} else if p.fix != nil && e.canFix() == nil {
 				row.side = &popupItem{action{icon: "check", label: "Fix"}, func() { e.closeSheet(); p.fix() }}
@@ -154,139 +157,47 @@ func (e *studio) pollLog(now time.Time) {
 	}
 }
 
-func (e *studio) paintOutput(p painter) {
-	o := &e.out
-	o.area = image.Rectangle{}
-	if !e.outputShown() {
-		return
-	}
-	r := e.outputRect(p.size)
-	p.fill(r, theme.Rail)
-	p.hline(r.Min.X, r.Max.X, r.Min.Y+outputHead-1, theme.Seam)
-	mid := r.Min.Y + outputHead/2
-	x := r.Min.X + outputInside
-	list := e.problems()
-	for _, t := range []struct {
-		tab   outputTab
-		label string
-		count int
-	}{{problemsTab, "Problems", len(list)}, {logTab, "Log", 0}} {
-		label := t.label
-		if t.count > 0 {
-			label = fmt.Sprintf("%s  %d", label, t.count)
-		}
-		on := o.tab == t.tab
-		w := p.width(label, theme.Small, true) + 20
-		b := image.Rect(x, mid-13, x+w, mid+13)
-		ink := uint32(theme.Quiet)
-		switch {
-		case on:
-			p.box(b, 5, theme.Raised, theme.Bevel)
-			ink = theme.Bright
-		case p.over(b):
-			ink = theme.Bright
-		}
-		p.put(b, label, theme.Small, ink, on, alignMid)
-		p.register(b, button{name: t.label, role: "tab", selected: on, field: "output/tab/" + t.label, do: func() {
-			if o.tab != t.tab {
-				e.openOutput(t.tab)
-			}
-		}})
-		x = b.Max.X + 4
-	}
-	end := r.Max.X - outputInside
-	tool := func(icon, name, tip string, off bool, do func()) {
-		b := image.Rect(end-26, mid-13, end, mid+13)
-		if off {
-			p.icon(icon, (b.Min.X+b.Max.X)/2, mid, 14, 0x5f666d)
-			p.register(b, button{name: name, field: "output/" + icon, tip: tip, disabled: true})
-		} else {
-			p.iconButton(b, icon, 14, button{name: name, field: "output/" + icon, tip: tip, do: do})
-		}
-		end = b.Min.X - 2
-	}
-	tool("close", "Close the panel", "", false, func() { e.openOutput(o.tab) })
-	x = p.help(x+2, mid, map[outputTab]string{problemsTab: "Problems", logTab: "Log"}[o.tab])
-	o.area = image.Rect(r.Min.X, r.Min.Y+outputHead+2, r.Max.X, r.Max.Y-4)
-	o.shown = max(1, o.area.Dy()/outputRow)
-	if o.tab == problemsTab {
-		tool("check", "Dismiss all", "Take away the errors that happened. What is still wrong stays.", len(o.events) == 0, func() {
-			for _, p := range slices.Clone(o.events) {
-				e.dismiss(p.key)
-			}
-		})
-		e.paintProblems(p, list)
-		return
-	}
-	lines, gen := o.log.find(o.level, o.find.text)
-	o.drawn = gen
-	tool("trash", "Clear the log", "", len(lines) == 0 && o.find.text == "" && o.level == logInfo, func() { o.log.clear(); o.picked, o.scrolled = 0, false })
-	tool("copy", "Copy", "Copy the line that is selected, or all that shows here.", len(lines) == 0, e.copyLog)
-	names := []string{"All", "Warnings", "Errors"}
-	b := image.Rect(end-86, mid-13, end-2, mid+13)
-	p.button(b, action{label: names[o.level]}, button{name: "Show in the log", value: names[o.level], field: "output/level", tip: "All lines, warnings and errors, or only errors.", do: func() {
-		o.level, o.scrolled = (o.level+1)%3, false
-	}})
-	end = b.Min.X - 6
-	if find := image.Rect(max(x+6, end-220), mid-13, end, mid+13); find.Dx() >= 60 {
-		e.paintLogFind(p, find)
-	}
-	e.paintLog(p, lines)
-}
-
-func (e *studio) paintLogFind(p painter, r image.Rectangle) {
-	o := &e.out
-	in := p.well(r, o.typing)
-	switch {
-	case o.typing:
-		p.line(in, &o.find)
-	case o.find.text != "":
-		p.own().text(in, o.find.text, theme.Small, theme.Bright, false)
-	default:
-		p.text(in, "Find in the log", theme.Small, theme.Quiet, false)
-	}
-	p.register(r, button{name: "Find in the log", role: "searchbox", value: o.find.text, editing: o.typing, field: "output/find", do: func() {
-		e.leaveControls()
-		o.typing, o.find = true, startLine(o.find.text)
-	}})
-}
-
 func (e *studio) paintProblems(p painter, list []problem) {
 	o := &e.out
 	o.top = max(0, min(o.top, len(list)-o.shown))
 	if len(list) == 0 {
-		p.text(image.Rect(o.area.Min.X+outputInside+4, o.area.Min.Y, o.area.Max.X, o.area.Min.Y+outputRow), emptyProblems, theme.Small, theme.Quiet, false)
+		e.paintEmptyOutput(p)
 		return
 	}
 	for i, it := range list[o.top:min(len(list), o.top+o.shown)] {
 		r := e.outputLine(i)
-		tint := uint32(theme.Danger)
-		if it.warn {
-			tint = theme.Warn
-		}
-		mid, x1 := (r.Min.Y+r.Max.Y)/2, r.Max.X-6
+		x1 := r.Max.X - 6
+		where, text := e.problemParts(it)
 		id := "output/problem/" + it.key
 		if p.over(r) {
 			p.box(r, 4, theme.Steel, theme.Steel)
 		}
 		if it.event { // inside the row, so it comes first
 			x1 -= 24
-			p.iconButton(image.Rect(x1, r.Min.Y, x1+22, r.Max.Y), "close", 12, button{name: "Dismiss " + it.text, field: id + "/dismiss", do: func() { e.dismiss(it.key) }})
+			p.iconButton(image.Rect(x1, r.Min.Y, x1+22, r.Max.Y), "close", 12, button{name: e.say("Dismiss") + " " + text, raw: true, field: id + "/dismiss", do: func() { e.dismiss(it.key) }})
+		}
+		if it.source != nil {
+			x1 -= 24
+			p.iconButton(image.Rect(x1, r.Min.Y, x1+22, r.Max.Y), "text", 13, button{name: "Open script in editor", field: id + "/source", tip: "Open script in editor", do: it.source})
 		}
 		x1 = e.paintFix(p, r, x1, it)
-		x := r.Min.X + 6
-		p.icon("warning", x+7, mid, 13, tint)
-		x += 22
-		if it.where != "" {
-			x = p.text(image.Rect(x, r.Min.Y, x+min(180, r.Dx()/3), r.Max.Y), it.where, theme.Small, theme.Bright, true) + 10
+		x := p.outputSeverity(r, it.severity())
+		full := strings.TrimPrefix(where+": "+text, ": ")
+		tip := ""
+		if where != "" {
+			w := min(148, max(76, r.Dx()/6))
+			p.own().text(image.Rect(x, r.Min.Y, x+w, r.Max.Y), where, theme.Small, theme.Bright, true)
+			if p.own().width(where, theme.Small, true) > w {
+				tip = full
+			}
+			x += w + 8
 		}
 		room := image.Rect(x, r.Min.Y, x1-4, r.Max.Y)
-		p.text(room, it.text, theme.Small, theme.Soft, false)
-		tip := ""
-		if p.width(it.text, theme.Small, false) > room.Dx() {
-			tip = it.text
+		p.own().text(room, text, theme.Small, theme.Soft, false)
+		if p.own().width(text, theme.Small, false) > room.Dx() {
+			tip = full
 		}
-		p.register(r, button{name: strings.TrimPrefix(it.where+": "+it.text, ": "), role: "listitem", field: id, tip: tip, do: func() {
+		p.register(r, button{name: full, raw: true, role: "listitem", field: id, tip: tip, value: p.say(levelName(it.severity())), do: func() {
 			if it.open != nil {
 				it.open()
 			}
@@ -305,41 +216,34 @@ func (e *studio) outputLine(i int) image.Rectangle {
 func (e *studio) paintLog(p painter, lines []logLine) {
 	o := &e.out
 	if len(lines) == 0 {
-		p.text(image.Rect(o.area.Min.X+outputInside+4, o.area.Min.Y, o.area.Max.X, o.area.Min.Y+outputRow), o.emptyLog(), theme.Small, theme.Quiet, false)
+		e.paintEmptyOutput(p)
 		return
 	}
 	top := e.logTop(lines)
 	clock := o.area.Dx() >= 480
 	for i, l := range lines[top:min(len(lines), top+o.shown)] {
 		r := e.outputLine(i)
-		ink := uint32(theme.Soft)
-		switch l.level {
-		case logWarn:
-			ink = theme.Warn
-		case logError:
-			ink = theme.Danger
-		}
 		switch {
 		case l.n == o.picked:
 			p.box(r, 4, theme.Selected, theme.Selected)
 		case p.over(r):
 			p.box(r, 4, theme.Steel, theme.Steel)
 		}
-		x := r.Min.X + 6
+		x := p.outputSeverity(r, l.level)
 		if clock {
 			p.text(image.Rect(x, r.Min.Y, x+62, r.Max.Y), l.at.Format("15:04:05"), theme.Small, theme.Quiet, false)
 			x += 66
 		}
-		p.own().text(image.Rect(x, r.Min.Y, x+46, r.Max.Y), l.from, theme.Small, theme.Quiet, false)
-		x += 50
+		p.own().text(image.Rect(x, r.Min.Y, x+52, r.Max.Y), l.from, theme.Small, theme.Soft, true)
+		x += 60
 		room := image.Rect(x, r.Min.Y, r.Max.X-6, r.Max.Y)
 		text := strings.ReplaceAll(l.text, "\t", "    ")
-		p.own().text(room, text, theme.Small, ink, false)
+		p.own().text(room, text, theme.Small, theme.Bright, false)
 		tip := ""
-		if p.width(text, theme.Small, false) > room.Dx() {
+		if p.own().width(text, theme.Small, false) > room.Dx() {
 			tip = l.text[:min(len(l.text), 600)]
 		}
-		p.register(r, button{name: l.text, value: l.from, role: "listitem", selected: l.n == o.picked, field: fmt.Sprintf("output/line/%d", l.n), tip: strings.ToValidUTF8(tip, ""), do: func() {
+		p.register(r, button{name: l.text, raw: true, value: p.say(levelName(l.level)) + " · " + l.from + " · " + l.at.Format("15:04:05"), role: "listitem", selected: l.n == o.picked, field: fmt.Sprintf("output/line/%d", l.n), tip: strings.ToValidUTF8(tip, ""), do: func() {
 			if o.picked == l.n {
 				o.picked = 0
 				return
@@ -377,7 +281,8 @@ func (e *studio) moveOutput(rows int) {
 	o := &e.out
 	e.painted = image.Point{}
 	if o.tab == problemsTab {
-		o.top = max(0, min(o.top+rows, len(e.problems())-o.shown))
+		list, _ := e.filteredProblems(e.problems())
+		o.top = max(0, min(o.top+rows, len(list)-o.shown))
 		return
 	}
 	lines, _ := o.log.find(o.level, o.find.text)
@@ -427,23 +332,25 @@ func logText(lines []logLine) string {
 	return b.String()
 }
 
-// outputKey takes a key press while the search of the log has the keyboard.
+// outputKey takes a key press while the active search box has the keyboard.
 func (e *studio) outputKey(key platform.Key, ctrl bool) bool {
 	o := &e.out
 	if !o.typing {
 		return false
 	}
-	if o.tab != logTab || !e.outputShown() || key == keyPlay || ctrl && key == platform.KeyS {
+	if !e.outputShown() || key == keyPlay || ctrl && key == platform.KeyS {
 		o.typing = false
 		e.painted = image.Point{}
 		return false
 	}
+	find := o.search()
+	old := find.text
 	page := max(1, o.shown-1)
 	switch key {
 	case platform.KeyEscape:
-		o.typing, o.find = false, lineEdit{}
+		o.typing, *find = false, lineEdit{}
 	case platform.KeyEnter, platform.KeyNumpadEnter, platform.KeyTab:
-		o.typing, o.find.all = false, false
+		o.typing, find.all = false, false
 	case platform.KeyUp:
 		e.moveOutput(-1)
 	case platform.KeyDown:
@@ -453,9 +360,12 @@ func (e *studio) outputKey(key platform.Key, ctrl bool) bool {
 	case platform.KeyPageDown:
 		e.moveOutput(page)
 	default:
-		if _, err := e.lineKey(&o.find, key, ctrl, maxLogFind); err != nil {
+		if _, err := e.lineKey(find, key, ctrl, maxLogFind); err != nil {
 			e.fail(err)
 		}
+	}
+	if old != find.text {
+		o.resetPosition()
 	}
 	e.painted = image.Point{}
 	return true
@@ -466,7 +376,8 @@ func (e *studio) outputText(r rune) bool {
 		return false
 	}
 	if unicode.IsPrint(r) && !e.ctrl {
-		_ = e.out.find.insert(string(r), maxLogFind)
+		_ = e.out.search().insert(string(r), maxLogFind)
+		e.out.resetPosition()
 		e.painted = image.Point{}
 	}
 	return true
@@ -493,7 +404,12 @@ func (e *studio) paintOutputButtons(p painter, y int) int {
 	}
 	draw := func(w int, icon string, tint uint32, label string, on bool, b button) {
 		r := image.Rect(x, y+5, x+w, y+footH-5)
-		if on || p.over(r) {
+		if on {
+			p.box(r, 5, theme.Selected, theme.Selected)
+			if tint == theme.Quiet {
+				tint = theme.Jade
+			}
+		} else if p.over(r) {
 			p.box(r, 5, theme.Raised, theme.Bevel)
 		}
 		p.icon(icon, r.Min.X+15, y+footH/2, 14, tint)
@@ -510,11 +426,26 @@ func (e *studio) paintOutputButtons(p painter, y int) int {
 	if n > 0 {
 		value = count
 	}
-	draw(w, icon, tint, count, e.out.tab == problemsTab && e.outputShown(), button{name: "Problems", value: value, shortcut: "Ctrl+Shift+M", field: "output/problems", do: func() { e.openOutput(problemsTab) }})
-	if e.viewIndex() < 2 {
-		draw(30, "console", theme.Quiet, "", e.out.tab == logTab && e.outputShown(), button{name: "Log", shortcut: "Ctrl+Shift+J", field: "output/log", do: func() { e.openOutput(logTab) }})
+	label := count
+	showLabels := p.size.X >= 1120 && e.conflict == nil && (e.failed == "" || e.status != e.failed) && e.program == nil
+	if showLabels {
+		label = p.say("Problems")
+		if count != "" {
+			label += "  " + count
+		}
+		w = p.own().width(label, theme.Small, true) + 36
 	}
-	return x + 8
+	draw(w, icon, tint, label, e.out.tab == problemsTab && e.outputShown(), button{name: "Problems", value: value, shortcut: "Ctrl+Shift+M", field: "output/problems", do: func() { e.openOutput(problemsTab) }})
+	if e.viewIndex() < 2 {
+		w, label = 30, ""
+		if showLabels {
+			label = "Log"
+			w = p.width(label, theme.Small, true) + 36
+		}
+		draw(w, "console", theme.Quiet, label, e.out.tab == logTab && e.outputShown(), button{name: "Log", shortcut: "Ctrl+Shift+J", field: "output/log", do: func() { e.openOutput(logTab) }})
+	}
+	p.vline(x+1, y+9, y+footH-9, theme.Bevel)
+	return x + 12
 }
 
 // paintNotice keeps the last error in sight, beside what Studio says now,
@@ -528,10 +459,8 @@ func (e *studio) paintNotice(p painter, x, y int) int {
 	if e.status == "" || e.noticed() {
 		limit = p.size.X * 7 / 10
 	}
-	text := it.text
-	if it.where != "" {
-		text = it.where + ": " + text
-	}
+	text := e.problemLabel(it)
+	p = p.own()
 	text = strings.Join(strings.Fields(text), " ")
 	r := image.Rect(x, y+5, min(limit, x+p.width(text, theme.Small, false)+2), y+footH-5)
 	ink := uint32(theme.Danger)
@@ -539,7 +468,7 @@ func (e *studio) paintNotice(p painter, x, y int) int {
 		ink = theme.Bright
 	}
 	p.text(r, text, theme.Small, ink, false)
-	p.register(r, button{name: text, field: "output/notice", tip: text, do: func() {
+	p.register(r, button{name: text, raw: true, field: "output/notice", tip: text, do: func() {
 		if it.open != nil {
 			it.open()
 		} else if e.out.tab != problemsTab || !e.outputShown() {

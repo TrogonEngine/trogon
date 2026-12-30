@@ -257,7 +257,7 @@ func TestAxesWidget(t *testing.T) {
 			s.paint(testSize)
 			for i, b := range s.buttons {
 				for _, o := range s.buttons[:i] {
-					if strings.HasPrefix(b.field, "axes/") && b.bounds.Overlaps(o.bounds) {
+					if (strings.HasPrefix(b.field, "axes/") || b.field == "view/cube") && b.bounds.Overlaps(o.bounds) {
 						t.Fatal("overlap", yaw, pitch, b.name, o.name)
 					}
 				}

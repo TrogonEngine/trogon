@@ -24,6 +24,22 @@ Needs Go 1.27 or later.
 | [`plays`](plays) | Plays the runs that agents saved again, in a test. |
 | [`cmd/mcp-bridge`](cmd/mcp-bridge) | Connects an MCP client to that API |
 
+## Playtest a saved Studio scene
+
+From the engine checkout, give the agent a project directory and one saved scene. For a platformer, run the following command.
+
+```sh
+go run ./editor/cmd/studio -project /path/to/game -scene scenes/main.scene -playtest 2d > report.json
+```
+
+Choose `-playtest 3d` for a walking character. [Studio's local playtester](../docs/guides/studio-tools.md#agent-playtest) reports failures, replay inputs, script locations and routes to review. It needs no provider or running editor. For a game that implements its own controls in Go, use `attach` and the [play methods](docs/agent-api.md) on the running game.
+
+### External playtesting over MCP
+
+The Studio binary doubles as a playtest server. Codex, Claude Code or another MCP client starts it over stdio, so it works with the editor window closed. In **Play → Agent playtest**, choose your client under **External MCP access** to copy its registration command or configuration. See the [local and SSH setup](../docs/guides/studio-tools.md#external-mcp-access).
+
+Ask the client to inspect the scene, try controls and adapt to observations. Have it call `trogon_publish` to make its report available in Studio. For a running Studio scene, use **MCP → Share this Play session** in a development build. The [live connection](../docs/guides/studio-tools.md#live-runtime) uses the same bridge as a standalone game.
+
 ## Discover features from MCP
 
 The bridge advertises feature discovery in the initialization response, the `help` tool and `help.guide`. Call `help` with these arguments.
@@ -102,13 +118,23 @@ An agent can play the real game through its own controls: it reads what a player
 go run -tags agentapi . -agent /tmp/mygame
 ```
 
-Then give your agent this MCP server.
+For an existing game, keep it running and use its current `-agent` directory. The same workflow works with the Studio starter templates built with `go run -tags agentapi ./game -agent /tmp/mygame`. Register the bridge from the engine checkout to give the client the `play` tool. It offers `look`, `do`, `release` and three operations for games that implement checkpoints (`mark`, `back` and `try`).
+
+```sh
+go build -o ./bin/mcp-bridge ./agents/cmd/mcp-bridge
+codex mcp add trogon-live -- "$PWD/bin/mcp-bridge" -attach /tmp/mygame
+claude mcp add --transport stdio trogon-live -- "$PWD/bin/mcp-bridge" -attach /tmp/mygame
+```
+
+Studio and starter games can register for local discovery. Use `-attach auto -client codex` or `-attach auto -client claude` on the bridge. Ask the client to call `play` with `{"op":"runtimes"}`, select a `runtime_id` using `op: select` and call `history` for recent actions and performance. See [client permissions, live edits and screenshot comparisons](../docs/guides/studio-tools.md#discovery-permissions-and-diagnostics). For temporary credentials and a local transport test with both installed clients, run `xvfb-run -a python3 agents/cmd/mcp-bridge/testdata/client_smoke.py /path/to/trogon-tools` on Linux. That directory must contain the bridge, the FirstPerson project and its agent-enabled `first-person-live` binary. The test uses the Codex app-server and a local model fixture for Claude Code.
+
+For a general engine host configured with the full catalog, including saved runs on games that support them, give your agent this MCP server.
 
 ```sh
 go run github.com/trogonengine/trogon/agents/cmd/mcp-bridge@latest -socket /tmp/mygame/agent.sock -agent player -token-file /tmp/mygame/tokens.json
 ```
 
-The folder keeps its token, so the bridge finds the game again after you rebuild and restart it. Only your user can open it.
+General attach hosts keep their token across restarts. Studio and starter profiles receive fresh credentials when sharing starts. The bridge reads them when it connects.
 
 - `play.look` says what the game is about, which actions it has, its state and what happened since the last call. `"picture": true` adds a PNG, or `no_picture` says why it is missing.
 - `play.do` plays steps. Each holds or taps actions for exact ticks, or until a value of the state meets a test. `stop` names events that end the call at once. If the answer has `no_picture`, the steps were played all the same: do not send them again.

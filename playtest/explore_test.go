@@ -247,3 +247,25 @@ func TestExplorerSuiteRefusesDamagedFindings(t *testing.T) {
 		}
 	}
 }
+
+type goalLine struct {
+	line
+	hit bool
+}
+
+func (g *goalLine) ReachedArea(name string) bool { return name == "right end" && g.hit }
+
+func TestAreaCheckerUsesActualGoalContact(t *testing.T) {
+	x := along(line{})
+	x.Steps = 200
+	x.Areas[0].Min, x.Areas[0].Max = Vec{}, Vec{}
+	x.New = func() Game { return &goalLine{} }
+	if got := findings(t, x); len(got) != 1 || got[0].Kind != Unreached {
+		t.Fatal(got)
+	}
+	x.Areas[0].Min, x.Areas[0].Max = Vec{400}, Vec{410}
+	x.New = func() Game { return &goalLine{hit: true} }
+	if got := findings(t, x); len(got) != 0 {
+		t.Fatal(got)
+	}
+}

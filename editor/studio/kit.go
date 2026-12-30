@@ -282,6 +282,20 @@ func (p painter) register(r image.Rectangle, b button) {
 }
 
 // button draws a framed button and registers it.
+// actionWidth reserves space for the same parts as painter.content. Measure
+// at logical scale so a change of pixel density never moves a hit target.
+func (p painter) actionWidth(a action) int {
+	p.out = p.size
+	w := p.width(a.label, theme.Body, true) + 24
+	if a.icon != "" {
+		w += 24
+	}
+	if key := p.e.keyText(a.key); key != "" && p.e.options().ButtonKeys {
+		w += max(18, p.width(key, theme.Caption, false)+10) + 6
+	}
+	return w
+}
+
 func (p painter) button(r image.Rectangle, a action, b button) {
 	var state style.State
 	switch {
@@ -348,12 +362,17 @@ func (p painter) content(r image.Rectangle, a action, c uint32, bold bool) {
 		p.icon(a.icon, x+7, mid, 15, tint)
 		x += 24
 	}
-	p.text(image.Rect(x, r.Min.Y, x1, r.Max.Y), a.label, theme.Body, c, bold)
+	size := theme.Body
+	if p.width(a.label, size, bold) > x1-x {
+		size = theme.Small
+	}
+	p.text(image.Rect(x, r.Min.Y, x1, r.Max.Y), a.label, size, c, bold)
 }
 
 // panel fills a dock and draws its title bar. It returns the y below it.
 func (p painter) panel(r image.Rectangle, title, note string) int {
 	p.fill(r, theme.Rail)
+	p.fill(image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+headH-1), theme.Coal)
 	p.hline(r.Min.X, r.Max.X, r.Min.Y+headH-1, theme.Seam)
 	x := p.text(image.Rect(r.Min.X+pad, r.Min.Y, r.Max.X-pad, r.Min.Y+headH), title, theme.Body, theme.Bright, true)
 	x = p.help(x+4, r.Min.Y+headH/2, title)
@@ -364,6 +383,7 @@ func (p painter) panel(r image.Rectangle, title, note string) int {
 // section starts a group inside a panel: a hairline across r, then a
 // title. It returns the y of the group's first row.
 func (p painter) section(r image.Rectangle, y int, title, note string) int {
+	p.fill(image.Rect(r.Min.X, y, r.Max.X, y+32), theme.Coal)
 	p.hline(r.Min.X, r.Max.X, y, theme.Seam)
 	return p.heading(r, y+8, title, note)
 }

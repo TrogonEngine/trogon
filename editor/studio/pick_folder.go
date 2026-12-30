@@ -27,7 +27,7 @@ func (e *studio) pickFolder(title, dir string, back func(), use func(dir string)
 		if strings.HasPrefix(f.Name(), ".") || !f.IsDir() && (f.Type()&os.ModeSymlink == 0 || !isDir(path)) {
 			continue
 		}
-		rows = append(rows, sheetRow{icon: "assets", label: f.Name(), do: func() { e.pickFolder(title, path, back, use) }})
+		rows = append(rows, sheetRow{icon: "assets", raw: true, label: f.Name(), do: func() { e.pickFolder(title, path, back, use) }})
 	}
 	s.rows = func(query string) []sheetRow {
 		if query == "" {
