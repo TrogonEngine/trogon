@@ -1,10 +1,90 @@
 package runtimeplay
 
 import (
-	"github.com/trogonengine/trogon/core/contracts/agent"
+	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 )
+
+func TestHistoryWriterKeepsLatestWhileDiskIsBusy(t *testing.T) {
+	w := &historyWriter{pending: make(chan Log, 1), failure: make(chan error, 1)}
+	m := &Monitor{writer: w, path: "test"}
+	m.Clients = []string{"player"}
+	m.Entries = []Entry{{To: 1}}
+	m.Diagnosis = &perf.Diagnosis{Last: 1}
+	if err := m.Save(); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	group := core.NewTaskGroup(t.Context(), "test", nil)
+	var writes []Log
+	if err := group.Go("blocked disk", func(ctx context.Context) error {
+		return w.run(ctx, func(log Log) error {
+			if len(writes) == 0 {
+				close(started)
+				<-release
+			}
+			writes = append(writes, log)
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	for i := uint64(2); i <= 300; i++ {
+		m.Entries[0].To, m.Diagnosis.Last = i, i
+		m.Clients[0] = "codex"
+		if err := m.Save(); err != nil {
+			t.Error(err)
+		}
+	}
+	close(release)
+	if err := group.Shutdown(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	first, last := writes[0], writes[len(writes)-1]
+	if len(writes) > 3 || first.Entries[0].To != 1 || first.Diagnosis.Last != 1 || first.Clients[0] != "player" {
+		t.Fatal("a pending write was mutated or the queue grew", len(writes), first)
+	}
+	if last.Entries[0].To != 300 || last.Diagnosis.Last != 300 || len(last.Clients) != 0 {
+		t.Fatal("stale history on shutdown", last)
+	}
+}
+
+func TestHistoryWriterPersistsFinalActivity(t *testing.T) {
+	root := t.TempDir()
+	for _, env := range []string{"XDG_CACHE_HOME", "HOME", "LOCALAPPDATA"} {
+		t.Setenv(env, root)
+	}
+	m := NewMonitor(root)
+	g := core.NewTaskGroup(t.Context(), "test", nil)
+	if err := m.StartWriter(g); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.StartWriter(g); err == nil {
+		t.Fatal("started a second writer")
+	}
+	m.Clients = []string{"codex"}
+	action := agent.PlayActivity{Method: agent.MethodPlayDo, Step: &agent.PlayStep{Hold: []string{"forward"}}}
+	m.Observe(action, State{Tick: 2})
+	action.Ended = agent.PlayDone
+	m.Observe(action, State{Tick: 5})
+	if err := g.Shutdown(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	l, err := ReadLog(root)
+	if err != nil || len(l.Clients) != 0 || len(l.Entries) != 1 || l.Entries[0].To != 5 || l.Entries[0].Ended != agent.PlayDone {
+		t.Fatal("lost the last action", l, err)
+	}
+	if err := NewMonitor(root).StartWriter(g); !errors.Is(err, core.ErrTaskGroupClosed) {
+		t.Fatal("expected a closed task group", err)
+	}
+}
 
 func TestRuntimeActivity(t *testing.T) {
 	root := t.TempDir()

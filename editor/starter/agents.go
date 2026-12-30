@@ -8,9 +8,7 @@ import (
 	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/mods/scripting"
 	"github.com/trogonengine/trogon/physics"
@@ -36,15 +34,10 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			if q.SampleTicks != 0 || q.Sort == "logic" {
 				return nil, errors.New("per-object logic timing needs Studio Play. The game reports frame stages in diagnosis")
 			}
-			if g.world == nil || !g.world.Alive() {
-				return nil, errors.New("no active game scene")
+			snapshot, err := g.captureScene()
+			if err != nil {
+				return nil, err
 			}
-			st, ok := world.StoreOf(g.world)
-			if !ok {
-				return nil, errors.New("the active scene has no store")
-			}
-			reg, _ := a.Resource[assets.Registry]()
-			snapshot := sceneprofile.Capture(st, reg)
 			out, err := runtimeplay.RankProfile(g.scene, "standalone_game", a.Clock().Tick(), snapshot, q, matchProfile)
 			if err != nil {
 				return nil, err

@@ -158,7 +158,6 @@ func run(root, live string, rules []core.Plugin, access map[string]string, diagn
 		if err := g.offerRuntime(app, host); err != nil {
 			return err
 		}
-		defer g.monitor.Publish(nil)
 	}
 	if g.win == nil {
 		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
@@ -206,17 +205,18 @@ func (types) Build(a *core.App) error     { return map2d.RegisterOwn(a) }
 // game plays one scene.
 type game struct {
 	core.BasePlugin
-	root, scene   string
-	world         *core.World
-	lock          func(bool)
-	walk          walker
-	monitor       *runtimeplay.Monitor
-	liveHost      attach.Plugin
-	generation    uint64
-	performance   perf.Source
-	diagnose      bool
-	lastDiagnosis time.Time
-	lastStatus    string
+	root, scene    string
+	world          *core.World
+	lock           func(bool)
+	walk           walker
+	monitor        *runtimeplay.Monitor
+	liveHost       attach.Plugin
+	generation     uint64
+	performance    perf.Source
+	diagnose       bool
+	lastDiagnosis  time.Time
+	lastStatus     string
+	memoryReported bool
 
 	first   string // the scene that the game starts with
 	startup string // the screen that opens first
@@ -258,6 +258,13 @@ func (g *game) Init(a *core.App) error {
 	g.beginDiagnosis()
 	if err := g.openScreens(a, g.startup); err != nil {
 		return fmt.Errorf("screens: %w", err)
+	}
+	if g.monitor != nil {
+		group, err := a.NewTaskGroup("starter.history", nil)
+		if err != nil {
+			return err
+		}
+		return g.monitor.StartWriter(group)
 	}
 	return nil
 }
