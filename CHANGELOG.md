@@ -1,5 +1,46 @@
 # Changelog
 
+## v0.7.0 - 2026-12-30
+
+### Breaking changes
+
+- refactor: clearer package and constructor names ([#234](https://github.com/TrogonEngine/trogon/pull/234))
+- refactor: tidy the top-level folders ([#230](https://github.com/TrogonEngine/trogon/pull/230))
+
+### Added
+
+- feat(posegraph): play a crowd next to other characters ([#232](https://github.com/TrogonEngine/trogon/pull/232))
+
+### Fixed
+
+- fix(effects): keep the single ring of a seeded variation ([#237](https://github.com/TrogonEngine/trogon/pull/237))
+- fix: integrate December 28 engine, Studio and tooling fixes ([#238](https://github.com/TrogonEngine/trogon/pull/238))
+- fix: three failures the graphics suite found after #228 ([#231](https://github.com/TrogonEngine/trogon/pull/231))
+- fix(studio): keep local rotation axes stable when switching constraints ([#229](https://github.com/TrogonEngine/trogon/pull/229))
+- fix: 82 bugs across the engine, the editor and the tools ([#226](https://github.com/TrogonEngine/trogon/pull/226))
+
+### Changed
+
+- Profile scene objects and diagnose engine performance in Studio, games and MCP ([#244](https://github.com/TrogonEngine/trogon/pull/244))
+- Isolate DXIL compilation from the render shard’s Go test timer ([#241](https://github.com/TrogonEngine/trogon/pull/241))
+- Keep reference volume shaders within the DXIL inlining budget ([#240](https://github.com/TrogonEngine/trogon/pull/240))
+- Restore keyboard focus after closing Studio’s asset dependency review ([#246](https://github.com/TrogonEngine/trogon/pull/246))
+- Prevent Studio from saving invalid replay tests after manual Play edits ([#245](https://github.com/TrogonEngine/trogon/pull/245))
+- Studio: redesign the workspace, asset workflows and shortcut editor ([#243](https://github.com/TrogonEngine/trogon/pull/243))
+- Studio: add live MCP playtesting, regression replay and .tmod scripting ([#242](https://github.com/TrogonEngine/trogon/pull/242))
+- Render P1/P2 improvements for streaming, lighting, motion and offline passes ([#227](https://github.com/TrogonEngine/trogon/pull/227))
+- Add Studio authoring tools, navigation previews and portable game exports ([#239](https://github.com/TrogonEngine/trogon/pull/239))
+- Correct frame history, streaming, shadows and light selection ([#236](https://github.com/TrogonEngine/trogon/pull/236))
+- test(render): give the mirror resize test time for its pipelines ([#235](https://github.com/TrogonEngine/trogon/pull/235))
+- test(studio): cover erasing with an unassigned terrain brush ([#225](https://github.com/TrogonEngine/trogon/pull/225))
+- Fix the Audio3D quickstart after the package move ([#233](https://github.com/TrogonEngine/trogon/pull/233))
+- test(packaging): verify a Linux trial ZIP after moving a level ([#223](https://github.com/TrogonEngine/trogon/pull/223))
+- test(ai): cover a patrol returning through a reopened door ([#222](https://github.com/TrogonEngine/trogon/pull/222))
+- Integrate renderer, Studio and runtime fixes from 39 review branches ([#228](https://github.com/TrogonEngine/trogon/pull/228))
+- Implement the graphics roadmap and animate Afterglow fire and reflections ([#221](https://github.com/TrogonEngine/trogon/pull/221))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.6.1...v0.7.0)
+
 ## v0.6.1 - 2026-12-27
 
 ### Fixed
