@@ -27,7 +27,7 @@ func (e *studio) activityProfiles(s *sheet, l runtimeplay.Log, query string) []s
 			if m.RankBy == "gpu" {
 				label, total = "Upload source data", m.Upload
 			}
-			rows = append(rows, sheetRow{label: label, note: profileBytes(total), dim: true})
+			rows = append(rows, sheetRow{label: label, note: e.profileMB(total), dim: true})
 			if m.PartialAssets > 0 {
 				rows = append(rows, sheetRow{label: "Partially measured assets", note: strconv.Itoa(m.PartialAssets), dim: true})
 			}
@@ -40,15 +40,15 @@ func (e *studio) activityProfiles(s *sheet, l runtimeplay.Log, query string) []s
 			if query != "" && !matches(query, obj.Name+" "+id+" "+m.Scene) {
 				continue
 			}
-			note := e.say("Data") + " " + fileSize(int64(obj.RAM))
+			note := e.say("Data") + " " + e.profileMB(obj.RAM)
 			if m.RankBy == "gpu" {
-				note = e.say("Upload") + " " + fileSize(int64(obj.GPU))
+				note = e.say("Upload") + " " + e.profileMB(obj.GPU)
 			}
 			fields := []sheetRow{{label: obj.Name, raw: true, note: id},
-				{label: "Referenced data", note: profileBytes(obj.RAM)},
-				{label: "Exclusive to this object", note: profileBytes(obj.ExclusiveRAM)},
-				{label: "Shared with other objects", note: profileBytes(obj.SharedRAM)},
-				{label: "Upload source data", note: profileBytes(obj.GPU)},
+				{label: "Referenced data", note: e.profileMB(obj.RAM)},
+				{label: "Exclusive to this object", note: e.profileMB(obj.ExclusiveRAM)},
+				{label: "Shared with other objects", note: e.profileMB(obj.SharedRAM)},
+				{label: "Upload source data", note: e.profileMB(obj.GPU)},
 				{label: "Components", note: strconv.Itoa(obj.ComponentCount)},
 				{label: "Triangles", note: strconv.Itoa(obj.Triangles)}}
 			rows = append(rows, detail("memory-"+id, obj.Name, note, m.Scene, fields))
@@ -58,7 +58,7 @@ func (e *studio) activityProfiles(s *sheet, l runtimeplay.Log, query string) []s
 			if m.RankBy == "gpu" {
 				value = a.GPU
 			}
-			rows = append(rows, sheetRow{label: "Largest resource", note: profileLabel(e, *a) + "  ·  " + fileSize(int64(value)), dim: true})
+			rows = append(rows, sheetRow{label: "Largest resource", note: profileLabel(e, *a) + "  ·  " + e.profileMB(value), dim: true})
 		}
 	}
 	if r := l.Logic; r != nil {

@@ -192,6 +192,8 @@ To see the published result, use **Play → Agent playtest → Open MCP report**
 
 ### Profile scene objects
 
+The object and scene results include decimal MB alongside the original byte counts. The [Trogon Go build](../../tools/forks/go/README.md) also accepts `{"op":"profile","sort":"blocks"}` for objects. Read `go_heap_blocks.block_mb` for the whole allocator slots reached by an object. The scene counts shared slots once. The `go_heap_blocks` field is omitted when there is no slot information. The standard build rejects this sort. Use `"sort":"ram"` for referenced data on either build.
+
 Use the **play** tool with `{"op":"profile"}` in a shared Studio preview. Use **trogon_profile** with the same arguments except `op` in a saved-scene session. Each request is limited to the scene already selected by the host. It cannot switch tabs or open a project path.
 
 1. Request `{"sort":"ram","limit":10}`. Save `scene_ram_bytes` and the first object's `id`. Use `next_offset` as `offset` to continue. The page limit is 50. The totals always describe the entire scene.

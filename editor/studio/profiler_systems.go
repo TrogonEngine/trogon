@@ -57,7 +57,7 @@ func (e *studio) showSystemTimings(report *usageReport, parent *sheet, recorded 
 				{label: "Frame budget", note: durationText(d.Budget)},
 				{label: "Frame interval", note: durationText(f.Period)},
 				{label: "Simulation ticks", note: strconv.Itoa(f.Ticks)},
-				{label: allocLabel, note: fmt.Sprintf("%d   ·   %s   (%d B)", f.Allocs, fileSize(int64(f.Bytes)), f.Bytes)},
+				{label: allocLabel, note: fmt.Sprintf("%d   ·   %s", f.Allocs, e.profileMB(f.Bytes))},
 				{label: "GC pauses", note: fmt.Sprint(f.Pauses)},
 			}
 			if t := f.Top; t.Calls > 0 {

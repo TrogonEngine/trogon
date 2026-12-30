@@ -155,7 +155,7 @@ func TestObjectProfilerShares(t *testing.T) {
 	}
 	clickField(t, e, "sheet/profiler/"+e.nodes[0].id.String())
 	e.paint(testSize)
-	for _, wantRow := range []sheetRow{{label: "Change in referenced data", note: "0 B"}, {label: "Change in exclusive data", note: profileDelta(int64(want))}} {
+	for _, wantRow := range []sheetRow{{label: "Change in referenced data", note: "0 MB"}, {label: "Change in exclusive data", note: e.deltaMB(int64(want))}} {
 		if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool { return row.label == wantRow.label && row.note == wantRow.note }) {
 			t.Fatal("remaining owner", sheetText(e))
 		}
@@ -169,14 +169,14 @@ func TestObjectProfilerShares(t *testing.T) {
 	clickField(t, e, "sheet/profiler/"+e.nodes[1].id.String())
 	e.paint(testSize)
 	if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool {
-		return row.label == "Change in referenced data" && row.note == profileDelta(-int64(want))
+		return row.label == "Change in referenced data" && row.note == e.deltaMB(-int64(want))
 	}) {
 		t.Fatal(sheetText(e))
 	}
 	e.leaveSheet()
 	clickField(t, e, "sheet/foot/Overview")
 	e.paint(testSize)
-	if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool { return row.label == "Resource data change" && row.note == "0 B" }) {
+	if !slices.ContainsFunc(e.sheet.all, func(row sheetRow) bool { return row.label == "Resource data change" && row.note == "0 MB" }) {
 		t.Fatal(sheetText(e))
 	}
 	e.leaveSheet()
@@ -523,12 +523,12 @@ func TestObjectProfilerCountersAndComparison(t *testing.T) {
 	}
 	check("Draw calls per frame", "7.0")
 	check("Instances per frame", "3.0")
-	check("Device VRAM", "1.0 MB")
+	check("Device VRAM", "1.048576 MB")
 	e.leaveSheet()
 	clickField(t, e, "sheet/foot/New sample")
 	clickField(t, e, "sheet/foot/Overview")
 	e.paint(testSize)
-	check("Scene data change", "0 B")
+	check("Scene data change", "0 MB")
 }
 
 func TestObjectProfilerRanking(t *testing.T) {
@@ -690,7 +690,14 @@ func TestProfilerRecordedVisitSelection(t *testing.T) {
 }
 
 func TestProfileByteCounters(t *testing.T) {
-	if byteCount(12582912) != "12 582 912 B" || profileDelta(-12582912) != "−12 582 912 B" || profileDelta(1001) != "+1 001 B" {
+	e := hierarchyStudio(t)
+	if e.profileMB(12582912) != "12.582912 MB" || e.deltaMB(-12582912) != "−12.582912 MB" || e.deltaMB(1001) != "+0.001001 MB" {
 		t.Fatal("lost byte precision")
+	}
+	o := e.options()
+	o.Language = langPortuguese
+	e.prefs = &o
+	if e.profileMB(1) != "0,000001 MB" || e.profileMB(1_000_000) != "1 MB" || e.deltaMB(0) != "0 MB" {
+		t.Fatal("decimal MB in Portuguese")
 	}
 }

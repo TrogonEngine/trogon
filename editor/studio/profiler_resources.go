@@ -81,7 +81,7 @@ func (v *profilerPanel) resources(e *studio) {
 			}
 			note := fmt.Sprintf("%s · %s %d", a.Asset, e.say("Objects"), a.Owners)
 			if !a.Missing {
-				note += " · " + e.say("Data") + " " + profileBytes(a.RAM) + " · " + e.say("Upload") + " " + profileBytes(a.GPU)
+				note += " · " + e.say("Data") + " " + e.profileMB(a.RAM) + " · " + e.say("Upload") + " " + e.profileMB(a.GPU)
 			}
 			cached = append(cached, sheetRow{id: a.Asset, raw: true, label: label, note: note, do: func() {
 				back()
@@ -99,13 +99,13 @@ func (v *profilerPanel) resources(e *studio) {
 		p.own().text(image.Rect(first.Min.X+5, mid, first.Max.X, r.Max.Y-2), row.id, theme.Small, theme.Quiet, false)
 		values := [4]string{"—", "—", strconv.Itoa(a.Owners)}
 		if v.sample.report.Changes != nil {
-			values[3] = profileDelta(a.RAMChange)
+			values[3] = e.deltaMB(a.RAMChange)
 			if a.OwnerChange != 0 {
 				values[2] += fmt.Sprintf(" (%+d)", a.OwnerChange)
 			}
 		}
 		if !a.Missing {
-			values[0], values[1] = byteCount(a.RAM), byteCount(a.GPU)
+			values[0], values[1] = e.profileMB(a.RAM), e.profileMB(a.GPU)
 		}
 		for i, value := range values[:len(columns)-1] {
 			ink := fg

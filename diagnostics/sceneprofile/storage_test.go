@@ -117,3 +117,17 @@ func TestStorageArrayReferenceOrder(t *testing.T) {
 		}
 	}
 }
+
+// Complete synthetic snapshots with the same streaming owner accounting.
+func (m *sceneMemory) snapshot(objects []Object, components ...blockList) Snapshot {
+	r := Snapshot{Objects: objects}
+	seen := blockOwners{}
+	for i, links := range m.links {
+		var l blockList
+		if i < len(components) {
+			l = components[i]
+		}
+		seen.visitObject(&r, i, l, links)
+	}
+	return m.finish(r)
+}

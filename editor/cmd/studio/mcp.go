@@ -14,6 +14,7 @@ import (
 
 	"github.com/trogonengine/trogon/agents/mcpstdio"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
 	"github.com/trogonengine/trogon/editor/studio"
 )
 
@@ -38,9 +39,13 @@ func playTools() []mcpstdio.Tool {
 		"expect": map[string]any{"type": "string", "description": "Optional check from trogon_inspect, evaluated after this hold."},
 	}, "action", "ticks")
 	explore := object(map[string]any{"ticks": map[string]any{"type": "integer", "minimum": 1, "maximum": 36000, "default": studio.AgentTicks, "description": "Ticks per exploration seed."}})
+	sortKeys := []string{"ram", "exclusive", "shared", "growth", "gpu", "triangles", "components", "logic", "owners"}
+	if sceneprofile.HeapBlocksEnabled {
+		sortKeys = append(sortKeys, "blocks")
+	}
 	profile := object(map[string]any{
 		"group_by":           map[string]any{"type": "string", "enum": []string{"object", "asset"}, "description": "Group by asset to see full resource costs. Use its ID as an object query to find owners."},
-		"sort":               map[string]any{"type": "string", "enum": []string{"ram", "exclusive", "shared", "growth", "gpu", "triangles", "components", "logic", "owners"}, "description": "Assets support ram, growth, gpu and owners. Growth requires a saved baseline_id. Objects support every sort except owners."},
+		"sort":               map[string]any{"type": "string", "enum": sortKeys, "description": "Assets support ram, growth, gpu and owners. Growth requires a saved baseline_id. Objects support every sort except owners."},
 		"query":              map[string]any{"type": "string", "maxLength": 128},
 		"object":             map[string]any{"type": "string", "description": "An exact object ID for component and resource details."},
 		"limit":              map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
