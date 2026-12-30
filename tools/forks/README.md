@@ -30,3 +30,8 @@ The fix landed in [wgpu#475](https://github.com/gogpu/wgpu/pull/475).
 `UPSTREAM` means the selected source already contains the patch.
 `NEEDED` means it still applies. For `CONFLICT`, inspect the current callbacks
 before changing the patch. The directory retains the upstream name `wgpu`.
+
+## Optional Go runtime
+
+[Build Studio with the Trogon Go runtime](go/README.md) to inspect the heap
+blocks referenced by each scene object. The regular SDK uses standard Go.

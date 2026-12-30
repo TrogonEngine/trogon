@@ -4003,3 +4003,13 @@ Resource data change	Variação dos dados dos recursos
 One CPU core is 100%. Scene data and process RSS measure different things.	Um núcleo de CPU equivale a 100%. A memória residente do processo inclui mais do que os dados da cena.
 Comp.	Comp.
 In common	Em comum
+Go blocks	Blocos Go
+Go allocator · experimental	Alocador do Go · experimental
+Referenced blocks	Blocos referenciados
+Whole blocks	Tamanho total dos blocos
+Blocks shared across objects	Blocos compartilhados entre objetos
+Blocks that may pack tiny values	Blocos que podem agrupar valores pequenos
+References without a Go heap block	Referências sem bloco identificado no heap do Go
+Includes whole backing blocks, even for a slice or a component in a pool. Shared blocks count once per scene. Physical RAM is measured separately for the process.	Inclui o bloco inteiro, mesmo quando o objeto usa só um trecho. Cada bloco conta uma vez na cena. A RAM física é medida separadamente para o processo.
+Blocks containing components	Blocos que contêm componentes
+Memory in MB	Memória em MB

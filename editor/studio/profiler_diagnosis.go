@@ -102,13 +102,13 @@ func (e *studio) diagnosisRows(d *perf.Diagnosis) []sheetRow {
 		line("Top system in that frame", fmt.Sprintf("%s   ·   %s   (%d×)", s.Name, usageTime(int64(s.Total)), s.Calls))
 	}
 	if d.HeapGrowth > 0 {
-		line("Heap growth after GC", profileDelta(int64(d.HeapGrowth)))
+		line("Heap growth after GC", e.deltaMB(int64(d.HeapGrowth)))
 	}
 	if d.HeapBudget > 0 {
-		line("Live heap / budget", fileSize(int64(d.HeapLive))+" / "+fileSize(int64(d.HeapBudget)))
+		line("Live heap / budget", e.profileMB(d.HeapLive)+" / "+e.profileMB(d.HeapBudget))
 	}
 	if d.VRAMBudget > 0 {
-		line("VRAM / budget", fileSize(int64(d.VRAM))+" / "+fileSize(int64(d.VRAMBudget)))
+		line("VRAM / budget", e.profileMB(d.VRAM)+" / "+e.profileMB(d.VRAMBudget))
 	}
 	if d.SlowWithCompiles > 0 || d.SlowWithGC > 0 {
 		line("Slow frames with compilation / GC", fmt.Sprintf("%d / %d", d.SlowWithCompiles, d.SlowWithGC))

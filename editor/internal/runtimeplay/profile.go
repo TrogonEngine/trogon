@@ -90,10 +90,15 @@ func CheckProfile(q agent.PlayProfileParams) error {
 		return errors.New("group by object, asset, system or frame")
 	}
 	switch q.Sort {
+	case "blocks":
+		if !sceneprofile.HeapBlocksEnabled {
+			return errors.New("sorting by blocks requires a player or Studio built with Trogon Go and the trogonheap tag")
+		}
+		return nil
 	case "", "ram", "exclusive", "shared", "growth", "gpu", "triangles", "components", "logic":
 		return nil
 	}
-	return errors.New("sort by ram, exclusive, shared, growth, gpu, triangles, components or logic")
+	return errors.New("sort by ram, exclusive, shared, growth, gpu, triangles, components or logic, or blocks with Trogon Go")
 }
 
 func (out *ProfileResult) page(count int, q agent.PlayProfileParams) (int, int) {
@@ -163,7 +168,10 @@ func pageProfile(scene, scope string, tick uint64, report sceneprofile.Snapshot,
 		Storage: report.Storage, Scene: scene, Scope: scope, Tick: tick, RAM: report.SceneRAM,
 		GPU: report.UploadBytes, Triangles: report.Triangles, Missing: report.MissingAssets,
 		Count: len(objects), Objects: []sceneprofile.Object{},
-		Note: "Each row includes all referenced data. Add the objects' exclusive bytes to scene_shared_ram_bytes for the total. Missing assets and opaque data are excluded. Upload is source data. RSS and VRAM are separate.",
+		Note: "Each row includes all referenced data. Add the objects' exclusive bytes to scene_shared_ram_bytes for the total. Missing assets and opaque data are excluded. Upload is source data. MB fields use 1000000 bytes per MB. RSS and VRAM are separate.",
+	}
+	if sceneprofile.HeapBlocksEnabled {
+		out.Note += " Go heap blocks count whole allocator slots reached by the scan, once per scene and once per referencing object. Pools may contain other data."
 	}
 	if q.Baseline > 0 {
 		delta := int64(out.RAM) - int64(q.Baseline)

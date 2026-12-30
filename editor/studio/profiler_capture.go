@@ -46,10 +46,10 @@ func (e *studio) addCaptureAction(parent *sheet) {
 					if c.Omitted > 0 {
 						rows = append(rows, sheetRow{label: "Frames omitted at recording limit", note: strconv.Itoa(c.Omitted), icon: "warning"})
 					}
-					rows = append(rows, sheetRow{label: "Heap sampling interval", note: fmt.Sprintf("%d B", c.SampleRate)})
+					rows = append(rows, sheetRow{label: "Heap sampling interval", note: e.profileMB(uint64(c.SampleRate))})
 					rows = append(rows,
 						sheetRow{label: "Sample duration", note: fmt.Sprintf("%.2f s", c.Duration.Seconds())},
-						sheetRow{label: "Allocated during capture", note: fmt.Sprintf("%s   ·   %d B", fileSize(int64(c.AllocBytes)), c.AllocBytes)},
+						sheetRow{label: "Allocated during capture", note: e.profileMB(c.AllocBytes)},
 						sheetRow{label: "Allocations / frees", note: fmt.Sprintf("%d / %d", c.Mallocs, c.Frees)},
 						sheetRow{label: "GC cycles", note: strconv.FormatUint(uint64(c.Collections), 10)},
 						sheetRow{label: "Total GC pause", note: usageTime(int64(c.Pauses))})

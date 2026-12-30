@@ -15,6 +15,7 @@ func (p *sharedPayload) add(v reflect.Value, n uintptr) {
 	if n == 0 {
 		return
 	}
+	p.blocks.add(v)
 	start := v.Pointer()
 	p.spans = append(p.spans, span{start, start + n})
 }
@@ -147,8 +148,8 @@ func (o *Object) charge(n uint64, shared bool) {
 	}
 }
 
-func (m *sceneMemory) snapshot(objects []Object) Snapshot {
-	r := Snapshot{Objects: objects}
+func (m *sceneMemory) finish(r Snapshot) Snapshot {
+	objects := r.Objects
 	var resources []*sharedPayload
 	var edges []edge
 	for i, links := range m.links {
@@ -206,6 +207,8 @@ func (m *sceneMemory) snapshot(objects []Object) Snapshot {
 			objects[i].Resources = append(objects[i].Resources, p.item)
 		}
 	}
+	r.SceneMB, r.SharedMB = mb(r.SceneRAM), mb(r.SharedBytes)
+	r.ComponentMB, r.AssetMB, r.UploadMB = mb(r.ComponentBytes), mb(r.AssetBytes), mb(r.UploadBytes)
 	runtime.KeepAlive(resources)
 	return r
 }

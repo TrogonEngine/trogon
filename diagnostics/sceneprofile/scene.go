@@ -4,7 +4,10 @@ package sceneprofile
 
 import (
 	"cmp"
+	"encoding/json"
+	"math/bits"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"uuid"
@@ -34,6 +37,7 @@ type Resource struct {
 // RAM = ExclusiveRAM + SharedRAM. Shared bytes also appear on other rows.
 // These figures describe storage, not RSS or bytes freed on deletion.
 type Object struct {
+	Heap            HeapBlocks `json:"go_heap_blocks,omitzero"`
 	Added           bool       `json:"added,omitempty"`
 	ExclusiveChange int64      `json:"exclusive_change_bytes,omitempty"`
 	ExclusiveRAM    uint64     `json:"exclusive_ram_bytes"`
@@ -54,6 +58,7 @@ type Object struct {
 }
 
 type sharedPayload struct {
+	blocks       blockList
 	item         Resource
 	triangles    int
 	dependencies []assets.GUID
@@ -175,6 +180,7 @@ func (m *sceneMemory) value(i int, v core.Value, asset bool) {
 		p := m.arrays[a]
 		if p == nil {
 			p = &sharedPayload{item: Resource{Name: "Array", RAM: uint64(n) * uint64(reflect.TypeFor[core.Value]().Size())}}
+			p.blocks.array(a)
 			m.arrays[a] = p
 		}
 		// One interned UUID sequence can back both a plain data field
@@ -224,20 +230,80 @@ func Capture(st world.Store, reg assets.Registry) Snapshot {
 // loads missing assets or retains pointers into the world.
 func Measure(st world.Store, nodes []Subject, reg assets.Registry) Snapshot {
 	m := sceneMemory{registry: reg, files: make(map[assets.GUID]*sharedPayload), texts: make(map[core.Text]*sharedPayload), arrays: make(map[core.Array]*sharedPayload), links: make([][]*sharedPayload, len(nodes))}
-	objects := make([]Object, len(nodes))
+	report := Snapshot{Objects: make([]Object, len(nodes))}
+	seen := blockOwners{}
+	var blocks blockList
 	types := st.Types()
+	lister, _ := st.(world.Lister)
+	count := 0
+	if lister != nil && types.Len() <= world.MaxTypeSet {
+		count = st.Len()
+	}
+	resolver, _ := st.(world.Resolver)
+	type column struct {
+		acc  world.Accessor
+		last blockCache
+	}
+	cols := make([]column, types.Len())
+	if resolver != nil {
+		for j := range cols {
+			cols[j].acc = resolver.Resolve(types.At(j).ID())
+		}
+	}
 	for i, n := range nodes {
-		obj := &objects[i]
+		obj := &report.Objects[i]
 		obj.ID, obj.Name = n.ID, n.Name
-		if entity, ok := st.Lookup(n.ID); ok {
-			for j := range types.Len() {
+		blocks.reset()
+		// Both Capture and the editor typically use the store order. For
+		// custom lists, only trust a type mask on an exact ID match.
+		var entity world.Entity
+		var mask world.TypeSet
+		indexed := false
+		if i < count {
+			var id uuid.UUID
+			entity, id, mask = lister.List(i)
+			indexed = id == n.ID
+		}
+		found := indexed
+		if !found {
+			entity, found = st.Lookup(n.ID)
+		}
+		if found {
+			if indexed {
+				nc := 0
+				for _, word := range mask {
+					nc += bits.OnesCount64(word)
+				}
+				if nc > 0 {
+					obj.Components = make([]Resource, 0, nc)
+				}
+			}
+			for j := 0; j < types.Len(); j++ {
+				if indexed {
+					// Jump over unoccupied types while keeping schema order.
+					rest := mask[j>>6] >> (j & 63)
+					if rest == 0 {
+						j |= 63
+						continue
+					}
+					j += bits.TrailingZeros64(rest)
+				}
 				t := types.At(j)
-				ptr := st.Get(entity, t.ID())
+				col := &cols[j]
+				var ptr any
+				if col.acc != nil {
+					ptr = col.acc.Get(entity)
+				} else {
+					ptr = st.Get(entity, t.ID())
+				}
 				if ptr == nil {
 					continue
 				}
 				size := uint64(t.GoType().Size())
 				obj.ComponentBytes += size
+				if size > 0 {
+					blocks.component(ptr, &col.last)
+				}
 				obj.Components = append(obj.Components, Resource{Name: t.Name(), RAM: size, Owners: 1})
 				for _, f := range t.Schema().Fields {
 					asset := strings.HasPrefix(f.Reference, "asset:")
@@ -254,17 +320,38 @@ func Measure(st world.Store, nodes []Subject, reg assets.Registry) Snapshot {
 		// Graph previews can have a mesh without an authored ECS entity.
 		m.asset(i, assets.GUID(n.Mesh.Mesh))
 		m.asset(i, assets.GUID(n.Mesh.Material))
+		seen.visitObject(&report, i, blocks, m.links[i])
 	}
-	return m.snapshot(objects)
+	report = m.finish(report)
+	runtime.KeepAlive(st)
+	return report
+}
+
+// HeapBlocks describes whole live Go allocator slots reached via the scene
+// scan. Component, shared and possibly packed bytes are overlapping subsets of Bytes.
+// A single reference is not evidence of exclusive ownership or reclaimability.
+type HeapBlocks struct {
+	Count          int    `json:"block_count"`
+	Bytes          uint64 `json:"block_bytes"`
+	ComponentBytes uint64 `json:"component_block_bytes"`
+	SharedBytes    uint64 `json:"shared_block_bytes"`
+	MayPackBytes   uint64 `json:"possibly_packed_bytes"`
+	UnresolvedRefs int    `json:"unresolved_refs"`
 }
 
 // Storage separates the scene union into non-additive views. Shared bytes
 // may also belong to assets. Component slots are always object-local.
 type Storage struct {
-	ComponentBytes uint64 `json:"scene_component_bytes"`
-	AssetBytes     uint64 `json:"scene_asset_bytes"`
-	SharedBytes    uint64 `json:"scene_shared_ram_bytes"`
-	PartialAssets  int    `json:"partial_assets"`
+	SceneMB        json.Number `json:"scene_ram_mb"`
+	SharedMB       json.Number `json:"scene_shared_ram_mb"`
+	ComponentMB    json.Number `json:"scene_component_mb"`
+	AssetMB        json.Number `json:"scene_asset_mb"`
+	UploadMB       json.Number `json:"gpu_upload_mb"`
+	Heap           HeapBlocks  `json:"go_heap_blocks,omitzero"`
+	ComponentBytes uint64      `json:"scene_component_bytes"`
+	AssetBytes     uint64      `json:"scene_asset_bytes"`
+	SharedBytes    uint64      `json:"scene_shared_ram_bytes"`
+	PartialAssets  int         `json:"partial_assets"`
 }
 
 // Snapshot accounts for every referenced asset once in the totals.
@@ -300,6 +387,8 @@ func SortAssets(items []Resource, key string) {
 func Compare(a, b *Object, key string, ascending bool) int {
 	var d int
 	switch key {
+	case "blocks":
+		d = cmp.Compare(a.Heap.Bytes, b.Heap.Bytes)
 	case "exclusive":
 		d = cmp.Compare(a.ExclusiveRAM, b.ExclusiveRAM)
 	case "shared":
