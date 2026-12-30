@@ -95,6 +95,14 @@ func overlaps(alo, ahi, blo, bhi vec3) bool {
 	return alo[0] <= bhi[0] && blo[0] <= ahi[0] && alo[1] <= bhi[1] && blo[1] <= ahi[1] && alo[2] <= bhi[2] && blo[2] <= ahi[2]
 }
 
+// Like overlaps, but read bounds directly from the BVH and dynamic lists.
+// Check the ground plane first since characters often share a height.
+func overlapInPlace(alo, ahi, blo, bhi *vec3) bool {
+	return alo[2] <= bhi[2] && blo[2] <= ahi[2] &&
+		alo[0] <= bhi[0] && blo[0] <= ahi[0] &&
+		alo[1] <= bhi[1] && blo[1] <= ahi[1]
+}
+
 // contact is the result of a distance query between a rounded segment
 // (the query) and a shape.
 type contact struct {

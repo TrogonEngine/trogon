@@ -245,3 +245,29 @@ func BenchmarkBVH(b *testing.B) {
 		}
 	})
 }
+
+// Leaves occupy consecutive ranges of idx in left-first order. Filtering
+// idx directly catches traversal reordering even when the hit set agrees.
+func TestBVHOverlapOrder(t *testing.T) {
+	r := rand.New(rand.NewPCG(93, 11))
+	for _, n := range []int{1, 17, 4096} {
+		shapes := randomShapes(r, n)
+		var tree bvh
+		tree.build(shapes)
+		for i := range 128 {
+			c := shapes[r.IntN(n)].hi
+			extent := [...]vec3{{}, {1, 1, 1}, {100, 100, 100}, {2, 0, 4}}[i%4]
+			lo, hi := sub(c, extent), add(c, extent)
+			want := []int32{-1}
+			for _, j := range tree.idx {
+				if overlaps(lo, hi, shapes[j].lo, shapes[j].hi) {
+					want = append(want, j)
+				}
+			}
+			got := tree.overlap(shapes, lo, hi, []int32{-1})
+			if !slices.Equal(got, want) {
+				t.Fatalf("n=%d query=%d: unexpected traversal order or hits (%d vs %d)", n, i, len(got), len(want))
+			}
+		}
+	}
+}
