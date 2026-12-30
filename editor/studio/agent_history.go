@@ -25,6 +25,7 @@ const (
 // A history is local to one shared preview. Never put previous sessions
 // in the game's See response or persist typed text or raw requests.
 type agentHistory struct {
+	HandEdited   bool            `json:"hand_edited,omitempty"`
 	Scene        string          `json:"scene"`
 	Mode         string          `json:"mode"`
 	Started      time.Time       `json:"started"`
@@ -234,11 +235,13 @@ func (l *runtimeLink) activity(a agent.PlayActivity) {
 	l.history.append(m)
 }
 
-func (l *runtimeLink) recordProgress(pos playtest.Vec, player bool) {
+func (l *runtimeLink) recordProgress(pos playtest.Vec, player, handEdited bool) {
 	m := l.current
 	if m == nil || !l.driving {
 		return
 	}
+	// Manual Play changes affect the simulation without a recorded edit step.
+	l.history.HandEdited = l.history.HandEdited || handEdited
 	m.To = l.report.Live.EndTick
 	if player && m.After != nil {
 		*m.After = pos

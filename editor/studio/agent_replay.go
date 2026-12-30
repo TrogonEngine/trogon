@@ -36,7 +36,7 @@ type agentReplay struct {
 }
 
 func newAgentReplay(e *studio, h *agentHistory) *agentReplay {
-	r := &agentReplay{e: e, flat: h.Mode == "2d", speed: 1, last: -1}
+	r := &agentReplay{e: e, liveEdit: h.HandEdited, flat: h.Mode == "2d", speed: 1, last: -1}
 	// A missing picture still has a tick. Older runs and hosts without
 	// a renderer can be reviewed using recorded positions.
 	points := map[uint64]replaySample{}
