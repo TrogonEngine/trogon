@@ -145,6 +145,9 @@ func (b Build) Run(ctx context.Context) (folder string, err error) {
 	if err := checkGameScripts(ctx, data, files); err != nil {
 		return "", err
 	}
+	if err := SyncComponents(root); err != nil {
+		return "", err
+	}
 	if !mobile {
 		b.step("Building the program", 0, 0)
 		if err := b.compile(ctx, filepath.Join(tmp, program)); err != nil {
