@@ -9,7 +9,7 @@ compiler=$(command -v "$compiler") || {
     exit 1
 }
 if [[ $compiler != /* ]]; then compiler="$PWD/$compiler"; fi
-export GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0
+export GOWORK=${GOWORK:-auto} GOTOOLCHAIN=local CGO_ENABLED=0
 goroot=$("$compiler" env GOROOT)
 if [[ ! -f "$goroot/src/runtime/trogon_heap.go" ]]; then
     echo "Missing Trogon heap support in $goroot. See tools/forks/go/README.md." >&2
