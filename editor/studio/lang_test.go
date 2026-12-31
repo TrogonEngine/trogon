@@ -99,3 +99,19 @@ func TestDeskSpeaksPortuguese(t *testing.T) {
 	}
 	s.paint(testSize)
 }
+
+func TestTerrainToolsPortuguese(t *testing.T) {
+	l := languages[langPortuguese]()
+	for from, want := range map[string]string{
+		"Move layer 2 to 1 · river": "Mover camada 2 para 1 · rio",
+		"Brush presets":             "Predefinições de pincel",
+		"Only grass":                "Somente grama",
+		"Except path":               "Exceto caminho",
+		"Terrain · sculpt":          "Terreno · escultura",
+		"16 m patches · 96 m view · 24.5 m physics": "Trechos de 16 m · visão de 96 m · física de 24.5 m",
+	} {
+		if got := l.say(from); got != want {
+			t.Errorf("%q: got %q, want %q", from, got, want)
+		}
+	}
+}
