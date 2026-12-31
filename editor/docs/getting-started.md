@@ -471,7 +471,9 @@ Choose **Add object → Camera** to add a camera that sees what you see now. Whi
 
 Choose **Add object → Terrain**. Generated ground replaces the grid, and new objects and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
 
-The scene stores the generation settings. Use the [terrain plugin](https://github.com/TrogonEngine/trogon/tree/main/worlds) in a game to reproduce the same surface, or supply your own plugin to Studio for custom colors and trees.
+With the terrain selected, open [**Terrain layers**](../../docs/guides/studio-tools.md#terrain-layers) in the inspector. Choose **Draw road**, click a few points on the ground and choose **Back to layers**. Try a river crossing the road, then move the river earlier in the list to put the road on top. **Apply to scene** makes one undo step. Press **Ctrl+S** to save the scene.
+
+Starter games load the saved terrain automatically. Supply the same [terrain plugin configuration](../../worlds/docs/edits.md#landscape-layers) to Studio and your game for custom colors, trees and base layers.
 
 ### Generated content
 

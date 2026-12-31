@@ -372,6 +372,50 @@ Studio saves working files under the project's hidden `.author` directory. Game 
 - **GPU effects** supports folder assignment, folder solo and mute in the preview, track locks and nested copies. Folder paths and locks are stored in the effect graph. Templates shared with other clips remain shared. Use `effects.Graph.Nest` for independent copies of another asset. The preview requires Vulkan.
 - **Synthesize speech** imports a WAV generated locally by eSpeak NG. Try `[en] Welcome`. Go programs can call `bake.Speech` for PCM. Install the executable on any machine that synthesizes speech.
 
+### Terrain layers
+
+In a stopped 3D scene, choose **Add object → Terrain** or select one visible, unlocked terrain. Open **Terrain layers** from the inspector or command palette. These edits live on the generated terrain in the scene. **Sculpt mesh terrain** works on a separate mesh document.
+
+Pick a brush and click the surface. One point makes a circle. Additional points extend the same stroke along a smooth curve. The orange outline shows the radius at the last point. To enter exact values, open **Control points** and type comma-separated triples of X, Z and height, such as `-12 0 80, 0 3 120, 12 0 80` for a road. Use whole metres for X, Z and radius and whole centimetres for height.
+
+| Brush | Height and settings |
+| --- | --- |
+| Draw road | Leave **Road height** blank to sample the surface at each click or enter an absolute grade. |
+| Draw river | Set a negative **Bed height** below the water level at zero. |
+| Raise or lower | Set a signed **Height change**. For example, `-75` lowers the centre by 75 cm. |
+| Paint biome | Choose grass, forest, rock, path or water. Use zero height. |
+| Plant or clear | Set **Prop name** and **Spacing**. Leave the name blank to clear matching grid sites. Use zero height. |
+
+The planting preview marks nearby sites in green when the plugin has a mesh and orange when the asset needs one. The game draws registered props. To clear every site in a brush, set spacing to 1 m.
+
+Choose **Back to layers** to add a stroke or select an existing one. Later layers act on the result of earlier ones. Try **Disable layer** or **Move earlier** to compare. **Ctrl+Z** and **Ctrl+Y** undo and redo draft changes. **Cancel** discards the draft. **Apply to scene** records the whole draft as one scene edit. Save with **Ctrl+S**.
+
+Road and river brushes change the ground and its collision. Existing generated routes keep their paths. See [Landscape layers](../../worlds/docs/edits.md#landscape-layers) for limits and game configuration.
+
+#### Review a terrain proposal with an MCP client
+
+In a development build of Studio (`-tags agentapi`), aim the camera at the area to edit and open **Terrain layers → Share terrain**. Put `mcp-bridge` alongside Studio or on your path. Choose **Copy Codex config** or **Copy Claude config** and connect a trusted local client. Remove the temporary entry after the session.
+
+`mcp-bridge -terrain DIR` exposes only the `terrain` tool. Call it with `{"op":"inspect"}` for the unsaved layers, their revision and up to 9 × 9 samples of height and biome around the camera focus, spaced 8 m apart. Use that revision to propose 1 to 16 additional layers.
+
+```json
+{
+  "op": "propose",
+  "revision": "REPLACE_WITH_CURRENT_REVISION",
+  "name": "Creek crossing",
+  "layers": [{
+    "mode": "river",
+    "radius": 3,
+    "points": [
+      {"x": -12, "z": 0, "height_cm": -150},
+      {"x": 12, "z": 1, "height_cm": -200}
+    ]
+  }]
+}
+```
+
+Sharing ends after one valid proposal or when you leave. Select a point to centre the view. Switch between **Preview proposal** and **Show original**. **Discard and return** keeps your earlier work. **Keep in draft** adds the proposal as one undoable draft change. Only **Apply to scene** changes the document.
+
 ### Snap mesh vertices
 
 Frame two loaded rigid meshes in the 3D view. Select the object or group you want to move and choose **Snap mesh vertices** from the snapping menu or command palette.
