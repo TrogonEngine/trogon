@@ -14,7 +14,7 @@ const (
 	shadowPositionStride = 3 * 4
 	shadowPackBytes      = 32 << 20
 	shadowPackLimit      = 512 << 10
-	packedMinimum        = 256
+	packedLanes          = 256
 	packedExtraBlocks    = 4096
 )
 
@@ -32,6 +32,7 @@ type shadowPack struct {
 	positions []byte
 	records   []gpuCasterBlock
 	large     []packedBatch
+	headers   []gpuCasterBlock
 }
 
 func (s *shadowPack) init(r *Renderer) bool {
@@ -145,7 +146,7 @@ func (s *shadowPack) prepare(r *Renderer) uint32 {
 		return 0
 	}
 	room := min(packedExtraBlocks, len(stream.blockData)/gpuCasterBlockSize-int(stream.active))
-	if room < packedMinimum || int(stream.active) > room {
+	if room < packedLanes || int(stream.active) > room {
 		return 0
 	}
 	pipe, ok, _ := r.ready(packedShadowKey())
@@ -188,11 +189,16 @@ func (s *shadowPack) prepare(r *Renderer) uint32 {
 		}
 	}
 	n := uint32(len(s.records))
-	// One workgroup compacts the whole projection in 256-lane strides.
-	// Reserve one header in the job table and a count before each row of draws.
-	size := n + 1
-	if size < packedMinimum || size+stream.active > uint32(room) || uint64(stream.active)+1 > r.limits.MaxComputeWorkgroupsPerDimension {
+	groups := (n + packedLanes - 1) / packedLanes
+	size := n + groups
+	if size < packedLanes || size+stream.active > uint32(room) || uint64(stream.active+groups) > r.limits.MaxComputeWorkgroupsPerDimension {
 		return 0
+	}
+	s.headers = s.headers[:0]
+	for offset := uint32(0); offset < n; offset += packedLanes {
+		count := min(n-offset, uint32(packedLanes))
+		arg := stream.active + offset + uint32(len(s.headers))
+		s.headers = append(s.headers, gpuCasterBlock{Span: [4]uint32{offset, count, arg, 0}})
 	}
 	// Reserve a private copy of the large jobs. Per-layer fallbacks
 	// still use the original mesh buffers and their unmodified ranges.
@@ -203,15 +209,17 @@ func (s *shadowPack) upload(r *Renderer) error {
 	stream := &r.gpuCasters
 	start := int(stream.active) * gpuCasterBlockSize
 	data := stream.blockData[start:]
-	base := stream.active + 1
-	header := gpuCasterBlock{Span: [4]uint32{base, uint32(len(s.records)), stream.active, 0}}
-	header.Encode(data)
-	data = data[gpuCasterBlockSize:]
+	base := stream.active + uint32(len(s.headers))
+	for _, job := range s.headers {
+		job.Span[0] += base
+		job.Encode(data)
+		data = data[gpuCasterBlockSize:]
+	}
 	for _, rec := range s.records {
 		rec.Encode(data)
 		data = data[gpuCasterBlockSize:]
 	}
-	// Place the packed large draws after the counted list. Preserve
+	// Place the packed large draws after the counted lists. Preserve
 	// the original span and output instance prefix in each GPU job.
 	copy(data[:start], stream.blockData[:start])
 	first := base + uint32(len(s.records))
@@ -223,7 +231,7 @@ func (s *shadowPack) upload(r *Renderer) error {
 	}
 	end := len(stream.blockData) - len(data) + start
 	stream.stats.PackedCandidates += uint32(len(s.records))
-	stream.stats.PackedGroups = 1
+	stream.stats.PackedGroups = uint32(len(s.headers))
 	return r.dev.WriteBuffer(stream.blocks, uint64(start), stream.blockData[start:end])
 }
 
@@ -236,7 +244,9 @@ func (s *shadowPack) draw(r *Renderer, layer int) {
 	c.SetVertexBuffer(0, s.geometry, 0)
 	c.SetIndexBuffer(s.geometry, gfx.IndexUint32, 0)
 	c.SetVertexBuffer(1, r.instBuf, 0)
-	c.MultiDrawIndexedIndirectCount(g.args, uint64(row+r.gpuCasters.active)*casterDrawBytes, uint32(len(s.records)))
+	for _, h := range s.headers {
+		c.MultiDrawIndexedIndirectCount(g.args, uint64(row+h.Span[2])*casterDrawBytes, h.Span[1])
+	}
 	if len(s.large) != 0 {
 		c.SetVertexBuffer(1, g.out, 0)
 		c.MultiDrawIndexedIndirect(g.args, uint64(row+g.extra)*casterDrawBytes, uint32(len(s.large)))

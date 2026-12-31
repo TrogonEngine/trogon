@@ -86,7 +86,7 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 			t.Skip("requires Vulkan counted draws")
 		}
 		// Distinct meshes keep the individual batches below casterLanes.
-		// Cross multiple 256-lane strides and leave a short tail.
+		// Cross multiple 256-lane groups and leave a short tail.
 		for range 18 {
 			small := s.mesh(shapes.CubeMesh())
 			for range 45 {
@@ -106,7 +106,7 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 	for _, x := range []float32{-1.45, 1.45, 500} {
 		p.Instances[1].Transform = mgl32.Translate3D(x, 6, 0).Mul4(mgl32.Scale3D(.13, .13, .13))
 		if counted {
-			// Exercise a small caster in the last stride independently of the
+			// Exercise a small caster in the last group independently of the
 			// first one. Missing the tail must differ from the serial image.
 			p.Instances[largeStart-1].Transform = mgl32.Translate3D(-x, 6, -.4).Mul4(mgl32.Scale3D(.24, .12, .22))
 			p.Instances[largeStart].Transform = mgl32.Translate3D(-x, 6, .4).Mul4(mgl32.Scale3D(.25, .2, .15))
@@ -121,7 +121,7 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 			if len(s.r.packedShadows.large) != 1 || s.r.packedShadows.large[0].baseVertex == 0 {
 				t.Fatalf("large batch missing from packed geometry: %v", s.r.packedShadows.large)
 			}
-			if st := s.r.GPUShadowStats(); st.PackedCandidates != 811 || st.PackedGroups != 1 {
+			if st := s.r.GPUShadowStats(); st.PackedCandidates != 811 || st.PackedGroups != 4 {
 				t.Fatalf("counted path inactive: %+v", st)
 			}
 		}
