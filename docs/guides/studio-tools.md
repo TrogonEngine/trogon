@@ -392,6 +392,8 @@ The planting preview marks nearby sites in green when the plugin has a mesh and 
 
 Choose **Back to layers** to add a stroke or select an existing one. Later layers act on the result of earlier ones. Try **Disable layer** or **Move earlier** to compare. **Ctrl+Z** and **Ctrl+Y** undo and redo draft changes. **Cancel** discards the draft. **Apply to scene** records the whole draft as one scene edit. Save with **Ctrl+S**.
 
+Choose **Save brush preset** to keep the current settings in your personal Studio folder. Give each preset a unique name. It remembers the radius, biome mask, next point height and any painting or planting settings. Control points and disabled state stay with the original layer. In any project, open **Terrain layers → Brush presets** and choose a name to start a fresh stroke. The scene stays unchanged until you draw and apply the draft.
+
 Road and river brushes change the ground and its collision. Existing generated routes keep their paths. See [Landscape layers](../../worlds/docs/edits.md#landscape-layers) for limits and game configuration.
 
 #### Review a terrain proposal with an MCP client

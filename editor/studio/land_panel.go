@@ -101,12 +101,7 @@ func (d *landscapePanel) replace(l terrain.Layer) error {
 	if index < 0 {
 		if len(l.Points) == 0 {
 			// A tool with no points is just a brush setting.
-			check := l
-			check.Points = []terrain.ControlPoint{{}}
-			if l.Mode == "river" {
-				check.Points[0].HeightCM = -1
-			}
-			if _, err := terrain.CompileLandscape([]terrain.Layer{check}); err != nil {
+			if err := (terrainBrushPreset{Brush: l, Height: d.height}).validate(); err != nil {
 				return err
 			}
 			d.brush = l

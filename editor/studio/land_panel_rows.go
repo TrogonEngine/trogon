@@ -40,6 +40,9 @@ func (d *landscapePanel) rows(string) []sheetRow {
 		} {
 			add(tool.label, "", func() { d.selectLayer(-1, tool.layer) })
 		}
+		if d.e.userDir != "" {
+			add("Brush presets", "Personal", d.chooseBrush)
+		}
 		d.addShareRow(add)
 		if len(d.layers) > 0 {
 			rows = append(rows, sheetRow{heading: true, label: "Layers in application order"})
@@ -165,6 +168,9 @@ func (d *landscapePanel) rows(string) []sheetRow {
 				density = 100
 			}
 			integer("Site density", "%", density, 100, func(n int32) { l.Density = n })
+		}
+		if d.e.userDir != "" {
+			add("Save brush preset", "Settings only", d.saveBrush)
 		}
 		if d.active >= 0 {
 			if len(l.Points) > 1 {
