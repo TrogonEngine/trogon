@@ -400,6 +400,20 @@ One clip can hold a main set of tracks and up to 63 named targets. For example, 
 2. Open the same clip on the lamp. Choose **Animation target → lamp**, then **Choose field** to add the lamp's intensity. Remove the initial position track if the lamp should stay where it is. Save and reopen to attach **lamp**.
 3. Give both objects the same loop and ping-pong settings for synchronized playback. Studio remembers the target on each scene object. Other scenes can reuse the file with different objects.
 
+#### Review an unsaved animation with an MCP client
+
+In a development build of Studio (`-tags agentapi`), open **Animate object → Share animation**. Install `mcp-bridge` alongside Studio or on your path. Use **Copy Codex config** or **Copy Claude config** to connect a trusted local client while this panel stays open. Each session has a fresh private directory. Remove the temporary client entry when you finish.
+
+The command `mcp-bridge -animation DIR` exposes only the `animation` tool. Call it with `{"op":"inspect"}` to read the selected target's tracks, cues, timing and revision. To propose a change to a position track, copy the returned revision and use zero-based track and frame numbers.
+
+```json
+{"op":"propose","revision":"REPLACE_WITH_CURRENT_REVISION","name":"Gentle lift","keys":[{"track":0,"frame":15,"value":[0,1,0]}]}
+```
+
+A proposal can insert, replace or delete up to 256 keys on existing tracks. Use `"delete":true` without a value to remove a key. Replacing a value keeps its easing. Sharing ends when Studio receives a proposal or you leave the panel.
+
+Review the changes and choose **Compare with current animation**. Studio checks component types and ranges before showing the new variation. Choose **Restore this track** or **Restore entire variation** to apply it. Undo restores your previous edits. Save separately to write the clip.
+
 #### Send cues to Go gameplay
 
 Move to a frame, open **Gameplay cues**, choose **Add cue** and name it, for example `gate_open`. Select it again to edit the frame, JSON arguments or **Also on return**. The traces list events for a single pass and a loop. Select a trace entry to inspect that pose. Scrubbing never runs game code.
