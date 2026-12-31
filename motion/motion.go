@@ -24,11 +24,13 @@ import (
 type Document struct {
 	Width, Height, FPS, Frames int
 	Layers                     []Layer
+	Events                     []Event `json:",omitempty"`
 }
 
 // Kind is text, box, path (a closed polygon) or image (a project PNG).
 // Paths and boxes have a local Width and Height. Size is text height in px.
 type Layer struct {
+	Parameter           string `json:",omitempty"`
 	Kind, Text, File    string
 	Width, Height, Size int
 	Color               color.NRGBA
@@ -138,6 +140,10 @@ func (d Document) Compile(files fs.FS) (*Canvas, error) {
 	if !valid(d.Width, d.Height) || d.FPS < 1 || d.FPS > 120 || d.Frames < 1 || d.Frames > 36000 || len(d.Layers) < 1 || len(d.Layers) > 128 {
 		return nil, errors.New("invalid canvas, timing or layer count")
 	}
+	if err := d.validateNames(); err != nil {
+		return nil, err
+	}
+	// Studio edits keys while dragging. Playback takes a separate snapshot.
 	c := &Canvas{doc: d}
 	pixels := 0
 	for i, l := range d.Layers {

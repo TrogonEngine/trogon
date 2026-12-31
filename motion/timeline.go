@@ -48,6 +48,7 @@ func (l Layer) Clone() Layer {
 }
 
 func (d Document) Clone() Document {
+	d.Events = slices.Clone(d.Events)
 	d.Layers = slices.Clone(d.Layers)
 	for i, l := range d.Layers {
 		d.Layers[i] = l.Clone()
