@@ -8,10 +8,11 @@ import (
 )
 
 // The grid stores the refracted directions and spatial phases once. Only
-// eight time phases and the wind attenuation change between submissions.
+// phases, packet origins and the wind attenuation vary between submissions.
 // The GPU also evaluates wakes. Go callbacks remain on the host.
 const swellBytes = 16 * (1 + 2*waveCount)
-const swellFrameBytes = swellBytes + 16*(1+3*maxWakes)
+const maxSwellHulls = 8
+const swellFrameBytes = swellBytes + 16*(1+3*maxWakes+4*maxSwellHulls)
 
 type swellPass struct {
 	layout      gfx.BindGroupLayoutID
@@ -23,6 +24,9 @@ type swellPass struct {
 	field       *WaveRefraction
 	center, min mgl32.Vec2
 	failed      bool
+	resident    bool
+	revision    uint64
+	samples     []float32
 }
 
 func (g *swellPass) free(r *Renderer) {
@@ -80,7 +84,18 @@ func (o *Ocean) prepareSwell(m *mesh, f OceanFrame) bool {
 			return false
 		}
 	}
-	if g.field != b.field || g.min != b.min || g.center != b.center {
+	// The fourth grid component is unused by the phase tables. Bake
+	// elevations there and keep a matching immutable slice for HeightAt.
+	resident := (f.Bed == nil || f.BedRevision != 0) && (f.Waterline == nil || len(f.Hulls) > 0)
+	var revision uint64
+	if resident && f.Bed != nil {
+		revision = f.BedRevision
+	}
+	if g.field != b.field || g.min != b.min || g.center != b.center || revision != g.revision {
+		var samples []float32
+		if revision != 0 {
+			samples = make([]float32, n)
+		}
 		data := make([]float32, n*swellBytes/4)
 		for j, z := range o.axis {
 			for i, x := range o.axis {
@@ -88,13 +103,20 @@ func (o *Ocean) prepareSwell(m *mesh, f OceanFrame) bool {
 				v := data[index*(swellBytes/4):]
 				r2 := float64(x*x + z*z)
 				v[0], v[1], v[2] = x, z, float32(max(0, 1-r2/110000))
+				if samples != nil {
+					v[3] = f.Bed(f.Center[0]+x, f.Center[2]+z)
+					samples[index] = v[3]
+				}
 				for l, w := range o.waves {
 					a := &b.bends[index][l]
 					sn, cs := math.Sincos((float64(x)*w.x + float64(z)*w.z) * w.k)
 					k := 4 + 8*l
+					if o.shoreBreak {
+						v[k+6], v[k+7] = w.packetUV(x, z, a.delay)
+					}
 					v[k], v[k+1] = float32(sn*a.cos+cs*a.sin), float32(cs*a.cos-sn*a.sin)
 					v[k+2], v[k+3] = float32(a.x), float32(a.z)
-					v[k+4], v[k+5] = float32(a.k), float32(max(0, 1-r2*a.k*a.k/6300))
+					v[k+4], v[k+5] = float32(a.k), float32(a.gain*max(0, 1-r2*a.k*a.k/6300))
 				}
 			}
 		}
@@ -103,14 +125,25 @@ func (o *Ocean) prepareSwell(m *mesh, f OceanFrame) bool {
 			return false
 		}
 		g.field, g.min, g.center = b.field, b.min, b.center
+		g.samples, g.revision = samples, revision
 	}
+	g.resident = resident
 	g.params[0], g.params[1] = float32(n), float32(o.chop)
 	for i, w := range o.waves {
 		sn, cs := math.Sincos(o.phase(w, f))
 		k := 4 * (i + 1)
 		g.params[k], g.params[k+1], g.params[k+2] = float32(sn), float32(cs), float32(w.at(f.Calm))
+		if o.shoreBreak {
+			w.placePacket(f)
+			// A positive 23-bit key fits exactly in the spare float lane.
+			g.params[k+3] = float32(w.key) + 1
+			g.params[k+4*waveCount+2], g.params[k+4*waveCount+3] = w.along, w.across
+		}
 		k += 4 * waveCount
 		g.params[k], g.params[k+1] = float32(w.lagCos), float32(w.lagSin)
+	}
+	if !o.shoreBreak {
+		g.params[7] = 0
 	}
 	g.params[2], g.params[3] = float32(len(f.Wakes)), 0
 	if f.Bed != nil {
@@ -118,6 +151,12 @@ func (o *Ocean) prepareSwell(m *mesh, f OceanFrame) bool {
 	}
 	k := swellBytes / 4
 	copy(g.params[k:], f.Center[:])
+	// A negative count denotes a host-supplied contact lane. Zero is
+	// resident open water and must overwrite the previous frame's foam.
+	g.params[k+3] = -1
+	if resident {
+		g.params[k+3] = float32(len(f.Hulls))
+	}
 	k += 4
 	for _, w := range f.Wakes {
 		copy(g.params[k:], w.Position[:])
@@ -125,6 +164,17 @@ func (o *Ocean) prepareSwell(m *mesh, f OceanFrame) bool {
 		g.params[k+4], g.params[k+5], g.params[k+6], g.params[k+7] = w.Radius, w.Age, w.Velocity.Len(), w.Amplitude
 		g.params[k+8] = wakeExtent(w)
 		k += 12
+	}
+	if resident {
+		for i := range f.Hulls {
+			h := &f.Hulls[i]
+			copy(g.params[k:], h.Center[:])
+			copy(g.params[k+2:], h.Along[:])
+			g.params[k+4], g.params[k+5], g.params[k+6], g.params[k+7] = h.HalfLength, h.DistanceScale, h.HalfBeam, h.Clip
+			copy(g.params[k+8:], h.Stern[:])
+			copy(g.params[k+12:], h.Bow[:])
+			k += 16
+		}
 	}
 	return r.dev.WriteBuffer(g.frame, 0, uploadBytes(g.params[:k])) == nil
 }
@@ -158,22 +208,36 @@ func (w swell) at(calm float32) float64 {
 // Snapshot only the host inputs needed for exact floating point queries.
 // This keeps HeightAt independent of the GPU queue and the caller's slices.
 type swellSurface struct {
-	field   *WaveRefraction
-	bends   [][waveCount]waveBend
-	columns [][waveCount]wavePhase
-	waves   [waveCount]swell
-	wakes   []Wake
-	center  mgl32.Vec3
-	bed     bool
+	field    *WaveRefraction
+	bends    [][waveCount]waveBend
+	columns  [][waveCount]wavePhase
+	waves    [waveCount]swell
+	wakes    []Wake
+	center   mgl32.Vec3
+	bed      bool
+	samples  []float32
+	resident bool
+	hulls    waterlineHulls
+}
+
+func (h *swellSurface) bedAt(index int, data []byte) float32 {
+	if h.samples != nil {
+		return h.samples[index]
+	}
+	return readStreamFloat(data[24:])
 }
 
 func (h *swellSurface) set(o *Ocean, f OceanFrame) {
+	h.samples, h.hulls, h.resident = nil, h.hulls[:0], false
 	h.center, h.bed, h.field = f.Center, f.Bed != nil, f.Refraction
 	h.wakes = append(h.wakes[:0], f.Wakes...)
 	h.columns = append(h.columns[:0], o.columns...)
 	h.bends, h.waves = o.refraction.bends, o.waves
 	for i, w := range o.waves {
 		h.waves[i].height = w.at(f.Calm)
+		if o.shoreBreak {
+			h.waves[i].placePacket(f)
+		}
 	}
 }
 
@@ -220,20 +284,26 @@ func (h *swellSurface) displacement(o *Ocean, index int, bed float32, horizontal
 		depth = level - bed
 	}
 	r2 := float64(x*x + z*z)
-	amount := float64(min(1, max(.025, .14+depth*.53))) * max(0, 1-r2/110000)
+	amount, sharp := o.shoreProfile(depth)
+	amount *= max(0, 1-r2/110000)
 	var dx, y, dz float64
 	for l, w := range h.waves {
 		a, v := h.columns[i][l], &h.bends[index][l]
 		sn, cs := o.rowPhases[j][l].sin, o.rowPhases[j][l].cos
 		s, c := a.sin*cs+a.cos*sn, a.cos*cs-a.sin*sn
 		s, c = s*v.cos+c*v.sin, c*v.cos-s*v.sin
-		height := w.height * amount * max(0, 1-r2*v.k*v.k/6300)
+		amp := 1.0
+		if o.shoreBreak {
+			s, c, amp = w.packet(x, z, v.delay, s, c)
+		}
+		height := w.height * (v.gain * amp) * amount * max(0, 1-r2*v.k*v.k/6300)
 		dx += v.x * height * c * o.chop
 		dz += v.z * height * c * o.chop
-		y += height * s
+		shape, _ := shoreShape(s, c, sharp)
+		y += height * shape
 	}
 	if !horizontalOnly && y < 0 && depth < 12 {
-		q := y / max(.035, float64(depth)*.77)
+		q := y / o.troughLimit(depth)
 		y *= 1 / math.Sqrt(1+q*q)
 	}
 	return mgl32.Vec3{float32(dx), float32(y + float64(level-h.center[1])), float32(dz)}
@@ -248,6 +318,10 @@ func (o *Ocean) restoreSwell() {
 	host.waves = o.surface.waves
 	host.refraction.bends = o.surface.bends
 	host.refraction.ready = true
-	host.fillRows(OceanFrame{Center: o.center, Refraction: o.surface.field, Wakes: o.surface.wakes}, 0, len(host.axis), true)
+	f := OceanFrame{Center: o.center, Refraction: o.surface.field, Wakes: o.surface.wakes}
+	if len(o.surface.hulls) > 0 {
+		f.Waterline = o.surface.hulls.edge
+	}
+	host.fillRows(f, 0, len(host.axis), true)
 	o.surface.bends = nil
 }

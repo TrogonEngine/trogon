@@ -118,7 +118,16 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
     let phase = vec2<f32>(dot(p,vec2<f32>(167.0,58.0)),dot(p,vec2<f32>(241.0,-128.0)));
     let resolved = vec2<f32>(1.0)-smoothstep(vec2<f32>(0.19),vec2<f32>(0.52),fwidth(phase));
     let wave = cos(6.2831853*(phase-vec2<f32>(266.0,330.0)*t)+chop.xy*3.2)*resolved;
-    let local = slopes + wave.x*vec2<f32>(0.048,0.017) + wave.y*vec2<f32>(0.036,-0.019);
+    // Crosswind ripples lose coherence near a breaking front.
+    var wavelet = wave;
+    if material.alpha.z < 0.0 {
+        let group = 0.60*chop.w + 0.40*a.w;
+        let modulated = 6.2831853*(phase-vec2<f32>(266.0,330.0)*t)
+                        + (chop.xy-0.5)*5.2 + (a.yx-0.5)*2.6 + vec2<f32>(6.2,-4.8)*group;
+        wavelet = cos(modulated)*resolved*(0.18+0.71*smoothstep(0.26,0.71,group))
+                  * smoothstep(0.02,0.48,depth);
+    }
+    let local = slopes + wavelet.x*vec2<f32>(0.048,0.017) + wavelet.y*vec2<f32>(0.036,-0.019);
 #ifdef TROGON_SEA
     var ripple = -water.slope;
 #else
@@ -320,7 +329,11 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
     let thick = smoothstep(0.1,1.5+soft,water.foam+0.5*fray);
     let breaker = max(thin*(0.22+0.4*lace)*(1.0-thick)+thick*(0.66+0.34*lace),trail*(0.065+0.79*lace));
 #else
-    let breaker = front*(0.54+0.48*lace)+trail*(0.065+0.79*lace);
+    var breaker = front*(0.54+0.48*lace)+trail*(0.065+0.79*lace);
+    if material.alpha.z < 0.0 {
+        // Let shallow breaking depend on depth and the direction of the face.
+        breaker *= smoothstep(0.42,1.12,depth);
+    }
 #endif
     // The leading edge follows the beach contour. The swash behind
     // it forms broken parallel ribbons as the water recedes.
@@ -340,7 +353,35 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
     // A simulated pool can be shallow and still. Use advected foam for
     // the moving front and keep procedural swash at the water's edge.
     let surf = 1.0-smoothstep(0.035,0.20,ground.water.y);
-    let foam = clamp(max(ground.film.z*lace,max(hull,max(breaker,fringe+(1.0-fringe)*wash*surf))),0.0,1.0);
+    var sheet = fringe+(1.0-fringe)*wash*surf;
+    if material.alpha.z<0.0 {
+        // Swash follows the actual front of a shoaling crest. The
+        // phase-lagged curvature keeps a broken trail on the backwash.
+        // Wind ripples only roughen the outline of the moving front.
+        let lift = v.water.w-v.level;
+        let still_depth = max(0.0,v.water.x-lift);
+        let shoreward = dot(normalize(v.normal).xz,wind);
+        // Incipient breaking depends on the crest height relative to
+        // still water depth. Windward faces drain instead of whitening.
+        let relative = (lift + 0.19*crest) / max(0.14,still_depth);
+        let loaded = smoothstep(0.17,0.53,relative+0.23*(grain-0.5));
+        let facing = smoothstep(-0.068,0.21,shoreward+0.25*crest);
+        let steep = loaded * (0.18+0.82*facing);
+        let rolling = 1.0-smoothstep(0.40,1.04,still_depth);
+        let edge = (1.0-smoothstep(0.001,0.063,runup))*smoothstep(-0.052,0.044,lift);
+        let retreat = smoothstep(0.024,0.165,v.water.z)*smoothstep(-0.097,0.039,lift);
+        let islands = smoothstep(0.32,0.79,0.39*chop.w+0.33*b.w+0.28*grain);
+        // Fine bubbles drift more slowly than the crest. Tear up
+        // broad sheets to leave windows of clear water over the rocks.
+        let spray_uv = vec2<f32>(p.x+p.y,p.y-p.x)*153.0-vec2<f32>(26.0,-21.0)*t;
+        let spume = textureSampleLevel(normal_tex,material_sampler,spray_uv+warp*2.6,lod+7.58);
+        let gaps = 0.38*islands+0.29*channels+0.33*spume.w;
+        let pockets = smoothstep(0.21,0.91,0.52*lace+0.29*spume.z+0.55*gaps);
+        let comb = steep*(0.17+0.83*pockets)*(0.52+0.48*gaps);
+        let remnant = retreat*(0.028+0.34*pockets)*(0.18+0.82*gaps);
+        sheet = clamp(rolling*(comb+remnant)+edge*(0.05+0.32*pockets),0.0,0.91);
+    }
+    let foam = clamp(max(ground.film.z*lace,max(hull,max(breaker,sheet))),0.0,1.0);
     let white = ambient*vec3<f32>(0.69,0.87,0.93)*(0.72+0.28*grain)+warm*(0.12+0.8*max(0.0,dot(n,light)));
     color = mix(color, white*diffuse, foam*(1.0-frozen));
     // Keep the underlying water visible at the thin edge. Scattering
@@ -368,6 +409,67 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
 #else
     color = mix(color, horizon, smoothstep(120.0,1050.0,d));
 #endif
-    return vec4<f32>(max(color,vec3<f32>(0.0)),1.0);
+    // Composite against the lit bed already in the colour target. In the
+    // last few centimetres the film thins to nothing. Grazing views keep
+    // more reflection and a breaking crest scatters even in clear water.
+    var opacity = 1.0;
+    if material.alpha.z < 0.0 && depth < 3.8 {
+        let film = smoothstep(0.001,0.041,depth);
+        let path_length = depth/(0.69+0.31*abs(view.y));
+        let density = 1.0-exp(-0.71*path_length);
+        let veil = clamp(foam*(0.59+0.40*lace)+0.66*fresnel+cover,0.0,1.0);
+        // Bright glints remain visible through an otherwise clear film.
+        let sheen = smoothstep(0.015,0.24,depth)*(0.09+0.19*grazing+0.10*chop.w);
+        let surface = clamp(veil+sheen+0.35*glitter,0.0,1.0);
+        opacity = mix(film*(density+(1.0-density)*surface),1.0,smoothstep(0.84,1.92,depth));
+        // The shallow column casts less of an ocean tint over warm sand.
+        // Retain the reflection of the sky at grazing angles.
+        let neutral = vec3<f32>(dot(color,vec3<f32>(0.213,0.715,0.072)));
+        let clear = (1.0-smoothstep(0.22,3.8,depth))*(1.0-0.68*fresnel);
+        color = mix(color,neutral*vec3<f32>(0.89,1.01,1.04),0.48*clear);
+
+        // The same HDR snapshot that supplies glass carries opaque depth
+        // in alpha. Fall back to forward blending when it is unavailable.
+        if depth<2.0 && frame.camera_pos.w<0.5 && d<48.0 &&
+           all(textureDimensions(rt_reflections)==vec2<u32>(frame.target_size.xy)) {
+            let floor_pixel = textureLoad(rt_reflections,vec2<i32>(v.clip.xy),0);
+            if floor_pixel.a>0.0 && floor_pixel.a<v.clip.z {
+                // Reconstruct the separation along the incident ray. A
+                // rock near the surface should barely move, even when the
+                // sand behind it is strongly distorted.
+                let floor_pos = frame.inv_proj*vec4<f32>(0.0,0.0,floor_pixel.a,1.0);
+                let gap = max(0.0,-floor_pos.z/max(1e-6,floor_pos.w)-view_depth);
+                let path = min(1.8,min(gap*d/max(0.02,view_depth),depth/max(0.57,view.y)));
+                let through = refract(-view,n,0.7502);
+                let flat_ray = refract(-view,vec3<f32>(0.0,1.0,0.0),0.7502);
+                // Retain a little of the calm interface's apparent lift.
+                // Most of the shift follows the local swell and ripples.
+                let exit_point = v.world+path*(through-0.83*(flat_ray+view));
+                let proj = frame.view_proj*vec4<f32>(exit_point,1.0);
+                let uv = proj.xy/max(0.001,proj.w)*vec2<f32>(0.5,-0.5)+0.5;
+                let delta = uv*frame.viewport.xy-v.clip.xy;
+                let at = v.clip.xy+delta*inverseSqrt(1.0+dot(delta,delta)/1600.0);
+                let margin = min(at,frame.viewport.xy-at);
+                let inside = smoothstep(0.0,8.0,min(margin.x,margin.y));
+                let hit = textureSampleLevel(rt_reflections,clamp_sampler,target_uv(at),0.0);
+                // Reject the sky, boats, and the dry side of an outcrop.
+                if hit.a>0.0 && hit.a<v.clip.z && inside>0.0 {
+                    let relative = (v.clip.z-hit.a)/max(v.clip.z-floor_pixel.a,1e-7);
+                    let weight = inside*smoothstep(0.0,0.4,relative)*(1.0-smoothstep(28.0,48.0,d));
+                    let trans = exp(-vec3<f32>(0.45,0.13,0.06)*path);
+                    let bottom = mix(floor_pixel.rgb,hit.rgb,weight)*trans;
+                    // Pin tiny bubbles to the actual rock silhouette. A
+                    // rising front entrains air, then leaves broken pockets.
+                    let skim = 1.0-smoothstep(0.028,0.22,gap+0.11*(grain-0.5));
+                    let churning = smoothstep(0.005,0.115,v.water.w-v.level+0.48*crest+0.28*v.water.z);
+                    let air = skim*churning*smoothstep(0.26,0.93,lace+0.22*channels);
+                    let water_color = mix(bottom,color,opacity);
+                    color = mix(water_color,white*diffuse,0.62*air*(1.0-foam)*film);
+                    opacity = 1.0;
+                }
+            }
+        }
+    }
+    return vec4<f32>(max(color,vec3<f32>(0.0)),opacity);
 #endif
 }

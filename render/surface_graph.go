@@ -180,6 +180,12 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		return "", err
 	}
 	helpers += more.helpers
+	if s.OceanCaustics {
+		focus, _ := builtinFile("shoal_light.wgsl")
+		helpers += "\n" + focus
+		const sun = "let sun_l = -frame.sun_dir.xyz;"
+		src = strings.Replace(src, sun, sun+"\n    sun_focus *= shoal_light(in.world, sun_l, view_dist);", 1)
+	}
 	if s.Field != nil {
 		helpers += "\n" + surfaceFieldCode(s.Field)
 		more.graph += "let field_sun = field_shadow(in.world,geometric,-frame.sun_dir.xyz);\nlet field_ambient = field_ao(in.world,geometric);\nocclusion *= field_ambient;\n"

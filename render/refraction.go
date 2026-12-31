@@ -20,14 +20,14 @@ func (t *viewTargets) resolveScene(c *gfx.CommandList) {
 	}
 }
 
-// Glass needs transmitted colour and thin cables need the radiance
-// behind their edges. Both can share the opaque snapshot and binding.
+// Glass, the translucent coastal ocean and thin cables share a snapshot.
+// Only glass needs another snapshot between successive transparent layers.
 func (r *Renderer) prepareTransmission(ctx *gfx.PassContext) error {
 	t := r.cur
 	t.transparentGroup = t.litGroup
 	for _, b := range r.blended {
 		mat, ok := r.material(b.material)
-		if !ok || !mat.refractive && mat.lit.Shader != cableShader {
+		if !ok || !mat.refractive && mat.lit.Shader != cableShader && mat.lit.Shader != oceanShader {
 			continue
 		}
 		// Offscreen glass and cables can cast shadows or appear in a
