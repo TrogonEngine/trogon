@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/editor/motion"
+	"github.com/trogonengine/trogon/motion"
 )
 
 func TestMotionDesk(t *testing.T) {

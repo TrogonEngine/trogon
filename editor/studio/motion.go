@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/trogonengine/trogon/editor/motion"
+	"github.com/trogonengine/trogon/motion"
 )
 
 type motionState struct {

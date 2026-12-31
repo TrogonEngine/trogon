@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/trogon/editor/motion"
+	"github.com/trogonengine/trogon/motion"
 )
 
 func (m *motionDesk) rows(string) []sheetRow {
