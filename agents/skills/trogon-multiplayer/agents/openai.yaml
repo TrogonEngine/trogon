@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Multiplayer"
+  short_description: "Implement and test networked Trogon games"
+  default_prompt: "Use $trogon-multiplayer to test whether both players agree after a reconnection."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Assets and Animation"
+  short_description: "Bake game content and wire animation and sound"
+  default_prompt: "Use $trogon-assets to validate this asset tree and build a game pack."

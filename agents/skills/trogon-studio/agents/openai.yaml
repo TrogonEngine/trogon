@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Studio"
+  short_description: "Author scenes, prefabs, screens and gameplay graphs"
+  default_prompt: "Use $trogon-studio to add a small HUD to the existing scene and verify it in Play."

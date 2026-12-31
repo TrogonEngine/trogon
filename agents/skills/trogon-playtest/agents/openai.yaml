@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Playtesting and Profiling"
+  short_description: "Reproduce gameplay failures and measure frame costs"
+  default_prompt: "Use $trogon-playtest to reproduce the stuck player and save a regression test."

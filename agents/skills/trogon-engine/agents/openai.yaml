@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Engine"
+  short_description: "Start a game, select the SDK and search Trogon APIs"
+  default_prompt: "Use $trogon-engine to create a local game with a tested first route."
