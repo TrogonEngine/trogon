@@ -26,9 +26,10 @@ const MaxObjects = 1024
 type components = map[string]map[string]json.RawMessage
 
 type Plan struct {
-	Name     string
-	Commands []agent.BatchCommand
-	sources  luatool.Sources
+	Name       string
+	Commands   []agent.BatchCommand
+	Parameters []Parameter
+	sources    luatool.Sources
 }
 
 func Libraries(root *os.Root) (fs.FS, error) {
@@ -69,6 +70,10 @@ func List(dir string) ([]string, error) {
 }
 
 func InProject(ctx context.Context, dir, name string) (*Plan, error) {
+	return InProjectWithInputs(ctx, dir, name, nil)
+}
+
+func InProjectWithInputs(ctx context.Context, dir, name string, inputs Inputs) (*Plan, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
@@ -78,7 +83,7 @@ func InProject(ctx context.Context, dir, name string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Run(ctx, files, name)
+	return RunWithInputs(ctx, files, name, inputs)
 }
 
 func (p *Plan) Check(dir string) error {
@@ -115,6 +120,10 @@ type scene struct {
 // Run accepts place(name, x, y, z [, componentJSON [, key]]) and
 // spawn(componentJSON [, key]). A field {"$ref":"key"} links two spawns.
 func Run(ctx context.Context, files fs.FS, name string) (*Plan, error) {
+	return RunWithInputs(ctx, files, name, nil)
+}
+
+func RunWithInputs(ctx context.Context, files fs.FS, name string, inputs Inputs) (*Plan, error) {
 	p := &Plan{Name: name}
 	ids := map[string]uuid.UUID{}
 	total := 0
@@ -187,9 +196,17 @@ func Run(ctx context.Context, files fs.FS, name string) (*Plan, error) {
 			return 0
 		}
 	}
-	src, err := luatool.Run(ctx, files, name, map[string]lua.LGFunction{"place": spawn(true), "spawn": spawn(false)})
+	seen := map[string]bool{}
+	src, err := luatool.Run(ctx, files, name, map[string]lua.LGFunction{
+		"place": spawn(true), "spawn": spawn(false), "input": p.input(inputs, seen),
+	})
 	if err != nil {
 		return nil, err
+	}
+	for key := range inputs {
+		if !seen[key] {
+			return nil, fmt.Errorf("unknown placement input %q", key)
+		}
 	}
 	if len(objects) == 0 {
 		return nil, errors.New("the script placed no objects")

@@ -87,13 +87,18 @@ func Record(types *world.Types, entities []world.SceneEntity) (string, error) {
 	return out.String(), nil
 }
 
-const Example = `-- Make a row. Edit the spacing or call row again to build another level.
+const Example = `-- Change these fields in the placement preview.
+local count = input("count", 4, 1, 1024, true)
+local spacing = input("spacing", 2, 0, 1000)
+local label = input("label", "Marker")
+local reverse = input("reverse", false)
+if reverse then spacing = -spacing end
 local function row(count, y)
     for i = 1, count do
-        place("Marker " .. i, (i - 1) * 2, y, 0)
+        place(label .. " " .. i, (i - 1) * spacing, y, 0)
     end
 end
-row(4, 0)
+row(count, 0)
 `
 
 // Create writes a new editable tool without replacing an existing one.
