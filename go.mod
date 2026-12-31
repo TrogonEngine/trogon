@@ -26,7 +26,6 @@ require (
 	github.com/trogonengine/shader v0.22.9-0.20261224184219-0667a3184d7b
 	github.com/trogonengine/ui v0.0.0-20261224181037-f2d3c7070044
 	github.com/trogonengine/ui/style v0.0.0-20261224003109-4bb281aba238
-	github.com/yuin/gopher-lua v1.1.2
 	golang.org/x/image v0.45.0
 	golang.org/x/mod v0.38.0
 	golang.org/x/sys v0.47.0
