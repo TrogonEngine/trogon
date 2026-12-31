@@ -13,6 +13,7 @@ func flowCommands() []command {
 		{id: "code.component", label: "New Go component", group: "File", where: everywhere, run: (*studio).askNewComponent, off: (*studio).canNewComponent},
 		{id: "code.rescan", label: "Refresh Go components", group: "File", where: inScene, run: func(e *studio) { e.refreshComponents(true) }, off: (*studio).canNewComponent},
 		{id: "code.placement", label: "Lua placement tools", group: "File", where: inScene, run: (*studio).placementTools, off: (*studio).canPlaceScript},
+		{id: "code.workspaces", label: "Extension workspaces", group: "File", where: inScene, run: (*studio).chooseWorkspace, off: (*studio).canOpenWorkspace},
 		{id: "game.build", label: "Build game", group: "File", where: everywhere, run: (*studio).openBuild, off: (*studio).canBuildGame},
 		{id: "game.sound", label: "Check the sound", group: "File", where: everywhere, run: (*studio).openSoundCheck, off: (*studio).canCheckSound},
 	}...)

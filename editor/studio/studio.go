@@ -72,7 +72,8 @@ type Config struct {
 	Recover    bool   // reopen the last session and replay unsaved edits
 	// Plugins are composed into the app after Studio's own. One that
 	// registers an extension.Command in Build gets a button under
-	// Extensions. Use extension.Settings to add project settings pages.
+	// Extensions. Use extension.Settings for project settings pages and
+	// extension.Workspaces to add full-window tools.
 	Plugins []core.Plugin
 	// OptionalPlugins are trusted plugins the project may disable on restart.
 	// Plugins above and Studio's built-ins are always required.
@@ -263,6 +264,8 @@ type studio struct {
 	hearing              soundCheck
 	tester               agentTester
 	commands             *extension.Registry
+	workspaces           []extension.Workspace
+	activeWorkspace      *extension.Panel
 	assetPanel           *assetPanel
 	tree                 treeState
 	dropped              []string // files dropped on the window, waiting to be imported
@@ -433,6 +436,7 @@ func (e *studio) Init(a *core.App) error {
 		return err
 	}
 	e.commands = extension.Commands(a)
+	e.workspaces = extension.Workspaces(a).List()
 	if e.game.export != nil {
 		if err := e.registerExport(a); err != nil {
 			return err
@@ -833,6 +837,7 @@ func (e *studio) present(out image.Point) error {
 
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
+	e.releaseWorkspace()
 	runtimeErr := e.stopRuntimeMCP()
 	saveErr := e.endSave()
 	e.leaveCameras(true)
