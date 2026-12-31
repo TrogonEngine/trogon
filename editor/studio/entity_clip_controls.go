@@ -105,6 +105,7 @@ func (d *clipDesk) rows(string) []sheetRow {
 			return d.change(false, func() { d.clip.FPS, d.clip.Frames = fps, frames; d.frame = min(d.frame, frames-1) })
 		})
 	})
+	add("Ping-pong", map[bool]string{true: "On · Return to start", false: "Off · Forward only"}[d.pingPong], func() { d.pause(); d.pingPong = !d.pingPong })
 	add("Onion skins", map[bool]string{true: "On", false: "Off"}[d.ghosts], func() { d.ghosts = !d.ghosts })
 	add("Drag plane", []string{"View", "XZ", "XY", "YZ"}[d.plane], func() { d.plane = (d.plane + 1) % 4 })
 	t := d.track()

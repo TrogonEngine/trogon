@@ -30,7 +30,7 @@ type clipDesk struct {
 	undo, redo                 []clipState
 	start                      time.Time
 	from                       int
-	ghosts                     bool
+	ghosts, pingPong           bool
 	layer                      *image.RGBA
 	dragging, scrubbing, moved bool
 	plane                      int
@@ -146,7 +146,7 @@ func (d *clipDesk) advance(now time.Time) bool {
 	if d.start.IsZero() {
 		return false
 	}
-	f := (d.from + d.bound.FrameAt(now.Sub(d.start), true)) % d.clip.Frames
+	f := d.bound.FrameFrom(d.from, now.Sub(d.start), entity.Playback{Loop: true, PingPong: d.pingPong})
 	if f == d.frame {
 		return false
 	}

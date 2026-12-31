@@ -33,6 +33,7 @@ func (e *studio) newEntityClip() (*clipDesk, error) {
 		return nil, err
 	}
 	d := &clipDesk{e: e, edit: edit, ghosts: true}
+	d.pingPong = d.playbackLink().PingPong
 	pos := core.Vec3Value(edit.roots[0].from.Position)
 	d.clip = entity.Clip{FPS: 30, Frames: 61, Tracks: []entity.Track{{Component: "world.transform", Field: "position", Keys: []entity.Key{{Value: world.AppendJSONValue(nil, pos)}}}}}
 	if err := d.bind(); err != nil {

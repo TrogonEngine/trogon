@@ -9,15 +9,17 @@ import (
 	"github.com/trogonengine/trogon/core/gameplay"
 )
 
-func (d *clipDesk) link() string {
+func (d *clipDesk) playbackLink() gameplay.Animation {
 	st := d.e.store()
 	if h, ok := st.Lookup(d.edit.roots[0].id); ok {
 		if a, ok := st.Get(h, gameplay.AnimationComponentID).(*gameplay.Animation); ok {
-			return a.Clip.String()
+			return *a
 		}
 	}
-	return ""
+	return gameplay.Animation{}
 }
+
+func (d *clipDesk) link() string { return d.playbackLink().Clip.String() }
 
 func (d *clipDesk) attach(loop, remove bool) error {
 	e, id := d.e, d.edit.roots[0].id
@@ -55,6 +57,7 @@ func (d *clipDesk) attach(loop, remove bool) error {
 		edit.put(world.SceneComponent{Name: ct.Name(), Fields: []world.SceneField{
 			{ID: 1, Value: core.TextValue(core.MustText(d.file.Name()))},
 			{ID: 2, Value: core.BoolValue(loop)},
+			{ID: 4, Value: core.BoolValue(d.pingPong)},
 		}})
 	}
 	if err = e.scene.Document.Replace(label, ids, entities); err != nil {
