@@ -1186,6 +1186,8 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 			p.button(image.Rect(x0, y, mid-2, y+ctlH), action{label: "Woodland"}, button{field: "land/woodland", do: func() { e.landLayout(true, 3, 2) }})
 			p.button(image.Rect(mid+2, y, x1, y+ctlH), action{label: "Open land"}, button{field: "land/open", do: func() { e.landLayout(false, 1, 0) }})
 			y += ctlH + 4
+			p.button(image.Rect(x0, y, x1, y+ctlH), action{label: "Terrain layers", off: e.canEditLandscape() != nil}, button{field: "land/layers", do: e.editLandscape})
+			y += ctlH + 4
 		}
 		if m, ok := e.view.terrain(); ok {
 			if err := m.Err(); err != nil {
