@@ -386,7 +386,9 @@ Pick a brush and click the surface. One point makes a circle. Additional points 
 | Paint biome | Choose grass, forest, rock, path or water. Use zero height. |
 | Plant or clear | Set **Prop name** and **Spacing**. Leave the name blank to clear matching grid sites. Use zero height. |
 
-The planting preview marks nearby sites in green when the plugin has a mesh and orange when the asset needs one. The game draws registered props. To clear every site in a brush, set spacing to 1 m.
+Use **Biome mask** on any brush to cycle through the ground types. Choose **Exclude this biome** to protect that ground instead. Masks are evaluated in layer order. For example, paint a forest, then plant trees with **Only forest**. Moving the paint layer below the trees changes which sites qualify.
+
+The planting preview marks nearby sites in green when the plugin has a mesh and orange when the asset needs one. The game draws registered props. **Site density** controls the percentage of eligible sites used by a planting or clearing stroke. Raising it fills more sites without rearranging the others. To clear every site in a brush, select **All biomes**, set spacing to 1 m and density to 100%.
 
 Choose **Back to layers** to add a stroke or select an existing one. Later layers act on the result of earlier ones. Try **Disable layer** or **Move earlier** to compare. **Ctrl+Z** and **Ctrl+Y** undo and redo draft changes. **Cancel** discards the draft. **Apply to scene** records the whole draft as one scene edit. Save with **Ctrl+S**.
 

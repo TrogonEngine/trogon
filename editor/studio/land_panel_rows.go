@@ -9,6 +9,16 @@ import (
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
+func biomeMaskLabel(l terrain.Layer) string {
+	if l.Mask == "" {
+		return "All biomes"
+	}
+	if l.Exclude {
+		return "Except " + l.Mask
+	}
+	return "Only " + l.Mask
+}
+
 func (d *landscapePanel) rows(string) []sheetRow {
 	var rows []sheetRow
 	add := func(label, note string, do func()) {
@@ -36,6 +46,12 @@ func (d *landscapePanel) rows(string) []sheetRow {
 		}
 		for i, layer := range d.layers {
 			note := fmt.Sprintf("%d pts · %d m", len(layer.Points), layer.Radius)
+			if layer.Mask != "" {
+				note += " · " + biomeMaskLabel(layer)
+			}
+			if layer.Density != 0 {
+				note += fmt.Sprintf(" · %d%%", layer.Density)
+			}
 			if layer.Disabled {
 				note = "Disabled"
 			}
@@ -65,9 +81,9 @@ func (d *landscapePanel) rows(string) []sheetRow {
 				return d.replace(l)
 			})
 		})
-		integer := func(label string, current int32, limit int, set func(int32)) {
-			add(label, fmt.Sprintf("%d m", current), func() {
-				d.ask(label, fmt.Sprintf("Whole metres from 1 to %d", limit), fmt.Sprint(current), func(text string) error {
+		integer := func(label, unit string, current int32, limit int, set func(int32)) {
+			add(label, fmt.Sprint(current)+unit, func() {
+				d.ask(label, fmt.Sprintf("Whole numbers from 1 to %d%s", limit, unit), fmt.Sprint(current), func(text string) error {
 					n, err := strconv.ParseInt(text, 10, 32)
 					if err != nil || n < 1 || int(n) > limit {
 						return errors.New("enter a whole number in the indicated range")
@@ -77,7 +93,22 @@ func (d *landscapePanel) rows(string) []sheetRow {
 				})
 			})
 		}
-		integer("Brush radius", l.Radius, 128, func(n int32) { l.Radius = n })
+		integer("Brush radius", " m", l.Radius, 128, func(n int32) { l.Radius = n })
+		add("Biome mask", biomeMaskLabel(l), func() {
+			names := []string{"", "grass", "forest", "rock", "water", "path"}
+			l.Mask = names[(slices.Index(names, l.Mask)+1)%len(names)]
+			if l.Mask == "" {
+				l.Exclude = false
+			}
+			d.report(d.replace(l))
+		})
+		if l.Mask != "" {
+			toggle := "Exclude this biome"
+			if l.Exclude {
+				toggle = "Use only this biome"
+			}
+			add(toggle, l.Mask, func() { l.Exclude = !l.Exclude; d.report(d.replace(l)) })
+		}
 		if l.Mode == "road" || l.Mode == "river" || l.Mode == "sculpt" {
 			label, note := "Road height", "Absolute height in cm for new points. Leave blank to follow the ground."
 			switch l.Mode {
@@ -128,7 +159,12 @@ func (d *landscapePanel) rows(string) []sheetRow {
 			add("Prop name", label, func() {
 				d.ask("Prop name", "Use a name registered by the game's terrain plugin. Leave blank to clear sites.", l.Asset, func(text string) error { l.Asset = text; return d.replace(l) })
 			})
-			integer("Spacing", l.Spacing, 256, func(n int32) { l.Spacing = n })
+			integer("Spacing", " m", l.Spacing, 256, func(n int32) { l.Spacing = n })
+			density := l.Density
+			if density == 0 {
+				density = 100
+			}
+			integer("Site density", "%", density, 100, func(n int32) { l.Density = n })
 		}
 		if d.active >= 0 {
 			if len(l.Points) > 1 {
