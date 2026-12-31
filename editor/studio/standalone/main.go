@@ -24,14 +24,15 @@ import (
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/editor/project/launch"
 	"github.com/trogonengine/trogon/editor/studio"
+	"github.com/trogonengine/trogon/editor/studioext"
 	"golang.org/x/mod/semver"
 )
 
 // Main is the entry point for both Studio and hosts built by studioext.
 // Call once from main. Plugins are linked into the executable by its author.
-func Main(plugins ...core.Plugin) {
+func Main(sources []studioext.Source, factories ...func() core.Plugin) {
 	runtime.LockOSThread()
-	if err := run(plugins); err != nil {
+	if err := run(sources, factories); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		if errors.Is(err, errOpening) {
 			os.Exit(failedToOpen)
@@ -40,7 +41,13 @@ func Main(plugins ...core.Plugin) {
 	}
 }
 
-func run(plugins []core.Plugin) error {
+func run(sources []studioext.Source, factories []func() core.Plugin) error {
+	if len(sources) != len(factories) {
+		return errors.New("plugin list does not match Studio build")
+	}
+	if err := studioext.Check(sources); err != nil {
+		return err
+	}
 	info, _ := debug.ReadBuildInfo()
 	version, installed := "(devel)", false
 	if info != nil && semver.IsValid(info.Main.Version) {
@@ -69,12 +76,13 @@ func run(plugins []core.Plugin) error {
 	moveAsset := flag.String("move-asset", "", "preview a move from this project path to the final argument")
 	confirmMove := flag.String("confirm-move", "", "commit only the matching move preview token")
 	reimport := flag.String("reimport-material", "", "replace a tracked material relative to assets, with a source file as the last argument")
+	report := flag.Bool("extension-report", false, "list linked Go extension sources as JSON and exit")
 	showVersion := flag.Bool("version", false, "print the Studio version and exit")
 	resume, err := readResume()
 	if err != nil {
 		return err
 	}
-	cfg := studio.Config{Resume: resume, Settings: &prefs, OptionalPlugins: plugins}
+	cfg := studio.Config{Resume: resume, Settings: &prefs}
 	profile := diagnostics.Config{MeasureSystems: true, HangLimit: -1, HitchThreshold: -1}
 	runtimeplay.ProfileFlags(flag.CommandLine, &profile)
 	diagnose := flag.Bool("diagnose", true, "include engine frame diagnostics in the Studio profiler")
@@ -96,6 +104,12 @@ func run(plugins []core.Plugin) error {
 	var testing playtestFlags
 	testing.register(flag.CommandLine)
 	flag.Parse()
+	if *report {
+		if flag.NArg() != 0 || flag.NFlag() != 1 || resume != nil {
+			return errors.New("usage: studio -extension-report")
+		}
+		return json.NewEncoder(os.Stdout).Encode(append([]studioext.Source{}, sources...))
+	}
 	if testing.specified(flag.CommandLine) {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
@@ -189,6 +203,9 @@ func run(plugins []core.Plugin) error {
 	}
 	if err := loadProject(&cfg); err != nil {
 		return err
+	}
+	for _, newPlugin := range factories {
+		cfg.OptionalPlugins = append(cfg.OptionalPlugins, newPlugin())
 	}
 	bg := services{path: path, project: cfg.Project, cache: cache, version: version, installed: installed && cacheErr == nil}
 	feeds := bg.configure(prefs)

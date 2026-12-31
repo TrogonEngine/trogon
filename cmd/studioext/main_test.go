@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/trogonengine/trogon/editor/studioext"
 )
 
 func TestExtensionDistribution(t *testing.T) {
@@ -30,6 +34,14 @@ func TestExtensionDistribution(t *testing.T) {
 	call("install", exe, dir)
 	if info, err := os.Stat(exe); err != nil || info.Size() == 0 {
 		t.Fatal("missing custom Studio", err)
+	}
+	data, err := exec.CommandContext(t.Context(), exe, "-extension-report").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var linked []studioext.Source
+	if err := json.Unmarshal(data, &linked); err != nil || len(linked) != 1 || linked[0].Module != "github.com/example/workshop" || linked[0].Dir != dir {
+		t.Fatal(string(data), err)
 	}
 	if err := run(t.Context(), []string{"install", exe, dir}, &out); err == nil {
 		t.Fatal("overwrote existing binary")

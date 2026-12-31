@@ -112,7 +112,7 @@ func Build(ctx context.Context, output string, sources []Source, out io.Writer) 
 	if err := project.WriteNamedModule(dir, "studiohost"); err != nil {
 		return err
 	}
-	var imports, plugins strings.Builder
+	var imports, plugins, list strings.Builder
 	for i, src := range sources {
 		name, local := src.Module, src.Dir
 		if local != "" {
@@ -137,9 +137,10 @@ func Build(ctx context.Context, output string, sources []Source, out io.Writer) 
 			return err
 		}
 		fmt.Fprintf(&imports, "plugin%d %q\n", i, name)
-		fmt.Fprintf(&plugins, "plugin%d.New(),\n", i)
+		fmt.Fprintf(&plugins, "plugin%d.New,\n", i)
+		fmt.Fprintf(&list, "{Module:%q, Dir:%q, Version:%q},\n", name, local, src.Version)
 	}
-	if err := writeGo(dir, "main.go", strings.NewReplacer("@imports@", imports.String(), "@plugins@", plugins.String()).Replace(host)); err != nil {
+	if err := writeGo(dir, "main.go", strings.NewReplacer("@imports@", imports.String(), "@plugins@", plugins.String(), "@sources@", list.String()).Replace(host)); err != nil {
 		return err
 	}
 	// This host is generated in a scratch module. It has no VCS identity.
