@@ -17,18 +17,27 @@ func run(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("placement", flag.ContinueOnError)
 	dir := flags.String("project", ".", "trusted project directory")
 	world := flags.String("world", "edit:main", "target world in the engine")
+	inputs := flags.String("inputs", "{}", "JSON object overriding the tool's inputs")
+	describe := flags.Bool("describe", false, "print the tool's input fields and defaults")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 1 || *world == "" {
-		return fmt.Errorf("usage: placement [-project DIR] [-world WORLD] NAME")
+		return fmt.Errorf("usage: placement [-project DIR] [-world WORLD] [-inputs JSON] [-describe] NAME")
 	}
-	p, err := placement.InProject(context.Background(), *dir, flags.Arg(0))
+	values, err := placement.ParseInputs([]byte(*inputs))
+	if err != nil {
+		return err
+	}
+	p, err := placement.InProjectWithInputs(context.Background(), *dir, flags.Arg(0), values)
 	if err != nil {
 		return err
 	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
+	if *describe {
+		return enc.Encode(p.Parameters)
+	}
 	return enc.Encode(p.Batch(*world))
 }
 

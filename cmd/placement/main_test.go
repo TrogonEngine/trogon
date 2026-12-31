@@ -22,4 +22,19 @@ func TestCLI(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &b); err != nil || !b.DryRun || b.World != "edit:level" || len(b.Commands) != 4 {
 		t.Fatal(err, out.String())
 	}
+	out.Reset()
+	if err := run([]string{"-project", dir, "-inputs", `{"count":2}`, "row"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(out.Bytes(), &b); err != nil || !b.DryRun || len(b.Commands) != 2 {
+		t.Fatal(err, out.String())
+	}
+	out.Reset()
+	if err := run([]string{"-project", dir, "-describe", "row"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var fields []placement.Parameter
+	if err := json.Unmarshal(out.Bytes(), &fields); err != nil || len(fields) != 4 || fields[0].Default != float64(4) {
+		t.Fatal(err, out.String())
+	}
 }
