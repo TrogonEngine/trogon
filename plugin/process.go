@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -80,6 +81,7 @@ type Process struct {
 	memory   residentWatch
 	pid      atomic.Uint32 // sampled by the preview without blocking on the exchange gate
 	seq      uint32
+	packet   [1024]byte // short TGP1 requests, serialized by gate
 }
 
 var _ core.Plugin = (*Process)(nil)
@@ -188,6 +190,11 @@ type exit struct {
 	done  chan struct{}
 	err   error
 	tasks *core.TaskGroup
+	// Accessed only under gate. The first interruption ends this child's life,
+	// so every reset follows a successful Stop on the preceding exchange.
+	timer     *time.Timer
+	interrupt func()
+	stopped   chan struct{}
 }
 
 // await notices the end of a child also between calls. It leaves the pipes to
@@ -255,18 +262,27 @@ func (p *Process) Shutdown(*core.App) error {
 // The caller holds gate. Keep the deadline active through Wait in case a
 // plugin acknowledges shutdown but never exits.
 func (p *Process) exchange(parent context.Context, op uint32, payload []byte) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(parent, p.cfg.Timeout)
-	defer cancel()
-	cmd, in, out := p.cmd, p.in, p.out
-	done := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		defer close(done)
-		cmd.Process.Kill()
-		in.Close()
-		out.Close()
-	})
+	cmd, in, out, e := p.cmd, p.in, p.out, p.exit
+	if e.timer == nil {
+		// A caller cancellation can race the per-exchange deadline.
+		// Either one interrupts only this generation of the child.
+		e.stopped = make(chan struct{})
+		e.interrupt = sync.OnceFunc(func() {
+			defer close(e.stopped)
+			cmd.Process.Kill()
+			in.Close()
+			out.Close()
+		})
+		e.timer = time.AfterFunc(p.cfg.Timeout, e.interrupt)
+	} else {
+		e.timer.Reset(p.cfg.Timeout)
+	}
+	var detach func() bool
+	if parent.Done() != nil {
+		detach = context.AfterFunc(parent, e.interrupt)
+	}
 	p.seq++
-	result, err := roundTrip(in, out, p.seq, op, payload)
+	result, err := p.roundTrip(in, out, p.seq, op, payload)
 	if p.cfg.MaxResidentBytes != 0 && op != shutdown {
 		if fault := p.sampleResident(); fault != nil && (err == nil || errors.Is(fault, ErrMemoryLimit)) {
 			err = fault
@@ -276,9 +292,14 @@ func (p *Process) exchange(parent context.Context, op uint32, payload []byte) ([
 		in.Close()
 		err = p.reap()
 	}
-	if !stop() {
-		<-done
-		err = ctx.Err()
+	timedOut := !e.timer.Stop()
+	cancelled := detach != nil && !detach()
+	if timedOut || cancelled {
+		<-e.stopped
+		err = parent.Err()
+		if err == nil {
+			err = context.DeadlineExceeded
+		}
 	}
 	if err != nil {
 		if _, ok := err.(*RemoteError); !ok || op < FirstOperation {
@@ -294,14 +315,21 @@ func (p *Process) exchange(parent context.Context, op uint32, payload []byte) ([
 	return result, nil
 }
 
-func roundTrip(in io.Writer, out io.Reader, seq, op uint32, payload []byte) ([]byte, error) {
-	var header [16]byte
+func (p *Process) roundTrip(in io.Writer, out io.Reader, seq, op uint32, payload []byte) ([]byte, error) {
+	header := p.packet[:16]
 	order := binary.LittleEndian
 	copy(header[:], "TGP1")
 	order.PutUint32(header[4:], seq)
 	order.PutUint32(header[8:], op)
 	order.PutUint32(header[12:], uint32(len(payload)))
-	if _, err := in.Write(header[:]); err != nil {
+	// Most gameplay states fit in one pipe write. Stream large messages
+	// directly to avoid a second payload-sized allocation and copy.
+	request := header
+	if len(payload) <= cap(request)-len(request) {
+		request = append(request, payload...)
+		payload = nil
+	}
+	if _, err := in.Write(request); err != nil {
 		return nil, err
 	}
 	if len(payload) > 0 {

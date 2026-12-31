@@ -492,6 +492,15 @@ func (d *Device) validate(l *gfx.CommandList) error {
 			if err == nil && (p.Width == 0) != (p.Height == 0) {
 				err = fmt.Errorf("pass %q has a drawn area of %dx%d", p.Label, p.Width, p.Height)
 			}
+			if err == nil && p.Scissor != (gfx.ScissorRect{}) {
+				w, h := p.Width, p.Height
+				if w == 0 {
+					w, h = max(cw, dw), max(ch, dh)
+				}
+				if !p.Scissor.Fits(w, h) {
+					err = fmt.Errorf("null: pass %q invalid scissor %+v", p.Label, p.Scissor)
+				}
+			}
 			if err == nil && p.ShadingRate != 0 {
 				_, err = d.get(gfx.KindTexture, uint64(p.ShadingRate))
 			}

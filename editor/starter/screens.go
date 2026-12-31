@@ -62,7 +62,7 @@ func (g *game) openScreens(a *core.App, startup string) error {
 			return err
 		}
 	}
-	if name := gameui.ScreenName(startup); startup != "" && name != hudScreen {
+	if name := gameui.ScreenName(startup); startup != "" && name != hudScreen && (g.checkpoint == nil || g.checkpoint.resume == nil) {
 		return u.Open(name)
 	}
 	return nil
@@ -95,7 +95,7 @@ func (g *game) collect(ctx *core.SystemCtx) {
 
 func (g *game) input(ctx *core.SystemCtx) {
 	if g.monitor != nil || g.diagnose {
-		if p := g.probe; p != nil && (p.status != "first_image" || p.complete || g.generation != 0) {
+		if p := g.probe; g.win != nil && p != nil && (p.status != "first_image" || p.complete || g.generation != 0) {
 			packets, _ := ctx.Resource[*gfx.Packets]()
 			g.recordStartup(g.win.Stats(), packets)
 		}
@@ -132,6 +132,10 @@ func (g *game) change(a *core.App, name string) error {
 	if err != nil {
 		return err
 	}
+	digest, err := g.sourceDigest(name)
+	if err != nil {
+		return err
+	}
 	if old := g.world; old != nil {
 		g.clearTiming()
 		g.generation++
@@ -144,7 +148,7 @@ func (g *game) change(a *core.App, name string) error {
 	if err != nil {
 		return err
 	}
-	g.world, g.scene, g.walk.set = w, name, false
+	g.world, g.scene, g.walk.set, g.sceneDigest = w, name, false, digest
 	g.beginDiagnosis()
 	if g.view != nil {
 		g.view.SetWorld(project.PlayWorld(s.GUID))

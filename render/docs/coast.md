@@ -89,6 +89,16 @@ enough grid samples per wavelength. Phase delays hold at the edges.
 Translate `field.Min` on origin changes and rebuild after a bed or
 still-water change. The separate FFT wind sea does not use this field.
 
+For a fixed bay, keep the same field and mesh centre while the camera
+moves. On the second matching update the ocean caches the phase rotations
+and propagation vectors for all eight bands. Wind, time, bed height,
+wakes and hull contact still update on every frame. Moving the mesh in
+XZ, translating the field or replacing it invalidates the samples.
+The cache uses 320 bytes per vertex (9.56 MiB for `Grid: 176`). Grids
+that would exceed 16 MiB evaluate the field directly. Passing a nil
+field releases the cache. Run `go test ./render -run '^$' -bench
+BenchmarkCoastalOcean -benchmem` to compare fixed and moving grids.
+
 To add spray, keep a `BreakerSpray` over the surf zone, for example
 `BreakerSpray{Min: shore, Spacing: .5, Side: 65, Count: 2048, Seed: 3}`.
 Call `spray.Append(packet, ocean, frame)` once per update after the ocean.
@@ -118,6 +128,22 @@ them in the mirrored view. The pass clips submerged geometry, draws solid
 surfaces first, then sorts blended parts back to front. Sunlight, the sky
 and a dedicated list of local lights shade the reflection. Local lamps
 use the view's light budget and reuse shadow faces assigned to each lamp in the main view. A lamp without an allocated map still lights the reflection.
+
+The mirrored camera tests rigid meshes against its own clip planes
+before drawing. This keeps reflected objects that are behind the main
+camera. Animated meshes and wind-deformed materials bypass the box test.
+`NoInstanceCulling` disables the optimization for comparison.
+
+On Vulkan, the first eligible flat ocean with a reflection width of at
+least 1024 also uses the main camera's depth to skip invisible shading.
+The ocean shader projects visible waves into a 64 × 32 grid of reflection
+tiles. A compute pass marks the required tiles, then a depth pass opens
+them for rendering with a margin for all three filter taps. The reflection
+keeps its requested size. Coverage is rebuilt per view every frame with
+no CPU readback. The extra RG16F target costs four bytes per pixel of the
+allocated view. MSAA, variable shading rate, stereo, channel grades,
+ray tracing and the Low preset keep the full pass. Setting
+`NoInstanceCulling` also disables the tile mask.
 
 Flat water uses one plane at `Center.Y`. For channels, up to three
 additional targets follow the local grades of visible reaches. Selection

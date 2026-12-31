@@ -26,10 +26,11 @@ import (
 // Rect is a rectangle in world units: its top-left corner and its size.
 type Rect struct{ X, Y, W, H float32 }
 
-// Sprite is one coloured rectangle of the scene. Sprites with a higher
-// layer draw over lower ones; within a layer, those raised higher draw over
-// the others, and then later sprites over earlier ones. A fixed sprite is hit but never dragged.
+// Sprite draws a rectangle or a posed mesh. Higher layers draw last.
+// Within a layer the scene optionally sorts by feet, then by Raised and
+// insertion order. A fixed sprite can be hit but never dragged.
 type Sprite struct {
+	Mesh     *SpriteMesh // optional weighted geometry
 	Art      Art
 	Parallax float32 // fraction of Scene.Scroll applied to this layer
 	Name     string
@@ -87,6 +88,8 @@ func (Camera) snap(v float32) int { return int(math.Floor(float64(v) + 0.5)) }
 // Scene is a list of sprites and tile maps seen through a camera, and the
 // pointer's drag.
 type Scene struct {
+	// SortY orders sprites and diamond or hex tile rows by their visible feet within each layer.
+	SortY         bool
 	Scroll        [2]float32
 	Grade         Grade
 	Width, Height float32 // the world's size, which Fit shows
@@ -115,7 +118,16 @@ func (s *Scene) Order() []int {
 	}
 	slices.SortStableFunc(s.order, func(a, b int) int {
 		p, q := &s.Sprites[a], &s.Sprites[b]
-		return cmp.Or(cmp.Compare(p.Layer, q.Layer), cmp.Compare(p.Raised, q.Raised))
+		if p.Layer != q.Layer {
+			return cmp.Compare(p.Layer, q.Layer)
+		}
+		if s.SortY {
+			a, b := s.camera(p).Pixels(p.Rect).Max.Y, s.camera(q).Pixels(q.Rect).Max.Y
+			if a != b {
+				return cmp.Compare(a, b)
+			}
+		}
+		return cmp.Compare(p.Raised, q.Raised)
 	})
 	return s.order
 }
@@ -125,8 +137,17 @@ func (s *Scene) Quads(dst []Quad) []Quad {
 	for _, i := range s.Order() {
 		sp := &s.Sprites[i]
 		if r := s.camera(sp).Pixels(sp.Rect); !r.Empty() {
-			dst = append(dst, Quad{Art: sp.Art, Rect: r, Color: sp.Color, Layer: sp.Layer, Light: sp.Light,
-				Height: sp.Height * s.Camera.Scale, Bevel: sp.Bevel * s.Camera.Scale, Shine: sp.Shine, Glow: sp.Glow})
+			q := Quad{Art: sp.Art, Rect: r, Color: sp.Color, Layer: sp.Layer, Light: sp.Light,
+				Height: sp.Height * s.Camera.Scale, Bevel: sp.Bevel * s.Camera.Scale, Shine: sp.Shine, Glow: sp.Glow}
+			if sp.Mesh == nil {
+				dst = append(dst, q)
+			} else {
+				for _, t := range sp.Mesh.triangles {
+					q.triangle = sp.triangle(t, s.camera(sp))
+					q.skinned = true
+					dst = append(dst, q)
+				}
+			}
 		}
 	}
 	return dst
@@ -141,6 +162,12 @@ func (s *Scene) Hit(x, y float32) int {
 		i := order[k]
 		sp := &s.Sprites[i]
 		r := s.camera(sp).Pixels(sp.Rect)
+		if sp.Mesh != nil {
+			if sp.contains(s.camera(sp), p) {
+				return i
+			}
+			continue
+		}
 		if sp.Art.Angle != 0 {
 			sn, cs := math.Sincos(-float64(sp.Art.Angle))
 			cx, cy := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2

@@ -70,6 +70,14 @@ func Request(in io.Writer, out io.Reader, seq uint32, size image.Point, events [
 // Serve lends a packed image to draw for the duration of each call. The game's
 // time is slow times slower than that of the clock.
 func Serve(in io.Reader, out io.Writer, draw func(img *image.RGBA, events []core.InputEvent, slow int) error, workers ...control.Worker) error {
+	return ServeWithState(in, out, draw, nil, workers...)
+}
+
+// ServeWithState optionally handles a checkpoint between frame requests.
+func ServeWithState(in io.Reader, out io.Writer, draw func(img *image.RGBA, events []core.InputEvent, slow int) error, state *State, workers ...control.Worker) error {
+	if state != nil && (state.Capture == nil || state.Restore == nil) {
+		return ErrFrame
+	}
 	registry, err := register(workers)
 	if err != nil {
 		return err
@@ -77,7 +85,9 @@ func Serve(in io.Reader, out io.Writer, draw func(img *image.RGBA, events []core
 	var img *image.RGBA
 	var events []core.InputEvent
 	order := binary.LittleEndian
-	for seq := uint32(1); ; seq++ {
+	var opened, restored bool
+	seq := uint32(1)
+	for {
 		var h header
 		err := binary.Read(in, order, &h)
 		if err == io.EOF {
@@ -86,10 +96,46 @@ func Serve(in io.Reader, out io.Writer, draw func(img *image.RGBA, events []core
 		if err != nil {
 			return err
 		}
+		switch h.Magic {
+		case openMagic:
+			if opened || seq != 1 || h != (header{Magic: openMagic}) {
+				return ErrFrame
+			}
+			opened = true
+			if state != nil {
+				h.Count = 1
+			}
+			if err := binary.Write(out, order, h); err != nil {
+				return err
+			}
+			continue
+		case restoreMagic:
+			if !opened || restored || seq != 1 || state == nil {
+				return ErrFrame
+			}
+			data, err := readState(in, h)
+			if err != nil {
+				return err
+			}
+			if err := state.Restore(data); err != nil {
+				return err
+			}
+			restored = true
+			continue
+		case captureMagic:
+			if !opened || seq == 1 || state == nil || h != (header{Magic: captureMagic}) {
+				return ErrFrame
+			}
+			if err := state.capture(out); err != nil {
+				return err
+			}
+			continue
+		}
 		size := image.Pt(int(h.Width), int(h.Height))
 		if h.Magic != frameMagic || h.Sequence != seq || !Valid(size) || h.Count > MaxEvents {
 			return ErrFrame
 		}
+		seq++
 		var cmd Command
 		if err := binary.Read(in, order, &cmd); err != nil {
 			return err

@@ -50,7 +50,7 @@ func TestNativeRayAnimatedFallback(t *testing.T) {
 	if err := r.Render(p); err != nil {
 		t.Fatal(err)
 	}
-	if r.HardwareRayQueriesActive() || !r.views[0].rtOn || len(s.tlas.nodes) != 3 ||
+	if !r.RayTracingActive() || r.HardwareRayQueriesActive() || !r.views[0].rtOn || len(s.tlas.nodes) != 3 ||
 		s.tlas.nodes[0].hi != (mgl32.Vec3{8, 4, 4}) {
 		t.Fatalf("missing portable scene or stale world-space bounds: %+v", s.tlas.nodes)
 	}

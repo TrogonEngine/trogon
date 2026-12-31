@@ -77,6 +77,7 @@ func TestBuild(t *testing.T) {
 	if _, err := b.Run(stopped); !errors.Is(err, context.Canceled) || count() != 2 {
 		t.Fatal(err, count())
 	}
+	t.Setenv("TROGON_GO", "")
 	t.Setenv("PATH", "")
 	if _, err := b.Run(t.Context()); err == nil || !strings.Contains(err.Error(), "go.dev/dl") {
 		t.Fatal(err)
@@ -93,7 +94,7 @@ func TestGameFilesKeepAssets(t *testing.T) {
 	files := fstest.MapFS{}
 	want := []string{"assets/node_modules/b.png", "assets/testdata/a.png", "assets/tree.png", "assets/vendor/rock.png", "mods/sprint/game.tmod", "screens/vendor/x.screen", "scripts/lift.tmod", "tools/icon.png"}
 	for _, name := range append([]string{
-		"go.mod", "main.go", "main_test.go", "testdata/golden.png", "vendor/modules.txt", "vendor/example.test/x/x.png",
+		"go.mod", "main.go", "main_test.go", "train/play.pprof", "default.pgo", "testdata/golden.png", "vendor/modules.txt", "vendor/example.test/x/x.png",
 		"tools/line.tmod", "web/package.json", "web/node_modules/x/x.js",
 	}, want...) {
 		files[name] = &fstest.MapFile{}

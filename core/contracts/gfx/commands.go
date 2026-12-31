@@ -142,6 +142,23 @@ type DepthAttachment struct {
 	Layer  uint32
 }
 
+// ScissorRect restricts rasterization in attachment pixels. The zero
+// value leaves the viewport unchanged. Attachment clears ignore it.
+type ScissorRect struct {
+	X, Y, Width, Height uint32
+}
+
+// Fits reports whether the rectangle is disabled or inside the drawn area.
+func (s ScissorRect) Fits(w, h uint32) bool {
+	return s == (ScissorRect{}) || s.Width > 0 && s.Height > 0 &&
+		s.X < w && s.Y < h && s.Width <= w-s.X && s.Height <= h-s.Y
+}
+
+// ScissorDevice reports support for a scissor independent of the viewport.
+type ScissorDevice interface {
+	SupportsPassScissor() bool
+}
+
 // RenderPassDesc describes a render pass with one colour target and an
 // optional depth target. A pass with no colour target (Color.Target 0)
 // and a depth target is depth-only.
@@ -153,6 +170,7 @@ type DepthAttachment struct {
 // on them set the view's size here. A clear still clears the whole
 // attachment.
 type RenderPassDesc struct {
+	Scissor       ScissorRect
 	Label         string
 	Color         ColorAttachment
 	HasDepth      bool

@@ -2,11 +2,9 @@
 # Compare SDK, Studio preview and a verified Linux release archive.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-case "${1:-}" in intel|nvidia) ;; *) echo 'Usage: parity.sh intel|nvidia' >&2; exit 2;; esac
-export VK_DRIVER_FILES="/usr/share/vulkan/icd.d/${1}_icd.x86_64.json"
+source examples/lightroom/device.sh
+select_vulkan_device "${1:-}"
 export GOD3_GFX_BACKEND=vulkan CGO_ENABLED=0
-test -f "$VK_DRIVER_FILES"
-vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|PHYSICAL_DEVICE_TYPE_(DISCRETE|INTEGRATED)_GPU'
 out=$(mktemp -d)
 echo "$out"
 mkdir -p "$out/assets"

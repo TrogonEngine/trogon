@@ -165,6 +165,12 @@ func TestLocalLightSettingsForPlayer(t *testing.T) {
 	click("project/choose/GPU pipeline · 3")
 	click("project/module/render.pipeline/optical_blend/choose")
 	click("project/choose/On")
+	click("project/module/render.pipeline/screen_bounce/choose")
+	click("project/choose/35")
+	for _, key := range []string{"deep_transparency", "transparent_shadows"} {
+		click("project/module/render.pipeline/" + key + "/choose")
+		click("project/choose/On")
+	}
 	click("project/apply")
 	f, err := project.ReadSettings(e.root)
 	if err != nil {
@@ -173,6 +179,9 @@ func TestLocalLightSettingsForPlayer(t *testing.T) {
 	win, cfg, err := launch.Config(f.Values)
 	if live.scene != cfg.SceneOptions() || !win.RedrawOnChange || !cfg.AdaptiveInstances {
 		t.Fatalf("viewport=%+v player=%+v on demand=%t", live.scene, cfg.SceneOptions(), win.RedrawOnChange)
+	}
+	if live.scene.ScreenBounce != .35 || !live.scene.DeepTransparency || !cfg.TransparentShadows {
+		t.Fatalf("lighting controls lost: %+v, transparent shadows %t", live.scene, cfg.TransparentShadows)
 	}
 	if err != nil || cfg.LocalLights != 1024 || cfg.PixelLights != 16 || !cfg.OrderIndependentTransparency || !cfg.VirtualSunShadows || !cfg.GPUClusters || !cfg.VirtualShadows || !cfg.GPUInstances || !cfg.GPUShadowCulling || !cfg.GPUShadowInvalidation || !cfg.RedrawOnChange {
 		t.Fatal(cfg.LocalLights, cfg.GPUClusters, cfg.VirtualShadows, err)

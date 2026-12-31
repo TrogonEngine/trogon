@@ -17,6 +17,7 @@ type liveGeometry struct {
 	revision, giRevision uint64
 	data                 []byte
 	lazy                 *DeformationStream
+	ocean                *Ocean
 }
 
 func (v *liveGeometry) publish(r *Renderer, id gfx.MeshID, buf gfx.BufferID, ignoreTint bool) {
@@ -27,6 +28,10 @@ func (v *liveGeometry) publish(r *Renderer, id gfx.MeshID, buf gfx.BufferID, ign
 }
 
 func (v *liveGeometry) host() []byte {
+	if v.ocean != nil {
+		v.ocean.restoreSwell()
+		v.ocean = nil
+	}
 	if v.lazy != nil {
 		v.data = v.lazy.evaluate(v.data, v.lazy.controls)
 		v.lazy = nil

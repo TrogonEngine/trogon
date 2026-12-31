@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"testing"
 
+	"github.com/go-gl/mathgl/mgl32"
+
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
@@ -35,7 +37,10 @@ func TestComposeMatchesContract(t *testing.T) {
 	}
 	for i := range 8192 {
 		p, l := world.GlobalTransform(pose()), pose()
-		got, want := compose(&p, &l), world.Compose(p, l)
+		var got world.GlobalTransform
+		var offset mgl32.Vec3
+		compose(&p, &l, &offset, &got)
+		want := world.Compose(p, l)
 		if !sameBits(&got, &want) {
 			t.Fatalf("pose %d: compose(%v, %v) = %v, want %v", i, p, l, got, want)
 		}

@@ -1,0 +1,61 @@
+name: Playtest scenarios
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      gpu:
+        description: Physical Vulkan runner for a manual graphics comparison
+        type: choice
+        options: [none, intel, amd, nvidia]
+        default: none
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: 'off'
+  CGO_ENABLED: '0'
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - name: Replay scenarios and enforce simulation time and heap budgets
+        run: go test -count=1 -v -tags=agentapi -run '^Test(AgentRegression.*|AgentPlaytest(Scenario|MCP|Command)|LiveScenario.*|FrameComparison|AttachBeforeGameStarts|StandaloneCheckpoint.*)$' ./editor/cmd/studio ./editor/studio ./agents/cmd/mcp-bridge ./editor/starter
+      - name: Check input validation and frame transport
+        run: go test -count=1 ./playtest/scenario ./agents/plays ./editor/internal/framepipe
+      - name: Check live step measurements and agent contracts
+        run: go test -count=1 -tags=agentapi -run '^Test(ApplyGravity|StepCostsExcludeStartupAndOtherActions|PlayCostPerRequest|APIReferenceCurrent|APISurface)$' ./editor/map2d ./editor/internal/runtimeplay ./agents/agentapi ./core/contracts/agent
+      - name: Rebuild the preview and recover missing Go packages
+        run: go test -count=1 -v -run '^Test(PreviewStateHandoff|NeverResolvedLocalImports|ResolveMissingUsesExactLocalPaths|WorkerRecoversNeverResolvedHelper|LiveEmbeddedAssets)$' ./editor/internal/gamepreview
+
+  graphics:
+    if: github.event_name == 'workflow_dispatch' && inputs.gpu != 'none' && github.ref_name == github.event.repository.default_branch
+    runs-on: [self-hosted, linux, x64, "${{ inputs.gpu }}"]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - name: Match all four camera views in Studio, SDK and release
+        env:
+          DEVICE: ${{ inputs.gpu }}
+        run: bash examples/lightroom/parity.sh "$DEVICE"

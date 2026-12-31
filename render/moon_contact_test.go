@@ -69,6 +69,16 @@ func TestMoonContacts(t *testing.T) {
 	if !(solo[0] > .99 && solo[2] < .7 && pair[0] > .99 && pair[2] < .7 && pair[1] < .7 && pair[3] > .99 && grass > .05 && both > .05) {
 		t.Error("moon contacts or channel isolation")
 	}
+	// Restrict only the moon. Its contact rays must see the floor
+	// through the sole and grass while the sun still sees both.
+	s.p.Moon.Channels = 1
+	for i := 1; i < len(s.p.Instances); i++ {
+		s.p.Instances[i].Channels = 2
+	}
+	masked, empty := read(true)
+	if masked[2] < .99 || masked[1] > .7 || empty > .01 {
+		t.Errorf("filtered contacts %v, grass %.4f", masked, empty)
+	}
 	s.p.Environment.NoContactShadows = true
 	s.settle(1)
 	if s.r.views[0].aoOn {

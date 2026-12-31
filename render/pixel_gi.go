@@ -105,10 +105,14 @@ func pixelGIBlendBytes(w, h, layers uint32) uint64 {
 // up opaque GI on devices with smaller storage or texture limits.
 func (r *Renderer) pixelGILayers(t *viewTargets) uint32 {
 	var count uint32
+	limit := uint32(pixelGIMaxBlend)
+	if r.cfg.DeepTransparency {
+		limit = 8
+	}
 	for _, b := range r.blended {
-		count += min(b.count, uint32(pixelGIMaxBlend))
-		if count >= pixelGIMaxBlend {
-			count = pixelGIMaxBlend
+		count += min(b.count, limit)
+		if count >= limit {
+			count = limit
 			break
 		}
 	}
@@ -138,12 +142,18 @@ func (r *Renderer) checkPixelGI(t *viewTargets) error {
 
 // rayProgram compiles a compute program, with the light extras or without.
 func (r *Renderer) rayProgram(file string, native, extras bool) (gfx.ShaderID, error) {
+	return r.compileRayProgram(file, native, extras, false)
+}
+
+func (r *Renderer) compileRayProgram(file string, native, extras, simple bool) (gfx.ShaderID, error) {
 	text, _ := builtinFile(file)
 	src, err := expand(file, text, nil)
 	if err != nil {
 		return 0, err
 	}
-	code, err := preprocess(src.text, func(name string) bool { return native && name == "NATIVE_RAYS" || extras && name == lightSwitch })
+	code, err := preprocess(src.text, func(name string) bool {
+		return native && name == "NATIVE_RAYS" || extras && name == lightSwitch || simple && name == "TROGON_SIMPLE_TRACE"
+	})
 	if err != nil {
 		return 0, err
 	}

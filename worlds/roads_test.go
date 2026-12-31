@@ -14,6 +14,39 @@ import (
 	"github.com/trogonengine/trogon/procedural"
 )
 
+func TestHeightMatchesGroundSamples(t *testing.T) {
+	r := procedural.Region{MinX: -4, MinZ: -3, MaxX: 5, MaxZ: 7}
+	n := Network{Region: r, ground: newGround(r)}
+	for k := range n.ground.height {
+		n.ground.height[k] = int32((k*k*313)%1709) - 911
+	}
+	// Include both triangles, their shared edge, the final row and
+	// column, and a region extending past the generated samples.
+	for _, area := range []procedural.Region{r, {MinX: -5, MinZ: -2, MaxX: 4, MaxZ: 9}} {
+		n.Region = area
+		sample := func(i, j int32) float64 {
+			cm, _, _ := n.Ground(procedural.Cell{X: min(i, area.MaxX-1), Z: min(j, area.MaxZ-1)})
+			return float64(cm) / 100
+		}
+		for x := area.MinX * 8; x < area.MaxX*8; x++ {
+			for z := area.MinZ * 8; z < area.MaxZ*8; z++ {
+				i, j := x>>3, z>>3
+				u, v := float64(x&7)/8, float64(z&7)/8
+				low, high := sample(i, j), sample(i+1, j+1)
+				across := sample(i+1, j)
+				if v > u {
+					across, u, v = sample(i, j+1), v, u
+				}
+				want := float32(low + float64(u*(across-low)) + float64(v*(high-across)))
+				got, ok := n.Height(float32(x)/8, float32(z)/8)
+				if !ok || math.Float32bits(got) != math.Float32bits(want) {
+					t.Fatalf("eighths (%d,%d) got %g %t, want %g", x, z, got, ok, want)
+				}
+			}
+		}
+	}
+}
+
 func roads(t testing.TB, c RoadConfig) *Roads {
 	t.Helper()
 	tr, err := New(DefaultConfig())

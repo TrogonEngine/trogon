@@ -24,11 +24,13 @@ type SystemTime struct {
 // uses the sum of its calls in each such frame, including catch-up ticks.
 type SystemCost struct {
 	SystemTime
-	Frames    int           `json:"frames_run"`
-	PerFrame  Distribution  `json:"per_frame"`
-	Peak      time.Duration `json:"peak_frame_ns"`
-	PeakFrame uint64        `json:"peak_frame"`
-	OnWorst   time.Duration `json:"on_worst_frame_ns"`
+	Allocs     uint64        `json:"allocs,omitempty"`
+	AllocBytes uint64        `json:"alloc_bytes,omitempty"`
+	Frames     int           `json:"frames_run"`
+	PerFrame   Distribution  `json:"per_frame"`
+	Peak       time.Duration `json:"peak_frame_ns"`
+	PeakFrame  uint64        `json:"peak_frame"`
+	OnWorst    time.Duration `json:"on_worst_frame_ns"`
 }
 
 // FrameWork is a point in a scene's timeline, oldest first. The system

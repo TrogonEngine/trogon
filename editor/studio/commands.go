@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/render/meshshader"
 	"github.com/trogonengine/ui/event"
 )
 
@@ -236,6 +237,7 @@ func newCommandTable() []command {
 		{id: "view.shade.lit", label: "Show the scene as in the game", group: "View", where: in3D, run: func(e *studio) { e.setShading(shadeLit) }},
 		{id: "view.shade.plain", label: "Show plain colours", group: "View", where: in3D, run: func(e *studio) { e.setShading(shadePlain) }},
 		{id: "view.shade.lines", label: "Show the lines of the meshes", group: "View", where: in3D, run: func(e *studio) { e.setShading(shadeLines) }},
+		{id: "view.bake-lightmap", label: "Bake selected mesh lightmap", group: "View", where: in3D, run: (*studio).bakeLightmap, off: picked},
 		{id: "view.picture", label: "Save a picture of the view", group: "View", where: in3D, run: (*studio).savePicture, off: captures},
 		{id: "view.camera", label: "Camera", group: "View", where: in3D, run: (*studio).openCamera, off: captures},
 		{id: "view.effects", label: "Effects", group: "View", where: in3D, run: (*studio).openEffects, off: captures},
@@ -284,6 +286,12 @@ func newCommandTable() []command {
 		{id: "character.body", label: "Body keys", group: "Character", key: k(platform.KeyK), where: inCharacter},
 		{id: "character.face", label: "Face keys", group: "Character", key: k(platform.KeyF), where: inCharacter},
 		{id: "character.clips", label: "Motion clips", group: "Character", key: k(platform.KeyI), where: inCharacter},
+	}
+	if meshshader.NativeBuild {
+		out = append(out,
+			command{id: "view.mesh-preview", label: "Export selected mesh preview (Vulkan)", group: "View", where: in3D, run: (*studio).exportMeshPreview, off: picked},
+			command{id: "view.scene-preview", label: "Export rigid scene preview (Vulkan)", group: "View", where: in3D, run: (*studio).exportScenePreview},
+		)
 	}
 	out = append(out, flowCommands()...)
 	for i := range platform.Key(3) {

@@ -212,3 +212,28 @@ func TestWideSpotPatternPixels(t *testing.T) {
 		}
 	}
 }
+
+func TestEffectChannels(t *testing.T) {
+	s := newLightStage(t, false)
+	p := s.p
+	p.Environment.WaterChannels = 1
+	p.Environment.ParticleChannels = 2
+	p.Environment.DecalLightChannels = 4
+	p.Environment.FogChannels = 8
+	s.add(0, 0, 0, 4, 4)
+	s.draw(t)
+	f := s.r.frame
+	if f.EffectMasks != [4]uint32{254, 253, 251, 247} {
+		t.Fatal(f.EffectMasks)
+	}
+	l := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Range: 10, Volumetric: 1}
+	lights := []gfx.Light{l, l, l}
+	lights[0].Channels = 1
+	lights[0].Intensity = 9
+	lights[1].Channels = 8
+	f.FogLampCount = 0
+	ids := fillFogLamps(&f, lights, 3, 10)
+	if f.FogLampCount != 2 || ids[0] != 1 || ids[1] != 2 {
+		t.Fatal(f.FogLampCount, ids)
+	}
+}

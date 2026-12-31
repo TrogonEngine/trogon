@@ -81,25 +81,32 @@ func AppendWorld(dst []byte, s Store, m core.ClassMask) []byte {
 			}
 			dst = binary.AppendUvarint(dst, uint64(ct.ID()))
 			dst = binary.AppendUvarint(dst, uint64(ct.Schema().Version))
-			// Reserve the largest varint for the size, then close it up.
+			// Most components need only one byte for their length.
+			// Write those payloads directly at their final offset.
 			at := len(dst)
-			dst = append(dst, 0, 0, 0)
-			if ct.byteLimit >= 1<<21 {
-				dst = append(dst, 0)
+			dst = ct.AppendState(p, append(dst, 0), m)
+			size := len(dst) - at - 1
+			if size < 1<<7 {
+				dst[at] = byte(size)
+			} else {
+				dst = expandSize(dst, at, size, ct)
 			}
-			start := len(dst)
-			dst = ct.AppendState(p, dst, m)
-			size := len(dst) - start
-			var tmp [binary.MaxVarintLen32]byte
-			w := binary.PutUvarint(tmp[:], uint64(size))
-			if w > start-at {
-				panic(fmt.Sprintf("world: component %q encodes to %d bytes", ct.Name(), size))
-			}
-			copy(dst[at+w:], dst[start:])
-			copy(dst[at:], tmp[:w])
-			dst = dst[:at+w+size]
 		}
 	}
+	return dst
+}
+
+// expandSize makes room for the remaining bytes of a multi-byte length.
+// Preserve the wire envelope allowed by the registered component.
+func expandSize(dst []byte, at, size int, ct *ComponentType) []byte {
+	var tmp [binary.MaxVarintLen32]byte
+	w := binary.PutUvarint(tmp[:], uint64(size))
+	if w > 4 || w == 4 && ct.byteLimit < 1<<21 {
+		panic(fmt.Sprintf("world: component %q encodes to %d bytes", ct.Name(), size))
+	}
+	dst = append(dst, tmp[1:w]...)
+	copy(dst[at+w:], dst[at+1:])
+	copy(dst[at:], tmp[:w])
 	return dst
 }
 
@@ -173,6 +180,10 @@ func checkWorld(types *Types, data []byte, m core.ClassMask) (r reader, n, spawn
 // With check it leaves s alone.
 func (r reader) entities(s Store, types *Types, n uint64, m core.ClassMask, check *snapshotCheck) error {
 	var prev uuid.UUID
+	// After validation, borrow one entity's field encodings at a time.
+	// Knowing its complete layout avoids moving a row for each component.
+	var columns []*ComponentType
+	var fields [][]byte
 	for i := uint64(0); i < n && r.err == nil; i++ {
 		var id uuid.UUID
 		copy(id[:], r.bytes(16))
@@ -183,13 +194,8 @@ func (r reader) entities(s Store, types *Types, n uint64, m core.ClassMask, chec
 			return r.errf("entity %s out of order", id)
 		}
 		prev = id
-		var e Entity
-		var err error
-		if check == nil {
-			if e, err = s.Spawn(id); err != nil {
-				return fmt.Errorf("%w: %w", ErrSnapshot, err)
-			}
-		} else if check.targets != nil {
+		columns, fields = columns[:0], fields[:0]
+		if check != nil && check.targets != nil {
 			if f := check.targets[id]; f != nil {
 				return r.errf("field %q requires %s, got entity (%s)", f.Name, f.Reference, id)
 			}
@@ -228,13 +234,24 @@ func (r reader) entities(s Store, types *Types, n uint64, m core.ClassMask, chec
 				}
 				continue
 			}
+			columns = append(columns, ct)
+			fields = append(fields, src)
+		}
+		if check != nil || r.err != nil {
+			continue
+		}
+		e, err := spawnLoaded(s, id, columns)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrSnapshot, err)
+		}
+		for j, ct := range columns {
 			p := s.Get(e, ct.ID())
 			if p == nil {
 				if p, err = s.Add(e, ct.ID()); err != nil {
 					return fmt.Errorf("%w: %w", ErrSnapshot, err)
 				}
 			}
-			if err := ct.DecodeState(p, src, m); err != nil {
+			if err := ct.DecodeState(p, fields[j], m); err != nil {
 				return fmt.Errorf("%w: entity %s: %w", ErrSnapshot, id, err)
 			}
 		}

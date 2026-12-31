@@ -1,0 +1,27 @@
+{
+  "scene": "scenes/platform.scene",
+  "mode": "3d",
+  "steps": [
+    {
+      "action": "idle",
+      "ticks": 15,
+      "expect": "grounded"
+    },
+    {
+      "action": "right",
+      "ticks": 22,
+      "expect": "moved"
+    },
+    {
+      "action": "right+jump",
+      "ticks": 21
+    },
+    {
+      "action": "idle",
+      "ticks": 42,
+      "expect": "safe"
+    }
+  ],
+  "repeat": 1,
+  "trace": "oZeJU6oKdRKhl4lTqgp1EqGXiVOqCnUSoZeJU6oKdRKhl4lTqgp1EqGXiVOqCnUSoZeJU6oKdRKhl4lTqgp1EqGXiVOqCnUSoZeJU6oKdRKhl4lTqgp1EqGXiVOqCnUSoZeJU6oKdRKhl4lTqgp1EqGXiVOqCnUSnIlJBSoP/ydxCCeiVvRohygQLY6EoP1LLk9WT3rAxVCqPT99fMvvNHjQoGMKZIkUYowXZW6GynKc8WB9vdty5uuZx22fi/W9HL8buwLlKhcLZTySuo1RSQAMy9fu4AX519zl1Mm98XhO+eB5uzJA0tHqaFH6MGCHH1G+27psCRgqRZiWDcWQD2WOdmSRMErV5HDJLyQMWj5BRR6tD+88+LCAaOxSFWoIWZ1lo4zYYUbLLTnggpm96q/eNOrCKArmx4POIp5sInzNGa5JcUKCmSoSGlinnyXH0SyO5Jk5QS2KYqe6fiJJtKPHrkpOTf6eStFblCWKvjdV5MJ2lWlsX4uOrGnssP06BA0yOgNDDTLQVN44bHsdyD64Im7dCQV/ayjoumhMdvc+ukr5CiR+RiaFiBi6Wa6/6HjM3233pQ7OcRHQL2FUwBbtColmylAY32mkcWB2aB8mvEjPdmHNDOuKSu6Busjwh+8BZdzS558VlO/IWkTH5kBRaxuDsYHl0WvhVM8xes21mNGEH2cPO6rdvTyUs3JMS4T/HamEau3WB6v0J/6smIwyACD28PLuTVFi2Es3JpHWTaLtbVRZoR+k40yr/m4uW2ZNXMVn+TTCeR06fO00uS61QF5s7K4Vk7G+0RM79RAi4uV0vkxwwa4LIP24BRTwlu93y8Wgs4W+DVi2/nT5mR2OOt7NtDe0kPINpNGPvwpLDWMzHfr7PP9gb4djoWbR/2Bvh2OhZtH/YG+HY6Fm0f9gb4djoWbR/2Bvh2OhZtH/YG+HY6Fm0f9gb4djoWbR/2Bvh2OhZtH/YG+HY6Fm0f9gb4djoWbR/2Bvh2OhZtH/YG+HY6Fm0f9gb4djoWbR/2Bvh2OhZtH/YG+HY6Fm0f9gb4djoWbR/2Bvh2OhZtE="
+}

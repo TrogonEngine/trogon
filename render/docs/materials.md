@@ -11,7 +11,7 @@ Use the same parameters on a runtime `gfx.MaterialParams` or the corresponding l
 
 - For clear windows with negligible displacement, set `gfx.MaterialDesc.Features` to `[]string{"THIN_GLASS"}`, use `AlphaBlend` and set `GlassIOR` to 1.52. Use white RGBA for full coverage. The shader reflects the sky or local probe from both faces of a single sheet and blends it over the existing scene without an HDR copy. Roughness blurs the reflection, RGB tints it and alpha scales coverage. Leave thickness, absorption and clearcoat at zero. Set `NoCastShadows` for clear glazing.
 
-Enable **Order-independent transparency** in Studio's GPU pipeline settings or set `Config.OrderIndependentTransparency`. For two to six supported mesh instances, the renderer stores the nearest fragment of each instance and orders them at each pixel. The same path applies to one to six sheets under depth of field. Each sheet uses its own depth and pupil before compositing over the defocused background. Colour and depth require about 12 bytes per pixel per allocated layer, with at least two layers.
+Enable **Order-independent transparency** in Studio's GPU pipeline settings or set `Config.OrderIndependentTransparency`. For two to six supported mesh instances, the renderer stores the nearest fragment of each instance and orders them at each pixel. The same path applies to one to six sheets under depth of field. Each sheet uses its own depth and pupil before compositing over the defocused background. Set `Config.DeepTransparency` to raise both limits to twelve instances, subject to device array limits. Colour and depth require about 12 bytes per pixel per allocated layer, with at least two layers.
 
 Particle mixtures, indirect draws and larger stacks use one RGBA16F accumulator at eight bytes per pixel. This preserves total transmittance but mixes radiance and shares opaque focus. Additive lights draw afterwards. Refractive panes, explicit billboard layers and custom shaders keep the ordered pass.
 
@@ -222,7 +222,7 @@ WebGPU has no tessellation stage, so a compute pass cuts the mesh into triangles
 
 The limits:
 
-- It needs Vulkan, DirectX 12 or Metal. Skins, morph targets and baked clips apply their pose before subdivision. The CPU poses the control mesh and chooses edge levels. The GPU subdivides and displaces the cut. Dynamic vertex streams still draw flat.
+- It needs Vulkan, DirectX 12 or Metal. Skins, morph targets and baked clips apply their pose before subdivision. The CPU poses the control mesh and chooses edge levels. The GPU subdivides and displaces the cut. Fixed-topology `DeformationStream` meshes use their CPU pose before subdivision. Other dynamic streams still draw flat. Use `Renderer.DisplacedMesh(instanceIndex)` between frames to read back the latest view-dependent cut for an explicit collision proxy. Physics colliders do not update automatically.
 - The first frame with a mesh reads it back from the GPU, which waits for the GPU once. Draw it once while the level loads.
 - A height map from `CreateDynamicTexture` moves the surface in the frame of the write. One from `CreateViewTexture` moves it in the frame after its picture.
 - Triplanar displacement samples the world position before displacement. Stochastic projection uses the same lattice as the material. Parallax and interior mapping are incompatible with displacement.

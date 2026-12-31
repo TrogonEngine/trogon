@@ -126,13 +126,18 @@ const (
 // blocks. When the queue is full the new entry is rejected and counted
 // (drop-newest), and the pusher is told.
 type callQueue struct {
-	mu      sync.Mutex
-	items   []queuedCall // ring buffer; its length is the capacity
-	head    int
-	n       int
-	free    []*waitCall
-	closed  bool
-	dropped uint64
+	mu    sync.Mutex
+	items []queuedCall // ring buffer; its length is the capacity
+	head  int
+	n     int
+	// Only DoQueue uses the critical ring. Allocate it on the first
+	// critical post. Both rings share one capacity and one lock.
+	critical     []func()
+	criticalHead int
+	nCritical    int
+	free         []*waitCall
+	closed       bool
+	dropped      uint64
 	// running is set while the serving goroutine is inside a call; see
 	// beginRun. Only ThreadExecutor uses it.
 	running bool
@@ -169,14 +174,26 @@ func (q *callQueue) release(c *waitCall) {
 }
 
 func (q *callQueue) push(it queuedCall) pushResult {
+	return q.enqueue(it, false)
+}
+
+func (q *callQueue) enqueue(it queuedCall, critical bool) pushResult {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
 		return pushClosed
 	}
-	if q.n == len(q.items) {
+	if q.n+q.nCritical == len(q.items) {
 		q.dropped++
 		return pushFull
+	}
+	if critical {
+		if q.critical == nil {
+			q.critical = make([]func(), len(q.items))
+		}
+		q.critical[(q.criticalHead+q.nCritical)%len(q.critical)] = it.post
+		q.nCritical++
+		return pushed
 	}
 	tail := q.head + q.n
 	if tail >= len(q.items) {
@@ -185,6 +202,19 @@ func (q *callQueue) push(it queuedCall) pushResult {
 	q.items[tail] = it
 	q.n++
 	return pushed
+}
+
+func (q *callQueue) popCritical() (queuedCall, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.nCritical == 0 {
+		return queuedCall{}, false
+	}
+	it := queuedCall{post: q.critical[q.criticalHead]}
+	q.critical[q.criticalHead] = nil
+	q.criticalHead = (q.criticalHead + 1) % len(q.critical)
+	q.nCritical--
+	return it, true
 }
 
 // pop removes and returns the oldest entry.
@@ -241,9 +271,14 @@ func (q *callQueue) endRun() {
 }
 
 func (q *callQueue) len() int {
+	normal, critical := q.counts()
+	return normal + critical
+}
+
+func (q *callQueue) counts() (normal, critical int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return q.n
+	return q.n, q.nCritical
 }
 
 func (q *callQueue) isClosed() bool {
@@ -267,6 +302,8 @@ func (q *callQueue) close(err error) bool {
 		return false
 	}
 	q.closed = true
+	q.critical = nil
+	q.nCritical = 0
 	for {
 		it, ok := q.popLocked()
 		if !ok {

@@ -1,8 +1,7 @@
 // The lighting few scenes need, compiled only into the variant that
 // light_extras.go picks.
 
-// The light channels the surface is not in. The fragment shader sets it;
-// what has no channels of its own (particles, decals, water) is in all.
+// The light channels excluded by the current surface or effect.
 var<private> surface_unshared: u32 = 0u;
 
 // Two channel masks, given as the channels each leaves out, meet unless

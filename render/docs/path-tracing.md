@@ -239,6 +239,10 @@ that cannot fit 168 rows still leave large views on raster lighting.
   history follows only the camera. The split glass mode can also follow the
   rigid objects seen through or reflected by a pane.
 - Paths see each instance's material and textures, but not custom shaders, whose
-  surfaces keep their raster lighting. The path integrator skips particles
-  and blended surfaces other than glass. The separate real-time reflection
-  pass can reflect textured particles, animated frames and Gaussian splats.
+  surfaces keep their raster lighting. Secondary paths sample coverage
+  on ordinary blended surfaces and integrate billboard and Gaussian splat
+  radiance. The raster pass still draws camera-visible particles and
+  ordinary blends. The reference camera includes these effects except
+  in the combined participating-media shader. Use
+  `Renderer.SnapshotMeshEmitters` before a real-time render to include
+  analytic mesh particles in the geometry seen by rays.

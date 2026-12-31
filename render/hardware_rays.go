@@ -3,7 +3,6 @@ package render
 import (
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"math"
 	"slices"
 
@@ -15,7 +14,7 @@ import (
 // identical across the two tracing paths.
 type hardwareRays struct {
 	layout                      gfx.BindGroupLayoutID
-	pipe                        gfx.PipelineID
+	pipe                        tracePipeline
 	group                       gfx.BindGroupID
 	active, unavailable, warned bool
 	raySceneCache
@@ -38,9 +37,13 @@ func (r *Renderer) RayBuildStats() RayBuildStats {
 	return r.rt.native.stats
 }
 
+// RayTracingActive reports whether the most recent frame selected either
+// portable compute or hardware traversal, regardless of the requested preset.
+func (r *Renderer) RayTracingActive() bool { return r.rt.on }
+
 // HardwareRayQueriesActive reports whether the most recent frame selected
 // hardware traversal. It is false for portable compute or raster fallback.
-func (r *Renderer) HardwareRayQueriesActive() bool { return r.rt.native.active && r.rt.on }
+func (r *Renderer) HardwareRayQueriesActive() bool { return r.rt.native.active && r.RayTracingActive() }
 
 // Unloaded levels and disabled tracing must not retain the previous
 // acceleration structures or the copy of the last animated pose.
@@ -63,7 +66,7 @@ func (h *hardwareRays) removeMesh(r *Renderer, id gfx.MeshID) {
 
 func (h *hardwareRays) free(r *Renderer) {
 	h.releaseScene(r)
-	r.Defer(h.pipe.Resource())
+	h.pipe.free(r)
 	r.Defer(h.layout.Resource())
 	*h = hardwareRays{}
 }
@@ -77,7 +80,7 @@ func (h *hardwareRays) device(r *Renderer) (gfx.RayQueryDevice, error) {
 		h.unavailable = true
 		return nil, nil
 	}
-	if h.pipe == 0 {
+	if !h.pipe.ready(r.rt.simple) {
 		if err := h.pipeline(r, dev); err != nil {
 			if errors.Is(err, gfx.ErrDeviceLost) {
 				return nil, err
@@ -132,28 +135,14 @@ const nativeRayPrefix = "enable wgpu_ray_query;\n@group(2) @binding(0) var ray_s
 // The native group uses the same scene and frame layouts as compute
 // traversal, plus a separate acceleration structure at group two.
 func (h *hardwareRays) pipeline(r *Renderer, d gfx.RayQueryDevice) error {
-	layout, err := d.CreateRayLayout()
-	if err != nil {
-		return err
+	if h.layout == 0 {
+		layout, err := d.CreateRayLayout()
+		if err != nil {
+			return err
+		}
+		h.layout = layout
 	}
-	h.layout = layout
-	text, _ := builtinFile("rt.wgsl")
-	src, err := expand("rt.wgsl", text, nil)
-	if err != nil {
-		return err
-	}
-	code, err := preprocess(src.text, func(name string) bool { return name == "NATIVE_RAYS" })
-	if err != nil {
-		return err
-	}
-	const label = "trogon.native_rays"
-	sh, err := r.dev.CreateShader(&gfx.ShaderDesc{Label: label, WGSL: nativeRayPrefix + code})
-	if err != nil {
-		return fmt.Errorf("ray query shader: %w", err)
-	}
-	defer r.Defer(sh.Resource())
-	h.pipe, err = r.dev.CreateComputePipeline(&gfx.ComputePipelineDesc{Label: label, Shader: sh, Entry: "cs_trace", BindGroupLayouts: []gfx.BindGroupLayoutID{r.lay.frame, r.lay.rtCompute, h.layout}})
-	return err
+	return h.pipe.request(r, h.layout)
 }
 
 // Triangle offsets depend on upload order and the size of the static

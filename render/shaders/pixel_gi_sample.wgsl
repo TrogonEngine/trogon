@@ -28,7 +28,7 @@ fn pixel_blended(p: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
     let z = -(frame.view*vec4<f32>(world,1.0)).z;
     var distance = 0.01+0.025*z;
     var result = vec4<f32>(0.0);
-    for(var i=3;i<7 && (i+1)*band<=end;i++){
+    for(var i=3;(i+1)*band<=end;i++){
         let v = textureLoad(rt_reflections,vec2<i32>(p)+vec2<i32>(0,i*band),0);
         if v.w>0.0 && abs(v.w-z)<distance {
             result=vec4<f32>(v.rgb,1.0);

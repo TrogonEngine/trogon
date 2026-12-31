@@ -1280,6 +1280,7 @@ type gpuFrame struct {
 	HudOpacity          float32
 	WorkingSpace        uint32
 	GamutCompression    float32
+	ScreenBounceGain    float32
 	Fog                 mgl32.Vec4
 	FogColor            mgl32.Vec4
 	Lens                mgl32.Vec4
@@ -1392,9 +1393,10 @@ type gpuFrame struct {
 	ParticleShadowCount [4]uint32
 	ParticleShadows     [128]mgl32.Vec4
 	GlassInfo           [4]uint32
-	GlassProj           [8]mgl32.Mat4
-	GlassTint           [8]mgl32.Vec4
-	GlassLamps          [2][4]uint32
+	GlassProj           [16]mgl32.Mat4
+	GlassTint           [16]mgl32.Vec4
+	GlassUv             [32]mgl32.Vec4
+	GlassLamps          [4][4]uint32
 	CloudUpperShade     mgl32.Vec4
 	PuddleLevels        mgl32.Vec4
 	FogChanges          [64]mgl32.Vec4
@@ -1402,11 +1404,12 @@ type gpuFrame struct {
 	ReflectedAir        mgl32.Vec4
 	FogPlane            mgl32.Vec4
 	WaterProfile        mgl32.Vec4
+	EffectMasks         [4]uint32
 	ViewClip            mgl32.Vec4
 }
 
 // gpuFrameSize is the size of Frame in bytes.
-const gpuFrameSize = 14768
+const gpuFrameSize = 15968
 
 // Encode writes s into b at the WGSL offsets. b has at least gpuFrameSize bytes; padding is left as it is.
 func (s *gpuFrame) Encode(b []byte) {
@@ -1484,6 +1487,7 @@ func (s *gpuFrame) Encode(b []byte) {
 	putF32(b[560:], s.HudOpacity)
 	putU32(b[564:], s.WorkingSpace)
 	putF32(b[568:], s.GamutCompression)
+	putF32(b[572:], s.ScreenBounceGain)
 	for i := range 4 {
 		putF32(b[576+i*4:], (s.Fog[i]))
 	}
@@ -1844,52 +1848,60 @@ func (s *gpuFrame) Encode(b []byte) {
 	for i := range 4 {
 		putU32(b[10912+i*4:], (s.GlassInfo[i]))
 	}
-	for i1 := range 8 {
+	for i1 := range 16 {
 		for c := range 4 {
 			for r := range 4 {
 				putF32(b[10928+i1*64+c*16+r*4:], s.GlassProj[i1][c*4+r])
 			}
 		}
 	}
-	for i1 := range 8 {
+	for i1 := range 16 {
 		for i := range 4 {
-			putF32(b[11440+i1*16+i*4:], (s.GlassTint[i1][i]))
+			putF32(b[11952+i1*16+i*4:], (s.GlassTint[i1][i]))
 		}
 	}
-	for i1 := range 2 {
+	for i1 := range 32 {
 		for i := range 4 {
-			putU32(b[11568+i1*16+i*4:], (s.GlassLamps[i1][i]))
+			putF32(b[12208+i1*16+i*4:], (s.GlassUv[i1][i]))
+		}
+	}
+	for i1 := range 4 {
+		for i := range 4 {
+			putU32(b[12720+i1*16+i*4:], (s.GlassLamps[i1][i]))
 		}
 	}
 	for i := range 4 {
-		putF32(b[11600+i*4:], (s.CloudUpperShade[i]))
+		putF32(b[12784+i*4:], (s.CloudUpperShade[i]))
 	}
 	for i := range 4 {
-		putF32(b[11616+i*4:], (s.PuddleLevels[i]))
+		putF32(b[12800+i*4:], (s.PuddleLevels[i]))
 	}
 	for i1 := range 64 {
 		for i := range 4 {
-			putF32(b[11632+i1*16+i*4:], (s.FogChanges[i1][i]))
+			putF32(b[12816+i1*16+i*4:], (s.FogChanges[i1][i]))
 		}
 	}
 	for i1 := range 16 {
-		s.ReflectedFog[i1].Encode(b[12656+i1*128:])
+		s.ReflectedFog[i1].Encode(b[13840+i1*128:])
 	}
 	for i := range 4 {
-		putF32(b[14704+i*4:], (s.ReflectedAir[i]))
+		putF32(b[15888+i*4:], (s.ReflectedAir[i]))
 	}
 	for i := range 4 {
-		putF32(b[14720+i*4:], (s.FogPlane[i]))
+		putF32(b[15904+i*4:], (s.FogPlane[i]))
 	}
 	for i := range 4 {
-		putF32(b[14736+i*4:], (s.WaterProfile[i]))
+		putF32(b[15920+i*4:], (s.WaterProfile[i]))
 	}
 	for i := range 4 {
-		putF32(b[14752+i*4:], (s.ViewClip[i]))
+		putU32(b[15936+i*4:], (s.EffectMasks[i]))
+	}
+	for i := range 4 {
+		putF32(b[15952+i*4:], (s.ViewClip[i]))
 	}
 }
 
-// gpuMaterial is WGSL struct Material (types.wgsl:199).
+// gpuMaterial is WGSL struct Material (types.wgsl:202).
 type gpuMaterial struct {
 	WindBend     mgl32.Vec4
 	BaseColor    mgl32.Vec4
@@ -1965,7 +1977,7 @@ func (s *gpuMaterial) Encode(b []byte) {
 	}
 }
 
-// gpuBvhNode is WGSL struct BvhNode (types.wgsl:221).
+// gpuBvhNode is WGSL struct BvhNode (types.wgsl:224).
 type gpuBvhNode struct {
 	Bmin        mgl32.Vec3
 	LeftOrFirst uint32
@@ -1989,7 +2001,7 @@ func (s *gpuBvhNode) Encode(b []byte) {
 	putU32(b[28:], s.Count)
 }
 
-// gpuRtInstance is WGSL struct RtInstance (types.wgsl:230).
+// gpuRtInstance is WGSL struct RtInstance (types.wgsl:233).
 type gpuRtInstance struct {
 	Inv0     mgl32.Vec4
 	Inv1     mgl32.Vec4
@@ -2025,7 +2037,7 @@ func (s *gpuRtInstance) Encode(b []byte) {
 	}
 }
 
-// gpuCullMeshlet is WGSL struct CullMeshlet (types.wgsl:240).
+// gpuCullMeshlet is WGSL struct CullMeshlet (types.wgsl:243).
 type gpuCullMeshlet struct {
 	Sphere mgl32.Vec4
 	Cone   mgl32.Vec4
@@ -2053,7 +2065,7 @@ func (s *gpuCullMeshlet) Encode(b []byte) {
 	}
 }
 
-// gpuCullJob is WGSL struct CullJob (types.wgsl:249).
+// gpuCullJob is WGSL struct CullJob (types.wgsl:252).
 type gpuCullJob struct {
 	Transform mgl32.Mat4
 	Meshlets  [4]uint32
@@ -2083,7 +2095,7 @@ func (s *gpuCullJob) Encode(b []byte) {
 	}
 }
 
-// gpuHzbInfo is WGSL struct HzbInfo (types.wgsl:259).
+// gpuHzbInfo is WGSL struct HzbInfo (types.wgsl:262).
 type gpuHzbInfo struct {
 	Levels [16][4]uint32
 	Params [4]uint32
@@ -2109,7 +2121,7 @@ func (s *gpuHzbInfo) Encode(b []byte) {
 	}
 }
 
-// gpuHzbStep is WGSL struct HzbStep (types.wgsl:266).
+// gpuHzbStep is WGSL struct HzbStep (types.wgsl:269).
 type gpuHzbStep struct {
 	Src [4]uint32
 	Dst [4]uint32
@@ -2129,7 +2141,7 @@ func (s *gpuHzbStep) Encode(b []byte) {
 	}
 }
 
-// gpuBloomPass is WGSL struct BloomPass (types.wgsl:275).
+// gpuBloomPass is WGSL struct BloomPass (types.wgsl:278).
 type gpuBloomPass struct {
 	Texel  mgl32.Vec4
 	Bounds mgl32.Vec4
@@ -2149,7 +2161,7 @@ func (s *gpuBloomPass) Encode(b []byte) {
 	}
 }
 
-// gpuCasterBlock is WGSL struct CasterBlock (types.wgsl:281).
+// gpuCasterBlock is WGSL struct CasterBlock (types.wgsl:284).
 type gpuCasterBlock struct {
 	Span [4]uint32
 	Draw [4]uint32
@@ -2169,7 +2181,7 @@ func (s *gpuCasterBlock) Encode(b []byte) {
 	}
 }
 
-// gpuShadowPass is WGSL struct ShadowPass (types.wgsl:288).
+// gpuShadowPass is WGSL struct ShadowPass (types.wgsl:291).
 type gpuShadowPass struct {
 	ViewProj mgl32.Mat4
 	Reach    mgl32.Vec4
@@ -2195,7 +2207,7 @@ func (s *gpuShadowPass) Encode(b []byte) {
 	}
 }
 
-// gpuEnvPass is WGSL struct EnvPass (types.wgsl:295).
+// gpuEnvPass is WGSL struct EnvPass (types.wgsl:298).
 type gpuEnvPass struct {
 	SkyZenith  mgl32.Vec4
 	SkyHorizon mgl32.Vec4
@@ -2229,7 +2241,7 @@ func (s *gpuEnvPass) Encode(b []byte) {
 	}
 }
 
-// gpuBlitPass is WGSL struct BlitPass (types.wgsl:305).
+// gpuBlitPass is WGSL struct BlitPass (types.wgsl:308).
 type gpuBlitPass struct {
 	Origin mgl32.Vec4
 	Vision [3]mgl32.Vec4
@@ -2251,7 +2263,7 @@ func (s *gpuBlitPass) Encode(b []byte) {
 	}
 }
 
-// gpuSurfaceBox is WGSL struct SurfaceBox (types.wgsl:312).
+// gpuSurfaceBox is WGSL struct SurfaceBox (types.wgsl:315).
 type gpuSurfaceBox struct {
 	Region  mgl32.Vec4
 	Factors mgl32.Vec4
@@ -2295,7 +2307,7 @@ func (s *gpuSurfaceBox) Encode(b []byte) {
 	}
 }
 
-// gpuSurfaceDecals is WGSL struct SurfaceDecals (types.wgsl:323).
+// gpuSurfaceDecals is WGSL struct SurfaceDecals (types.wgsl:326).
 type gpuSurfaceDecals struct {
 	Boxes     [64]gpuSurfaceBox
 	Cells     [256][4]uint32
@@ -2327,7 +2339,7 @@ func (s *gpuSurfaceDecals) Encode(b []byte) {
 	putU32(b[12320:], s.Count)
 }
 
-// gpuShadowFace is WGSL struct ShadowFace (types.wgsl:335).
+// gpuShadowFace is WGSL struct ShadowFace (types.wgsl:338).
 type gpuShadowFace struct {
 	Matrix mgl32.Mat4
 	Params mgl32.Vec4
@@ -2353,7 +2365,7 @@ func (s *gpuShadowFace) Encode(b []byte) {
 	}
 }
 
-// gpuShadowTable is WGSL struct ShadowTable (types.wgsl:340).
+// gpuShadowTable is WGSL struct ShadowTable (types.wgsl:343).
 type gpuShadowTable struct {
 	Faces [96]gpuShadowFace
 }
@@ -2369,7 +2381,7 @@ func (s *gpuShadowTable) Encode(b []byte) {
 	}
 }
 
-// gpuCloudSky is WGSL struct CloudSky (types.wgsl:345).
+// gpuCloudSky is WGSL struct CloudSky (types.wgsl:348).
 type gpuCloudSky struct {
 	UpperPlace mgl32.Vec4
 	UpperLayer mgl32.Vec4
@@ -2469,7 +2481,7 @@ func (s *gpuCloudSky) Encode(b []byte) {
 	}
 }
 
-// gpuAuroraSky is WGSL struct AuroraSky (types.wgsl:370).
+// gpuAuroraSky is WGSL struct AuroraSky (types.wgsl:373).
 type gpuAuroraSky struct {
 	Color  mgl32.Vec4
 	Crown  mgl32.Vec4
@@ -2505,7 +2517,7 @@ func (s *gpuAuroraSky) Encode(b []byte) {
 	}
 }
 
-// gpuOpticsSky is WGSL struct OpticsSky (types.wgsl:380).
+// gpuOpticsSky is WGSL struct OpticsSky (types.wgsl:383).
 type gpuOpticsSky struct {
 	Eye       mgl32.Vec4
 	SunDir    mgl32.Vec4
@@ -2553,7 +2565,7 @@ func (s *gpuOpticsSky) Encode(b []byte) {
 	}
 }
 
-// gpuHeatVolumes is WGSL struct HeatVolumes (types.wgsl:394).
+// gpuHeatVolumes is WGSL struct HeatVolumes (types.wgsl:397).
 type gpuHeatVolumes struct {
 	Count   [4]uint32
 	Volumes [16]gpuFogVolume
@@ -2573,7 +2585,7 @@ func (s *gpuHeatVolumes) Encode(b []byte) {
 	}
 }
 
-// gpuFogVolumes is WGSL struct FogVolumes (types.wgsl:399).
+// gpuFogVolumes is WGSL struct FogVolumes (types.wgsl:402).
 type gpuFogVolumes struct {
 	Volumes [128]gpuFogVolume
 }
@@ -2589,7 +2601,7 @@ func (s *gpuFogVolumes) Encode(b []byte) {
 	}
 }
 
-// gpuSkyAir is WGSL struct SkyAir (types.wgsl:405).
+// gpuSkyAir is WGSL struct SkyAir (types.wgsl:408).
 type gpuSkyAir struct {
 	AerosolField [8]mgl32.Vec4
 	Eye          mgl32.Vec4
@@ -2655,7 +2667,7 @@ func (s *gpuSkyAir) Encode(b []byte) {
 	}
 }
 
-// gpuCameraLook is WGSL struct CameraLook (types.wgsl:424).
+// gpuCameraLook is WGSL struct CameraLook (types.wgsl:427).
 type gpuCameraLook struct {
 	Info           [4]uint32
 	TableAt        [4][4]uint32
@@ -2749,7 +2761,7 @@ func (s *gpuCameraLook) Encode(b []byte) {
 	}
 }
 
-// gpuCameraStyle is WGSL struct CameraStyle (types.wgsl:447).
+// gpuCameraStyle is WGSL struct CameraStyle (types.wgsl:450).
 type gpuCameraStyle struct {
 	Info     [4]uint32
 	Size     mgl32.Vec4
@@ -3078,7 +3090,7 @@ func gpuStructLayouts() []wgsl.StructLayout {
 			{Name: "look", Offset: 96, Size: 16},
 			{Name: "offset", Offset: 112, Size: 16},
 		}},
-		{Name: "Frame", Size: 14768, Align: 16, Fields: []wgsl.FieldLayout{
+		{Name: "Frame", Size: 15968, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "view_proj", Offset: 0, Size: 64},
 			{Name: "view", Offset: 64, Size: 64},
 			{Name: "proj", Offset: 128, Size: 64},
@@ -3102,6 +3114,7 @@ func gpuStructLayouts() []wgsl.StructLayout {
 			{Name: "hud_opacity", Offset: 560, Size: 4},
 			{Name: "working_space", Offset: 564, Size: 4},
 			{Name: "gamut_compression", Offset: 568, Size: 4},
+			{Name: "screen_bounce_gain", Offset: 572, Size: 4},
 			{Name: "fog", Offset: 576, Size: 16},
 			{Name: "fog_color", Offset: 592, Size: 16},
 			{Name: "lens", Offset: 608, Size: 16},
@@ -3214,17 +3227,19 @@ func gpuStructLayouts() []wgsl.StructLayout {
 			{Name: "particle_shadow_count", Offset: 8848, Size: 16},
 			{Name: "particle_shadows", Offset: 8864, Size: 2048},
 			{Name: "glass_info", Offset: 10912, Size: 16},
-			{Name: "glass_proj", Offset: 10928, Size: 512},
-			{Name: "glass_tint", Offset: 11440, Size: 128},
-			{Name: "glass_lamps", Offset: 11568, Size: 32},
-			{Name: "cloud_upper_shade", Offset: 11600, Size: 16},
-			{Name: "puddle_levels", Offset: 11616, Size: 16},
-			{Name: "fog_changes", Offset: 11632, Size: 1024},
-			{Name: "reflected_fog", Offset: 12656, Size: 2048},
-			{Name: "reflected_air", Offset: 14704, Size: 16},
-			{Name: "fog_plane", Offset: 14720, Size: 16},
-			{Name: "water_profile", Offset: 14736, Size: 16},
-			{Name: "view_clip", Offset: 14752, Size: 16},
+			{Name: "glass_proj", Offset: 10928, Size: 1024},
+			{Name: "glass_tint", Offset: 11952, Size: 256},
+			{Name: "glass_uv", Offset: 12208, Size: 512},
+			{Name: "glass_lamps", Offset: 12720, Size: 64},
+			{Name: "cloud_upper_shade", Offset: 12784, Size: 16},
+			{Name: "puddle_levels", Offset: 12800, Size: 16},
+			{Name: "fog_changes", Offset: 12816, Size: 1024},
+			{Name: "reflected_fog", Offset: 13840, Size: 2048},
+			{Name: "reflected_air", Offset: 15888, Size: 16},
+			{Name: "fog_plane", Offset: 15904, Size: 16},
+			{Name: "water_profile", Offset: 15920, Size: 16},
+			{Name: "effect_masks", Offset: 15936, Size: 16},
+			{Name: "view_clip", Offset: 15952, Size: 16},
 		}},
 		{Name: "Material", Size: 256, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "wind_bend", Offset: 0, Size: 16},
@@ -3621,7 +3636,7 @@ const groupCameraSortCompute = 0
 // layoutCameraSortCompute is the layout of the bindings declared in camera_sort_compute.wgsl.
 func layoutCameraSortCompute() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "camera_sort_compute", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 14768},
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 15968},
 		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 3, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
@@ -3643,7 +3658,7 @@ type cameraSortComputeBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *cameraSortComputeBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.SortFrame, Size: 14768},
+		{Binding: 0, Buffer: r.SortFrame, Size: 15968},
 		{Binding: 1, Buffer: r.SortBlocks, Size: 0},
 		{Binding: 2, Buffer: r.SortBounds, Size: 0},
 		{Binding: 3, Buffer: r.SortSource, Size: 0},
@@ -4054,7 +4069,7 @@ const groupEffectCompute = 0
 // layoutEffectCompute is the layout of the bindings declared in effect_compute.wgsl.
 func layoutEffectCompute() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "effect_compute", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 14768},
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 15968},
 		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingTexture, Sample: gfx.SampleDepth, View: gfx.TextureDim2D},
 		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
 		{Binding: 3, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
@@ -4078,7 +4093,7 @@ type effectComputeBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *effectComputeBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.FxFrame, Size: 14768},
+		{Binding: 0, Buffer: r.FxFrame, Size: 15968},
 		{Binding: 1, Texture: r.FxDepth},
 		{Binding: 2, Buffer: r.FxSources, Size: 0},
 		{Binding: 3, Buffer: r.FxVertices, Size: 0},
@@ -4181,7 +4196,7 @@ const groupFrame = 0
 // layoutFrame is the layout of the bindings declared in frame.wgsl.
 func layoutFrame() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "frame", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageVertex | gfx.StageFragment | gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 14768},
+		{Binding: 0, Visibility: gfx.StageVertex | gfx.StageFragment | gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 15968},
 		{Binding: 1, Visibility: gfx.StageVertex | gfx.StageFragment | gfx.StageCompute, Type: gfx.BindingTexture, Sample: gfx.SampleFloat, View: gfx.TextureDim2D},
 	}}
 }
@@ -4195,7 +4210,7 @@ type frameBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *frameBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.Frame, Size: 14768},
+		{Binding: 0, Buffer: r.Frame, Size: 15968},
 		{Binding: 1, Texture: r.BendField},
 	}
 }
@@ -4744,6 +4759,31 @@ func (r *materialBindings) entries() []gfx.BindGroupEntry {
 	}
 }
 
+// groupMirrorCompute is the bind group mirror_compute.wgsl declares its bindings in.
+const groupMirrorCompute = 1
+
+// layoutMirrorCompute is the layout of the bindings declared in mirror_compute.wgsl.
+func layoutMirrorCompute() gfx.BindGroupLayoutDesc {
+	return gfx.BindGroupLayoutDesc{Label: "mirror_compute", Entries: []gfx.BindingLayout{
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingTexture, Sample: gfx.SampleFloat, View: gfx.TextureDim2D},
+		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
+	}}
+}
+
+// mirrorComputeBindings are the resources of the bindings declared in mirror_compute.wgsl.
+type mirrorComputeBindings struct {
+	MirrorUvs   gfx.TextureID // @binding(0) mirror_uvs: texture_2d<f32>
+	MirrorTiles gfx.BufferID  // @binding(1) mirror_tiles: array<atomic<u32>, 0>
+}
+
+// entries returns the bind-group entries, in binding order.
+func (r *mirrorComputeBindings) entries() []gfx.BindGroupEntry {
+	return []gfx.BindGroupEntry{
+		{Binding: 0, Texture: r.MirrorUvs},
+		{Binding: 1, Buffer: r.MirrorTiles, Size: 0},
+	}
+}
+
 // groupMorph is the bind group morph.wgsl declares its bindings in.
 const groupMorph = 3
 
@@ -5254,7 +5294,7 @@ const groupPlumeShadowsCompute = 1
 // layoutPlumeShadowsCompute is the layout of the bindings declared in plume_shadows_compute.wgsl.
 func layoutPlumeShadowsCompute() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "plume_shadows_compute", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 14768},
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 15968},
 		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingTexture, Sample: gfx.SampleDepth, View: gfx.TextureDim2DArray},
 		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingComparisonSampler},
 		{Binding: 3, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 9216},
@@ -5276,7 +5316,7 @@ type plumeShadowsComputeBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *plumeShadowsComputeBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.Frame, Size: 14768},
+		{Binding: 0, Buffer: r.Frame, Size: 15968},
 		{Binding: 1, Texture: r.FogShadows},
 		{Binding: 2, Sampler: r.FogCompare},
 		{Binding: 3, Buffer: r.FogPages, Size: 9216},
@@ -5878,6 +5918,31 @@ func (r *shadowPassBindings) entries() []gfx.BindGroupEntry {
 	}
 }
 
+// groupShadowRangeCompute is the bind group shadow_range_compute.wgsl declares its bindings in.
+const groupShadowRangeCompute = 0
+
+// layoutShadowRangeCompute is the layout of the bindings declared in shadow_range_compute.wgsl.
+func layoutShadowRangeCompute() gfx.BindGroupLayoutDesc {
+	return gfx.BindGroupLayoutDesc{Label: "shadow_range_compute", Entries: []gfx.BindingLayout{
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
+		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
+	}}
+}
+
+// shadowRangeComputeBindings are the resources of the bindings declared in shadow_range_compute.wgsl.
+type shadowRangeComputeBindings struct {
+	RangeInput gfx.BufferID // @binding(0) range_input: array<vec4<f32>, 0>
+	RangeArgs  gfx.BufferID // @binding(1) range_args: array<u32, 0>
+}
+
+// entries returns the bind-group entries, in binding order.
+func (r *shadowRangeComputeBindings) entries() []gfx.BindGroupEntry {
+	return []gfx.BindGroupEntry{
+		{Binding: 0, Buffer: r.RangeInput, Size: 0},
+		{Binding: 1, Buffer: r.RangeArgs, Size: 0},
+	}
+}
+
 // groupSkin is the bind group skin.wgsl declares its bindings in.
 const groupSkin = 3
 
@@ -5999,7 +6064,7 @@ const groupSplatSortCompute = 0
 // layoutSplatSortCompute is the layout of the bindings declared in splat_sort_compute.wgsl.
 func layoutSplatSortCompute() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "splat_sort_compute", Entries: []gfx.BindingLayout{
-		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 14768},
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 15968},
 		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingTexture, Sample: gfx.SampleFloat, View: gfx.TextureDim2D},
 		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
 		{Binding: 3, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
@@ -6021,12 +6086,37 @@ type splatSortComputeBindings struct {
 // entries returns the bind-group entries, in binding order.
 func (r *splatSortComputeBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
-		{Binding: 0, Buffer: r.Camera, Size: 14768},
+		{Binding: 0, Buffer: r.Camera, Size: 15968},
 		{Binding: 1, Texture: r.LookTexture},
 		{Binding: 2, Buffer: r.Pairs, Size: 0},
 		{Binding: 3, Buffer: r.Bins, Size: 0},
 		{Binding: 4, Buffer: r.Indices, Size: 0},
 		{Binding: 5, Buffer: r.Draw, Size: 0},
+	}
+}
+
+// groupSsao is the bind group ssao.wgsl declares its bindings in.
+const groupSsao = 2
+
+// layoutSsao is the layout of the bindings declared in ssao.wgsl.
+func layoutSsao() gfx.BindGroupLayoutDesc {
+	return gfx.BindGroupLayoutDesc{Label: "ssao", Entries: []gfx.BindingLayout{
+		{Binding: 0, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingTexture, Sample: gfx.SampleDepth, View: gfx.TextureDim2D},
+		{Binding: 1, Visibility: gfx.StageVertex | gfx.StageFragment, Type: gfx.BindingTexture, Sample: gfx.SampleDepth, View: gfx.TextureDim2D},
+	}}
+}
+
+// ssaoBindings are the resources of the bindings declared in ssao.wgsl.
+type ssaoBindings struct {
+	SunBlockers  gfx.TextureID // @binding(0) sun_blockers: texture_depth_2d
+	MoonBlockers gfx.TextureID // @binding(1) moon_blockers: texture_depth_2d
+}
+
+// entries returns the bind-group entries, in binding order.
+func (r *ssaoBindings) entries() []gfx.BindGroupEntry {
+	return []gfx.BindGroupEntry{
+		{Binding: 0, Texture: r.SunBlockers},
+		{Binding: 1, Texture: r.MoonBlockers},
 	}
 }
 
@@ -6123,6 +6213,34 @@ func (r *surfaceDecalsBindings) entries() []gfx.BindGroupEntry {
 		{Binding: 11, Texture: r.CoatingNormal},
 		{Binding: 12, Texture: r.CoatingAo},
 		{Binding: 13, Texture: r.CoatingGlow},
+	}
+}
+
+// groupSwellCompute is the bind group swell_compute.wgsl declares its bindings in.
+const groupSwellCompute = 0
+
+// layoutSwellCompute is the layout of the bindings declared in swell_compute.wgsl.
+func layoutSwellCompute() gfx.BindGroupLayoutDesc {
+	return gfx.BindGroupLayoutDesc{Label: "swell_compute", Entries: []gfx.BindingLayout{
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
+		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
+		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
+	}}
+}
+
+// swellComputeBindings are the resources of the bindings declared in swell_compute.wgsl.
+type swellComputeBindings struct {
+	SwellGrid  gfx.BufferID // @binding(0) swell_grid: array<vec4<f32>, 0>
+	SwellFrame gfx.BufferID // @binding(1) swell_frame: array<vec4<f32>, 0>
+	SwellMesh  gfx.BufferID // @binding(2) swell_mesh: array<f32, 0>
+}
+
+// entries returns the bind-group entries, in binding order.
+func (r *swellComputeBindings) entries() []gfx.BindGroupEntry {
+	return []gfx.BindGroupEntry{
+		{Binding: 0, Buffer: r.SwellGrid, Size: 0},
+		{Binding: 1, Buffer: r.SwellFrame, Size: 0},
+		{Binding: 2, Buffer: r.SwellMesh, Size: 0},
 	}
 }
 

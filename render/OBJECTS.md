@@ -253,8 +253,12 @@ moving scenes. Custom shadow shaders must honor the tile in `ShadowPass`
 when paging is enabled.
 
 Set `Config.GPUClusters` to bin lights on Vulkan, DX12 and Metal devices
-with sufficient compute and storage capacity. This applies to perspective views with at least 64 local lights in the packet. It defaults
-to off. Small packets, probe captures, unsupported devices and failed
+with sufficient compute and storage capacity. This opt-in path applies to
+perspective views with at least 16 local lights in the packet. When up to
+32 lights remain in a view, one invocation writes both the 32-bit mask
+and cell header without a workgroup barrier. Larger lists and GPU-ranked
+lights use the multi-word kernel. Both kernels keep the same buffer layout.
+Smaller packets, probe captures, unsupported devices and failed
 optional allocations use CPU binning. `Renderer.GPUClusterStats()` reports
 how many views dispatched compute or reused existing GPU lists last frame.
 

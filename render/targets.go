@@ -185,6 +185,7 @@ type viewTargets struct {
 	postGroup        gfx.BindGroupID // HDR colour
 	decalGroup       gfx.BindGroupID // scene depth
 	receivers        receiverTargets
+	contacts         contactTargets
 	lens             lensTargets
 
 	// The lights and their clusters.
@@ -209,7 +210,8 @@ type viewTargets struct {
 
 	rates rateTargets
 
-	occ occlusionTargets // the depth pyramid and last frame's visible meshlets
+	mirrorVisibility mirrorVisibility
+	occ              occlusionTargets // the depth pyramid and last frame's visible meshlets
 
 	// Shadow maps: one uniform and group per atlas layer.
 	instanceGroup gfx.BindGroupID
@@ -728,6 +730,8 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	t.tileIDs, t.particleMeter = 0, 0
 	t.rates.free(r)
 	t.receivers.release(r)
+	t.contacts.release(r)
+	t.mirrorVisibility.free(r)
 	r.Defer(t.waterGroup.Resource())
 	t.waterGroup = 0
 	if t.waterLights != nil {

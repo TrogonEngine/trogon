@@ -38,6 +38,7 @@ type sim3D struct {
 	// moving are the objects that the simulation changes, as of the last
 	// push of the whole copy.
 	moving []moving
+	inputs simInputs
 	seen   playMark // the running copy as the last tick left it
 
 	player, camera uuid.UUID
@@ -50,6 +51,25 @@ type sim3D struct {
 
 // moving is an object in the running copy and in the simulation.
 type moving struct{ play, sim world.Entity }
+
+// A script can change values on every tick while leaving the same objects
+// and components in both stores. Remember where to copy, never the values
+// or pointers into component storage.
+type simInput struct {
+	moving
+	component core.ComponentID
+}
+
+type simInputs struct {
+	play, sim     *store.Store
+	playAt, simAt uint64
+	parts         []simInput
+}
+
+func (in *simInputs) valid(play, sim world.Store) bool {
+	return in.play != nil && in.sim != nil && play == in.play && sim == in.sim &&
+		!in.play.StructureChangedSince(in.playAt) && !in.sim.StructureChangedSince(in.simAt)
+}
 
 // playMark tells whether anything but the simulation touched the running copy.
 type playMark struct {
@@ -75,7 +95,7 @@ func (e *studio) ticked() {
 	}
 }
 
-var simParts = []core.ComponentID{physics.ColliderComponentID, physics.CharacterBodyComponentID, physics.RigidBodyComponentID, physics.JointComponentID}
+var simParts = [...]core.ComponentID{world.TransformComponentID, physics.ColliderComponentID, physics.CharacterBodyComponentID, physics.RigidBodyComponentID, physics.JointComponentID}
 
 const (
 	walkAhead uint8 = 1 << iota
@@ -202,10 +222,9 @@ func nameOf(st world.Store, id uuid.UUID) string {
 	return id.String()[28:]
 }
 
-// carry makes the component c of to the same as that of from. It reports
-// whether something changed.
-func carry(from, to world.Store, a, b world.Entity, c core.ComponentID) (bool, error) {
-	old := from.Get(a, c)
+// carry copies a component into to, removing it if the source is nil.
+// It reports whether something changed.
+func carry(old any, to world.Store, b world.Entity, c core.ComponentID) (bool, error) {
 	if old == nil {
 		if !to.Has(b, c) {
 			return false, nil
@@ -246,18 +265,29 @@ func carryValue[T comparable](v *T, to any, fresh bool) bool {
 	return true
 }
 
-// carryParts carries what the simulation needs of an object, but its parent.
-func (s *sim3D) carryParts(play world.Store, from, to world.Entity) (bool, error) {
-	changed, err := carry(play, s.st, from, to, world.TransformComponentID)
+// carryParts copies everything but the parent. Only full pushes rebuild
+// the list of inputs and the set of objects the simulation can move.
+func (s *sim3D) carryParts(play world.Store, pair moving, full bool) (bool, error) {
+	changed, moves := false, false
 	for _, c := range simParts {
+		part := play.Get(pair.play, c)
+		did, err := carry(part, s.st, pair.sim, c)
 		if err != nil {
-			break
+			return false, err
 		}
-		var did bool
-		did, err = carry(play, s.st, from, to, c)
 		changed = changed || did
+		if full && part != nil {
+			s.inputs.parts = append(s.inputs.parts, simInput{pair, c})
+			switch c {
+			case physics.RigidBodyComponentID, physics.CharacterBodyComponentID, physics.JointComponentID:
+				moves = true
+			}
+		}
 	}
-	return changed, err
+	if moves {
+		s.moving = append(s.moving, pair)
+	}
+	return changed, nil
 }
 
 // pushDriven is push when only the player and its camera can have changed.
@@ -272,7 +302,7 @@ func (s *sim3D) pushDriven(play world.Store) error {
 		if !ok {
 			continue
 		}
-		did, err := s.carryParts(play, from, to)
+		did, err := s.carryParts(play, moving{from, to}, false)
 		if err != nil {
 			return err
 		}
@@ -285,40 +315,22 @@ func (s *sim3D) pushDriven(play world.Store) error {
 }
 
 func (s *sim3D) push(play world.Store) error {
-	s.moving = s.moving[:0]
-	// First what is gone, so that its ID can come back.
-	for i := s.st.Len() - 1; i >= 0; i-- {
-		obj := s.st.At(i)
-		if _, ok := play.Lookup(s.st.ID(obj)); !ok {
-			if err := s.st.Destroy(obj); err != nil {
-				return err
-			}
-		}
-	}
 	changed, moved := false, false
-	for i := range play.Len() {
-		from := play.At(i)
-		if !play.Has(from, world.TransformComponentID) {
-			continue
-		}
-		to, ok := s.st.Lookup(play.ID(from))
-		if !ok {
-			var err error
-			if to, err = s.st.Spawn(play.ID(from)); err != nil {
+	if s.inputs.valid(play, s.st) {
+		for _, part := range s.inputs.parts {
+			c := part.component
+			did, err := carry(play.Get(part.play, c), s.st, part.sim, c)
+			if err != nil {
 				return err
 			}
+			changed = changed || did
+			moved = moved || did && c == world.ParentComponentID
 		}
-		did, err := carry(play, s.st, from, to, world.ParentComponentID)
+	} else {
+		var err error
+		changed, moved, err = s.match(play)
 		if err != nil {
 			return err
-		}
-		moved = moved || did
-		if did, err = s.carryParts(play, from, to); err != nil {
-			return err
-		}
-		changed = changed || did
-		if s.st.Has(to, physics.RigidBodyComponentID) || s.st.Has(to, physics.CharacterBodyComponentID) || s.st.Has(to, physics.JointComponentID) {
-			s.moving = append(s.moving, moving{from, to})
 		}
 	}
 	if moved {
@@ -330,13 +342,58 @@ func (s *sim3D) push(play world.Store) error {
 	return nil
 }
 
+func (s *sim3D) match(play world.Store) (changed, moved bool, err error) {
+	// Commit the two revisions only after the entire copy succeeded.
+	s.inputs = simInputs{parts: s.inputs.parts[:0]}
+	s.moving = s.moving[:0]
+	// First what is gone, so that its ID can come back.
+	for i := s.st.Len() - 1; i >= 0; i-- {
+		obj := s.st.At(i)
+		if _, ok := play.Lookup(s.st.ID(obj)); !ok {
+			if err := s.st.Destroy(obj); err != nil {
+				return false, false, err
+			}
+		}
+	}
+	for i := range play.Len() {
+		from := play.At(i)
+		if !play.Has(from, world.TransformComponentID) {
+			continue
+		}
+		to, ok := s.st.Lookup(play.ID(from))
+		if !ok {
+			if to, err = s.st.Spawn(play.ID(from)); err != nil {
+				return false, false, err
+			}
+		}
+		pair := moving{from, to}
+		parent := play.Get(from, world.ParentComponentID)
+		did, err := carry(parent, s.st, to, world.ParentComponentID)
+		if err != nil {
+			return false, false, err
+		}
+		moved = moved || did
+		if parent != nil {
+			s.inputs.parts = append(s.inputs.parts, simInput{pair, world.ParentComponentID})
+		}
+		if did, err = s.carryParts(play, pair, true); err != nil {
+			return false, false, err
+		}
+		changed = changed || did
+	}
+	s.inputs.play, _ = play.(*store.Store)
+	s.inputs.sim, _ = s.st.(*store.Store)
+	s.inputs.playAt, s.inputs.simAt = play.Changes(), s.st.Changes()
+	return changed, moved, nil
+}
+
 func (s *sim3D) pull(play world.Store) {
 	changed := false
 	for _, m := range s.moving {
 		// A joint can break.
 		for _, c := range [...]core.ComponentID{world.TransformComponentID, physics.RigidBodyComponentID, physics.CharacterBodyComponentID, physics.JointComponentID} {
 			// Both sides have the same components here.
-			if did, err := carry(s.st, play, m.sim, m.play, c); err == nil && did {
+			if did, err := carry(s.st.Get(m.sim, c), play, m.play, c); err == nil && did {
 				changed = true
 			}
 		}
@@ -413,7 +470,6 @@ func (s *sim3D) drive(play world.Store, yaw float32) {
 		return
 	}
 	m := map2d.GetMovement(play, obj)
-	const dt = 1. / 60
 	var way vec
 	if !s.free {
 		pull := func(plus, minus uint8) (v float32) {
@@ -441,7 +497,7 @@ func (s *sim3D) drive(play world.Store, yaw float32) {
 		}
 	}
 	s.leap = false
-	b.Velocity = vec{way[0], max(-m.MaxFall, rise-m.Gravity*dt), way[2]}
+	b.Velocity = vec{way[0], m.ApplyGravity(rise, map2d.TickSeconds), way[2]}
 	play.Touch()
 }
 

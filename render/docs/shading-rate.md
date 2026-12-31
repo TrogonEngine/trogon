@@ -46,11 +46,11 @@ The pass that picks the rates takes 0.07 ms. From 0.02 on, blocks show in soft h
 
 Limits:
 
-- Only the opaque pass has rates. Traced light and the scene behind a portal keep the full rate.
+- Only the opaque pass uses the adaptive rate texture. Traced light and the scene behind a portal keep the full rate.
 - Alpha masks, fading objects and materials whose shader discards keep the full rate too.
 - Untagged parts use camera motion only. They can lose detail as they enter previously smooth tiles.
 - With 4x anti-aliasing the device may refuse the largest blocks and use smaller ones.
 
 ## By material
 
-`MaterialDesc.ShadingRate` sets the rate wherever the material shows, without looking at the picture. Use it for large smooth surfaces. It works with or without the option above, and the coarser of the two counts.
+`MaterialDesc.ShadingRate` sets the rate wherever the material shows, without looking at the picture. It applies to opaque and transparent mesh draws, including ordered and optical transparency, projected decals and mesh particles. Use it for large smooth surfaces. It works with or without the option above, and the coarser of the two counts.

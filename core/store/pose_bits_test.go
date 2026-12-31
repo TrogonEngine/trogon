@@ -2,6 +2,7 @@ package store
 
 import (
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/world"
@@ -10,6 +11,10 @@ import (
 // Comparing raw bits must distinguish a sign flip at zero and changes to a
 // NaN's payload. XOR differences of equal magnitude must never cancel.
 func TestPoseComparisonBits(t *testing.T) {
+	// The AMD64 implementation reads exactly ten contiguous floats.
+	if size := reflect.TypeFor[world.GlobalTransform]().Size(); size != 40 {
+		t.Fatalf("pose layout changed to %d bytes, check the assembly comparison", size)
+	}
 	var a, b world.Transform
 	fields := func(x *world.Transform) []*float32 {
 		return []*float32{

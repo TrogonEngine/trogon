@@ -495,7 +495,9 @@ func (r *Renderer) drawEffectParts(ctx *gfx.PassContext, accumulating bool, slic
 			c.SetVertexBuffer(0, m.vbuf, 0)
 			c.SetVertexBuffer(1, b.output, uint64(i)*effectBlock)
 			c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
+			r.materialRate(c, mat, true)
 			c.DrawIndexedIndirect(b.args, uint64(arg)*32)
+			r.materialRate(c, mat, false)
 		} else {
 			c.SetBindGroup(2, r.looks.texture(r, &look))
 			c.SetBindGroup(3, r.looks.sceneGroup(t))

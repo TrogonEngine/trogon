@@ -34,5 +34,11 @@ func TestRotationBits(t *testing.T) {
 			!same(swingAlong(&q, &v, &n), dot(swing(q, v), n)) {
 			t.Fatalf("case %d differs for q=%v v=%v n=%v", i, q, v, n)
 		}
+		h := [...]float32{1.0 / 240, 1.0 / 60, 0, math.SmallestNonzeroFloat32}[i%4]
+		dq := mulQuat(quat{V: v}, q)
+		want := normQuat(quat{W: q.W + float32(dq.W*h*.5), V: madd(q.V, dq.V, h*.5)})
+		if got := spin(q, v, h); !same(got.W, want.W) || !same3(got.V, want.V) {
+			t.Fatalf("spin %d for q=%v v=%v h=%v got %v, want %v", i, q, v, h, got, want)
+		}
 	}
 }

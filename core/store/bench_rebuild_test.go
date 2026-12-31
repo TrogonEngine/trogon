@@ -2,9 +2,8 @@ package store_test
 
 import "testing"
 
-// BenchmarkRebuild10k propagates after a structural hierarchy change, as
-// every tick that spawns, destroys or reparents an entity with a
-// transform does: the depth-sorted sweep list is rebuilt, then swept.
+// BenchmarkRebuild10k signals a possible hierarchy edit each tick.
+// No link changes, so this measures a parent scan and propagation.
 func BenchmarkRebuild10k(b *testing.B) {
 	s := benchStore(b, 10000)
 	for b.Loop() {

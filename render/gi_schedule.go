@@ -20,6 +20,23 @@ func (r *Renderer) GIWork() GIWork {
 	return r.autoGI.work
 }
 
+// Pay for one tree refit and GPU submission per group. Trace the same
+// total number of samples against the latest pose. Do not postpone the
+// last partial dispatch of a sweep or batch across a lighting burst.
+func (g *automaticGI) proxyBudget(c GIConfig, budget, count int, reuse bool) int {
+	if !reuse || c.ProxyBatchFrames <= 1 || budget >= count {
+		g.deferredProbes = 0
+		return budget
+	}
+	total := g.deferredProbes + budget
+	if budget == c.ProbeBudget && total < budget*c.ProxyBatchFrames && total+budget <= count && (g.remaining == 0 || total < g.remaining) {
+		g.deferredProbes = total
+		return 0
+	}
+	g.deferredProbes = 0
+	return min(total, count)
+}
+
 type giLighting struct {
 	sun, moon      directionalState
 	lamps          mgl32.Vec3

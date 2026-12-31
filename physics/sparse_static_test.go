@@ -4,7 +4,42 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"uuid"
 )
+
+func TestChangedStaticBounds(t *testing.T) {
+	// The old and new static lists can both have missing IDs. Meshes
+	// supply an entire run of triangles for one ID.
+	var sp space
+	for i := 1; i <= 96; i++ {
+		for j := range 1 + i%4 {
+			sp.statics = append(sp.statics, shape{id: uuid.UUID{byte(i * 2)},
+				lo: vec3{float32(i), -float32(j), 0}, hi: vec3{float32(i + j), 1, 1}})
+		}
+	}
+	for _, stride := range []int{1, 19} {
+		sp.changedIDs, sp.stirs = nil, nil
+		var want []shape
+		for i := 1; i <= 210; i += stride {
+			id := uuid.UUID{byte(i)}
+			sp.changedIDs = append(sp.changedIDs, id)
+			if i%2 == 0 && i <= 192 {
+				k := i / 2
+				want = append(want, shape{lo: vec3{float32(k), -float32(k % 4), 0}, hi: vec3{float32(k + k%4), 1, 1}})
+			}
+		}
+		sp.d.bodies = nil
+		sp.stirChanged()
+		if len(sp.stirs) != 0 {
+			t.Fatal("no bodies to wake")
+		}
+		sp.d.bodies = []body{{asleep: true}}
+		sp.stirChanged()
+		if !slices.Equal(sp.stirs, want) {
+			t.Fatalf("stride %d: got %d spans, want %d in ID order", stride, len(sp.stirs), len(want))
+		}
+	}
+}
 
 func shuffledStatics(t *testing.T) *space {
 	t.Helper()

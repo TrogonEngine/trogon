@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"errors"
+	"math"
 	"math/rand/v2"
 	"testing"
 
@@ -86,6 +87,31 @@ func TestSparseInstanceUploads(t *testing.T) {
 	}
 }
 
+func TestInstanceRecordBits(t *testing.T) {
+	in := gfx.Instance{Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, .5, .25, 0}}
+	in.Transform[12] = math.Float32frombits(0x80000000)
+	in.Color[3] = math.Float32frombits(0x7fc01234)
+	in.Fade = math.Float32frombits(0x80000000)
+	var record [instanceStride]byte
+	putFloats(record[:], in.Transform[:])
+	putFloats(record[64:], in.Color[:])
+	putU32(record[80:], 1)
+	putU32(record[84:], 2)
+	putU32(record[88:], 3)
+	putF32(record[92:], in.Fade)
+	putU32(record[96:], 4)
+	if !sameInstance(&record, &in, 1, 2, 3, 4) {
+		t.Fatal("rejected an identical instance")
+	}
+	for i := range record {
+		record[i] ^= 0x80
+		if sameInstance(&record, &in, 1, 2, 3, 4) {
+			t.Fatalf("missed edit at byte %d", i)
+		}
+		record[i] ^= 0x80
+	}
+}
+
 func TestInstanceUploadsPreferLargestGaps(t *testing.T) {
 	var u instanceUploads
 	for i := range instanceWriteLimit + 1 {
@@ -100,6 +126,17 @@ func TestInstanceUploadsPreferLargestGaps(t *testing.T) {
 // Compare the scalar hot path against the matrix and vector operations
 // used by other passes, including nonuniform scales and mirrored models.
 func TestInstanceBoundsAndFrustum(t *testing.T) {
+	for _, bits := range []uint32{0, 1 << 31, 1, 0x7f800000, 0x7fc00012, 0xffc00012, 0x7f7fffff} {
+		for _, axis := range []int{0, 5, 10} {
+			model := mgl32.Ident4()
+			model[axis] = math.Float32frombits(bits)
+			_, _, _, got := instanceBounds(&model, mgl32.Vec3{})
+			want := maxScale(model)
+			if got != want && !(math.IsNaN(float64(got)) && math.IsNaN(float64(want))) {
+				t.Fatalf("axis %d bits %08x: scale %v, want %v", axis, bits, got, want)
+			}
+		}
+	}
 	rng := rand.New(rand.NewPCG(73, 40))
 	vp := gfx.PerspectiveReverseZ(1, 2, .1).Mul4(mgl32.HomogRotate3DY(.42))
 	near := vp.Row(3).Sub(vp.Row(2))

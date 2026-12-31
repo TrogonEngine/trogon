@@ -90,6 +90,9 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 	st := e.play.Store()
 	nodes := sceneprofile.Subjects(st)
 	timing := l.profile
+	if q.Sort == "allocated" && q.SampleTicks == 0 && timing == nil {
+		return nil, errors.New("request sample_ticks before sorting by allocated")
+	}
 	if q.SampleTicks > 0 {
 		timing = nil
 	}
@@ -114,6 +117,9 @@ func (e *studio) profileRuntime(l *runtimeLink, q agent.PlayProfileParams) (any,
 	if g := readRenderUsage(e); g != nil {
 		out.VRAM = &g.VRAMBytes
 		out.VRAMBudget = g.BudgetBytes
+		if !e.playFlat {
+			out.RayTracing = runtimeplay.ReadRayTracing(e.graphics, g.Frames)
+		}
 	}
 	return out, err
 }

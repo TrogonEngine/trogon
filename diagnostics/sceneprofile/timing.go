@@ -3,17 +3,21 @@ package sceneprofile
 import (
 	"time"
 	"uuid"
+
+	"github.com/trogonengine/trogon/core/allocs"
 )
 
 // LogicCost measures elapsed time in an object's graph and script handlers.
 // Totals cover the observed ticks. Peaks are individual handler calls.
 type LogicCost struct {
-	LogicNS      int64 `json:"logic_ns,omitempty"`
-	ScriptNS     int64 `json:"script_ns,omitempty"`
-	LogicCalls   int   `json:"logic_calls,omitempty"`
-	ScriptCalls  int   `json:"script_calls,omitempty"`
-	LogicPeakNS  int64 `json:"logic_peak_ns,omitempty"`
-	ScriptPeakNS int64 `json:"script_peak_ns,omitempty"`
+	HandlerAllocs     uint64 `json:"handler_allocs,omitempty"`
+	HandlerAllocBytes uint64 `json:"handler_alloc_bytes,omitempty"`
+	LogicNS           int64  `json:"logic_ns,omitempty"`
+	ScriptNS          int64  `json:"script_ns,omitempty"`
+	LogicCalls        int    `json:"logic_calls,omitempty"`
+	ScriptCalls       int    `json:"script_calls,omitempty"`
+	LogicPeakNS       int64  `json:"logic_peak_ns,omitempty"`
+	ScriptPeakNS      int64  `json:"script_peak_ns,omitempty"`
 }
 
 // Timings associates costs with stable IDs, including objects created
@@ -26,7 +30,13 @@ type Timings map[uuid.UUID]*LogicCost
 func (t Timings) Observer(script bool) func(uuid.UUID) func() {
 	var cost *LogicCost
 	var start time.Time
+	var before allocs.Snapshot
 	end := func() {
+		if allocs.Enabled {
+			n, b := allocs.Read().Since(before)
+			cost.HandlerAllocs += n
+			cost.HandlerAllocBytes += b
+		}
 		ns := time.Since(start).Nanoseconds()
 		if script {
 			cost.ScriptNS += ns
@@ -45,6 +55,7 @@ func (t Timings) Observer(script bool) func(uuid.UUID) func() {
 			t[id] = cost
 		}
 		start = time.Now()
+		before = allocs.Read()
 		return end
 	}
 }

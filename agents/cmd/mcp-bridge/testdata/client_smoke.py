@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 out = pathlib.Path(sys.argv[1]).resolve()
@@ -53,6 +54,7 @@ def permissions(root, env):
                     "isError"
                 )
                 assert play("mark").get("isError")
+                assert play("scenario", scenario={"steps":[{"action":"idle","ticks":1}]}).get("isError")
             assert play("edit", object=obj["id"], position=[1, 2, 3]).get("isError")
             print(name, "read and denied operations OK")
 
@@ -149,8 +151,37 @@ def codex(root, env):
         check = play("visual", baseline="room")
         print("Codex visual", first, check)
         assert first["recorded"] and not check["review"]
+        plan = dict(
+            steps=[dict(action="idle", ticks=3, expect="same")],
+            checks={"same": dict(at="/scene", op="eq", value=m["state"]["scene"])},
+            budget=dict(frame_ms=10000, heap_bytes=2**32),
+            repeat=2,
+        )
+        for record in (True, False):
+            run = play("scenario", scenario=plan, pictures={"1": "start", "2": "end"}, record=record)
+            assert run["failures"] == 0 and run["ticks"] == 6, run
+            assert run["cost"]["max_frame_ms"] > 0 and run["cost"]["peak_heap_bytes"] > 0, run
+            assert not play("look")["state"]["controlled"]
+        too_large = play("scenario", scenario=dict(
+            steps=[dict(action="idle", ticks=301)], budget=dict(heap_bytes=1)))
+        assert too_large["failures"] == 1 and too_large["ticks"] == 300, too_large
+        assert "heap" in too_large["observations"][0]["reason"], too_large
+        assert not play("look")["state"]["controlled"]
+        retry = play("scenario", scenario=plan)
+        assert retry["failures"] == 0 and retry["ticks"] == 6, retry
+        print("Scoped live budgets stopped at 300 ticks and passed a fresh run", retry["cost"])
+        failed = play("scenario", scenario=dict(steps=[
+            dict(action="idle", ticks=301, expect="moved"),
+            dict(action="right", ticks=10),
+        ]))
+        assert failed["failures"] == 1 and failed["ticks"] == 301, failed
+        assert not play("look")["state"]["controlled"]
+        play("do", steps=[dict(hold=["forward"], ticks=10)])
+        saved = play("mark")
+        assert saved["state"]["position"] != p and (root / "walk.mark").is_file()
         play("release")
-        print("Codex real app-server MCP OK")
+        print("Codex real app-server MCP OK including visual checkpoints, failure and release")
+        return saved
     finally:
         server.stdin.close()
         try:
@@ -167,6 +198,8 @@ def claude(root, env):
         dict(op="look"),
         dict(op="do", steps=[dict(hold=["right"], ticks=7)]),
         dict(op="history"),
+        dict(op="scenario", scenario=dict(
+            steps=[dict(action="left", ticks=10, expect="moved")], repeat=2)),
         dict(op="release"),
     ]
     returned = []
@@ -297,36 +330,32 @@ def claude(root, env):
             print("Claude", proc.returncode, proc.stderr[:220], proc.stdout[:280])
         assert (
             proc.returncode == 0
-            and len(returned) == 4
+            and len(returned) == len(calls)
             and all(not r.get("is_error") for r in returned)
         )
         assert (
             "claude" in str(returned[2])
             and "play.do" in str(returned[2])
             and "position" in str(returned[0])
+            and '"failures":0' in str(returned[3])
         )
         print("Claude Code real MCP OK")
     finally:
         model.shutdown()
 
 
-with tempfile.TemporaryDirectory(prefix="mcpgame-") as d:
-    root = pathlib.Path(d)
-    env = {
-        k: os.environ[k]
-        for k in ["PATH", "DISPLAY", "XAUTHORITY", "LANG", "XDG_RUNTIME_DIR"]
-        if k in os.environ
-    }
-    env.update(HOME=d, XDG_CACHE_HOME=d, XDG_CONFIG_HOME=d, TMPDIR=d)
-    project = root / "demo"
-    shutil.copytree(out / "FirstPerson", project)
+@contextmanager
+def running_game(root, env, resume=False):
+    connection = root / ("resumed" if resume else "connection")
     game = subprocess.Popen(
         [
-            str(out / "first-person-live"),
+            str(out / ("first-person-live" if (out / "first-person-live").exists() else "game")),
             "-project",
-            str(project),
+            str(root / "demo"),
             "-agent",
-            str(root / "connection"),
+            str(connection),
+            "-checkpoint-in" if resume else "-checkpoint-out",
+            str(root / "walk.mark"),
             "-agent-codex",
             "edit",
             "-agent-player",
@@ -339,18 +368,15 @@ with tempfile.TemporaryDirectory(prefix="mcpgame-") as d:
     )
     try:
         for i in range(100):
-            if (root / "connection" / "agent.sock").is_socket():
+            if (connection / "agent.sock").is_socket():
                 break
             if game.poll() is not None:
                 raise Exception((root / "game.log").read_text()[-300:])
             time.sleep(0.1)
+        else:
+            raise TimeoutError("game did not publish a socket")
         time.sleep(0.35)
-        for fn in (permissions, codex, claude):
-            try:
-                fn(root, env)
-            except Exception as err:
-                print("FAIL", fn.__name__, str(err)[:350])
-                raise
+        yield connection
     finally:
         if game.poll() is None:
             game.terminate()
@@ -359,3 +385,30 @@ with tempfile.TemporaryDirectory(prefix="mcpgame-") as d:
             except subprocess.TimeoutExpired:
                 game.kill()
                 game.wait()
+
+
+with tempfile.TemporaryDirectory(prefix="mcpgame-") as d:
+    root = pathlib.Path(d)
+    env = {
+        k: os.environ[k]
+        for k in ["PATH", "DISPLAY", "XAUTHORITY", "LANG", "XDG_RUNTIME_DIR", "VK_DRIVER_FILES", "GOD3_GFX_BACKEND"]
+        if k in os.environ
+    }
+    env.update(HOME=d, XDG_CACHE_HOME=d, XDG_CONFIG_HOME=d, TMPDIR=d)
+    shutil.copytree(out / ("FirstPerson" if (out / "FirstPerson").exists() else "demo"), root / "demo")
+    with running_game(root, env):
+        permissions(root, env)
+        saved = codex(root, env)
+        claude(root, env)
+    with running_game(root, env, resume=True) as connection:
+        request = dict(jsonrpc="2.0", id=1, method="tools/call",
+                       params=dict(name="play", arguments=dict(op="look")))
+        result = subprocess.run(
+            [bridge, "-attach", str(connection), "-client", "player"],
+            cwd=root, env=env, input=json.dumps(request) + "\n", text=True,
+            capture_output=True, timeout=30, check=True,
+        )
+        look = json.loads(json.loads(result.stdout)["result"]["content"][-1]["text"])
+        assert look["state"]["position"] == saved["state"]["position"], look
+        assert look["tick"] >= saved["tick"], look
+        print("Standalone checkpoint restored in a new process", look["state"]["position"])

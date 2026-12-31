@@ -411,6 +411,38 @@ func TestGetClaimsQueuedPipeline(t *testing.T) {
 	}
 }
 
+func TestPipelineWarmupAssistant(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &pipelineCountingDevice{Device: null.New(null.Config{})}
+		c := newPipelineCache(d, quietLogger(), 0, nil)
+		defer func() {
+			if err := errors.Join(c.close(), d.Close()); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		var keys []gfx.PipelineKey
+		for _, name := range []string{"first", "second", "third"} {
+			if err := c.register(&gfx.ShaderProgram{Name: name, WGSL: "@vertex fn main() {}"}); err != nil {
+				t.Fatal(err)
+			}
+			keys = append(keys, gfx.PipelineKey{Shader: name})
+		}
+		gate := make(chan struct{})
+		c.gate = gate
+		c.Request(keys...)
+		c.assistWarmup()
+		synctest.Wait()
+		if len(c.queue) != 1 {
+			t.Fatal("expected two workers at the gate")
+		}
+		close(gate)
+		synctest.Wait()
+		if !c.Settled() || d.builds.Load() != 3 || c.Stats().Background != 3 {
+			t.Fatal("warmup lost or repeated a pipeline")
+		}
+	})
+}
+
 func TestActivePipelineShared(t *testing.T) {
 	for _, failure := range []error{nil, errors.New("driver error")} {
 		synctest.Test(t, func(t *testing.T) {

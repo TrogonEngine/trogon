@@ -163,6 +163,7 @@ var surfaceTypes = map[string]reflect.Type{
 	"FilesRestoreResult": reflect.TypeFor[agent.FilesRestoreResult](),
 	"Playable":           reflect.TypeFor[agent.Playable](),
 	"PlayActivity":       reflect.TypeFor[agent.PlayActivity](),
+	"PlayCost":           reflect.TypeFor[agent.PlayCost](),
 	"PlayAction":         reflect.TypeFor[agent.PlayAction](),
 	"PlayBackParams":     reflect.TypeFor[agent.PlayBackParams](),
 	"PlayDoParams":       reflect.TypeFor[agent.PlayDoParams](),

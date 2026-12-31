@@ -32,6 +32,7 @@ type rayLiveTile struct {
 
 type rayTiles struct {
 	films      []filmTileJob
+	graphs     []liveGraph
 	filmLayout gfx.BindGroupLayoutID
 	layout     gfx.BindGroupLayoutID
 	pipe       gfx.PipelineID
@@ -59,6 +60,24 @@ func (t *rayTiles) prepare(start, align, limit uint64, keys []coverageKey, heade
 				putU32(data[4*(headers[k]+7):], uint32(next/4))
 			}
 			continue
+		}
+		if tile := k.opacityTile; tile != nil {
+			offset := films[tile]
+			if offset == 0 {
+				next := (t.end + align - 1) / align * align
+				if next+rayTileBytes/4 <= limit {
+					t.films = append(t.films, filmTileJob{tile, next})
+					t.end = next + rayTileBytes/4
+					offset = uint32(next / 4)
+					films[tile] = offset
+				}
+			}
+			if offset != 0 {
+				at := 4 * (headers[k] + 2)
+				putU32(data[at:], offset)
+				putU32(data[at+4:], 128)
+				putU32(data[at+8:], 128)
+			}
 		}
 		if k.filmTile != nil {
 			at := headers[k] + 12 + 3
@@ -108,6 +127,11 @@ func (t *rayTiles) prepare(start, align, limit uint64, keys []coverageKey, heade
 // until the next packing, because a video needs them in each frame.
 func (t *rayTiles) follow(r *Renderer, buffer gfx.BufferID) (err error) {
 	t.unfollow(r)
+	for _, job := range t.films {
+		if rev, live := job.material.revisions(r); live {
+			t.graphs = append(t.graphs, liveGraph{job: job, revisions: rev})
+		}
+	}
 	for i := range t.jobs {
 		job := &t.jobs[i]
 		live := r.live.list[job.source.texture]
@@ -127,6 +151,8 @@ func (t *rayTiles) unfollow(r *Renderer) {
 		r.Defer(tile.group.Resource())
 	}
 	t.live = t.live[:0]
+	clear(t.graphs)
+	t.graphs = t.graphs[:0]
 }
 
 // refresh queues the live tiles that show an older picture and returns them.
@@ -152,7 +178,8 @@ func (t *rayTiles) refresh(r *Renderer) []rayTile {
 // Leave jobs pending until submission succeeds. A discarded frame can then
 // reconstruct all the tiles even when the material table itself was reused.
 func (t *rayTiles) encode(r *Renderer, buffer gfx.BufferID) error {
-	if err := t.encodeFilms(r, buffer); err != nil {
+	t.refreshFilms(r)
+	if err := t.encodeFilms(r, buffer, t.films); err != nil {
 		return err
 	}
 	t.refresh(r)

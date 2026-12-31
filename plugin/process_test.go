@@ -83,7 +83,7 @@ func TestPeer(t *testing.T) {
 	}
 }
 
-func peer(t *testing.T, mode string) (*plugin.Process, *core.App) {
+func peer(t testing.TB, mode string) (*plugin.Process, *core.App) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -100,6 +100,30 @@ func peer(t *testing.T, mode string) (*plugin.Process, *core.App) {
 		}
 	})
 	return p, app
+}
+
+// A schema digest plus a small fixed-size gameplay state, over real pipes.
+func BenchmarkLiveRoundTrip(b *testing.B) {
+	benchmarkLiveRoundTrip(b, context.Background())
+}
+
+func BenchmarkLiveRoundTripCancellable(b *testing.B) {
+	benchmarkLiveRoundTrip(b, b.Context())
+}
+
+func benchmarkLiveRoundTrip(b *testing.B, ctx context.Context) {
+	p, app := peer(b, "echo")
+	if err := app.Start(); err != nil {
+		b.Fatal(err)
+	}
+	payload := bytes.Repeat([]byte{3}, 96)
+	b.ReportAllocs()
+	for b.Loop() {
+		got, err := p.Call(ctx, plugin.FirstOperation, payload)
+		if err != nil || !bytes.Equal(got, payload) {
+			b.Fatal("bad reply", err)
+		}
+	}
 }
 
 func TestLifecycle(t *testing.T) {
@@ -218,6 +242,25 @@ func TestRestartAfterIdleExit(t *testing.T) {
 		t.Fatal("a child that has ended answered")
 	}
 	assertClosed(t, p)
+}
+
+// A background exchange reuses the deadline timer that guarded hello.
+// Once it fires, the next generation must have its own timer and pipes.
+func TestRestartAfterBackgroundTimeout(t *testing.T) {
+	p, app := peer(t, "hang")
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Call(context.Background(), plugin.FirstOperation, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("timeout: %v", err)
+	}
+	assertClosed(t, p)
+	if err := p.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // A host that watches the process ID learns of the end without a call.

@@ -65,6 +65,9 @@ type slot struct {
 	dq       quat
 	im       float32
 	inv      [3]vec3 // world inverse inertia
+
+	gravity         vec3    // velocity increment per substep
+	linear, angular float32 // damping multipliers
 }
 
 func (s *slot) turned(a vec3) vec3 {
@@ -330,7 +333,7 @@ func (d *dynamics) solve(dt float32) {
 				continue
 			}
 			s := &d.slots[i]
-			s.v = madd(s.v, d.gravity, float32(b.def.GravityScale*h))
+			s.v = add(s.v, s.gravity)
 			if len(d.pushed) > 0 {
 				w := &d.pushed[i]
 				if w.force != (vec3{}) {
@@ -340,8 +343,8 @@ func (d *dynamics) solve(dt float32) {
 					s.w = madd(s.w, s.turned(w.torque), h)
 				}
 			}
-			s.v = scale(s.v, 1/(1+float32(b.def.LinearDamping*h)))
-			s.w = scale(s.w, 1/(1+float32(b.def.AngularDamping*h)))
+			s.v = scale(s.v, s.linear)
+			s.w = scale(s.w, s.angular)
 		}
 		for i := range d.pins {
 			k := &d.pins[i]
@@ -357,7 +360,9 @@ func (d *dynamics) solve(dt float32) {
 			if i < len(d.bodies) && (d.bodies[i].asleep || d.bodies[i].fixed) {
 				continue
 			}
-			s.dp = madd(s.dp, s.v, h)
+			s.dp[0] += float32(s.v[0] * h)
+			s.dp[1] += float32(s.v[1] * h)
+			s.dp[2] += float32(s.v[2] * h)
 			if s.w == (vec3{}) {
 				continue
 			}

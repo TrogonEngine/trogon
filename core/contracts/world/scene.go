@@ -135,16 +135,26 @@ func Instantiate(s Store, sc *Scene, m core.ClassMask) (skipped int, err error) 
 		return 0, err
 	}
 	reserveEntities(s, len(sc.Entities))
+	var columns []*ComponentType
 	for i := range sc.Entities {
 		se := &sc.Entities[i]
-		e, err := s.Spawn(se.ID)
+		columns = columns[:0]
+		for j := range se.Components {
+			c := &se.Components[j]
+			var ct *ComponentType
+			if c.Known() {
+				ct, _ = types.ByName(c.Name)
+			}
+			columns = append(columns, ct)
+		}
+		e, err := spawnLoaded(s, se.ID, columns)
 		if err != nil {
 			return skipped, fmt.Errorf("%w: entity %s: %w", ErrScene, se.ID, err)
 		}
 		for j := range se.Components {
 			c := &se.Components[j]
-			ct, ok := types.ByName(c.Name)
-			if !c.Known() || !ok {
+			ct := columns[j]
+			if ct == nil {
 				skipped++
 				continue
 			}
