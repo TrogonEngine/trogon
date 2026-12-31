@@ -117,7 +117,7 @@ These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists ev
 - New package `starter`: a game program for Studio projects in one line, `starter.Main()`
 - **New screen** in UI Design and in the assets panel. A click on a screen or a character in the assets panel opens it. The UI Design and Character tabs offer a list of files
 - **Save scene as**, **Duplicate scene** and **Start the game here**
-- **New Go component** writes a component and its rule and opens the file
+- **New Go component** creates a component and its rule. Studio discovers tagged project components and shows their fields, nested records and lists in the Inspector. Go preview and builds refresh the generated code.
 - Play says why nothing moves, hides the icons and the grid, fills the window, runs in slow motion, starts again with one key and shows chosen values
 - **Fix** buttons for a body without a collider, several cameras or suns, and links to objects that are gone
 - Make a prefab from the selected objects: right-click them and choose **Make a prefab**

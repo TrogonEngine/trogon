@@ -265,7 +265,27 @@ During Studio Play, select one object and click its script in the Inspector. **R
 
 ### Write a component
 
-**Add component → New Go component** makes `components/<name>/` in the project and opens the file. Give the component to your program with `starter.Main(<name>.New())`. After a change of its fields, run `go generate ./...`. Studio cannot show it in the Inspector, because Studio was built without it.
+**Add component → New Go component** creates `components/<name>/` and opens the source file. Select an object and choose the new component in **Add component**. Edit its values in the Inspector and save the scene.
+
+Studio reads tagged Go structs under `components/` without running project code. Save a new field and return to Studio, or run **Refresh Go components**. Keep existing field IDs, names and types stable. If a refresh fails, Studio keeps the last working fields. For defaults, use named fields with literal values in the plugin's `world.Define` call.
+
+For a group of related fields, define a record in the same package. This example needs the engine's `core` package. Pick a free component ID starting at 1000000.
+
+```go
+type Move struct {
+    Power int32      `god3:"id=1,name=power,class=authored"`
+    Times core.Array `god3:"id=2,name=times,class=authored,element=float32,items=8"`
+}
+
+//god3:component name=game.combo id=1000031 version=1
+type Combo struct {
+    Moves [2]Move `god3:"id=100,group=move,stride=10"`
+}
+```
+
+The two records fold separately in the Inspector. Their field IDs are 101 and 102, then 111 and 112. Leave enough room in each stride for every field. To use one record, write `Move` instead of `[2]Move` and omit `stride`. Use the buttons on a list to add or remove items. Click an item's number to duplicate or move it.
+
+Go preview and **Build game** generate the accessors before compiling. Starters with `game/components_gen.go` include each package's `New()` plugin automatically. A package with data alone can omit `New()` and use exported component types with zero defaults. In a custom host, register the plugin yourself with `starter.Main(mycomponent.New())`. Use Go preview to run your Go rules. For a terminal build, run `go generate ./...` after editing the generated starter's source fields.
 
 ### Play
 
