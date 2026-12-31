@@ -176,6 +176,7 @@ func (d *clipDesk) rows(string) []sheetRow {
 	add("Keep variation", "This session", func() {
 		d.ask("Variation name", "", "Kept until you close or open a different clip", d.keepVariation)
 	})
+	d.addReviewRow(add)
 	if len(d.variations) > 0 {
 		add("Compare variations", strconv.Itoa(len(d.variations)), d.compareVariations)
 	}
