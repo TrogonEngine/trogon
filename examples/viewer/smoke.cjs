@@ -94,8 +94,12 @@ async function run() {
     await ready()
     assert.equal(await page.inputValue('#paint'),'#a10655')
     await screenshot('hdr')
+    const active = await page.getAttribute('body','data-renderer')
+    await page.goto(require('node:url').pathToFileURL(join(root,'Trogon-Viewer.html')).href)
+    await ready()
+    assert.equal(await page.getAttribute('body','data-renderer'),'webgl')
     assert.deepEqual(errors,[])
-    console.log(prefix, 'passed with', await page.getAttribute('body','data-renderer'))
+    console.log(prefix, 'passed with', active, 'and offline viewer passed')
   } finally {
     if (browser) await browser.close()
     server.close()

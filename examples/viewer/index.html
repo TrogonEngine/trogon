@@ -81,7 +81,8 @@ footer{padding:8px 14px}}
 (async()=>{
   const status=document.querySelector('#status');
   const url=new URL(location.href);
-  const requested=url.searchParams.get('renderer')==='webgpu';
+  const embedded=document.getElementById('binary');
+  const requested=!embedded && url.searchParams.get('renderer')==='webgpu';
   const fallback=()=>{
     url.searchParams.set('renderer','webgl');
     location.replace(url);
@@ -96,8 +97,11 @@ footer{padding:8px 14px}}
       else if(code) status.textContent='Viewer stopped. See the developer console.';
     };
     let response;
+    if(embedded && typeof DecompressionStream!=='function')throw Error('This offline copy requires a browser with gzip decompression.');
     if(!gpu && typeof DecompressionStream==='function'){
-      const gz=await fetch('viewer.wasm.gz');
+      const gz=embedded
+        ? new Response(Uint8Array.from(atob(embedded.textContent.trim()),c=>c.charCodeAt(0)))
+        : await fetch('viewer.wasm.gz');
       if(gz.ok){
         const stream=gz.headers.get('Content-Encoding')?gz.body:gz.body.pipeThrough(new DecompressionStream('gzip'));
         response=new Response(stream,{headers:{'Content-Type':'application/wasm'}});
