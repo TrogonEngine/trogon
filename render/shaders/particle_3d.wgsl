@@ -449,6 +449,17 @@ fn particle_light(world: vec3<f32>, n: vec3<f32>, scatter: f32, probe: u32, pos:
 
 @fragment
 fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
+    var pixel = in.clip.xy;
+#ifdef SPRITE_LOW
+    var divisor = 2.0;
+#ifdef SPRITE_QUARTER
+    divisor = 4.0;
+#endif
+    pixel = pixel * frame.viewport.xy / ceil(frame.viewport.xy / divisor);
+    let surface_distance = textureLoad(scene_distance, vec2<i32>(pixel), 0).r;
+    let fragment_distance = -(frame.view * vec4<f32>(in.world, 1.0)).z;
+    if fragment_distance > surface_distance && surface_distance < 65504.0 {discard;}
+#endif
 #ifdef TROGON_LIGHT_EXTRAS
     surface_unshared = frame.effect_masks.y;
 #endif
@@ -475,7 +486,7 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
         front = -front;
     }
     let n = normalize(in.right * sn.x + in.up * sn.y + front * sn.z);
-    color = color * mix(vec3<f32>(1.0), particle_light(in.world, n, look.y, (in.shading >> 24u) & 15u, in.clip.xy), look.x);
+    color = color * mix(vec3<f32>(1.0), particle_light(in.world, n, look.y, (in.shading >> 24u) & 15u, pixel), look.x);
 #endif
     color = color + s.glow;
     let additive = (in.shading >> 31u) == 1u;
@@ -491,7 +502,7 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
     }
     if (in.frame_size.w > 0.0) {
         // Soft: fade out over the soft distance in front of the scene.
-        let scene = textureLoad(scene_distance, vec2<i32>(in.clip.xy), 0).r;
+        let scene = textureLoad(scene_distance, vec2<i32>(pixel), 0).r;
         let dist = -(frame.view * vec4<f32>(in.world, 1.0)).z;
         let fade = clamp((scene - dist) / in.frame_size.w, 0.0, 1.0);
         alpha = alpha * fade;
@@ -563,8 +574,13 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
         if (premultiplied) { color /= max(alpha, 0.00001); }
         return optical_weight(color, alpha);
     }
+#ifdef SPRITE_LOW
+    // Accumulate premultiplied radiance and coverage in draw order.
+    return vec4<f32>(color * select(alpha, 1.0, premultiplied), select(alpha, 0.0, additive));
+#else
     // Adding ignores the output's alpha: bit 31 applies it here.
     return vec4<f32>(color * select(1.0, alpha, additive), alpha);
+#endif
 #endif
 #endif
 }
