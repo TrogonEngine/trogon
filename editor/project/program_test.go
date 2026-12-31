@@ -24,14 +24,15 @@ func writeFiles(t *testing.T, root string, files map[string]string) {
 func TestPrograms(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
-		"main.go":           "// Game.\npackage main\n",
-		"cmd/game/main.go":  "package main\nfunc main() {}\n",
-		"play/play.go":      "package play\n",
-		"tool/gen.go":       "//go:build ignore\n\npackage main\n",
-		"only/main_test.go": "package main\n",
-		".hidden/main.go":   "package main\n",
-		"testdata/main.go":  "package main\n",
-		"broken/main.go":    "packag",
+		"main.go":                         "// Game.\npackage main\n",
+		"cmd/game/main.go":                "package main\nfunc main() {}\n",
+		"play/play.go":                    "package play\n",
+		"tool/gen.go":                     "//go:build ignore\n\npackage main\n",
+		"only/main_test.go":               "package main\n",
+		".hidden/main.go":                 "package main\n",
+		"testdata/main.go":                "package main\n",
+		"tools/placements/stairs/main.go": "package main\nfunc main() {}\n",
+		"broken/main.go":                  "packag",
 	})
 	got, err := Programs(root)
 	if err != nil || !slices.Equal(got, []string{".", "cmd/game"}) {
@@ -40,7 +41,7 @@ func TestPrograms(t *testing.T) {
 	if dir, err := ProgramDir(root, "cmd/game"); err != nil || dir != filepath.Join(root, "cmd", "game") {
 		t.Fatal(dir, err)
 	}
-	for _, name := range []string{"", "..", "../x", "/bin", "cmd/../..", `cmd\game`, "play", "main.go", "missing", "a,b"} {
+	for _, name := range []string{"", "..", "../x", "/bin", "cmd/../..", `cmd\game`, "play", "main.go", "missing", "a,b", "tools/placements/stairs"} {
 		if dir, err := ProgramDir(root, name); err == nil {
 			t.Error(name, "gave", dir)
 		}

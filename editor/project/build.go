@@ -256,8 +256,8 @@ func gameFiles(files fs.FS) ([]string, error) {
 			return err
 		case name == ".":
 			return nil
-		case d.IsDir() && name == "tools/placements":
-			return fs.SkipDir // Studio Lua tools and their modules
+		case d.IsDir() && name == placementDir:
+			return fs.SkipDir // Studio placement tools and their data
 		case strings.HasPrefix(d.Name(), "."), d.IsDir() && forTools(files, name):
 			if d.IsDir() {
 				return fs.SkipDir

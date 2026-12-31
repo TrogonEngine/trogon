@@ -14,12 +14,17 @@ import (
 	"unicode"
 )
 
+const placementDir = "tools/placements"
+
 // maxPrograms bounds how many folders Programs looks at.
 const maxPrograms = 5000
 
 // validProgram checks the name of a Go main package: a folder of the project,
 // with "." for the project itself.
 func validProgram(dir string) error {
+	if dir == placementDir || strings.HasPrefix(dir, placementDir+"/") {
+		return errors.New("placement tools cannot be game programs")
+	}
 	if !fs.ValidPath(dir) || !filepath.IsLocal(filepath.FromSlash(dir)) || strings.ContainsAny(dir, `\:,`) || strings.ContainsFunc(dir, unicode.IsControl) {
 		return fmt.Errorf("the game program must be a folder of the project, got %q", dir)
 	}
@@ -118,6 +123,8 @@ func Programs(root string) ([]string, error) {
 			return fs.SkipDir // a folder that cannot be read has no program for us
 		case !d.IsDir():
 			return nil
+		case name == placementDir:
+			return fs.SkipDir
 		case name != "." && (strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_") || slices.Contains([]string{"testdata", "node_modules", "vendor"}, d.Name())):
 			return fs.SkipDir
 		}
