@@ -380,9 +380,15 @@ Press **Space** to play or pause and use the arrow keys to step. **Onion skins**
 
 Use **Choose field** to add a track for an authored component property, including a custom Go field. Values use the same JSON syntax as scenes. Floating-point and vector tracks interpolate. Rotation uses spherical interpolation. Integers, switches, references, text and lists change at the key. **Easing** cycles through linear, smooth and hold. **Apply frame to object** commits all sampled fields as one scene edit. Scrubbing alone leaves the scene untouched.
 
-Save a clip as `travel`, select another object with the same components, then choose **Animate object → Open animation** and enter `travel`. The file `animations/travel.clip` contains the field names and keys. The game chooses the target object.
+Save a clip as `travel`, select another object with the same components, then choose **Animate object → Open animation** and enter `travel`. The file `animations/travel.clip` contains the field names and keys.
 
-In Go, import `github.com/trogonengine/trogon/animation/entity`. Read and bind the clip once, then submit it before each simulation step with the absolute elapsed time.
+Choose **Play once on start** or **Loop on start** to attach that clip to the selected object. Save the scene. Studio Play and starter games now sample the clip from the first simulation tick. A one-shot clip writes its last key once and releases the fields. Each object has its own clock, including when several objects use the same file. Choose **Edit attached animation** to reopen it or **Detach animation** to remove just that object's link. Both attaching and detaching support scene undo.
+
+Keep the clip and all its target components available when the scene loads. Automatic playback cannot change parent links or replace its own animation or script file. The build checks clip files, key timing and the presence of target components. The game validates custom Go fields against its registered schemas when loading the scene.
+
+Custom games using `project.ReadSaved` can register `entity.Plugin{}` alongside `gameplay.Plugin{}` before their game rules. The starter already includes both.
+
+For manual playback without a scene link, import `github.com/trogonengine/trogon/animation/entity`. Read and bind the clip once, then submit it before each simulation step with the absolute elapsed time.
 
 ```go
 clip, err := entity.Read(files, "animations/travel.clip")
