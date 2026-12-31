@@ -1,13 +1,11 @@
 package placement
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
-	"time"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
@@ -22,7 +20,7 @@ func testStore(t *testing.T) world.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Shutdown() })
-	w, err := a.CreateWorld(core.WorldConfig{Name: "lua", Mode: core.WorldEdit})
+	w, err := a.CreateWorld(core.WorldConfig{Name: "tools", Mode: core.WorldEdit})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,22 +28,40 @@ func testStore(t *testing.T) world.Store {
 	return st
 }
 
-func TestModules(t *testing.T) {
+func TestHelperFiles(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := Create(dir, "stairs", `
-local step = require("steps")
-assert(step == require("steps"))
-for i = 1, 4 do
- place("Floor " .. i, 1, step(i), 3, [=[{"world.transform":{"scale":[2,1,1]}}]=])
-end`); err != nil {
-		t.Fatal(err)
-	}
-	file, err := Create(dir, "steps", `local function step(n) if n == 1 then return 0 end return 2 + step(n-1) end return step`)
+	main, err := Create(dir, "stairs", `package main
+import (
+ "fmt"
+ "github.com/trogonengine/trogon/editor/placement/tool"
+)
+func main(){
+ tool.Run(func(p *tool.Builder) {
+  for i:=1;i<=4;i++{
+   floor:=p.Place(fmt.Sprintf("Floor %d",i),1,step(i),3)
+   floor.Components="{\"world.transform\":{\"scale\":[2,1,1]}}"
+  }
+ })
+}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Create(dir, "steps", "return 0"); err == nil {
-		t.Fatal("overwrote module")
+	if _, err := Create(dir, "stairs", Example); err == nil {
+		t.Fatal("overwrote tool")
+	}
+	if _, err := Create(dir, "../stairs", Example); err == nil {
+		t.Fatal("escaped tool folder")
+	}
+	file := filepath.Join(filepath.Dir(main), "steps.go")
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(`package main
+func step(n int) float64 {
+ if n==1 {return 0}
+ return 2+step(n-1)
+}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := List(dir); err != nil || len(got) != 1 || got[0] != "stairs" {
+		t.Fatal(got, err)
 	}
 	p, err := InProject(t.Context(), dir, "stairs")
 	if err != nil {
@@ -60,18 +76,18 @@ end`); err != nil {
 	if err := p.Check(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, file), []byte("return 1"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, file), []byte("package main"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if p.Check(dir) == nil {
-		t.Fatal("accepted stale import")
+		t.Fatal("accepted stale helper")
 	}
 }
 
 func TestRecordReferences(t *testing.T) {
 	st := testStore(t)
 	child, parent := uuid.NewV7(), uuid.NewV7()
-	const title = "Ship ]] ]=] \" \n New"
+	const title = "Ship `  \" \n New"
 	source, err := Record(st.Types(), []world.SceneEntity{
 		{ID: child, Components: []world.SceneComponent{
 			{Name: "world.name", Fields: []world.SceneField{{ID: 1, Value: core.TextValue(core.MustText(title))}}},
@@ -86,7 +102,7 @@ func TestRecordReferences(t *testing.T) {
 	if strings.Contains(source, parent.String()) {
 		t.Fatal("kept original parent", source)
 	}
-	p, err := Run(t.Context(), fstest.MapFS{"scene.lua": {Data: []byte(source)}}, "scene")
+	p, err := Run(t.Context(), fstest.MapFS{SourceFile("scene"): {Data: []byte(source)}}, "scene")
 	if err != nil {
 		t.Fatal(err, source)
 	}
@@ -98,13 +114,25 @@ func TestRecordReferences(t *testing.T) {
 	}
 }
 
-func TestFailedScriptDoesNotProduceCommands(t *testing.T) {
-	for _, script := range []string{`require("bad")`, `require("../else")`, `place("a",0,0,0) error("stop")`, `dofile("bad")`, `place("a",0/0,0,0)`, `for i=1,1025 do place("",0,0,0) end`, `place("",0,0,0,[=[{"world.parent":{"entity":{"$ref":"a"}}}]=],"a")`, `while true do end`} {
-		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-		p, err := Run(ctx, fstest.MapFS{"bad.lua": {Data: []byte(script)}}, "bad")
-		cancel()
-		if err == nil || p != nil {
-			t.Fatalf("accepted %q", script)
+func TestFailedToolDoesNotProduceCommands(t *testing.T) {
+	for _, body := range []string{
+		`panic("stop")`,
+		`p.Place("far",1e300,0,0)`,
+		`for range 1025 {p.Place("",0,0,0)}`,
+		`p.Spawn("a","{\"world.parent\":{\"entity\":{\"$ref\":\"a\"}}}")`,
+		`p.Bool("x",true); p.Bool("x",false)`,
+	} {
+		source := `package main
+import "github.com/trogonengine/trogon/editor/placement/tool"
+func main(){
+ tool.Run(func(p *tool.Builder){
+  p.Place("first",0,0,0)
+  ` + body + `
+ })
+}`
+		p, err := Run(t.Context(), fstest.MapFS{SourceFile("bad"): {Data: []byte(source)}}, "bad")
+		if err == nil || p != nil || strings.Contains(err.Error(), "build placement tool") {
+			t.Fatalf("body %q: %v, %v", body, p, err)
 		}
 	}
 }

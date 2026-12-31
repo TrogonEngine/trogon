@@ -1,5 +1,5 @@
 // Package placement builds one set of spawn commands for Studio, headless
-// authoring and MCP. Evaluation produces data and never edits a world.
+// authoring and MCP. The host only proposes changes. Run trusted Go tools.
 package placement
 
 import (
@@ -8,20 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
 	"os"
 	"slices"
-	"strings"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mods/luatool"
-	lua "github.com/yuin/gopher-lua"
+	"github.com/trogonengine/trogon/editor/placement/tool"
 )
 
 const Dir = "tools/placements"
-const MaxObjects = 1024
+const MaxObjects = tool.MaxObjects
 
 type components = map[string]map[string]json.RawMessage
 
@@ -29,7 +26,7 @@ type Plan struct {
 	Name       string
 	Commands   []agent.BatchCommand
 	Parameters []Parameter
-	sources    luatool.Sources
+	sources    sources
 }
 
 func Libraries(root *os.Root) (fs.FS, error) {
@@ -62,7 +59,12 @@ func List(dir string) ([]string, error) {
 	}
 	var names []string
 	for _, f := range entries {
-		if name, ok := strings.CutSuffix(f.Name(), ".lua"); ok && f.Type().IsRegular() && luatool.ValidName(name) {
+		name := f.Name()
+		if !f.IsDir() || !tool.ValidName(name) {
+			continue
+		}
+		info, err := fs.Lstat(libs, SourceFile(name))
+		if err == nil && info.Mode().IsRegular() {
 			names = append(names, name)
 		}
 	}
@@ -96,7 +98,7 @@ func (p *Plan) Check(dir string) error {
 	if err != nil {
 		return err
 	}
-	return p.sources.Check(libs)
+	return p.sources.check(libs, p.Name)
 }
 
 func raw(v any) json.RawMessage {
@@ -117,109 +119,22 @@ type scene struct {
 	Entities []object `json:"entities"`
 }
 
-// Run accepts place(name, x, y, z [, componentJSON [, key]]) and
-// spawn(componentJSON [, key]). A field {"$ref":"key"} links two spawns.
+// Run compiles and executes a trusted Go placement tool by name.
 func Run(ctx context.Context, files fs.FS, name string) (*Plan, error) {
 	return RunWithInputs(ctx, files, name, nil)
 }
 
 func RunWithInputs(ctx context.Context, files fs.FS, name string, inputs Inputs) (*Plan, error) {
-	p := &Plan{Name: name}
-	ids := map[string]uuid.UUID{}
-	total := 0
-	var objects []object
-	add := func(l *lua.LState, placed bool) error {
-		if len(objects) >= MaxObjects {
-			return fmt.Errorf("placement limit is %d", MaxObjects)
-		}
-		index := 1
-		if placed {
-			index = 5
-		}
-		text := l.OptString(index, "{}")
-		key := l.OptString(index+1, "")
-		if l.GetTop() > index+1 {
-			return errors.New("too many placement arguments")
-		}
-		total += len(text) + len(key)
-		if total > 4<<20 {
-			return errors.New("placements exceed 4 MiB")
-		}
-		var cs components
-		if err := json.Unmarshal([]byte(text), &cs); err != nil || cs == nil {
-			return errors.New("use a JSON object with component names and fields")
-		}
-		for k, v := range cs {
-			if k == "" || v == nil {
-				return errors.New("expected named components with fields")
-			}
-		}
-		if placed {
-			label := l.CheckString(1)
-			if len(label) > 255 {
-				return errors.New("object name exceeds 255 bytes")
-			}
-			pos := [3]float32{}
-			for i := range pos {
-				n := float64(l.CheckNumber(i + 2))
-				if !(math.Abs(n) <= math.MaxFloat32) {
-					return errors.New("expected finite coordinates")
-				}
-				pos[i] = float32(n)
-			}
-			if cs["world.transform"] == nil {
-				cs["world.transform"] = map[string]json.RawMessage{}
-			}
-			cs["world.transform"]["position"] = raw(pos)
-			if label != "" {
-				cs["world.name"] = map[string]json.RawMessage{"text": raw(label)}
-			}
-		}
-		if len(cs) == 0 {
-			return errors.New("an object needs at least one component")
-		}
-		obj := object{ID: uuid.NewV7(), Components: cs}
-		if key != "" {
-			if _, ok := ids[key]; ok {
-				return fmt.Errorf("duplicate object key %q", key)
-			}
-			ids[key] = obj.ID
-		}
-		objects = append(objects, obj)
-		return nil
-	}
-	spawn := func(placed bool) lua.LGFunction {
-		return func(l *lua.LState) int {
-			if err := add(l, placed); err != nil {
-				l.RaiseError("%s", err)
-			}
-			return 0
-		}
-	}
-	seen := map[string]bool{}
-	src, err := luatool.Run(ctx, files, name, map[string]lua.LGFunction{
-		"place": spawn(true), "spawn": spawn(false), "input": p.input(inputs, seen),
-	})
+	src, err := readSources(files, name)
 	if err != nil {
 		return nil, err
 	}
-	for key := range inputs {
-		if !seen[key] {
-			return nil, fmt.Errorf("unknown placement input %q", key)
-		}
+	result, err := src.run(ctx, inputs)
+	if err != nil {
+		return nil, err
 	}
-	if len(objects) == 0 {
-		return nil, errors.New("the script placed no objects")
-	}
-	p.sources = src
-	for _, obj := range objects {
-		cmd, err := command(obj, ids)
-		if err != nil {
-			return nil, err
-		}
-		p.Commands = append(p.Commands, cmd)
-	}
-	if err := p.orderParents(); err != nil {
+	p := &Plan{Name: name, Parameters: result.Parameters, sources: src}
+	if err := p.populate(result.Objects); err != nil {
 		return nil, err
 	}
 	return p, nil

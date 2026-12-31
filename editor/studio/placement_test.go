@@ -42,8 +42,8 @@ func TestPlacementWorkflow(t *testing.T) {
 	if got := len(s.sheet.rows("")); got != 2 || s.store().Len() != initial+2 {
 		t.Fatal("preview", got, source)
 	}
-	file := filepath.Join(s.root, placement.Dir, "pair.lua")
-	if err := os.WriteFile(file, []byte(source+"\n-- edit"), 0644); err != nil {
+	file := filepath.Join(s.root, placement.Dir, placement.SourceFile("pair"))
+	if err := os.WriteFile(file, []byte(source+"\n// edit"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	s.sheet.foot[0].do()

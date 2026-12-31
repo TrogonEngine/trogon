@@ -7,7 +7,7 @@ import (
 )
 
 func TestPlacementInputs(t *testing.T) {
-	files := fstest.MapFS{"row.lua": {Data: []byte(Example)}}
+	files := fstest.MapFS{SourceFile("row"): {Data: []byte(Example)}}
 	inputs, err := ParseInputs([]byte(`{"count":2,"label":"Lamp","spacing":1.5,"reverse":true}`))
 	if err != nil {
 		t.Fatal(err)
@@ -30,12 +30,6 @@ func TestPlacementInputs(t *testing.T) {
 	for _, src := range []string{"[]", "null", `{"nested":{}}`, `{"flag":null}`} {
 		if _, err := ParseInputs([]byte(src)); err == nil {
 			t.Errorf("accepted %s", src)
-		}
-	}
-	for _, src := range []string{`input("x",true) input("x",false)`, `input("count",5,1,2)`, `input("count",0)`, `input("x",{})`} {
-		files["row.lua"].Data = []byte(src + ` place("Test",0,0,0)`)
-		if _, err := Run(t.Context(), files, "row"); err == nil {
-			t.Error("accepted", src)
 		}
 	}
 }

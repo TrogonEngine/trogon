@@ -31,7 +31,7 @@ func (b *bridge) addPlacements(list []tool, ms []agent.MethodInfo) {
 		if t.Name != "cmd" {
 			continue
 		}
-		t.Description += "\nplacement: Dry-run a trusted Lua placement tool with optional inputs. Set describe to list fields and defaults. A preview returns a separate cmd.batch request for review. (world, placement, inputs?, describe?)"
+		t.Description += "\nplacement: Dry-run a trusted Go placement tool with optional inputs. Set describe to list fields and defaults. Both run the tool with the bridge user’s permissions. A preview returns a separate cmd.batch request for review. (world, placement, inputs?, describe?)"
 		props := t.InputSchema["properties"].(map[string]any)
 		op := props["op"].(map[string]any)
 		op["enum"] = append(op["enum"].([]string), "placement")

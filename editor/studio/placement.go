@@ -18,7 +18,7 @@ type placementRecording struct {
 	before map[uuid.UUID]bool
 }
 
-func (e *studio) canPlaceScript() error {
+func (e *studio) canUsePlacements() error {
 	if err := e.canNewComponent(); err != nil {
 		return err
 	}
@@ -36,7 +36,7 @@ func (e *studio) startPlacementRecording() {
 	}
 	e.placementRecording = r
 	e.closeSheet()
-	e.status = "Recording new objects. Return to Lua placement tools to save."
+	e.status = "Recording new objects. Return to Go placement tools to save."
 }
 
 func (e *studio) recordedPlacements() (string, error) {
@@ -60,7 +60,7 @@ func (e *studio) recordedPlacements() (string, error) {
 }
 
 func (e *studio) savePlacement(source string, recorded bool) {
-	e.showSheet(&sheet{name: "placement-new", title: "Save Lua placement tool", ask: "Name without .lua", note: "Saved under tools/placements", done: "Create", back: e.placementTools, enter: func(text string) error {
+	e.showSheet(&sheet{name: "placement-new", title: "Save Go placement tool", ask: "Tool name", note: "Creates tools/placements/<name>/main.go", done: "Create", back: e.placementTools, enter: func(text string) error {
 		file, err := placement.Create(e.root, strings.TrimSpace(text), source)
 		if err != nil {
 			return err
@@ -75,17 +75,17 @@ func (e *studio) savePlacement(source string, recorded bool) {
 }
 
 func (e *studio) placementTools() {
-	if err := e.canPlaceScript(); err != nil {
+	if err := e.canUsePlacements(); err != nil {
 		e.fail(err)
 		return
 	}
-	s := &sheet{name: "placements", title: "Lua placement tools", note: "Preview runs trusted project Lua. Apply adds the listed objects in one undo step."}
+	s := &sheet{name: "placements", title: "Go placement tools", note: "Preview runs Go code with your permissions. Only run tools you trust."}
 	var rows []sheetRow
 	add := func(label, note string, fn func()) { rows = append(rows, sheetRow{label: label, note: note, do: fn}) }
 	if e.placementRecording == nil {
 		add("Start recording placements", "Capture the final state of new scene objects", e.startPlacementRecording)
 	} else {
-		add("Save recorded placements", "Finish the recording as a reusable Lua tool", func() {
+		add("Save recorded placements", "Finish the recording as a reusable Go tool", func() {
 			src, err := e.recordedPlacements()
 			if err != nil {
 				s.problem = sentence(err)
@@ -95,21 +95,21 @@ func (e *studio) placementTools() {
 		})
 		add("Cancel recording", "Leave the scene unchanged", func() { e.placementRecording = nil; e.placementTools() })
 	}
-	add("New Lua tool", "Create an editable row of four markers", func() { e.savePlacement(placement.Example, false) })
+	add("New Go tool", "Create an editable row of four markers", func() { e.savePlacement(placement.Example, false) })
 	names, err := placement.List(e.root)
 	if err != nil {
 		s.problem = sentence(err)
 	}
 	if len(names) > 0 {
-		rows = append(rows, sheetRow{label: "Project scripts", heading: true})
+		rows = append(rows, sheetRow{label: "Project tools", heading: true})
 	}
 	for _, name := range names {
-		add("Preview "+name, name+".lua", func() {
+		add("Preview "+name, placement.SourceFile(name), func() {
 			if err := e.previewPlacements(name); err != nil {
 				s.problem = sentence(err)
 			}
 		})
-		file := filepath.Join(e.root, placement.Dir, name+".lua")
+		file := filepath.Join(e.root, placement.Dir, placement.SourceFile(name))
 		add("Edit "+name, "Open source", func() { e.closeSheet(); e.toCode(file, 1)() })
 	}
 	s.rows = func(string) []sheetRow { return rows }
@@ -121,7 +121,7 @@ func (e *studio) previewPlacements(name string) error {
 }
 
 func (e *studio) previewPlacementInputs(name string, inputs placement.Inputs) error {
-	if err := e.canPlaceScript(); err != nil {
+	if err := e.canUsePlacements(); err != nil {
 		return err
 	}
 	p, err := placement.InProjectWithInputs(context.Background(), e.root, name, inputs)
@@ -157,7 +157,7 @@ func (e *studio) previewPlacementInputs(name string, inputs placement.Inputs) er
 		rows = append(e.placementFields(s, p), rows...)
 	}
 	apply := func() {
-		if err := e.canPlaceScript(); err != nil {
+		if err := e.canUsePlacements(); err != nil {
 			s.problem = sentence(err)
 			return
 		}
@@ -177,7 +177,7 @@ func (e *studio) previewPlacementInputs(name string, inputs placement.Inputs) er
 		e.closeSheet()
 		e.group = ids
 		e.refresh(ids[0])
-		e.status = fmt.Sprintf("Added %d objects from %s.lua", len(ids), name)
+		e.status = fmt.Sprintf("Added %d objects from %s", len(ids), name)
 		if err != nil {
 			e.fail(err)
 		}

@@ -71,7 +71,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	tokenFile := fs.String("token-file", os.Getenv("GOD3_AGENT_TOKEN_FILE"), "file holding the agent's token (0600)")
 	timeout := fs.Duration("timeout", 2*time.Minute, "longest wait for one engine call")
 	sdkOnly := fs.Bool("sdk-only", false, "serve the Go feature catalog without loading credentials or connecting to an engine")
-	placements := fs.String("placements", "", "enable dry runs of trusted Lua placement tools in this project directory")
+	placements := fs.String("placements", "", "allow named Go placement tools in this trusted project to run with your permissions")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

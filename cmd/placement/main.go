@@ -1,5 +1,5 @@
-// Command placement runs a trusted project tool headlessly and prints a
-// dry-run cmd.batch request. It never modifies scene or project files.
+// Command placement runs a trusted Go tool headlessly and prints a
+// dry-run cmd.batch request. The executable runs with the caller’s permissions.
 package main
 
 import (
@@ -15,10 +15,10 @@ import (
 
 func run(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("placement", flag.ContinueOnError)
-	dir := flags.String("project", ".", "trusted project directory")
+	dir := flags.String("project", ".", "trusted project directory (runs Go code with your permissions)")
 	world := flags.String("world", "edit:main", "target world in the engine")
 	inputs := flags.String("inputs", "{}", "JSON object overriding the tool's inputs")
-	describe := flags.Bool("describe", false, "print the tool's input fields and defaults")
+	describe := flags.Bool("describe", false, "run the tool to print its input fields and defaults")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
