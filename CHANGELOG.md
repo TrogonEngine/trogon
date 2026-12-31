@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.8.0 - 2026-12-31
+
+### Added
+
+- feat(agents): add nine Trogon skills and local SDK and MCP helpers ([#259](https://github.com/TrogonEngine/trogon/pull/259))
+
+### Changed
+
+- Fix the gofmt check in render/programs.go ([#257](https://github.com/TrogonEngine/trogon/pull/257))
+- Model irregular coastal wave sets and shallow-water breaking ([#256](https://github.com/TrogonEngine/trogon/pull/256))
+- Add a Steam packaging profile for games with external asset packs ([#255](https://github.com/TrogonEngine/trogon/pull/255))
+- Expand scene3d and reduce viewer memory during playback and export ([#254](https://github.com/TrogonEngine/trogon/pull/254))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.7.1...v0.8.0)
+
 ## v0.7.1 - 2026-12-31
 
 ### Performance
