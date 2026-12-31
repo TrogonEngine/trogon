@@ -66,7 +66,19 @@ func TestLandscapeReview(t *testing.T) {
 		_, err = landreview.Call(dir, args)
 		logicCheck(t, err)
 		until(t, e, a, "terrain proposal", func() bool { return e.sheet.animate == nil || e.sheet.animate(time.Now()) })
+		seenRadius := false
+		e.access.publish = func(snapshot AccessibilitySnapshot) {
+			for _, c := range snapshot.Controls {
+				if c.Name == "Brush radius" && c.Value == "2 m" && c.Disabled {
+					seenRadius = true
+				}
+			}
+		}
 		e.paint(testSize)
+		e.access.publish = nil
+		if !seenRadius {
+			t.Fatal("missing visible brush radius in review")
+		}
 		check(3.5)
 		choose("Preview proposal")
 		check(-1.5)
@@ -107,9 +119,10 @@ func TestLandscapeReview(t *testing.T) {
 	for _, label := range []string{"Move layer 2 to 1 · river", "Delete layer 1 · river", "Replace layer 1 · road", "With · road"} {
 		toolRow(t, e, label)
 	}
-	if !strings.Contains(toolRow(t, e, "With · road").note, "Except water") {
-		t.Fatal("hidden mask")
+	if row := toolRow(t, e, "Biome mask"); row.heading || row.note != "Except water" {
+		t.Fatal("hidden mask", row.note)
 	}
+	e.paint(testSize)
 	check(-1.5)
 	choose("Preview proposal")
 	check(4.5)

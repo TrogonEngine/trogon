@@ -86,7 +86,7 @@ func (d *landscapePanel) profiles() {
 			p, err = readTerrainProfile(data)
 		}
 		if err != nil {
-			rows = append(rows, sheetRow{label: name, raw: true, note: "Invalid profile", heading: true})
+			rows = append(rows, sheetRow{label: name, raw: true, off: "Invalid profile"})
 			continue
 		}
 		rows = append(rows, sheetRow{label: name, raw: true, note: p.summary(), do: func() {

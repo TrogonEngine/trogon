@@ -83,32 +83,40 @@ func (d *landscapePanel) reviewTerrain(s *sheet, p landreview.Proposal) {
 	showing := false
 	details := []sheetRow{}
 	describe := func(label string, l terrain.Layer) {
-		note := fmt.Sprintf("%d m radius", l.Radius)
-		if l.Mode == "paint" {
-			note += " · " + l.Biome
-		}
-		if l.Mode == "plant" {
-			s.paintChart = func(p painter, _ image.Rectangle) {
-				d.drawLayer(p, s, terrain.Layer{Mode: "plant"})
-			}
-			asset := l.Asset
-			if asset == "" {
-				asset = "clear"
-			} else if m, ok := d.e.view.terrain(); ok && !m.HasProp(asset) {
-				asset += " (no mesh)"
-			}
-			note = fmt.Sprintf("%s · %d m spacing · %s", asset, l.Spacing, note)
-		}
-		if l.Mask != "" {
-			note += " · " + biomeMaskLabel(l)
-		}
-		if l.Density != 0 {
-			note += fmt.Sprintf(" · %d%%", l.Density)
+		details = append(details, sheetRow{label: label + " · " + l.Mode, heading: true})
+		// Headings render only their label. Show settings in regular rows
+		// so that both the viewport and the access tree expose the values.
+		field := func(key, value string) {
+			details = append(details, sheetRow{readOnly: true, id: fmt.Sprintf("terrain-setting-%d", len(details)), label: key, note: value})
 		}
 		if l.Disabled {
-			note = "Disabled · " + note
+			field("Layer state", "Disabled")
 		}
-		details = append(details, sheetRow{label: label + " · " + l.Mode, note: note, heading: true, raw: true})
+		field("Brush radius", fmt.Sprintf("%d m", l.Radius))
+		if l.Mask != "" {
+			field("Biome mask", biomeMaskLabel(l))
+		}
+		switch l.Mode {
+		case "paint":
+			field("Biome", l.Biome)
+		case "plant":
+			s.paintChart = func(p painter, _ image.Rectangle) { d.drawLayer(p, s, terrain.Layer{Mode: "plant"}) }
+			if l.Asset == "" {
+				field("Plant or clear", "Clear sites")
+			} else {
+				status := "Prop name"
+				if m, ok := d.e.view.terrain(); ok && !m.HasProp(l.Asset) {
+					status = "Missing mesh"
+				}
+				details = append(details, sheetRow{label: l.Asset, raw: true, note: status, readOnly: true})
+			}
+			field("Spacing", fmt.Sprintf("%d m", l.Spacing))
+			density := l.Density
+			if density == 0 {
+				density = 100
+			}
+			field("Site density", fmt.Sprintf("%d%%", density))
+		}
 		for _, pt := range l.Points {
 			details = append(details, sheetRow{label: fmt.Sprintf("X %d   Z %d", pt.X, pt.Z), note: fmt.Sprintf("%d cm", pt.HeightCM), do: func() {
 				x, z := float32(pt.X), float32(pt.Z)
