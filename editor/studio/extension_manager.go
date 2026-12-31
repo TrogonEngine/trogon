@@ -28,12 +28,19 @@ func (e *studio) manageExtensions() {
 func (d *extensionManager) show() {
 	e := d.e
 	s := &sheet{name: "go-extensions", title: "Go extensions", width: 760, note: "Choose plugins for the next build. The current window stays unchanged."}
+	if e.extensionReload != nil {
+		d.watching()
+		return
+	}
 	rows := []sheetRow{
 		{label: "Add local plugin", note: "Choose a folder with go.mod", do: func() { d.local(-1) }},
 		{label: "Add GitHub plugin", note: "Pin an exact version", do: func() { d.pin(-1) }},
 		{label: "Installed builds", note: "Switch or roll back", do: d.history},
 	}
 	changed := !slices.Equal(d.next, e.extensions.Sources)
+	if !changed && slices.ContainsFunc(d.next, func(s studioext.Source) bool { return s.Dir != "" }) {
+		rows = append(rows, sheetRow{label: "Reload on next change", note: "Local plugin files", do: d.confirmWatch})
+	}
 	if changed {
 		rows = append(rows, sheetRow{label: "Reset to running build", do: func() {
 			d.next = slices.Clone(e.extensions.Sources)

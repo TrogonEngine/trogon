@@ -279,6 +279,7 @@ type studio struct {
 	plugins              []core.Plugin
 	optional             []core.Plugin
 	extensions           *ExtensionHost
+	extensionReload      *extensionReload
 	required             []core.Plugin
 	graphics             graphicsControl
 	sceneRenderer        *scenerender.Plugin
@@ -766,12 +767,14 @@ func (e *studio) Build(a *core.App) error {
 			e.pollCode()
 			e.pollGoComponents()
 		})
-		if e.restart != nil || e.prefs != nil {
+		if e.restart != nil || e.prefs != nil || e.extensionReload != nil {
 			hadInput := len(events) > 0 || accessInput
 			post(func() {
 				now := time.Now()
 				e.autoSave(now, hadInput)
-				if e.tryRestart(now, hadInput) {
+				if e.extensionReload != nil {
+					e.tryExtensionReload(now, hadInput)
+				} else if e.tryRestart(now, hadInput) {
 					a.RequestQuit()
 				}
 			})
