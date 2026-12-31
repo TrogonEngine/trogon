@@ -59,6 +59,23 @@ class SteamTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already there"):
             steam.stage(archives, output, self.sdk, 1000, self.depots)
 
+    def test_steam_profile_with_external_packs(self):
+        # Only the Steam variant compiles without the embedded game.
+        (self.project / "main.go").write_text("//go:build trogon_build_steam\n\npackage main\nfunc main() {}\n")
+        assets = self.root / "packs"
+        assets.mkdir()
+        files = {"quay.pak": b"quay" * 1024, "market.pak": b"market" * 1024}
+        for name, data in files.items():
+            (assets / name).write_bytes(data)
+        archive = self.root / "game.zip"
+        desktop.build(self.project, archive, "game", "linux-amd64", "steam", assets)
+        self.assertEqual(desktop.verify(archive)["profile"], "steam")
+        output = self.root / "upload"
+        steam.stage([archive], output, None, 1000, {"linux-amd64": 1001})
+        installed = output / "content/linux-amd64"
+        self.assertEqual({p.name for p in installed.iterdir()}, {"game", "build.json", "assets"})
+        self.assertEqual({p.name: p.read_bytes() for p in (installed / "assets").iterdir()}, files)
+
     def refuse(self, why, archives, depots=None, app=1000, description=""):
         output = self.root / "refused"
         with self.assertRaisesRegex(ValueError, why):
