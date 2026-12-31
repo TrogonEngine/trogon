@@ -37,7 +37,8 @@ type Script struct {
 // Register adds the authored gameplay components for tools and games.
 // Games can instead include Plugin in their app.
 func Register(a *core.App) error {
-	return world.Register(a, GraphType(), world.Define[Script](Script{}))
+	return world.Register(a, GraphType(), world.Define[Script](Script{}),
+		world.Define[MaterialResponse](DefaultMaterialResponse()))
 }
 
 // GraphType provides the same defaults to standalone simulation stores.

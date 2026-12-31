@@ -42,7 +42,8 @@ func (p Plugin) Build(a *core.App) error {
 			Name:      "gameplay.run",
 			Before:    append([]string{"world.propagate"}, p.Before...),
 			WritesRes: core.Types(core.T[*Runner]()),
-			Writes:    core.Types(core.T[Graph](), core.T[world.Transform](), core.T[gfx.SceneLight]()),
+			Writes: core.Types(core.T[Graph](), core.T[world.Transform](), core.T[gfx.SceneLight](),
+				core.T[MaterialResponse](), core.T[gfx.MeshInstance]()),
 		},
 		Run: func(_ *core.SystemCtx, w *core.World, st world.Store) {
 			if err := w.MustResource[*Runner]().Step(st, w.Tick()); err != nil {
@@ -74,12 +75,14 @@ type Runner struct {
 	generation uint64
 	// Reuse a visitor to avoid per-tick closures. Nothing borrowed from
 	// the world outlives a call to Step.
-	filter  [1]core.ComponentID
-	visit   func(world.Entity) bool
-	deliver func(world.Entity) bool
-	st      world.Store //god3:borrowed
-	tick    uint64
-	failure error
+	filter    [1]core.ComponentID
+	visit     func(world.Entity) bool
+	deliver   func(world.Entity) bool
+	respond   func(world.Entity) bool
+	responses [1]core.ComponentID
+	st        world.Store //god3:borrowed
+	tick      uint64
+	failure   error
 	// Set Watch to a single entity to inspect the path taken on the last
 	// tick. Bit zero represents node 1. Passed marks each true output.
 	Watch           uuid.UUID
@@ -110,7 +113,7 @@ type program struct {
 	listens uint32
 }
 
-// Step visits only entities with graphs. Each graph reads and writes its
+// Step evaluates graphs, then material responses. Each graph reads and writes its
 // own entity. Signals are delivered after all graphs run and are visible
 // for one tick on the next Step, independent of entity order. Multiple
 // sends on the same channel coalesce. A sender can also be a listener.
@@ -121,6 +124,8 @@ func (r *Runner) Step(st world.Store, tick uint64) error {
 	if r.visit == nil {
 		r.visit = r.run
 		r.deliver = r.queueSignals
+		r.respond = r.updateResponse
+		r.responses[0] = MaterialResponseComponentID
 		r.filter[0] = GraphComponentID
 		r.programs = make(map[core.Array]*program)
 	}
@@ -141,7 +146,27 @@ func (r *Runner) Step(st world.Store, tick uint64) error {
 	if r.Sent != 0 {
 		st.Each(r.filter[:], r.deliver)
 	}
+	st.Each(r.responses[:], r.respond)
 	return nil
+}
+
+func (r *Runner) updateResponse(e world.Entity) bool {
+	st := r.st
+	m, ok := st.Get(e, gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
+	if !ok {
+		return true
+	}
+	v := st.Get(e, MaterialResponseComponentID).(*MaterialResponse)
+	g, _ := st.Get(e, GraphComponentID).(*Graph)
+	before, base := *v, *m
+	v.step(m, g != nil && g.Flag)
+	// Graph sends reach every listener on the following tick, including
+	// objects that have no graph of their own.
+	v.Pending = v.Input == ResponseSignal && Signal(int(v.Channel))&r.Sent != 0
+	if before != *v || base != *m {
+		st.Touch()
+	}
+	return true
 }
 
 // Keep queued events on the listeners so a snapshot, a rollback or
@@ -336,8 +361,8 @@ func Trigger(st world.Store, id uuid.UUID) error {
 	return trigger(st, id, 0)
 }
 
-// TriggerSignal queues an input on a single graph for the next tick.
-// Only Receive nodes on the matching channel see it. Use a Send node
+// TriggerSignal queues an input on one object for the next tick.
+// Matching Receive nodes and material responses see it. Use a Send node
 // instead to reach all listeners in the world.
 func TriggerSignal(st world.Store, id uuid.UUID, channel int) error {
 	mask := Signal(channel)
@@ -350,12 +375,22 @@ func TriggerSignal(st world.Store, id uuid.UUID, channel int) error {
 func trigger(st world.Store, id uuid.UUID, mask uint32) error {
 	obj, ok := st.Lookup(id)
 	if ok {
+		queued := false
+		if v, ok := st.Get(obj, MaterialResponseComponentID).(*MaterialResponse); ok {
+			if (mask == 0 && v.Input == ResponseInteraction) ||
+				(mask != 0 && v.Input == ResponseSignal && Signal(int(v.Channel)) == mask) {
+				v.Pending, queued = true, true
+			}
+		}
 		if graph, ok := st.Get(obj, GraphComponentID).(*Graph); ok {
 			if mask != 0 {
 				graph.Pending |= mask
 			} else {
 				graph.Pulse = true
 			}
+			queued = true
+		}
+		if queued {
 			st.Touch()
 			return nil
 		}
