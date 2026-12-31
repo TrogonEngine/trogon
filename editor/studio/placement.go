@@ -117,10 +117,14 @@ func (e *studio) placementTools() {
 }
 
 func (e *studio) previewPlacements(name string) error {
+	return e.previewPlacementInputs(name, nil)
+}
+
+func (e *studio) previewPlacementInputs(name string, inputs placement.Inputs) error {
 	if err := e.canPlaceScript(); err != nil {
 		return err
 	}
-	p, err := placement.InProject(context.Background(), e.root, name)
+	p, err := placement.InProjectWithInputs(context.Background(), e.root, name, inputs)
 	if err != nil {
 		return err
 	}
@@ -149,6 +153,9 @@ func (e *studio) previewPlacements(name string) error {
 		rows = append(rows, sheetRow{label: label, note: strings.TrimSpace(note + "   " + strings.Join(names, ", ")), heading: true})
 	}
 	s := &sheet{name: "placement-preview", title: "Place " + name, note: fmt.Sprintf("%d new objects. Positions are relative to their parents.", len(objects)), back: e.placementTools, rows: func(string) []sheetRow { return rows }}
+	if len(p.Parameters) > 0 {
+		rows = append(e.placementFields(s, p), rows...)
+	}
 	apply := func() {
 		if err := e.canPlaceScript(); err != nil {
 			s.problem = sentence(err)
