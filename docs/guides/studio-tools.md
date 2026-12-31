@@ -521,6 +521,14 @@ Studio excludes `tools/*.tmod` from game exports. Keep [gameplay scripts](../../
 
 With `trogon-author` on PATH, the asset linker prefers its Go readers for SVG, MP3 and FLAC. Set `TROGON_STATIC_MESHES=1` to use the helper for simple OBJ and binary FBX geometry. It triangulates polygon fans in local coordinates. Keep Blender for material, UV, skin, animation or hierarchy conversion. Use the helper directly as `trogon-author INPUT OUTPUT` with a new output file.
 
+## Material response
+
+Select one mesh and choose **Material response**. Drag across the colour strip to preview the change. Choose **Input** to cycle between a normalized value, a signal channel, an interaction and the object's graph flag. **Save response** adds the settings to the scene in one undo step. In the Inspector, choose a material and set its switch threshold to change the whole surface as well as the tint.
+
+For example, set the input to **Signal**, channel 3 and a fade of 12 ticks. A graph that sends 3 starts the flash on the following fixed tick. Go can call `gameplay.TriggerSignal(st, id, 3)` on just that object. For a continuous effect, drive `gameplay.material_response.value` from 0 to 1 with a game rule or animation. A game running its own simulation calls `gameplay.Runner.Step` before propagation. The gameplay plugin and Studio Play already do this.
+
+The response owns the mesh colour and material while active. Return the input to zero or call `response.Reset(mesh)` before replacing the underlying material or removing the component in a running game.
+
 ## Runtime surfaces and devices
 
 [Projection](../../render/virtualtexture/projection.go) stores sRGB and the highest covered world Y in an XZ square. Submit triangles with a shading callback. Use `p.Read` as a virtual texture source with `Tile * Pages` equal to the projection resolution. Pass `p.Sample` to [terrain.BlendProjected](../../worlds/terrain/layers.go) to blend a prop near that surface. The [integration test](../../projected_surface_test.go) shows a writer and a receiver. This implementation rasterizes on the CPU. Rebuild resident pages and resample affected props after changing writers.
