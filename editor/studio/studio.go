@@ -197,6 +197,7 @@ type studio struct {
 	preferences
 	filesState
 	componentSet         project.ComponentSet
+	placementRecording   *placementRecording
 	componentScanPending bool
 	updateReady          <-chan string
 	updateVersion        string
