@@ -23,6 +23,7 @@ type oceanMirror struct {
 	reaches      [3]riverReach
 	bends        gfx.TextureID // in the groups of the views
 	blended      []transparentDraw
+	frameBytes   [gpuFrameSize]byte // WriteBuffer copies before the next capture
 }
 
 type mirrorCamera struct {
@@ -395,9 +396,8 @@ func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, 
 		f.Cluster = mgl32.Vec4{1, 1, 1, f.Cluster[3]}
 		f.Counts[0] = uint32(r.cur.waterLights.len())
 	}
-	var data [gpuFrameSize]byte
-	f.Encode(data[:])
-	if err := r.dev.WriteBuffer(cam.frame, 0, data[:]); err != nil {
+	f.Encode(m.frameBytes[:])
+	if err := r.dev.WriteBuffer(cam.frame, 0, m.frameBytes[:]); err != nil {
 		return err
 	}
 	c := ctx.Cmds
@@ -413,6 +413,9 @@ func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, 
 	// The reflected camera has its own wider projection and oblique near
 	// plane. Test against that projection, never the main camera.
 	frustum := cameraFrustum(f.ViewProj, false)
+	var boundPipe gfx.PipelineID
+	var boundGroup gfx.BindGroupID
+	var boundInstances gfx.BufferID
 	for index, b := range r.batches {
 		mat, mesh, ok := r.batchObjects(b)
 		if !ok || waterShader(mat.lit.Shader) {
@@ -441,35 +444,69 @@ func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, 
 			}
 			continue
 		}
-		// Retain contiguous draws within a batch, even if only a few of
-		// its instances have been selected for reflection.
-		bound := false
-		for i, end := b.first, b.first+b.count; i < end; {
+		// Record the visible runs once, in packet order. Disjoint runs
+		// can share a single indexed draw via the shadow packing stream.
+		runs := r.casters.runs[:0]
+		var count uint32
+		for i, end := b.first, b.first+b.count; i < end; i++ {
 			if !reflects(r.order[i]) {
-				i++
 				continue
 			}
-			if !bound {
-				pipe, ready, failed := r.readyFor(r.materialShape(mesh, mat.capture, b), b.mirrored)
-				if failed {
-					c.EndPass()
-					return errBuiltinFailed
-				}
-				if !ready {
-					break
-				}
-				c.SetPipeline(pipe)
-				c.SetBindGroup(2, mat.group)
-				bound = true
+			if len(runs) == 0 || runs[len(runs)-1].first+runs[len(runs)-1].count != i {
+				runs = append(runs, casterRun{first: i})
 			}
-			run := b
-			run.first = i
-			i++ // the first instance already passed the reflected frustum
-			for i < end && reflects(r.order[i]) {
-				i++
+			runs[len(runs)-1].count++
+			count++
+		}
+		r.casters.runs = runs
+		if count == 0 {
+			continue
+		}
+		pipe, ready, failed := r.readyFor(r.materialShape(mesh, mat.capture, b), b.mirrored)
+		if failed {
+			c.EndPass()
+			return errBuiltinFailed
+		}
+		if !ready {
+			continue
+		}
+		if pipe != boundPipe {
+			c.SetPipeline(pipe)
+			boundPipe, boundGroup = pipe, 0
+		}
+		if mat.group != boundGroup {
+			c.SetBindGroup(2, mat.group)
+			boundGroup = mat.group
+		}
+		// Keep the original instance addressing for user shaders and
+		// resident LOD commands that reference the unpacked stream.
+		if mat.customVertex || r.resident.indirect(b) {
+			for _, run := range runs {
+				part := b
+				part.first, part.count = run.first, run.count
+				r.drawBatch(part, mesh, drawDirect)
 			}
-			run.count = i - run.first
-			r.drawBatch(run, mesh, drawDirect)
+			boundInstances = 0
+			continue
+		}
+		r.bindShape(b, mesh)
+		c.SetVertexBuffer(0, mesh.vbuf, 0)
+		c.SetIndexBuffer(mesh.ibuf, gfx.IndexUint32, 0)
+		buf := r.instBuf
+		if len(runs) > 1 {
+			if first, ok := r.compactCasters(count); ok {
+				buf = r.casters.buf
+				runs = runs[:1]
+				runs[0] = casterRun{first: first, count: count}
+			}
+		}
+		if buf != boundInstances {
+			c.SetVertexBuffer(1, buf, 0)
+			boundInstances = buf
+		}
+		span := batchRange(b, mesh)
+		for _, run := range runs {
+			c.DrawIndexed(span.Count+b.extraIndices, run.count, span.First, 0, run.first)
 		}
 	}
 	// Draw the channel against the reflected depth before glass. Its
