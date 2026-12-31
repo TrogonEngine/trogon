@@ -21,6 +21,7 @@ const (
 	OpNativeCompute
 	OpSetShadingRate
 	OpSetScissor
+	OpDrawIndexedIndirectCount
 	NumOps
 )
 
@@ -44,6 +45,8 @@ func (o Op) String() string {
 		return "DrawIndexed"
 	case OpNativeCompute:
 		return "NativeCompute"
+	case OpDrawIndexedIndirectCount:
+		return "DrawIndexedIndirectCount"
 	case OpSetScissor:
 		return "SetScissor"
 	case OpSetShadingRate:
@@ -91,6 +94,7 @@ const (
 //	DrawIndexedIndirect ID = BufferID, Offset: index count, instance count, first index, base vertex, first instance;
 //	                 Count = consecutive records of 20 bytes (0 means 1; above 1 needs FeatureMultiDrawIndirect)
 //
+// DrawIndexedIndirectCount uses Offset for the count word followed by Count indexed arguments at Offset+4.
 // An indirect record's first instance other than 0 needs
 // FeatureIndirectFirstInstance.
 //
@@ -296,6 +300,20 @@ func (l *CommandList) DrawIndirect(b BufferID, offset uint64) {
 // offset in b (five 32-bit values), a buffer with [BufferIndirect].
 func (l *CommandList) DrawIndexedIndirect(b BufferID, offset uint64) {
 	l.Cmds = append(l.Cmds, Command{Op: OpDrawIndexedIndirect, ID: uint64(b), Offset: offset})
+}
+
+// CountedDrawsFit checks the aligned count word and every possible
+// indexed draw. Check the maximum, even when the GPU might emit zero.
+func (c Command) CountedDrawsFit(size uint64) bool {
+	return c.Offset%4 == 0 && c.Count != 0 && c.Offset <= size &&
+		4+uint64(c.Count)*20 <= size-c.Offset
+}
+
+// MultiDrawIndexedIndirectCount uses a count word and up to maxDraws
+// indexed records in one buffer. The first record begins at offset+4.
+// Requires FeatureMultiDrawIndirectCount and FeatureMultiDrawIndirect.
+func (l *CommandList) MultiDrawIndexedIndirectCount(b BufferID, offset uint64, maxDraws uint32) {
+	l.Cmds = append(l.Cmds, Command{Op: OpDrawIndexedIndirectCount, ID: uint64(b), Offset: offset, Count: maxDraws})
 }
 
 // MultiDrawIndexedIndirect draws count consecutive 20-byte argument

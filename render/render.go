@@ -226,7 +226,9 @@ type Config struct {
 	// each directional cascade. Requires an even shadow map resolution.
 	VirtualSunShadows bool
 	// GPUShadowCulling compacts large caster batches on the GPU before each
-	// shadow layer. GPUShadowInvalidation also includes small draws.
+	// shadow layer. On Vulkan, virtual pages can also compact small rigid
+	// draws using a shared geometry buffer of up to 32 MiB. Enabling
+	// GPUShadowInvalidation uses the separate conditional page path.
 	GPUShadowCulling bool
 	// GPUShadowInvalidation lets compute decide which maps and pages to
 	// refresh for eligible single-view GPU shadow batches on Vulkan.
@@ -342,6 +344,7 @@ type Config struct {
 }
 
 type mesh struct {
+	packed      shadowMeshRange
 	ranges      []shadowBox
 	sheet       *sheetMapping
 	deformation *DeformationStream
@@ -404,6 +407,7 @@ type batch struct {
 // Renderer implements [gfx.Renderer]. Its methods are called from one
 // goroutine (the render thread), except Pipelines().Request.
 type Renderer struct {
+	packedShadows   shadowPack
 	shadowScissor   bool
 	shadowRanges    shadowRanges
 	stereo          stereoState
@@ -688,6 +692,9 @@ func New(dev gfx.Device, cfg Config) (*Renderer, error) {
 	if d, ok := dev.(gfx.ScissorDevice); ok {
 		r.shadowScissor = d.SupportsPassScissor()
 	}
+	r.packedShadows.enabled = (cfg.VirtualShadows || cfg.VirtualSunShadows) && !cfg.GPUShadowInvalidation && r.shadowScissor &&
+		r.gpuCasterSupported(instanceStride) && r.limits.MaxUniformBufferBindingSize >= gpuCasterLayersSize &&
+		caps.Features.Has(gfx.FeatureMultiDrawIndirect|gfx.FeatureMultiDrawIndirectCount|gfx.FeatureIndirectFirstInstance) && caps.Limits.MaxBufferSize >= shadowPackBytes && r.supportsCasterBatch()
 	r.shadowRanges.supported = cfg.VirtualShadows && !cfg.NoInstanceCulling && !cfg.GPUShadowInvalidation &&
 		caps.Backend == gfx.BackendVulkan && caps.Features.Has(gfx.FeatureMultiDrawIndirect) &&
 		r.limits.MaxStorageBuffersPerShaderStage >= 2 && r.cullLimit() >= rangeArgsBytes &&
@@ -1217,6 +1224,9 @@ func (u *MeshUpload) publish(staticGeometry bool, rays *gfx.MeshData) (gfx.MeshI
 			return 0, err
 		}
 	}
+	if staticGeometry {
+		r.packedShadows.add(r, u, &msh)
+	}
 	id := gfx.MeshID(r.meshes.Insert(msh))
 	r.autoGI.mesh(id, m)
 	if staticGeometry && r.builtins {
@@ -1303,6 +1313,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 	if !ok {
 		return fmt.Errorf("%w: mesh %x", gfx.ErrInvalidHandle, uint64(id))
 	}
+	r.packedShadows.remove(m.packed)
 	vb, ib, rays, shapes := m.vbuf, m.ibuf, m.rayVerts, m.morphs
 	m.deformation.free(r)
 	m.cloth.free(r)
@@ -1891,7 +1902,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 		case gfx.OpDraw, gfx.OpDrawIndexed:
 			r.stats.Draws++
 			r.stats.Instances += uint64(cmd.Instances)
-		case gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect:
+		case gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect, gfx.OpDrawIndexedIndirectCount:
 			r.stats.Draws++
 			// Meshlet culling writes index counts only. Each early and late
 			// record has a fixed instance count of one (prepareCulling).
@@ -2897,6 +2908,7 @@ func (r *Renderer) Close() error {
 	r.animation.free(r)
 	r.resident.free(r)
 	r.splatSort.free(r)
+	r.packedShadows.close(r)
 	r.gpuCasters.free(r)
 	r.shadowRanges.free(r)
 	r.clusterCompute.free(r)

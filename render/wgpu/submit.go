@@ -283,12 +283,23 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 				FirstIndex: c.First, BaseVertex: c.BaseVertex, FirstInstance: c.FirstInstance})
 			calls++
 			draws++
-		case gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect:
+		case gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect, gfx.OpDrawIndexedIndirectCount:
 			b, ok := d.buffers.Get(core.Handle[bufferObj](c.ID))
 			if !ok {
 				return fail(i, d.invalid(gfx.BufferID(c.ID).Resource()))
 			}
 			switch {
+			case c.Op == gfx.OpDrawIndexedIndirectCount:
+				target, present := any(pass).(interface {
+					MultiDrawIndexedIndirectCount(*gw.Buffer, uint64, *gw.Buffer, uint64, uint32)
+				})
+				if !present || !d.caps.Features.Has(gfx.FeatureMultiDrawIndirectCount|gfx.FeatureMultiDrawIndirect) {
+					return fail(i, gfx.ErrUnsupported)
+				}
+				if !c.CountedDrawsFit(b.size) {
+					return fail(i, fmt.Errorf("invalid counted draws at %d for %d records in %d bytes", c.Offset, c.Count, b.size))
+				}
+				target.MultiDrawIndexedIndirectCount(b.b, c.Offset+4, b.b, c.Offset, c.Count)
 			case c.Op == gfx.OpDrawIndirect:
 				pass.DrawIndirect(b.b, c.Offset)
 			case c.Count > 1:

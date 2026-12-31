@@ -13,6 +13,7 @@ const OptionalFeatures = gputypes.Features(gputypes.FeatureTimestampQuery) |
 	gputypes.Features(gputypes.FeatureFloat32Filterable) |
 	gputypes.Features(gputypes.FeatureIndirectFirstInstance) |
 	gputypes.Features(gputypes.FeatureMultiDrawIndirect) |
+	gputypes.Features(gputypes.FeatureMultiDrawIndirectCount) |
 	NativeFeatures
 
 // NativeFeatures are the features of our gpu module that gputypes has no name
