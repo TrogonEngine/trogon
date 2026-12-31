@@ -372,6 +372,27 @@ Studio saves working files under the project's hidden `.author` directory. Game 
 - **GPU effects** supports folder assignment, folder solo and mute in the preview, track locks and nested copies. Folder paths and locks are stored in the effect graph. Templates shared with other clips remain shared. Use `effects.Graph.Nest` for independent copies of another asset. The preview requires Vulkan.
 - **Synthesize speech** imports a WAV generated locally by eSpeak NG. Try `[en] Welcome`. Go programs can call `bake.Speech` for PCM. Install the executable on any machine that synthesizes speech.
 
+### Animate a scene object
+
+Select one unlocked object in the 3D view and run **Animate object**. The first key holds its current local position. Move along the timeline, choose **Set key** and enter a position such as `[2, 1, 0]`. Drag a square on the path to reposition its key. **Drag plane** switches between the camera plane and XZ, XY or YZ. A whole drag takes one undo step.
+
+Press **Space** to play or pause and use the arrow keys to step. **Onion skins** shows earlier poses in blue and later poses in orange. The preview uses oriented bounds for unloaded meshes and meshes over 1024 triangles.
+
+Use **Choose field** to add a track for an authored component property, including a custom Go field. Values use the same JSON syntax as scenes. Floating-point and vector tracks interpolate. Rotation uses spherical interpolation. Integers, switches, references, text and lists change at the key. **Easing** cycles through linear, smooth and hold. **Apply frame to object** commits all sampled fields as one scene edit. Scrubbing alone leaves the scene untouched.
+
+Save a clip as `travel`, select another object with the same components, then choose **Animate object → Open animation** and enter `travel`. The file `animations/travel.clip` contains the field names and keys. The game chooses the target object.
+
+In Go, import `github.com/trogonengine/trogon/animation/entity`. Read and bind the clip once, then submit it before each simulation step with the absolute elapsed time.
+
+```go
+clip, err := entity.Read(files, "animations/travel.clip")
+if err != nil { return err }
+track, err := clip.Bind(store.Types())
+if err != nil { return err }
+_, err = track.Submit(playWorld, objectID, elapsed, true)
+return err
+```
+
 ### Motion graphics
 
 Open **Motion graphics** to edit `motion.json`. A new composition starts with a two-second title. Press **Space** to play or pause the loop. Click or drag along the track to scrub. Drag a white marker to move a key. Occupied frames reject the move. A single undo reverses the entire drag. Use **Left** and **Right** to step frame by frame or hold **Shift** to jump between keys.
