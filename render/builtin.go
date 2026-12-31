@@ -290,6 +290,7 @@ func (planes *casterFrustum) inside(s mgl32.Vec4) bool {
 func (r *Renderer) drawDepth(mode drawMode) {
 	c := &r.cmds
 	var bound gfx.PipelineID
+	var buffers cameraBindings
 	batches := r.depthBatches
 	if r.stereo.active {
 		// Merged depth ranges can cross the boundary between paired and local draws.
@@ -316,7 +317,7 @@ func (r *Renderer) drawDepth(mode drawMode) {
 			bound = pipe
 		}
 		c.SetBindGroup(2, m.group)
-		r.drawCameraBatch(b, msh, mode)
+		r.drawCameraBatch(b, msh, mode, m.customVertex, &buffers)
 	}
 }
 
@@ -651,6 +652,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 	c.SetBindGroup(1, t.litGroup)
 	dry := variant == 0 && r.dryOpaque()
 	var bound gfx.PipelineID
+	var buffers cameraBindings
 	for i := 0; i < len(r.batches); i++ {
 		if r.stereo.active && r.stereo.shared[i] {
 			continue
@@ -672,6 +674,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 			if err := r.drawSurface(ctx, b, m, msh, lit); err != nil {
 				return err
 			}
+			buffers = cameraBindings{}
 			bound = 0
 			continue
 		}
@@ -683,6 +686,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 			key = r.hair.shaded(r, key, m, b.mirrored)
 		}
 		if end, ok := r.table.draw(r, i, m, msh, key, &bound); ok {
+			buffers = cameraBindings{}
 			i = end - 1
 			continue
 		}
@@ -708,7 +712,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 			c.SetBindGroup(3, m.extra)
 		}
 		r.setRate(c, &b, m)
-		r.drawCameraBatch(b, msh, drawCulled)
+		r.drawCameraBatch(b, msh, drawCulled, m.customVertex, &buffers)
 	}
 	return nil
 }
