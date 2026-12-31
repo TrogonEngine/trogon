@@ -428,6 +428,7 @@ type Renderer struct {
 	autoGI                    automaticGI
 	virtualTexturesRegistered bool
 	profile                   func(PassSample)
+	submissionProbe           func(uint64, string)
 	recorded                  map[gfx.PipelineKey]string
 	monitor                   *frameMonitor
 	viewScale                 float32
@@ -1463,8 +1464,15 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	}
 	r.ctx.Packet = nil
 	r.encoded++
+	probe := r.submissionProbe
+	if probe != nil {
+		probe(p.Frame, "throttle")
+	}
 	if err := r.throttle(); err != nil {
 		return err
+	}
+	if probe != nil {
+		probe(p.Frame, "encode")
 	}
 	if r.adaptive != nil {
 		r.adaptive.begin(r, p)
@@ -1841,7 +1849,13 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if capturing {
 		setup.finishCaptureStage(r, "Frame finalization", -1)
 	}
+	if probe != nil {
+		probe(p.Frame, "submit")
+	}
 	idx, err := r.submitFrame()
+	if probe != nil {
+		probe(p.Frame, "submitted")
+	}
 	r.motion.snapshots.finish(err == nil)
 	if err == nil {
 		r.live.finish()

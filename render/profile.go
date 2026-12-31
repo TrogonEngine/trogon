@@ -34,6 +34,16 @@ func (r *Renderer) SetPassProfiler(observe func(PassSample)) {
 	r.profile = observe
 }
 
+// SetSubmissionProbe installs a synchronous frame-thread observer for host
+// timing. The phase names are "throttle" before checking the in-flight limit,
+// "encode" after that check, "submit" before submitting the command list and
+// "submitted" on return. A skipped or failed frame may omit later phases.
+// The observer must not call back into the renderer. Set it between frames.
+// A nil observer disables the probe. No GPU timestamps or waits are requested.
+func (r *Renderer) SetSubmissionProbe(observe func(frame uint64, phase string)) {
+	r.submissionProbe = observe
+}
+
 type passTimer struct {
 	begin  time.Time
 	first  int
