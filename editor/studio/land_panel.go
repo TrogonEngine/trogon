@@ -19,6 +19,7 @@ type landscapePanel struct {
 	s       *sheet
 	active  int // -1 while choosing a tool or placing a first point
 	brush   terrain.Layer
+	height  *int32 // centimetres for the next point, nil follows the ground on roads
 	view    image.Rectangle
 	overlay *image.RGBA
 }
@@ -67,7 +68,15 @@ func (d *landscapePanel) show() {
 }
 
 func (d *landscapePanel) selectLayer(i int, brush terrain.Layer) {
-	d.active, d.brush = i, brush
+	d.active, d.brush, d.height = i, brush, nil
+	switch d.layer().Mode {
+	case "river":
+		h := int32(-150)
+		d.height = &h
+	case "sculpt":
+		h := int32(100)
+		d.height = &h
+	}
 	d.s.index, d.s.top, d.s.placed, d.s.stale = 0, 0, false, true
 	d.s.problem = ""
 }
@@ -78,6 +87,9 @@ func (d *landscapePanel) layer() terrain.Layer {
 	return d.layers[d.active]
 }
 func (d *landscapePanel) history(forward bool) {
+	if forward && len(d.redo) == 0 || !forward && len(d.undo) == 0 {
+		return
+	}
 	if d.report(d.restore(forward)) {
 		d.selectLayer(-1, terrain.Layer{})
 	}
@@ -124,17 +136,14 @@ func (d *landscapePanel) click(pt image.Point, first bool) {
 	}
 	round := func(x float32) int32 { return int32(math.Round(float64(x))) }
 	p := terrain.ControlPoint{X: round(hit[0]), Z: round(hit[2])}
-	switch l.Mode {
-	case "road":
+	if d.height != nil {
+		p.HeightCM = *d.height
+	} else if l.Mode == "road" {
 		y, ok := d.e.floorHeight(float32(p.X), float32(p.Z))
 		if !ok {
 			return
 		}
 		p.HeightCM = round(y * 100)
-	case "river":
-		p.HeightCM = -150
-	case "sculpt":
-		p.HeightCM = 100
 	}
 	l.Points = append(slices.Clip(l.Points), p)
 	d.report(d.replace(l))
@@ -150,6 +159,9 @@ func (d *landscapePanel) paint(p painter, _ image.Rectangle) {
 	}
 	g := d.e.viewFrame(d.view)
 	a := p.axisLayer(d.s.canvas)
+	if !l.Disabled {
+		d.footprint(a, g, l.Points[len(l.Points)-1], float32(l.Radius))
+	}
 	for i, v := range l.Points {
 		x, z := float32(v.X), float32(v.Z)
 		y, ok := d.e.floorHeight(x, z)
@@ -168,6 +180,23 @@ func (d *landscapePanel) paint(p painter, _ image.Rectangle) {
 		a.square(pt, 4, ink)
 	}
 	a.draw(&d.overlay)
+}
+
+// Follow the ground around the most recent dab, including steep banks.
+func (d *landscapePanel) footprint(a *axisLayer, g gizmoFrame, v terrain.ControlPoint, radius float32) {
+	const segments = 32
+	var last axisPoint
+	var visible bool
+	for i := 0; i <= segments; i++ {
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / segments)
+		x, z := float32(v.X)+radius*float32(cos), float32(v.Z)+radius*float32(sin)
+		y, ground := d.e.floorHeight(x, z)
+		pt, ok := projectKey(g, vec{x, y, z})
+		if visible && ok && ground {
+			a.stroke(last, pt, 1.5, theme.Orange, 210)
+		}
+		last, visible = pt, ok && ground
+	}
 }
 
 func (d *landscapePanel) ask(title, note, text string, commit func(string) error) {

@@ -78,6 +78,38 @@ func (d *landscapePanel) rows(string) []sheetRow {
 			})
 		}
 		integer("Brush radius", l.Radius, 128, func(n int32) { l.Radius = n })
+		if l.Mode == "road" || l.Mode == "river" || l.Mode == "sculpt" {
+			label, note := "Road height", "Absolute height in cm for new points. Leave blank to follow the ground."
+			switch l.Mode {
+			case "river":
+				label, note = "Bed height", "Negative height in cm for new points."
+			case "sculpt":
+				label, note = "Height change", "Signed cm for new points. A negative value lowers the ground."
+			}
+			value, text := "Follow ground", ""
+			if d.height != nil {
+				text = fmt.Sprint(*d.height)
+				value = text + " cm"
+			}
+			add(label, value, func() {
+				d.ask(label, note, text, func(input string) error {
+					if input == "" && l.Mode == "road" {
+						d.height = nil
+						return nil
+					}
+					n, err := strconv.ParseInt(input, 10, 32)
+					if err != nil || n < -1000000 || n > 1000000 {
+						return errors.New("enter whole centimetres from -1000000 to 1000000")
+					}
+					if l.Mode == "river" && n >= 0 {
+						return errors.New("use a negative height for a river bed")
+					}
+					h := int32(n)
+					d.height = &h
+					return nil
+				})
+			})
+		}
 		if l.Mode == "paint" {
 			add("Biome", l.Biome, func() {
 				names := []string{"water", "grass", "forest", "rock", "path"}
