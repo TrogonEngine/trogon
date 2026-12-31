@@ -26,6 +26,15 @@ const (
 // game builds against the same engine; Git ignores that file, because its
 // paths mean nothing on another computer.
 func WriteModule(dir string) error {
+	return WriteNamedModule(dir, "mygame")
+}
+
+// WriteNamedModule gives a standalone extension the same engine workspace
+// as a game while keeping the module path it will be distributed under.
+func WriteNamedModule(dir, name string) error {
+	if err := module.CheckImportPath(name); err != nil {
+		return err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -34,7 +43,7 @@ func WriteModule(dir string) error {
 	if _, err := root.Lstat("go.mod"); err == nil {
 		return nil
 	}
-	mod := "module mygame\n\ngo " + goVersion + "\n"
+	mod := "module " + name + "\n\ngo " + goVersion + "\n"
 	checkout := engineCheckout()
 	if checkout == "" {
 		if v := engineVersion(); v != "" {
