@@ -9,6 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // Use the same scene reader as the player. It resolves nested prefabs,
@@ -18,6 +19,7 @@ func checkGameScripts(ctx context.Context, root string, files []string) error {
 	types := world.NewTypes()
 	for _, ct := range append(world.EngineTypes(), world.Define[gameplay.Script](gameplay.Script{}),
 		world.Define[gameplay.Animation](gameplay.Animation{}), gameplay.GraphType(),
+		world.Define[terrain.Terrain](terrain.DefaultTerrain()), world.Define[terrain.Focus](terrain.DefaultFocus()),
 		world.Define[gameplay.MaterialResponse](gameplay.DefaultMaterialResponse())) {
 		if err := types.Add(ct); err != nil {
 			return err
@@ -53,6 +55,14 @@ func checkGameScripts(ctx context.Context, root string, files []string) error {
 					label = sceneText(c)
 				case "gameplay.script":
 					scripted, file = true, sceneText(c)
+				case "worlds.terrain":
+					for _, f := range c.Fields {
+						if f.ID == terrain.LandscapeFieldID {
+							if _, err := terrain.DecodeLandscape(f.Value.Array()); err != nil {
+								return fmt.Errorf("%s: %s: terrain layers: %w", name, entity.ID, err)
+							}
+						}
+					}
 				case "gameplay.animation":
 					animated, clip = true, sceneText(c)
 					for _, f := range c.Fields {

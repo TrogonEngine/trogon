@@ -122,7 +122,7 @@ func (d *landscapeEdit) apply() error {
 	}
 	data := d.e.current().land.Landscape
 	if data != d.original {
-		if err := d.doc.Edit("Edit terrain layers", core.SetField(d.id, terrain.TerrainComponentID, 12, core.ArrayValue(data))); err != nil {
+		if err := d.doc.Edit("Edit terrain layers", core.SetField(d.id, terrain.TerrainComponentID, terrain.LandscapeFieldID, core.ArrayValue(data))); err != nil {
 			return err
 		}
 		d.e.remember()

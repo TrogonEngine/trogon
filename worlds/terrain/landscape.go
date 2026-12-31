@@ -32,6 +32,9 @@ type Layer struct {
 	Spacing  int32          `json:"spacing,omitempty"`
 }
 
+// LandscapeFieldID identifies the layer array in the Terrain schema.
+const LandscapeFieldID core.FieldID = 12
+
 const (
 	MaxLayers        = 128
 	maxLandscapeRows = 2048
