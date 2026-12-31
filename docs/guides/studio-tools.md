@@ -467,37 +467,52 @@ For the Go preview or an exported game, save the scene and start the game again.
 
 ### Record and replay placements
 
-Open **Lua placement tools** in the command search and choose **Start recording placements**. Add objects to this scene, move them and edit their components. Return to **Lua placement tools → Save recorded placements**. Enter a name such as `stairs`. Studio writes `tools/placements/stairs.lua`.
+Open **Go placement tools** in the command search and choose **Start recording placements**. Add objects to the scene, move them and edit their components. Return to **Go placement tools → Save recorded placements**. Enter a name such as `stairs`. Studio creates `tools/placements/stairs/main.go`. **New Go tool** creates an editable row of four markers.
 
-The recording contains the final state of newly added ordinary scene objects. It omits objects you deleted and changes to existing objects. Prefab members cannot be recorded individually. A link between recorded objects points to the new copy on each run. Links to existing objects keep their original IDs.
+The recording captures the final state of new scene objects. It omits objects you deleted and changes to existing objects. Prefab members cannot be recorded individually. Links between recorded objects point to the new copies each time you run the tool. Links to existing objects keep their original IDs.
 
-Choose **Preview stairs** to review the list of objects. **Apply** adds them in one undo step. Studio asks for a fresh preview if the scene, script or any imported module changes. **New Lua tool** creates a working example. The `tools/placements` folder stays out of game builds.
+**Run only Go tools you trust.** Preview, input changes and input descriptions execute the program with your permissions. Studio builds the selected tool in a temporary folder and runs it in a separate process. The program can access your files and network. The one-second execution limit catches accidental loops.
 
-Use `input` to expose controls under **Tool inputs** in the preview. Changing a field runs the script again and updates the proposed objects. **Reset inputs** restores the defaults. Declare up to 64 unique names. For a number, give a default, minimum and maximum. A final `true` requires a whole number. Text and switches take just a name and default.
+Choose **Edit stairs** to inspect the source, then **Run and preview stairs** to review the proposed objects. Use **Stop** or **Esc** to cancel a build. **Apply** adds the objects in one undo step. Preview again if the scene or any of the tool's Go files change. The `tools/placements` folder stays out of game builds and the game startup picker.
 
-Only run trusted Lua tools. They run in the Studio process and share its memory. The tool host supplies basic Lua, strings, tables, math and local modules. It stops long loops after one second. A run can place up to 1024 objects. Imports use names like `require("spacing")` for `spacing.lua` in the same folder.
+#### Write a tool
 
-```lua
-local function height(n)
-    if n == 1 then return 0 end
-    return 0.25 + height(n - 1)
-end
+Use a `main` package with a `main.go` entry point. Put helper functions in additional Go files in the same folder. Studio uses the Go compiler selected by `TROGON_GO` or the default Studio toolchain. The build includes the Go standard library and the placement API. It ignores project module files and test files. Keep each tool within 32 Go files and 1 MiB of source. Reserve standard output for `tool.Run` and send diagnostics to standard error.
 
-local count = input("count", 6, 1, 32, true)
-local spacing = input("spacing", 1, 0.1, 5)
-local label = input("label", "Step")
-if input("reverse", false) then spacing = -spacing end
-for i = 1, count do
-    place(label .. " " .. i, i * spacing, height(i), 0,
-        [=[{"world.transform":{"scale":[1,0.25,2]}}]=])
-end
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/trogonengine/trogon/editor/placement/tool"
+)
+
+func main() {
+    tool.Run(func(p *tool.Builder) {
+        count := p.Int("count", 6, 1, 32)
+        spacing := p.Number("spacing", 1, 0.1, 5)
+        label := p.Text("label", "Step")
+        if p.Bool("reverse", false) {
+            spacing = -spacing
+        }
+        for i := range count {
+            step := p.Place(fmt.Sprintf("%s %d", label, i+1), float64(i)*spacing, float64(i)*0.25, 0)
+            step.Components = `{"world.transform":{"scale":[1,0.25,2]}}`
+        }
+    })
+}
 ```
 
-`place(name, x, y, z, components, key)` sets a name and local position. The last two arguments are optional. `spawn(components, key)` creates the components exactly as supplied. Pass the component map as a JSON string in scene format. To refer to another object's key, use a field value like `{"$ref":"base"}`.
+Declare up to 64 uniquely named controls with `Int`, `Number`, `Text` and `Bool`. Numbers take a default, minimum and maximum. Edit a field under **Tool inputs** to rebuild the preview. **Reset inputs** restores the defaults.
 
-From the SDK root, `go run ./cmd/placement -project /path/to/project -world edit:main stairs` prints a `cmd.batch` request with `dry_run` enabled. For a connected MCP bridge, opt in with `-placements /path/to/project` to enable named tools from that trusted project. Call `cmd` with `op` set to `placement`, the target `world` and `placement` set to `stairs`. The engine validates the dry run and returns a separate batch for review. Apply that batch only after reviewing it.
+Each run can propose up to 1,024 objects. `Place` sets a name and local position. Assign `Key` and `Components` to the returned object as needed. Use `p.Spawn(key, componentJSON)` to supply the entire component map in scene format. A field such as `{"$ref":"base"}` links to the object with the key `base`.
 
-Pass `-describe` before the tool name to list inputs and defaults or `-inputs '{"count":8,"spacing":1.5}'` to override them. The MCP equivalents are `"describe":true` and `"inputs":{"count":8,"spacing":1.5}`. Describing a tool also runs its Lua code. Neither operation edits the scene.
+#### Preview from the CLI or MCP
+
+From the SDK root, run `go run ./cmd/placement -project /path/to/project -world edit:main stairs` to print a `cmd.batch` request with `dry_run` enabled. Pass `-describe` before the tool name to list inputs and defaults or `-inputs '{"count":8,"spacing":1.5}'` to override them.
+
+Start a connected MCP bridge with `-placements /path/to/project` to allow the client to run named Go tools from that trusted project. Call `cmd` with `op` set to `placement`, the target `world` and `placement` set to `stairs`. Use `"describe":true` to list inputs or `"inputs":{"count":8,"spacing":1.5}` to override them. The engine validates the dry run and returns a separate batch for review. Apply that batch only after reviewing it.
 
 ### Transform a selection
 
