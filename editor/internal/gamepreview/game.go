@@ -136,8 +136,8 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	cmd.Dir = cfg.Project
 	cmd.Env = append(cmd.Environ(), "TROGON_SCENE="+cfg.Scene,
 		"TROGON_TRAIN_PGO="+cfg.TrainPGO, "TROGON_LIVE_FUNCTIONS="+cfg.LiveFunctions, "TROGON_LIVE_HOST_PACKAGES="+manifest)
-	if os.Getenv("TROGON_GO") != "" {
-		cmd.Env = append(cmd.Env, "TROGON_GO="+gotool.Path())
+	if tool := gotool.Path(); tool != "go" {
+		cmd.Env = append(cmd.Env, "TROGON_GO="+tool)
 	}
 	if cfg.Snapshot != nil {
 		cmd.Env = append(cmd.Env, "TROGON_SNAPSHOT="+stage)

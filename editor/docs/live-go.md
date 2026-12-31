@@ -2,7 +2,7 @@
 
 Run these commands from the `trogon` checkout next to `forks`. Use trusted projects and sources. Studio builds and runs Go code with your account's permissions. These options come from Studio's launch command or an embedding application's `studio.Config`.
 
-Set `TROGON_GO` to use the same wrapper for builds started inside Studio, including function workers.
+Studio built with Trogon Go uses the wrapper in its compiler's `GOROOT/trogon/go` when available. This includes Play, export and function workers. Set `TROGON_GO` to choose a specific executable, or set it to `go` to use the command on PATH. In the shared checkout you can also run the same wrapper directly.
 
 ```sh
 export TROGON_GO="$PWD/../forks/trogon-go/trogon/go"
