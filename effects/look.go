@@ -76,15 +76,42 @@ type Flipbook struct {
 // maxAtlas bounds a look's atlas columns and rows.
 const maxAtlas = 256
 
-var resolutionNames = []string{"full", "half", "quarter", "adaptive"}
-var lightingNames = []string{"full", "directional", "ambient", "adaptive"}
+func (l *Look) resolution() (gfx.ParticleResolution, bool) {
+	switch l.Resolution {
+	case "", "full":
+		return gfx.ParticleFull, true
+	case "half":
+		return gfx.ParticleHalf, true
+	case "quarter":
+		return gfx.ParticleQuarter, true
+	case "adaptive":
+		return gfx.ParticleAdaptive, true
+	}
+	return gfx.ParticleFull, false
+}
+
+func (l *Look) lighting() (gfx.ParticleLighting, bool) {
+	switch l.Lighting {
+	case "", "full":
+		return gfx.ParticleAllLights, true
+	case "directional":
+		return gfx.ParticleDirectional, true
+	case "ambient":
+		return gfx.ParticleAmbient, true
+	case "adaptive":
+		return gfx.ParticleAdaptiveLights, true
+	}
+	return gfx.ParticleAllLights, false
+}
 
 func (l *Look) validate() error {
-	switch {
-	case l.Resolution != "" && !slices.Contains(resolutionNames, l.Resolution):
+	if _, ok := l.resolution(); !ok {
 		return fmt.Errorf("resolution: unknown %q", l.Resolution)
-	case l.Lighting != "" && !slices.Contains(lightingNames, l.Lighting):
+	}
+	if _, ok := l.lighting(); !ok {
 		return fmt.Errorf("lighting: unknown %q", l.Lighting)
+	}
+	switch {
 	case l.Blend != "" && l.Blend != Additive && l.Blend != Premultiplied && l.Blend != Unseen:
 		return fmt.Errorf("blend: unknown %q", l.Blend)
 	case l.Atlas[0] > maxAtlas || l.Atlas[1] > maxAtlas:
@@ -177,8 +204,8 @@ func (sys *System) AddShaders(to ...gfx.ParticleShaders) error {
 func (l *Look) index(p *gfx.FramePacket, textures func(string) gfx.TextureID) uint32 {
 	g := gfx.ParticleLook{Shader: gfx.ParticleShaderOf(l.Shader), Params: l.Params, Blend: l.blend(), Light: l.Light, Scatter: l.Scatter, Round: l.Round,
 		Atlas: l.Atlas, Soft: l.Soft, Heat: l.Heat, Flipbook: gfx.Flipbook(l.Flipbook)}
-	g.Resolution = gfx.ParticleResolution(max(0, slices.Index(resolutionNames, l.Resolution)))
-	g.Lighting = gfx.ParticleLighting(max(0, slices.Index(lightingNames, l.Lighting)))
+	g.Resolution, _ = l.resolution()
+	g.Lighting, _ = l.lighting()
 	if l.Texture != "" && textures != nil {
 		g.Texture = textures(l.Texture)
 	}
