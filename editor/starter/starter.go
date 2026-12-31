@@ -205,7 +205,11 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 	if s.Startup.Screen != nil {
 		g.startup = *s.Startup.Screen
 	}
-	g.view = scenerender.NewPlugin(scenerender.Config{World: project.PlayWorld(guid), Surface: !studio})
+	view := scenerender.Config{World: project.PlayWorld(guid), Surface: !studio, GeometryRules: s.Geometry}
+	if f, ok := source.(*files); ok && f.baker != nil {
+		view.GeometrySource = f.baker.OutputSource
+	}
+	g.view = scenerender.NewPlugin(view)
 	var plugins []core.Plugin
 	if studio {
 		graphics.RedrawOnChange = false // Studio asks for each picture; see picture

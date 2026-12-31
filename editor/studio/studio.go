@@ -276,6 +276,7 @@ type studio struct {
 	optional             []core.Plugin
 	required             []core.Plugin
 	graphics             graphicsControl
+	sceneRenderer        *scenerender.Plugin
 	frameReport          frameReport
 	log                  *slog.Logger
 	err                  error
@@ -300,7 +301,15 @@ func (e *studio) run(ctx context.Context) error {
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.NewPlugin(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	sceneConfig := scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }}
+	if e.library.baker != nil {
+		sceneConfig.GeometrySource = e.library.baker.OutputSource
+	}
+	if e.shared != nil {
+		sceneConfig.GeometryRules = e.shared.Values.Geometry
+	}
+	renderer := scenerender.NewPlugin(sceneConfig)
+	e.sceneRenderer = renderer
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
