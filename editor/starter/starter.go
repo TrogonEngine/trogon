@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/agents/attach"
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core"
@@ -228,7 +229,7 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 	}
 	plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(graphics),
 		store.NewPlugin(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(), g.view,
-		gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, scripting.NewPlugin(), g)
+		gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, entity.Plugin{}, scripting.NewPlugin(), g)
 	return g, core.NewApp(append(plugins, rules...)...), nil
 }
 

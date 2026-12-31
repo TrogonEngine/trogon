@@ -48,6 +48,13 @@ func OpenAnimation(dir, name string) (AnimationFile, entity.Clip, error) {
 	return AnimationFile{name, data}, c, nil
 }
 
+func readSceneAnimations(root string, st world.Store) (entity.Library, error) {
+	return entity.Prepare(st, func(name string) (entity.Clip, error) {
+		_, clip, err := OpenAnimation(root, name)
+		return clip, err
+	})
+}
+
 func (a *AnimationFile) Save(dir, name string, c entity.Clip, types *world.Types) error {
 	file, err := animationPath(name)
 	if err != nil {

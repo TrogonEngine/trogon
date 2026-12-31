@@ -6,6 +6,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
@@ -25,7 +26,8 @@ type Preview struct {
 	Failure error       // why the preview ended on its own, if it did
 	// Graphs is optional for hosts driving the simulation manually.
 	// Leave nil when gameplay.Plugin already runs the world's fixed ticks.
-	Graphs *gameplay.Runner
+	Graphs     *gameplay.Runner
+	Animations *entity.Player
 	// Scripts holds manually driven instances. A handler fault pauses one
 	// entity and leaves the rest of the preview running.
 	Scripts     *scripting.Bindings
@@ -41,6 +43,7 @@ func (s *Scene) StartPreview(step Step) (*Preview, error) {
 		return nil, err
 	}
 	p := &Preview{World: w, step: step}
+	p.Animations, _ = w.Resource[*entity.Player]()
 	if !w.HasResource[*scripting.Bindings]() {
 		scripts, err := readSceneScripts(s.Root, p.Store())
 		if err == nil && len(scripts) > 0 {
@@ -87,6 +90,9 @@ func (p *Preview) Step() (err error) {
 		}
 	}()
 	st := p.Store()
+	if err := p.Animations.Step(st, p.World.App().Clock().TickRate()); err != nil {
+		return fmt.Errorf("preview tick %d: %w", tick, err)
+	}
 	if p.step != nil {
 		if err := p.step(st, tick); err != nil {
 			return fmt.Errorf("preview tick %d: %w", tick, err)

@@ -115,6 +115,13 @@ func (s *Scene) Play() (*core.World, error) {
 	if _, err := world.Clone(dst, src, core.SnapshotPersist, nil); err != nil {
 		return nil, errors.Join(err, app.DestroyWorld(play))
 	}
+	clips, err := readSceneAnimations(s.Root, dst)
+	if err != nil {
+		return nil, errors.Join(err, app.DestroyWorld(play))
+	}
+	if len(clips) != 0 {
+		play.SetDerivedResource(clips.NewPlayer())
+	}
 	if set, ok := play.Resource[*scripting.Bindings](); ok {
 		scripts, err := readSceneScripts(s.Root, dst)
 		if err == nil {

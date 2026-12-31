@@ -3,6 +3,7 @@ package project
 import (
 	"errors"
 
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
@@ -12,9 +13,10 @@ import (
 
 // Saved is a scene as it was last saved, for a program that plays it.
 type Saved struct {
-	GUID    assets.GUID
-	data    []byte // the snapshot that Scene.Play would take
-	scripts []sceneScript
+	GUID       assets.GUID
+	data       []byte // the snapshot that Scene.Play would take
+	scripts    []sceneScript
+	animations entity.Library
 }
 
 // ReadSaved reads the scene name of the project in root for playing. Unlike
@@ -40,6 +42,9 @@ func ReadSaved(app *core.App, root, name string) (*Saved, error) {
 	if _, err = world.Instantiate(st, sc, core.ScenePersist); err == nil {
 		s.data = world.AppendWorld(nil, st, core.SnapshotPersist)
 		s.scripts, err = readSceneScripts(root, st)
+		if err == nil {
+			s.animations, err = readSceneAnimations(root, st)
+		}
 	}
 	if err = errors.Join(err, app.DestroyWorld(w)); err != nil {
 		return nil, err
@@ -57,6 +62,12 @@ func (s *Saved) Play(app *core.App) (*core.World, error) {
 	st, _ := world.StoreOf(w)
 	if err := world.LoadWorld(st, s.data, core.SnapshotPersist); err != nil {
 		return nil, errors.Join(err, app.DestroyWorld(w))
+	}
+	if len(s.animations) > 0 {
+		if !w.HasResource[*entity.Player]() {
+			return nil, errors.Join(errors.New("scene animations require animation/entity.Plugin"), app.DestroyWorld(w))
+		}
+		w.SetDerivedResource(s.animations.NewPlayer())
 	}
 	if len(s.scripts) > 0 {
 		set, ok := w.Resource[*scripting.Bindings]()
