@@ -59,7 +59,11 @@ func newToolbar(d *Desk, look designer.Style) widget.Widget {
 	}
 	const compare = "Compare sizes"
 	bar.AddChild(d.s.tip(button.New(button.Text(compare), button.OnClick(d.ToggleCompare),
-		button.PainterOpt(buttonPainter{s: d.s, on: func() bool { return d.compare.on }})),
+		button.PainterOpt(buttonPainter{s: d.s, on: func() bool { return d.compare.on && !d.compare.variants }})),
 		"Phone, tablet and desktop side by side.", popover.Bottom))
+	bar.AddChild(d.s.tip(button.New(button.Text("Variations"), button.OnClick(d.ToggleVariations),
+		button.PainterOpt(buttonPainter{s: d.s, on: func() bool { return d.compare.variants }}),
+		button.DisabledFn(func() bool { return d.inLook() || d.ed.Err() != nil })),
+		"Compare compact and spacious designs at this size.", popover.Bottom))
 	return stock
 }

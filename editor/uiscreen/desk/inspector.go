@@ -279,6 +279,9 @@ func (i *inspector) build(nodes []*screen.Node, groups []group, hidden int) {
 		i.rows.AddChild(s.text(count(len(nodes)), 15).Bold())
 		i.rows.AddChild(s.text("A change here goes to all of them.", rowFont).Color(s.color("onSurface").WithAlpha(.75)))
 	}
+	if d.cfg.Menu != nil {
+		i.rows.AddChild(d.protectButton())
+	}
 	for _, g := range groups {
 		i.rows.AddChild(s.section(g.name))
 		for _, p := range g.props {
