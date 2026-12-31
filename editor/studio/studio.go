@@ -1270,6 +1270,7 @@ func (e *studio) advance(ticks int) {
 		defer func() { rec.samples = rec.samples[:0] }()
 	}
 	quiet := true // only the simulation changes the copy
+	materialChanged := false
 	for i := range ticks {
 		quiet = quiet && e.sim != nil && e.quiet(e.play.Store())
 		if rec != nil && (e.route.Done() || !rec.capture(rec.samples[i])) {
@@ -1297,6 +1298,9 @@ func (e *studio) advance(ticks int) {
 			e.remember()
 			e.redraw()
 			return
+		}
+		if r := e.play.Graphs; r != nil && r.MaterialChanged {
+			materialChanged = true
 		}
 		if e.runtimeMCP != nil {
 			e.runtimeMCP.profileTick(e)
@@ -1333,11 +1337,11 @@ func (e *studio) advance(ticks int) {
 		e.status = e.auditionStatus()
 	}
 	e.follow()
-	if quiet && e.showMoved() {
+	if quiet && !materialChanged && e.showMoved() {
 		e.ticked()
 		return
 	}
-	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Scripts != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
+	if materialChanged || e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Scripts != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}

@@ -88,6 +88,8 @@ type Runner struct {
 	Watch           uuid.UUID
 	Visited, Passed uint32
 	Count           int
+	// MaterialChanged requests a viewport refresh even on graph-free objects.
+	MaterialChanged bool
 	// Sent is the set of channels emitted in the last completed step.
 	Sent uint32
 	// Supply a map to trace every graph, or leave nil for normal play.
@@ -120,6 +122,7 @@ type program struct {
 // Tick numbers begin at 1. Call before Store.Propagate.
 func (r *Runner) Step(st world.Store, tick uint64) error {
 	r.Visited, r.Passed, r.Count, r.Sent = 0, 0, 0, 0
+	r.MaterialChanged = false
 	clear(r.Traces)
 	if r.visit == nil {
 		r.visit = r.run
@@ -163,6 +166,9 @@ func (r *Runner) updateResponse(e world.Entity) bool {
 	// Graph sends reach every listener on the following tick, including
 	// objects that have no graph of their own.
 	v.Pending = v.Input == ResponseSignal && Signal(int(v.Channel))&r.Sent != 0
+	if base != *m {
+		r.MaterialChanged = true
+	}
 	if before != *v || base != *m {
 		st.Touch()
 	}
