@@ -184,13 +184,13 @@ fn atmosphere(uv: vec2<f32>, depth: f32,jitter:f32) -> vec4<f32> {
     if (end <= start || frame.air_color.w <= 0.0) { return far_air; }
     let g = frame.fog_light.y;
     let phase = (1.0 - g*g) / pow(max(0.01, 1.0 + g*g - 2.0*g*mu), 1.5);
-    let sunlight = frame.sun_color.rgb * (frame.fog_light.x * phase);
+    let sunlight = (frame.sun_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.y)) * (frame.fog_light.x * phase);
 #ifdef TROGON_LIGHT_EXTRAS
     // The moon lights this fog as the sun does, beams included.
     let moon_mu = dot(dir, -frame.moon_dir.xyz);
     let moon_beam = frame.sun_shafts.rgb * (0.13 + 0.87 * pow(max(moon_mu, 0.0), 8.0));
-    let moonlight = frame.moon_color.rgb * (frame.fog_light.x * (1.0 - g*g) / pow(max(0.01, 1.0 + g*g - 2.0*g*moon_mu), 1.5));
-    let moonlit = any(frame.moon_color.rgb > vec3<f32>(0.0)) && (frame.fog_light.x > 0.0 || frame.sun_shafts.w > 0.0);
+    let moonlight = (frame.moon_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.z)) * (frame.fog_light.x * (1.0 - g*g) / pow(max(0.01, 1.0 + g*g - 2.0*g*moon_mu), 1.5));
+    let moonlit = any((frame.moon_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.z)) > vec3<f32>(0.0)) && (frame.fog_light.x > 0.0 || frame.sun_shafts.w > 0.0);
     if (frame.fog_grid.z > 0.0) {
         // Volumes in front hide the fog and clouds behind them.
         far_air = vec4<f32>(far_air.rgb * fog_until(fog_atlas, post_sampler, uv, scene).a, far_air.w);
@@ -199,7 +199,7 @@ fn atmosphere(uv: vec2<f32>, depth: f32,jitter:f32) -> vec4<f32> {
     let noisy = frame.fog_light.z > 0.0 && frame.fog_noise.w > 0.0;
     let shafts = frame.sun_shafts.w > 0.0;
     let shadowed = frame.sun_dir.w > 0.5 && (frame.fog_light.x > 0.0 || shafts);
-    let bounce = frame.sun_color.rgb * frame.fog_bounce.rgb * max(0.0,-frame.sun_dir.y);
+    let bounce = (frame.sun_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.y)) * frame.fog_bounce.rgb * max(0.0,-frame.sun_dir.y);
     let bounced = any(bounce > vec3<f32>(0.0));
     let height = frame.camera_pos.y-frame.fog_layer.x;
     let falloff = frame.fog_layer.y;
@@ -253,7 +253,7 @@ fn atmosphere(uv: vec2<f32>, depth: f32,jitter:f32) -> vec4<f32> {
     // Shape the forward lobe independently of screen coverage. Sun
     // cascades and cloud shadows determine the visible part of it.
     let forward = max(mu,0.0);
-    let beam = frame.sun_color.rgb*frame.sun_shafts.rgb*
+    let beam = (frame.sun_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.y))*frame.sun_shafts.rgb*
                (0.13+0.87*pow(forward,8.0)+0.8*pow(forward,30.0));
     let sun_height = -frame.sun_dir.y;
     let sun_path = min(0.5*range,1.0/max(0.0001,falloff*max(0.0,sun_height)));
@@ -354,7 +354,7 @@ fn atmosphere(uv: vec2<f32>, depth: f32,jitter:f32) -> vec4<f32> {
         if (moonlit) {
             let open = fog_moon_visibility(p, view_depth) * moon_cloud_visibility(p);
             var glow = moonlight;
-            if (in_beam) { glow += frame.moon_color.rgb * moon_beam * (1.0 - smoothstep(0.63 * range, range, view_depth)); }
+            if (in_beam) { glow += (frame.moon_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.z)) * moon_beam * (1.0 - smoothstep(0.63 * range, range, view_depth)); }
             source += open * glow;
         }
         if (frame.fog_grid.z > 0.0) { source *= fog_until(fog_atlas, post_sampler, uv, d).a; }

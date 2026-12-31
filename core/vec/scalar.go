@@ -35,20 +35,7 @@ func CullAABBsScalar(visible []uint32, planes []Plane, boxes AABBs) int {
 		mask[i] = 1
 	}
 	for _, p := range planes {
-		// Only the box corner furthest along the plane's normal matters: if
-		// that corner is outside, the whole box is. Which corner that is
-		// depends on the plane alone, so it is chosen once per plane and the
-		// loop over boxes reads the same three slices throughout.
-		xs, ys, zs := boxes.MaxX, boxes.MaxY, boxes.MaxZ
-		if p.X < 0 {
-			xs = boxes.MinX
-		}
-		if p.Y < 0 {
-			ys = boxes.MinY
-		}
-		if p.Z < 0 {
-			zs = boxes.MinZ
-		}
+		xs, ys, zs := boxes.support(p)
 		cullPlane(mask, xs, ys, zs, p)
 	}
 	count := 0
@@ -60,6 +47,25 @@ func CullAABBsScalar(visible []uint32, planes []Plane, boxes AABBs) int {
 		}
 	}
 	return count
+}
+
+// support selects the same corner for the scalar and SIMD paths.
+func (boxes AABBs) support(p Plane) (xs, ys, zs []float32) {
+	// Only the box corner furthest along the plane's normal matters: if
+	// that corner is outside, the whole box is. Which corner that is
+	// depends on the plane alone, so it is chosen once per plane and the
+	// loop over boxes reads the same three slices throughout.
+	xs, ys, zs = boxes.MaxX, boxes.MaxY, boxes.MaxZ
+	if p.X < 0 {
+		xs = boxes.MinX
+	}
+	if p.Y < 0 {
+		ys = boxes.MinY
+	}
+	if p.Z < 0 {
+		zs = boxes.MinZ
+	}
+	return xs, ys, zs
 }
 
 // cullPlane clears mask[i] for every corner (xs[i], ys[i], zs[i]) outside p.
@@ -207,6 +213,22 @@ func mulAffine(dst, a, b *Mat4) {
 // of equal length. dst may be a or b; component slices that overlap at
 // different offsets are not supported.
 func LerpTransformsScalar(dst, a, b Transforms, t float32) {
+	if prepareTransforms(dst, a, b, t) {
+		return
+	}
+	u := 1 - t
+	lerp(dst.PosX, a.PosX, b.PosX, u, t)
+	lerp(dst.PosY, a.PosY, b.PosY, u, t)
+	lerp(dst.PosZ, a.PosZ, b.PosZ, u, t)
+	lerp(dst.ScaleX, a.ScaleX, b.ScaleX, u, t)
+	lerp(dst.ScaleY, a.ScaleY, b.ScaleY, u, t)
+	lerp(dst.ScaleZ, a.ScaleZ, b.ScaleZ, u, t)
+	nlerp(dst, a, b, u, t)
+}
+
+// prepareTransforms validates the batch and returns true when an endpoint
+// copy completed the operation.
+func prepareTransforms(dst, a, b Transforms, t float32) bool {
 	if !dst.uniform() || !a.uniform() || !b.uniform() {
 		panic("vec: LerpTransforms: the Transforms slices differ in length")
 	}
@@ -228,16 +250,17 @@ func LerpTransformsScalar(dst, a, b Transforms, t float32) {
 		copy(dst.ScaleX, src.ScaleX)
 		copy(dst.ScaleY, src.ScaleY)
 		copy(dst.ScaleZ, src.ScaleZ)
-		return
+		return true
 	}
-	u := 1 - t
-	lerp(dst.PosX, a.PosX, b.PosX, u, t)
-	lerp(dst.PosY, a.PosY, b.PosY, u, t)
-	lerp(dst.PosZ, a.PosZ, b.PosZ, u, t)
-	lerp(dst.ScaleX, a.ScaleX, b.ScaleX, u, t)
-	lerp(dst.ScaleY, a.ScaleY, b.ScaleY, u, t)
-	lerp(dst.ScaleZ, a.ScaleZ, b.ScaleZ, u, t)
-	nlerp(dst, a, b, u, t)
+	return false
+}
+
+// BlendScalar is the portable reference for [Blend].
+func BlendScalar(dst, a, b []float32, u, v float32) {
+	if len(a) != len(dst) || len(b) != len(dst) {
+		panic("vec: Blend: slices differ in length")
+	}
+	lerp(dst, a, b, u, v)
 }
 
 // lerp sets dst[i] to a[i]*u + b[i]*t. a and b have len(dst) elements.

@@ -53,6 +53,7 @@ import (
 	"encoding/binary"
 	"log/slog"
 	"slices"
+	"sort"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
@@ -76,7 +77,6 @@ type Plugin struct {
 	// Step state, kept here so a tick allocates nothing. The world's
 	// store, space and views are borrowed: step sets them and clears them
 	// before it returns.
-	chars         []charRef
 	refs          []charRef                                                 // this step's rigid bodies, parallel to space.d.bodies
 	bodies        int                                                       // rigid bodies not yet seen in the collider pass
 	hinged        []charRef                                                 // this step's joints, parallel to space.d.joints
@@ -165,7 +165,7 @@ func NewPlugin() *Plugin {
 	p.visitRow = p.colliderRow
 	p.visitChar = p.character
 	p.visitBody = p.bodyWithoutShape
-	p.countBody = func(world.Entity) bool { p.bodies++; return true }
+	p.countBody = func(world.Entity) bool { p.sp.bodyCount++; return true }
 	p.visitJoint = p.jointed
 	return p
 }
@@ -298,6 +298,29 @@ func compareUUID(a, b uuid.UUID) int {
 	return cmp.Compare(binary.BigEndian.Uint64(a[8:]), binary.BigEndian.Uint64(b[8:]))
 }
 
+// scanMembers reuses only membership and stable-ID order. Values such
+// as velocities, joint endpoints and breakage are read on every step.
+func (p *Plugin) scanMembers() {
+	sp := p.sp
+	changes, tracked := p.store.(world.StructuralChanges)
+	if tracked && sp.membersKnown && !changes.StructureChangedSince(sp.membersAt) {
+		return
+	}
+	sp.membersKnown = false
+	sp.bodyCount = 0
+	p.store.Each(p.withBodies, p.countBody)
+	sp.chars = sp.chars[:0]
+	p.store.Each(p.withChars, p.visitChar)
+	sp.charOrder.sort(sp.chars)
+	sp.jointRefs = sp.jointRefs[:0]
+	p.store.Each(p.withJoints, p.visitJoint)
+	sp.jointOrder.sort(sp.jointRefs)
+	if tracked {
+		sp.membersAt = p.store.Changes()
+		sp.membersKnown = true
+	}
+}
+
 // step is the FixedUpdate system: sync colliders, move characters, simulate
 // rigid bodies, find trigger overlaps.
 func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
@@ -333,16 +356,17 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	sp.prior, sp.kin = sp.kin, sp.prior[:0]
 	sp.crushed = sp.crushed[:0]
 	sp.scan, sp.dyn, sp.trig, sp.loading = sp.scan[:0], sp.dyn[:0], sp.trig[:0], 0
-	p.refs, p.bodies = p.refs[:0], 0
+	p.refs = p.refs[:0]
 	sp.d.refused, sp.d.refusedWas = sp.d.refusedWas[:0], sp.d.refused
 	sp.pass++
 	p.steps++
 	sp.visitedWas = sp.visited
 	sp.visited, sp.scanSame = 0, 0
 	sp.changedKeys, sp.stirs = sp.changedKeys[:0], sp.stirs[:0]
-	// No components can be added or removed during this system. Count
-	// the bodies first so that a static world needs no per-entity lookup.
-	s.Each(p.withBodies, p.countBody)
+	// No components can be added or removed during this system. A static
+	// world needs no per-entity rigid body lookup.
+	p.scanMembers()
+	p.bodies = sp.bodyCount
 	if rows, ok := s.(world.GlobalRows); ok {
 		rows.EachGlobal(physics.ColliderComponentID, CompoundShapeComponentID, p.visitRow)
 	} else {
@@ -366,19 +390,14 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	frozen := sp.loading > 0
 
 	// Characters, in stable-ID order; each is an obstacle to the others.
-	p.chars = p.chars[:0]
-	s.Each(p.withChars, p.visitChar)
-	sp.charOrder.sort(p.chars)
 	var bodies world.View[physics.CharacterBody, *physics.CharacterBody]
-	if len(p.chars) > 0 {
+	if len(sp.chars) > 0 {
 		p.locals = world.Write[world.Transform](ctx, s)
 		p.globals = world.Write[world.GlobalTransform](ctx, s)
-	}
-	locals, globals := p.locals, p.globals
-	if len(p.chars) > 0 {
 		bodies = world.Write[physics.CharacterBody](ctx, s)
 	}
-	for _, c := range p.chars {
+	locals, globals := p.locals, p.globals
+	for _, c := range sp.chars {
 		var sh shape
 		pos := locals.Get(c.e).Position
 		if g := globals.Get(c.e); g != nil {
@@ -388,7 +407,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		sh.id = c.id
 		sp.dyn = append(sp.dyn, sh)
 	}
-	if len(sp.dyn) != len(p.chars) {
+	if len(sp.dyn) != len(sp.chars) {
 		slices.SortStableFunc(sp.dyn, byID)
 	}
 	p.syncBodies()
@@ -401,11 +420,11 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	sp.collectPushes()
 
 	dt := float32(1) / float32(max(ctx.Time().TickRate, 1))
-	// The character shapes are still in p.chars order after the stable
+	// The character shapes are still in sp.chars order after the stable
 	// sort and body merge. Walk them once, skipping other shapes even
 	// when a kinematic collider shares the character's ID.
 	next := 0
-	for _, c := range p.chars {
+	for _, c := range sp.chars {
 		for !sp.dyn[next].char {
 			next++
 		}
@@ -458,7 +477,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		// A write view invalidates incremental readers even without a write.
 		// A sleeping pile needs no publication unless load repaired input.
 		if len(sp.d.bodies) != 0 && (!sp.d.settled || sp.d.correctVelocity) {
-			if len(p.chars) == 0 && !sp.d.settled {
+			if len(sp.chars) == 0 && !sp.d.settled {
 				p.locals = world.Write[world.Transform](ctx, s)
 				p.globals = world.Write[world.GlobalTransform](ctx, s)
 			}
@@ -593,7 +612,7 @@ func (p *Plugin) add(c *physics.Collider, sh *shape, m *seenCollider) {
 }
 
 func (p *Plugin) character(e world.Entity) bool {
-	p.chars = append(p.chars, charRef{id: p.store.ID(e), e: e})
+	p.sp.chars = append(p.sp.chars, charRef{id: p.store.ID(e), e: e})
 	return true
 }
 
@@ -708,9 +727,34 @@ func (sp *space) stir(b span) {
 
 // stirChanged notes where the statics of changedIDs are now.
 func (sp *space) stirChanged() {
+	// stir discards every span without a previous body. Skip the lookup
+	// and the triangle bounds as well, both before and after the rebuild.
+	if len(sp.d.bodies) == 0 {
+		return
+	}
+	// syncStaticKeys merges IDs in order. Walk both lists once for a
+	// dense edit. For a few edits in a large mesh, jump over long runs
+	// by searching IDs alone, without copying shapes into a comparator.
+	sparse := len(sp.changedIDs) < len(sp.statics)/16
+	i := 0
 	for _, id := range sp.changedIDs {
-		if i, ok := slices.BinarySearchFunc(sp.statics, shape{id: id}, byID); ok {
-			sp.stir(hullOf(sp.statics[i:runEnd(sp.statics, i)]))
+		if sparse {
+			skip, _ := sort.Find(len(sp.statics)-i, func(j int) int {
+				return compareUUID(id, sp.statics[i+j].id)
+			})
+			i += skip
+		} else {
+			for i < len(sp.statics) && compareUUID(sp.statics[i].id, id) < 0 {
+				i++
+			}
+		}
+		if i == len(sp.statics) {
+			return
+		}
+		if sp.statics[i].id == id {
+			end := runEnd(sp.statics, i)
+			sp.stir(hullOf(sp.statics[i:end]))
+			i = end
 		}
 	}
 }

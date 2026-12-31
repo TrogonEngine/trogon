@@ -1,6 +1,7 @@
 // Package video plays films on surfaces of the world. A [Decoder] gives the
 // pictures: a motion JPEG AVI ([OpenAVI]), an animated GIF ([OpenGIF]),
-// numbered images ([OpenImages]), or a decoder of your own. A [Player] runs
+// MP4 or WebM via FFmpeg or GStreamer ([OpenCompressed]), numbered images
+// ([OpenImages]), or a decoder of your own. A [Player] runs
 // one on its own goroutine, ahead of a clock that the game moves, and a
 // [Screen] copies the current picture to a texture for any material.
 package video
@@ -43,7 +44,8 @@ type Parallel interface {
 const maxSide = 8192
 
 // Open reads a film in a format this package knows, by its first bytes. The
-// reader must stay open for as long as the film plays.
+// reader must stay open for as long as the film plays. MP4 and WebM
+// readers require the trogon_gstreamer tag and the trogon-gstreamer helper.
 func Open(r io.ReaderAt, size int64) (Decoder, error) {
 	var head [12]byte
 	if _, err := r.ReadAt(head[:], 0); err != nil && err != io.EOF {
@@ -54,8 +56,12 @@ func Open(r io.ReaderAt, size int64) (Decoder, error) {
 		return OpenAVI(r, size)
 	case bytes.HasPrefix(head[:], []byte("GIF8")):
 		return OpenGIF(r, size)
+	case size >= 12 && string(head[4:8]) == "ftyp":
+		return openContainer(r, size, false)
+	case size >= 12 && string(head[:4]) == "\x1a\x45\xdf\xa3":
+		return openContainer(r, size, true)
 	}
-	return nil, errors.New("video: not an AVI or GIF file")
+	return nil, errors.New("video: unrecognized container")
 }
 
 func checkSize(w, h int) error {

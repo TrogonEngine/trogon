@@ -159,7 +159,7 @@ func (f *rippleField) validate(frame OceanFrame) error {
 	return nil
 }
 
-func (f *rippleField) advance(r *Renderer, frame OceanFrame) error {
+func (f *rippleField) advance(r *Renderer, frame OceanFrame, swell *swellPass) error {
 	tick := int64(math.Floor(frame.Seconds*60 + 1e-6))
 	steps := tick - f.clock
 	reset := !f.active || steps < 0 || steps > 8 || tick-f.lastImpact > 900
@@ -180,6 +180,9 @@ func (f *rippleField) advance(r *Renderer, frame OceanFrame) error {
 	}
 	if reset && u.Dimensions[1] == 0 {
 		f.active = false
+		if swell != nil {
+			return swell.dispatch(r)
+		}
 		return nil
 	}
 	u.Encode(f.bytes[:])
@@ -188,6 +191,11 @@ func (f *rippleField) advance(r *Renderer, frame OceanFrame) error {
 	}
 	cmd := &f.cmd
 	cmd.Reset()
+	// The ripple apply pass consumes the displaced vertices. Keep their
+	// producer in the same submission, with a compute pass boundary.
+	if swell != nil {
+		swell.encode(cmd)
+	}
 	index := f.index
 	dispatch := func(pipe gfx.PipelineID, x, y uint32) {
 		cmd.BeginCompute()

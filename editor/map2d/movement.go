@@ -23,6 +23,13 @@ func DefaultMovement() Movement {
 	return Movement{Speed: Speed, JumpSpeed: JumpSpeed, Gravity: Gravity, MaxFall: MaxFall}
 }
 
+// ApplyGravity advances vertical velocity by one fixed step. Explicitly
+// round the impulse before subtraction so a fused multiply-subtract cannot
+// change the character's velocity at the top of a jump.
+func (m Movement) ApplyGravity(speed, seconds float32) float32 {
+	return max(-m.MaxFall, speed-float32(m.Gravity*seconds))
+}
+
 func GetMovement(st world.Store, e world.Entity) Movement {
 	if p, ok := st.Get(e, MovementComponentID).(*Movement); ok {
 		return *p

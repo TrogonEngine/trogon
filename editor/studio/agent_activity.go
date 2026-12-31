@@ -151,6 +151,9 @@ func (e *studio) showActivity(external bool, back func()) {
 				detail.foot = []popupItem{{action{label: "Back", key: "Esc"}, detail.back}}
 				detail.rows = func(string) []sheetRow {
 					rows := []sheetRow{{label: "Preview", note: note, dim: true}, {label: "Start position", note: fmt.Sprint(m.Before), dim: true}, {label: "End position", note: fmt.Sprint(m.After), dim: true}}
+					if m.Cost.HeapBytes > 0 {
+						rows = append(rows, sheetRow{label: "Step performance", note: fmt.Sprintf("Longest frame %.2f ms    /    Peak heap %.1f MiB", m.Cost.FrameMS, float64(m.Cost.HeapBytes)/(1<<20)), dim: true})
+					}
 					if m.Fault != "" {
 						rows = append(rows, textRows(m.Fault)...)
 					}

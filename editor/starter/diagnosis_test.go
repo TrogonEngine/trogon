@@ -19,6 +19,38 @@ import (
 	"github.com/trogonengine/trogon/render/window"
 )
 
+func TestPreviewStartup(t *testing.T) {
+	at := time.Now()
+	// Studio drives startup through picture. Input has no window to poll.
+	preview := &game{diagnose: true, lastDiagnosis: at, probe: &startupProbe{opened: at, drive: at}}
+	preview.input(nil)
+	for _, change := range []bool{false, true} {
+		g := &game{first: "launch", monitor: runtimeplay.NewMonitor(""),
+			probe: &startupProbe{opened: at, drive: at.Add(time.Millisecond)}}
+		g.recordPreview(at.Add(time.Second), false)
+		first := g.monitor.Startup
+		g.recordPreview(at.Add(2*time.Second), false)
+		if first == nil || !first.Preview || first.Status != "first_image" || first != g.monitor.Startup || first.FirstPresent != time.Second {
+			t.Fatal(first)
+		}
+		if change {
+			g.generation++
+		}
+		g.recordPreview(at.Add(3*time.Second), true)
+		last := g.monitor.Startup
+		if g.probe != nil || first.ScenePresent != 0 || last.FirstPresent != time.Second || last.ProjectSetup != time.Millisecond {
+			t.Fatal(first, last)
+		}
+		if change {
+			if last.Status != "interrupted" || last.ScenePresent != 0 {
+				t.Fatal(last)
+			}
+		} else if last.Status != "complete" || last.ScenePresent != 3*time.Second {
+			t.Fatal(last)
+		}
+	}
+}
+
 func TestStartupAcrossScenes(t *testing.T) {
 	at := time.Now()
 	for _, changed := range []bool{false, true} {

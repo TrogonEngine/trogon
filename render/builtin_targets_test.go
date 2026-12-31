@@ -81,6 +81,23 @@ func builtinTargetSources(t *testing.T) map[string]string {
 		}
 	}
 	src[deformationShader+streamEffect(new(int)).WGSL] = "mesh.deformation"
+	// This variant is generated from a graph and has no fixed program name.
+	field, err := surfaceWGSL(&gfx.SurfaceGraph{
+		Field: &gfx.SurfaceField{Size: [3]int{24, 32, 16}, Cell: .05, AOReach: 1, ShadowReach: 4, ShadowSlope: .04},
+		Nodes: []gfx.PixelNode{{Op: "field_distance"}}, Outputs: map[string]int{"roughness": 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expanded, err := expand("surface.field", field, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shader, err := preprocess(expanded.text, func(string) bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	src[shader] = "surface.field"
 	for _, file := range []string{
 		"cull.wgsl", "hzb.wgsl", "page_request.wgsl", "tile_feedback_compute.wgsl", "rt.wgsl", "effect_compute.wgsl",
 		"cluster_compute.wgsl", "light_rank_compute.wgsl", "reference.wgsl", "smoke_compute.wgsl", "neural_decode.wgsl",

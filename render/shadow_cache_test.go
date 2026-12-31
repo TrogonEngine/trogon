@@ -392,3 +392,30 @@ func BenchmarkShadowCachePoses(b *testing.B) {
 		})
 	}
 }
+
+func TestFixedShadowAlpha(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{Cascades: 1, TransparentShadows: true})
+	defer closeAll(t, r, d)
+	p := shadowScene(t, r, 1)
+	p.Instances[0].Transform = mgl32.Translate3D(0, 0, -3)
+	for _, alpha := range []gfx.AlphaMode{gfx.AlphaMask, gfx.AlphaBlend} {
+		mat := defaultMaterialDesc()
+		mat.Alpha, mat.FixedShadowAlpha = alpha, true
+		id, err := r.CreateMaterial(&mat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Instances[0].Material = id
+		for frame, want := range []int{2, 0, 2, 0, 2} {
+			if frame == 2 {
+				p.Instances[0].Color[3] *= .5
+			}
+			if frame == 4 {
+				p.Instances[0].Transform[12] += .1
+			}
+			if err := r.Render(p); err != nil || r.ShadowCacheStats().Rendered != want {
+				t.Fatal(alpha, frame, err, r.ShadowCacheStats())
+			}
+		}
+	}
+}

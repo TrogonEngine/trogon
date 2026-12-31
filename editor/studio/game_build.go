@@ -141,7 +141,7 @@ func (e *studio) startBuild() {
 	if e.shared != nil && e.shared.Values.Name != "" {
 		name = e.shared.Values.Name
 	}
-	job := project.Build{Root: e.root, Program: e.game.dir, Name: name, Out: b.out, Target: project.Targets[b.target], Log: e.out.log.writer("Build")}
+	job := project.Build{PGO: e.game.pgo, Root: e.root, Program: e.game.dir, Name: name, Out: b.out, Target: project.Targets[b.target], Log: e.out.log.writer("Build")}
 	ctx, cancel := context.WithCancel(b.jobs.Context())
 	b.cancel, b.began, b.step, b.done, b.total, b.folder, b.failed = cancel, time.Now(), "Starting", 0, 0, "", nil
 	// Copying reports each file. Post what the eye can follow, and no more.

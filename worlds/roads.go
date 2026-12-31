@@ -968,17 +968,39 @@ func (n *Network) Height(x, z float32) (float32, bool) {
 		return 0, false
 	}
 	i, j, u, v := int32(fx), int32(fz), float64(x)-fx, float64(z)-fz
-	at := func(i, j int32) float64 {
-		h, _, _ := n.Ground(procedural.Cell{X: min(i, r.MaxX-1), Z: min(j, r.MaxZ-1)})
-		return float64(h) / 100
+	// Choose the same triangle as Patches.Mesh. The region check above
+	// covers all three samples when the public region matches the grid.
+	g := n.ground
+	var a, b, c int32
+	if r == g.r {
+		base := (j-r.MinZ)*g.w + (i - r.MinX)
+		dx, dz := int32(1), g.w
+		if i == r.MaxX-1 {
+			dx = 0
+		}
+		if j == r.MaxZ-1 {
+			dz = 0
+		}
+		if v > u {
+			dx, dz, u, v = dz, dx, v, u
+		}
+		a, b, c = g.height[base], g.height[base+dx], g.height[base+dx+dz]
+	} else {
+		// A caller can change Region independently of the generated grid.
+		right, down := min(i+1, r.MaxX-1), min(j+1, r.MaxZ-1)
+		across := procedural.Cell{X: right, Z: j}
+		if v > u {
+			across, u, v = procedural.Cell{X: i, Z: down}, v, u
+		}
+		a, _, _ = n.Ground(procedural.Cell{X: i, Z: j})
+		b, _, _ = n.Ground(across)
+		c, _, _ = n.Ground(procedural.Cell{X: right, Z: down})
 	}
-	// The two triangles of a cell, as in Patches.Mesh.
-	low, high := at(i, j), at(i+1, j+1)
-	if v > u {
-		across := at(i, j+1)
-		return float32(low + float64(v*(across-low)) + float64(u*(high-across))), true
+	low := float64(a) / 100
+	if a == b && a == c {
+		return float32(low), true
 	}
-	across := at(i+1, j)
+	across, high := float64(b)/100, float64(c)/100
 	return float32(low + float64(u*(across-low)) + float64(v*(high-across))), true
 }
 

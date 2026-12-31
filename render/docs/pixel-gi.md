@@ -61,7 +61,7 @@ geometry follows the camera.
 
 ## Transparent receivers
 
-Up to four alpha-blended PBR surfaces in front of opaque geometry or the
+Up to four alpha-blended PBR surfaces (eight with `Config.DeepTransparency`) in front of opaque geometry or the
 sky get independent paths, depths and histories. Each cell searches up to
 24 intersections in depth order. The material samples the closest matching
 depth. Transparent history uses camera motion and checks depth and normal.

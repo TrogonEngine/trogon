@@ -273,7 +273,7 @@ fn path_glass_guide(px:vec2<i32>,j:u32,eye:vec3<f32>,ray:vec3<f32>,r:PathResult)
 // opaque surfaces alike, so each kind of ray has a single call site.
 // gathers says that the path starts as the diffuse light of a surface
 // which has its photons already.
-fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32, lane: u32, visible:bool, gathers:bool) -> PathResult {
+fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32, lane: u32, visible:bool, gathers:bool, secondary:bool) -> PathResult {
     var out = PathResult(vec3<f32>(0.0), RT_FAR, -first,0u,0u,vec3<f32>(0.0),0.0);
     var travel=0.0;
     var see_lamps=visible;
@@ -291,14 +291,28 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
     for (var step = 0u; step < bounces + PATH_FACES; step++) {
         let seed = 64u + 256u * step;
         let medium = media[depth];
+        trace_blends=secondary || step>0u;
         let flight=ref_transport(o,d,px,path_turn()*1009u+seed,medium);
         let h=flight.surface;
         o=flight.leg.start;
         d=flight.leg.direction;
         out.light+=beta*ref_spectrum(flight.leg.backing,basis);
         if flight.leg.distance>0.0 {beta*=ref_spectrum(flight.leg.gain,basis);}
+        var stop_at=select(RT_FAR,h.t,h.hit);
+        var lamp:LampHit;
         if see_lamps {
-            let lamp=path_lamp_hit(o,d,select(RT_FAR,h.t,h.hit),path_word(11u));
+            lamp=path_lamp_hit(o,d,stop_at,path_word(11u));
+            if lamp.index!=0xffffffffu {stop_at=lamp.t;}
+        }
+        let card_stride=path_word(8u)>>16u;
+        if trace_blends && medium==0u && (card_stride!=0u || frame.ray_splats!=0u) {
+            let root=select(0u,PATH_PIXELS+path_word(7u)*card_stride,card_stride!=0u);
+            let fx=ray_effects(o,d,stop_at,root);
+            out.light+=beta*ref_spectrum(fx.rgb,basis);
+            beta*=1.0-fx.a;
+            if fx.a>=0.99999 {break;}
+        }
+        if see_lamps {
             if lamp.index!=0xffffffffu {
                 if medium!=0u {beta*=ref_absorption(medium,lamp.t,basis,nm);}
                 if step==0u {
@@ -756,7 +770,7 @@ fn cs_path(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         if (all(next.weight <= vec3<f32>(0.0))) {continue;}
         let visible=path_flag(PATH_LAMPS) && (kind==PATH_GLASS || (next.gloss && start.lobes.rough<0.25));
-        let r = path_arriving(o, next.dir, sample_px, bounces, select(0u,j+1u,split),visible,kind==PATH_OPAQUE && !next.gloss && start.lands);
+        let r = path_arriving(o, next.dir, sample_px, bounces, select(0u,j+1u,split),visible,kind==PATH_OPAQUE && !next.gloss && start.lands,kind==PATH_OPAQUE);
         if (kind == PATH_GLASS && j==0u) {
             path_keep_surface(px, max(r.distance / length(ray), 0.0001), r.normal, path_encode_material(0.0, 1.0, 0.0, PATH_GLASS));
         }

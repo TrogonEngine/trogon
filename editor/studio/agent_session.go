@@ -26,6 +26,7 @@ type PlaySession struct {
 	steps             []AgentStep
 	last              *AgentReport
 	baseline          runtimeplay.ProfileBaseline
+	recordTrace       bool
 }
 
 func NewPlaySession(root, scene, mode string) *PlaySession {

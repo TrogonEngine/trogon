@@ -22,18 +22,27 @@ struct QuadOut {
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32, @location(0) rect: vec4<f32>,
            @location(1) color: vec4<f32>, @location(2) pixels: vec4<f32>,
-           @location(3) relief: vec4<f32>,@location(4) tile:vec4<f32>, @location(5) spin:vec4<f32>, @location(6) glow: f32) -> QuadOut {
+           @location(3) relief: vec4<f32>,@location(4) tile:vec4<f32>, @location(5) spin:vec4<f32>, @location(6) glow: f32, @location(7) ab:vec4<f32>, @location(8) third:vec4<f32>) -> QuadOut {
     var p = rect.xy;
     if (i == 1u || i == 4u || i == 5u) { p.x = rect.z; }
     if (i == 2u || i == 3u || i == 5u) { p.y = rect.w; }
     var out: QuadOut;
-    out.uv=(p-rect.xy)/(rect.zw-rect.xy);
+
     out.glow=glow;
     out.tile=tile;
     out.spin=spin;
+    if spin.z < 0.0 {
+        // One triangle and three coincident vertices to keep the quad batch.
+        out.clip = vec4<f32>(third.xy,0.0,1.0);
+        out.uv = third.zw;
+        if i==0u { out.clip=vec4<f32>(rect.xy,0.0,1.0); out.uv=ab.xy; }
+        if i==1u { out.clip=vec4<f32>(rect.zw,0.0,1.0); out.uv=ab.zw; }
+    } else {
+    out.uv=(p-rect.xy)/(rect.zw-rect.xy);
     let center=(rect.xy+rect.zw)*0.5;
     let v=(p-center)*vec2<f32>(spin.z,1.0);
     out.clip=vec4<f32>(center+vec2<f32>((v.x*spin.x+v.y*spin.y)/spin.z,v.y*spin.x-v.x*spin.y),0.0,1.0);
+    }
     out.color = color;
     out.pixels = pixels;
     out.relief = relief;

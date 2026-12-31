@@ -51,7 +51,7 @@ type pose struct {
 
 // jointed lists the entities with a joint.
 func (p *Plugin) jointed(e world.Entity) bool {
-	p.hinged = append(p.hinged, charRef{id: p.store.ID(e), e: e})
+	p.sp.jointRefs = append(p.sp.jointRefs, charRef{id: p.store.ID(e), e: e})
 	return true
 }
 
@@ -62,29 +62,26 @@ func (p *Plugin) syncJoints() {
 	d.next = d.next[:0]
 	d.loose, d.looseWas = d.looseWas[:0], d.loose
 	p.hinged = p.hinged[:0]
-	p.store.Each(p.withJoints, p.visitJoint)
-	p.sp.jointOrder.sort(p.hinged)
+	refs := p.sp.jointRefs
 	others := p.sp.others
-	if len(others) < len(p.hinged) {
-		others = append(others, make([]jointOther, len(p.hinged)-len(others))...)
+	if len(others) < len(refs) {
+		others = append(others, make([]jointOther, len(refs)-len(others))...)
 		p.sp.others = others
 	}
-	n := 0
-	for k, r := range p.hinged {
+	for k, r := range refs {
 		def := *p.joints.Get(r.e)
 		if def.Broken {
 			continue
 		}
+		n := len(d.next)
 		d.next = append(d.next, joint{id: r.id, def: def})
 		if why := p.hang(r.e, &d.next[n], &others[k]); why != "" {
 			d.next = d.next[:n]
 			d.loose = append(d.loose, physics.RefusedJoint{Joint: r.id, Other: def.Other, Reason: why})
 			continue
 		}
-		p.hinged[n] = r
-		n++
+		p.hinged = append(p.hinged, r)
 	}
-	p.hinged = p.hinged[:n]
 	for _, r := range d.loose {
 		i, ok := slices.BinarySearchFunc(d.looseWas, r, func(a, b physics.RefusedJoint) int { return compareUUID(a.Joint, b.Joint) })
 		if !ok || d.looseWas[i] != r {

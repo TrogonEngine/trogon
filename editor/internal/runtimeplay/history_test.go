@@ -11,6 +11,38 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/perf"
 )
 
+func TestStepCostsExcludeStartupAndOtherActions(t *testing.T) {
+	m := NewMonitor("")
+	start := time.Unix(1000, 0)
+	m.Frame(start)
+	m.Frame(start.Add(2 * time.Second))
+	m.Performance.Peak = 1 << 60
+	move := agent.PlayActivity{Method: agent.MethodPlayDo, Step: &agent.PlayStep{Ticks: 2}}
+	done := move
+	done.Ended, done.Cost = agent.PlayDone, new(agent.PlayCost)
+	begin := start.Add(10 * time.Second)
+	m.observe(move, State{}, begin)
+	m.Frame(begin.Add(6 * time.Millisecond))
+	m.observe(agent.PlayActivity{Method: agent.MethodPlayLook}, State{}, begin.Add(8*time.Millisecond))
+	m.Frame(begin.Add(18500 * time.Microsecond))
+	m.observe(done, State{Tick: 2}, begin.Add(20*time.Millisecond))
+	if c := *done.Cost; c.FrameMS != 12.5 || c.HeapBytes == 0 || c.HeapBytes >= m.Performance.Peak ||
+		m.Entries[0].Cost != c || m.Entries[1].Cost != (agent.PlayCost{}) {
+		t.Fatal(c, m.Entries)
+	}
+	// Even if a second agent fills the history while a move is in flight,
+	// the response must contain this move's own measurements.
+	begin = begin.Add(time.Minute)
+	m.observe(move, State{}, begin)
+	for range 256 {
+		m.observe(agent.PlayActivity{Method: agent.MethodPlayLook}, State{}, begin)
+	}
+	m.observe(done, State{Tick: 4}, begin.Add(time.Millisecond))
+	if done.Cost.FrameMS != 1 || done.Cost.HeapBytes == 0 || m.Entries[0].Cost != (agent.PlayCost{}) {
+		t.Fatal(*done.Cost, m.Entries[0])
+	}
+}
+
 func TestHistoryWriterKeepsLatestWhileDiskIsBusy(t *testing.T) {
 	w := &historyWriter{pending: make(chan Log, 1), failure: make(chan error, 1)}
 	m := &Monitor{writer: w, path: "test"}

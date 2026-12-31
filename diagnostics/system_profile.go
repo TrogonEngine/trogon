@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/trogonengine/trogon/core/allocs"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/perf"
 )
@@ -12,12 +13,14 @@ import (
 // Each timer has one writer even with parallel batches. Only frameBegin,
 // which runs alone after all prior batches have joined, publishes counters.
 type systemTimer struct {
+	before              allocs.Snapshot
 	name, plugin, stage string
 	start               time.Duration
 	systemCounts
 }
 
 type systemCounts struct {
+	alloc       allocs.Snapshot
 	total, peak time.Duration
 	calls       int
 }
@@ -131,6 +134,9 @@ func (p profileView) snapshot(cfg Config, memory gfx.MemoryStats) *perf.SystemPr
 			row.Frames++
 			row.Calls += v.calls
 			row.Total += v.total
+			n, b := v.alloc.Since(allocs.Snapshot{})
+			row.Allocs += n
+			row.AllocBytes += b
 			row.PeakCall = max(row.PeakCall, v.peak)
 			samples = append(samples, v.total)
 		}

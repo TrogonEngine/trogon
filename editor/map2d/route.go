@@ -260,7 +260,7 @@ func (m Movement) velocity(c *flat.Character, in Input) mgl32.Vec2 {
 	if in&Jump != 0 && c.OnFloor {
 		v[1] = m.JumpSpeed
 	}
-	v[1] = max(v[1]-m.Gravity*TickSeconds, -m.MaxFall)
+	v[1] = m.ApplyGravity(v[1], TickSeconds)
 	return v
 }
 

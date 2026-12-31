@@ -6,7 +6,7 @@
 //
 // Kernels take slices in and write slices out, in place, with no return
 // value beyond a count. Inputs are structure-of-arrays where the data is
-// per-axis ([AABBs], [Transforms]): one []float32 per component, so a vector
+// per-axis ([AABBs], [Spheres], [Transforms]): one []float32 per component, so a vector
 // tier can load straight from memory. No kernel allocates.
 //
 // Length preconditions are documented on each kernel and checked once, up
@@ -20,17 +20,39 @@
 //   - XScalar is the scalar reference in plain Go. It is always built,
 //     defines the kernel's result, and is deterministic (see below). It is
 //     the only tier simulation code (FixedUpdate) may call.
-//   - X is the same kernel on the fastest tier built into the binary. Today
-//     that is the scalar reference, so X and XScalar agree bit for bit. A
-//     later vector tier may differ from the reference in the last bits, so X
-//     is for presentation work only: culling, render transforms, joint
-//     palettes, particles, audio mixing.
+//   - X selects the fastest available tier for presentation work.
 //
-// The tier is chosen at build time, by build tags, in dispatch.go; kernels
-// are never reached through function variables. A vector tier is added as
-// files tagged goexperiment.simd that define the X functions, dispatch.go
-// then takes the tag !goexperiment.simd, and every such kernel is tested
-// against its XScalar reference within a tolerance. Callers do not change.
+// Build with GOEXPERIMENT=simd to include vector kernels on amd64 and arm64.
+// [AVX2] checks CPU support at runtime. [CullAABBs], [SphereMask] and
+// [MixInto] use eight lanes and a scalar tail. [MulMat4Batch] processes
+// a column of four floats at once, as does [BuildJointPalette].
+// [Blend] and the position and scale of [LerpTransforms] use 16 lanes
+// with [AVX512], eight with [AVX2], then finish the tail in Go.
+// [TransformDirections] processes four independent vectors per 3×3
+// matrix multiply on both architectures.
+// On arm64, [NEON] uses four lanes for matrix products, joint palettes,
+// blending and mixing. Box and sphere culling remain scalar there.
+// The default build and unsupported processors use the scalar path with
+// the same API. No kernel requires assembly or cgo. Keep simulation code
+// on XScalar.
+//
+// To combine two buffers, call the same function on every architecture.
+// Supply a preallocated output or reuse either input. No feature check,
+// padding, special alignment or handling of leftover elements is needed.
+//
+//	vec.Blend(output, previous, current, 1-alpha, alpha)
+//
+// For example, allocate a mask once for a batch of spheres, then reuse it
+// for each camera or light. The call selects the available tier.
+//
+//	mask := make([]byte, (len(bounds.X)+7)/8)
+//	vec.SphereMask(mask, planes, bounds)
+//	visible := mask[i/8]&(1<<(i%8)) != 0
+//
+// Compare both paths on an AVX2 machine with the same Go compiler.
+//
+//	GOEXPERIMENT=simd go test -run TestSphereMask -bench VectorDispatch ./core/vec
+//	GODEBUG=cpu.avx2=off GOEXPERIMENT=simd go test -run TestSphereMask -bench VectorDispatch ./core/vec
 //
 // # Determinism
 //

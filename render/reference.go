@@ -30,8 +30,8 @@ type ReferenceSettings struct {
 	// VisibleLights intersects analytic area lamps along camera,
 	// glass and glossy paths, without a separate emissive mesh.
 	VisibleLights bool
-	// Bidirectional connects diffuse camera vertices to a point or
-	// spot lamp's first hit in the radiometric reference.
+	// Bidirectional connects diffuse camera vertices to the first hit
+	// from a shadowed point, spot, rectangular, disc or tube light.
 	Bidirectional bool
 	// RandomWalk scatters light inside closed subsurface geometry in
 	// radiometric surface captures.
@@ -232,7 +232,7 @@ func (r *Renderer) referencePipeline(native, connect, skin bool) (gfx.PipelineID
 }
 
 const (
-	referenceHeader = 19 * 4
+	referenceHeader = 20 * 4
 	glassWords      = 10
 )
 
@@ -289,6 +289,13 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 	if !ok || !r.dev.Caps().Backend.DesktopCompute() || r.cfg.DisableRayTracing ||
 		r.limits.MaxStorageBuffersPerShaderStage < 8 {
 		return nil, gfx.ErrUnsupported
+	}
+	if p != nil && len(p.GPUEmitters) > 0 {
+		expanded, err := r.SnapshotMeshEmitters(p)
+		if err != nil {
+			return nil, err
+		}
+		p = expanded
 	}
 	if p == nil || len(p.Views) != 1 || p.Views[0].Target != gfx.TargetOffscreen || len(p.Instances) == 0 || c.Samples < 1 || c.Samples > 1024 || c.Bounces < 1 || c.Bounces > 12 {
 		return nil, fmt.Errorf("render: reference needs a populated offscreen view, 1–1024 samples and 1–12 bounces")
@@ -632,7 +639,8 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 		sequence = referenceSobol()[:n*sobolPairs*4]
 	}
 	tables := table + len(grid) + len(tags) + len(lens) + len(sources) + len(spectra)
-	fixed := uint64(header + tables + len(sequence))
+	cards := s.particles.payload()
+	fixed := uint64(header + tables + len(sequence) + len(cards))
 	if fixed+rowBytes > r.cullLimit() {
 		return fmt.Errorf("render: reference tables and one scanline exceed device limits: %w", gfx.ErrUnsupported)
 	}
@@ -649,12 +657,15 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 	if volumes {
 		pipe, err = r.volumePipeline(true)
 	} else {
-		pipe, err = r.referencePipeline(s.native.active, c.Bidirectional, c.RandomWalk)
+		// The light-side estimator assumes clear connections between
+		// surfaces. Keep the camera estimator for participating effects.
+		connect := c.Bidirectional && len(cards) == 0 && s.coverage.splats.root == 0
+		pipe, err = r.referencePipeline(s.native.active, connect, c.RandomWalk)
 	}
 	if err != nil {
 		return err
 	}
-	buf, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: "reference", Size: uint64(size + tables + len(sequence)), Usage: gfx.BufferStorage | gfx.BufferCopyDst | gfx.BufferCopySrc, Tag: gfx.MemRenderTarget})
+	buf, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: "reference", Size: uint64(size + tables + len(sequence) + len(cards)), Usage: gfx.BufferStorage | gfx.BufferCopyDst | gfx.BufferCopySrc, Tag: gfx.MemRenderTarget})
 	if err != nil {
 		return err
 	}
@@ -681,6 +692,13 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 	}
 	weight := 1 / float32(pass+1)
 	raw := make([]byte, size)
+	if len(cards) > 0 {
+		offset := size + tables + len(sequence)
+		if err := r.dev.WriteBuffer(buf, uint64(offset), cards); err != nil {
+			return err
+		}
+		putU32(raw[76:], uint32(offset/4))
+	}
 	var deep deepScratch
 	modes := uint32(c.DeepSamples) << 16
 	if c.Panorama {

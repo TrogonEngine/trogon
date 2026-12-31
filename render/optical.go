@@ -82,7 +82,9 @@ func (r *Renderer) drawOptical(ctx *gfx.PassContext) error {
 		if r.resident.indirect(b) {
 			mode = drawCulled
 		}
+		r.materialRate(c, mat, true)
 		r.drawBatch(b, msh, mode)
+		r.materialRate(c, mat, false)
 	}
 	if err := r.drawEffects(ctx, true); err != nil {
 		c.EndPass()

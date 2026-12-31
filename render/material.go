@@ -31,14 +31,15 @@ type material struct {
 	glass                       *rayGlass
 	spectrum                    *raySpectrum
 	film                        mgl32.Vec3
-	filmTile                    *rayFilm
+	filmTile, opacityTile       *rayFilm
 	glints                      [6]float32
 	tissue                      [4]float32
 	mask                        bool // alpha-tested: the masked depth and shadow programs
 	wind                        gfx.WindBend
 	margin                      float32
-	rigid                       bool       // declared safe to cull against the original mesh bounds
-	noCast                      bool       // left out of shadow maps
+	rigid                       bool // declared safe to cull against the original mesh bounds
+	noCast                      bool // left out of shadow maps
+	fixedShadowAlpha            bool
 	shadowless                  bool       // its descriptor says so
 	base                        mgl32.Vec4 // base colour, for ray-traced reflections
 	rayMaps                     gfx.MaterialTextures
@@ -71,6 +72,9 @@ func (m *material) builtinPBR() bool {
 }
 
 func (m *material) free(r *Renderer) {
+	if m.opacityTile != nil {
+		r.Defer(m.opacityTile.pipe.Resource())
+	}
 	if m.filmTile != nil {
 		r.Defer(m.filmTile.pipe.Resource())
 	}
@@ -112,7 +116,7 @@ func (m *material) casterKey(clip bool) gfx.PipelineKey {
 // A cable's coverage follows its geometry. Unlike an alpha texture, it
 // cannot change without an instance update or a new mesh or material.
 func (m *material) texturedShadow() bool {
-	return m.mask || m.blend && m.lit.Shader != cableShader && m.lit.Shader != gfx.ShaderFuzz
+	return !m.fixedShadowAlpha && (m.mask || m.blend && m.lit.Shader != cableShader && m.lit.Shader != gfx.ShaderFuzz)
 }
 
 // keys returns every pipeline key the material can draw with.
@@ -270,6 +274,9 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	if d.Surface != nil {
 		if shader != LitShader {
 			return material{}, fmt.Errorf("render: surface graph requires PBR")
+		}
+		if d.Surface.Field != nil && (r.textures[d.Textures.Occlusion] != gfx.FormatRGBA8Unorm || d.Params.Optics.PackedCoat || d.Params.LeafTransmission != (mgl32.Vec3{}) || impostor) {
+			return material{}, fmt.Errorf("render: a surface field requires its own linear RGBA8 occlusion texture")
 		}
 		if d.Alpha == gfx.AlphaMask && (d.Surface.Triplanar || d.Surface.Stochastic || d.Surface.Parallax > 0 || d.Surface.UVScale != 0 && d.Surface.UVScale != 1) {
 			return material{}, fmt.Errorf("render: cutout projection must match shadow UVs")
@@ -506,6 +513,7 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 		m.lit.Shader += impostorSuffix
 		m.capture.Shader += impostorSuffix
 	}
+	m.fixedShadowAlpha = d.FixedShadowAlpha && !m.virtualBase && !customVertex && opacity == ""
 	m.relief = r.displaced.surface(d)
 	m.spectrum = newRaySpectrum(o)
 	if distances != (mgl32.Vec3{}) && p.GlassIOR == 0 && p.Metallic == 0 && !o.Strand {
@@ -513,6 +521,9 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	m.film = u.Film.Vec3()
 	m.filmTile = newRayFilm(d.Surface, mb, uint32(t.UV1), m.film)
+	if opacity != "" && !r.cfg.DisableRayTracing {
+		m.opacityTile = newRayGraph(d.Surface, mb, uint32(t.UV1), [3]float32{}, true)
+	}
 	if s := d.Surface; s != nil && s.Glints != nil {
 		g := s.Glints
 		spread, scale, amount := g.Spread, s.UVScale, float32(1)

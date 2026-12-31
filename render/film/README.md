@@ -142,17 +142,24 @@ These settings target scenes dominated by small bright sources. Leave an option 
 ## Bidirectional sampling
 
 Use `Job.Bidirectional` or `render.ReferenceSettings.Bidirectional` for
-a small bright patch lit by a point or spot lamp. Compare
+a small bright patch lit by a point, spot, rectangle, disc or tube. Compare
 `rays -scene gallery -light radiometric` with `-light bidirectional`.
 Both use radiometric units. Each eligible diffuse camera bounce can
 connect to the first surface hit by a ray from a shadowed lamp.
 Both techniques use surface area at the connection to balance their
 contributions. The extra light is included in the lamp's light group.
 
-This implements one light-side bounce. Other paths keep the camera
-estimator, including area lights and transmission along the connection.
-Views using linked openings or volumetric transport keep the camera
-estimator throughout. The raster-matching `Scene` mode is separate.
+Rectangles and discs sample a point across the emitting face. The
+light-side ray follows a cosine distribution over the emitting hemisphere.
+Two-sided panels select either face with equal probability. Tube rays
+start along the axis, with visibility sampled on the projected strip and
+end cap at the receiving surface. Radiometric direct shadows also sample
+the area of a panel, so allow several samples for the penumbra.
+
+This implements one light-side bounce. Transmission along the connection
+keeps the camera estimator. Views using linked openings, volumetric
+transport, billboard cards or Gaussian splats keep the camera estimator
+throughout. The raster-matching `Scene` mode is separate.
 
 ## Physical lens
 

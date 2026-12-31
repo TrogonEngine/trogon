@@ -209,6 +209,9 @@ fn ref_walk(facet:GlassFacet,d:vec3<f32>,n:vec3<f32>,eta:f32,sheet:bool,
 // other forward blends just as primary_hit does for the guide buffers.
 // Zero on real-time and photon paths.
 var<private> deep_limit:u32;
+// The camera keeps ordinary blended meshes in its raster pass. Secondary
+// and film rays instead sample their coverage as a diffuse surface.
+var<private> trace_blends:bool;
 fn ref_hit(o: vec3<f32>, d: vec3<f32>, pixel: vec2<u32>, seed: u32, medium: u32) -> Hit {
     var distance = 0.0;
     for (var layer = 0u; layer < 24u && distance < RT_FAR; layer++) {
@@ -221,7 +224,7 @@ fn ref_hit(o: vec3<f32>, d: vec3<f32>, pixel: vec2<u32>, seed: u32, medium: u32)
         } else {
             let g = ref_glass(h);
             let accept=hash2(pixel,seed+layer*137u).x < mask.x;
-            if (g!=0u && medium==g) || ((g!=0u || deep_limit>0u) && accept) {return h;}
+            if (g!=0u && medium==g) || ((g!=0u || deep_limit>0u || trace_blends) && accept) {return h;}
         }
         distance = past_hit(h.t);
     }
@@ -335,6 +338,11 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
     let opaque = (rt_coverage[0] & 1u) == 0u;
     var distance = 0.0;
     var transmittance = vec3<f32>(1.0);
+#ifndef RAY_VOLUMES
+#ifndef REFERENCE_CONNECT
+    if frame.ray_splats!=0u {transmittance*=splat_transmittance(o,d,reach);}
+#endif
+#endif
     var entry = 0.0;
     for (var layer = 0u; layer < 24u && distance < reach; layer++) {
         let h = raw_trace(o+d*distance,d,reach-distance,opaque && channels==0u);
@@ -377,4 +385,23 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
         distance = past_hit(distance+h.t);
     }
     return transmittance;
+}
+
+// Packet effects share the ray coverage atlas. Each integrator stores a
+// copy of the particle hierarchy after its own output section.
+fn ray_effects(o:vec3<f32>,d:vec3<f32>,reach:f32,root:u32)->vec4<f32>{
+    var light=vec4<f32>(0.0);
+    var distance=0.0;
+    for(var i=0u;i<24u && distance<reach;i++){
+        let origin=o+distance*d;
+        let card=ray_card(origin,d,reach-distance,root);
+        if frame.ray_splats!=0u{
+            let length_to_hit=select(reach-distance,card.distance,card.distance>0.0);
+            light+=(1.0-light.a)*trace_splats(origin,d,length_to_hit);
+        }
+        if card.distance<=0.0 || light.a>=0.999 {break;}
+        light+=(1.0-light.a)*card.color;
+        distance=past_hit(distance+card.distance);
+    }
+    return light;
 }

@@ -29,6 +29,10 @@ type GIConfig struct {
 	// BurstProbeBudget temporarily raises the probe budget for a sweep
 	// after a major lighting change. Zero keeps the usual fixed budget.
 	BurstProbeBudget int
+	// ProxyBatchFrames combines the regular budgets for up to four frames
+	// of authored, rigid GI proxies. Zero or one schedules every frame.
+	// New volumes and lighting bursts always submit immediately.
+	ProxyBatchFrames int
 	// Cascades includes the near grid and up to three wider outdoor grids.
 	// Zero uses just the near grid. Authored room bounds take precedence.
 	Cascades int
@@ -68,6 +72,9 @@ func (c GIConfig) normalized() (GIConfig, error) {
 	if c.Sweeps < 1 || c.Sweeps > dynamicgi.MaxSweeps {
 		return c, fmt.Errorf("render: GI requires 1–%d sweeps", dynamicgi.MaxSweeps)
 	}
+	if c.ProxyBatchFrames < 0 || c.ProxyBatchFrames > 4 {
+		return c, fmt.Errorf("render: GI proxy batching requires 0–4 frames")
+	}
 	if c.ProbeBudget == 0 {
 		c.ProbeBudget = 32
 	}
@@ -89,6 +96,7 @@ type automaticGI struct {
 	src             dynamicgi.Sources
 	scene           *dynamicgi.Scene
 	remaining       int
+	deferredProbes  int
 	warned, active  bool
 	seed            *gfx.IrradianceVolume
 	poseRevision    uint64
@@ -124,6 +132,7 @@ func (g *automaticGI) stop() error {
 		}
 		g.scene = nil
 	}
+	g.deferredProbes = 0
 	g.remaining, g.active = 0, false
 	g.movedFrom, g.centers = nil, g.centers[:0]
 	g.lighting, g.work = giLighting{}, GIWork{}
@@ -145,6 +154,9 @@ func (r *Renderer) SetDynamicGI(config GIConfig) error {
 		return err
 	}
 	old := r.cfg.DynamicGI
+	if old.ProbeBudget != c.ProbeBudget {
+		r.autoGI.deferredProbes = 0
+	}
 	old.ProbeBudget = c.ProbeBudget
 	old.BurstProbeBudget = c.BurstProbeBudget
 	if c != old {
@@ -428,6 +440,15 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 		// these rigid meshes. Never bind their palettes or rebuild their BVH.
 		src.Positions, src.Skin, src.Deform = nil, nil, false
 		g.work.Authored = len(q.Instances)
+		vol := g.scene.Volume()
+		reuse := r.gi.filtered && r.gi.vol == vol && r.gi.version == vol.Version && !g.warned
+		budget = g.proxyBudget(c, budget, len(vol.SH), reuse)
+		g.work.ProbeBudget = budget
+		if budget == 0 {
+			p.Environment.Irradiance = vol
+			g.active = true
+			return nil
+		}
 		left, err := r.UpdateSceneGI(&q, g.scene, src, budget)
 		if err != nil {
 			return err
@@ -436,6 +457,7 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 		g.remaining, g.active, g.warned = left, true, false
 		return nil
 	}
+	g.deferredProbes = 0
 	instances, weights := p.Instances, p.Morphs
 	r.giPlays(p)
 	defer func() { p.Instances, p.Morphs = instances, weights }()

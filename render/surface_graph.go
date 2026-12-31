@@ -22,6 +22,7 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 	num := func(f float32) string { return strconv.FormatFloat(float64(f), 'e', -1, 32) }
 	var code strings.Builder
 	leaves := map[string]string{
+		"field_distance": "field_distance(in.world)", "field_shadow": "field_sun", "field_ao": "field_ambient",
 		"mask_g": "occ_tex.g", "mask_b": "occ_tex.b", "mask_a": "occ_tex.a",
 		"u": "surface_uv0.x", "v": "surface_uv0.y", "world_x": "in.world.x", "world_y": "in.world.y", "world_z": "in.world.z",
 		"surface_x": "geometric.x", "surface_y": "geometric.y", "surface_z": "geometric.z",
@@ -114,6 +115,11 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		return out + ")"
 	}
 	for i, tex := range []string{"base_color_tex", "metal_rough_tex", "normal_tex", "occlusion_tex", "emissive_tex"} {
+		// The field has its own world-space coordinates and filtering.
+		if i == 3 && s.Field != nil {
+			src = strings.ReplaceAll(src, "textureSample(occlusion_tex, material_sampler, lit_uv(in, 3u))", "vec4<f32>(1.0)")
+			continue
+		}
 		// Lightmap charts always use UV1 without material-space remapping.
 		if s.DirectionalLightmap && i >= 3 {
 			continue
@@ -146,6 +152,11 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		return "", err
 	}
 	helpers += more.helpers
+	if s.Field != nil {
+		helpers += "\n" + surfaceFieldCode(s.Field)
+		more.graph += "let field_sun = field_shadow(in.world,geometric,-frame.sun_dir.xyz);\nlet field_ambient = field_ao(in.world,geometric);\nocclusion *= field_ambient;\n"
+		src = strings.Replace(src, "let sun_l = -frame.sun_dir.xyz;", "sun_focus *= field_sun;\n    let sun_l = -frame.sun_dir.xyz;", 1)
+	}
 	pre += more.pre
 	body := more.graph + code.String() + late
 	return strings.NewReplacer("// @surface_helpers", helpers, "// @surface_uv", pre, "// @surface_graph", body, "// @surface_lobes", more.lobes, "// @surface_style", style).Replace(src), nil

@@ -334,11 +334,12 @@ func (r *Renderer) captureWater(ctx *gfx.PassContext) error {
 			if j > 0 {
 				m = m.local[j-1]
 			}
-			if err := m.capture(r, ctx, t.puddleLevels[j], mgl32.Vec3{}); err != nil {
+			if err := m.capture(r, ctx, t.puddleLevels[j], mgl32.Vec3{}, nil); err != nil {
 				return err
 			}
 		}
 	}
+	tested := false
 	for _, water := range r.batches {
 		m, ok := r.material(water.material)
 		if !ok || m.mirror == nil || water.count == 0 {
@@ -352,14 +353,19 @@ func (r *Renderer) captureWater(ctx *gfx.PassContext) error {
 			prepared = true
 		}
 		mirror := m.mirror
-		if err := mirror.capture(r, ctx, level, mgl32.Vec3{}); err != nil {
+		var visibility *mirrorVisibility
+		if !tested {
+			visibility = r.testMirror(ctx, water, m)
+			tested = visibility != nil
+		}
+		if err := mirror.capture(r, ctx, level, mgl32.Vec3{}, visibility); err != nil {
 			return err
 		}
 		for i, q := range mirror.reaches {
 			if q.from.Width == 0 {
 				break
 			}
-			if err := mirror.local[i].capture(r, ctx, level, q.plane); err != nil {
+			if err := mirror.local[i].capture(r, ctx, level, q.plane, nil); err != nil {
 				return err
 			}
 		}
@@ -367,7 +373,16 @@ func (r *Renderer) captureWater(ctx *gfx.PassContext) error {
 	return nil
 }
 
-func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, plane mgl32.Vec3) error {
+// A long quay or a flat island can cross the reflected camera's bounding
+// sphere test while lying entirely outside the oblique clip volume. Project
+// the padded world box onto all six planes, including the waterline.
+func (f *instanceCamera) seesBox(box shadowBox) bool {
+	n := f.near.Vec3()
+	radius := abs32(n[0])*box.half[0] + abs32(n[1])*box.half[1] + abs32(n[2])*box.half[2]
+	return n.Dot(box.center)+f.near[3] >= -radius && box.intersects(&f.planes)
+}
+
+func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, plane mgl32.Vec3, visibility *mirrorVisibility) error {
 	cam, err := m.camera(r, ctx.ViewIndex)
 	if err != nil {
 		return err
@@ -386,19 +401,39 @@ func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, 
 		return err
 	}
 	c := ctx.Cmds
-	c.BeginPass(gfx.RenderPassDesc{Label: "ocean.reflection", Width: m.size, Height: m.size / 2, Color: gfx.ColorAttachment{Target: m.color}, HasDepth: true, Depth: gfx.DepthAttachment{Target: m.depth, Clear: gfx.DepthClearReverseZ}})
+	depth := gfx.DepthAttachment{Target: m.depth, Clear: gfx.DepthClearReverseZ}
+	if visibility != nil {
+		visibility.prime(c, m)
+		depth.Load = gfx.LoadKeep
+	}
+	c.BeginPass(gfx.RenderPassDesc{Label: "ocean.reflection", Width: m.size, Height: m.size / 2, Color: gfx.ColorAttachment{Target: m.color}, HasDepth: true, Depth: depth})
 	c.SetBindGroup(0, cam.group)
 	c.SetBindGroup(1, group)
 	m.blended = m.blended[:0]
+	// The reflected camera has its own wider projection and oblique near
+	// plane. Test against that projection, never the main camera.
+	frustum := cameraFrustum(f.ViewProj, false)
 	for index, b := range r.batches {
 		mat, mesh, ok := r.batchObjects(b)
 		if !ok || waterShader(mat.lit.Shader) {
 			continue
 		}
+		_, _, rigid := r.RigidBounds(b.mesh)
+		cull := rigid && !r.cfg.NoInstanceCulling && !r.resident.indirect(b) && mat.rigid && mat.margin == 0 && !mat.customVertex
+		reflects := func(i int32) bool {
+			in := &ctx.Packet.Instances[i]
+			if !in.ReflectInWater {
+				return false
+			}
+			if !cull || !affineShadow(&in.Transform) {
+				return true
+			}
+			return frustum.seesBox(casterBox(&in.Transform, mesh))
+		}
 		if mat.blend {
 			for j := range b.count {
 				i := r.order[b.first+j]
-				if !ctx.Packet.Instances[i].ReflectInWater {
+				if !reflects(i) {
 					continue
 				}
 				z := f.View.Mul4x1(r.spheres[i].Vec3().Vec4(1))[2]
@@ -410,7 +445,7 @@ func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, 
 		// its instances have been selected for reflection.
 		bound := false
 		for i, end := b.first, b.first+b.count; i < end; {
-			if !ctx.Packet.Instances[r.order[i]].ReflectInWater {
+			if !reflects(r.order[i]) {
 				i++
 				continue
 			}
@@ -429,7 +464,8 @@ func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, 
 			}
 			run := b
 			run.first = i
-			for i < end && ctx.Packet.Instances[r.order[i]].ReflectInWater {
+			i++ // the first instance already passed the reflected frustum
+			for i < end && reflects(r.order[i]) {
 				i++
 			}
 			run.count = i - run.first

@@ -184,7 +184,7 @@ func TestSceneLiveOptions(t *testing.T) {
 	p := scenePacket(t, r, 1024)
 	p.Sun.Shadows = true
 	scene := NewScene(p)
-	for _, o := range []SceneOptions{{}, {GPUInstances: true, GPUShadowCulling: true, GPUShadowInvalidation: true, VirtualShadows: true, GPUClusters: true, RedrawOnChange: true}, {AdaptiveInstances: true, GPUShadowCulling: true}, {}} {
+	for _, o := range []SceneOptions{{}, {GPUInstances: true, GPUShadowCulling: true, GPUShadowInvalidation: true, VirtualShadows: true, GPUClusters: true, RedrawOnChange: true}, {AdaptiveInstances: true, GPUShadowCulling: true}, {ScreenBounce: .35, DeepTransparency: true}, {}} {
 		if err := r.SetSceneOptions(o); err != nil || o != r.SceneOptions() {
 			t.Fatal(err, r.SceneOptions())
 		}

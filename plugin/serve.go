@@ -27,8 +27,8 @@ type Handler func(operation uint32, payload []byte) ([]byte, error)
 func Serve(in io.Reader, out io.Writer, handle Handler) error {
 	order := binary.LittleEndian
 	w := bufio.NewWriter(out)
+	var header [16]byte
 	for started := false; ; started = true {
-		var header [16]byte
 		if _, err := io.ReadFull(in, header[:]); err != nil {
 			return err
 		}

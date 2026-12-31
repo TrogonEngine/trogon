@@ -534,7 +534,9 @@ func (buf *mixedBuffers) draw(r *Renderer, ctx *gfx.PassContext, groups []mixedG
 			c.SetVertexBuffer(0, g.mesh.vbuf, 0)
 			c.SetVertexBuffer(1, buf.output, vertexOffset)
 			c.SetIndexBuffer(g.mesh.ibuf, gfx.IndexUint32, 0)
+			r.materialRate(c, g.mat, true)
 			c.DrawIndexedIndirect(buf.args, offset)
+			r.materialRate(c, g.mat, false)
 		}
 	}
 	c.EndPass()

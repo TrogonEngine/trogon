@@ -13,9 +13,16 @@ import (
 // One extra atlas layer holds both lights, independent of cascade count.
 // Lamps share the tiles that the sun and the moon leave.
 const (
-	glassPerLight = 4
+	glassPerLight = 8
 	glassTiles    = 2 * glassPerLight
 )
+
+func (r *Renderer) glassBudget() int {
+	if r.cfg.DeepTransparency {
+		return glassPerLight
+	}
+	return 4
+}
 
 type glassTargets struct {
 	shadowUniforms
@@ -36,11 +43,10 @@ type glassPane struct {
 	material    *material
 }
 
-// The colour and path length are constant across an untextured flat sheet.
-// Keep ordinary coverage for varying alpha, solids and deformed geometry.
-func glassCaster(b batch, m *material, mesh *mesh) bool {
+// Only sheets with a known colour or a projected texture can use a tile.
+func (r *Renderer) glassCaster(b batch, m *material, mesh *mesh) bool {
 	return m.glass != nil && !m.glass.packed && m.glass.words[2] >= 0 &&
-		m.rayMaps.BaseColor == 0 && !m.virtualBase && !m.customVertex && m.lit.Shader == LitShader &&
+		(m.rayMaps.BaseColor == 0 || mesh.sheet != nil && r.glassMaps.offset(m.rayMaps.BaseColor) != 0) && !m.virtualBase && !m.customVertex && m.lit.Shader == LitShader &&
 		!mesh.extra && !mesh.dynamic && mesh.joints == 0 && !b.morphed && !b.fading &&
 		(mesh.half[0] == 0 || mesh.half[1] == 0 || mesh.half[2] == 0)
 }
@@ -104,7 +110,7 @@ lights:
 		first := total
 		for _, b := range r.depthBatches {
 			m, mesh, ok := r.batchObjects(b)
-			if !ok || m.noCast || !glassCaster(b, m, mesh) {
+			if !ok || m.noCast || !r.glassCaster(b, m, mesh) {
 				continue
 			}
 			for j := range b.count {
@@ -116,7 +122,7 @@ lights:
 				}
 				// Overflow uses the original coverage pass for the whole
 				// light, independent of the order in which panes arrived.
-				if total-first == glassPerLight {
+				if total-first == r.glassBudget() {
 					total = first
 					continue lights
 				}
@@ -127,6 +133,7 @@ lights:
 				f.GlassProj[total] = vp
 				// The smallest tile has the largest texels.
 				f.GlassTint[total] = sheetTransmission(m, normal, in, dir.Vec3()).Vec4(sheetBias(vp, normal, dir.Vec3(), radius, tile))
+				r.projectGlass(total, m, mesh, in)
 				draw := b
 				draw.first, draw.count = slot, 1
 				t.glass.draws[total] = draw
@@ -193,13 +200,13 @@ func lampSheet(lamp mgl32.Vec3, mesh *mesh, model *mgl32.Mat4, tile float32) (vp
 func (r *Renderer) fitLampGlass(t *viewTargets, p *gfx.FramePacket) error {
 	f, g := &r.frame, &t.glass
 	first := int(f.GlassInfo[0] + f.GlassInfo[1])
-	if len(g.lamps) == 0 || first == glassTiles {
+	if len(g.lamps) == 0 || first == 2*r.glassBudget() {
 		return nil
 	}
 	g.panes = g.panes[:0]
 	for _, b := range r.depthBatches {
 		m, mesh, ok := r.batchObjects(b)
-		if !ok || m.noCast || !glassCaster(b, m, mesh) {
+		if !ok || m.noCast || !r.glassCaster(b, m, mesh) {
 			continue
 		}
 		for j := range b.count {
@@ -210,7 +217,7 @@ func (r *Renderer) fitLampGlass(t *viewTargets, p *gfx.FramePacket) error {
 	if len(g.panes) == 0 {
 		return nil
 	}
-	if err := g.ensure(r, "glass", glassTiles); err != nil {
+	if err := g.ensure(r, "glass", 2*r.glassBudget()); err != nil {
 		return err
 	}
 	total := first
@@ -228,12 +235,13 @@ lamps:
 			if !ok {
 				continue
 			}
-			if total == glassTiles || total-start == glassPerLight {
+			if total == 2*r.glassBudget() || total-start == r.glassBudget() {
 				total = start
 				continue lamps
 			}
 			f.GlassProj[total] = vp
 			f.GlassTint[total] = sheetTransmission(pane.material, sheetNormal(pane.mesh, in), in, toward.Normalize()).Vec4(bias)
+			r.projectGlass(total, pane.material, pane.mesh, in)
 			g.draws[total] = pane.batch
 			g.draws[total].first, g.draws[total].count = pane.slot, 1
 			total++

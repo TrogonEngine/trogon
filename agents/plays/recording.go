@@ -98,7 +98,7 @@ func (r Recording) Play(app *core.App) error {
 		}
 		if ok, err := t.Met(g); err != nil || !ok {
 			if err == nil {
-				err = fmt.Errorf("plays: at the end %s, want %s %s", t.Unmet(), t.src.Op, t.src.Value)
+				err = fmt.Errorf("plays: at the end %s, want %s %s", t.Unmet(), r.Expect[i].Op, r.Expect[i].Value)
 			}
 			errs = append(errs, err)
 		}

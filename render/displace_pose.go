@@ -17,8 +17,9 @@ type displacedRest struct {
 }
 
 type displacedPose struct {
-	joints []mgl32.Mat4
-	active []byte
+	revision uint64
+	joints   []mgl32.Mat4
+	active   []byte
 }
 
 // displacedPrior is the pose of the frame before, while it differs from this
@@ -94,8 +95,19 @@ func (d *displacedDraw) updatePose(r *Renderer, p *gfx.FramePacket, i int, m *me
 			active = rayActive(state.state, scratch.data)
 		}
 	}
-	if d.pose != nil && d.base.mesh != nil && slices.Equal(d.pose.joints, joints) && slices.Equal(d.pose.active, active) {
+	var revision uint64
+	if stream := m.deformation; stream != nil {
+		revision = stream.live.revision
+	}
+	if d.pose != nil && d.pose.revision == revision && d.base.mesh != nil && slices.Equal(d.pose.joints, joints) && slices.Equal(d.pose.active, active) {
 		return true, nil
+	}
+	// A stream has the same fixed topology and UVs as its rest mesh.
+	// Use its host mirror, lazily evaluated once per revision even on GPU.
+	if stream := m.deformation; stream != nil && revision != 0 {
+		copyRest := *rest
+		copyRest.vertices = wordsOf(stream.live.host())
+		rest = &copyRest
 	}
 	vertices := rest.pose(joints, active, m.morphs != nil && m.morphs.baked != nil)
 	if len(vertices) == 0 {
@@ -121,7 +133,7 @@ func (d *displacedDraw) updatePose(r *Renderer, p *gfx.FramePacket, i int, m *me
 		d.levels, d.raised = nil, false
 	}
 	d.base = b
-	d.pose = &displacedPose{joints: slices.Clone(joints), active: slices.Clone(active)}
+	d.pose = &displacedPose{revision: revision, joints: slices.Clone(joints), active: slices.Clone(active)}
 	d.epoch, d.changed = 0, true
 	r.Defer(d.group.Resource())
 	d.group = 0

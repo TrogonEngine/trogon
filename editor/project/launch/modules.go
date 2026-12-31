@@ -45,6 +45,9 @@ func RendererPages() []module.Page {
 			number("pixel_lights", "Local lights per pixel", "Bound the number of lights evaluated on each surface, particle and decal.", "", "All lights in the cluster", 8, 16, 32, 64, 128),
 			toggle("optical_blend", "Order-independent transparency", "Mix overlapping glass, hair and smoke in one HDR buffer. Explicit layer ordering takes priority.", false),
 			toggle("adaptive_instances", "Adaptive instance culling", "Choose GPU visibility for large batches when many objects are offscreen. GPU instance culling forces it on.", true),
+			number("screen_bounce", "Screen-space bounce (%)", "Gather diffuse light from nearby visible surfaces. Start at 35 percent.", "", "Off", 15, 35, 50, 75, 100, 150, 200),
+			toggle("deep_transparency", "Extra transparent layers", "Double the layer limits for glass shadows, ordered transparency and pixel GI. Uses more GPU memory.", false),
+			toggle("transparent_shadows", "Transparent shadows in player", "Allow translucent surfaces to cast shadows at player launch. Extra layers enable textured glass shadows.", false),
 		}},
 		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
 			toggle("hardware_ray_queries", "Hardware ray queries", "Use native traversal when available, with compute fallback.", false),
@@ -128,6 +131,9 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			r.NoBackgroundPrewarm = !fields["prewarm"].Value.(bool)
 			r.LocalLights = fields["local_lights"].Value.(int)
 			r.OrderIndependentTransparency = fields["optical_blend"].Value.(bool)
+			r.ScreenBounce = float32(fields["screen_bounce"].Value.(int)) / 100
+			r.DeepTransparency = fields["deep_transparency"].Value.(bool)
+			r.TransparentShadows = fields["transparent_shadows"].Value.(bool)
 			r.PixelLights = fields["pixel_lights"].Value.(int)
 			r.GPUClusters = fields["gpu_clusters"].Value.(bool)
 			r.VirtualShadows = fields["virtual_shadows"].Value.(bool)
