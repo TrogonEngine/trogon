@@ -19,6 +19,9 @@ type Saved struct {
 	animations entity.Library
 }
 
+// AnimationNames lists the prepared clip dependencies for checkpoints.
+func (s *Saved) AnimationNames() []string { return s.animations.Names() }
+
 // ReadSaved reads the scene name of the project in root for playing. Unlike
 // [Open] it keeps no document and writes nothing, so the project may be in a
 // folder that can only be read, or open in Studio with unsaved edits. It

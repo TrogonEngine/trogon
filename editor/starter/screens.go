@@ -132,7 +132,7 @@ func (g *game) change(a *core.App, name string) error {
 	if err != nil {
 		return err
 	}
-	digest, err := g.sourceDigest(name)
+	digest, err := g.sourceDigest(name, s.AnimationNames())
 	if err != nil {
 		return err
 	}

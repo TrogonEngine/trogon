@@ -3,6 +3,8 @@ package entity
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
@@ -12,6 +14,16 @@ import (
 // Library contains shared, immutable clips for one scene. Resolve every
 // link before starting the scene so a missing file cannot interrupt Play.
 type Library map[string]*Animation
+
+// Names returns the clip names in a stable order for dependency tracking.
+func (lib Library) Names() []string { return slices.Sorted(maps.Keys(lib)) }
+
+func (p *Player) Names() []string {
+	if p == nil {
+		return nil
+	}
+	return p.clips.Names()
+}
 
 func Prepare(st world.Store, read func(string) (Clip, error)) (Library, error) {
 	if _, ok := st.Types().ByID(gameplay.AnimationComponentID); !ok {
@@ -119,7 +131,7 @@ func (p *Player) Step(st world.Store, rate int) error {
 		frame := ticks * uint64(a.fps) / uint64(rate)
 		if link.Loop {
 			frame %= uint64(a.frames)
-		} else if last := uint64(a.frames-1); frame >= last {
+		} else if last := uint64(a.frames - 1); frame >= last {
 			// A high frame rate can jump past the last key. Apply it once,
 			// then let gameplay take control of the animated fields.
 			if ticks > 0 && (ticks-1)*uint64(a.fps)/uint64(rate) >= last {

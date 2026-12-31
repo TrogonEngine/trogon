@@ -299,7 +299,7 @@ func (g *game) Init(a *core.App) error {
 	if err != nil {
 		return err
 	}
-	if g.sceneDigest, err = g.sourceDigest(g.scene); err != nil {
+	if g.sceneDigest, err = g.sourceDigest(g.scene, s.AnimationNames()); err != nil {
 		return err
 	}
 	resume := g.checkpoint != nil && g.checkpoint.resume != nil

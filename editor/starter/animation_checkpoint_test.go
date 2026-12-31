@@ -36,7 +36,7 @@ func TestAnimationCheckpoint(t *testing.T) {
 	session, err := (checkpointPaths{output: target}).open(true, false)
 	check(err)
 	g := &game{root: root, scene: project.FirstScene, checkpoint: session}
-	g.sceneDigest, err = g.sourceDigest(g.scene)
+	g.sceneDigest, err = g.sourceDigest(g.scene, saved.AnimationNames())
 	check(err)
 	g.world, err = saved.Play(a)
 	check(err)
@@ -63,4 +63,17 @@ func TestAnimationCheckpoint(t *testing.T) {
 	check(err)
 	check(g.resumeCheckpoint(a, saved))
 	advance()
+	clip.FPS = 30
+	check(file.Save(root, "travel", clip, a.MustResource[*world.Types]()))
+	g.checkpoint.output = filepath.Join(t.TempDir(), "stale.mark")
+	if err := g.saveCheckpoint("stale"); err == nil {
+		t.Fatal("saved a checkpoint with a changed clip")
+	}
+	g.sceneDigest, err = g.sourceDigest(g.scene, saved.AnimationNames())
+	check(err)
+	check(a.DestroyWorld(g.world))
+	g.world = nil
+	if err := g.resumeCheckpoint(a, saved); err == nil {
+		t.Fatal("resumed a checkpoint with a changed clip")
+	}
 }
