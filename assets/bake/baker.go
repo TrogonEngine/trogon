@@ -807,6 +807,15 @@ func (b *Baker) ownOutputs(s *source) []manifestOutput {
 	return slices.DeleteFunc(slices.Clone(s.order), func(o manifestOutput) bool { return b.outIndex[o.GUID] != s })
 }
 
+// OutputSource returns the asset-root path of a known source or baked
+// sub-asset. It never opens a file or starts a bake.
+func (b *Baker) OutputSource(g assets.GUID) string {
+	if s := b.owner(g); s != nil {
+		return s.path
+	}
+	return ""
+}
+
 func (b *Baker) owner(g assets.GUID) *source {
 	b.mu.Lock()
 	defer b.mu.Unlock()
