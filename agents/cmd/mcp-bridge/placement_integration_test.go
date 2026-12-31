@@ -34,7 +34,12 @@ func TestBridgePlacement(t *testing.T) {
 			Arguments map[string]any
 		}
 	}
-	c.ok("cmd", "placement", map[string]any{"world": room, "placement": "stairs"}, &proposal)
+	var info struct{ Inputs []placement.Parameter }
+	c.ok("cmd", "placement", map[string]any{"world": room, "placement": "stairs", "describe": true}, &info)
+	if len(info.Inputs) != 4 || info.Inputs[0].Default != float64(4) {
+		t.Fatal(info)
+	}
+	c.ok("cmd", "placement", map[string]any{"world": room, "placement": "stairs", "inputs": map[string]any{"count": 6}}, &proposal)
 	if proposal.Status != "validated" || proposal.Preview.Applied || !proposal.Preview.DryRun || proposal.Apply.Name != "cmd" {
 		t.Fatal(proposal)
 	}
@@ -48,11 +53,11 @@ func TestBridgePlacement(t *testing.T) {
 	}
 	var result agent.BatchResult
 	c.ok("cmd", "batch", proposal.Apply.Arguments, &result)
-	if !result.Applied || result.Spawned != 4 || count() != 4 {
+	if !result.Applied || result.Spawned != 6 || count() != 6 {
 		t.Fatal(result)
 	}
 	c.ok("cmd", "batch", proposal.Apply.Arguments, &result)
-	if !result.Replayed || count() != 4 {
+	if !result.Replayed || count() != 6 {
 		t.Fatal("repeated application duplicated objects")
 	}
 }
