@@ -140,37 +140,55 @@ func (s *shape) distanceOne(p, q vec3, r float32) contact {
 	return contact{dist: d - r - s.radius, normal: n, point: madd(c2, n, s.radius)}
 }
 
+const segmentEpsilon = 1e-12
+
 // closestSegments returns the closest points of segments p1-q1 and p2-q2
 // (Ericson, Real-Time Collision Detection, 5.1.9).
 func closestSegments(p1, q1, p2, q2 vec3) (vec3, vec3) {
-	const eps = 1e-12
 	d1, d2, r := sub(q1, p1), sub(q2, p2), sub(p1, p2)
 	a, e, f := dot(d1, d1), dot(d2, d2), dot(d2, r)
 	var s, t float32
 	switch {
-	case a <= eps && e <= eps:
+	case a <= segmentEpsilon && e <= segmentEpsilon:
 		return p1, p2
-	case a <= eps:
-		t = clamp(f/e, 0, 1)
+	case a <= segmentEpsilon:
+		t = clampSegmentParam(f / e)
 	default:
 		c := dot(d1, r)
-		if e <= eps {
-			s = clamp(-c/a, 0, 1)
+		if e <= segmentEpsilon {
+			s = clampSegmentParam(-c / a)
 		} else {
 			b := dot(d1, d2)
 			denom := float32(a*e) - float32(b*b)
-			if denom > eps {
-				s = clamp((float32(b*f)-float32(c*e))/denom, 0, 1)
+			if denom > segmentEpsilon {
+				s = clampSegmentParam((float32(b*f) - float32(c*e)) / denom)
 			}
 			t = (float32(b*s) + f) / e
 			if t < 0 {
-				t, s = 0, clamp(-c/a, 0, 1)
+				t, s = 0, clampSegmentParam(-c/a)
 			} else if t > 1 {
-				t, s = 1, clamp((b-c)/a, 0, 1)
+				t, s = 1, clampSegmentParam((b-c)/a)
 			}
 		}
 	}
 	return madd(p1, d1, s), madd(p2, d2, t)
+}
+
+// Clamp a segment parameter to [0,1]. Comparisons avoid min/max in
+// the usual case. Match max(+0, min(1, x)) for -0 and, on overflow in
+// the projection, preserve the original handling of NaNs.
+func clampSegmentParam(x float32) float32 {
+	if x <= 0 {
+		return 0
+	}
+	if x >= 1 {
+		return 1
+	}
+	if x > 0 {
+		return x
+	}
+	// Only a NaN fails all three comparisons.
+	return clamp(x, 0, 1)
 }
 
 // Match only the canonical identity. A negative zero in a quaternion
