@@ -130,3 +130,26 @@ func TestLookValidation(t *testing.T) {
 		t.Errorf("set atlas: %v, %v", err, e.Sources[0].Look.Atlas)
 	}
 }
+
+func TestEffectQuality(t *testing.T) {
+	e := texturedEffect()
+	l := &e.Sources[0].Look
+	l.Resolution, l.Lighting = "quarter", "adaptive"
+	sys, err := effects.New(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &gfx.FramePacket{}
+	sys.Append(p, effects.Play{}, 1, 0)
+	if p.Looks[0].Resolution != gfx.ParticleQuarter || p.Looks[0].Lighting != gfx.ParticleAdaptiveLights {
+		t.Fatal(p.Looks)
+	}
+	l.Resolution = "invalid"
+	if e.Validate() == nil {
+		t.Fatal("bad resolution")
+	}
+	l.Resolution, l.Lighting = "", "invalid"
+	if e.Validate() == nil {
+		t.Fatal("bad lighting")
+	}
+}

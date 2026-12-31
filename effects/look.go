@@ -14,6 +14,9 @@ import (
 // Look is how a source's particles are shaded. The zero Look is a soft disc
 // that glows with its own colour.
 type Look struct {
+	// Resolution and Lighting select independent 3D sprite quality budgets.
+	Resolution string `json:"resolution,omitzero"` // full, half, quarter, adaptive
+	Lighting   string `json:"lighting,omitzero"`   // full, directional, ambient, adaptive
 	// Shader names one of the effect's Shaders or of [StockShaders]. Any other
 	// name must be added to the renderer by the program.
 	Shader string `json:"shader,omitzero"`
@@ -73,8 +76,15 @@ type Flipbook struct {
 // maxAtlas bounds a look's atlas columns and rows.
 const maxAtlas = 256
 
+var resolutionNames = []string{"full", "half", "quarter", "adaptive"}
+var lightingNames = []string{"full", "directional", "ambient", "adaptive"}
+
 func (l *Look) validate() error {
 	switch {
+	case l.Resolution != "" && !slices.Contains(resolutionNames, l.Resolution):
+		return fmt.Errorf("resolution: unknown %q", l.Resolution)
+	case l.Lighting != "" && !slices.Contains(lightingNames, l.Lighting):
+		return fmt.Errorf("lighting: unknown %q", l.Lighting)
 	case l.Blend != "" && l.Blend != Additive && l.Blend != Premultiplied && l.Blend != Unseen:
 		return fmt.Errorf("blend: unknown %q", l.Blend)
 	case l.Atlas[0] > maxAtlas || l.Atlas[1] > maxAtlas:
@@ -167,6 +177,8 @@ func (sys *System) AddShaders(to ...gfx.ParticleShaders) error {
 func (l *Look) index(p *gfx.FramePacket, textures func(string) gfx.TextureID) uint32 {
 	g := gfx.ParticleLook{Shader: gfx.ParticleShaderOf(l.Shader), Params: l.Params, Blend: l.blend(), Light: l.Light, Scatter: l.Scatter, Round: l.Round,
 		Atlas: l.Atlas, Soft: l.Soft, Heat: l.Heat, Flipbook: gfx.Flipbook(l.Flipbook)}
+	g.Resolution = gfx.ParticleResolution(max(0, slices.Index(resolutionNames, l.Resolution)))
+	g.Lighting = gfx.ParticleLighting(max(0, slices.Index(lightingNames, l.Lighting)))
 	if l.Texture != "" && textures != nil {
 		g.Texture = textures(l.Texture)
 	}
