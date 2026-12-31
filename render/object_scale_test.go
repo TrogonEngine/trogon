@@ -314,6 +314,11 @@ func TestPropVisibilityImage(t *testing.T) {
 	if bytes.Equal(before, after) {
 		t.Fatal("partial update did not move triangle")
 	}
+	r.cfg.AutoInstanceIndex = true
+	if !bytes.Equal(after, draw(false)) {
+		t.Fatal("rigid runs changed pixels compared with individual instances")
+	}
+	r.cfg.AutoInstanceIndex = false
 	if !bytes.Equal(after, draw(true)) {
 		t.Fatal("early culling changed the rendered image")
 	}
