@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"slices"
 	"time"
 
 	"github.com/trogonengine/trogon/editor/landreview"
@@ -24,9 +23,6 @@ func (d *landscapePanel) addShareRow(add func(string, string, func())) {
 func (d *landscapePanel) shareTerrain() error {
 	if err := d.preview(d.layers); err != nil {
 		return err
-	}
-	if len(d.layers) >= terrain.MaxLayers {
-		return errors.New("remove a layer before sharing")
 	}
 	e := d.e
 	m, ok := e.view.terrain()
@@ -48,7 +44,7 @@ func (d *landscapePanel) shareTerrain() error {
 	}
 	s := &sheet{name: "terrain-review", title: "Share terrain", note: "Sharing stops after one proposal or when you leave.", width: 740, back: d.show, dismiss: d.show}
 	s.leavePreview = func() { session.Close(); e.view.focus = focus; d.revert() }
-	rows := e.draftSharingRows(s, "terrain", session.Dir, "A local MCP client can read the unsaved terrain layers and nearby heights and biomes. It can propose new layers for your review.")
+	rows := e.draftSharingRows(s, "terrain", session.Dir, "A local MCP client can read the unsaved terrain layers and nearby heights and biomes. You can review changes, removals and new layers before keeping them.")
 	s.rows = func(string) []sheetRow { return rows }
 	s.animate = func(time.Time) bool {
 		select {
@@ -83,10 +79,10 @@ func (d *landscapePanel) shareTerrain() error {
 func (d *landscapePanel) reviewTerrain(s *sheet, p landreview.Proposal) {
 	s.side = true
 	s.note = p.Name
-	next := slices.Concat(d.layers, p.Additions)
+	next := p.Layers
 	showing := false
 	details := []sheetRow{}
-	for i, l := range p.Additions {
+	describe := func(label string, l terrain.Layer) {
 		note := fmt.Sprintf("%d m radius", l.Radius)
 		if l.Mode == "paint" {
 			note += " · " + l.Biome
@@ -103,7 +99,10 @@ func (d *landscapePanel) reviewTerrain(s *sheet, p landreview.Proposal) {
 			}
 			note = fmt.Sprintf("%s · %d m spacing · %s", asset, l.Spacing, note)
 		}
-		details = append(details, sheetRow{label: fmt.Sprintf("%d. %s", i+1, l.Mode), note: note, heading: true, raw: true})
+		if l.Disabled {
+			note = "Disabled · " + note
+		}
+		details = append(details, sheetRow{label: label + " · " + l.Mode, note: note, heading: true, raw: true})
 		for _, pt := range l.Points {
 			details = append(details, sheetRow{label: fmt.Sprintf("X %d   Z %d", pt.X, pt.Z), note: fmt.Sprintf("%d cm", pt.HeightCM), do: func() {
 				x, z := float32(pt.X), float32(pt.Z)
@@ -112,6 +111,23 @@ func (d *landscapePanel) reviewTerrain(s *sheet, p landreview.Proposal) {
 					d.e.redraw()
 				}
 			}})
+		}
+	}
+	for _, change := range p.Changes {
+		switch change.Action {
+		case "replace":
+			describe(fmt.Sprintf("Replace layer %d", change.Index), change.Before)
+			describe("With", change.After)
+		case "delete":
+			describe(fmt.Sprintf("Delete layer %d", change.Index), change.Before)
+		case "move":
+			describe(fmt.Sprintf("Move layer %d to %d", change.Index, change.To), change.After)
+		case "enable":
+			describe(fmt.Sprintf("Enable layer %d", change.Index), change.After)
+		case "disable":
+			describe(fmt.Sprintf("Disable layer %d", change.Index), change.After)
+		case "add":
+			describe(fmt.Sprintf("Add layer %d", change.Index), change.After)
 		}
 	}
 	s.rows = func(string) []sheetRow {

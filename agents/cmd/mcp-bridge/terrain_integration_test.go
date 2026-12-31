@@ -41,7 +41,7 @@ func TestBridgeTerrain(t *testing.T) {
 			t.Fatal(out.String())
 		}
 	}
-	if p := <-s.Pending; p.Name != "Bridge road" || len(p.Additions) != 1 || len(p.Additions[0].Points) != 2 {
+	if p := <-s.Pending; p.Name != "Bridge road" || len(p.Layers) != 1 || len(p.Layers[0].Points) != 2 {
 		t.Fatal(p)
 	}
 }
