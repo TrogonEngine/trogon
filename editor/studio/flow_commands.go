@@ -13,6 +13,7 @@ func flowCommands() []command {
 		{id: "code.component", label: "New Go component", group: "File", where: everywhere, run: (*studio).askNewComponent, off: (*studio).canNewComponent},
 		{id: "code.rescan", label: "Refresh Go components", group: "File", where: inScene, run: func(e *studio) { e.refreshComponents(true) }, off: (*studio).canNewComponent},
 		{id: "code.placement", label: "Go placement tools", group: "File", where: inScene, run: (*studio).placementTools, off: (*studio).canUsePlacements},
+		{id: "code.extensions", label: "Manage Go extensions", group: "File", where: inScene, run: (*studio).manageExtensions, off: (*studio).canManageExtensions},
 		{id: "code.workspaces", label: "Extension workspaces", group: "File", where: inScene, run: (*studio).chooseWorkspace, off: (*studio).canOpenWorkspace},
 		{id: "material.response", label: "Material response", group: "Edit", where: inScene, run: (*studio).editResponse, off: (*studio).canEditResponse},
 		{id: "geometry.streaming", label: "Inspect geometry streaming", group: "View", where: inScene, run: (*studio).geometryPanel, off: (*studio).canNewComponent},
