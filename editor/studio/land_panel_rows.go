@@ -40,7 +40,9 @@ func (d *landscapePanel) rows(string) []sheetRow {
 		} {
 			add(tool.label, "", func() { d.selectLayer(-1, tool.layer) })
 		}
+		add("Terrain streaming", d.profile.summary(), d.editProfile)
 		if d.e.userDir != "" {
+			add("Terrain profiles", "Personal", d.profiles)
 			add("Brush presets", "Personal", d.chooseBrush)
 		}
 		d.addShareRow(add)

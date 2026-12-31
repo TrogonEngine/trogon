@@ -394,6 +394,10 @@ Choose **Back to layers** to add a stroke or select an existing one. Later layer
 
 Choose **Save brush preset** to keep the current settings in your personal Studio folder. Give each preset a unique name. It remembers the radius, biome mask, next point height and any painting or planting settings. Control points and disabled state stay with the original layer. In any project, open **Terrain layers → Brush presets** and choose a name to start a fresh stroke. The scene stays unchanged until you draw and apply the draft.
 
+**Terrain streaming** takes three distances in metres. For example, `16 96 24` uses 16 m patches, draws ground up to 96 m from the camera and keeps collision within 24 m of a focus. Choose a power of two from 2 to 128 for the patch size. Drawing can extend 32 patches and collision 8. A zero distance turns that feature off.
+
+Use **Terrain profiles → Save current profile** to reuse those distances in another project. Choose a saved profile to preview it. It leaves your seed, roads, collision layer and strokes intact. Profiles and strokes share the draft undo history. **Apply to scene** records them together.
+
 Road and river brushes change the ground and its collision. Existing generated routes keep their paths. See [Landscape layers](../../worlds/docs/edits.md#landscape-layers) for limits and game configuration.
 
 #### Review a terrain proposal with an MCP client
