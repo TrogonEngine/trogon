@@ -22,6 +22,18 @@ type AnimationFile struct {
 
 func (a AnimationFile) Name() string { return a.name }
 
+// Check verifies that the clip being attached is the one last previewed.
+func (a AnimationFile) Check(dir string) error {
+	current, _, err := OpenAnimation(dir, a.name)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(a.data, current.data) {
+		return errors.New("animation changed on disk. Open it again before attaching")
+	}
+	return nil
+}
+
 func animationPath(name string) (string, error) {
 	if !compositionName.MatchString(name) {
 		return "", errors.New("use a clip name of up to 64 letters, digits, dashes or underscores")

@@ -156,8 +156,14 @@ func (d *clipDesk) rows(string) []sheetRow {
 		}
 	}
 	add("Apply frame to object", "One scene edit", run(d.apply))
+	if link := d.link(); link != "" {
+		add("Edit attached animation", link, run(func() error { return d.load(link) }))
+		add("Detach animation", link, run(func() error { return d.attach(false, true) }))
+	}
 	add("Open animation", d.file.Name(), func() { d.ask("Open animation", d.file.Name(), "Name under animations/ without .clip", d.load) })
 	if d.file.Name() != "" {
+		add("Play once on start", d.file.Name(), run(func() error { return d.attach(false, false) }))
+		add("Loop on start", d.file.Name(), run(func() error { return d.attach(true, false) }))
 		add("Save a copy", "", func() {
 			d.ask("Save a copy", "", "New clip name", func(name string) error {
 				a := d.file
