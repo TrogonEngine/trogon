@@ -207,7 +207,7 @@ func TestPresetRejectsUnsafeOrIncompatibleData(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"../bad", "a/b", `a\b`, ".", " ", strings.Repeat("a", 49)} {
-		if err := e.writePreset(name, nil); err == nil {
+		if err := e.writePreset(e.presetFolder(), name, nil); err == nil {
 			t.Fatal("accepted filename", name)
 		}
 	}

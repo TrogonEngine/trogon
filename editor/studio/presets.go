@@ -237,11 +237,11 @@ func presetFilename(name string) (string, error) {
 
 func (e *studio) presetFolder() string { return filepath.Join(e.userDir, "presets") }
 
-func (e *studio) presetFiles() ([]string, error) {
+func (e *studio) presetFiles(dir string) ([]string, error) {
 	if e.userDir == "" {
 		return nil, nil
 	}
-	entries, err := os.ReadDir(e.presetFolder())
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -258,7 +258,7 @@ func (e *studio) presetFiles() ([]string, error) {
 	return names, nil
 }
 
-func (e *studio) readPreset(name string) ([]byte, error) {
+func (e *studio) readPreset(dir, name string) ([]byte, error) {
 	if e.userDir == "" {
 		return nil, errors.New("no user settings directory")
 	}
@@ -266,10 +266,10 @@ func (e *studio) readPreset(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readPersonalFile(filepath.Join(e.presetFolder(), file))
+	return readPersonalFile(filepath.Join(dir, file))
 }
 
-func (e *studio) writePreset(name string, data []byte) error {
+func (e *studio) writePreset(dir, name string, data []byte) error {
 	if e.userDir == "" {
 		return errors.New("no user settings directory")
 	}
@@ -277,7 +277,6 @@ func (e *studio) writePreset(name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	dir := e.presetFolder()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
