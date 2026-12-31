@@ -84,7 +84,7 @@ func (t *receiverTargets) release(r *Renderer) {
 }
 
 func (r *Renderer) drawReceivers(ctx *gfx.PassContext) error {
-	t, c := r.cur, ctx.Cmds
+	t := r.cur
 	target := &t.receivers
 	if target.depth == 0 {
 		depth, err := r.dev.CreateTexture(&gfx.TextureDesc{Label: "decals.receivers", Width: t.bw, Height: t.bh, Format: gfx.DepthFormatDefault, Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemRenderTarget})
@@ -99,8 +99,15 @@ func (r *Renderer) drawReceivers(ctx *gfx.PassContext) error {
 		}
 		*target = receiverTargets{depth: depth, group: group}
 	}
-	c.BeginPass(gfx.RenderPassDesc{Label: "decals.receivers", HasDepth: true, Width: ctx.Width, Height: ctx.Height,
-		Depth: gfx.DepthAttachment{Target: target.depth, Load: gfx.LoadClear, Clear: gfx.DepthClearReverseZ}})
+	return r.drawFilteredDepth(ctx, target.depth, "decals.receivers", func(in *gfx.Instance) bool {
+		return r.decals.filter.Receiver(ctx.ViewIndex, *in)
+	})
+}
+
+func (r *Renderer) drawFilteredDepth(ctx *gfx.PassContext, depth gfx.TextureID, label string, include func(*gfx.Instance) bool) error {
+	t, c := r.cur, ctx.Cmds
+	c.BeginPass(gfx.RenderPassDesc{Label: label, HasDepth: true, Width: ctx.Width, Height: ctx.Height,
+		Depth: gfx.DepthAttachment{Target: depth, Load: gfx.LoadClear, Clear: gfx.DepthClearReverseZ}})
 	c.SetBindGroup(0, ctx.FrameGroup)
 	c.SetBindGroup(1, t.litGroup)
 	// Depth-only batches may merge unrelated materials. Split the original
@@ -113,7 +120,7 @@ func (r *Renderer) drawReceivers(ctx *gfx.PassContext) error {
 		start, end := b.first, b.first+b.count
 		bound := false
 		for i := start; i <= end; i++ {
-			if i < end && r.decals.filter.Receiver(ctx.ViewIndex, ctx.Packet.Instances[r.order[i]]) {
+			if i < end && include(&ctx.Packet.Instances[r.order[i]]) {
 				continue
 			}
 			if i > start {

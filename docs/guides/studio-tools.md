@@ -51,11 +51,73 @@ Each sequence of `inputs` starts at spawn. Hold each input for its listed number
 
 Local runs use Studio's built-in movement, collision primitives, gameplay graphs and linked `.tmod` scripts. They work offline. They do not render frames, load external terrain or collision assets, or run a custom Go game program. For game-specific rules and actions, use the [running game adapter](../../agents/GETTING_STARTED.md#connect-an-agent).
 
+### Run a continuous scenario
+
+To catch an error that takes several minutes to appear, save this example as `soak.json`. It exercises a scripted scene such as the lift for ten minutes of game time.
+
+```json
+{
+  "steps": [{"action": "idle", "ticks": 600, "expect": "running"}],
+  "repeat": 60
+}
+```
+
+```sh
+../bin/trogon-studio -project /path/to/game -playtest 3d -playtest-scenario soak.json > report.json
+```
+
+Use the same JSON as the arguments to `trogon_scenario` over MCP. Start with `trogon_inspect` for the actions and checks supported by the scene. For a platformer, try `{"steps":[{"action":"right","ticks":20,"expect":"moved"},{"action":"idle","ticks":60,"expect":"safe"}]}`. The `safe` check covers all ticks since spawn. A fall alone is a review item.
+
+The sequence starts at spawn once. Each cycle continues from the previous one. The optional `repeat` counts **total** cycles and defaults to one. The entire plan must fit in 256 steps and 216,000 ticks, one hour at 60 Hz. Studio validates the steps before starting. The CLI takes one JSON file up to 1 MiB and rejects combining it with `-playtest-ticks`.
+
+The first failed check or simulation error stops the run and gives the CLI a nonzero exit status. Read `findings[].step` for the one-based step in the expanded sequence, `tick` for the exact time, and `source` for script locations. Studio retries a finding from spawn and sets `unstable` if the result differs. The report's `test` object contains all planned steps, including any that never started. You can save that object as the next scenario file.
+
+### Check game state and keep regressions
+
+Name a check in `checks` and use it as a step's `expect`. The check reads public state at the end of that step. Use a JSON pointer such as `/player` or `/inventory/keys/0`. Use `eq` and `ne` for JSON values or `lt`, `le`, `gt` and `ge` for numbers. A missing field fails the check.
+
+```json
+{
+  "scene": "scenes/main.scene",
+  "mode": "3d",
+  "checks": {"playerPresent": {"at": "/player", "op": "eq", "value": "Player"}},
+  "steps": [{"action": "idle", "ticks": 60, "expect": "playerPresent"}],
+  "budget": {"frame_ms": 100, "heap_bytes": 268435456}
+}
+```
+
+Both budgets are optional. Saved scenes measure the slowest simulation tick and sample the process Go heap on the first and last tick and every 60 ticks. A budget failure stops the run. Use a single scenario to measure performance. To compare strategies, call `trogon_batch` with `{"agents":[{"name":"wait","scenario":{"steps":[{"action":"idle","ticks":60}]}},{"name":"jump","scenario":{"steps":[{"action":"jump","ticks":20}]}}]}`. Each of up to four named agents starts at spawn in its own simulation. Results follow request order.
+
+Place scenario JSON files or recorded `moves` files in `tests/play/`. Each file must contain exactly one of `steps` and `moves`. Optional `scene` and `mode` select the target for a plan. For plans without a mode the suite defaults to 3D. Use `-regressions -playtest 2d` for 2D.
+
+```sh
+../bin/trogon-studio -project /path/to/game -playtest 3d -playtest-scenario walk.json -playtest-save-failure
+../bin/trogon-studio -project /path/to/game -playtest 3d -playtest-scenario walk.json -playtest-record
+../bin/trogon-studio -project /path/to/game -regressions
+```
+
+`-playtest-save-failure` saves the inputs of a failed test and still exits with an error. Studio also offers **Save test** on a failed scenario. `-playtest-record` saves a passing plan with a state hash for each tick. Replay reports the first divergent tick. Record without budgets and keep the complete trace under the 1 MiB file limit. All saves create new files. MCP calls to the saved scene leave the project untouched.
+
 ### External MCP access
 
 Codex and Claude Code run outside Studio. Use **Live runtime** to play the game that's already running or **Saved scene** to work on a separate copy. You can register both servers. Both speak MCP over stdin and stdout. The external client controls which observations are sent to its provider.
 
 #### Live runtime
+
+Use the live bridge's `play` tool to run the same steps from the game's **current** position. For example, record a reference image after step two with the following arguments.
+
+```json
+{
+  "op": "scenario",
+  "scenario": {"steps": [{"action": "idle", "ticks": 10}, {"action": "right", "ticks": 20, "expect": "moved"}]},
+  "pictures": {"2": "walk-right"},
+  "record": true
+}
+```
+
+Restore the same starting state and omit `record` to compare with the reference. Picture keys count expanded steps from one. Live assertions read the game's public state. Use the saved scene for per-tick hashes. The bridge releases the controls when the sequence finishes. The player stays where the sequence left them.
+
+Live budgets cover the actions in this run. The runtime measures host frame intervals during each action and samples the Go heap at the action boundaries and once a second. The bridge checks those peaks after each block of up to 300 ticks and stops on a violation or a missing measurement. Startup, earlier actions and the wait between calls stay out of the calculation. Open **Client activity** or **Standalone game activity** and select an action for its measurements. The overview still shows the whole session.
 
 For a development build, put Studio and its bridge in the same directory. From the engine checkout, run these commands.
 
@@ -180,13 +242,15 @@ Try asking “Inspect the level, test the first gap, adjust the jump timing base
 | `trogon_profile` | Rank objects in the pinned scene at the current interactive tick. Replays accepted inputs in a separate copy to measure logic. |
 | `trogon_inspect` | Returns the current player state, available actions, checks, limits and bounded 2D platform and goal boxes. |
 | `trogon_step` | Holds an input, for example `{"action":"right","ticks":20,"expect":"moved"}`. Returns the updated state and a cumulative report. |
+| `trogon_scenario` | Runs a [continuous sequence](#run-a-continuous-scenario) from spawn in the pinned scene. Preserves interactive progress. |
+| `trogon_batch` | Runs up to four independent scenarios in parallel. Leaves interactive progress and the last report unchanged. |
 | `trogon_reset` | Reloads the saved scene and linked scripts, clearing the private session on success. |
 | `trogon_explore` | Searches automatically from spawn. Optional `ticks` sets the budget per seed. Interactive progress is preserved. |
-| `trogon_report` | Returns the last step or exploration report for this connection. |
+| `trogon_report` | Returns the last step, scenario or exploration report for this connection. |
 | `trogon_regressions` | Run this scene's saved regression tests and report each result, including the failure tick and source when available. |
 | `trogon_publish` | Replaces the latest report in the game host’s per-user cache for that project, scene and view. |
 
-Each step replays the accepted inputs against the same scene snapshot. A session allows 64 steps and 3,600 ticks at 60 Hz before reset. A failed expectation, simulation error, fall or goal ends an interactive attempt. A failed expectation describes the requested test. A missed goal during general exploration remains a review item. See `observations` for each completed step and `findings` for replay details.
+Each `trogon_step` call replays the accepted inputs against the same scene snapshot. Interactive play allows 64 steps and 3,600 ticks at 60 Hz before reset. A failed expectation, simulation error, fall or goal ends an interactive attempt. A failed expectation describes the requested test. A missed goal during general exploration remains a review item. See `observations` for each completed step and `findings` for replay details.
 
 To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../agents/GETTING_STARTED.md#connect-an-agent).
 
@@ -219,6 +283,8 @@ In shared Play, `studio_process` gives current heap usage, object count, garbage
 
 ### Diagnose the running engine
 
+In a shared 3D preview or standalone game, call `{"op":"profile","limit":1}` after a frame has rendered. The optional `ray_tracing` field reports the renderer's frame number, the current `hardware_requested` preference and the last frame's `traversal`. The value `hardware` means native ray queries ran, `compute` means the portable shader traced the rays, and `off` means neither path was active. Portable compute can run on the GPU. If you change graphics settings, wait for `ray_tracing.frame` to advance before comparing results. Saved scenes and renderers without this information omit the field.
+
 In a shared standalone game built with `editor/starter`, request `{"op":"history"}` to read `diagnosis` or `{"op":"profile","sort":"ram"}` to include referenced byte counts for the active world. The standalone scope is `standalone_game`. It also accepts asset grouping, object details, queries and pagination. A scene change or checkpoint restore starts a fresh analysis window and discards the previous timing sample.
 
 For a standalone recording, call `{"op":"profile","sample_ticks":60}` once, then poll `{"op":"profile","sort":"logic"}`. Wait for `remaining_ticks` to reach zero or disappear. A second start while a sample is running is rejected. Nothing advances while the clock is paused. Use the object's ID in a detail query for its current components and the most recent timings.
@@ -237,6 +303,25 @@ In shared Play or a shared starter game use the **play** tool for an engine time
 | `{"op":"profile","group_by":"system","sort":"p95","query":"FixedUpdate"}` | Simulation systems ordered by their P95 per frame. |
 | `{"op":"profile","group_by":"frame","sort":"work"}` | The slowest updates and draws, with the largest system in each frame. |
 | `{"op":"profile","group_by":"frame","sort":"alloc"}` | Frames with the most Go allocation bytes for the process. |
+| `{"op":"profile","group_by":"system","sort":"allocated"}` | Systems ranked by synchronous allocation bytes in the current window. Requires allocation tracking. |
+| `{"op":"profile","sort":"allocated"}` | Objects ranked by graph and script allocation bytes. First request `{"op":"profile","sample_ticks":120}` and wait for the sample to finish. |
+
+Read `go_runtime` under `game_process` or `studio_process` for a live host.
+System and frame pages carry it at the top level. It reports the Go version,
+goroutines, GOMAXPROCS, heap goal, cumulative GC assist CPU seconds, and
+upper bounds for the process-wide scheduler and GC pause p99 in nanoseconds.
+Empty and unbounded buckets are omitted. A Trogon runtime can also report
+`locked_wakeups` with the selected mode and cumulative direct and fallback
+counts. `idle_swept_spans` and `idle_freed_pages` count sweep work done
+during frame slack. These totals span scene changes.
+
+Check `go_runtime.allocation_tracking` before requesting `allocated`.
+Build the host with the Trogon Go fork and `-tags=trogonruntime` to enable
+it. Systems report `allocs` and `alloc_bytes`. Objects report
+`handler_allocs` and `handler_alloc_bytes` over the sampled ticks.
+Zero counts are omitted. These measure requested heap bytes on the executing
+goroutine. Child goroutines, stack storage and allocator padding are excluded.
+An enclosing system includes its handlers, so adding both totals double counts.
 
 System sorting supports `total`, `p95`, `p99`, `peak` (maximum per-frame total) and `worst` (time in the host's slowest frame). Use `peak_call_ns` for the longest individual call. Studio and starter profiling use exact process counters by default. If `diagnosis.exact_allocs` is absent, the frame allocation counters are approximate. Frame sorting supports `latest`, `work`, `period` and `alloc`. Query by system, plugin or stage. Frame queries match the leading system and frame number. The window moves between reads, so compare `diagnosis.first_frame` and `last_frame` when paginating. Omit sample, object and baseline parameters. Pinned scene replay has no host timeline.
 

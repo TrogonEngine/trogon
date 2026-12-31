@@ -335,12 +335,15 @@ func (b *bridge) callTool(params json.RawMessage) (*toolResult, *rpcError) {
 			}
 			b.eng.choose(list[0])
 		}
+		if method == "play.scenario" {
+			return b.runScenario(p.Arguments)
+		}
 		if method == "play.visual" {
 			return b.visual(p.Arguments)
 		}
 	}
 	if b.eng.attachDir != "" && !listed(liveMethods(), method) {
-		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "live play supports look, do, mark, back, try, release, history, profile, visual and edit"}
+		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "live play supports look, do, mark, back, try, release, history, profile, visual, scenario and edit"}
 	}
 	if p.Name == "cmd" && op == "preview" {
 		methods := b.eng.refreshCatalog()

@@ -316,6 +316,20 @@ func (m *Map) BlendGround(src gfx.MeshData, model mgl32.Mat4, depth float32) (gf
 	}, true)
 }
 
+// Only 256 channel values can reach BlendProjected. Decode each one
+// once, just as the texture encoder tabulates the opposite direction.
+var linearSRGB = func() (t [256]float32) {
+	for i := range t {
+		x := float64(i) / 255
+		if x <= .04045 {
+			t[i] = float32(x / 12.92)
+		} else {
+			t[i] = float32(math.Pow((x+.055)/1.055, 2.4))
+		}
+	}
+	return t
+}()
+
 // BlendProjected tints the base of a static mesh using a projected sRGB
 // surface and its elevation. Pass a virtualtexture.Projection's Sample.
 // Uncovered vertices retain their original colours.
@@ -323,16 +337,9 @@ func BlendProjected(src gfx.MeshData, model mgl32.Mat4, depth float32, sample fu
 	if sample == nil {
 		return gfx.MeshData{}, fmt.Errorf("terrain: missing projection")
 	}
-	linear := func(b uint8) float32 {
-		x := float64(b) / 255
-		if x <= .04045 {
-			return float32(x / 12.92)
-		}
-		return float32(math.Pow((x+.055)/1.055, 2.4))
-	}
 	return blendSurface(src, model, depth, func(x, z float32) (mgl32.Vec3, float32, bool) {
 		c, y, ok := sample(x, z)
-		return mgl32.Vec3{linear(c.R), linear(c.G), linear(c.B)}, y, ok
+		return mgl32.Vec3{linearSRGB[c.R], linearSRGB[c.G], linearSRGB[c.B]}, y, ok
 	}, false)
 }
 

@@ -16,7 +16,10 @@ type StateCopy struct {
 	spawns   uint64
 	entities []copiedEntity
 	types    []*ComponentType
-	values   []core.Value // of the fields the mask stores, in schema order
+	// Every field of Transform is authored. A stored transform can be
+	// copied whole without packing its vectors and quaternion into Values.
+	transforms []Transform
+	values     []core.Value // stored fields of other components in schema order
 }
 
 type copiedEntity struct {
@@ -29,6 +32,7 @@ type copiedEntity struct {
 func (c *StateCopy) Take(s Store, m core.ClassMask) {
 	c.mask, c.spawns = m, s.SpawnCounter()
 	c.entities, c.types, c.values = c.entities[:0], c.types[:0], c.values[:0]
+	c.transforms = c.transforms[:0]
 	types := s.Types()
 	rd := newComponentReader(s, m)
 	for i := range s.Len() {
@@ -41,6 +45,10 @@ func (c *StateCopy) Take(s Store, m core.ClassMask) {
 				continue
 			}
 			c.types = append(c.types, ct)
+			if tr, ok := p.(*Transform); ok {
+				c.transforms = append(c.transforms, *tr)
+				continue
+			}
 			for k := range ct.schema.Fields {
 				if f := &ct.schema.Fields[k]; copied(f, m) {
 					v, _ := ct.GetField(p, f.ID)
@@ -61,8 +69,9 @@ func (c *StateCopy) Restore(s Store) error {
 	}
 	reserveEntities(s, len(c.entities))
 	types, values := c.types, c.values
+	transforms := c.transforms
 	for _, ce := range c.entities {
-		e, err := s.Spawn(ce.id)
+		e, err := spawnLoaded(s, ce.id, types[:ce.components])
 		if err != nil {
 			return err
 		}
@@ -72,6 +81,11 @@ func (c *StateCopy) Restore(s Store) error {
 				if p, err = s.Add(e, ct.ID()); err != nil {
 					return err
 				}
+			}
+			if tr, ok := p.(*Transform); ok {
+				*tr = transforms[0]
+				transforms = transforms[1:]
+				continue
 			}
 			for k := range ct.schema.Fields {
 				f := &ct.schema.Fields[k]

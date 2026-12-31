@@ -1,6 +1,7 @@
 package surfaces
 
 import (
+	"context"
 	"fmt"
 	"math"
 
@@ -101,7 +102,15 @@ type Lightmap struct{ Energy, Direction gfx.TextureData }
 // BakeLightmap rasterizes non-overlapping UV1 charts into a linear RGBM
 // atlas (peak 8), plus a signed directional response for normal mapping.
 func BakeLightmap(m *gfx.MeshData, size int, shade Irradiance) (Lightmap, error) {
+	return BakeLightmapContext(context.Background(), m, size, shade)
+}
+
+// BakeLightmapContext checks for cancellation between rows of a chart.
+func BakeLightmapContext(ctx context.Context, m *gfx.MeshData, size int, shade Irradiance) (Lightmap, error) {
 	var out Lightmap
+	if err := ctx.Err(); err != nil {
+		return out, err
+	}
 	if size < 4 || size > 4096 || shade == nil {
 		return out, fmt.Errorf("invalid bake size or sampler")
 	}
@@ -124,6 +133,9 @@ func BakeLightmap(m *gfx.MeshData, size int, shade Irradiance) (Lightmap, error)
 		a, b := t[1].Sub(t[0]), t[2].Sub(t[0])
 		det := cross(a, b)
 		for y := int(min(t[0][1], t[1][1], t[2][1])); float32(y) < max(t[0][1], t[1][1], t[2][1]); y++ {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			for x := int(min(t[0][0], t[1][0], t[2][0])); float32(x) < max(t[0][0], t[1][0], t[2][0]); x++ {
 				q := uv{float32(x) + .5, float32(y) + .5}.Sub(t[0])
 				u, v := cross(q, b)/det, cross(a, q)/det

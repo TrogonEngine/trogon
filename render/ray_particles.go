@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -13,6 +14,7 @@ import (
 // bindings depend on a changing population of short-lived particles.
 type rayParticles struct {
 	boltFirst int
+	treeBytes int
 	tree      bvhBuilder
 	cards     []gfx.Billboard
 	data      []byte
@@ -73,7 +75,13 @@ func rayEffectRandom(n uint32) float32 {
 // Mirror the analytic birth and trajectory used by cs_effects. Screen
 // depth collisions have no offscreen depth and use the uncollided path.
 func (a *rayParticles) emitter(r *Renderer, p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.Vec3) {
-	if e.Mesh != 0 || p.Tick < e.StartTick || e.Lifetime == 0 || e.Count == 0 || e.Count > gfx.MaxEmitterParticles {
+	if e.Mesh == 0 {
+		r.forEachEffect(p, e, eye, func(q gfx.Billboard) { a.add(p, q) })
+	}
+}
+
+func (r *Renderer) forEachEffect(p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.Vec3, visit func(gfx.Billboard)) {
+	if p.Tick < e.StartTick || e.Lifetime == 0 || e.Count == 0 || e.Count > gfx.MaxEmitterParticles {
 		return
 	}
 	elapsed := p.Tick - e.StartTick
@@ -88,7 +96,7 @@ func (a *rayParticles) emitter(r *Renderer, p *gfx.FramePacket, e *gfx.GPUEmitte
 	}
 	count := min(e.Count, uint32(math.Ceil(float64(ratio*float32(e.Count)))))
 	solids, nsolids := r.effectSolids(p, e)
-	premultiplied := lookOf(p, &gfx.Billboard{Look: e.Look}).Blend == gfx.ParticlePremultiplied
+	premultiplied := e.Mesh == 0 && lookOf(p, &gfx.Billboard{Look: e.Look}).Blend == gfx.ParticlePremultiplied
 	for j := range count {
 		seed := e.Seed + j*7
 		if e.Ribbon {
@@ -126,7 +134,7 @@ func (a *rayParticles) emitter(r *Renderer, p *gfx.FramePacket, e *gfx.GPUEmitte
 		pos, _ := effectWorldPath(pathAt, solids[:nsolids], life, t, e.Restitution)
 		q := gfx.Billboard{Position: pos, HalfSize: e.Start.Mul(1 - u).Add(e.End.Mul(u)), Color: e.Color, Look: e.Look}
 		q.Age, q.Seconds, q.Seed = u, t, .5*rayEffectRandom(seed)+.5
-		if !e.Ribbon {
+		if !e.Ribbon && !(e.Mesh != 0 && e.PreserveOpacity) {
 			if premultiplied {
 				q.Color = q.Color.Mul(1 - u)
 			} else {
@@ -142,7 +150,7 @@ func (a *rayParticles) emitter(r *Renderer, p *gfx.FramePacket, e *gfx.GPUEmitte
 				q.HalfSize[1] = length * .5
 			}
 		}
-		a.add(p, q)
+		visit(q)
 	}
 }
 
@@ -182,6 +190,9 @@ func (a *rayParticles) flatten(i uint32, r *Renderer, p *gfx.FramePacket) {
 	putU32(a.data[first+12:], uint32((len(a.data)-first)/4))
 }
 
+// Exclude any specular-motion records appended after the tree.
+func (a *rayParticles) payload() []byte { return a.data[:a.treeBytes] }
+
 func (r *Renderer) prepareRayParticles(p *gfx.FramePacket, t *viewTargets, v *gfx.View, index int) error {
 	t.rayParticles = 0
 	a := &r.rt.particles
@@ -200,6 +211,7 @@ func (r *Renderer) prepareRayParticles(p *gfx.FramePacket, t *viewTargets, v *gf
 		a.tree.build(4)
 		a.flatten(0, r, p)
 	}
+	a.treeBytes = len(a.data)
 	pixels := r.traceBytes(t.bw, t.bh)
 	if len(a.data) > 0 {
 		t.rayParticles = uint32(pixels / 4)
@@ -233,4 +245,64 @@ func (r *Renderer) prepareRayParticles(p *gfx.FramePacket, t *viewTargets, v *gf
 		return r.dev.WriteBuffer(t.rtOut, pixels, a.data)
 	}
 	return nil
+}
+
+// SnapshotMeshEmitters expands the current analytic mesh particles into
+// rigid instances for reflections, shadows and path tracing. Pass the
+// result to Render in place of the source packet. The first view chooses
+// distance LOD. The input is unchanged and other arrays are shared.
+// Effects requiring screen collisions, smoke feedback or child impacts stay
+// on the GPU, since they cannot be reconstructed from the clock alone.
+func (r *Renderer) SnapshotMeshEmitters(p *gfx.FramePacket) (*gfx.FramePacket, error) {
+	if p == nil || len(p.Views) == 0 {
+		return nil, fmt.Errorf("render: particle snapshot needs a view")
+	}
+	var next *gfx.FramePacket
+	for i := range p.GPUEmitters {
+		e := &p.GPUEmitters[i]
+		if e.Mesh == 0 || e.DepthCollision || e.SmokeDrag > 0 || e.Impact.Limit > 0 {
+			if next != nil {
+				next.GPUEmitters = append(next.GPUEmitters, *e)
+			}
+			continue
+		}
+		if next == nil {
+			copyPacket := *p
+			next = &copyPacket
+			next.Instances = slices.Clone(p.Instances)
+			next.GPUEmitters = slices.Clone(p.GPUEmitters[:i])
+			next.Revision = 0
+		}
+		if _, err := r.emitter(p, e); err != nil {
+			return nil, err
+		}
+		m, _ := r.meshes.Get(meshHandle(e.Mesh))
+		basis := e.MeshBasis
+		if basis == (mgl32.Mat3{}) {
+			basis = mgl32.Ident3()
+		}
+		eye := p.Views[0].View.Inv().Col(3).Vec3()
+		r.forEachEffect(p, e, eye, func(q gfx.Billboard) {
+			if q.HalfSize[0] <= 0 || q.HalfSize[1] <= 0 {
+				return
+			}
+			pose := basis.Mat4()
+			if speed := e.AngularVelocity.Len(); speed > 0 {
+				pose = mgl32.HomogRotate3D(speed*q.Seconds, e.AngularVelocity.Mul(1/speed)).Mul4(pose)
+			}
+			pose = pose.Mul4(mgl32.Scale3D(q.HalfSize[0], q.HalfSize[1], q.HalfSize[0]))
+			pose.SetCol(3, q.Position.Vec4(1))
+			for j := range m.submeshes {
+				mat := e.Material
+				if e.Submaterials[j] != 0 {
+					mat = e.Submaterials[j]
+				}
+				next.Instances = append(next.Instances, gfx.Instance{Mesh: e.Mesh, Material: mat, Submesh: uint32(j), Transform: pose, Color: q.Color, Channels: p.Environment.ParticleChannels})
+			}
+		})
+	}
+	if next == nil {
+		return p, nil
+	}
+	return next, nil
 }

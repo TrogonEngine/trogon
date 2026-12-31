@@ -88,7 +88,7 @@ func fillFogLamps(f *gpuFrame, lights []gfx.Light, limit int, reach float32) (so
 	var scores [MaxVolumetricLights]float32
 	for i := range lights {
 		l := &lights[i]
-		if !inFog(l) {
+		if !inFog(l) || uint8(f.EffectMasks[3])|unshared(l.Channels) == 255 {
 			continue
 		}
 		distance := l.Position.Sub(f.CameraPos.Vec3()).Len()

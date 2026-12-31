@@ -40,3 +40,9 @@ fn reconstruction_uv(uv: vec2<f32>) -> vec2<f32> {
 fn target_uv(p: vec2<f32>) -> vec2<f32> {
     return clamp(p, vec2<f32>(0.5), frame.viewport.xy - vec2<f32>(0.5)) * frame.target_size.zw;
 }
+
+// Both arguments are masks of excluded channels. Light flags in the
+// upper bits do not participate.
+fn direct_gain(excluded: u32, light: u32) -> f32 {
+    return select(1.0, 0.0, ((excluded | light) & 255u) == 255u);
+}

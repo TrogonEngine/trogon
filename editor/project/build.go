@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/trogonengine/trogon/editor/preview/gotool"
 )
 
 // Target describes a desktop, web or native mobile build.
@@ -41,6 +43,7 @@ func HostTarget() int {
 // Build makes a folder with a game that runs without Studio: the program and
 // the files of the project beside it.
 type Build struct {
+	PGO     string // optional CPU profile for go build
 	Root    string // the project
 	Program string // the folder of the Go main package
 	Name    string // of the game
@@ -179,7 +182,13 @@ func (b Build) compile(ctx context.Context, out string) error {
 	if b.Target.OS == "windows" {
 		flags += " -H=windowsgui" // no console window behind the game
 	}
-	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-trimpath", "-tags", "trogon_build_release", "-ldflags", flags, "-o", out, ".")
+	args := []string{"build", "-buildvcs=false", "-mod=readonly", "-trimpath", "-tags", "trogon_build_release", "-ldflags", flags, "-o", out}
+	if flag, err := gotool.PGO(b.PGO); err != nil {
+		return err
+	} else if flag != "" {
+		args = append(args, flag)
+	}
+	cmd := exec.CommandContext(ctx, gotool.Path(), append(args, ".")...)
 	cmd.Dir = b.Program
 	// A build that is stopped leaves its working files behind. Beside the
 	// program they go with the unfinished folder.
@@ -256,6 +265,8 @@ func gameFiles(files fs.FS) ([]string, error) {
 		case path.Dir(name) == "tools" && path.Ext(name) == ".tmod":
 			// Project transform tools only run in Studio. Keep game and mod scripts elsewhere.
 			return nil
+		case path.Ext(name) == ".pprof", path.Ext(name) == ".pgo":
+			return nil // private developer profiles
 		case strings.HasSuffix(name, ".screen.scenario.json"), path.Ext(name) == ".go" || slices.Contains([]string{"go.mod", "go.sum", "go.work", "go.work.sum"}, d.Name()):
 			return nil
 		}

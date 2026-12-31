@@ -536,6 +536,14 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	f.PixelLights = uint32(r.cfg.PixelLights)
 	f.WorkingSpace = uint32(r.cfg.WorkingSpace)
 	f.GamutCompression = r.cfg.GamutCompression
+	env := &p.Environment
+	f.EffectMasks = [4]uint32{uint32(unshared(env.WaterChannels)), uint32(unshared(env.ParticleChannels)), uint32(unshared(env.DecalLightChannels)), uint32(unshared(env.FogChannels))}
+	f.ScreenBounceGain = r.cfg.ScreenBounce
+	if v := env.ScreenBounce; v > 0 {
+		f.ScreenBounceGain = min(v, 2)
+	} else if v < 0 {
+		f.ScreenBounceGain = 0
+	}
 	f.View, f.Proj = view, proj
 	f.ViewProj = proj.Mul4(view)
 	f.InvProj = proj.Inv()

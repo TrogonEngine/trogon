@@ -265,3 +265,58 @@ func TestInCone(t *testing.T) {
 		}
 	}
 }
+
+// With rays switched off, the left half of the footprint transmits red
+// and a hole in the other half transmits the full spectrum.
+func TestTexturedGlassShadow(t *testing.T) {
+	const n = 128
+	s := newStage(t, n, n, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, DisableRayTracing: true, TransparentShadows: true})
+	needsCompute(t, s.r)
+	s.looksDown(6)
+	p := s.p
+	p.Environment = gfx.Environment{NoAO: true, NoContactShadows: true, NoBloom: true, Intensity: .00001}
+	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{1, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Shadows: true, Angle: -1, ShadowDistance: 20}
+	white := mgl32.Vec4{1, 1, 1, 1}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(plate()), Color: white, Transform: mgl32.Scale3D(2, 1, 3)}}
+	clear := s.settle(1)
+	pixels := make([]byte, 128*4)
+	for i := range 64 {
+		pixels[i*4], pixels[i*4+3] = 255, 255
+	}
+	tex, err := s.r.UploadTexture(&gfx.TextureData{Label: "stained glass", Width: 128, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{pixels}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{GlassIOR: 1, BaseColor: white}, Textures: gfx.MaterialTextures{BaseColor: tex}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := plate()
+	mapped := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: src.Indices}
+	for j := 0; j < len(src.Vertices); j += 6 {
+		q := src.Vertices[j:]
+		mapped.Vertices = append(mapped.Vertices, q[:6]...)
+		mapped.Vertices = append(mapped.Vertices, q[2]+.5, q[0]+.5, 0, 0, 1, 1)
+	}
+	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(mapped), Color: white, Material: mat, Transform: mgl32.Translate3D(-2, 2, 0).Mul4(mgl32.Scale3D(1.2, 1, 2.5))})
+	// Toggle after the mesh upload, as in the Studio viewport.
+	opts := s.r.SceneOptions()
+	opts.DeepTransparency = true
+	if err := s.r.SetSceneOptions(opts); err != nil {
+		t.Fatal(err)
+	}
+	tinted := s.settle(2)
+	if s.r.frame.GlassInfo[0] != 1 || s.r.frame.GlassUv[0][3] == 0 {
+		t.Fatal("missing projected glass", s.r.frame.GlassInfo)
+	}
+	for i, z := range []float32{-.55, .55} {
+		at := s.floorPixel(0, z)
+		a, b := around(clear, at, n, 1), around(tinted, at, n, 1)
+		if i == 0 {
+			a[1], a[2] = 0, 0
+		}
+		if a[0] < .1 || a.Sub(b).Len() > .045 {
+			t.Fatalf("glass shadow at %f, got %v want %v", z, b, a)
+		}
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/preview/control"
+	"github.com/trogonengine/trogon/editor/preview/gotool"
 )
 
 // LiveStatus describes the last build. Generation counts accepted replacements.
@@ -32,23 +33,29 @@ type LiveStatus struct {
 // address the current instance. Apply and ApplyChecked commit replacements.
 type Live struct {
 	core.BasePlugin
-	cfg       Config // desired configuration, protected by mu
-	source    string
-	restore   uint32
-	calls     sync.RWMutex
-	active    *instance
-	tasks     *core.TaskGroup
-	mu        sync.Mutex
-	status    LiveStatus
-	revision  uint64
-	changed   chan struct{}
-	pending   *proposal
-	stopBuild context.CancelFunc
+	cfg         Config // desired configuration, protected by mu
+	source      string
+	file        string
+	generate    func(context.Context) (LiveSource, error)
+	force       bool
+	helpers     map[string]helperWatch // owned by the builder
+	helperFiles gotool.EmbedIndex      // installed by the builder, read by watchers under mu
+	restore     uint32
+	calls       sync.RWMutex
+	active      *instance
+	tasks       *core.TaskGroup
+	mu          sync.Mutex
+	status      LiveStatus
+	revision    uint64
+	changed     chan struct{}
+	pending     *proposal
+	stopBuild   context.CancelFunc
 }
 
 type instance struct {
 	*Process
-	dir string // owned build directory, empty for the user's initial binary
+	dir         string // owned build directory, empty for the user's initial binary
+	fingerprint [32]byte
 }
 
 func (i *instance) close() error {
@@ -89,6 +96,37 @@ func NewLive(cfg Config, source string, restore uint32) (*Live, error) {
 	}, nil
 }
 
+// LiveSource holds one generated worker. Fingerprint identifies all of its
+// inputs except diagnostic positions. Zero disables reuse on a watched save.
+type LiveSource struct {
+	Source      []byte
+	Fingerprint [32]byte
+	Packages    gotool.EmbedIndex // absolute helper directories and their embedded files
+}
+
+// NewLiveFile watches one trusted Go file. generate returns a complete main
+// package for that file. Builds run in its module, with a private temporary
+// source file and executable. Generation zero has no child. Keep calling the
+// host implementation until the first ApplyChecked succeeds. Init queues the
+// initial build without delaying startup. Config.Path must be empty.
+func NewLiveFile(cfg Config, file string, restore uint32, generate func(context.Context) (LiveSource, error)) (*Live, error) {
+	if cfg.Path != "" || !filepath.IsAbs(file) || filepath.Ext(file) != ".go" || generate == nil {
+		return nil, errors.New("plugin: need an absolute Go file, a generator and no executable")
+	}
+	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("plugin: invalid Go file %q", file)
+	}
+	// A never-started Process provides the stopped status until the first
+	// successful replacement. build always assigns a fresh executable path.
+	cfg.Path = file
+	l, err := NewLive(cfg, filepath.Dir(file), restore)
+	if err != nil {
+		return nil, err
+	}
+	l.file, l.generate = filepath.Base(file), generate
+	return l, nil
+}
+
 func (l *Live) ID() string { return l.cfg.ID }
 
 func (l *Live) Provides() []core.Capability { return []core.Capability{core.Capability(l.ID())} }
@@ -99,16 +137,20 @@ func (l *Live) Init(app *core.App) error {
 	if l.tasks != nil {
 		return errors.New("plugin: live service already initialized")
 	}
-	if err := l.active.Init(app); err != nil {
-		return err
+	if l.generate == nil {
+		if err := l.active.Init(app); err != nil {
+			return err
+		}
 	}
 	// Live also supports standalone workers. Own both tasks so Shutdown
 	// always joins the builder and watcher before closing the active child.
 	tasks := core.NewTaskGroup(context.Background(), l.ID(), func(err *core.TaskError) { l.problem(err) })
 	watcher := assets.NewWatcher(l.source, assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
 		for _, path := range paths {
-			if liveSource(path) {
-				l.Rebuild()
+			if (l.generate == nil && liveSource(path)) || path == l.file {
+				l.mu.Lock()
+				l.queue(false)
+				l.mu.Unlock()
 				return
 			}
 		}
@@ -124,13 +166,17 @@ func (l *Live) Init(app *core.App) error {
 	case <-watcher.Ready():
 	case <-watchDone:
 	}
+	l.tasks = tasks
 	if err := tasks.Go("build", func(ctx context.Context) error {
 		l.buildLoop(ctx)
 		return nil
 	}); err != nil {
+		l.tasks = nil
 		return errors.Join(err, tasks.Shutdown(0), l.active.close())
 	}
-	l.tasks = tasks
+	if l.generate != nil {
+		l.Rebuild()
+	}
 	return nil
 }
 
@@ -142,11 +188,12 @@ func liveSource(path string) bool {
 	return false
 }
 
-// Rebuild coalesces saves. A newer request invalidates an uncommitted build.
+// Rebuild explicitly requests a build even when a file's own inputs are
+// unchanged, for example after an edit outside the local workspace.
 func (l *Live) Rebuild() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.queue()
+	l.queue(true)
 }
 
 // SetLimits stages a new build with the given RSS budget and virtual ceiling,
@@ -164,11 +211,12 @@ func (l *Live) SetLimits(resident, virtual uint64) error {
 		return err
 	}
 	l.cfg.MaxResidentBytes, l.cfg.MaxMemoryBytes = resident, virtual
-	l.queue()
+	l.queue(true)
 	return nil
 }
 
-func (l *Live) queue() {
+func (l *Live) queue(force bool) {
+	l.force = l.force || force
 	if l.stopBuild != nil {
 		l.stopBuild()
 	}
@@ -335,25 +383,41 @@ func (l *Live) buildLoop(ctx context.Context) {
 		default:
 		}
 		rev, cfg := l.revision, l.cfg
+		// Compare to the accepted child only. A candidate may fail validation,
+		// time out or lose a race with a later save.
+		var accepted [32]byte
+		if !l.force && l.generate != nil && l.active.pid.Load() != 0 &&
+			cfg.MaxResidentBytes == l.status.MaxResidentBytes && cfg.MaxMemoryBytes == l.status.MaxMemoryBytes {
+			accepted = l.active.fingerprint
+		}
+		l.force = false
 		buildCtx, stop := context.WithCancel(ctx)
 		l.stopBuild = stop
 		l.status.Building = true
 		l.status.Problem = ""
 		l.mu.Unlock()
 		start := time.Now()
-		next, err := l.build(buildCtx, cfg)
+		next, err := l.build(buildCtx, cfg, accepted)
+		var unresolved *gotool.Unresolved
+		var before map[string]inputStamp
+		if buildCtx.Err() == nil && errors.As(err, &unresolved) {
+			before = missingSnapshot(unresolved.Inputs)
+		}
 		stop()
 		l.mu.Lock()
 		l.stopBuild = nil
 		l.status.Build = time.Since(start)
 		l.status.Building = false
-		if err != nil || rev != l.revision || ctx.Err() != nil {
+		if next == nil || err != nil || rev != l.revision || ctx.Err() != nil {
 			if err != nil && rev == l.revision {
 				l.reject(err, !errors.As(err, new(errCompile)) && ctx.Err() == nil)
 			}
 			l.mu.Unlock()
 			if next != nil {
 				next.close()
+			}
+			if unresolved != nil {
+				queued = l.waitMissing(ctx, unresolved.Inputs, before)
 			}
 			continue
 		}
@@ -409,7 +473,21 @@ func removeBuild(dir string) (err error) {
 	return err
 }
 
-func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
+func (l *Live) build(ctx context.Context, cfg Config, accepted [32]byte) (*instance, error) {
+	var source LiveSource
+	if l.generate != nil {
+		s, err := l.generate(ctx)
+		if err != nil {
+			return nil, errCompile{err}
+		}
+		if err := l.watchHelpers(ctx, s.Packages); err != nil {
+			return nil, errCompile{err}
+		}
+		if accepted != ([32]byte{}) && s.Fingerprint == accepted {
+			return nil, nil
+		}
+		source = s
+	}
 	dir, err := os.MkdirTemp("", "trogon-plugin-*")
 	if err != nil {
 		return nil, err
@@ -419,7 +497,23 @@ func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
 		cfg.Path += ".exe"
 	}
 	cfg.Optional = false // a failed candidate may never displace a working service
-	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-o", cfg.Path, ".")
+	target := "."
+	if l.generate != nil {
+		target = filepath.Join(dir, "main.go")
+		if err := os.WriteFile(target, source.Source, 0600); err != nil {
+			removeBuild(dir)
+			return nil, errCompile{err}
+		}
+	}
+	args := []string{"build", "-buildvcs=false", "-mod=readonly"}
+	// Generated rule executables are transient. Skip the debug tables on
+	// each link unless the developer requested symbols or custom flags.
+	flags := os.Getenv("GOFLAGS")
+	if l.generate != nil && os.Getenv("TROGON_WORKER_DEBUG") == "" &&
+		!strings.Contains(flags, "-ldflags") && !strings.Contains(flags, "-gcflags") {
+		args = append(args, "-ldflags=-s -w")
+	}
+	cmd := exec.CommandContext(ctx, gotool.Path(), append(args, "-o", cfg.Path, target)...)
 	cmd.Dir = l.source
 	// A build that is stopped leaves its working files behind. Here they go
 	// with the rest.
@@ -443,5 +537,5 @@ func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
 		removeBuild(dir)
 		return nil, err
 	}
-	return &instance{Process: p, dir: dir}, nil
+	return &instance{Process: p, dir: dir, fingerprint: source.Fingerprint}, nil
 }

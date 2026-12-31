@@ -92,8 +92,11 @@ func instanceBounds(t *mgl32.Mat4, c mgl32.Vec3) (cx, cy, cz, scale float32) {
 	x := t[0]*t[0] + t[1]*t[1] + t[2]*t[2]
 	y := t[4]*t[4] + t[5]*t[5] + t[6]*t[6]
 	z := t[8]*t[8] + t[9]*t[9] + t[10]*t[10]
+	// Squared lengths have nonnegative IEEE encodings. Unsigned order
+	// agrees with float order here and either sign of NaN sorts above +Inf.
+	longest := max(math.Float32bits(x), math.Float32bits(y), math.Float32bits(z))
 	cx, cy, cz = linearCenter(t, c)
-	return cx + t[12], cy + t[13], cz + t[14], float32(math.Sqrt(float64(max(x, y, z))))
+	return cx + t[12], cy + t[13], cz + t[14], float32(math.Sqrt(float64(math.Float32frombits(longest))))
 }
 
 // linearCenter omits translation, which can vary across a rigid run.

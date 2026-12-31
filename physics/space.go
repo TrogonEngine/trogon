@@ -59,6 +59,14 @@ type space struct {
 	trigOrder, dynOrder, kinOrder    []int32      // scan indices in stable ID order
 	others                           []jointOther // by joint, in stable-ID order
 
+	// This space belongs to one world. A restore discards these handles
+	// along with the other scan scratch, even for an identical scene.
+	membersKnown bool
+	membersAt    uint64
+	bodyCount    int
+	chars        []charRef
+	jointRefs    []charRef // includes broken and temporarily refused joints
+
 	cand []int32       // query scratch: statics, then len(statics)+dynamic index, then triggers (query)
 	hits []physics.Hit // RayCastAll scratch
 

@@ -390,7 +390,8 @@ func (p *Pass) place(cam Camera, l *Lighting, effect int, e *Effects) {
 }
 
 // order merges the sorted tile draws, quads and particles into draws. On
-// one layer the tiles come first, then the quads, then the particles.
+// one layer the tiles come first unless a quad's feet sort behind the
+// next map row. Particles always follow that layer's sprites.
 func (p *Pass) order(particles []particle) {
 	p.runs = p.runs[:0]
 	i, d := 0, 0 // the next quad and tile draw
@@ -417,7 +418,13 @@ func (p *Pass) order(particles []particle) {
 		for {
 			tile := d < len(p.draws) && p.draws[d].scene <= l
 			n := i
-			for n < len(p.quads) && p.quads[n].Layer <= l && (d == len(p.draws) || p.quads[n].Layer < p.draws[d].scene) {
+			for n < len(p.quads) && p.quads[n].Layer <= l {
+				if d < len(p.draws) {
+					q, row := &p.quads[n], &p.draws[d]
+					if q.Layer > row.scene || q.Layer == row.scene && (row.row == 0 || q.Rect.Max.Y >= row.bottom) {
+						break
+					}
+				}
 				n++
 			}
 			if n > i {

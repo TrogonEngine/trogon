@@ -111,9 +111,12 @@ func TestExportRefuses(t *testing.T) {
 }
 
 func TestRedactor(t *testing.T) {
-	root := t.TempDir()
+	// The test scratch directory can itself be under /home or /Users.
+	// Put both siblings under the same explicit home on every host.
 	home := filepath.Join(t.TempDir(), "alice")
+	root := filepath.Join(home, "game")
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("MY_SERVICE_KEY", "plain-looking-value")
 	t.Setenv("SHORT_TOKEN", "abc")
 	r := newRedactor(root)
@@ -134,7 +137,7 @@ func TestRedactor(t *testing.T) {
 		"-----BEGIN RSA PRIVATE KEY-----\nMII\n-----END RSA PRIVATE KEY-----": "[redacted]",
 		"read " + root + "/levels/one.json":                                   "read levels/one.json",
 		"in " + root + ".":                                                    "in ..",
-		"other " + root + "-copy/x":                                           "other " + root + "-copy/x",
+		"other " + root + "-copy/x":                                           "other ~/game-copy/x",
 		"cd " + home + "/notes.txt":                                           "cd ~/notes.txt",
 		"at " + home:                                                          "at ~",
 		"/home/bob/.ssh/id_ed25519":                                           "~/.ssh/id_ed25519",

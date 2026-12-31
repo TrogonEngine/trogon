@@ -732,3 +732,37 @@ func checkDisplacementPose(t *testing.T, native bool) {
 		}
 	}
 }
+
+func TestDisplacementStream(t *testing.T) {
+	s := pictured(t)
+	needsCompute(t, s.r)
+	stream, err := s.r.NewDeformationStream(plate(), Deformation{
+		MaxDisplacement: 1, Vertex: func(_ uint32, p, n mgl32.Vec3, c mgl32.Vec4) (mgl32.Vec3, mgl32.Vec3) { p[1] += c[0]; return p, n },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := s.add(0, 0, 0, 1, 1)
+	in.Mesh = stream.Mesh()
+	in.Material = reliefMaterial(t, s.r, heightMap(t, s.r, 32, func(int, int) byte { return 255 }), gfx.SurfaceGraph{Displacement: .25})
+	in.Transform = mgl32.Scale3D(4, 1, 4)
+	relieved(t, s)
+	for i, shift := range []float32{.125, .375, 0} {
+		if err := stream.Update(uint64(i+1), mgl32.Vec4{shift}); err != nil {
+			t.Fatal(err)
+		}
+		s.one(t)
+		snapshot, err := s.r.DisplacedMesh(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(snapshot.Indices) == 0 {
+			t.Fatal("empty displaced cut")
+		}
+		for j := 1; j < len(snapshot.Vertices); j += snapshot.Format.Floats() {
+			if y := snapshot.Vertices[j]; y != shift+.25 {
+				t.Fatalf("frame %d at %f, want %f", i, y, shift+.25)
+			}
+		}
+	}
+}

@@ -1,5 +1,7 @@
 # Write gameplay in Go and inspect the graph
 
+For a running Go preview, see [reload a function and train a build with gameplay CPU profiles](live-go.md).
+
 ## Start with Go
 
 Open the [lift example](../examples/golift/lift.go) from the Studio repository. The six entities, their behavior and two tests all live in Go. Saving the source updates the graph in the same window.

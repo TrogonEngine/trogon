@@ -16,7 +16,25 @@ fn glass_sheet(world: vec3<f32>, i: u32) -> vec3<f32> {
     // clear texels (reverse depth zero) lit even in that case.
     let depth = max(1e-6, clip.z + 0.000005 + frame.glass_tint[i].w);
     let clear = textureSampleCompareLevel(shadow_map, shadow_sampler, uv, frame.glass_info.z, depth);
-    return mix(frame.glass_tint[i].rgb, vec3<f32>(1.0), clear);
+    var transmission = frame.glass_tint[i].rgb;
+    let u = frame.glass_uv[2u*i];
+    if u.w > 0.0 && clear < 1.0 {
+        let v = frame.glass_uv[2u*i+1u];
+        let p = vec3<f32>(clip.xy,1.0);
+        let st = fract(vec2<f32>(dot(p,u.xyz),dot(p,v.xyz)))*128.0-0.5;
+        let base = vec2<i32>(floor(st));
+        var image = vec4<f32>(0.0);
+        for (var j=0u; j<4u; j++) {
+            let delta = vec2<i32>(i32(j%2u),i32(j/2u));
+            let weight = 1.0-abs(fract(st)-vec2<f32>(delta));
+            let xy = vec2<u32>(base+delta+128) % 128u;
+            let texel = unpack4x8unorm(ltc_table[u32(u.w)+xy.y*32u+xy.x/4u][xy.x%4u]);
+            image += vec4<f32>(texel.rgb*texel.rgb,texel.a)*(weight.x*weight.y);
+        }
+        let uncovered = vec3<f32>(1.0-v.w);
+        transmission = mix(vec3<f32>(1.0),uncovered+(transmission-uncovered)*image.rgb,image.a);
+    }
+    return mix(transmission, vec3<f32>(1.0), clear);
 }
 
 fn glass_shadow(world: vec3<f32>, light: u32) -> vec3<f32> {
@@ -31,7 +49,7 @@ fn glass_shadow(world: vec3<f32>, light: u32) -> vec3<f32> {
 // The sheets in front of a local light, by its first shadow slot.
 fn glass_lamp(world: vec3<f32>, slot: u32) -> vec3<f32> {
     var through = vec3<f32>(1.0);
-    for (var i = frame.glass_info.x + frame.glass_info.y; i < 8u; i++) {
+    for (var i = frame.glass_info.x + frame.glass_info.y; i < 16u; i++) {
         let owner = frame.glass_lamps[i / 4u][i % 4u];
         if owner == 0u { break; }
         if owner == slot + 1u { through *= glass_sheet(world, i); }

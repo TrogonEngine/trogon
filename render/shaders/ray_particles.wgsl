@@ -13,7 +13,11 @@ fn card_vector(at:u32)->vec3<f32>{
 // Descend each overlapping subtree in preorder. A miss skips all its
 // descendants in one step. Only the nearest layer competes with geometry.
 fn reflected_card(start:vec3<f32>,dir:vec3<f32>,reach:f32)->ParticleRayHit{
-    var node=frame.ray_particles;
+    return ray_card(start,dir,reach,frame.ray_particles);
+}
+
+fn ray_card(start:vec3<f32>,dir:vec3<f32>,reach:f32,root:u32)->ParticleRayHit{
+    var node=root;
     var hit=ParticleRayHit(0.0,vec4<f32>(0.0));
     if node==0u {return hit;}
     let finish=node+rt_out[node+3u];

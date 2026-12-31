@@ -17,6 +17,45 @@ type WaveRefraction struct {
 	delay [][waveCount]float32
 }
 
+// Only the change in phase and propagation vector depend on bathymetry.
+// Keep these in double precision, like the swell solver. Time, absolute
+// origin, surface height, wakes and local wind still vary every frame.
+type waveBend struct {
+	sin, cos, x, z, k float64
+}
+
+type refractionGrid struct {
+	field       *WaveRefraction
+	center, min mgl32.Vec2
+	bends       [][waveCount]waveBend
+	ready       bool
+}
+
+// A camera-following mesh rarely samples the same field twice. Only build
+// after two matching placements, and cap the cache at 16 MiB per ocean.
+// Compare both positions separately: adding a large packet centre before
+// subtracting Min can round differently even if their difference is constant.
+func (g *refractionGrid) prepare(f OceanFrame, width int) {
+	b := f.Refraction
+	if b == nil || width*width > (16<<20)/(waveCount*5*8) {
+		*g = refractionGrid{}
+		return
+	}
+	center := mgl32.Vec2{f.Center[0], f.Center[2]}
+	if g.field != b || g.center != center || g.min != b.Min {
+		g.field, g.center, g.min = b, center, b.Min
+		g.bends, g.ready = g.bends[:0], false
+		return
+	}
+	if len(g.bends) == 0 {
+		if cap(g.bends) == 0 {
+			g.bends = make([][waveCount]waveBend, width*width)
+		} else {
+			g.bends = g.bends[:width*width]
+		}
+	}
+}
+
 // Refract bakes the current water depths for the eight swell bands. This
 // does not retain the catchment. Rebuild when the still water level changes.
 func (o *Ocean) Refract(h *Catchment) (*WaveRefraction, error) {
@@ -99,21 +138,34 @@ func (o *Ocean) Refract(h *Catchment) (*WaveRefraction, error) {
 
 // Differentiate the bilinear phase itself so displaced positions, normals,
 // foam and crest direction describe the same wave. Hold delay past the edge.
-func (b *WaveRefraction) sample(x, z float32, band int) (offset, gx, gz float64) {
+// All eight bands use the same four cells and bilinear weights.
+func (b *WaveRefraction) bendsAt(x, z float32, waves *[waveCount]swell, dst *[waveCount]waveBend) {
 	u, v := (x-b.Min[0])/b.step, (z-b.Min[1])/b.step
 	high := float32(b.n - 1)
 	i, j := min(b.n-2, max(0, int(u))), min(b.n-2, max(0, int(v)))
 	s, t := min(1, max(0, u-float32(i))), min(1, max(0, v-float32(j)))
 	k := j*b.n + i
-	a, c := b.delay[k][band], b.delay[k+b.n][band]
-	dx, ex := b.delay[k+1][band]-a, b.delay[k+b.n+1][band]-c
-	if u >= 0 && u <= high {
-		gx = float64((dx + (ex-dx)*t) / b.step)
+	a0, a1 := &b.delay[k], &b.delay[k+1]
+	c0, c1 := &b.delay[k+b.n], &b.delay[k+b.n+1]
+	for band := range waves {
+		a, c := a0[band], c0[band]
+		dx, ex := a1[band]-a, c1[band]-c
+		w := &waves[band]
+		gx, gz := w.k*w.x, w.k*w.z
+		if u >= 0 && u <= high {
+			gx += float64((dx + (ex-dx)*t) / b.step)
+		}
+		a += s * dx
+		c += s * ex
+		if v >= 0 && v <= high {
+			gz += float64((c - a) / b.step)
+		}
+		d := &dst[band]
+		d.sin, d.cos = math.Sincos(float64(a + t*(c-a)))
+		if length := math.Sqrt(gx*gx + gz*gz); length > 1e-8 {
+			d.x, d.z, d.k = gx/length, gz/length, length
+		} else {
+			d.x, d.z, d.k = w.x, w.z, w.k
+		}
 	}
-	a += s * dx
-	c += s * ex
-	if v >= 0 && v <= high {
-		gz = float64((c - a) / b.step)
-	}
-	return float64(a + t*(c-a)), gx, gz
 }

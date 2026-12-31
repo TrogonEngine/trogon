@@ -287,7 +287,7 @@ func builtinPrograms() []builtinProgram {
 			return []gfx.BindGroupLayoutID{l.frame, l.outlinePass}
 		}, false, []string{"LINEAR_OUT"}},
 		{ssaoShader, "ssao.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
-			return []gfx.BindGroupLayoutID{l.frame, l.aoPass}
+			return []gfx.BindGroupLayoutID{l.frame, l.aoPass, l.decalPass}
 		}, false, []string{"OBLIQUE", "HORIZON_AO"}},
 		{skyShader, "sky.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.frame, l.litPass}

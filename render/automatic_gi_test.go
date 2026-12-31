@@ -495,3 +495,28 @@ func TestAutomaticGIHoldsAirLight(t *testing.T) {
 		t.Error("the light no longer follows")
 	}
 }
+
+func TestProxyBatches(t *testing.T) {
+	c := GIConfig{ProxyBatchFrames: 4, ProbeBudget: 16, BurstProbeBudget: 32}
+	g := automaticGI{}
+	for i, want := range []int{16, 0, 0, 0, 64, 0, 0, 0, 64} {
+		if got := g.proxyBudget(c, 16, 165, i != 0); got != want {
+			t.Fatalf("submission %d got %d, want %d", i, got, want)
+		}
+	}
+	if g.proxyBudget(c, 16, 165, true) != 0 || g.proxyBudget(c, 32, 165, true) != 48 || g.deferredProbes != 0 {
+		t.Fatal("a lighting burst must flush the outstanding work")
+	}
+	g.remaining = 24
+	if g.proxyBudget(c, 16, 165, true) != 0 || g.proxyBudget(c, 16, 165, true) != 32 {
+		t.Fatal("late partial batch")
+	}
+	g.remaining = 0
+	if g.proxyBudget(c, 16, 20, true) != 16 || g.proxyBudget(c, 16, 165, true) != 0 || g.proxyBudget(c, 16, 165, false) != 16 {
+		t.Fatal("small grid or stale work in replacement grid")
+	}
+	c.ProxyBatchFrames = 5
+	if _, err := c.normalized(); err == nil {
+		t.Fatal("unbounded lighting delay")
+	}
+}

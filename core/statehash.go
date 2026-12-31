@@ -76,7 +76,12 @@ func (h *StateHasher) Float32(v float32) { h.word(uint64(canonical32(math.Float3
 func (h *StateHasher) Float64(v float64) { h.word(canonical64(math.Float64bits(v))) }
 
 // UUID hashes a stable ID.
-func (h *StateHasher) UUID(id uuid.UUID) { h.Value(UUIDValue(id)) }
+func (h *StateHasher) UUID(id uuid.UUID) {
+	v := UUIDValue(id)
+	h.word(uint64(KindUUID))
+	h.word(v.a)
+	h.word(v.b)
+}
 
 // String hashes s: its length, then its bytes in 8-byte little-endian
 // words. Hash sources use it for names; text fields hash through [Value].
@@ -97,29 +102,37 @@ func (h *StateHasher) String(s string) {
 // words (for text, the string as [StateHasher.String] hashes it). A KindFloat32 value hashes differently from the same number fed
 // with [StateHasher.Float32], because the kind is part of it.
 func (h *StateHasher) Value(v Value) {
-	v = v.canonical()
 	h.word(uint64(v.kind))
-	if v.kind == KindArray {
+	// Canonicalize only the lanes being fed, in the same dispatch that
+	// selects the payload width. Keep the word order of Value.canonical.
+	switch v.kind {
+	case KindBool, KindInt, KindUint:
+		h.word(v.a)
+	case KindFloat32:
+		h.word(uint64(canonical32(uint32(v.a))))
+	case KindFloat64:
+		h.word(canonical64(v.a))
+	case KindVec2:
+		h.word(canonicalLanes(v.a))
+	case KindVec3:
+		h.word(canonicalLanes(v.a))
+		h.word(uint64(canonical32(uint32(v.b))))
+	case KindVec4, KindQuat:
+		h.word(canonicalLanes(v.a))
+		h.word(canonicalLanes(v.b))
+	case KindUUID:
+		h.word(v.a)
+		h.word(v.b)
+	case KindArray:
 		e := v.Array().entry()
 		h.word(uint64(e.element))
 		h.word(uint64(len(e.values)))
 		for _, item := range e.values {
 			h.Value(item)
 		}
-		return
-	}
-	if v.kind == KindText {
+	case KindText:
 		// The string, never the handle: handles differ from run to run.
 		h.String(Text(v.a).String())
-		return
-	}
-	switch v.kind.size() {
-	case 0:
-	case 1, 4, 8:
-		h.word(v.a)
-	default:
-		h.word(v.a)
-		h.word(v.b)
 	}
 }
 

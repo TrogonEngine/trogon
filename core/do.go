@@ -24,14 +24,19 @@ const (
 // DefaultDoQueueCapacity is the capacity [NewDoQueue] uses when given none.
 const DefaultDoQueueCapacity = 1024
 
+// Under continuous demand the ninth turn goes to ordinary work. Keep
+// the turn across frames, even when only one job fits the frame budget.
+const criticalBurst = 8
+
 // DoQueue is the queue behind app.Do: the door through which goroutines
 // outside the frame loop (asset loaders, agent connections, file watchers)
 // reach state that only the frame loop may touch. They hand it a closure, a
 // thunk; the frame loop runs the queued thunks at its safe point in
 // PreUpdate by calling [DoQueue.Drain].
 //
-// [DoQueue.Post] and [DoQueue.Do] are safe to call from any goroutine and
-// never block on a full queue. Thunks run in the order they were enqueued.
+// [DoQueue.Post], [DoQueue.PostCritical] and [DoQueue.Do] are safe to call
+// from any goroutine and never block on a full queue. Each priority runs
+// in enqueue order. Do and Post use ordinary priority.
 // Drain, and so every thunk, runs on the frame loop's goroutine.
 //
 // The queue is bounded. When it is full a new thunk is rejected with
@@ -43,7 +48,10 @@ const DefaultDoQueueCapacity = 1024
 // frame loop's goroutine, exactly as a panicking system's does, and a caller
 // waiting in Do gets it as a *[PanicError].
 type DoQueue struct {
-	q callQueue
+	q           callQueue
+	criticalRun int           // owned by the drainer
+	budget      time.Duration // set by the App before its next safe point
+	adaptive    bool
 
 	// draining is set while Drain runs thunks, and drainer is then the ID of
 	// the goroutine doing it. Do uses them to recognise a call made from a
@@ -71,6 +79,14 @@ func NewDoQueue(capacity int) *DoQueue {
 // A posted thunk still queued when the queue is closed is discarded.
 func (q *DoQueue) Post(fn func()) error {
 	return q.pushed(q.q.push(queuedCall{post: fn}))
+}
+
+// PostCritical is Post for short, latency-sensitive jobs independent of
+// earlier ordinary jobs. Critical work runs first, with an ordinary turn
+// after eight critical jobs while both classes have work. It shares the
+// same queue capacity, frame budget and safe point as Post.
+func (q *DoQueue) PostCritical(fn func()) error {
+	return q.pushed(q.q.enqueue(queuedCall{post: fn}, true))
 }
 
 // Do enqueues fn, waits until the frame loop has run it and returns fn's
@@ -123,7 +139,7 @@ func (q *DoQueue) pushed(r pushResult) error {
 	return nil
 }
 
-// Drain runs queued thunks in the order they were enqueued, on the calling
+// Drain runs queued thunks in FIFO order per priority, on the calling
 // goroutine, and returns how many it ran. The frame loop calls it once per
 // frame at its safe point. Only one goroutine may drain at a time, and a
 // thunk must not call Drain; both panic.
@@ -141,8 +157,8 @@ func (q *DoQueue) pushed(r pushResult) error {
 // value once the thunk's waiter, if any, has been given a *[PanicError].
 // The thunks behind it stay queued.
 func (q *DoQueue) Drain(budget time.Duration) int {
-	n := q.q.len()
-	if n == 0 {
+	normal, critical := q.q.counts()
+	if normal+critical == 0 {
 		return 0
 	}
 	if !q.draining.CompareAndSwap(false, true) {
@@ -156,8 +172,22 @@ func (q *DoQueue) Drain(budget time.Duration) int {
 		start = time.Now()
 	}
 	ran := 0
-	for ; n > 0; n-- {
-		it, ok := q.q.pop()
+	for normal+critical > 0 {
+		var it queuedCall
+		var ok bool
+		if critical > 0 && (normal == 0 || q.criticalRun < criticalBurst) {
+			it, ok = q.q.popCritical()
+			critical--
+			if normal > 0 {
+				q.criticalRun++
+			} else {
+				q.criticalRun = 0
+			}
+		} else {
+			it, ok = q.q.pop()
+			normal--
+			q.criticalRun = 0
+		}
 		if !ok {
 			break // closed meanwhile
 		}

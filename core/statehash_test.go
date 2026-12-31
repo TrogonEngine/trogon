@@ -32,6 +32,41 @@ func TestUUIDWordOrder(t *testing.T) {
 	if v.a != 0x0706050403020100 || v.b != 0x0f0e0d0c0b0a0908 || v.UUID() != id {
 		t.Fatal("UUID word order changed")
 	}
+	got, want := NewStateHasher(37), NewStateHasher(37)
+	got.UUID(id)
+	want.Value(v)
+	if got != want {
+		t.Fatal("stable ID and UUID field hash differently")
+	}
+}
+
+func TestStateHashCanonicalPayload(t *testing.T) {
+	// Include signed zeros, NaNs, infinities, and nonzero unused lanes.
+	words := [...]uint64{0, 0x8000000080000000, 0xff8000017f800000, 0x8000000000000000, 0x7ff0123456789abc, 0x123456789abcdef0}
+	for k := ValueKind(0); k < kindCount; k++ {
+		if k == KindArray || k == KindText {
+			continue
+		}
+		for _, a := range words {
+			for _, b := range words {
+				v := Value{kind: k, a: a, b: b}
+				got := NewStateHasher(101)
+				want := got
+				got.Value(v)
+				c := v.canonical()
+				want.word(uint64(k))
+				if k.size() > 0 {
+					want.word(c.a)
+				}
+				if k.size() > 8 {
+					want.word(c.b)
+				}
+				if got != want {
+					t.Fatalf("noncanonical hash for %v with words %x %x", k, a, b)
+				}
+			}
+		}
+	}
 }
 
 func BenchmarkStateWords(b *testing.B) {

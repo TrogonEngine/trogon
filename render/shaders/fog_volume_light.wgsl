@@ -59,15 +59,15 @@ fn fs_light(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         let half_step = dir * (0.25 * (far - near));
         // A quarter: the phase is 1 on average, and colours are pi times
         // less than the light that arrives.
-        if (any(frame.sun_color.rgb > vec3<f32>(0.0))) {
+        if (any((frame.sun_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.y)) > vec3<f32>(0.0))) {
             var seen = cloud_visibility(p);
             if (frame.sun_dir.w > 0.5) { seen *= fog_visibility(p, z, half_step, true); }
             else if (occluders&2u)!=0u { seen *= fog_open(p,-frame.sun_dir.xyz); }
-            light += frame.sun_color.rgb * (0.25 * seen * cell_phase(dot(dir, -frame.sun_dir.xyz), g));
+            light += (frame.sun_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.y)) * (0.25 * seen * cell_phase(dot(dir, -frame.sun_dir.xyz), g));
         }
 #ifdef TROGON_LIGHT_EXTRAS
-        if (any(frame.moon_color.rgb > vec3<f32>(0.0))) {
-            light += frame.moon_color.rgb * (0.25 * fog_moon_visibility(p, z) * moon_cloud_visibility(p) * cell_phase(dot(dir, -frame.moon_dir.xyz), g));
+        if (any((frame.moon_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.z)) > vec3<f32>(0.0))) {
+            light += (frame.moon_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.z)) * (0.25 * fog_moon_visibility(p, z) * moon_cloud_visibility(p) * cell_phase(dot(dir, -frame.moon_dir.xyz), g));
         }
 #endif
         if (frame.fog_lamp_count > 0u) { light += 0.25 * local_fog(p, dir, g); }

@@ -118,6 +118,27 @@ func until(at, op, value string) *agent.PlayTest {
 	return &agent.PlayTest{At: at, Op: op, Value: json.RawMessage(value)}
 }
 
+func TestPlayCostPerRequest(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, &corridor{})
+	c := h.session("a", tokenA)
+	onApp(t, h, func() {
+		h.app.MustResource[*agent.Playable]().Activity = func(a agent.PlayActivity) {
+			if a.Cost != nil {
+				*a.Cost = agent.PlayCost{FrameMS: float64(3 - a.Index), HeapBytes: uint64(a.Index)}
+			}
+		}
+	})
+	step := agent.PlayStep{Ticks: 1}
+	r := c.play(agent.MethodPlayDo, steps(step, step))
+	if r.Cost != (agent.PlayCost{FrameMS: 2, HeapBytes: 2}) {
+		t.Fatal(r.Cost)
+	}
+	r = c.play(agent.MethodPlayDo, steps(step))
+	if r.Cost != (agent.PlayCost{FrameMS: 2, HeapBytes: 1}) {
+		t.Fatal(r.Cost)
+	}
+}
+
 func TestPlay(t *testing.T) {
 	h := newHarness(t, agentapi.Config{}, &corridor{})
 	c := h.session("a", tokenA)

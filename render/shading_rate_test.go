@@ -458,3 +458,34 @@ func TestVulkanGaze(t *testing.T) {
 		}
 	}
 }
+
+func TestVulkanTransparentRate(t *testing.T) {
+	s, _, _ := rateStage(t, Config{})
+	pixels := make([]byte, 128*128*4)
+	for i := range 128 * 128 {
+		copy(pixels[4*i:], []byte{byte(i % 128 * 2), byte(i / 128 * 2), 0, 255})
+	}
+	id, err := s.r.UploadTexture(&gfx.TextureData{Label: "gradient", Width: 128, Height: 128, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{pixels}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paint := func(rate gfx.ShadingRate) gfx.MaterialID {
+		return s.rated(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Textures: gfx.MaterialTextures{BaseColor: id}, ShadingRate: rate})
+	}
+	quad := s.mesh(boardMesh())
+	s.p.Instances = []gfx.Instance{board(quad, paint(gfx.ShadingRate2x2), -.5), board(quad, paint(gfx.ShadingRate1x1), .5)}
+	img := s.draw()
+	var same [2]int
+	for i := range same {
+		for y := 16; y < 112; y += 2 {
+			for x := 16 + 128*i; x < 112+128*i; x += 2 {
+				if img.NRGBAAt(x, y) == img.NRGBAAt(x+1, y+1) {
+					same[i]++
+				}
+			}
+		}
+	}
+	if same[0] != 48*48 || same[1] > 400 {
+		t.Fatalf("equal diagonals in 2x2 blocks %v", same)
+	}
+}

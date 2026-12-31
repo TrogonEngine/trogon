@@ -220,11 +220,13 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 		}
 		share(r.groupFor(r.cur, mat, r.cur.transparentGroup))
 		c.SetBindGroup(2, mat.group)
+		r.materialRate(c, mat, true)
 		if r.resident.indirect(b) {
 			r.drawBatch(b, msh, drawCulled)
 		} else {
 			r.drawBatch(b, msh, drawDirect)
 		}
+		r.materialRate(c, mat, false)
 	}
 	c.EndPass()
 	ctx.ColorLoad, ctx.DepthLoad = gfx.LoadKeep, gfx.LoadKeep

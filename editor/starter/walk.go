@@ -96,7 +96,7 @@ func (k *walker) tick(ctx *core.SystemCtx, w *core.World, st world.Store) {
 			fall = m.JumpSpeed
 		}
 	}
-	fall = max(-m.MaxFall, fall-m.Gravity/float32(ctx.Time().TickRate))
+	fall = m.ApplyGravity(fall, 1/float32(ctx.Time().TickRate))
 	body.Velocity = mgl32.Vec3{step[0], fall, step[2]}
 }
 

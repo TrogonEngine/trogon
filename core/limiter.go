@@ -1,6 +1,7 @@
 package core
 
 import (
+	"os"
 	"runtime"
 	"time"
 )
@@ -21,6 +22,7 @@ type FrameLimiter struct {
 	now    func() time.Time
 	sleep  func(time.Duration)
 	grain  time.Duration     // how late a sleep may wake: the most of late
+	spin   time.Duration     // final non-yielding interval, zero by default
 	late   [32]time.Duration // lateness of the last sleeps, a ring
 	at     int               // next slot of late
 	next   time.Time         // start of the next frame; zero before the first Wait
@@ -50,8 +52,14 @@ const (
 // NewFrameLimiter returns a limiter for frames of target length, and
 // measures the sleep granularity with a few short sleeps (about 5 ms).
 // A target of zero or less gives a limiter whose Wait returns at once.
+// TROGON_PRECISE_TIMER=1 reserves up to 50 µs of non-yielding clock
+// polling at the end of the wait on multithreaded native targets.
 func NewFrameLimiter(target time.Duration) *FrameLimiter {
-	return newFrameLimiter(target, time.Now, time.Sleep)
+	l := newFrameLimiter(target, time.Now, time.Sleep)
+	if target > 0 && runtime.GOARCH != "wasm" && os.Getenv("TROGON_PRECISE_TIMER") == "1" && runtime.GOMAXPROCS(0) > 1 {
+		l.spin = min(50*time.Microsecond, target/20)
+	}
+	return l
 }
 
 func newFrameLimiter(target time.Duration, now func() time.Time, sleep func(time.Duration)) *FrameLimiter {
@@ -80,6 +88,16 @@ func (l *FrameLimiter) observe(late time.Duration) {
 // Target returns the frame time the limiter paces to.
 func (l *FrameLimiter) Target() time.Duration { return l.target }
 
+// Slack estimates the time still available for frame work, allowing for
+// the measured timer error and the final precision interval. It is zero
+// before the first Wait, when disabled or when already behind.
+func (l *FrameLimiter) Slack() time.Duration {
+	if l.next.IsZero() {
+		return 0
+	}
+	return max(0, l.next.Sub(l.now())-l.grain-l.spin)
+}
+
 // Granularity returns how late the limiter expects a sleep to wake.
 func (l *FrameLimiter) Granularity() time.Duration { return l.grain }
 
@@ -103,9 +121,9 @@ func (l *FrameLimiter) Wait() {
 	}
 	if now.Before(l.next) {
 		l.waits++
-		if rest := l.next.Sub(now) - l.grain; rest > 0 {
+		if rest := l.next.Sub(now) - l.grain - l.spin; rest > 0 {
 			l.sleep(rest)
-			l.observe(l.now().Sub(l.next) + l.grain)
+			l.observe(l.now().Sub(l.next) + l.grain + l.spin)
 			l.spun = 0
 			if l.slept++; l.slept >= len(l.late) {
 				l.patience = minPatience
@@ -113,9 +131,11 @@ func (l *FrameLimiter) Wait() {
 		} else if l.spun++; l.spun >= l.patience {
 			l.try(l.next.Sub(now))
 		}
-		for l.now().Before(l.next) {
+		for now := l.now(); now.Before(l.next); now = l.now() {
 			l.spins++
-			runtime.Gosched()
+			if l.spin == 0 || l.next.Sub(now) > l.spin {
+				runtime.Gosched()
+			}
 		}
 	}
 	l.next = l.next.Add(l.target)

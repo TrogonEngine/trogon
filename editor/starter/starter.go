@@ -55,6 +55,8 @@ func Main(rules ...core.Plugin) {
 	var profile diagnostics.Config
 	runtimeplay.ProfileFlags(flag.CommandLine, &profile)
 	dir := flag.String("project", "", "folder of the project (default: here, or beside the program)")
+	var saves checkpointPaths
+	flag.StringVar(&saves.input, "checkpoint-in", "", "start from a standalone component checkpoint")
 	var live string
 	access := map[string]string{}
 	if attach.Enabled {
@@ -62,11 +64,12 @@ func Main(rules ...core.Plugin) {
 			flag.Func("agent-"+id, "off, read, control or edit", func(v string) error { access[id] = v; return nil })
 		}
 		flag.StringVar(&live, "agent", "", "share this development game through a private directory for mcp-bridge -attach")
+		flag.StringVar(&saves.output, "checkpoint-out", "", "persist explicit play.mark requests to a private file (requires -agent)")
 	}
 	flag.Parse()
 	root, err := find(*dir)
 	if err == nil {
-		err = run(root, live, rules, access, *diagnose, profile)
+		err = run(root, live, rules, access, *diagnose, profile, saves)
 	}
 	if err != nil {
 		slog.Error("the game stopped", "error", err)
@@ -118,7 +121,7 @@ func firstScene(root string, s project.Settings) (string, error) {
 	return ready[0], nil
 }
 
-func run(root, live string, rules []core.Plugin, access map[string]string, diagnose bool, profile diagnostics.Config) error {
+func run(root, live string, rules []core.Plugin, access map[string]string, diagnose bool, profile diagnostics.Config, saves checkpointPaths) error {
 	openedAt := time.Now()
 	f, err := project.ReadSettings(root)
 	if err != nil {
@@ -127,6 +130,14 @@ func run(root, live string, rules []core.Plugin, access map[string]string, diagn
 	scene, err := firstScene(root, f.Values)
 	if err != nil {
 		return err
+	}
+	first := scene
+	checkpoint, err := saves.open(live != "", inStudio())
+	if err != nil {
+		return err
+	}
+	if checkpoint != nil && checkpoint.resume != nil {
+		scene = checkpoint.resume.Scene
 	}
 	guid, err := project.SceneGUID(root, scene)
 	if err != nil {
@@ -158,6 +169,7 @@ func run(root, live string, rules []core.Plugin, access map[string]string, diagn
 		return err
 	}
 	g.diagnose = diagnose
+	g.first, g.checkpoint = first, checkpoint
 	if host == nil && diagnose {
 		if err := app.SetTickObserver(g.timingTick); err != nil {
 			return err
@@ -173,11 +185,11 @@ func run(root, live string, rules []core.Plugin, access map[string]string, diagn
 			return err
 		}
 	}
-	if g.win == nil {
-		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
-	}
 	if diagnose || host != nil {
 		g.probe = &startupProbe{opened: openedAt, drive: time.Now()}
+	}
+	if g.win == nil {
+		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
 	}
 	return g.win.Drive(context.Background(), app)
 }
@@ -197,6 +209,7 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 	var plugins []core.Plugin
 	if studio {
 		graphics.RedrawOnChange = false // Studio asks for each picture; see picture
+		graphics.BackgroundRayPipelines = !graphics.NoBackgroundPrewarm
 	} else {
 		frame.Title = cmp.Or(frame.Title, "Game")
 		if g.startup != "" {
@@ -225,6 +238,8 @@ func (types) Build(a *core.App) error     { return map2d.RegisterOwn(a) }
 // game plays one scene.
 type game struct {
 	core.BasePlugin
+	checkpoint     *checkpointSession
+	sceneDigest    [32]byte
 	root, scene    string
 	world          *core.World
 	lock           func(bool)
@@ -279,13 +294,25 @@ func (g *game) Init(a *core.App) error {
 	if err != nil {
 		return err
 	}
-	if g.world, err = s.Play(a); err != nil {
+	if g.sceneDigest, err = g.sourceDigest(g.scene); err != nil {
+		return err
+	}
+	resume := g.checkpoint != nil && g.checkpoint.resume != nil
+	if resume {
+		err = g.resumeCheckpoint(a, s)
+	} else {
+		g.world, err = s.Play(a)
+	}
+	if err != nil {
 		return err
 	}
 	g.performance, _ = a.Resource[perf.Source]()
 	g.beginDiagnosis()
 	if err := g.openScreens(a, g.startup); err != nil {
 		return fmt.Errorf("screens: %w", err)
+	}
+	if resume {
+		g.checkpoint.resume = nil
 	}
 	if g.monitor != nil {
 		group, err := a.NewTaskGroup("starter.history", nil)
@@ -324,6 +351,9 @@ func (g *game) picture(a *core.App, img *image.RGBA) error {
 		return err
 	}
 	g.paintScreens(img)
+	if g.probe != nil {
+		g.recordPreview(time.Now(), !r.Settled(p.Revision).Incomplete)
+	}
 	return nil
 }
 

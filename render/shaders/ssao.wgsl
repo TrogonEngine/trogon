@@ -9,6 +9,12 @@
 #include "ao_pass.wgsl"
 #include "fullscreen.wgsl"
 
+// The same two-depth layout as the decal pass. An unrestricted light
+// aliases the depth prepass and requires no extra draw.
+@group(2) @binding(0) var sun_blockers: texture_depth_2d;
+@group(2) @binding(1) var moon_blockers: texture_depth_2d;
+var<private> lunar_contact: bool;
+
 
 
 @vertex
@@ -75,6 +81,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             contact = contact_shadow(px,p,frame.sun_dir.xyz,frame.soft.x);
         }
         if frame.moon_dir.w>0.0 {
+            lunar_contact = true;
             let moon = contact_shadow(px,p,frame.moon_dir.xyz,frame.moon_color.w);
             // Keep both bent-normal components. Only a simultaneous
             // pair of shadow casters shares the 8-bit contact channel.
@@ -99,7 +106,11 @@ fn contact_outside(q: vec4<f32>) -> bool {
 
 // A blocker lies in front of the ray, within the thickness of the surface.
 fn contact_hit(q: vec4<f32>, bias: f32) -> bool {
-    let gap = view_z(vec2<i32>(q.xy * frame.viewport.xy)) - q.w;
+    let px = vec2<i32>(q.xy * frame.viewport.xy);
+    var depth: f32;
+    if lunar_contact { depth = textureLoad(moon_blockers, px, 0); }
+    else { depth = textureLoad(sun_blockers, px, 0); }
+    let gap = reconstruct(px,depth).z - q.w;
     return gap > bias && gap < CONTACT_THICKNESS;
 }
 
@@ -143,49 +154,79 @@ fn contact_shadow(px: vec2<i32>, p: vec3<f32>, direction:vec3<f32>, diameter:f32
     let axis = select(vec3<f32>(0.0,0.0,1.0), vec3<f32>(1.0,0.0,0.0), abs(light.z)>0.9);
     let u = normalize(cross(light,axis))*radius*0.7071;
     let v = cross(light,u);
+    if game_filters() && frame.temporal_weight>0.0 {
+        // Sample a rotating diameter instead of a fixed cross. Preserve
+        // the disk's centroid and radial weights on every frame.
+        let phase = frame.temporal_jitter.x*min(frame.output_size.x,frame.viewport.x)*0.5;
+        let angle = 3.14159265*(phase + 0.25*f32((px.x+2*px.y)&3));
+        let spoke = u*cos(angle)+v*sin(angle);
+        let pair = contact_ray(px,p,normalize(light+spoke))+contact_ray(px,p,normalize(light-spoke));
+        return mix(center,0.2*center+0.4*pair,smoothstep(0.35,1.0,pixels));
+    }
     let rim = contact_ray(px,p,normalize(light+u))+contact_ray(px,p,normalize(light-u))+
               contact_ray(px,p,normalize(light+v))+contact_ray(px,p,normalize(light-v));
     return mix(center,0.2*(center+rim),smoothstep(0.35,1.0,pixels));
 }
 
 #ifdef HORIZON_AO
-// Integrate cosine-weighted visibility between the two horizons of
-// each view-aligned slice. The BA channels encode the bent view XY.
+// Each tap can be evaluated independently. Issue all five depth reads
+// before reducing a half-slice instead of serializing on the horizon.
+fn horizon_tap(px:vec2<i32>, offset:vec2<f32>, p:vec3<f32>, v:vec3<f32>, floor_cos:f32) -> f32 {
+    let q = px + vec2<i32>(round(offset));
+    let delta = view_pos(q) - p;
+    let d2 = dot(delta,delta);
+    let inv = inverseSqrt(max(d2,1e-10));
+    let c = (dot(delta,v)-frame.ao_settings.z)*inv;
+    let fade = smoothstep(0.45,1.0,d2*inv/frame.ao_settings.x);
+    let outside = any(q<vec2<i32>(0)) || any(q>=vec2<i32>(frame.viewport.xy));
+    return select(mix(c,floor_cos,fade),floor_cos,d2<1e-10 || (outside && frame.ao_settings.w<0.5));
+}
+
+fn horizon_distance(t:f32, pixels:f32) -> f32 {
+    return max(1.0,pixels*t*t);
+}
+
+// Integrate the cosine-weighted arc. The projected normal already
+// contains length*sin(theta) and length*cos(theta), so the double-angle
+// identity removes atan2, sin and cos from both half-slices.
 fn horizon_ao(px:vec2<i32>,p:vec3<f32>,n:vec3<f32>)->vec3<f32>{
     let v=normalize(-p);
     let r=frame.ao_settings.x;
     let pixels=clamp(0.5*r*frame.proj[1].y*frame.viewport.y/max(0.001,-p.z),2.0,128.0);
-    let phase = select(0.0,frame.temporal_jitter.y*min(frame.output_size.y,frame.viewport.y)*0.5,game_filters());
-    let spin=fract(dot(vec2<f32>(px),vec2<f32>(0.75487767,0.56984029))+phase);
+    let phase = select(vec2<f32>(0.0),frame.temporal_jitter.xy*min(frame.output_size.xy,frame.viewport.xy)*0.5,game_filters());
+    let spin=fract(dot(vec2<f32>(px),vec2<f32>(0.75487767,0.56984029))+phase.y);
+    // Fixed radii miss thin blockers between rings. With stable TAA,
+    // stratify distance separately from azimuth, keeping opposite taps
+    // paired. Preserve the original radii without temporal accumulation.
+    let shift = select(0.0,0.16*fract(phase.x+dot(vec2<f32>(px),vec2<f32>(0.25,0.5))),
+                       game_filters() && frame.temporal_weight>0.0);
+    let d1 = horizon_distance(0.2-shift,pixels);
+    let d2 = horizon_distance(0.4-shift,pixels);
+    let d3 = horizon_distance(0.6-shift,pixels);
+    let d4 = horizon_distance(0.8-shift,pixels);
+    let d5 = horizon_distance(1.0-shift,pixels);
     var visibility=0.0;
     var bent=n;
     for(var k=0;k<3;k++){
         let angle=3.14159265*(f32(k)+spin)/3.0;
         let axis=vec2<f32>(cos(angle),sin(angle));
         let tangent=normalize(cross(cross(v,vec3<f32>(axis,0.0)),v));
-        let proj_n=vec2<f32>(dot(n,tangent),dot(n,v));
-        let theta=atan2(proj_n.x,max(0.00001,proj_n.y));
-        var piece=0.0;
+        let proj_n=vec2<f32>(dot(n,tangent),max(0.00001,dot(n,v)));
+        let sine=clamp(normalize(proj_n).x,-1.0,1.0);
         for(var side=0;side<2;side++){
             let sign_side=2.0*f32(side)-1.0;
-            let end_angle=clamp(1.57079633+sign_side*theta,0.0,3.14159265);
-            var horizon=cos(end_angle);
-            for(var j=1;j<=5;j++){
-                let t=f32(j)*0.2;
-                let offset=axis*vec2<f32>(1,-1)*sign_side*max(1.0,pixels*t*t);
-                let q=px+vec2<i32>(round(offset));
-                if frame.ao_settings.w<0.5 && (any(q<vec2<i32>(0))||any(q>=vec2<i32>(frame.viewport.xy))){continue;}
-                let delta=view_pos(q)-p;
-                let len=length(delta);
-                if len<0.00001 || len>=r {continue;}
-                let c=(dot(delta,v)-frame.ao_settings.z)/len;
-                horizon=max(horizon,mix(c,cos(end_angle),smoothstep(r*0.45,r,len)));
-            }
-            let h=sign_side*acos(clamp(horizon,-1.0,1.0));
-            piece+=0.25*(cos(theta)+2.0*h*sin(theta)-cos(2.0*h-theta));
-            bent-=tangent*(sign_side*max(0.0,horizon-cos(end_angle))/3.0);
+            let edge=-sign_side*sine;
+            let dir=axis*vec2<f32>(1,-1)*sign_side;
+            let a=horizon_tap(px,dir*d1,p,v,edge);
+            let b=horizon_tap(px,dir*d2,p,v,edge);
+            let c=horizon_tap(px,dir*d3,p,v,edge);
+            let d=horizon_tap(px,dir*d4,p,v,edge);
+            let e=horizon_tap(px,dir*d5,p,v,edge);
+            let h=clamp(max(max(a,b),max(max(c,d),e)),edge,1.0);
+            let s2=max(0.0,1.0-h*h);
+            visibility+=0.5*(proj_n.y*s2+sign_side*proj_n.x*(acos(h)-h*sqrt(s2)));
+            bent-=tangent*(sign_side*(h-edge)/3.0);
         }
-        visibility+=length(proj_n)*piece;
     }
     let ao=clamp(1.0-(1.0-visibility/3.0)*frame.ao_settings.y,0.0,1.0);
     return vec3<f32>(ao,normalize(bent).xy*0.5+0.5);

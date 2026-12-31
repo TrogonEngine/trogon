@@ -1,6 +1,10 @@
 package core
 
-import "time"
+import (
+	"fmt"
+	"os"
+	"time"
+)
 
 // doBudget is the time a frame gives its queued thunks at each safe point.
 // When it is used up the thunks left over wait for the next frame; see
@@ -18,6 +22,34 @@ const doBudget = 2 * time.Millisecond
 // waiting for a frame that will never come.
 func newAppDoQueue(a *App) *DoQueue {
 	q := NewDoQueue(0)
-	a.addSafePoint(func() { q.Drain(doBudget) })
+	q.adaptive = os.Getenv("TROGON_FRAME_BUDGET") == "1"
+	q.budget = doBudget
+	a.addSafePoint(func() { q.Drain(q.budget) })
 	return q
+}
+
+// PostCritical queues a short, latency-sensitive job for the next safe
+// point. See [DoQueue.PostCritical] for ordering and capacity.
+func (a *App) PostCritical(fn func()) error {
+	if a.do == nil {
+		return fmt.Errorf("%w: PostCritical called on a %s app", ErrLifecycle, a.state)
+	}
+	return a.do.PostCritical(fn)
+}
+
+// OnFrameSlack reports the target frame duration and usable time left
+// before the next deadline. A frame driver calls this after frame work,
+// just before waiting. Pass a zero target when pacing is disabled.
+//
+// With TROGON_FRAME_BUDGET=1, the next safe point can spend up to half
+// this spare time, capped at an eighth of a frame and 2 ms. An overrun
+// still leaves a short turn for pending work. A running job always finishes.
+func (a *App) OnFrameSlack(target, spare time.Duration) {
+	if q := a.do; q != nil && q.adaptive {
+		q.budget = doBudget
+		if target > 0 {
+			q.budget = min(doBudget, max(time.Nanosecond, target/8), max(50*time.Microsecond, spare/2))
+		}
+	}
+	a.sweepFrameSlack(target, spare)
 }

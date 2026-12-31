@@ -124,6 +124,8 @@ func (a *App) NewTaskGroup(name string, onFailure func(*TaskError)) (*TaskGroup,
 // unwind takes down a started App in the order App.Shutdown documents. It
 // shuts down order[:inited] and every owned task group.
 func (a *App) unwind() error {
+	defer a.frame.updateScratch.release()
+	defer a.frame.drawScratch.release()
 	var errs []error
 
 	// 1. Stop the simulation. Worlds go before plugins, so world hooks

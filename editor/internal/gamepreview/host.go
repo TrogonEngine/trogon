@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/internal/framepipe"
 	"github.com/trogonengine/trogon/editor/preview/control"
+	"github.com/trogonengine/trogon/editor/preview/gotool"
 )
 
 type Status struct {
@@ -55,6 +56,8 @@ func (s Status) String() string {
 
 type Config struct {
 	Snapshot            []byte // optional project data passed to the preview process
+	TrainPGO, PGO       string // directory for CPU profiles and input profile for go build
+	LiveFunctions       string // trusted source tree owned by livego
 	WatchDir            string // optional source tree to monitor instead of just the main package
 	Dir, Project, Scene string
 	MaxMemoryBytes      uint64
@@ -62,16 +65,20 @@ type Config struct {
 	// one run of the Go tool or of the game writes to stderr, from other
 	// goroutines. A rebuilt game gets a new one.
 	BuildLog, GameLog func() io.Writer
+	watchPackages     func(context.Context, gotool.EmbedIndex, *dependencies)
+	capture           func(context.Context) ([]byte, error)
+	watched           *dependencies // installed by the last successful build
 }
 
 // busyAfter is how long a frame may take before Studio says so.
 const busyAfter = 3 * time.Second
 
 type Host struct {
-	cfg     Config
-	tasks   *core.TaskGroup
-	cancel  context.CancelFunc
-	changed chan struct{}
+	cfg           Config
+	tasks         *core.TaskGroup
+	cancel        context.CancelFunc
+	changed       chan struct{}
+	subscriptions chan subscription
 
 	mu      sync.Mutex
 	status  Status
@@ -82,6 +89,7 @@ type Host struct {
 	pads    [core.MaxPads]core.InputEvent // how each gamepad was connected
 	axes    []core.InputEvent             // the sticks and triggers that are not at rest
 	active  *game
+	embeds  gotool.EmbedIndex
 	command framepipe.Command
 	sending bool
 	latest  *image.RGBA
@@ -107,22 +115,84 @@ func Start(parent context.Context, cfg Config, size image.Point) (*Host, error) 
 	if cfg.Dir == "" || !info.IsDir() || !framepipe.Valid(size) {
 		return nil, fmt.Errorf("invalid preview directory or viewport %v", size)
 	}
+	if cfg.LiveFunctions != "" {
+		cfg.LiveFunctions, err = filepath.Abs(cfg.LiveFunctions)
+		if err != nil {
+			return nil, err
+		}
+		if info, err := os.Stat(cfg.LiveFunctions); err != nil || !info.IsDir() {
+			return nil, fmt.Errorf("invalid live function directory %q", cfg.LiveFunctions)
+		}
+		if rel, err := filepath.Rel(cfg.LiveFunctions, abs); err == nil && filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("keep the Go preview main package outside the live function directory")
+		}
+	}
+	if cfg.TrainPGO != "" {
+		cfg.TrainPGO, err = filepath.Abs(cfg.TrainPGO)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(cfg.TrainPGO, 0700); err != nil {
+			return nil, err
+		}
+	}
 	ctx, cancel := context.WithCancel(parent)
 	cfg.Dir = abs
 	h := &Host{cfg: cfg, size: size, cancel: cancel, changed: make(chan struct{}, 1), status: Status{Building: true}}
 	h.tasks = core.NewTaskGroup(ctx, "studio.preview", nil)
-	watcher := assets.NewWatcher(cmp.Or(cfg.WatchDir, abs), assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
+	watchDir, err := filepath.Abs(cmp.Or(cfg.WatchDir, abs))
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	watcher := assets.NewWatcher(watchDir, assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
+		h.mu.Lock()
+		files := h.embeds
+		h.mu.Unlock()
 		for _, path := range paths {
+			abs := filepath.Join(watchDir, path)
+			if files.Matches(abs) || filepath.Base(abs) == "go.work" {
+				h.Rebuild()
+				return
+			}
 			switch filepath.Ext(path) {
 			case ".go", ".mod", ".sum", ".s", ".c", ".h", ".cpp", ".syso":
-				if !strings.HasSuffix(path, "_test.go") {
+				if !strings.HasSuffix(path, "_test.go") && h.hostSource(abs) {
 					h.Rebuild()
 					return
 				}
 			}
 		}
 	})
+	watchDone := make(chan struct{})
+	h.cfg.WatchDir = watchDir
+	h.subscriptions = make(chan subscription)
+	h.tasks.Go("dependencies", h.observe)
+	h.cfg.watchPackages = func(build context.Context, files gotool.EmbedIndex, candidate *dependencies) {
+		h.mu.Lock()
+		previous := h.embeds
+		if files == nil {
+			files = previous
+		}
+		h.embeds = files
+		var accepted *dependencies
+		if h.active != nil {
+			accepted = h.active.dependencies
+		}
+		h.mu.Unlock()
+		if !files.Equal(previous) {
+			applied := watcher.SetIncludeIgnored(files.IncludeIgnored(watchDir))
+			select {
+			case <-applied:
+			case <-watchDone:
+			case <-build.Done():
+				return
+			}
+		}
+		h.subscribe(build, accepted, candidate)
+	}
 	h.tasks.Go("watch", func(ctx context.Context) error {
+		defer close(watchDone)
 		if err := watcher.Run(ctx); err != nil {
 			h.failed(fmt.Errorf("watch: %w", err))
 		}
@@ -285,10 +355,24 @@ func (h *Host) failed(err error) {
 
 func (h *Host) build(ctx context.Context) {
 	h.mu.Lock()
+	cfg := h.cfg
+	// A failed or superseded attempt may have replaced individual filters.
+	// Only overlap discovery when the accepted graph is still installed.
+	if h.active != nil && !h.status.Building && h.status.Problem == "" {
+		cfg.watched = h.active.dependencies
+	}
 	h.status.Building = true
 	h.status.Problem, h.status.Ended = "", false
 	size := h.size
+	previous := h.active
 	h.mu.Unlock()
+	if previous != nil && previous.checkpoints != nil {
+		resume := make(chan struct{})
+		defer close(resume)
+		cfg.capture = func(ctx context.Context) ([]byte, error) {
+			return previous.checkpoint(ctx, resume)
+		}
+	}
 	var (
 		g      *game
 		first  *image.RGBA
@@ -300,7 +384,7 @@ func (h *Host) build(ctx context.Context) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		g, first, status, err = launch(try, h.cfg, size)
+		g, first, status, err = launch(try, cfg, size)
 	}()
 	select {
 	case <-done:
@@ -339,6 +423,10 @@ func (h *Host) build(ctx context.Context) {
 	h.latest = first
 	h.resync()
 	h.mu.Unlock()
+	// Retire stale dependency watches only after the new first frame passed.
+	if g.dependencies != cfg.watched {
+		h.subscribe(ctx, g.dependencies, nil)
+	}
 }
 
 func (h *Host) frames(ctx context.Context, g *game) error {
@@ -352,6 +440,12 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 		select {
 		case <-ctx.Done():
 			return nil
+		case req := <-g.checkpoints:
+			// This goroutine is the sole owner of the active game's pipes.
+			// Hold at this boundary until the new first frame passes or the
+			// attempt is abandoned. Input stays queued during the handoff.
+			g.capture(ctx, req)
+			continue
 		case <-ticker.C:
 		}
 		h.mu.Lock()

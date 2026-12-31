@@ -32,16 +32,16 @@ const (
 // playMethods are the methods this file adds; [Methods] lists them.
 func playMethods() []MethodInfo {
 	return []MethodInfo{
-		{MethodPlayProfile, AccessRead, false, "Rank scene objects by RAM, GPU uploads or logic time."},
+		{MethodPlayProfile, AccessRead, false, "Rank objects by RAM, GPU uploads or logic time. Live 3D includes ray_tracing.traversal when available."},
 		{MethodPlayHistory, AccessRead, false, "Recent actions, clients and performance."},
 		{MethodPlayEdit, AccessSim, true, "Move a live object by ID in local metres."},
 		{MethodPlayLook, AccessRead, false, "Game, controls, state and events. picture adds a PNG."},
-		{MethodPlayDo, AccessSim, true, "Hold or tap actions for ticks or until a condition. stop ends on events. film samples frames."},
+		{MethodPlayDo, AccessSim, true, "Hold or tap for ticks or until a condition. stop on events, film for frames."},
 		{MethodPlayMark, AccessSim, false, "Save a checkpoint."},
 		{MethodPlayBack, AccessSim, true, "Restore a checkpoint."},
 		{MethodPlayTry, AccessSim, true, "Try plans and restore the game."},
-		{MethodPlaySave, AccessSim, true, "Save your run since the game started as a test in the project; expect says what is true at its end."},
-		{MethodPlayRelease, AccessSim, true, "Stop playing: the person's keys work again."},
+		{MethodPlaySave, AccessSim, true, "Save the run as a project test with a final expect check."},
+		{MethodPlayRelease, AccessSim, true, "Return control to the player."},
 	}
 }
 
@@ -67,6 +67,10 @@ type Playable struct {
 	// Mark, if set, saves the state of the game and returns a function that
 	// brings it back, which may be called any number of times.
 	Mark func() (restore func() error, err error)
+	// SaveMark optionally persists an explicit play.mark before it is
+	// published. An error rejects that mark. Temporary marks created by
+	// play.try never call SaveMark.
+	SaveMark func(id string) error
 	// Overlay, if set, is what the game draws over its picture, such as a
 	// menu, with premultiplied colours. Nil or an empty picture is nothing.
 	Overlay func() *image.RGBA
@@ -90,11 +94,14 @@ type Playable struct {
 // For play.try, Index zero reports the return home with Count completed plans.
 // Session identifies the connection within this run, not a user account.
 type PlayActivity struct {
-	Agent        string // authenticated agent ID
-	Edit         *PlayEditParams
-	Method       string
-	Session      uint32
-	Step         *PlayStep
+	Agent   string // authenticated agent ID
+	Edit    *PlayEditParams
+	Method  string
+	Session uint32
+	Step    *PlayStep
+	// On step completion the host may fill Cost with measurements for
+	// this step only. The pointer is valid only during Activity.
+	Cost         *PlayCost
 	Index, Count int    // one-based step or plan index within this request
 	Mark         string // checkpoint ID for play.mark and play.back
 	Ended        string // PlayDone, PlayEnded, PlayTime, PlayUnmet or "interrupted"
@@ -327,9 +334,18 @@ type PlayAction struct {
 	Off bool `json:"off,omitempty"`
 }
 
+// PlayCost contains the largest host frame interval and sampled Go heap
+// during an action. Zero means no sample for that metric.
+type PlayCost struct {
+	FrameMS   float64 `json:"max_frame_ms,omitempty"`
+	HeapBytes uint64  `json:"peak_heap_bytes,omitempty"`
+}
+
 // PlayResult is the result of the play methods.
 type PlayResult struct {
 	Tick uint64 `json:"tick"`
+	// Cost covers only this play.do, including any interrupted step.
+	Cost PlayCost `json:"cost,omitzero"`
 	// About, Actions, TickRate and Knobs come with play.look.
 	About    string          `json:"about,omitempty"`
 	Actions  []PlayAction    `json:"actions,omitempty"`

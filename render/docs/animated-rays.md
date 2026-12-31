@@ -96,6 +96,27 @@ Set `packet.Environment.RayTracing = true` when using no preset. When a
 preset is active, select High. After rendering a settled frame, check
 `r.HardwareRayQueriesActive()` to see which path ran.
 
+Native traversal builds the portable trace pipeline only if a frame
+actually needs fallback. A device that rejects a native scene can still
+trace it with portable compute, then return to hardware on a later frame.
+
+For an interactive preview, set `render.Config.BackgroundRayPipelines`.
+While the driver builds the requested pipeline, raster frames continue
+and `Settled(revision).Incomplete` stays true. Check `RayPipelinePending()`
+to distinguish this wait from disabled tracing. The starter enables this
+in Studio Play when background prewarming is enabled. The default for
+standalone renderers is synchronous. Closing the renderer joins any
+remaining driver call before releasing its shader and layouts.
+
+An interactive preview with only mesh geometry and directional lighting
+can start with a smaller trace shader. The first packet with local lights,
+billboards, GPU emitters, lightning or emissive volumes requests the full
+shader. The renderer keeps it for later frames even if the effect vanishes.
+During this switch, check for a complete frame before sampling reflections.
+On desktop Vulkan with at least four Go execution slots, a second build task
+helps drain the initial graphics pipeline queue. The regular builder handles
+shader reloads in order.
+
 Both paths share shading, primitive order and geometry exclusions. On
 Vulkan a compute pass reads the raster vertex, palette and morph buffers.
 It shares the raster morph decoder, skinning functions and wind field,

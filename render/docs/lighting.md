@@ -37,7 +37,7 @@ Reflections and both kinds of probe light take tubes. Projected decals and ocean
 
 Light channels say which lights reach which objects: a hero light that leaves the set alone, or a menu character lit apart from its room. There are eight, one per bit, in `Channels` on `gfx.Instance`, `gfx.Light` and the sun, and in `channels` on their scene components. A light reaches an object when they share a channel. Zero, the default, is every channel.
 
-Ray-traced and mapped shadows skip blockers outside the light's channels. Traced lighting, the reference tracer, reflections, caustics, per-pixel indirect light and dynamic probes apply the channel rule to directly lit hits. Set `dynamicgi.Surface.Channels` for proxy surfaces. Bounced radiance in a probe remains shared by all receivers. Contact shadows, fog, water, particles and decals ignore channels.
+Ray-traced and mapped shadows skip blockers outside the light's channels. Traced lighting, the reference tracer, reflections, caustics, per-pixel indirect light and dynamic probes apply the channel rule to directly lit hits. Set `dynamicgi.Surface.Channels` for proxy surfaces. Bounced radiance in a probe remains shared by all receivers. Screen-space contact shadows draw a separate depth map for each distinct restricted sun or moon mask. Set `Environment.FogChannels`, `WaterChannels`, `ParticleChannels` and `DecalLightChannels` to filter direct lighting for each class. A zero mask accepts every light.
 
 The first frame with a channel, a tube, a colour picture or a moon builds a second variant of the materials and ray programs in use, in the background. Until it is ready, every light reaches everything and a tube shines as a two-sided rectangle. Other scenes pay nothing. A shadow map that leaves objects out is culled on the CPU.
 
@@ -66,15 +66,20 @@ coverage, refraction inside the slab, absorption and repeated internal
 reflections determine the transmitted colour.
 
 Point and spot lights with a shadow map share the tiles that the sun and
-the moon leave of the eight, the brightest lamps first. A lamp's tile looks
+the moon leave of the eight tiles, the brightest lamps first. A lamp's tile looks
 straight at the sheet, so its depth is exact at any tilt. The colour
 belongs to the ray to the centre of the sheet, so a large pane close to a
 lamp misses how the filter deepens towards its edges.
 
 The effect applies to raster PBR lighting, ocean water and sunlit decals.
-Separate panes need separate instances. A light facing more than four
+Separate panes need separate instances. Set `Config.DeepTransparency` for
+eight sheets per light and sixteen tiles in total. On desktop compute
+devices this setting also projects the base RGB and alpha of flat panes
+with an affine UV0 mapping. It reserves up to sixteen 128×128 texture
+tiles in the lit pass table. The colour image refreshes each frame.
+A light facing more than its limit of
 eligible panes, or a lamp facing more than there are tiles left, reverts to
-stable alpha coverage for its entire stack. Area lights, maps smaller than 64 texels, solids, textured or deforming
+stable alpha coverage for its entire stack. Area lights, maps smaller than 64 texels, solids, unsupported textured or deforming
 glass and ordinary alpha blends keep coverage shadows. Fog and particles
 do not sample the colour tiles, so a pane with a tile does not dim them.
 

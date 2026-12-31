@@ -243,6 +243,12 @@ Use a deterministic encoding up to `plugin.MaxPayload`. Apply waits for this one
 
 `Status()` reports progress, the last build and startup duration, generation, active limits and diagnostics. Use `Rebuild()` for changes outside the watched source tree, including dependencies or embedded data. On Linux, `SetLimits(residentBytes, virtualBytes)` stages a replacement using new limits. Apply the replacement as above. Failure leaves the prior limits in force. Stop the app normally to reap workers and remove temporary builds. [The lifecycle test](live_test.go) exercises failure, replacement, restart and shutdown.
 
+### Measure gameplay calls
+
+The [live Go function adapter](livego/function.go) keeps its request buffer on the simulation thread. The process host sends payloads up to 1008 bytes with their TGP1 header in one write and reuses a deadline timer for the lifetime of each child. A caller can still cancel a blocked exchange. Responses remain owned by the caller.
+
+Run `go test -run '^$' -bench '^BenchmarkLiveRoundTrip' -benchmem ./plugin` from the SDK root to measure a 96-byte request and reply over real pipes. The two cases use a background context and a cancellable context like the one passed to a gameplay system. Allocation counts cover the host process. The benchmark excludes worker builds, startup and gameplay logic.
+
 ### Expose live workers to Studio
 
 With the editor’s `preview` package, pass your registered handles to `preview.Run(app, draw, crowd)`. The live plugin inspector reads the worker PID, build status, active limits and memory samples. It can request a rebuild or stage limits. The game continues to call `Apply` with its own state at a frame boundary. Only pass handles the operator may control. Workers omitted from this list continue running privately.

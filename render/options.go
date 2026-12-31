@@ -155,6 +155,8 @@ func (r *Renderer) exposure(p *gfx.FramePacket) float32 {
 // SceneOptions are the live viewport and player controls for scene reuse.
 type SceneOptions struct {
 	OrderIndependentTransparency                   bool
+	DeepTransparency                               bool
+	ScreenBounce                                   float32
 	PixelLights                                    int
 	GPUInstances, AdaptiveInstances                bool
 	GPUClusters, VirtualShadows, VirtualSunShadows bool
@@ -165,6 +167,7 @@ type SceneOptions struct {
 // SceneOptions extracts the settings that can change between frames.
 func (c Config) SceneOptions() SceneOptions {
 	return SceneOptions{OrderIndependentTransparency: c.OrderIndependentTransparency, PixelLights: c.PixelLights,
+		DeepTransparency: c.DeepTransparency, ScreenBounce: c.ScreenBounce,
 		GPUInstances: c.GPUInstances, AdaptiveInstances: c.AdaptiveInstances,
 		GPUClusters: c.GPUClusters, VirtualShadows: c.VirtualShadows, VirtualSunShadows: c.VirtualSunShadows,
 		GPUShadowCulling: c.GPUShadowCulling, GPUShadowInvalidation: c.GPUShadowInvalidation,
@@ -189,11 +192,14 @@ func (r *Renderer) SetSceneOptions(o SceneOptions) error {
 	if o.PixelLights < 0 || o.PixelLights > MaxLights {
 		return fmt.Errorf("render: invalid PixelLights %d", o.PixelLights)
 	}
+	if !(o.ScreenBounce >= 0 && o.ScreenBounce <= 2) {
+		return fmt.Errorf("render: invalid ScreenBounce %g", o.ScreenBounce)
+	}
 	old := r.SceneOptions()
 	if old == o {
 		return nil
 	}
-	if old.OrderIndependentTransparency != o.OrderIndependentTransparency || old.PixelLights != o.PixelLights || old.VirtualSunShadows != o.VirtualSunShadows || old.VirtualShadows != o.VirtualShadows || old.GPUClusters != o.GPUClusters {
+	if old.DeepTransparency != o.DeepTransparency || old.OrderIndependentTransparency != o.OrderIndependentTransparency || old.PixelLights != o.PixelLights || old.VirtualSunShadows != o.VirtualSunShadows || old.VirtualShadows != o.VirtualShadows || old.GPUClusters != o.GPUClusters {
 		for i := range r.views {
 			r.freeTargets(&r.views[i], false)
 		}
@@ -212,6 +218,8 @@ func (r *Renderer) SetSceneOptions(o SceneOptions) error {
 	}
 	r.cfg.GPUInstances, r.cfg.AdaptiveInstances = o.GPUInstances, o.AdaptiveInstances
 	r.cfg.PixelLights = o.PixelLights
+	r.cfg.DeepTransparency = o.DeepTransparency
+	r.cfg.ScreenBounce = o.ScreenBounce
 	r.cfg.OrderIndependentTransparency = o.OrderIndependentTransparency
 	if o.OrderIndependentTransparency {
 		r.cache.Request(r.sceneKey(opticalKey(), false))

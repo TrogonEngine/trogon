@@ -135,24 +135,24 @@ func (k coverageKey) image(alpha map[gfx.TextureID]rayAlpha) (coverageImage, ray
 }
 
 type coverageKey struct {
-	decals     uint8
-	rootAlpha  *rayAlpha
-	detail     bool // normal and metallic/roughness share a paged atlas
-	cloud      raySource
-	film       [3]float32
-	filmTile   *rayFilm
-	glints     [6]float32
-	tissue     [4]float32
-	spectrum   *raySpectrum
-	part       *rtPart
-	glass      *rayGlass
-	texture    gfx.TextureID
-	threshold  float32
-	maps       [5]gfx.TextureID // base, emission, metallic/roughness, normal, occlusion
-	uv1        gfx.TextureSet
-	root       gfx.BufferID
-	clampBase  bool
-	shadowless bool // only while traced light asks
+	decals                uint8
+	rootAlpha             *rayAlpha
+	detail                bool // normal and metallic/roughness share a paged atlas
+	cloud                 raySource
+	film                  [3]float32
+	filmTile, opacityTile *rayFilm
+	glints                [6]float32
+	tissue                [4]float32
+	spectrum              *raySpectrum
+	part                  *rtPart
+	glass                 *rayGlass
+	texture               gfx.TextureID
+	threshold             float32
+	maps                  [5]gfx.TextureID // base, emission, metallic/roughness, normal, occlusion
+	uv1                   gfx.TextureSet
+	root                  gfx.BufferID
+	clampBase             bool
+	shadowless            bool // only while traced light asks
 }
 
 // The first word's low bit enables layered traversal. The remaining
@@ -287,6 +287,7 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 			key.spectrum = m.spectrum
 			key.film = m.film
 			key.filmTile = m.filmTile
+			key.opacityTile = m.opacityTile
 			key.glints = m.glints
 			key.tissue = m.tissue
 			if len(decals.rays) > 0 && !m.blend && decals.receives(m) {
@@ -317,7 +318,7 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 				key.uv1 = m.rayMaps.UV1
 				key.part = part
 			}
-			if len(part.uv) > 0 && (key.maps != ([5]gfx.TextureID{}) || key.filmTile != nil || key.glints[4] > 0) {
+			if len(part.uv) > 0 && (key.maps != ([5]gfx.TextureID{}) || key.filmTile != nil || key.opacityTile != nil || key.glints[4] > 0) {
 				key.part = part
 			}
 		}

@@ -18,7 +18,7 @@ type GPUClusterStats struct {
 // GPUClusterStats returns the last frame's dispatch and reuse counts.
 func (r *Renderer) GPUClusterStats() GPUClusterStats { return r.clusterCompute.stats }
 
-const gpuClusterThreshold = 64
+const gpuClusterThreshold = 16
 
 func (lb *lightBuffers) clusterGroups() uint32 {
 	return uint32(clusterCount * lb.words / 64)
@@ -29,6 +29,7 @@ type clusterPipeline struct {
 	rankPipe   gfx.PipelineID
 	layout     gfx.BindGroupLayoutID
 	pipe       gfx.PipelineID
+	small      gfx.PipelineID
 	failed     bool
 	stats      GPUClusterStats
 }
@@ -53,6 +54,7 @@ func (g *viewClusterGPU) free(r *Renderer) {
 func (s *clusterPipeline) free(r *Renderer) {
 	r.Defer(s.rankPipe.Resource())
 	r.Defer(s.rankLayout.Resource())
+	r.Defer(s.small.Resource())
 	r.Defer(s.pipe.Resource())
 	r.Defer(s.layout.Resource())
 	*s = clusterPipeline{}
@@ -77,7 +79,7 @@ func (lb *lightBuffers) enableGPU(r *Renderer) error {
 		var err error
 		s.layout, err = r.dev.CreateBindGroupLayout(&desc)
 		if err == nil {
-			err = r.computePipelines("cluster_compute.wgsl", "trogon.cluster", []gfx.BindGroupLayoutID{s.layout}, map[string]*gfx.PipelineID{"cs_clusters": &s.pipe})
+			err = r.computePipelines("cluster_compute.wgsl", "trogon.cluster", []gfx.BindGroupLayoutID{s.layout}, map[string]*gfx.PipelineID{"cs_clusters": &s.pipe, "cs_small": &s.small})
 		}
 		if err != nil {
 			s.free(r)
@@ -205,12 +207,18 @@ func (lb *lightBuffers) dispatch(r *Renderer) error {
 		}
 	}
 	r.cmds.BeginCompute()
-	r.cmds.SetPipeline(s.pipe)
+	// With one active word the header and mask are local to a single
+	// invocation, even when the view reserves capacity for many more lights.
+	pipe, groups := s.pipe, lb.clusterGroups()
+	if !g.rank.active && n <= 32 {
+		pipe, groups = s.small, clusterCount/64
+	}
+	r.cmds.SetPipeline(pipe)
 	r.cmds.SetBindGroup(0, g.group)
 	if g.rank.active {
 		r.cmds.DispatchIndirect(g.rank.history, 4*rankCapacity)
 	} else {
-		r.cmds.Dispatch(lb.clusterGroups(), 1, 1)
+		r.cmds.Dispatch(groups, 1, 1)
 	}
 	r.cmds.EndPass()
 	g.valid = true

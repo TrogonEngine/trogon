@@ -18,8 +18,15 @@ CGO_ENABLED=0 go run ./cmd/headless -backend software -width 320 -height 180 -ou
 
 Open `cubes.png` and [compare it with the reference image](https://trogonengine.github.io/docs/tutorials/headless/#check-the-image). On a desktop, run `CGO_ENABLED=0 go run ./cmd/window` to explore the scene.
 
+## Faultlight cave
+
+[![Sunlight moves across fractured limestone as the camera glides into Faultlight cave](docs/media/faultlight.gif)](docs/media/faultlight.mp4?raw=true)
+
+[Download the five-second flythrough (720p MP4)](docs/media/faultlight.mp4?raw=true). We built the cave with [Poly Haven](https://polyhaven.com/models/nature) rock scans and verified the GLB with [Trogon’s asset baker](assets/GUIDE.md#gltf-support). Blender Cycles rendered the preview.
+
 ## Choose your next step
 
+- [Build a 3D scene in Go](scene3d/README.md) or open a GLB on desktop and in the browser with the [viewer](examples/viewer).
 - [Use the Studio authoring tools and Web and mobile exports](docs/guides/studio-tools.md).
 - [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
 - [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).

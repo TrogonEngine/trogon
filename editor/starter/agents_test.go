@@ -12,7 +12,9 @@ import (
 	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/allocs"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/store"
@@ -22,6 +24,16 @@ import (
 	"github.com/trogonengine/trogon/mods/scripting"
 	"github.com/trogonengine/trogon/physics"
 )
+
+type runtimeRenderer struct {
+	gfx.Renderer
+	frames uint64
+}
+
+func (r *runtimeRenderer) Stats() gfx.RenderStats               { return gfx.RenderStats{Frames: r.frames} }
+func (r *runtimeRenderer) GraphicsFeatures() (bool, bool, bool) { return true, false, false }
+func (r *runtimeRenderer) RayTracingActive() bool               { return true }
+func (r *runtimeRenderer) HardwareRayQueriesActive() bool       { return true }
 
 func TestStarterRuntime(t *testing.T) {
 	dir, err := os.MkdirTemp("", "game")
@@ -95,11 +107,23 @@ func TestStarterRuntime(t *testing.T) {
 			t.Fatal(page)
 		}
 	}
+	renderer := &runtimeRenderer{}
+	a.SetResource[gfx.Renderer](renderer)
 	raw, err := p.Profile(agent.PlayProfileParams{Limit: 1, BaselineID: "capture"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	profile := raw.(runtimeplay.ProfileResult)
+	if profile.Game == nil || profile.Game.Runtime.Version == "" || profile.Game.Runtime.AllocationTracking != allocs.Enabled {
+		t.Fatal("missing Go runtime data", profile.Game)
+	}
+	if _, err := p.Profile(agent.PlayProfileParams{Sort: "allocated"}); err == nil {
+		t.Fatal("reported allocations without a sample")
+	}
+	if profile.RayTracing != nil {
+		t.Fatal("reported traversal before the first render")
+	}
+	renderer.frames = 9
 	if profile.Startup == nil || *profile.Startup != *launch {
 		t.Fatal("profile lost the launch measurement", profile.Startup)
 	}
@@ -108,8 +132,12 @@ func TestStarterRuntime(t *testing.T) {
 	}
 	compare := agent.PlayProfileParams{BaselineID: profile.BaselineID, Sort: "growth"}
 	delta, err := p.Profile(compare)
+	a.RemoveResource[gfx.Renderer]()
 	if err != nil || delta.(runtimeplay.ProfileResult).Changes == nil || *delta.(runtimeplay.ProfileResult).Change != 0 {
 		t.Fatal(delta, err)
+	}
+	if rt := delta.(runtimeplay.ProfileResult).RayTracing; rt == nil || rt.Traversal != "hardware" || !rt.HardwareRequested || rt.Frame != 9 {
+		t.Fatal("missing standalone ray tracing status", rt)
 	}
 	if _, err := p.Profile(agent.PlayProfileParams{Sort: "logic"}); err == nil {
 		t.Fatal("returned untimed ranking")
@@ -133,6 +161,14 @@ func TestStarterRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	run = sample.(runtimeplay.ProfileResult)
+	if allocs.Enabled {
+		if _, err := p.Profile(agent.PlayProfileParams{Sort: "allocated"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Profile(agent.PlayProfileParams{GroupBy: "system", Sort: "allocated"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if run.Remaining != 0 || run.Timed != 2 || run.Trigger != "request" || run.Tick <= *run.AfterTick+run.Timed || run.Seconds <= 0 {
 		t.Fatal(run)
 	}

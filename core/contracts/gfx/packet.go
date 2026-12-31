@@ -678,6 +678,13 @@ type AmbientOcclusion struct {
 
 // Environment is the scene's image-based lighting and exposure.
 type Environment struct {
+	// Lighting channels shared by each class of effect. As for Instance,
+	// zero accepts all lights. These select direct lights independently
+	// of decal receiver filtering or indirect illumination.
+	WaterChannels, ParticleChannels, DecalLightChannels, FogChannels uint8
+	// ScreenBounce adds nearby screen-space diffuse light before tone mapping.
+	// Zero uses the renderer setting. Negative disables it. Maximum 2.
+	ScreenBounce float32
 	// SkySpectrum selects a one-based FramePacket.LightSpectra entry
 	// for the sky, including image-based lighting.
 	SkySpectrum uint32

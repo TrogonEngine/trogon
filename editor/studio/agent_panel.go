@@ -234,10 +234,22 @@ func (e *studio) showAgentReport(r *AgentReport) {
 		if f.Severity == "failure" {
 			note, icon = "Failure", "warning"
 		}
-		rows = append(rows, sheetRow{id: fmt.Sprintf("finding-%d", i), icon: icon, label: e.agentTitle(f), note: note, do: func() { e.showAgentFinding(r, f) }})
+		rows = append(rows, sheetRow{id: fmt.Sprintf("finding-%d", i), icon: icon, label: e.agentTitle(f), note: note, do: func() { e.showAgentFinding(r, f, func() { e.showAgentReport(r) }) }})
 	}
 	s.rows = func(string) []sheetRow { return rows }
 	if r.Live == nil && e.scene != nil && e.scene.Path == r.Scene {
+		if r.Test != nil && r.Failures > 0 && r.Error == "" {
+			s.foot = append(s.foot, popupItem{action{label: "Save test", icon: "save"}, func() {
+				name, err := r.SaveScenario(e.root)
+				if err != nil {
+					s.problem = sentence(err)
+					e.redraw()
+					return
+				}
+				e.status = name
+				e.checkTests()
+			}})
+		}
 		s.foot = append(s.foot, popupItem{action{icon: "refresh", label: "Run again", primary: true}, func() { e.runAgentTest(r.Mode, r.Test) }})
 	}
 	s.foot = append(s.foot, e.copyAgentReport(r))
@@ -280,8 +292,7 @@ func (e *studio) agentSteps(inputs []playtest.Hold) []sheetRow {
 	return rows
 }
 
-func (e *studio) showAgentFinding(r *AgentReport, f AgentFinding) {
-	back := func() { e.showAgentReport(r) }
+func (e *studio) showAgentFinding(r *AgentReport, f AgentFinding, back func()) {
 	s := &sheet{name: "agent-finding", title: e.agentTitle(f), note: r.Scene, back: back}
 	s.foot = []popupItem{{action{label: "Back", key: "Esc"}, back}, e.copyAgentReport(r)}
 	if f.Source != nil {

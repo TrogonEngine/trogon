@@ -144,10 +144,12 @@ fn curve_lookup(channel:u32,value:f32)->f32{
     return mix(frame.tone_curve[j][channel],frame.tone_curve[j+1u][channel],at-f32(j));
 }
 #include "skin_diffusion.wgsl"
+#include "ssgi.wgsl"
 
 fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
     let filtered = lens_filter(screen_uv,skin_diffuse(screen_uv,radiance));
     var hdr_c = filtered.rgb;
+    if frame.screen_bounce_gain>0.0 { hdr_c+=screen_bounce(screen_uv); }
     if frame.water_light.z>0.0 && filtered.w>0.0 {
         hdr_c = puddle_reflection(screen_uv,hdr_c,filtered.w);
     }

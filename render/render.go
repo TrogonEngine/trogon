@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"runtime"
 	"slices"
 	"time"
 	"unsafe"
@@ -248,6 +249,9 @@ type Config struct {
 	// PixelLights caps local-light evaluations per surface, decal or
 	// particle fragment. Zero evaluates the entire cluster.
 	PixelLights int
+	// ScreenBounce is the default screen-space diffuse gain (0 to 2).
+	// A nonzero Environment.ScreenBounce overrides it for one packet.
+	ScreenBounce float32
 	// VolumetricLights limits the number of beams in a fog step. Zero uses
 	// MaxVolumetricLights. Low evaluates at most four. Shadow maps still
 	// share LocalShadowLayers with surface lighting.
@@ -256,13 +260,18 @@ type Config struct {
 	// glass sheets per light, eight in all, and stable alpha coverage
 	// elsewhere. Area lights always use coverage.
 	TransparentShadows bool
+	// DeepTransparency reserves up to eight coloured shadow panes per lamp,
+	// twelve ordered mesh layers and eight transparent diffuse GI bands.
+	// The effects remain opt-in. Textured shadow tiles use up to 1 MiB
+	// in the shared lighting table on desktop compute devices.
+	DeepTransparency bool
 	// OrderIndependentTransparency accumulates optical depths of overlapping
 	// built-in surfaces and particles in a fixed-size HDR target per view.
 	OrderIndependentTransparency bool
 	// MeasureParticleOverdraw replays sprites against opaque depth in a separate diagnostic pass.
 	MeasureParticleOverdraw bool
 	// GPUClusters bins lights in compute on supported desktop GPUs for
-	// perspective views of packets with at least 64 local lights.
+	// perspective views of packets with at least 16 local lights.
 	GPUClusters bool
 	// NoShadowCache forces a redraw of every shadow layer, including
 	// scenes with unchanged geometry and poses with identical light projections.
@@ -277,6 +286,10 @@ type Config struct {
 	// supports it. Scene updates are queued ahead of the tracing pass.
 	// Ray tracing must also be enabled on the packet or quality preset.
 	HardwareRayQueries bool
+	// BackgroundRayPipelines lets interactive previews draw raster frames
+	// while the driver builds the requested ray tracing pipeline. Those
+	// frames remain incomplete. Captures can keep the synchronous default.
+	BackgroundRayPipelines bool
 	// PixelGI traces indirect diffuse light for every pixel while ray
 	// tracing is on, instead of taking it from the sky or an irradiance
 	// volume. It takes about 36 bytes of GPU memory per pixel of a view's
@@ -329,10 +342,13 @@ type Config struct {
 }
 
 type mesh struct {
+	ranges      []shadowBox
+	sheet       *sheetMapping
 	deformation *DeformationStream
 	cloth       *Cloth
 	ripples     *rippleField
 	sea         *oceanSea
+	swell       *swellPass
 	storage     bool
 	dynamic     bool         // vertex buffer can change after upload
 	cut         bool         // a relief, whose triangles change (displace.go)
@@ -388,6 +404,8 @@ type batch struct {
 // Renderer implements [gfx.Renderer]. Its methods are called from one
 // goroutine (the render thread), except Pipelines().Request.
 type Renderer struct {
+	shadowScissor   bool
+	shadowRanges    shadowRanges
 	stereo          stereoState
 	variants        map[string]deformationProgram
 	vertexMaterials map[string]vertexMaterial
@@ -534,6 +552,7 @@ type Renderer struct {
 	optics     opticsState
 	aurora     auroraState
 	worldTrace worldTrace
+	glassMaps  glassImages
 	plumes     plumeState
 	liquids    liquidState
 	rates      rateState
@@ -577,6 +596,9 @@ func New(dev gfx.Device, cfg Config) (*Renderer, error) {
 	}
 	if cfg.PixelLights < 0 || cfg.PixelLights > MaxLights {
 		return nil, fmt.Errorf("render: invalid PixelLights %d", cfg.PixelLights)
+	}
+	if !(cfg.ScreenBounce >= 0 && cfg.ScreenBounce <= 2) {
+		return nil, fmt.Errorf("render: invalid ScreenBounce %g", cfg.ScreenBounce)
 	}
 	if cfg.LocalLights < 0 || cfg.LocalLights > MaxLights {
 		return nil, fmt.Errorf("render: LocalLights must be between 0 and %d, got %d", MaxLights, cfg.LocalLights)
@@ -662,6 +684,13 @@ func New(dev gfx.Device, cfg Config) (*Renderer, error) {
 		return nil, fmt.Errorf("render: anti-aliasing requires built-in passes")
 	}
 	r := &Renderer{aa: aa, autoScale: autoScale, dev: dev, limits: caps.Limits, cfg: cfg, log: cfg.Logger, textures: make(map[gfx.TextureID]gfx.TextureFormat)}
+	if d, ok := dev.(gfx.ScissorDevice); ok {
+		r.shadowScissor = d.SupportsPassScissor()
+	}
+	r.shadowRanges.supported = cfg.VirtualShadows && !cfg.NoInstanceCulling && !cfg.GPUShadowInvalidation &&
+		caps.Backend == gfx.BackendVulkan && caps.Features.Has(gfx.FeatureMultiDrawIndirect) &&
+		r.limits.MaxStorageBuffersPerShaderStage >= 2 && r.cullLimit() >= rangeArgsBytes &&
+		r.limits.MaxComputeWorkgroupsPerDimension >= maxRangeViews && r.checkWorkgroup("shadow ranges", 64, 1) == nil
 	if err := r.checkSharedLimits(); err != nil {
 		return nil, err
 	}
@@ -694,6 +723,9 @@ func New(dev gfx.Device, cfg Config) (*Renderer, error) {
 	}
 	if r.builtins && !cfg.NoBackgroundPrewarm {
 		r.cache.Request(r.BuiltinKeys()...)
+		if desktopVulkan && cfg.BackgroundRayPipelines && runtime.GOMAXPROCS(0) >= 4 {
+			r.cache.assistWarmup()
+		}
 	}
 	return r, nil
 }
@@ -1105,6 +1137,10 @@ func (r *Renderer) prepareMesh(m *gfx.MeshData, u *MeshUpload, dynamic bool) err
 	msh.levels = levels
 	msh.extra = m.Format == gfx.MeshPosNormalUVTangentUV1Color
 	msh.center, msh.half, msh.radius = meshBounds(m)
+	// Deep transparency can be enabled after this upload.
+	if r.cfg.TransparentShadows && !dynamic {
+		msh.sheet = mapSheet(m, msh.half)
+	}
 	if baked != nil {
 		msh.center, msh.half, msh.radius = bakedBounds(m, msh.center, msh.half)
 	}
@@ -1163,6 +1199,9 @@ func (u *MeshUpload) publish(staticGeometry bool, rays *gfx.MeshData) (gfx.MeshI
 		}
 	}
 	msh.dynamic = !staticGeometry
+	if staticGeometry && r.shadowRanges.supported && len(m.Indices) >= 3*16000 && len(m.Indices) <= maxShadowRanges*shadowRangeIndices && len(m.Submeshes) == 0 && len(msh.levels) == 0 && msh.morphs == nil && msh.joints == 0 {
+		msh.ranges = shadowRangeBounds(m)
+	}
 	if msh.extra {
 		r.requestExtras(msh.joints != 0)
 	}
@@ -1265,6 +1304,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 	m.cloth.free(r)
 	m.ripples.free(r)
 	m.sea.free(r)
+	m.swell.free(r)
 	r.invalidateResident()
 	r.meshes.Remove(meshHandle(id))
 	delete(r.autoGI.src.Meshes, id)
@@ -1570,6 +1610,9 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if err := r.hair.prepare(r, p); err != nil {
 		return err
 	}
+	if err := r.glassMaps.prepare(r, p); err != nil {
+		return err
+	}
 	if err := r.worldTrace.reserve(r, p); err != nil {
 		return err
 	}
@@ -1733,10 +1776,14 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 			return fmt.Errorf("render: ray material textures: %w", err)
 		}
 	}
+	if err := r.rt.coverage.tiles.encodeJobs(r, r.shared.ltc, r.glassMaps.jobs); err != nil {
+		return err
+	}
 	if err := r.rt.coverage.tiles.encodeJobs(r, r.shared.ltc, r.worldTrace.jobs()); err != nil {
 		return fmt.Errorf("render: liquid and fire textures: %w", err)
 	}
 	r.casters.data = r.casters.data[:0]
+	r.casters.bounds = r.casters.bounds[:0]
 	r.frameSurf.acquired = false
 	if r.builtins {
 		// Reflection captures and their shadow maps consume LOD commands too.
@@ -2117,15 +2164,12 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 	oldValid := r.instValid
 	r.instValid = 0
 	var uploads instanceUploads
-	var packed [instanceStride]byte
+
 	batchEnd := 0
 	var current *batch
 	tableOf, tableSlot := gfx.MaterialID(0), r.table.slot(r, 0)
 	for j, i := range r.order {
 		in := &inst[i]
-		// A floating origin changes the translation of entire forests.
-		// If Z changed, pack directly into the mirror. Otherwise retain
-		// the full byte comparison to catch changes in every field.
 		offset := j * instanceStride
 		dst := (*[instanceStride]byte)(r.instData[offset:])
 		if layout.active && layout.retained[i] && !r.scenes.source.probeBoxes && offset < oldValid && i == layout.old(r.scenes.source, int(i)) && r.scenes.slots[i] == uint32(j) {
@@ -2134,13 +2178,6 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 				continue
 			}
 		}
-		changed := offset >= oldValid || binary.LittleEndian.Uint32(dst[56:]) != math.Float32bits(in.Transform[14])
-		record := &packed
-		if changed {
-			r.rememberCaster(uint32(j), in, dst, offset < oldValid)
-			record = dst
-		}
-		putInstanceBase(record, in)
 		var probe uint32
 		if len(p.Probes) > 0 {
 			probe = probeFor(p, in.Transform.Col(3).Vec3())
@@ -2148,22 +2185,21 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 		if in.Material != tableOf {
 			tableOf, tableSlot = in.Material, r.table.slot(r, in.Material)
 		}
-		putU32(record[80:], probeWord(probe, in)|tableSlot)
+		word := probeWord(probe, in) | tableSlot
 		var palette uint32
 		if k := in.Palette; k != 0 && uint64(k) <= uint64(len(p.Palettes)) {
 			palette = p.Palettes[k-1].First
 		}
-		putU32(record[84:], palette)
-		putU32(record[88:], uint32(i)+1)
-		putF32(record[92:], in.Fade)
 		shape := r.morphs.state(i)
-		putU32(record[96:], shape)
-		if !changed && *dst != packed {
-			r.rememberCaster(uint32(j), in, dst, true)
-			*dst = packed
-			changed = true
-		}
-		if changed {
+		index := uint32(i) + 1
+		if offset >= oldValid || !sameInstance(dst, in, word, palette, index, shape) {
+			r.rememberCaster(uint32(j), in, dst, offset < oldValid)
+			putInstanceBase(dst, in)
+			putU32(dst[80:], word)
+			putU32(dst[84:], palette)
+			putU32(dst[88:], index)
+			putF32(dst[92:], in.Fade)
+			putU32(dst[96:], shape)
 			uploads.add(offset, offset+instanceStride)
 		}
 		if j == batchEnd {
@@ -2537,6 +2573,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		}
 	}
 	r.cur = t
+	r.shadowRanges.active = false // no camera row until this view dispatches
 	r.stats.SceneSamples = 1
 	if t.msColor != 0 {
 		r.stats.SceneSamples = 4
@@ -2791,6 +2828,7 @@ func (r *Renderer) Close() error {
 		m.cloth.free(r)
 		m.ripples.free(r)
 		m.sea.free(r)
+		m.swell.free(r)
 		r.Defer(m.vbuf.Resource())
 		r.Defer(m.ibuf.Resource())
 		r.Defer(m.rayVerts.Resource())
@@ -2841,6 +2879,7 @@ func (r *Renderer) Close() error {
 	r.resident.free(r)
 	r.splatSort.free(r)
 	r.gpuCasters.free(r)
+	r.shadowRanges.free(r)
 	r.clusterCompute.free(r)
 	r.decals.free(r)
 	r.capsules.free(r)
@@ -2854,8 +2893,8 @@ func (r *Renderer) Close() error {
 	r.morphs.free(r)
 	if r.casters.buf != 0 {
 		r.Defer(r.casters.buf.Resource())
-		r.casters = casterStream{}
 	}
+	r.casters = casterStream{}
 	r.motion.release(r)
 	if r.instBuf != 0 {
 		r.Defer(r.instBuf.Resource())
@@ -2869,29 +2908,33 @@ func (r *Renderer) Close() error {
 	return errors.Join(errs...)
 }
 
-// Fixed offsets avoid the per-component loop and slice bounds checks in
-// this hot path. The GPU expects matrix columns followed by linear colour.
+// Check Z first for a moving origin. Unchanged instances need no packing.
+func sameInstance(dst *[instanceStride]byte, in *gfx.Instance, word, palette, index, shape uint32) bool {
+	if binary.LittleEndian.Uint32(dst[56:]) != math.Float32bits(in.Transform[14]) ||
+		binary.LittleEndian.Uint32(dst[80:]) != word || binary.LittleEndian.Uint32(dst[84:]) != palette ||
+		binary.LittleEndian.Uint32(dst[88:]) != index || binary.LittleEndian.Uint32(dst[92:]) != math.Float32bits(in.Fade) ||
+		binary.LittleEndian.Uint32(dst[96:]) != shape {
+		return false
+	}
+	if binary.NativeEndian.Uint16([]byte{1, 0}) == 1 {
+		return *(*[64]byte)(dst[:]) == *(*[64]byte)(uploadBytes(in.Transform[:])) &&
+			*(*[16]byte)(dst[64:]) == *(*[16]byte)(uploadBytes(in.Color[:]))
+	}
+	var base [instanceStride]byte
+	putInstanceBase(&base, in)
+	return *(*[80]byte)(dst[:]) == *(*[80]byte)(base[:])
+}
+
+// Matrices and colors are contiguous float32 arrays. Use their bytes on
+// little-endian hosts, including signed zeros and NaN payloads.
 func putInstanceBase(dst *[instanceStride]byte, in *gfx.Instance) {
-	putF32(dst[0:], in.Transform[0])
-	putF32(dst[4:], in.Transform[1])
-	putF32(dst[8:], in.Transform[2])
-	putF32(dst[12:], in.Transform[3])
-	putF32(dst[16:], in.Transform[4])
-	putF32(dst[20:], in.Transform[5])
-	putF32(dst[24:], in.Transform[6])
-	putF32(dst[28:], in.Transform[7])
-	putF32(dst[32:], in.Transform[8])
-	putF32(dst[36:], in.Transform[9])
-	putF32(dst[40:], in.Transform[10])
-	putF32(dst[44:], in.Transform[11])
-	putF32(dst[48:], in.Transform[12])
-	putF32(dst[52:], in.Transform[13])
-	putF32(dst[56:], in.Transform[14])
-	putF32(dst[60:], in.Transform[15])
-	putF32(dst[64:], in.Color[0])
-	putF32(dst[68:], in.Color[1])
-	putF32(dst[72:], in.Color[2])
-	putF32(dst[76:], in.Color[3])
+	if binary.NativeEndian.Uint16([]byte{1, 0}) == 1 {
+		copy(dst[:64], uploadBytes(in.Transform[:]))
+		copy(dst[64:80], uploadBytes(in.Color[:]))
+		return
+	}
+	putFloats(dst[:64], in.Transform[:])
+	putFloats(dst[64:80], in.Color[:])
 }
 
 func putFloats(dst []byte, f []float32) {

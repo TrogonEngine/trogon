@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"math"
+	"math/bits"
 	"reflect"
 	"slices"
 	"sync"
@@ -26,17 +27,20 @@ type revision struct{ rev uint64 }
 
 // slot is one component type as this store holds it in Ark.
 type slot struct {
-	ct  *world.ComponentType
-	id  ecs.ID
-	typ reflect.Type // T, to box pointers into Ark storage as *T
-	acc slotAccess   // for Get and views; see Resolve
+	ct      *world.ComponentType
+	id      ecs.ID
+	builtin core.ComponentID // only for engine columns with a known Go layout
+	typ     reflect.Type     // T, to box pointers into Ark storage as *T
+	acc     slotAccess       // for Get and views; see Resolve
 }
 
 // slotTable is every slot, in the order of the store's types once synced.
 type slotTable struct {
 	colliders *ecs.Filter3[physics.Collider, world.GlobalTransform, stableID]
 	slots     []slot
-	index     [256]int16 // by Ark ID: the index in slots, -1 for a type not in it
+	index     [256]int16    // by Ark ID: the index in slots, -1 for a type not in it
+	hashed    world.TypeSet // slots with fields included in the simulation hash
+	direct    [256]uint16   // by low schema ID: one plus the index, zero for absent
 }
 
 // Store.Get validates the handle before resolving a potentially new slot.
@@ -147,11 +151,12 @@ type entry struct {
 // change counter. Ark's queries lock the world with its concurrency-safe
 // lock.
 type Store struct {
-	types *world.Types
-	w     *ecs.World
-	base  *ecs.Map2[stableID, revision]
-	ids   *ecs.Map[stableID]
-	revs  *ecs.Map[revision]
+	types   *world.Types
+	w       *ecs.World
+	base    *ecs.Map2[stableID, revision]
+	baseIDs [2]ecs.ID
+	ids     *ecs.Map[stableID]
+	revs    *ecs.Map[revision]
 
 	// slots is in ascending component ID. A sync replaces the table and
 	// never changes one in place, so a reader needs no lock.
@@ -175,7 +180,7 @@ type Store struct {
 	// under settleMu, so readers on several goroutines can ask for it.
 	unsettled      atomic.Bool
 	settleMu       sync.Mutex
-	handles        []ecs.Entity // current Ark entity by Ark ID, to check handles
+	handles        []ecs.Entity // current Ark entity by Ark ID, zero for unused or destroyed
 	spawns         uint64
 	changes        atomic.Uint64 // see Changes
 	lastStructural uint64        // revision of the latest entity or component membership change
@@ -196,12 +201,13 @@ func NewStore(types *world.Types) *Store {
 	// on demand. Keep the default relation capacity.
 	w := ecs.NewWorld(64, 128)
 	s := &Store{
-		types: types,
-		w:     w,
-		base:  ecs.NewMap2[stableID, revision](w),
-		ids:   ecs.NewMap[stableID](w),
-		revs:  ecs.NewMap[revision](w),
-		index: map[uuid.UUID]ecs.Entity{},
+		types:   types,
+		w:       w,
+		base:    ecs.NewMap2[stableID, revision](w),
+		baseIDs: [2]ecs.ID{ecs.ComponentID[stableID](w), ecs.ComponentID[revision](w)},
+		ids:     ecs.NewMap[stableID](w),
+		revs:    ecs.NewMap[revision](w),
+		index:   map[uuid.UUID]ecs.Entity{},
 	}
 	s.syncSlots()
 	return s
@@ -224,6 +230,18 @@ func (s *Store) syncSlots() {
 			continue
 		}
 		sl := slot{ct: ct, id: ecs.TypeID(s.w, ct.GoType()), typ: ct.GoType()}
+		// box converts raw column addresses using this selection. Match
+		// the actual Go type, never the schema ID alone.
+		switch sl.typ {
+		case reflect.TypeFor[world.Transform]():
+			sl.builtin = world.TransformComponentID
+		case reflect.TypeFor[world.Parent]():
+			sl.builtin = world.ParentComponentID
+		case reflect.TypeFor[world.Name]():
+			sl.builtin = world.NameComponentID
+		case reflect.TypeFor[world.GlobalTransform]():
+			sl.builtin = world.GlobalTransformComponentID
+		}
 		slots = slices.Insert(slots, j, sl)
 	}
 	// Register the supplied types first to preserve Ark's component order.
@@ -241,6 +259,12 @@ func (s *Store) syncSlots() {
 			slots[j].acc = s.accessor(&slots[j])
 		}
 		t.index[slots[j].id.Index()] = int16(j)
+		if slots[j].ct.Stored(core.HashedClasses) {
+			t.hashed.Add(j)
+		}
+		if c := slots[j].ct.ID(); c < core.ComponentID(len(t.direct)) {
+			t.direct[c] = uint16(j + 1)
+		}
 		switch slots[j].ct.ID() {
 		case physics.ColliderComponentID:
 			hasCollider = slots[j].typ == reflect.TypeFor[physics.Collider]()
@@ -273,30 +297,34 @@ func (s *Store) Resolve(c core.ComponentID) world.Accessor {
 // slot returns the slot of a component ID, or nil for an unknown one. It
 // does not allocate once the type is registered.
 func (s *Store) slot(c core.ComponentID) *slot {
-	for range 2 {
-		slots := s.loadSlots()
-		// The built-in world IDs start at one and are usually contiguous.
-		// A partial or extended registry still uses the ordered lookup.
-		if c > 0 && c <= core.ComponentID(len(slots)) && slots[c-1].ct.ID() == c {
-			return &slots[c-1]
-		}
-		// Not slices.BinarySearchFunc, which copies a slot a step.
-		lo, hi := 0, len(slots)
-		for lo < hi {
-			mid := int(uint(lo+hi) >> 1)
-			if slots[mid].ct.ID() < c {
-				lo = mid + 1
-			} else {
-				hi = mid
-			}
-		}
-		if lo < len(slots) && slots[lo].ct.ID() == c {
-			return &slots[lo]
-		}
-		if _, ok := s.types.ByID(c); !ok {
+	t := s.slots.Load()
+	if len(t.slots) != s.types.Len() {
+		s.syncSlots()
+		t = s.slots.Load()
+	}
+	if c < core.ComponentID(len(t.direct)) {
+		j := t.direct[c]
+		if j == 0 {
 			return nil
 		}
-		s.syncSlots()
+		return &t.slots[j-1]
+	}
+	return sparseSlot(t.slots, c)
+}
+
+// Schema IDs are uint32. Keep the index bounded even for sparse game IDs.
+func sparseSlot(slots []slot, c core.ComponentID) *slot {
+	lo, hi := 0, len(slots)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if slots[mid].ct.ID() < c {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo < len(slots) && slots[lo].ct.ID() == c {
+		return &slots[lo]
 	}
 	return nil
 }
@@ -309,12 +337,12 @@ func handle(e ecs.Entity) world.Entity { return world.MakeEntity(e.ID(), e.Gen()
 
 // ark converts a world handle to a live Ark entity.
 func (s *Store) ark(e world.Entity) (ecs.Entity, bool) {
-	i := int(e.Index())
-	if e.IsZero() || i >= len(s.handles) {
+	i := e.Index()
+	if e.IsZero() || uint64(i) >= uint64(len(s.handles)) {
 		return ecs.Entity{}, false
 	}
 	a := s.handles[i]
-	if a.Gen() != e.Generation() || a.ID() != e.Index() || !s.w.Alive(a) {
+	if a.Gen() != e.Generation() || a.ID() != i {
 		return ecs.Entity{}, false
 	}
 	return a, true
@@ -327,6 +355,7 @@ func (s *Store) structural() {
 	if s.w.IsLocked() {
 		panic("world: structural change (spawn, destroy, add or remove a component) during iteration; queue it in a world.CommandBuffer")
 	}
+	s.hier.invalidatePoses()
 }
 
 // StructureChangedSince implements world.StructuralChanges. Only exclusive
@@ -351,6 +380,10 @@ func (s *Store) ReserveEntities(n int) {
 
 // Spawn implements world.Store.
 func (s *Store) Spawn(id uuid.UUID) (world.Entity, error) {
+	return s.spawn(id, nil)
+}
+
+func (s *Store) spawn(id uuid.UUID, columns []ecs.ID) (world.Entity, error) {
 	s.structural()
 	if id == (uuid.UUID{}) {
 		return world.Entity{}, core.Codef(core.CodeInvalid, "spawn: the nil UUID is not a stable ID")
@@ -358,7 +391,14 @@ func (s *Store) Spawn(id uuid.UUID) (world.Entity, error) {
 	if _, ok := s.index[id]; ok {
 		return world.Entity{}, core.Codef(core.CodeConflict, "spawn: entity %s already exists", id)
 	}
-	a := s.base.NewEntity(&stableID{id: id}, &revision{})
+	var a ecs.Entity
+	if columns == nil {
+		a = s.base.NewEntity(&stableID{id: id}, &revision{})
+	} else {
+		a = s.w.Unsafe().NewEntity(columns...)
+		*s.ids.GetUnchecked(a) = stableID{id: id}
+		*s.revs.GetUnchecked(a) = revision{}
+	}
 	s.index[id] = a
 	if n := len(s.sorted); len(s.added) == 0 && (n == 0 || lessID(&s.sorted[n-1].id, &id)) {
 		// Increasing IDs can keep appending without an ordered read.
@@ -393,20 +433,20 @@ func (s *Store) Destroy(e world.Entity) error {
 	delete(s.index, id)
 	// An entry in sorted becomes a hole (the last is dropped at once); one
 	// in added is dropped at the settle, which keeps only live entities.
-	if i, found := slices.BinarySearchFunc(s.sorted, id, func(en entry, id uuid.UUID) int { return en.id.Compare(id) }); found && s.sorted[i].e == a {
-		if i == len(s.sorted)-1 {
-			s.sorted = s.sorted[:i]
-		} else {
-			s.sorted[i].e = ecs.Entity{}
-			s.holes++
-			s.unsettled.Store(true)
-		}
+	if last := len(s.sorted) - 1; last >= 0 && s.sorted[last].e == a {
+		// Checkpoint restore drains the store from the end.
+		s.sorted = s.sorted[:last]
+	} else if i, found := slices.BinarySearchFunc(s.sorted, id, compareEntryID); found && s.sorted[i].e == a {
+		s.sorted[i].e = ecs.Entity{}
+		s.holes++
+		s.unsettled.Store(true)
 	}
 	if s.hier.xf.Has(a) {
 		s.hier.remove(a)
 		s.hier.scan = true
 	}
 	s.w.RemoveEntity(a)
+	s.handles[a.ID()] = ecs.Entity{}
 	return nil
 }
 
@@ -450,20 +490,79 @@ func (s *Store) At(i int) world.Entity {
 // registered with Ark.
 func (s *Store) List(i int) (world.Entity, uuid.UUID, world.TypeSet) {
 	s.settle()
+	t := s.orderedSlots()
+	en := s.sorted[i]
+	return handle(en.e), en.id, s.componentSet(en.e, t)
+}
+
+// ListedComponent implements world.ListedReader. List has already settled
+// both orders and identified the live row's columns.
+func (s *Store) ListedComponent(i, j int) any {
+	return s.box(&s.slots.Load().slots[j], s.sorted[i].e)
+}
+
+func (s *Store) orderedSlots() *slotTable {
 	t := s.slots.Load()
 	if len(t.slots) != s.types.Len() {
 		s.syncSlots() // the slots must be in the order of the types
 		t = s.slots.Load()
 	}
-	en := s.sorted[i]
+	return t
+}
+
+// componentWord is the common case with at most 64 registered types.
+// A non-component column has index -1. Converted to uint it shifts
+// the bit out of the word, so no test is needed for each column.
+func (t *slotTable) componentWord(ids ecs.IDs) uint64 {
+	var word uint64
+	for k := range ids.Len() {
+		word |= uint64(1) << uint(t.index[ids.Get(k).Index()])
+	}
+	return word
+}
+
+func (s *Store) componentSet(e ecs.Entity, t *slotTable) world.TypeSet {
 	var has world.TypeSet
-	ids := s.w.Unsafe().IDs(en.e)
+	ids := s.w.Unsafe().IDs(e)
+	if len(t.slots) <= 64 {
+		return world.TypeSet{t.componentWord(ids)}
+	}
 	for k := range ids.Len() {
 		if j := t.index[ids.Get(k).Index()]; j >= 0 {
 			has.Add(int(j))
 		}
 	}
-	return handle(en.e), en.id, has
+	return has
+}
+
+// HashEntities implements world.EntityHasher. The settled list contains
+// only live entities. The archetype tells us exactly which columns exist,
+// so boxing one needs no second handle or component membership check.
+func (s *Store) HashEntities(h *core.StateHasher) {
+	s.settle()
+	t := s.orderedSlots()
+	if len(t.slots) <= 64 {
+		u := s.w.Unsafe()
+		for _, en := range s.sorted {
+			h.UUID(en.id)
+			for m := t.componentWord(u.IDs(en.e)) & t.hashed[0]; m != 0; m &= m - 1 {
+				sl := &t.slots[bits.TrailingZeros64(m)]
+				sl.ct.HashState(s.box(sl, en.e), h)
+			}
+		}
+		return
+	}
+	words := (len(t.slots) + 63) / 64
+	for _, en := range s.sorted {
+		h.UUID(en.id)
+		has := s.componentSet(en.e, t)
+		for w := range words {
+			for m := has[w] & t.hashed[w]; m != 0; m &= m - 1 {
+				sl := &t.slots[w*64+bits.TrailingZeros64(m)]
+				sl.ct.HashState(s.box(sl, en.e), h)
+			}
+		}
+	}
 }
 
 // settle brings sorted up to date with the spawns and destroys since the
@@ -482,6 +581,8 @@ func (s *Store) settle() {
 	s.settleLocked()
 	s.unsettled.Store(false)
 }
+
+func compareEntryID(en entry, id uuid.UUID) int { return en.id.Compare(id) }
 
 // settleLocked is settle's work, under settleMu.
 func (s *Store) settleLocked() {
@@ -511,6 +612,18 @@ func (s *Store) settleLocked() {
 	// Merge from the back, in place: stable IDs are unique among the living.
 	i, j := len(s.sorted)-1, len(add)-1
 	s.sorted = slices.Grow(s.sorted, len(add))[:len(s.sorted)+len(add)]
+	// Sparse spawns leave long runs of existing entries in order. Locate
+	// each insertion from the back and shift its run in one overlapping
+	// copy. Keep the linear merge for dense batches.
+	if len(add) <= (i+1)/16 {
+		for ; j >= 0; j-- {
+			at, _ := slices.BinarySearchFunc(s.sorted[:i+1], add[j].id, compareEntryID)
+			copy(s.sorted[at+j+1:], s.sorted[at:i+1])
+			s.sorted[at+j] = add[j]
+			i = at - 1
+		}
+		return
+	}
 	for k := len(s.sorted) - 1; j >= 0; k-- {
 		if i >= 0 && lessID(&add[j].id, &s.sorted[i].id) {
 			s.sorted[k] = s.sorted[i]
@@ -638,7 +751,18 @@ func (s *Store) Get(e world.Entity, c core.ComponentID) any {
 // box returns a pointer to a's component of slot sl as a *T in an any. a
 // is alive and has it.
 func (s *Store) box(sl *slot, a ecs.Entity) any {
-	return reflect.NewAt(sl.typ, s.w.Unsafe().GetUnchecked(a, sl.id)).Interface()
+	p := s.w.Unsafe().GetUnchecked(a, sl.id)
+	switch sl.builtin {
+	case world.TransformComponentID:
+		return (*world.Transform)(p)
+	case world.ParentComponentID:
+		return (*world.Parent)(p)
+	case world.NameComponentID:
+		return (*world.Name)(p)
+	case world.GlobalTransformComponentID:
+		return (*world.GlobalTransform)(p)
+	}
+	return reflect.NewAt(sl.typ, p).Interface()
 }
 
 // Each implements world.Store. It allocates nothing beyond what fn does.
@@ -761,8 +885,8 @@ func (s *Store) SpawnCounter() uint64 { return s.spawns }
 func (s *Store) SetSpawnCounter(n uint64) { s.spawns = n }
 
 // HierarchyChanged implements world.Store.
-// The links are checked at the next propagate, which rebuilds the sweep
-// only if a node with children changed its parent.
+// The next propagation checks the links and keeps the sweep when parents
+// still precede their children.
 func (s *Store) HierarchyChanged() {
 	s.hier.scan = true
 	s.changes.Add(1)
@@ -828,18 +952,24 @@ type savedGlobal struct {
 	pose  world.GlobalTransform
 }
 
-// appendGlobals appends every world.global_transform to dst, in stable-ID
-// order.
-func (s *Store) appendGlobals(dst []savedGlobal) []savedGlobal {
+// captureExtras saves queued command preconditions and global poses in
+// the same stable order as StateCopy. Neither belongs in the save format.
+func (s *Store) captureExtras(c *storeCapture) {
 	h := &s.hier
 	h.update(s) // the parents the next propagate will see
 	s.settle()
+	c.revisions = c.revisions[:0]
+	c.globals = c.globals[:0]
 	for i := range s.sorted {
 		a := s.sorted[i].e
-		if !h.gx.Has(a) {
+		if rev := s.revs.GetUnchecked(a).rev; rev != 0 {
+			c.revisions = append(c.revisions, savedRevision{i, rev})
+		}
+		pose := h.gx.GetUnchecked(a)
+		if pose == nil {
 			continue
 		}
-		g := savedGlobal{index: int32(i), pose: *h.gx.GetUnchecked(a)}
+		g := savedGlobal{index: int32(i), pose: *pose}
 		if k := h.find(a); k >= 0 {
 			var pe ecs.Entity
 			if p := h.sweep[k].parent; p >= 0 {
@@ -848,21 +978,21 @@ func (s *Store) appendGlobals(dst []savedGlobal) []savedGlobal {
 			st := &h.interp[a.ID()]
 			g.skip = st.e != a || st.teleport || st.parent != pe
 		}
-		dst = append(dst, g)
+		c.globals = append(c.globals, g)
 	}
-	return dst
 }
 
-// restoreGlobals puts back what appendGlobals saved, in a store that has
+// restoreGlobals puts back the poses from captureExtras in a store that has
 // been loaded with the same entities.
 func (s *Store) restoreGlobals(saved []savedGlobal) error {
 	h := &s.hier
 	for i := range s.Len() {
-		e, a := s.At(i), s.sorted[i].e
+		a := s.sorted[i].e
+		pose := h.gx.GetUnchecked(a)
 		if len(saved) == 0 || int(saved[0].index) != i {
 			// Loading adds one to every entity with a transform.
-			if h.gx.Has(a) {
-				if err := s.Remove(e, world.GlobalTransformComponentID); err != nil {
+			if pose != nil {
+				if err := s.Remove(handle(a), world.GlobalTransformComponentID); err != nil {
 					return err
 				}
 			}
@@ -870,12 +1000,13 @@ func (s *Store) restoreGlobals(saved []savedGlobal) error {
 		}
 		g := &saved[0]
 		saved = saved[1:]
-		if !h.gx.Has(a) {
-			if _, err := s.Add(e, world.GlobalTransformComponentID); err != nil {
+		if pose == nil {
+			if _, err := s.Add(handle(a), world.GlobalTransformComponentID); err != nil {
 				return err
 			}
+			pose = h.gx.GetUnchecked(a)
 		}
-		*h.gx.Get(a) = g.pose
+		*pose = g.pose
 		if h.find(a) >= 0 { // only an entity with a transform blends
 			st := &h.interp[a.ID()]
 			st.prev, st.teleport = g.pose, g.skip
@@ -1026,17 +1157,18 @@ const (
 	// interpolation state (teleported, a world.global_transform added or
 	// removed, or a pose that has not settled yet).
 	markGlobal
-	// outChanged: its pose changed or it skips the blend, so its
-	// children are composed again.
+	// outChanged: its children must compose again.
 	outChanged
+	// outTranslated: its position alone changed. An unchanged child
+	// can add its last rotated offset to the new parent position.
+	outTranslated
 	// outSkip: it skips the blend, so its children do.
 	outSkip
 )
 
 // hierarchy is the flat list transform propagation sweeps (blueprint §7),
 // parents before children: built in (depth, stable ID) order by a rebuild,
-// and kept up to date in place for the common structural changes, which
-// add, remove or relink a node without children.
+// and updated in place while links preserve that parent-first order.
 //
 // Propagate composes only what changed. It keeps, per node, the
 // world.transform it last composed and the pose it wrote, and compares
@@ -1054,16 +1186,20 @@ type hierarchy struct {
 	gx       *ecs.Map[world.GlobalTransform]
 	globalID ecs.ID
 	poses    *ecs.Map2[world.Transform, world.GlobalTransform]
+	bound    []poseBinding // in sweep order, valid until a structural change or rebuild
+	stable   bool          // a sweep completed with the current structure
 
 	// dirty means the sweep must be rebuilt before it is used; scan, that
 	// the parent links must be checked against the world.parent values.
 	dirty, scan bool
+	depthsDirty bool // a branch changed depth without changing sweep order
+	parents     bool // a node has held a Parent component since the rebuild
 	// all makes the next propagate compose every pose (tests).
 	all    bool
 	at     []int32                 // Ark entity ID -> index in sweep, -1 for none
 	sweep  []sweepNode             // parents before children; removed nodes are holes
 	flags  []uint8                 // per sweep node
-	local  []world.Transform       // indexed by sweep, empty for a flat hierarchy
+	local  []childPose             // indexed by sweep position, only grown for children
 	global []world.GlobalTransform // per sweep node: what it last composed and wrote
 	holes  int
 	// orphans counts, for each stable ID a node's world.parent names
@@ -1075,10 +1211,9 @@ type hierarchy struct {
 	// Rebuild scratch.
 	nodes               []node // stable-ID order
 	perm, counts, stack []int32
-	state               []uint8
 	oldSweep            []sweepNode
 	oldFlags            []uint8
-	oldLocal            []world.Transform
+	oldLocal            []childPose
 	oldGlobal           []world.GlobalTransform
 
 	// Render interpolation (blueprint §3) stores the previous pose by Ark
@@ -1102,7 +1237,7 @@ type interpState struct {
 type node struct {
 	e            ecs.Entity
 	parent, link int32 // index in nodes, -1 for none; see sweepNode
-	depth        int32
+	depth        int32 // -1 until visited, -2 while on the depth walk
 	old          int32 // index in the old sweep, -1 for a new node
 	pid          uuid.UUID
 	orphan, hasP bool
@@ -1152,11 +1287,56 @@ func (h *hierarchy) mark(a ecs.Entity, m uint8) {
 	}
 }
 
+// Keep the exact offset from composition. Subtracting the old parent
+// position from the rounded global position would lose low bits.
+type childPose struct {
+	local  world.Transform
+	offset mgl32.Vec3
+}
+
+// A binding follows its node through a reparent or a leaf move. It
+// contains addresses only, so edits through a retained pointer are live.
+type poseBinding struct {
+	local  *world.Transform
+	global *world.GlobalTransform
+	parent *world.Parent
+}
+
+// Ark can move other rows even when an unrelated component is added.
+// Drop the references before mutating storage so old columns can be freed.
+func (h *hierarchy) invalidatePoses() {
+	clear(h.bound)
+	h.bound = h.bound[:0]
+	h.stable = false
+}
+
+// Bind only on a second pass with the same structure. Worlds that move
+// rows every tick keep the single-pass lookup. Cache addresses alone so
+// writes through pointers held by systems are visible on every pass.
+func (h *hierarchy) bindPoses() {
+	if !h.stable {
+		h.stable = true
+		return
+	}
+	if len(h.bound) != 0 {
+		return
+	}
+	h.bound = slices.Grow(h.bound, len(h.sweep))[:len(h.sweep)]
+	for i := range h.sweep {
+		if e := h.sweep[i].e; e != (ecs.Entity{}) {
+			h.bound[i].local, h.bound[i].global = h.poses.GetUnchecked(e)
+			if h.sweep[i].hasP {
+				h.bound[i].parent = h.par.GetUnchecked(e)
+			}
+		}
+	}
+}
+
 // update brings the sweep up to date: after a structural change it links
 // again every node whose world.parent names another stable ID than when
 // it was linked, then it rebuilds the sweep if the hierarchy is dirty.
 func (h *hierarchy) update(s *Store) {
-	if h.scan && !h.dirty {
+	if h.scan && h.parents && !h.dirty {
 		end := len(h.sweep) // a relinked node may move past the end
 		for k := 0; k < end && !h.dirty; k++ {
 			n := &h.sweep[k]
@@ -1164,12 +1344,29 @@ func (h *hierarchy) update(s *Store) {
 				continue // roots without a Parent and holes
 			}
 			a := n.e
-			if h.par.GetUnchecked(a).Entity != n.pid {
+			var parent *world.Parent
+			if len(h.bound) != 0 {
+				parent = h.bound[k].parent
+			} else {
+				parent = h.par.GetUnchecked(a)
+			}
+			if parent.Entity != n.pid {
 				h.reparent(s, a)
 			}
 		}
 	}
 	h.scan = false
+	if h.depthsDirty && !h.dirty {
+		// Several branch edits can arrive before the next read. Parents
+		// still precede children, so one pass fixes every descendant.
+		for i := range h.sweep {
+			n := &h.sweep[i]
+			if n.parent >= 0 {
+				n.depth = h.sweep[n.parent].depth + 1
+			}
+		}
+	}
+	h.depthsDirty = false
 	h.rebuild(s)
 }
 
@@ -1196,12 +1393,10 @@ func (h *hierarchy) insert(s *Store, a ecs.Entity) {
 	k := int32(len(h.sweep))
 	h.sweep = append(h.sweep, sweepNode{e: a, parent: -1, link: -1, hasG: h.gx.Has(a)})
 	h.flags = append(h.flags, markLocal)
-	if len(h.local) != 0 {
-		h.local = append(h.local, world.Transform{})
-	}
 	h.global = append(h.global, world.GlobalTransform{})
 	h.at[a.ID()] = k
 	if p := h.par.GetUnchecked(a); p != nil {
+		h.parents = true
 		h.sweep[k].hasP = true
 		h.link(s, k, p.Entity)
 	}
@@ -1223,9 +1418,6 @@ func (h *hierarchy) remove(a ecs.Entity) {
 	h.at[a.ID()] = -1
 	for n := len(h.sweep); n > 0 && h.sweep[n-1].e == (ecs.Entity{}); n-- {
 		h.sweep, h.flags, h.global = h.sweep[:n-1], h.flags[:n-1], h.global[:n-1]
-		if len(h.local) != 0 {
-			h.local = h.local[:n-1]
-		}
 		h.holes--
 	}
 	if h.holes > 64 && h.holes*4 > len(h.sweep) {
@@ -1245,24 +1437,38 @@ func (h *hierarchy) reparent(s *Store, a ecs.Entity) {
 	if k < 0 {
 		return // not a node: a world.parent without a transform does nothing
 	}
-	// Add initializes Parent to the nil UUID. Keep the presence bit even
-	// when the target is unchanged: the caller may fill it in afterwards.
-	p := h.par.GetUnchecked(a)
-	h.sweep[k].hasP = p != nil
 	var pid uuid.UUID
-	if p != nil {
-		pid = p.Entity
+	parent := h.par.GetUnchecked(a)
+	h.sweep[k].hasP = parent != nil
+	if parent != nil {
+		// Even an empty link can be edited later through a pointer.
+		h.parents = true
+		pid = parent.Entity
 	}
 	if pid == h.sweep[k].pid {
 		return
 	}
-	if h.sweep[k].children > 0 {
-		h.dirty = true // depths below it change, and it may close a cycle
-		return
+	n := &h.sweep[k]
+	if n.children > 0 {
+		// A branch may stay in place if its new parent is earlier in
+		// the sweep. Only a later parent can be a descendant. Breaking
+		// an existing cycle also needs the full walk to resolve its peers.
+		if n.parent != n.link {
+			h.dirty = true
+			return
+		}
+		if pe, ok := s.index[pid]; ok && h.find(pe) > k {
+			h.dirty = true
+			return
+		}
 	}
+	depth := n.depth
 	h.unlink(k)
 	h.flags[k] |= markLocal
 	h.link(s, k, pid)
+	if h.sweep[k].children > 0 && h.sweep[k].depth != depth {
+		h.depthsDirty = true
+	}
 }
 
 // globalChanged updates a's node after its world.global_transform was
@@ -1274,10 +1480,8 @@ func (h *hierarchy) globalChanged(a ecs.Entity) {
 	}
 }
 
-// link links node k, which has no link and no children, under the node
-// its world.parent names, as a rebuild would. A node with no children
-// cannot be part of a cycle, so it is a child of that node, moved to the
-// end of the sweep if that node comes after it.
+// link places an unlinked node under its named parent. Only a leaf may
+// need moving here. Branches that require reordering go through rebuild.
 func (h *hierarchy) link(s *Store, k int32, pid uuid.UUID) {
 	if pid == (uuid.UUID{}) {
 		return
@@ -1299,10 +1503,10 @@ func (h *hierarchy) link(s *Store, k int32, pid uuid.UUID) {
 	if p > k {
 		k = h.move(k)
 	}
-	// A root uses the cached global pose as its last local pose. Start
-	// storing separate locals when the first child is attached.
-	if len(h.local) == 0 {
-		h.local = slices.Grow(h.local, len(h.sweep))[:len(h.sweep)]
+	// Every new link is marked local. Its first composition overwrites
+	// any pose left here by a removed or moved node.
+	if int(k) >= len(h.local) {
+		h.local = slices.Grow(h.local, int(k)+1-len(h.local))[:k+1]
 	}
 	n := &h.sweep[k]
 	n.parent, n.link, n.depth = p, p, h.sweep[p].depth+1
@@ -1328,11 +1532,14 @@ func (h *hierarchy) unlink(k int32) {
 // returns its new index.
 func (h *hierarchy) move(k int32) int32 {
 	j := int32(len(h.sweep))
+	// A parent edit can reorder the sweep without moving any Ark rows.
+	// Keep already bound columns in step with their entity.
+	if len(h.bound) != 0 {
+		h.bound = append(h.bound, h.bound[k])
+		h.bound[k] = poseBinding{}
+	}
 	h.sweep = append(h.sweep, h.sweep[k])
 	h.flags = append(h.flags, h.flags[k]|markLocal)
-	if len(h.local) != 0 {
-		h.local = append(h.local, h.local[k])
-	}
 	h.global = append(h.global, h.global[k])
 	h.at[h.sweep[j].e.ID()] = j
 	h.bury(k)
@@ -1355,6 +1562,7 @@ func (h *hierarchy) rebuild(s *Store) {
 	if !h.dirty {
 		return
 	}
+	h.invalidatePoses()
 	h.dirty = false
 	s.settle()
 	h.nodes = h.nodes[:0]
@@ -1392,15 +1600,33 @@ func (h *hierarchy) rebuild(s *Store) {
 	// transform: the index has only live entities, at only this rebuild's
 	// nodes.
 	clear(h.orphans)
+	h.parents = false
 	for i := range h.nodes {
 		n := &h.nodes[i]
 		parent := h.par.GetUnchecked(n.e)
 		if parent == nil {
 			continue
 		}
+		h.parents = true
 		n.hasP = true
 		pid := parent.Entity
 		n.pid = pid
+		if pid == (uuid.UUID{}) {
+			continue
+		}
+		// Most links survive a reorder. Reuse the old target only if
+		// the link still names it and its full handle, including the
+		// generation, is among this rebuild's transform nodes.
+		if n.old >= 0 {
+			old := &h.oldSweep[n.old]
+			if old.link >= 0 && old.pid == pid {
+				pe := h.oldSweep[old.link].e
+				if p := h.at[pe.ID()]; p >= 0 && h.nodes[p].e == pe {
+					n.parent, n.link = p, p
+					continue
+				}
+			}
+		}
 		if pe, ok := s.index[pid]; ok {
 			if p := h.at[pe.ID()]; p >= 0 {
 				if p != int32(i) {
@@ -1409,35 +1635,38 @@ func (h *hierarchy) rebuild(s *Store) {
 				continue
 			}
 		}
-		if pid != (uuid.UUID{}) {
-			h.orphans[pid]++
-			n.orphan = true
-		}
+		h.orphans[pid]++
+		n.orphan = true
 	}
-	// Depths, with cycle detection: 0 unvisited, 1 on the current walk,
-	// 2 done.
-	const (
-		unvisited = iota
-		walking
-		done
-	)
-	h.state = slices.Grow(h.state[:0], len(h.nodes))[:len(h.nodes)]
-	clear(h.state)
+	// Nonnegative depths are final. Roots and children of an already
+	// resolved parent need no stack or second visit.
+	const unvisited, walking = -1, -2
 	h.cycles = 0
 	for i := range h.nodes {
+		n := &h.nodes[i]
+		if n.depth >= 0 {
+			continue
+		}
+		if n.parent < 0 {
+			n.depth = 0
+			continue
+		}
+		if depth := h.nodes[n.parent].depth; depth >= 0 {
+			n.depth = depth + 1
+			continue
+		}
 		h.stack = h.stack[:0]
 		j := int32(i)
-		for j >= 0 && h.state[j] == unvisited {
-			h.state[j] = walking
+		for j >= 0 && h.nodes[j].depth == unvisited {
+			h.nodes[j].depth = walking
 			h.stack = append(h.stack, j)
 			j = h.nodes[j].parent
 		}
-		if j >= 0 && h.state[j] == walking {
+		if j >= 0 && h.nodes[j].depth == walking {
 			// A cycle through j: every node of it becomes a root.
 			for k := len(h.stack) - 1; k >= 0; k-- {
 				c := h.stack[k]
 				h.nodes[c].parent, h.nodes[c].depth = -1, 0
-				h.state[c] = done
 				h.cycles++
 				if c == j {
 					h.stack = h.stack[:k]
@@ -1452,7 +1681,6 @@ func (h *hierarchy) rebuild(s *Store) {
 			} else {
 				h.nodes[c].depth = 0
 			}
-			h.state[c] = done
 		}
 	}
 	// Order by (depth, node index): a counting sort by depth, stable in
@@ -1471,20 +1699,19 @@ func (h *hierarchy) rebuild(s *Store) {
 		start += c
 	}
 	h.perm = slices.Grow(h.perm[:0], len(h.nodes))[:len(h.nodes)]
+	// Reuse the walk stack for the inverse permutation.
+	h.stack = slices.Grow(h.stack[:0], len(h.nodes))[:len(h.nodes)]
 	for i := range h.nodes {
 		d := h.nodes[i].depth
-		h.perm[h.counts[d]] = int32(i)
+		k := h.counts[d]
+		h.perm[k], h.stack[i] = int32(i), k
 		h.counts[d]++
 	}
-	// Only depths above zero need separate local poses.
+	// Root-only worlds need no child poses. In a depth-sorted sweep the
+	// last node is a child if there are any children at all.
 	h.oldLocal, h.local = h.local, h.oldLocal[:0]
 	if len(h.counts) > 1 {
 		h.local = slices.Grow(h.local, n)[:n]
-	}
-	// stack[i] is node i's place in the sweep.
-	h.stack = slices.Grow(h.stack[:0], len(h.nodes))[:len(h.nodes)]
-	for k, i := range h.perm {
-		h.stack[i] = int32(k)
 	}
 	for k, i := range h.perm {
 		n := &h.nodes[i]
@@ -1540,40 +1767,76 @@ func (h *hierarchy) rebuild(s *Store) {
 // (archetype moves do not change an Ark entity).
 func (h *hierarchy) propagate(s *Store) {
 	h.update(s)
+	h.bindPoses()
 	h.passes++
 	all := h.all
 	h.all = false
 	var changed uint64
-	var composed world.GlobalTransform
+	var previous world.GlobalTransform
 	for k := range h.sweep {
 		n := &h.sweep[k]
 		if n.e == (ecs.Entity{}) {
 			continue // a hole: no flags
 		}
-		f := h.flags[k] &^ (outChanged | outSkip)
-		if all || n.parent >= 0 && h.flags[n.parent]&outChanged != 0 {
+		f := h.flags[k] & (markLocal | markGlobal)
+		var parentFlags uint8
+		if n.parent >= 0 {
+			parentFlags = h.flags[n.parent]
+		}
+		// A parent that skipped interpolation resets the child's blend.
+		// Its position may still be the only thing that changed, in which
+		// case the child's cached offset remains exact.
+		if parentFlags&outSkip != 0 {
+			f |= markGlobal
+		}
+		if all || parentFlags&outChanged != 0 {
 			f |= markLocal
 		}
-		l, gp := h.poses.GetUnchecked(n.e)
-		// Keep the cache intact until interpolation has read the previous
-		// output, including when the GlobalTransform component is absent.
+		var l *world.Transform
+		var gp *world.GlobalTransform
+		if len(h.bound) != 0 {
+			l, gp = h.bound[k].local, h.bound[k].global
+		} else {
+			l, gp = h.poses.GetUnchecked(n.e)
+		}
 		g := &h.global[k]
-		next := g
-		globalChanged := false
+		// A node without a live GlobalTransform interpolates from the last
+		// composition. Save it before overwriting this sweep position.
+		if gp == nil {
+			previous = *g
+		}
+		var children uint8
 		if n.parent < 0 {
 			// A root's last global pose is also its last local pose.
 			// Gaining a parent sets markLocal, refreshing the child cache.
 			root := (*world.GlobalTransform)(l)
 			if !sameBits(g, root) {
-				globalChanged = true
-				next = root
+				if n.children != 0 {
+					children = childChange(g, root)
+				}
+				*g = *root
 				f |= markLocal
 			}
-		} else if f&markLocal != 0 || !sameLocal(l, &h.local[k]) {
-			composed = compose(&h.global[n.parent], l)
-			next = &composed
-			globalChanged = !sameBits(g, next)
-			h.local[k] = *l
+		} else if f&markLocal != 0 || !sameLocal(l, &h.local[k].local) {
+			var before world.GlobalTransform
+			if n.children != 0 {
+				before = *g
+			}
+			compose(&h.global[n.parent], l, &h.local[k].offset, g)
+			if n.children != 0 && !sameBits(&before, g) {
+				children = childChange(&before, g)
+			}
+			h.local[k].local = *l
+			f |= markLocal
+		} else if parentFlags&outTranslated != 0 {
+			base, delta := &h.global[n.parent].Position, &h.local[k].offset
+			x, y, z := base[0]+delta[0], base[1]+delta[1], base[2]+delta[2]
+			if n.children != 0 && (math.Float32bits(x) != math.Float32bits(g.Position[0]) ||
+				math.Float32bits(y) != math.Float32bits(g.Position[1]) ||
+				math.Float32bits(z) != math.Float32bits(g.Position[2])) {
+				children = outTranslated
+			}
+			g.Position[0], g.Position[1], g.Position[2] = x, y, z
 			f |= markLocal
 		}
 		// Marked poses, including those settling after a move, already
@@ -1588,12 +1851,12 @@ func (h *hierarchy) propagate(s *Store) {
 		st := &h.interp[n.e.ID()]
 		last := gp
 		if last == nil {
-			last = g
+			last = &previous
 		}
-		different := *last != *next
+		different := *last != *g
 		// Compare before overwriting the previous pose. Equal float values
 		// may have different zero signs. NaNs count as writes as before.
-		settle := different || !sameBits(last, next)
+		settle := different || !sameBits(last, g)
 		if gp != nil && different {
 			if s.journal != nil {
 				s.markTransform(handle(n.e))
@@ -1605,24 +1868,19 @@ func (h *hierarchy) propagate(s *Store) {
 		if n.parent >= 0 {
 			pe = h.sweep[n.parent].e
 		}
-		skip := st.e != n.e || st.parent != pe || st.teleport || (n.parent >= 0 && h.flags[n.parent]&outSkip != 0)
+		skip := st.e != n.e || st.parent != pe || st.teleport || parentFlags&outSkip != 0
 		if skip {
-			st.prev, st.fresh = *next, h.passes
+			st.prev, st.fresh = *g, h.passes
 			st.e, st.parent, st.teleport = n.e, pe, false
 		} else {
 			st.prev = *last
 		}
-		if globalChanged {
-			*g = *next
-		}
 		if gp != nil {
-			*gp = *next
+			*gp = *g
 		}
-		f = 0
+		f = children
 		if skip {
-			f = outSkip | outChanged
-		} else if globalChanged {
-			f = outChanged
+			f |= outSkip
 		}
 		if settle {
 			f |= markGlobal // not settled: look again next time
@@ -1636,29 +1894,26 @@ func (h *hierarchy) propagate(s *Store) {
 	}
 }
 
-// sameLocal reports whether a and b hold the same bits.
+// childChange classifies a changed pose. Use the same bit comparisons as
+// the full sweep, including for signed zero and NaN payloads.
+func childChange(a, b *world.GlobalTransform) uint8 {
+	if sameVec(&a.Scale, &b.Scale) && sameVec(&a.Rotation.V, &b.Rotation.V) &&
+		math.Float32bits(a.Rotation.W) == math.Float32bits(b.Rotation.W) {
+		return outTranslated
+	}
+	return outChanged
+}
+
+// Transform and GlobalTransform have identical fields. Convert the
+// pointers so both comparisons use the same bitwise equality check.
 func sameLocal(a, b *world.Transform) bool {
 	return sameBits((*world.GlobalTransform)(a), (*world.GlobalTransform)(b))
 }
 
-// sameBits reports whether a and b hold the same bits: unlike ==, it tells
-// -0 from 0, and a NaN equals itself.
-func sameBits(a, b *world.GlobalTransform) bool {
-	// Movement often changes only position. For stationary objects
-	// test all remaining fields together.
-	if vecDiff(&a.Position, &b.Position) != 0 {
-		return false
-	}
-	return vecDiff(&a.Scale, &b.Scale)|
-		vecDiff(&a.Rotation.V, &b.Rotation.V)|
-		(math.Float32bits(a.Rotation.W)^math.Float32bits(b.Rotation.W)) == 0
-}
-
-// OR the differing bits so equal changes on two axes cannot cancel.
-func vecDiff(a, b *mgl32.Vec3) uint32 {
-	return (math.Float32bits(a[0]) ^ math.Float32bits(b[0])) |
+func sameVec(a, b *mgl32.Vec3) bool {
+	return ((math.Float32bits(a[0]) ^ math.Float32bits(b[0])) |
 		(math.Float32bits(a[1]) ^ math.Float32bits(b[1])) |
-		(math.Float32bits(a[2]) ^ math.Float32bits(b[2]))
+		(math.Float32bits(a[2]) ^ math.Float32bits(b[2]))) == 0
 }
 
 // previous returns a's previous pose; see [Store.Previous].
@@ -1682,36 +1937,29 @@ func (h *hierarchy) forget(a ecs.Entity) {
 // is both rotated and non-uniformly scaled the true result has shear,
 // which this form cannot hold (blueprint §15.7, shear_residual). Every
 // product is rounded to float32 explicitly (convention D2).
-func compose(p *world.GlobalTransform, l *world.Transform) world.GlobalTransform {
-	x := float32(p.Scale[0] * l.Position[0])
-	y := float32(p.Scale[1] * l.Position[1])
-	z := float32(p.Scale[2] * l.Position[2])
-	// Rotate the scaled position by q. Keep t = 2*cross(q.V, v)
-	// and the second cross product in registers, preserving D2 order.
-	q := &p.Rotation
-	tx := float32(2 * (float32(q.V[1]*z) - float32(q.V[2]*y)))
-	ty := float32(2 * (float32(q.V[2]*x) - float32(q.V[0]*z)))
-	tz := float32(2 * (float32(q.V[0]*y) - float32(q.V[1]*x)))
-	cx := float32(q.V[1]*tz) - float32(q.V[2]*ty)
-	cy := float32(q.V[2]*tx) - float32(q.V[0]*tz)
-	cz := float32(q.V[0]*ty) - float32(q.V[1]*tx)
-	return world.GlobalTransform{
-		Position: mgl32.Vec3{
-			p.Position[0] + float32(x+float32(q.W*tx)+cx),
-			p.Position[1] + float32(y+float32(q.W*ty)+cy),
-			p.Position[2] + float32(z+float32(q.W*tz)+cz),
-		},
-		Rotation: mulQuat(p.Rotation, l.Rotation),
-		Scale: mgl32.Vec3{
-			float32(p.Scale[0] * l.Scale[0]),
-			float32(p.Scale[1] * l.Scale[1]),
-			float32(p.Scale[2] * l.Scale[2]),
-		},
-	}
+func compose(p *world.GlobalTransform, l *world.Transform, offset *mgl32.Vec3, dst *world.GlobalTransform) {
+	// Rotate the scaled displacement v by q as v + w*t + cross(q.v,t),
+	// t = 2*cross(q.v,v). Keep both cross products in scalar registers.
+	vx := float32(p.Scale[0] * l.Position[0])
+	vy := float32(p.Scale[1] * l.Position[1])
+	vz := float32(p.Scale[2] * l.Position[2])
+	x, y, z, w := p.Rotation.V[0], p.Rotation.V[1], p.Rotation.V[2], p.Rotation.W
+	tx := float32(2 * (float32(y*vz) - float32(z*vy)))
+	ty := float32(2 * (float32(z*vx) - float32(x*vz)))
+	tz := float32(2 * (float32(x*vy) - float32(y*vx)))
+	ox := vx + float32(w*tx) + (float32(y*tz) - float32(z*ty))
+	oy := vy + float32(w*ty) + (float32(z*tx) - float32(x*tz))
+	oz := vz + float32(w*tz) + (float32(x*ty) - float32(y*tx))
+	*offset = mgl32.Vec3{ox, oy, oz}
+	dst.Position[0], dst.Position[1], dst.Position[2] = p.Position[0]+ox, p.Position[1]+oy, p.Position[2]+oz
+	dst.Rotation = mulQuat(&p.Rotation, &l.Rotation)
+	dst.Scale[0] = float32(p.Scale[0] * l.Scale[0])
+	dst.Scale[1] = float32(p.Scale[1] * l.Scale[1])
+	dst.Scale[2] = float32(p.Scale[2] * l.Scale[2])
 }
 
 // mulQuat returns the Hamilton product a*b.
-func mulQuat(a, b mgl32.Quat) mgl32.Quat {
+func mulQuat(a, b *mgl32.Quat) mgl32.Quat {
 	return mgl32.Quat{
 		W: float32(float32(a.W*b.W) - float32(a.V[0]*b.V[0]) - float32(a.V[1]*b.V[1]) - float32(a.V[2]*b.V[2])),
 		V: mgl32.Vec3{
