@@ -2,6 +2,8 @@ package terrain
 
 import (
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 	"reflect"
 	"testing"
 )
@@ -48,4 +50,65 @@ func TestInvalidSceneLayers(t *testing.T) {
 			t.Error("accepted", lines)
 		}
 	}
+}
+
+func TestSceneLayerRebuild(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Landscape = []worlds.Stroke{{Mode: worlds.RoadSpline, Points: []procedural.Point{{Y: 200}}, Radius: 2}}
+	cfg.Props = tree()
+	g := newRig(t, cfg, parts{physics: true, render: true})
+	g.terrain(terrainID, small())
+	g.focus(focusID, 0, 0)
+	g.tick()
+	m := g.mapOf()
+	check := func(y float32, b worlds.Biome) {
+		t.Helper()
+		if err := m.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := m.Height(0, 0); !ok || got != y {
+			t.Fatalf("height %v want %v", got, y)
+		}
+		if got, ok := m.Biome(0, 0); !ok || got != b {
+			t.Fatalf("biome %v want %v", got, b)
+		}
+	}
+	check(2, worlds.Path)
+	set := func(layers ...Layer) {
+		t.Helper()
+		data, err := EncodeLandscape(layers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.edit().Landscape = data
+		g.tick()
+	}
+	raise := Layer{Mode: "sculpt", Radius: 2, Points: []ControlPoint{{HeightCM: 125}}}
+	river := Layer{Mode: "river", Radius: 3, Points: []ControlPoint{{-5, 0, -200}, {0, 0, -150}, {6, 0, -300}}}
+	plant := Layer{Mode: "plant", Radius: 1, Asset: "tree", Spacing: 3, Points: []ControlPoint{{}}}
+	set(raise, plant)
+	check(3.25, worlds.Path)
+	if len(g.props()) != 1 {
+		t.Fatal("missing tree")
+	}
+	set(raise, plant, river)
+	check(-1.5, worlds.Water)
+	if len(g.props()) != 0 {
+		t.Fatal("river left tree")
+	}
+	river.Disabled = true
+	set(raise, plant, river)
+	check(3.25, worlds.Path)
+	if len(g.props()) != 1 {
+		t.Fatal("tree not restored")
+	}
+	set()
+	check(2, worlds.Path)
+	bad, _ := core.NewTextArray([]string{"bad"})
+	g.edit().Landscape = bad
+	if m.Err() == nil {
+		t.Fatal("accepted malformed scene")
+	}
+	set(raise)
+	check(3.25, worlds.Path)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -133,9 +134,13 @@ func (m *Map) resolve(ctx *core.SystemCtx) *land.Land {
 		return m.land
 	}
 	oldID, oldLand := m.id, m.land
+	cached := oldLand
+	if from.Landscape != m.from.Landscape {
+		cached = nil
+	}
 	m.made, m.id, m.extra, m.from = true, id, extra, from
 	var err error
-	m.land, err = m.build(m.land)
+	m.land, err = m.build(cached)
 	if oldID != id || oldLand != m.land {
 		m.propsCleared = false
 		m.stream = patchStream{}
@@ -180,8 +185,21 @@ func (m *Map) build(old *land.Land) (*land.Land, error) {
 		s.Roads, s.Landmarks, s.PropSpacing = true, t.Landmarks, t.PropSpacing
 	}
 	if old == nil || old.Spec != s {
-		var err error
-		if old, err = land.New(s, m.cfg.Roads, m.cfg.Workers, m.cfg.Edits, m.cfg.Crossings, m.cfg.Landscape); err != nil {
+		layers, err := parseLandscape(t.Landscape)
+		if err != nil {
+			return nil, err
+		}
+		scene, err := CompileLandscape(layers)
+		if err != nil {
+			return nil, err
+		}
+		strokes := slices.Clip(m.cfg.Landscape)
+		for _, stroke := range scene {
+			if !stroke.Disabled {
+				strokes = append(strokes, stroke)
+			}
+		}
+		if old, err = land.New(s, m.cfg.Roads, m.cfg.Workers, m.cfg.Edits, m.cfg.Crossings, strokes); err != nil {
 			return nil, err
 		}
 		if old.Network != nil {
