@@ -2,6 +2,7 @@ package studio
 
 import (
 	"image"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,6 +51,23 @@ func TestMotionDesk(t *testing.T) {
 	e.access.shift = true
 	e.sheetKey(platform.KeyRight, false)
 	e.access.shift = false
+	frame("14")
+	enter("Layer parameter", "headline")
+	enter("Event at this frame", "reveal")
+	enter("Publish for game", "intro")
+	clip, err := motion.Load(os.DirFS(e.root), "motion/intro.motion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	player := clip.Player()
+	if err := player.SetText("headline", "New title"); err != nil {
+		t.Fatal(err)
+	}
+	if events, err := player.Advance(time.Second / 2); err != nil || len(events) != 1 || events[0].Name != "reveal" || events[0].Frame != 14 {
+		t.Fatal(events, err)
+	}
+	enter("Open game composition", "intro")
+	choose("Next event")
 	frame("14")
 	e.paint(testSize)
 	saveLayer(t, e, "studio-motion.png")

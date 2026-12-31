@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/motion"
 )
 
@@ -26,6 +27,7 @@ type motionDesk struct {
 	e                                *studio
 	s                                *sheet
 	dir                              string
+	asset                            project.MotionAsset
 	canvas                           *motion.Canvas
 	undo, redo                       []motionState
 	started                          time.Time

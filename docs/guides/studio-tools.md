@@ -382,6 +382,38 @@ Open **Motion graphics** to edit `motion.json`. A new composition starts with a 
 4. **Canvas settings** takes width, height, frames per second and total frames. For example, enter `1280 720 24 96` for four seconds. Existing positions stay in pixels. Move or remove any keys beyond the new end first.
 5. Use **Save and export** to render to a dated `.author/render-*` folder. PNG stills and sequences retain transparency. Video needs FFmpeg with VP9 for transparent WebM or H.264 for MP4 on black. Both are silent.
 
+#### Play a composition in a game
+
+Select the title and set **Layer parameter** to `headline`. Go to the frame where it appears and set **Event at this frame** to `reveal`. Green marks below the timeline show events. **Next event** jumps between them. Each frame can have one event. Clear its name to remove it.
+
+Choose **Publish for game** and enter `intro`. Studio writes `motion/intro.motion` into the project. Keep image layers in folders included in the game, such as `assets/`. **Open game composition** loads a published file by name. To update an existing file, open it before editing. **Ctrl+S** saves the private working copy in `.author/`.
+
+Use the [motion package](../../motion) in your Go game. Load once from a project filesystem and make a player for each instance.
+
+```go
+clip, err := motion.Load(files, "motion/intro.motion")
+if err != nil { return err }
+title := clip.Player()
+if err := title.SetText("headline", "Round two"); err != nil { return err }
+board, err := title.NewSurface(renderer, "arena sign")
+if err != nil { return err }
+material.Textures.Emissive = board.Texture
+```
+
+Create the mesh material with that texture and a nonzero emissive colour. Between render frames, advance the player once and share it across both displays.
+
+```go
+events, err := title.Advance(elapsed)
+if err != nil { return err }
+for _, event := range events {
+    if event.Name == "reveal" { showScore() }
+}
+title.Draw(hud, image.Pt(24, 32))
+if err := board.Update(); err != nil { return err }
+```
+
+Use a freshly drawn HUD each frame. Destroy the mesh material before calling `board.Close()`. For HUD playback alone, omit the surface. Set `Loop` or `Paused` on the player to control playback. `Seek` skips events. `Restart` includes events at frame zero on the next advance. Named layers accept `SetVisible`, `SetTransform` and `Reset`. Text and shape layers also support `SetColor`.
+
 ## UI and character checks
 
 **Pin UI scenario** in UI Design saves the current screen size, sample data, inputs, final focus, action list and reference PNG in `<name>.screen.scenario.json`. Try `focus=use accept wait=250` or `click=40,120`. Navigation supports next, previous, back and all four directions. **Replay UI scenario** reports pixel, focus and action differences after saving an edit. Pinning again replaces that screen's baseline. Go tests can call `uiscreen.CheckScenario` directly.
