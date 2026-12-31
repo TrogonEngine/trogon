@@ -118,6 +118,9 @@ func (d *landscapePanel) rows(string) []sheetRow {
 			})
 		}
 		if l.Mode == "plant" {
+			if !l.Disabled {
+				d.s.note = "Green sites have meshes. Orange sites need a prop mesh."
+			}
 			label := l.Asset
 			if label == "" {
 				label = "Clear sites"

@@ -150,16 +150,29 @@ func (d *landscapePanel) click(pt image.Point, first bool) {
 }
 
 func (d *landscapePanel) paint(p painter, _ image.Rectangle) {
+	d.drawLayer(p, d.s, d.layer())
+}
+
+func (d *landscapePanel) drawLayer(p painter, s *sheet, l terrain.Layer) {
 	d.view = d.e.viewRect(p.size)
-	d.s.canvas = d.view
-	d.s.canvas.Max.X = min(d.s.canvas.Max.X, d.s.area.Min.X)
-	l := d.layer()
-	if d.s.canvas.Empty() || len(l.Points) == 0 {
+	s.canvas = d.view
+	s.canvas.Max.X = min(s.canvas.Max.X, s.area.Min.X)
+	if s.canvas.Empty() || len(l.Points) == 0 && l.Mode != "plant" {
 		return
 	}
 	g := d.e.viewFrame(d.view)
-	a := p.axisLayer(d.s.canvas)
-	if !l.Disabled {
+	a := p.axisLayer(s.canvas)
+	if l.Mode == "plant" {
+		d.e.visitVisibleSites(g, s.canvas, func(pt axisPoint, registered bool) {
+			ink := uint32(theme.Jade)
+			if !registered {
+				ink = theme.Orange
+			}
+			a.square(pt, 3, theme.Edge)
+			a.square(pt, 2, ink)
+		})
+	}
+	if !l.Disabled && len(l.Points) > 0 {
 		d.footprint(a, g, l.Points[len(l.Points)-1], float32(l.Radius))
 	}
 	for i, v := range l.Points {
@@ -169,7 +182,7 @@ func (d *landscapePanel) paint(p painter, _ image.Rectangle) {
 			continue
 		}
 		pt, ok := projectKey(g, vec{x, y, z})
-		if !ok || !axisPixel(pt).In(d.s.canvas) {
+		if !ok || !axisPixel(pt).In(s.canvas) {
 			continue
 		}
 		ink := uint32(theme.Jade)

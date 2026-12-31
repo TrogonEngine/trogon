@@ -5,6 +5,7 @@ package studio
 import (
 	"errors"
 	"fmt"
+	"image"
 	"slices"
 	"time"
 
@@ -45,7 +46,7 @@ func (d *landscapePanel) shareTerrain() error {
 		session.Close()
 		return err
 	}
-	s := &sheet{name: "terrain-review", title: "Share terrain", note: "Sharing stops after one proposal or when you leave.", width: 740, back: d.show}
+	s := &sheet{name: "terrain-review", title: "Share terrain", note: "Sharing stops after one proposal or when you leave.", width: 740, back: d.show, dismiss: d.show}
 	s.leavePreview = func() { session.Close(); e.view.focus = focus; d.revert() }
 	rows := e.draftSharingRows(s, "terrain", session.Dir, "A local MCP client can read the unsaved terrain layers and nearby heights and biomes. It can propose new layers for your review.")
 	s.rows = func(string) []sheetRow { return rows }
@@ -91,9 +92,14 @@ func (d *landscapePanel) reviewTerrain(s *sheet, p landreview.Proposal) {
 			note += " · " + l.Biome
 		}
 		if l.Mode == "plant" {
+			s.paintChart = func(p painter, _ image.Rectangle) {
+				d.drawLayer(p, s, terrain.Layer{Mode: "plant"})
+			}
 			asset := l.Asset
 			if asset == "" {
 				asset = "clear"
+			} else if m, ok := d.e.view.terrain(); ok && !m.HasProp(asset) {
+				asset += " (no mesh)"
 			}
 			note = fmt.Sprintf("%s · %d m spacing · %s", asset, l.Spacing, note)
 		}

@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"image"
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -56,5 +57,46 @@ func TestLandscapeBrushHeights(t *testing.T) {
 	e.leaveSheet()
 	if e.current().land.Landscape.Len() != 0 {
 		t.Fatal("cancelled terrain changed the scene")
+	}
+}
+
+func TestLandscapePlantingPreview(t *testing.T) {
+	e, _ := terrainStudio(t)
+	addObject(t, e, "Terrain")
+	e.view.focus, e.view.distance = vec{0, 2, 0}, 40
+	e.redraw()
+	e.editLandscape()
+	choose := func(label string) { t.Helper(); e.runRow(toolRow(t, e, label)) }
+	choose("Plant or clear")
+	choose("Brush radius")
+	logicCheck(t, e.sheet.enter("1"))
+	choose("Control points")
+	logicCheck(t, e.sheet.enter("0 0 0"))
+	count := func() int {
+		e.paint(testSize)
+		view := e.viewRect(testSize)
+		m, _ := e.view.terrain()
+		h, _ := m.Height(0, 0)
+		g := e.viewFrame(view)
+		pt, ok := projectKey(g, vec{0, h, 0})
+		if !ok {
+			t.Fatal("point outside view")
+		}
+		n := 0
+		e.visitVisibleSites(g, image.Rectangle{Min: axisPixel(pt), Max: axisPixel(pt).Add(image.Pt(1, 1))}, func(got axisPoint, registered bool) {
+			if registered {
+				t.Fatal("unexpected prop mesh")
+			}
+			n++
+		})
+		return n
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("expected one planting marker, got %d", n)
+	}
+	choose("Prop name")
+	logicCheck(t, e.sheet.enter(""))
+	if n := count(); n != 0 {
+		t.Fatal("cleared site is still marked", n)
 	}
 }
