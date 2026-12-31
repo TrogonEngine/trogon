@@ -106,6 +106,7 @@ func (d *clipDesk) rows(string) []sheetRow {
 		})
 	})
 	add("Ping-pong", map[bool]string{true: "On · Return to start", false: "Off · Forward only"}[d.pingPong], func() { d.pause(); d.pingPong = !d.pingPong })
+	add("Gameplay cues", strconv.Itoa(len(d.clip.Cues)), d.cueList)
 	add("Onion skins", map[bool]string{true: "On", false: "Off"}[d.ghosts], func() { d.ghosts = !d.ghosts })
 	add("Drag plane", []string{"View", "XZ", "XY", "YZ"}[d.plane], func() { d.plane = (d.plane + 1) % 4 })
 	t := d.track()

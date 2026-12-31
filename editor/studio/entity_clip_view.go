@@ -41,6 +41,10 @@ func (d *clipDesk) paint(p painter, rail image.Rectangle) {
 		x := at(k.Frame)
 		p.box(image.Rect(x-3, y-6, x+4, y+7), 2, theme.Bright, theme.Seam)
 	}
+	for _, cue := range d.clip.Cues {
+		x := at(cue.Frame)
+		p.fill(image.Rect(x-2, y-16, x+3, y-9), theme.Jade)
+	}
 	x := at(d.frame)
 	p.fill(image.Rect(x-1, y-12, x+2, y+12), theme.Orange)
 	vp := d.e.viewRect(p.size)
