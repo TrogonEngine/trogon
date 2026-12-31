@@ -155,11 +155,7 @@ func (r *Renderer) casterMask(planes *casterFrustum, gpu bool) []byte {
 			}
 		}
 	}
-	var p [len(casterFrustum{})]vec.Plane
-	for i, v := range planes {
-		p[i] = vec.Plane{X: v.normal[0], Y: v.normal[1], Z: v.normal[2], D: v.offset}
-	}
-	frustum := vec.PrepareSphereFrustum(p[:])
+	frustum := planes.vector()
 	buf := s.bounds
 	if gpu {
 		for _, run := range s.directMasks {
@@ -170,6 +166,54 @@ func (r *Renderer) casterMask(planes *casterFrustum, gpu bool) []byte {
 	}
 	frustum.Mask(s.mask, vec.Spheres{X: buf[:n], Y: buf[n : 2*n], Z: buf[2*n : 3*n], Radius: buf[3*n:]})
 	return s.mask
+}
+
+func (planes *casterFrustum) vector() vec.SphereFrustum {
+	var p [len(casterFrustum{})]vec.Plane
+	for i, v := range planes {
+		p[i] = vec.Plane{X: v.normal[0], Y: v.normal[1], Z: v.normal[2], D: v.offset}
+	}
+	return vec.PrepareSphereFrustum(p[:])
+}
+
+// Packed shadow lists already test their spheres on the GPU. Keep the
+// remaining CPU slots dense so short, disjoint batches share AVX2 lanes.
+// Their draw offsets still index the original instance buffer.
+type shadowRemainder struct {
+	batch     int
+	maskFirst uint32
+}
+
+func (s *shadowPack) keep(i int, b batch) {
+	s.remaining = append(s.remaining, shadowRemainder{batch: i, maskFirst: uint32(s.cpuCount)})
+	if b.casterSlot == 0 {
+		s.cpuCount += int(b.count)
+	}
+}
+
+func (s *shadowPack) directMask(r *Renderer, planes *casterFrustum) []byte {
+	n := s.cpuCount
+	if !vec.AVX2() || n < 8 {
+		return nil
+	}
+	if len(s.cpuBounds) == 0 {
+		s.cpuBounds = slices.Grow(s.cpuBounds, 4*n)[:4*n]
+		s.cpuMask = slices.Grow(s.cpuMask[:0], (n+7)/8)[:(n+7)/8]
+		for _, item := range s.remaining {
+			b := &r.depthBatches[item.batch]
+			if b.casterSlot != 0 {
+				continue
+			}
+			for k, id := range r.order[b.first : b.first+b.count] {
+				i, sphere := int(item.maskFirst)+k, r.spheres[id]
+				s.cpuBounds[i], s.cpuBounds[n+i], s.cpuBounds[2*n+i], s.cpuBounds[3*n+i] = sphere[0], sphere[1], sphere[2], sphere[3]
+			}
+		}
+	}
+	buf := s.cpuBounds
+	frustum := planes.vector()
+	frustum.Mask(s.cpuMask, vec.Spheres{X: buf[:n], Y: buf[n : 2*n], Z: buf[2*n : 3*n], Radius: buf[3*n:]})
+	return s.cpuMask
 }
 
 func (r *Renderer) compactCasters(count uint32) (first uint32, ok bool) {

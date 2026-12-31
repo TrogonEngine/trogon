@@ -27,7 +27,10 @@ type shadowPack struct {
 	enabled   bool
 	geometry  gfx.BufferID
 	free      []shadowMeshRange
-	remaining []int
+	remaining []shadowRemainder
+	cpuCount  int
+	cpuBounds []float32
+	cpuMask   []byte
 	pipe      gfx.PipelineID
 	positions []byte
 	records   []gpuCasterBlock
@@ -155,16 +158,17 @@ func (s *shadowPack) prepare(r *Renderer) uint32 {
 	}
 	s.pipe = pipe
 	s.remaining = s.remaining[:0]
+	s.cpuCount, s.cpuBounds = 0, s.cpuBounds[:0]
 	s.records = s.records[:0]
 	s.large = s.large[:0]
 	for i, b := range r.depthBatches {
 		if b.cameraSlot != 0 || b.fading || b.morphed || b.count == 0 || (r.shadowRanges.active && r.shadowRanges.draws[i].Count != 0) {
-			s.remaining = append(s.remaining, i)
+			s.keep(i, b)
 			continue
 		}
 		mat, m, ok := r.batchObjects(b)
 		if !ok || mat.noCast || mat.margin != 0 || mat.glass != nil || m.packed.size == 0 || mat.casterKey(false) != shadowKey(false) {
-			s.remaining = append(s.remaining, i)
+			s.keep(i, b)
 			continue
 		}
 		index := batchRange(b, m)
@@ -174,7 +178,7 @@ func (s *shadowPack) prepare(r *Renderer) uint32 {
 			continue
 		}
 		if b.count >= casterLanes {
-			s.remaining = append(s.remaining, i)
+			s.keep(i, b)
 			continue
 		}
 		if int(b.count) > room-len(s.records) {
