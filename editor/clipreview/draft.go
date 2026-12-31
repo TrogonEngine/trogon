@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/animation/entity"
+	"github.com/trogonengine/trogon/editor/internal/draftreview"
 )
 
 type Draft struct {
@@ -51,13 +52,11 @@ type Proposal struct {
 	Changes []string
 }
 
-const maxRequest = 1 << 20
-
 func parse(data []byte) (request, error) {
 	var req request
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	if len(data) > maxRequest || !json.Valid(data) || dec.Decode(&req) != nil {
+	if len(data) > draftreview.MaxRequest || !json.Valid(data) || dec.Decode(&req) != nil {
 		return req, errors.New("expected an inspect or propose request")
 	}
 	return req, nil
