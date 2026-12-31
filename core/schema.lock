@@ -2508,7 +2508,7 @@
       "package": "github.com/trogonengine/trogon/core/gameplay",
       "go_type": "Animation",
       "version": 1,
-      "fingerprint": "aa50890fb428b402",
+      "fingerprint": "fa4e756ba117989c",
       "fields": [
         {
           "id": 1,
@@ -2527,6 +2527,12 @@
           "name": "elapsed",
           "kind": "uint",
           "class": "runtime"
+        },
+        {
+          "id": 4,
+          "name": "ping_pong",
+          "kind": "bool",
+          "class": "authored"
         }
       ]
     }

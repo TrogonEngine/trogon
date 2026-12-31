@@ -531,6 +531,7 @@ func (Animation) Schema() core.ComponentSchema {
 			{ID: 1, Name: "clip", Kind: core.KindText, Class: core.Authored},
 			{ID: 2, Name: "loop", Kind: core.KindBool, Class: core.Authored},
 			{ID: 3, Name: "elapsed", Kind: core.KindUint, Class: core.Runtime},
+			{ID: 4, Name: "ping_pong", Kind: core.KindBool, Class: core.Authored},
 		},
 	}
 }
@@ -545,6 +546,8 @@ func (c *Animation) GetField(id core.FieldID) (core.Value, bool) {
 		return core.BoolValue(c.Loop), true
 	case 3:
 		return core.UintValue(c.Elapsed), true
+	case 4:
+		return core.BoolValue(c.PingPong), true
 	}
 	return core.Value{}, false
 }
@@ -571,6 +574,12 @@ func (c *Animation) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Elapsed = v.Uint()
 		return nil
+	case 4:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gameplay.animation", id, core.KindBool, v)
+		}
+		c.PingPong = v.Bool()
+		return nil
 	}
 	return core.UnknownField("gameplay.animation", id)
 }
@@ -583,6 +592,7 @@ func (c *Animation) HashState(h *core.StateHasher) {
 	h.Value(core.TextValue(c.Clip))
 	h.Value(core.BoolValue(c.Loop))
 	h.Value(core.UintValue(c.Elapsed))
+	h.Value(core.BoolValue(c.PingPong))
 }
 
 // AppendState appends the fields of Animation whose class is in classes to dst,
@@ -598,6 +608,9 @@ func (c *Animation) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Runtime) {
 		dst = core.AppendField(dst, 3, core.UintValue(c.Elapsed))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 4, core.BoolValue(c.PingPong))
+	}
 	return dst
 }
 
@@ -611,7 +624,7 @@ func (c *Animation) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2:
+		case 1, 2, 4:
 			class = core.Authored
 		case 3:
 			class = core.Runtime

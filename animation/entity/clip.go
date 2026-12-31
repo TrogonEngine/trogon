@@ -179,17 +179,9 @@ func (a *Animation) TransformAt(rest world.Transform, frame float64) world.Trans
 	return rest
 }
 
-// FrameAt uses absolute elapsed time. Splitting seconds from the remainder
-// keeps even a long-running loop on exact frame boundaries.
+// FrameAt samples from frame zero, stopping at the last frame unless looping.
 func (a *Animation) FrameAt(elapsed time.Duration, loop bool) int {
-	if elapsed <= 0 {
-		return 0
-	}
-	frame := int64(elapsed/time.Second)*int64(a.fps) + int64(elapsed%time.Second)*int64(a.fps)/int64(time.Second)
-	if loop {
-		return int(frame % int64(a.frames))
-	}
-	return int(min(frame, int64(a.frames-1)))
+	return a.FrameFrom(0, elapsed, Playback{Loop: loop})
 }
 
 // Commands appends one field write per track. Sampling a fractional frame

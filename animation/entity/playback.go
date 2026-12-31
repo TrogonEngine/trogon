@@ -119,26 +119,12 @@ func (p *Player) Step(st world.Store, rate int) error {
 			failure = fmt.Errorf("animation %q was not loaded", link.Clip.String())
 			return false
 		}
-		// A complete number of seconds equal to the frame count always
-		// returns to the same frame. Bound the product even on restored clocks.
-		period := uint64(rate) * uint64(a.frames)
-		ticks := link.Elapsed
-		if link.Loop {
-			ticks %= period
-		} else {
-			ticks = min(ticks, period)
+		mode := Playback{Loop: link.Loop, PingPong: link.PingPong}
+		_, now, next, active := a.tick(link.Elapsed, uint64(rate), mode)
+		if !active {
+			return true
 		}
-		frame := ticks * uint64(a.fps) / uint64(rate)
-		if link.Loop {
-			frame %= uint64(a.frames)
-		} else if last := uint64(a.frames - 1); frame >= last {
-			// A high frame rate can jump past the last key. Apply it once,
-			// then let gameplay take control of the animated fields.
-			if ticks > 0 && (ticks-1)*uint64(a.fps)/uint64(rate) >= last {
-				return true
-			}
-			frame = last
-		}
+		frame := a.frame(now, mode)
 		ref := world.RefID(st.ID(h))
 		for _, ch := range a.channels {
 			if !st.Has(h, ch.component) {
@@ -147,7 +133,7 @@ func (p *Player) Step(st world.Store, rate int) error {
 			}
 			p.pending.Set(ref, ch.component, ch.field, ch.at(float64(frame)))
 		}
-		p.pending.Set(ref, gameplay.AnimationComponentID, 3, core.UintValue(ticks+1))
+		p.pending.Set(ref, gameplay.AnimationComponentID, 3, core.UintValue(next))
 		return true
 	})
 	if failure != nil {

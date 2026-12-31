@@ -17,12 +17,19 @@ import (
 )
 
 func TestSceneAnimationPlayback(t *testing.T) {
+	t.Run("loop", func(t *testing.T) { scenePlayback(t, `{"clip":"travel","loop":true}`, []float32{0, 2, 4, 0, 2}) })
+	t.Run("ping-pong", func(t *testing.T) {
+		scenePlayback(t, `{"clip":"travel","loop":true,"ping_pong":true}`, []float32{0, 2, 4, 2, 0, 2})
+	})
+}
+
+func scenePlayback(t *testing.T, link string, heights []float32) {
 	root := filepath.Join(t.TempDir(), "game")
 	must(t, project.CreateFrom(root, "Travel", "lift"))
 	name := filepath.Join(root, project.FirstScene)
 	src, err := os.ReadFile(name)
 	must(t, err)
-	src = bytes.Replace(src, []byte(`"gameplay.script": {"file": "scripts/lift.tmod"}`), []byte(`"gameplay.animation": {"clip":"travel","loop":true}`), 1)
+	src = bytes.Replace(src, []byte(`"gameplay.script": {"file": "scripts/lift.tmod"}`), []byte(`"gameplay.animation": `+link), 1)
 	must(t, os.WriteFile(name, src, 0600))
 	studio := core.NewApp(store.NewPlugin(), liftTypes{manual: true})
 	game := core.NewApp(store.NewPlugin(), liftTypes{}, gameplay.Plugin{}, anim.Plugin{})
@@ -62,7 +69,7 @@ func TestSceneAnimationPlayback(t *testing.T) {
 		return 0
 	}
 	driver := core.ManualDriver{}
-	for i, want := range []float32{0, 2, 4, 0, 2} {
+	for i, want := range heights {
 		must(t, preview.Step())
 		must(t, driver.Step(game))
 		if a, b := read(preview.Store()), read(st); a != want || b != want {
