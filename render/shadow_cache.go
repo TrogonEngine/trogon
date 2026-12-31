@@ -20,6 +20,10 @@ type ShadowCacheStats struct {
 // ShadowCacheStats reports maps (or pages) redrawn and reused in the last frame.
 func (r *Renderer) ShadowCacheStats() ShadowCacheStats { return r.shadowCache.stats }
 
+// ShadowDepthPasses counts physical camera shadow render passes in the
+// latest frame. Several virtual pages may share a depth attachment.
+func (r *Renderer) ShadowDepthPasses() int { return r.shadowCache.passes }
+
 type shadowLayer struct {
 	vp      mgl32.Mat4
 	reach   mgl32.Vec4
@@ -38,6 +42,7 @@ func (e *shadowLayer) holds(t *viewTargets, layer int) bool {
 // One record per physical map or page. The last view to write it
 // owns it. Queue ordering lets a later frame read it without waiting.
 type shadowCache struct {
+	passes                int
 	layers                [maxShadowProjections]shadowLayer
 	deferPages            bool // stage changed bounds until the shadow pass
 	exhausted             bool // all previously cached projections have been invalidated

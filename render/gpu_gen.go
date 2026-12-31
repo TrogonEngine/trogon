@@ -11,6 +11,26 @@ import (
 
 var _ = mgl32.Vec4{} // used by some generated structs
 
+// gpuCasterLayers is WGSL struct CasterLayers (caster_layers_compute.wgsl:5).
+type gpuCasterLayers struct {
+	Strides [4]uint32
+	Views   [84]gpuShadowPass
+}
+
+// gpuCasterLayersSize is the size of CasterLayers in bytes.
+const gpuCasterLayersSize = 8080
+
+// Encode writes s into b at the WGSL offsets. b has at least gpuCasterLayersSize bytes; padding is left as it is.
+func (s *gpuCasterLayers) Encode(b []byte) {
+	_ = b[gpuCasterLayersSize-1]
+	for i := range 4 {
+		putU32(b[0+i*4:], (s.Strides[i]))
+	}
+	for i1 := range 84 {
+		s.Views[i1].Encode(b[16+i1*96:])
+	}
+}
+
 // gpuClothCollider is WGSL struct ClothCollider (cloth_compute.wgsl:4).
 type gpuClothCollider struct {
 	At      mgl32.Vec4
@@ -2832,6 +2852,10 @@ func (s *gpuCameraStyle) Encode(b []byte) {
 // gpuStructLayouts is the WGSL layout of every generated struct.
 func gpuStructLayouts() []wgsl.StructLayout {
 	return []wgsl.StructLayout{
+		{Name: "CasterLayers", Size: 8080, Align: 16, Fields: []wgsl.FieldLayout{
+			{Name: "strides", Offset: 0, Size: 16},
+			{Name: "views", Offset: 16, Size: 8064},
+		}},
 		{Name: "ClothCollider", Size: 80, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "at", Offset: 0, Size: 16},
 			{Name: "turn", Offset: 16, Size: 16},
@@ -3708,6 +3732,43 @@ type casterComputeBindings struct {
 func (r *casterComputeBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
 		{Binding: 0, Buffer: r.CasterView, Size: 96},
+		{Binding: 1, Buffer: r.CasterBlocks, Size: 0},
+		{Binding: 2, Buffer: r.CasterBounds, Size: 0},
+		{Binding: 3, Buffer: r.CasterSource, Size: 0},
+		{Binding: 4, Buffer: r.CasterOutput, Size: 0},
+		{Binding: 5, Buffer: r.CasterArgs, Size: 0},
+	}
+}
+
+// groupCasterLayersCompute is the bind group caster_layers_compute.wgsl declares its bindings in.
+const groupCasterLayersCompute = 0
+
+// layoutCasterLayersCompute is the layout of the bindings declared in caster_layers_compute.wgsl.
+func layoutCasterLayersCompute() gfx.BindGroupLayoutDesc {
+	return gfx.BindGroupLayoutDesc{Label: "caster_layers_compute", Entries: []gfx.BindingLayout{
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 8080},
+		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
+		{Binding: 2, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
+		{Binding: 3, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
+		{Binding: 4, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
+		{Binding: 5, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
+	}}
+}
+
+// casterLayersComputeBindings are the resources of the bindings declared in caster_layers_compute.wgsl.
+type casterLayersComputeBindings struct {
+	Layers       gfx.BufferID // @binding(0) layers: CasterLayers
+	CasterBlocks gfx.BufferID // @binding(1) caster_blocks: array<CasterBlock, 0>
+	CasterBounds gfx.BufferID // @binding(2) caster_bounds: array<vec4<f32>, 0>
+	CasterSource gfx.BufferID // @binding(3) caster_source: array<u32, 0>
+	CasterOutput gfx.BufferID // @binding(4) caster_output: array<u32, 0>
+	CasterArgs   gfx.BufferID // @binding(5) caster_args: array<atomic<u32>, 0>
+}
+
+// entries returns the bind-group entries, in binding order.
+func (r *casterLayersComputeBindings) entries() []gfx.BindGroupEntry {
+	return []gfx.BindGroupEntry{
+		{Binding: 0, Buffer: r.Layers, Size: 8080},
 		{Binding: 1, Buffer: r.CasterBlocks, Size: 0},
 		{Binding: 2, Buffer: r.CasterBounds, Size: 0},
 		{Binding: 3, Buffer: r.CasterSource, Size: 0},

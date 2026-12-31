@@ -113,19 +113,48 @@ func batchRange(b batch, m *mesh) gfx.IndexRange {
 func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu, glass bool, layer int) {
 	planes := casterPlanes(vp)
 	mask := r.casterMask(&planes, gpu)
+	clip := !r.shadowScissor && (r.cfg.VirtualShadows && reach[3] > 0 || r.cfg.VirtualSunShadows && reach[3] == 0)
+	var bindings []preparedCaster
+	if layer >= 0 { // Probe captures run outside shadowPass.Encode.
+		bindings = r.casters.pageBindings(len(r.depthBatches), clip)
+	}
 	c := &r.cmds
-	var bound gfx.PipelineID
+	var bound casterBinding
+	var vertices, indices gfx.BufferID
+	var instances gfx.BufferID // slot 1, or zero for a non-zero buffer offset
 	for bi, b := range r.depthBatches {
-		m, msh, ok := r.batchObjects(b)
-		if !ok || m.noCast || glass && r.glassCaster(b, m, msh) {
+		var prepared preparedCaster
+		if bindings != nil {
+			prepared = bindings[bi]
+		}
+		if prepared.mesh == nil {
+			m, msh, ok := r.batchObjects(b)
+			if !ok || m.noCast {
+				continue
+			}
+			prepared.glass = m.glass != nil && r.glassCaster(b, m, msh)
+			if glass && prepared.glass {
+				continue
+			}
+			key := r.meshKey(msh, m.casterKey(b.fading || clip), b)
+			prepared.pipe, ok, _ = r.ready(key)
+			if !ok {
+				r.stats.SkippedDraws++
+				continue
+			}
+			prepared.mesh, prepared.group = msh, m.group
+			// The solid built-in vertex shader only needs wind and grass
+			// displacement. With neither, share one neutral material.
+			if key.Shader == shadowShader && m.margin == 0 {
+				prepared.group = r.defMat.group
+			}
+			if bindings != nil {
+				bindings[bi] = prepared
+			}
+		} else if glass && prepared.glass {
 			continue
 		}
-		clip := b.fading || (!r.shadowScissor && (r.cfg.VirtualShadows && reach[3] > 0 || r.cfg.VirtualSunShadows && reach[3] == 0))
-		pipe, ok, _ := r.ready(r.meshKey(msh, m.casterKey(clip), b))
-		if !ok {
-			r.stats.SkippedDraws++
-			continue
-		}
+		msh, binding := prepared.mesh, prepared.casterBinding
 		indirect := gpu && b.casterSlot != 0
 		var submitted, gap uint32
 		runs := r.casters.runs[:0]
@@ -172,14 +201,20 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 				continue
 			}
 		}
-		if pipe != bound {
-			c.SetPipeline(pipe)
-			bound = pipe
+		if binding.pipe != bound.pipe {
+			c.SetPipeline(binding.pipe)
 		}
-		c.SetBindGroup(2, m.group)
+		if binding != bound {
+			c.SetBindGroup(2, binding.group)
+			bound = binding
+		}
 		r.bindShape(b, msh)
-		c.SetVertexBuffer(0, msh.vbuf, 0)
+		if vertices != msh.vbuf {
+			c.SetVertexBuffer(0, msh.vbuf, 0)
+			vertices = msh.vbuf
+		}
 		if g := &r.shadowRanges; g.active && layer >= 0 && g.draws[bi].Count > 0 {
+			instances, indices = 0, 0
 			span := g.draws[bi]
 			c.SetVertexBuffer(1, r.instBuf, uint64(b.first)*instanceStride)
 			c.SetIndexBuffer(msh.ibuf, gfx.IndexUint32, 0)
@@ -187,12 +222,12 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 			continue
 		}
 		if indirect {
-			c.SetVertexBuffer(1, r.gpuCasters.out, uint64(b.first)*instanceStride)
-			c.SetIndexBuffer(msh.ibuf, gfx.IndexUint32, 0)
-			c.DrawIndexedIndirect(r.gpuCasters.args, uint64(b.casterSlot-1)*casterDrawBytes)
+			indices = 0
+			instances = r.gpuCasters.draw(c, b, layer, msh, instances)
 			continue
 		}
 		if b.cameraSlot&cameraLODFlag != 0 {
+			instances, indices = 0, 0
 			// Preserve light-volume rejection while retaining the original
 			// slot indices addressed by the per-instance LOD commands.
 			for _, run := range runs {
@@ -205,14 +240,25 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 		}
 		if len(runs) > 1 {
 			if first, ok := r.compactCasters(submitted); ok {
+				instances, indices = 0, 0
 				b.first, b.count = first, submitted
 				r.drawRange(b, msh, r.casters.buf)
 				continue
 			}
 		}
+		// Direct draws can address any packed slot via firstInstance.
+		// Keep the same buffer bound across meshes and disjoint runs.
+		if instances != r.instBuf {
+			c.SetVertexBuffer(1, r.instBuf, 0)
+			instances = r.instBuf
+		}
+		if indices != msh.ibuf {
+			c.SetIndexBuffer(msh.ibuf, gfx.IndexUint32, 0)
+			indices = msh.ibuf
+		}
+		span := batchRange(b, msh)
 		for _, run := range runs {
-			b.first, b.count = run.first, run.count
-			r.drawRange(b, msh, r.instBuf)
+			c.DrawIndexed(span.Count+b.extraIndices, run.count, span.First, 0, run.first)
 		}
 	}
 }
@@ -356,6 +402,16 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 		}
 	}
 	r.shadowRanges.prepare(r, ctx, t)
+	if err := r.gpuCasters.layers.prepare(r, ctx, t); err != nil {
+		return err
+	}
+	// Batch order and shader handles can change between views or frames.
+	defer r.casters.releasePages()
+	// Adjacent virtual pages can share the same depth attachment once
+	// all their compute jobs are complete. Preserve each page's scissor,
+	// projection and explicit clear when a cached sibling must survive.
+	var atlas uint32
+	var open bool
 	var cleared uint32
 	write := func(layer int) error {
 		conditional := -1
@@ -405,6 +461,11 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 		}
 		c := ctx.Cmds
 		skip := t.shadowSkip[layer]
+		tile := sp.Tile[2] > 0 && r.shadowScissor && layer < moonStart && r.gpuCasters.layers.rows[layer] != 0
+		if open && (!tile || atlas != depth.Layer || depth.Load != gfx.LoadKeep) {
+			c.EndPass()
+			open = false
+		}
 		gpu := skip == 0 && layer < moonStart && r.dispatchCasters(ctx, t, layer, conditional)
 		pass := gfx.RenderPassDesc{HasDepth: true, Depth: depth}
 		if sp.Tile[2] > 0 && r.shadowScissor {
@@ -412,8 +473,13 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 			// fragment shading. Solid casters can use the depth-only pipeline.
 			pass.Scissor = gfx.ScissorRect{X: uint32(sp.Tile[0]), Y: uint32(sp.Tile[1]), Width: uint32(sp.Tile[2]), Height: uint32(sp.Tile[2])}
 		}
-		c.BeginPass(pass)
-		c.SetBindGroup(0, ctx.FrameGroup)
+		if open {
+			c.SetScissor(pass.Scissor)
+		} else {
+			r.shadowCache.passes++
+			c.BeginPass(pass)
+			c.SetBindGroup(0, ctx.FrameGroup)
+		}
 		c.SetBindGroup(1, group)
 		if conditional >= 0 {
 			c.SetPipeline(conditionalClear)
@@ -433,7 +499,10 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 			due = entry.windDue
 		}
 		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, glass: t.shadowGlass[layer], uniform: uniform, windDue: due, valid: cache.enabled && skipped == r.stats.SkippedDraws}
-		c.EndPass()
+		open, atlas = tile, depth.Layer
+		if !open {
+			c.EndPass()
+		}
 		return nil
 	}
 	for k := range r.sunPageCount(t) {
@@ -450,6 +519,9 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 		if err := write(moonStart + k); err != nil {
 			return err
 		}
+	}
+	if open {
+		ctx.Cmds.EndPass()
 	}
 	return r.drawGlassDepths(ctx, t)
 }

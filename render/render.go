@@ -1559,6 +1559,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 
 	r.clusterCompute.stats = GPUClusterStats{}
 	r.shadowCache.stats = ShadowCacheStats{}
+	r.shadowCache.passes = 0
 	r.virtual.stats = VirtualShadowStats{}
 	r.inFrame = true
 	r.cache.inFrame.Store(true)
@@ -1743,6 +1744,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 				r.shadowCache.prepare(r, p)
 			}
 			r.gpuCasters.stats.Layers = 0
+			r.gpuCasters.stats.Dispatches = 0
 			r.gpuCasters.stats.ConditionalPages = 0
 		}
 		if err := r.prepareDecals(p); err != nil {
