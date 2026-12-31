@@ -396,7 +396,26 @@ Road and river brushes change the ground and its collision. Existing generated r
 
 In a development build of Studio (`-tags agentapi`), aim the camera at the area to edit and open **Terrain layers → Share terrain**. Put `mcp-bridge` alongside Studio or on your path. Choose **Copy Codex config** or **Copy Claude config** and connect a trusted local client. Remove the temporary entry after the session.
 
-`mcp-bridge -terrain DIR` exposes only the `terrain` tool. Call it with `{"op":"inspect"}` for the unsaved layers, their revision and up to 9 × 9 samples of height and biome around the camera focus, spaced 8 m apart. Use that revision to propose 1 to 16 additional layers.
+`mcp-bridge -terrain DIR` exposes only the `terrain` tool. Call it with `{"op":"inspect"}` for the unsaved layers, their revision and up to 9 × 9 samples of height and biome around the camera focus, spaced 8 m apart. Supply the current revision, a name and 1 to 16 changes in total. The tool processes `edits` in order, then appends any new `layers`.
+
+Layer numbers start at 1, as in Studio. Each `index` uses the stack left by the previous edit. A move's `to` is its final position. A replacement supplies a complete `layer` and keeps its enabled state. Use `enable`, `disable` or `delete` with just an index. For example, to bring the second layer forward and replace the first layer of the original stack, send the following proposal.
+
+```json
+{
+  "op": "propose",
+  "revision": "REPLACE_WITH_CURRENT_REVISION",
+  "name": "Grade road after sculpting",
+  "edits": [
+    {"action": "move", "index": 2, "to": 1},
+    {"action": "replace", "index": 2, "layer": {
+      "mode": "road", "radius": 3,
+      "points": [{"x": -8, "z": 0, "height_cm": 120}, {"x": 8, "z": 0, "height_cm": 120}]
+    }}
+  ]
+}
+```
+
+To append a new layer, use `layers`. An invalid proposal leaves the draft unchanged and sharing stays open for a correction.
 
 ```json
 {

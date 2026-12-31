@@ -87,6 +87,38 @@ func TestLandscapeReview(t *testing.T) {
 	check(3.5)
 	e.sheetKey(platform.KeyY, true)
 	check(-1.5)
+	// A single proposal can change order, remove a layer and replace another.
+	dir = share()
+	data, err := landreview.Call(dir, map[string]json.RawMessage{"op": json.RawMessage(`"inspect"`)})
+	logicCheck(t, err)
+	var draft landreview.Draft
+	logicCheck(t, json.Unmarshal(data, &draft))
+	revision, _ := json.Marshal(draft.Revision)
+	_, err = landreview.Call(dir, map[string]json.RawMessage{
+		"op": json.RawMessage(`"propose"`), "revision": revision, "name": json.RawMessage(`"Higher bridge"`),
+		"edits": json.RawMessage(`[
+			{"action":"move","index":2,"to":1},
+			{"action":"delete","index":1},
+			{"action":"replace","index":1,"layer":{"mode":"road","radius":4,"points":[{"x":0,"z":0,"height_cm":450}]}}
+		]`),
+	})
+	logicCheck(t, err)
+	until(t, e, a, "terrain revisions", func() bool { return e.sheet.animate == nil || e.sheet.animate(time.Now()) })
+	for _, label := range []string{"Move layer 2 to 1 · river", "Delete layer 1 · river", "Replace layer 1 · road", "With · road"} {
+		toolRow(t, e, label)
+	}
+	check(-1.5)
+	choose("Preview proposal")
+	check(4.5)
+	choose("Show original")
+	check(-1.5)
+	choose("Preview proposal")
+	choose("Keep in draft")
+	check(4.5)
+	e.sheetKey(platform.KeyZ, true)
+	check(-1.5)
+	e.sheetKey(platform.KeyY, true)
+	check(4.5)
 	s.foot[0].do()
 	if e.sheet != nil || bytes.Equal(before, docBytes(t, e)) {
 		t.Fatal("did not apply", s.problem)
