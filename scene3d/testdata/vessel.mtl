@@ -1,0 +1,25 @@
+newmtl Foot
+Kd .006 .028 .074
+Pr .27
+
+newmtl Gold
+Kd 1 .55 .09
+Pm .78
+Pr .23
+
+newmtl Porcelain
+Kd .64 .85 .99
+Ks .65 .8 1
+Ni 1.48
+map_Kd -s 16 16 1 -o .25 -.125 0 "maps/glaze tile.png"
+map_Bump -s -16 16 -o -.25 -.125 -imfchan r -bm 1.3 maps/glaze tile.png
+map_Pr -imfchan g -s 16 16 -o .25 -.125 -mm .48 -.28 maps/glaze tile.png
+map_Pm -imfchan b -s 16 16 -o .25 -.125 -mm .2 -.16 maps/glaze tile.png
+
+newmtl Throat
+Kd .002 .060 .13
+Pr .27
+
+newmtl Lining
+Kd .002 .006 .024
+Pr .4

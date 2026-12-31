@@ -1,0 +1,304 @@
+#usda 1.0
+(
+    defaultPrim = "Pier"
+    endTimeCode = 192
+    metersPerUnit = 1
+    startTimeCode = 0
+    timeCodesPerSecond = 24
+    upAxis = "Y"
+)
+
+def Xform "Pier" (
+    prepend apiSchemas = ["MaterialBindingAPI", "CollectionAPI:first", "CollectionAPI:last", "CollectionAPI:paint", "CollectionAPI:shells", "CollectionAPI:yellow", "CollectionAPI:green", "CollectionAPI:blue"]
+)
+{
+    reorder properties = ["material:binding:collection:honey", "material:binding:collection:mint", "material:binding:collection:ocean", "material:binding:collection:base"]
+    uniform pathExpression collection:blue:membershipExpression = "/Pier//Car[37]/Shell"
+    rel collection:first:includes = [
+        </Pier/Wheel/Car0>,
+        </Pier/Wheel/Car1>,
+        </Pier/Wheel/Car2>,
+        </Pier/Wheel/Car3>,
+    ]
+    uniform pathExpression collection:green:membershipExpression = "%:shells & //Car[26]//"
+    rel collection:last:includes = [
+        </Pier/Wheel/Car4>,
+        </Pier/Wheel/Car5>,
+        </Pier/Wheel/Car6>,
+        </Pier/Wheel/Car7>,
+    ]
+    rel collection:paint:excludes = [
+        </Pier/Wheel/Car0/Trim>,
+        </Pier/Wheel/Car1/Trim>,
+        </Pier/Wheel/Car2/Trim>,
+        </Pier/Wheel/Car3/Trim>,
+        </Pier/Wheel/Car4/Trim>,
+        </Pier/Wheel/Car5/Trim>,
+        </Pier/Wheel/Car6/Trim>,
+        </Pier/Wheel/Car7/Trim>,
+    ]
+    rel collection:paint:includes = [
+        </Pier.collection:first>,
+        </Pier.collection:last>,
+    ]
+    uniform pathExpression collection:shells:membershipExpression = '/Pier/Wheel/Car?/Shell{isa:"Mesh"}'
+    uniform token collection:yellow:expansionRule = "explicitOnly"
+    rel collection:yellow:includes = [
+        </Pier/Wheel/Car1/Shell>,
+        </Pier/Wheel/Car5/Shell>,
+    ]
+    rel material:binding = </Pier/Looks/Ivory>
+    rel material:binding:collection:base = [
+        </Pier.collection:paint>,
+        </Pier/Looks/Rose>,
+    ]
+    rel material:binding:collection:full:orchid = [
+        </Pier.collection:blue>,
+        </Pier/Looks/Orchid>,
+    ]
+    rel material:binding:collection:honey = [
+        </Pier.collection:yellow>,
+        </Pier/Looks/Honey>,
+    ]
+    rel material:binding:collection:mint = [
+        </Pier.collection:green>,
+        </Pier/Looks/Mint>,
+    ]
+    rel material:binding:collection:ocean = [
+        </Pier.collection:blue>,
+        </Pier/Looks/Ocean>,
+    ]
+    rel material:binding:collection:preview:clay = [
+        </Pier.collection:paint>,
+        </Pier/Looks/Clay>,
+    ]
+
+    def "Stand" (
+        prepend references = @ferris/frame.usda@</Structure/Stand>
+    )
+    {
+    }
+
+    def Xform "Wheel"
+    {
+        float xformOp:rotateZ.timeSamples = {
+            0: 0,
+            192: 360,
+        }
+        uniform token[] xformOpOrder = ["xformOp:rotateZ"]
+
+        def "Rim" (
+            prepend references = @ferris/frame.usda@</Structure/Rim>
+        )
+        {
+        }
+
+        def Xform "Car0" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (1.7923262930718962, 0.7424058587882741, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Car1" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (0.7424058587882743, 1.7923262930718962, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Car2" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (-0.742405858788274, 1.7923262930718962, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Car3" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (-1.7923262930718962, 0.7424058587882744, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Car4" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (-1.7923262930718964, -0.7424058587882739, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Car5" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (-0.7424058587882753, -1.7923262930718957, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Car6" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (0.7424058587882746, -1.792326293071896, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Car7" (
+            prepend references = @ferris/cabin.usda@
+        )
+        {
+            float xformOp:rotateZ.timeSamples = {
+                0: 0,
+                192: -360,
+            }
+            double3 xformOp:translate = (1.7923262930718957, -0.7424058587882754, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+    }
+
+    def Camera "Boardwalk"
+    {
+        float2 clippingRange = (0.1, 100)
+        float focalLength = 34
+        float horizontalAperture = 25
+        float verticalAperture = 19.6
+        float3 xformOp:rotateXYZ = (-10.3, 15, 0)
+        double3 xformOp:translate = (2.68, 1.33, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+    }
+
+    def "Looks"
+    {
+        def Material "Ivory"
+        {
+            token outputs:surface.connect = </Pier/Looks/Ivory/Coat.outputs:surface>
+
+            def Shader "Coat"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 1, 1)
+                float inputs:metallic = 0.15
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+
+        def Material "Rose"
+        {
+            token outputs:surface.connect = </Pier/Looks/Rose/Coat.outputs:surface>
+
+            def Shader "Coat"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 0.023, 0.064)
+                float inputs:metallic = 0.15
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+
+        def Material "Honey"
+        {
+            token outputs:surface.connect = </Pier/Looks/Honey/Coat.outputs:surface>
+
+            def Shader "Coat"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (1, 0.46, 0.014)
+                float inputs:metallic = 0.15
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+
+        def Material "Mint"
+        {
+            token outputs:surface.connect = </Pier/Looks/Mint/Coat.outputs:surface>
+
+            def Shader "Coat"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.006, 0.67, 0.54)
+                float inputs:metallic = 0.15
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+
+        def Material "Ocean"
+        {
+            token outputs:surface.connect = </Pier/Looks/Ocean/Coat.outputs:surface>
+
+            def Shader "Coat"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.02, 0.25, 0.97)
+                float inputs:metallic = 0.15
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+
+        def Material "Clay"
+        {
+            token outputs:surface.connect = </Pier/Looks/Clay/Coat.outputs:surface>
+
+            def Shader "Coat"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8, 0.71, 0.55)
+                float inputs:metallic = 0.15
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+
+        def Material "Orchid"
+        {
+            token outputs:surface.connect = </Pier/Looks/Orchid/Coat.outputs:surface>
+
+            def Shader "Coat"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.58, 0.037, 0.7)
+                float inputs:metallic = 0.15
+                float inputs:roughness = 0.34
+                token outputs:surface
+            }
+        }
+    }
+}

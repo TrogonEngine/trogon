@@ -48,7 +48,8 @@ fn vs_main(
 #endif
 ) -> LitOut {
 #ifdef MORPHED
-    let in = morph(raw);
+    let shape = morph_vertex(raw);
+    let in = shape.vertex;
 #else
     let in = impostor(raw, frame.view_proj);
 #endif
@@ -136,8 +137,13 @@ fn vs_main(
 #endif
 #ifdef TROGON_VERTEX_EXTRA
     // COLOR_0 multiplies the base colour, as the instance colour does.
+#ifdef MORPHED
+    out.uv1 = extra_uv1(extra) + shape.uv1;
+    out.color *= clamp(extra_color(extra) + shape.tint, vec4<f32>(0.0), vec4<f32>(1.0));
+#else
     out.uv1 = extra_uv1(extra);
     out.color *= extra_color(extra);
+#endif
 #endif
     out.probe = in.probe & 255u;
 #ifdef TROGON_LIGHT_EXTRAS

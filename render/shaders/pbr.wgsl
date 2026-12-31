@@ -64,6 +64,9 @@ struct Layers {
     leaf: bool,
     fibre: vec4<f32>,
     coat_alpha: f32,
+#ifdef LAYER_MAPS
+    coat_normal: vec3<f32>,
+#endif
     strand: bool,
     recovered: vec3<f32>, // relative gain from recovered_specular, zero for none
 };
@@ -132,7 +135,14 @@ fn shade_scatter(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: vec3<f32>, 
         }
         if (layers.finish.w > 0.0) {
             let fresnel = (0.04 + 0.96 * pow(1.0 - vh, 5.0)) * layers.finish.w;
+#ifdef LAYER_MAPS
+            let coat_nh = clamp(dot(layers.coat_normal, h), 0.0, 1.0);
+            let coat_nl = max(dot(layers.coat_normal, l), 0.0);
+            let coat_nv = max(dot(layers.coat_normal, v), 1e-4);
+            let coat = d_ggx(coat_nh, layers.coat_alpha) * v_smith(coat_nv, coat_nl, layers.coat_alpha) * PI * coat_nl;
+#else
             let coat = d_ggx(nh, layers.coat_alpha) * v_smith(nv, nl, layers.coat_alpha) * PI * nl;
+#endif
             surface = mix(surface, radiance * coat, fresnel);
             energy *= 1.0-fresnel;
         }

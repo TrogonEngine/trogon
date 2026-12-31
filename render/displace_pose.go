@@ -164,7 +164,7 @@ func (src *displacedRest) pose(joints []mgl32.Mat4, active []byte, baked bool) [
 		if len(joints) > 0 {
 			var inf gfx.Influence
 			for k := range 4 {
-				inf.Joints[k] = uint16(math.Float32frombits(record[src.words+k]))
+				inf.Joints[k] = uint16(math.Float32frombits(record[src.words+k])) & (gfx.MaxPaletteJoints - 1)
 				inf.Weights[k] = math.Float32frombits(record[src.words+4+k])
 			}
 			v = v.skinSurface(inf, joints, &t)

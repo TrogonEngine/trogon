@@ -2,6 +2,7 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"math"
 	"os"
@@ -13,6 +14,18 @@ import (
 type v = scene3d.Vec3
 type object = scene3d.Object
 type material = scene3d.Material
+
+//go:generate go run robotgen.go
+//go:embed pip.glb
+var pip []byte
+
+func robot() *object {
+	o, err := scene3d.DecodeGLB(pip)
+	if err != nil {
+		panic(err)
+	}
+	return o
+}
 
 func part(parent *object, name string, g *scene3d.Geometry, m *material, pos v) *object {
 	o := scene3d.Mesh(g, m)
@@ -78,6 +91,32 @@ func radio() *object {
 	for i := range 5 {
 		part(root, "Preset", scene3d.Box(.167, .13, .109), cream, v{.495 + float32(i)*.19, -.644, .491})
 	}
+	root.Variants = &scene3d.MaterialVariants{}
+	for _, palette := range []struct {
+		name               string
+		body, edge, grille uint32
+	}{
+		{"Lagoon", 0x176965, 0xd5ac6e, 0xeef0dc},
+		{"Midnight", 0x253049, 0xc9d0df, 0x929fb8},
+	} {
+		body := finish(palette.body, .16, .26)
+		edge := finish(palette.edge, .8, .21)
+		speaker := finish(palette.grille, .18, .4)
+		changes := map[*object]*material{}
+		root.Visit(func(o *object) {
+			switch o.Material {
+			case orange:
+				changes[o] = body
+			case trim:
+				changes[o] = edge
+			case cream:
+				changes[o] = speaker
+			}
+		})
+		if err := root.Variants.Add(palette.name, changes); err != nil {
+			panic(err)
+		}
+	}
 	return root
 }
 
@@ -139,27 +178,111 @@ type viewer struct {
 	model, selected *object
 	spin            bool
 	aspect          float32
+	stage           *object
+	cameras         []*object
+	cameraIndex     int
 }
 
 func (v *viewer) reset() {
+	if v.cameraIndex > 0 {
+		return
+	}
 	c := &v.app.Scene().Camera
 	c.Position, c.Target = scene3d.Vec3{1.6, 1.1, 4}, scene3d.Vec3{}
 	if v.model.Name == "Wave field" {
 		c.Position = scene3d.Vec3{2, 3, 3}
 	}
+	if v.model.Name == "Aurora ridge" {
+		c.Position = scene3d.Vec3{.44, 1.33, 5}
+		c.Fit(v.model, v.aspect)
+		c.Zoom(max(.71, min(.94, .90/v.aspect)))
+		c.Pan(0, -.055)
+		return
+	}
 	c.Fit(v.model, v.aspect)
 }
 func (v *viewer) show(o *object) {
+	s := v.app.Scene()
+	v.app.TransformControls(nil, "")
+	if v.stage != nil {
+		v.stage.Remove()
+		v.stage = nil
+	}
+	v.cameras = o.Cameras()
+	v.useCamera(0)
+	s.DisableNodeLights = false
+	s.Lights = nil
+	s.Effects = scene3d.Effects{}
+	s.Shaders, _ = o.ShaderState()
+	s.Background = scene3d.RGB(0xe1e5e9)
+	var points, triangles bool
+	o.Visit(func(n *object) {
+		if n.Geometry != nil {
+			points = points || n.Geometry.Primitive() != scene3d.TriangleList
+			triangles = triangles || n.Geometry.Triangles() > 0
+		}
+	})
+	if points && !triangles {
+		s.Background = scene3d.RGB(0x070e24)
+	}
+	if o.Name == "Pip" && o.Mixer != nil {
+		s.Effects.Bloom = .17
+		s.Effects.Occlusion = .9
+		s.Effects.Reflections = .12
+		s.Effects.Lens.Vignette = .12
+		s.Effects.Lens.MotionBlur = .12
+		v.stage = scene3d.Mesh(scene3d.Cylinder(1.65, .09, 96), finish(0xb5c2ce, .16, .58))
+		v.stage.Name = "Plinth"
+		v.stage.CastShadow = false
+		s.Add(v.stage)
+		s.AreaLight(scene3d.Vec3{2, 2.4, 2}, scene3d.Vec3{-1, -.5, -1}, 0xffefdd, 3, 6, 2, 1)
+	}
 	if v.model != nil {
 		v.model.Remove()
 	}
 	v.model, v.selected = o, nil
+	v.app.Invalidate()
+	if o.Mixer != nil {
+		o.Mixer.Play(0)
+	}
 	v.app.Scene().Add(o)
 	v.reset()
 }
 
+func (v *viewer) useCamera(index int) bool {
+	if index < 0 || index > len(v.cameras) {
+		return false
+	}
+	s := v.app.Scene()
+	if index == 0 {
+		s.UseCamera(nil)
+		v.app.OrbitControls(&s.Camera)
+	} else {
+		if !s.UseCamera(v.cameras[index-1]) {
+			return false
+		}
+		v.app.OrbitControls(nil)
+	}
+	v.cameraIndex = index
+	v.app.Invalidate()
+	return true
+}
+
+func (v *viewer) tick(dt float32) {
+	if v.spin || v.model.Mixer != nil && v.model.Mixer.Playing() {
+		v.app.Invalidate()
+	}
+	if m := v.model.Mixer; m != nil {
+		m.Update(dt)
+	}
+	if v.spin {
+		v.model.RotateY(dt * .6)
+	}
+}
+
 func run() error {
 	app := scene3d.New()
+	app.GPUDriven = true
 	app.Title = "Trogon · 3D viewer"
 	s := app.Scene()
 	s.Background = scene3d.RGB(0xe1e5e9)

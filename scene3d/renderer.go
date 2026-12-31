@@ -5,10 +5,11 @@ package scene3d
 import (
 	"context"
 	"errors"
+	"image"
 	"math"
 	"runtime"
 
-	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/assets/bake/meshopt"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -20,57 +21,121 @@ import (
 // Renderer adapts a scene to a Trogon device, including offscreen views.
 // Use one per scene. The owner closes the underlying renderer.
 type Renderer struct {
+	views     cache[*RenderTexture, gfx.TextureID]
+	GPUDriven bool
 	r         gfx.Renderer
 	meshes    cache[*Geometry, gfx.MeshID]
-	materials cache[materialKey, gfx.MaterialID]
+	materials cache[materialKey, nativeMaterial]
 	textures  cache[textureKey, gfx.TextureID]
+	atlases   cache[atlasKey, textureKey]
 }
 
 func NewRenderer(r gfx.Renderer) *Renderer {
-	return &Renderer{r: r, meshes: make(cache[*Geometry, gfx.MeshID]), materials: make(cache[materialKey, gfx.MaterialID]), textures: make(cache[textureKey, gfx.TextureID])}
+	return &Renderer{r: r, views: make(cache[*RenderTexture, gfx.TextureID]), meshes: make(cache[*Geometry, gfx.MeshID]), materials: make(cache[materialKey, nativeMaterial]), textures: make(cache[textureKey, gfx.TextureID]), atlases: make(cache[atlasKey, textureKey])}
 }
 
 func (r *Renderer) mesh(g *Geometry) (gfx.MeshID, error) {
-	vertices, n := g.interleaved()
+	vertices, indices, n := g.drawBuffers()
 	format := gfx.MeshPosNormalUVTangent
 	if n == gfx.MeshExtraVertexFloats {
 		format = gfx.MeshPosNormalUVTangentUV1Color
 	}
-	return r.r.CreateMesh(&gfx.MeshData{Format: format, Vertices: vertices, Indices: g.indices})
+	targets, attrs := g.uploadTargets()
+	mesh := &gfx.MeshData{Format: format, Vertices: vertices, Indices: indices, Skin: g.uploadSkin(false), SkinLinePairs: g.pairedSkin(), Morphs: targets}
+	if len(attrs) > 0 {
+		mesh.MorphAttributes = make([]gfx.MorphAttributes, len(attrs))
+		for i, a := range attrs {
+			mesh.MorphAttributes[i] = gfx.MorphAttributes{UV: a.uv, Color: a.color}
+		}
+	}
+	if r.GPUDriven && g.program == nil && !g.posedMesh && len(g.influences) == 0 && len(g.morphs) == 0 && g.Triangles() >= 256 {
+		indices, clusters := meshopt.BuildMeshlets(g.vertices, stride, g.indices, 64, 124)
+		mesh.Indices = indices
+		for _, c := range clusters {
+			mesh.Meshlets = append(mesh.Meshlets, gfx.Meshlet{FirstIndex: c.FirstIndex, IndexCount: c.IndexCount, Center: c.Center, Radius: c.Radius, ConeAxis: c.ConeAxis, ConeCutoff: c.ConeCutoff, ConeApex: c.ConeApex})
+		}
+	}
+	return r.r.CreateMesh(mesh)
 }
 func (r *Renderer) texture(k textureKey) (gfx.TextureID, error) {
+	if !k.validImage() {
+		return 0, errors.New("scene3d: invalid texture storage")
+	}
 	format := gfx.FormatRGBA8Unorm
 	if k.srgb {
 		format = gfx.FormatRGBA8UnormSRGB
 	}
-	return r.r.UploadTexture(&gfx.TextureData{Width: uint32(k.pixels.Rect.Dx()), Height: uint32(k.pixels.Rect.Dy()), Format: format, Mips: [][]byte{k.bytes()}})
+	return r.r.UploadTexture(&gfx.TextureData{Width: uint32(k.pixels.Rect.Dx()), Height: uint32(k.pixels.Rect.Dy()), Format: format, Mips: k.mipmaps()})
 }
-func (r *Renderer) material(k materialKey) (gfx.MaterialID, error) {
+
+type vertexRenderer interface {
+	VertexMaterial(code string, margin float32) (string, error)
+}
+
+func (r *Renderer) supportsVertex(d drawItem) bool {
+	if _, ok := r.r.(vertexRenderer); !ok || d.geometry.program.wgsl == "" || d.mat.Graph != nil {
+		return false
+	}
+	// The vertex stage can read a linear data image from the unused
+	// emission binding when the fragment's emission factor is zero.
+	if d.geometry.program.graph.Texture != nil && (d.mat.EmissiveMap != nil || d.mat.Emissive != (Vec3{})) {
+		return false
+	}
+	// Vertex materials use the standard PBR layout, not the layer atlas.
+	for i, k := range d.mat.maps() {
+		if k.pixels != nil && (i > MapOcclusion || k.sampler.mode() != 0 || d.mat.Transforms[i] != nil) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Renderer) material(k materialKey) (nativeMaterial, error) {
 	m := k.Material
-	d := gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: m.Base, Metallic: m.Metallic, Roughness: m.Roughness,
-		Emissive: m.Emissive, AlphaCutoff: m.AlphaCutoff}, DoubleSided: m.DoubleSided, NoCastShadows: !k.cast}
-	if m.Blend {
+	out, d, err := r.nativeSurface(m)
+	if err != nil {
+		return out, err
+	}
+	if p := k.vertex; p != nil {
+		if t := p.graph.Texture; t != nil {
+			out.maps[MapEmissive] = textureKey{pixels: &image.NRGBA{Pix: t.RGBA, Stride: 4 * t.Width, Rect: image.Rect(0, 0, t.Width, t.Height)}}
+		}
+		d.Shader, err = r.r.(vertexRenderer).VertexMaterial(p.wgsl, p.graph.Margin)
+		if err != nil {
+			return out, err
+		}
+	}
+	d.NoCastShadows = !k.cast
+	if m.transparent() {
 		d.Alpha = gfx.AlphaBlend
 	} else if m.AlphaCutoff > 0 {
 		d.Alpha = gfx.AlphaMask
 	}
 	t := &d.Textures
-	for i, flag := range []gfx.TextureSet{gfx.TexBaseColor, gfx.TexMetallicRoughness, gfx.TexNormal, gfx.TexEmissive} {
-		if m.secondary&(1<<i) != 0 {
-			t.UV1 |= flag
-		}
-	}
-	ids := [4]*gfx.TextureID{&t.BaseColor, &t.MetallicRoughness, &t.Normal, &t.Emissive}
-	for i, key := range m.maps() {
+	ids := [5]*gfx.TextureID{&t.BaseColor, &t.MetallicRoughness, &t.Normal, &t.Emissive, &t.Occlusion}
+	for i, key := range out.maps {
 		if key.pixels != nil {
-			*ids[i] = r.textures[key].value
+			*ids[i], err = r.textures.get(key, r.texture)
+			if err != nil {
+				return out, err
+			}
 		}
 	}
-	return r.r.CreateMaterial(&d)
+	if m.View != nil {
+		t.BaseColor = r.views[m.View].value
+	}
+	out.handle, err = r.r.CreateMaterial(&d)
+	return out, err
 }
 
 func (r *Renderer) sweep() error {
-	return errors.Join(r.materials.sweep(r.r.DestroyMaterial), r.meshes.sweep(r.r.DestroyMesh), r.textures.sweep(r.r.DestroyTexture))
+	err := errors.Join(r.materials.sweep(func(m nativeMaterial) error { return r.r.DestroyMaterial(m.handle) }), r.views.sweep(r.r.DestroyTexture), r.meshes.sweep(r.r.DestroyMesh), r.textures.sweep(r.r.DestroyTexture))
+	for k, atlas := range r.atlases {
+		if r.textures[atlas.value] == nil {
+			delete(r.atlases, k)
+		}
+	}
+	return err
 }
 
 // Close releases this adapter's uploads before a host reuses the device.
@@ -81,35 +146,104 @@ func (r *Renderer) Append(s *Scene, p *gfx.FramePacket, width, height int, targe
 	if width < 1 || height < 1 {
 		return errors.New("scene3d: invalid view size")
 	}
+	s.syncCamera()
+	s.resolveLights()
 	c := &s.Camera
 	bg := s.Background
 	p.Views = append(p.Views, gfx.View{Width: uint32(width), Height: uint32(height), View: c.view(), Target: target,
-		Proj:  gfx.PerspectiveReverseZ(c.fov(), float32(width)/float32(height), max(.000001, c.Near)),
+		Proj:  c.projection(float32(width)/float32(height), true),
 		Clear: gfx.Color{R: float64(bg[0]), G: float64(bg[1]), B: float64(bg[2]), A: float64(bg[3])}})
+	if err := s.Shaders.Validate(); err != nil {
+		return err
+	}
+	p.Environment.ShaderTime = s.Shaders.Time
+	p.Environment.ShaderUniforms = s.Shaders.Uniforms
 	p.Environment.IBL = s.lighting
-	p.Sun = gfx.DirectionalLight{Direction: unit(s.Sun.Direction, Vec3{0, -1, 0}), Color: s.Sun.Color, Ambient: s.Sun.Ambient, Shadows: s.Sun.Shadows}
+	p.Environment.GlassDispersion = false
+	p.Views[len(p.Views)-1].Lens = s.Effects.Lens
+	if s.cameraCut {
+		p.Views[len(p.Views)-1].Lens.Cut = true
+		s.cameraCut = false
+	}
+	p.Environment.Bloom = s.Effects.Bloom
+	p.Environment.AO.Strength = s.Effects.Occlusion
+	p.Environment.Fog = s.Effects.Fog
+	p.Lights = append(p.Lights, s.frameLights.local...)
+	sun := s.frameLights.sun
+	p.Sun = gfx.DirectionalLight{Direction: unit(sun.Direction, Vec3{0, -1, 0}), Color: sun.Color, Ambient: sun.Ambient, Shadows: sun.Shadows}
+	// Native frames have one shadowed sun. Approximate secondary suns by
+	// distant emitters over the camera's working range.
+	for _, fill := range s.frameLights.extra {
+		distance := max(1, c.Target.Sub(c.Position).Len()) * 10000
+		p.Lights = append(p.Lights, Light{Position: c.Position.Sub(fill.Direction.Mul(distance)), Color: fill.Color, Intensity: distance * distance, Range: distance * 100})
+	}
 	var err error
-	s.walk(mgl32.Ident4(), true, func(d drawItem) {
+	s.viewportHeight = height
+	s.stats = Stats{Frames: s.stats.Frames + 1}
+	palettes := map[*skin]uint32{}
+	s.renderVertexItems(r.supportsVertex, func(d drawItem, cpuPose *Geometry) {
 		if err != nil {
 			return
+		}
+		if d.mat.Dispersion > 0 {
+			p.Environment.GlassDispersion = true
 		}
 		var i gfx.Instance
 		i.Color = Color{1, 1, 1, 1}
 		i.Transform = d.transform
-		i.Mesh, err = r.meshes.get(d.object.Geometry, r.mesh)
+		if cpuPose != nil {
+			d.geometry = cpuPose
+		} else {
+			if sk := d.object.skin; sk != nil && palettes[sk] != 0 {
+				i.Palette = palettes[sk]
+			} else if sk != nil {
+				if len(p.Joints)+sk.size() > gfx.MaxFrameJoints {
+					err = errors.New("scene3d: joint budget exceeded")
+					return
+				}
+				var joints []Mat4
+				i.Palette, joints = p.AddPalette(sk.size())
+				palettes[sk] = i.Palette
+				sk.fill(joints)
+			}
+			var scratch vertexWeights
+			i.Morphs = p.AddMorphs(d.object.poseWeights(&scratch))
+		}
+		i.Mesh, err = r.meshes.get(d.geometry, r.mesh)
 		if err != nil {
 			return
 		}
-		for _, key := range d.mat.maps() {
-			if key.pixels != nil {
-				if _, err = r.textures.get(key, r.texture); err != nil {
+		if view := d.mat.View; view != nil {
+			if item := r.views[view]; item == nil || !item.used {
+				id, e := r.views.get(view, func(t *RenderTexture) (gfx.TextureID, error) {
+					device, ok := r.r.(gfx.ViewTextures)
+					if !ok {
+						return 0, errors.New("scene3d: renderer does not support camera textures")
+					}
+					return device.CreateViewTexture("scene3d", uint32(t.width), uint32(t.height))
+				})
+				if e != nil {
+					err = e
 					return
 				}
+				p.Views = append(p.Views, gfx.View{Target: gfx.TargetTexture, Texture: id, Width: uint32(view.width), Height: uint32(view.height), Clear: p.Views[0].Clear, View: view.Camera.view(), Proj: view.Camera.projection(float32(view.width)/float32(view.height), true)})
 			}
 		}
-		i.Material, err = r.materials.get(materialKey{d.mat, d.shadows}, r.material)
+		var material nativeMaterial
+		key := materialKey{Material: d.mat, cast: d.shadows}
+		if program := d.geometry.program; program != nil && program.direct {
+			key.vertex = program
+		}
+		material, err = r.materials.get(key, r.material)
+		i.Material = material.handle
 		if err == nil {
+			for _, key := range material.maps {
+				if key.pixels != nil {
+					r.textures[key].used = true
+				}
+			}
 			p.Instances = append(p.Instances, i)
+			s.stats.addGeometry(d.geometry, 1)
 		}
 	})
 	return errors.Join(err, r.sweep())
@@ -163,6 +297,18 @@ func (d *driver) applyPointer(in pointerSample) {
 	d.prev = pos
 	d.moved = d.moved || pos.Sub(d.start).LenSqr() > 16
 	w, h := d.win.Size()
+	if w > 0 && h > 0 && d.gizmo != nil {
+		x, y, aspect := 2*pos[0]/float32(w)-1, 1-2*pos[1]/float32(h), float32(w)/float32(h)
+		if in.pressed && in.left && d.beginTransform(x, y, aspect) {
+			return
+		}
+		if in.released && d.endTransform(false) {
+			return
+		}
+		if in.left && d.moveTransform(x, y, aspect) {
+			return
+		}
+	}
 	if in.released && !d.moved {
 		d.click(pos[0], pos[1], float32(w), float32(h))
 	}
@@ -180,8 +326,10 @@ func (d *driver) applyPointer(in pointerSample) {
 }
 
 func (d *driver) Build(app *core.App) error {
-	if err := app.AddSystem(core.FixedUpdate, core.System{Name: "scene3d.input", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: d.input}); err != nil {
-		return err
+	if runtime.GOOS != "js" {
+		if err := app.AddSystem(core.FixedUpdate, core.System{Name: "scene3d.input", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: d.input}); err != nil {
+			return err
+		}
 	}
 	return app.AddSystem(core.PostUpdate, core.System{Name: "scene3d.draw", Before: []string{render.SystemPublish},
 		WritesRes: core.Types(core.T[*gfx.Packets](), core.T[gfx.Renderer]()),
@@ -198,6 +346,8 @@ func (d *driver) Build(app *core.App) error {
 			if d.update != nil {
 				d.update(dt)
 			}
+			d.Scene().syncCamera()
+			d.updateHandles()
 			if d.closed {
 				app.RequestQuit()
 				return
@@ -209,6 +359,7 @@ func (d *driver) Build(app *core.App) error {
 			}
 			if d.render == nil || d.render.r != r {
 				d.render = NewRenderer(r)
+				d.render.GPUDriven = d.GPUDriven
 			}
 			p := ctx.MustResource[*gfx.Packets]().Back()
 			p.Elapsed = dt
@@ -222,11 +373,16 @@ func (d *driver) Build(app *core.App) error {
 func (a *App) run(update func(float32)) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	unbind, err := a.bindBrowser()
+	if err != nil {
+		return err
+	}
+	defer unbind()
 	browser := runtime.GOOS == "js"
-	win := window.NewPlugin(window.Config{Title: a.Title, Width: a.Width, Height: a.Height, PreferCanvasFormat: browser})
-	renderer := render.NewPlugin(render.Config{DisableRayTracing: true, AntiAliasing: render.AAFXAA, ShadowSize: 1024, Cascades: 2, FramesInFlight: 1})
+	win := window.NewPlugin(window.Config{Title: a.Title, Width: a.Width, Height: a.Height, PreferCanvasFormat: browser, RedrawOnChange: a.OnDemand})
+	renderer := render.NewPlugin(render.Config{DisableRayTracing: true, AntiAliasing: render.AAFXAA, ShadowSize: 1024, Cascades: 2, FramesInFlight: 1, GPUInstances: a.GPUDriven, GPUShadowCulling: a.GPUDriven, VRAMBudget: a.VRAMBudget, RedrawOnChange: a.OnDemand})
 	d := &driver{App: a, plugin: renderer, win: win, update: update}
 	app := core.NewApp(win, wgpu.NewPlugin(wgpu.Config{}), renderer, d)
-	err := win.Drive(context.Background(), app)
+	err = win.Drive(context.Background(), app)
 	return errors.Join(err, d.err, renderer.Err())
 }

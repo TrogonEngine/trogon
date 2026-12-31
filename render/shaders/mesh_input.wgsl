@@ -44,16 +44,24 @@ fn extra_color(extra: vec4<u32>) -> vec4<f32> {
 }
 #endif
 
-fn model_of(in: VSIn) -> mat4x4<f32> {
-    let model = mat4x4<f32>(in.m0, in.m1, in.m2, in.m3);
 #ifdef SKINNED
-    let a = joints[in.palette + u32(in.joints_in.x)] * in.weights.x;
-    let b = joints[in.palette + u32(in.joints_in.y)] * in.weights.y;
-    let c = joints[in.palette + u32(in.joints_in.z)] * in.weights.z;
-    let d = joints[in.palette + u32(in.joints_in.w)] * in.weights.w;
-    return model * (a + b + c + d);
+// For line quads each lane stores a pair of seven-bit joint indices.
+// Triangle and point indices already fit in the low seven bits.
+fn skin_model(in: VSIn, indices: vec4<u32>, weights: vec4<f32>) -> mat4x4<f32> {
+    let ids = indices & vec4<u32>(127u);
+    let a = joints[in.palette + ids.x] * weights.x;
+    let b = joints[in.palette + ids.y] * weights.y;
+    let c = joints[in.palette + ids.z] * weights.z;
+    let d = joints[in.palette + ids.w] * weights.w;
+    return mat4x4<f32>(in.m0, in.m1, in.m2, in.m3) * (a + b + c + d);
+}
+#endif
+
+fn model_of(in: VSIn) -> mat4x4<f32> {
+#ifdef SKINNED
+    return skin_model(in, vec4<u32>(in.joints_in), in.weights);
 #else
-    return model;
+    return mat4x4<f32>(in.m0, in.m1, in.m2, in.m3);
 #endif
 }
 

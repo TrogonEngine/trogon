@@ -46,6 +46,10 @@ func Partition(src *gfx.MeshData, pageBytes int, materials []gfx.MaterialID) (*H
 	if src == nil || src.Format > gfx.MeshPosNormalUVTangentUV1Color {
 		return nil, errors.New("geometrypages: expected a supported mesh")
 	}
+	if src.SkinLinePairs {
+		// Page simplification and vertex remapping break adjacent pairs.
+		return nil, errors.New("geometrypages: skinned line quads require ordered vertices")
+	}
 	stride := src.Format.Floats()
 	nv := len(src.Vertices) / stride
 	if nv == 0 || len(src.Vertices)%stride != 0 || len(src.Indices) == 0 || len(src.Indices)%3 != 0 || uint64(len(src.Indices)) > math.MaxUint32 || uint64(nv) > math.MaxUint32 {
@@ -59,6 +63,14 @@ func Partition(src *gfx.MeshData, pageBytes int, materials []gfx.MaterialID) (*H
 			if !validInfluence(inf) {
 				return nil, errors.New("geometrypages: invalid skin influence")
 			}
+		}
+	}
+	if n := len(src.MorphAttributes); n != 0 && n != len(src.Morphs) {
+		return nil, errors.New("geometrypages: invalid morph attribute count")
+	}
+	for i, a := range src.MorphAttributes {
+		if err := a.Validate(src.Format, len(src.Morphs[i].Vertices)); err != nil {
+			return nil, fmt.Errorf("geometrypages: target %d: %w", i, err)
 		}
 	}
 	for _, t := range src.Morphs {
@@ -195,6 +207,9 @@ func (h *Hierarchy) appendTree(b *builder, n *tree, parent int, id gfx.MaterialI
 			original[dst] = src
 		}
 		mesh.Morphs = make([]gfx.MorphTarget, len(b.src.Morphs))
+		if len(b.src.MorphAttributes) > 0 {
+			mesh.MorphAttributes = make([]gfx.MorphAttributes, len(mesh.Morphs))
+		}
 		for j, t := range b.src.Morphs {
 			out := &mesh.Morphs[j]
 			for dst, src := range original {
@@ -203,6 +218,17 @@ func (h *Hierarchy) appendTree(b *builder, n *tree, parent int, id gfx.MaterialI
 					continue
 				}
 				out.Vertices = append(out.Vertices, uint32(dst))
+				if len(mesh.MorphAttributes) > 0 {
+					a, o := &b.src.MorphAttributes[j], &mesh.MorphAttributes[j]
+					for set, uv := range a.UV {
+						if len(uv) > 0 {
+							o.UV[set] = append(o.UV[set], uv[k])
+						}
+					}
+					if len(a.Color) > 0 {
+						o.Color = append(o.Color, a.Color[k])
+					}
+				}
 				if len(t.Position) > 0 {
 					out.Position = append(out.Position, t.Position[k])
 				}
@@ -303,7 +329,28 @@ func uploadStride(m *gfx.MeshData) int {
 	}
 	// Worst case per vertex includes sparse masks and word alignment.
 	// Transfers are charged at the actual packed size by the streamer.
-	for _, t := range m.Morphs {
+	for i, t := range m.Morphs {
+		if len(m.MorphAttributes) > 0 {
+			a := &m.MorphAttributes[i]
+			words := 0
+			for _, uv := range a.UV {
+				if len(uv) > 0 {
+					words += 2
+				}
+			}
+			if len(a.Color) > 0 {
+				words += 4
+			}
+			if words != 0 {
+				for _, d := range [...][][3]float32{t.Position, t.Normal, t.Tangent} {
+					if len(d) > 0 {
+						words += 3
+					}
+				}
+				stride += words + 7 // header, sparse mask pair and alignment
+				continue
+			}
+		}
 		switch {
 		case len(t.Tangent) > 0:
 			stride += 10

@@ -174,10 +174,10 @@ type gltfImport struct {
 	layers      []layerMaps
 	textures    []texKey // in first-use order
 	texSeen     map[texKey]bool
-	basisImages map[int]bool // KHR_texture_basisu requires a Basis KTX2 container
-	defMat      bool         // the default material is used
-	vertices    int          // vertices read so far, in all primitives
-	indices     int          // indices read so far
+	imageCodecs map[int]string // extension-mandated texture formats
+	defMat      bool           // the default material is used
+	vertices    int            // vertices read so far, in all primitives
+	indices     int            // indices read so far
 	warned      map[string]bool
 	// uvByMaterial caches materialUV.
 	uvByMaterial map[int][2]uvTransform
@@ -241,7 +241,7 @@ func corrupt(format string, args ...any) error {
 // allocates anything sized by the file (§15.15).
 func (im *gltfImport) check() error {
 	gltfSupported := []string{
-		punctualLights, dracoExt, meshoptExt, basisExt,
+		punctualLights, dracoExt, meshoptExt, meshoptKHR, basisExt, avifExt,
 		"KHR_materials_clearcoat",
 		"KHR_materials_specular",
 		"KHR_materials_unlit",
@@ -297,35 +297,10 @@ func (im *gltfImport) check() error {
 			}
 		}
 	}
-	if err := im.readCameras(); err != nil {
+	if err := im.readAttachments(); err != nil {
 		return err
-	}
-	lights, err := im.readLights()
-	if err != nil {
-		return err
-	}
-	if len(lights) > 0 {
-		im.nodeLights = make(map[int]*assets.ModelLight)
 	}
 	for i, n := range d.Nodes {
-		if n == nil {
-			return corrupt("node %d is null", i)
-		}
-		if n.Camera != nil && (*n.Camera < 0 || *n.Camera >= len(im.cameras)) {
-			return corrupt("node %d uses camera %d of %d", i, *n.Camera, len(im.cameras))
-		}
-		if ext, ok := n.Extensions[punctualLights]; ok {
-			var ref struct {
-				Light *int `json:"light"`
-			}
-			if err := readLightExtension(ext, &ref); err != nil || ref.Light == nil {
-				return corrupt("node %d has an invalid %s light reference", i, punctualLights)
-			}
-			if *ref.Light < 0 || *ref.Light >= len(lights) {
-				return corrupt("node %d uses light %d of %d", i, *ref.Light, len(lights))
-			}
-			im.nodeLights[i] = &lights[*ref.Light]
-		}
 		if n.Mesh != nil && (*n.Mesh < 0 || *n.Mesh >= len(d.Meshes)) {
 			return corrupt("node %d uses mesh %d of %d", i, *n.Mesh, len(d.Meshes))
 		}
@@ -335,32 +310,42 @@ func (im *gltfImport) check() error {
 			}
 		}
 	}
-	basisOptional := !slices.Contains(d.ExtensionsRequired, basisExt)
-	var missingNode bool
+	var checkedNode, missingNode bool
 	for i, t := range d.Textures {
 		if t == nil {
 			return corrupt("texture %d is null", i)
 		}
-		if ext, ok := t.Extensions[basisExt]; ok {
+		for _, name := range []string{basisExt, avifExt} {
+			ext, ok := t.Extensions[name]
+			if !ok {
+				continue
+			}
 			var ref struct {
 				Source *int `json:"source"`
 			}
 			if readLightExtension(ext, &ref) != nil || ref.Source == nil || *ref.Source < 0 || *ref.Source >= len(d.Images) || d.Images[*ref.Source] == nil {
-				return corrupt("invalid Basis source on texture %d", i)
+				return corrupt("invalid %s source on texture %d", name, i)
 			}
-			if im.basisImages == nil {
-				im.basisImages = make(map[int]bool)
-				if basisOptional {
+			if t.Source != nil && !slices.Contains(d.ExtensionsRequired, name) && im.codec.runExternal == nil {
+				if !checkedNode {
 					_, err := exec.LookPath("node")
 					missingNode = err != nil
+					checkedNode = true
+				}
+				if missingNode {
+					im.warn(name, "%s unavailable, using core fallback", name)
+					continue
 				}
 			}
-			if missingNode && t.Source != nil {
-				im.warn(basisExt, "%s unavailable, using core fallback", basisExt)
-			} else {
-				t.Source = ref.Source
-				im.basisImages[*t.Source] = true
+			if im.imageCodecs == nil {
+				im.imageCodecs = make(map[int]string)
 			}
+			if prior := im.imageCodecs[*ref.Source]; prior != "" && prior != name {
+				return corrupt("image %d has conflicting texture formats", *ref.Source)
+			}
+			t.Source = ref.Source
+			im.imageCodecs[*t.Source] = name
+			break
 		}
 		if t.Source != nil && (*t.Source < 0 || *t.Source >= len(d.Images) || d.Images[*t.Source] == nil) {
 			return corrupt("texture %d uses image %d of %d", i, *t.Source, len(d.Images))
@@ -1170,7 +1155,10 @@ func (im *gltfImport) decodeImage(index int) ([]byte, int, int, error) {
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("image %d: %w", index, err)
 	}
-	if im.basisImages[index] && !isBasis(data) {
+	if im.imageCodecs[index] == avifExt && !IsAVIF(data) {
+		return nil, 0, 0, corrupt("image %d: %s requires AVIF", index, avifExt)
+	}
+	if im.imageCodecs[index] == basisExt && !isBasis(data) {
 		return nil, 0, 0, corrupt("image %d: %s requires Basis KTX2", index, basisExt)
 	}
 	rgba, w, h, err := decodeImage(im.ctx, &im.codec, data, im.lim)

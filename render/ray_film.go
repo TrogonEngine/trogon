@@ -51,7 +51,7 @@ func newRayGraph(s *gfx.SurfaceGraph, maps materialBindings, uv1 uint32, values 
 		}
 		var channel uint32
 		switch node.Op {
-		case "u", "v":
+		case "u", "v", "uv":
 			sets |= 1
 		case "base_r", "base_g", "base_b":
 			channel = 1
@@ -73,7 +73,7 @@ func newRayGraph(s *gfx.SurfaceGraph, maps materialBindings, uv1 uint32, values 
 	if sets == 3 && !opacity {
 		return nil
 	}
-	leaves := map[string]string{"u": "st.x", "v": "st.y", "base_r": "base.r", "base_g": "base.g", "base_b": "base.b",
+	leaves := map[string]string{"uv": "st", "u": "st.x", "v": "st.y", "base_r": "base.r", "base_g": "base.g", "base_b": "base.b",
 		"height": "mr.r", "roughness_map": "mr.g", "metallic_map": "mr.b", "normal_x": "normal.r", "normal_y": "normal.g",
 		"ao": "occ.r", "mask_g": "occ.g", "mask_b": "occ.b", "mask_a": "occ.a"}
 	expr, err := surfaceExpressions(s, leaves, &used)

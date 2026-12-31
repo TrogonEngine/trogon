@@ -53,7 +53,7 @@ type playState struct {
 // packBaked lays a motion out as baked.wgsl reads it.
 func packBaked(m *gfx.MeshData, verts uint32) (*bakedMesh, []uint32, error) {
 	b := m.Baked
-	if len(m.Skin) != 0 || len(m.Morphs) != 0 {
+	if len(m.Skin) != 0 || len(m.Morphs) != 0 || len(m.MorphAttributes) != 0 {
 		return nil, nil, fmt.Errorf("render: mesh %q has a baked motion beside a skin or morph targets", m.Label)
 	}
 	if err := b.Validate(int(verts)); err != nil {

@@ -11,6 +11,18 @@ type vertexMaterial struct {
 	margin float32
 }
 
+// VertexMaterial reuses the same compiled deformation across scene reloads.
+// The margin is part of the material identity because culling depends on it.
+func (r *Renderer) VertexMaterial(code string, margin float32) (string, error) {
+	name := fmt.Sprintf("trogon.vertex.%x.%g", sha256.Sum256([]byte(code)), margin)
+	if _, ok := r.vertexMaterials[name]; !ok {
+		if err := r.RegisterVertexMaterial(name, code, margin); err != nil {
+			return "", err
+		}
+	}
+	return name, nil
+}
+
 // RegisterVertexMaterial installs a PBR material with one WGSL function
 // fn deform(v: VSIn, prior: bool) -> VSIn. It receives the local vertex
 // after morphing, before skinning and wind. For motion, prior requests the
@@ -66,7 +78,7 @@ func (r *Renderer) RegisterVertexMaterial(name, code string, margin float32) err
 // Forward a fresh copy of the undeformed vertex to the previous pose.
 // Every substitution preserves line numbers of the surrounding shader.
 func deformSource(src, code string) string {
-	for _, expr := range []string{"morph(raw)", "impostor(raw, frame.view_proj)", "impostor(raw, shadow.view_proj)"} {
+	for _, expr := range []string{"shape.vertex", "impostor(raw, frame.view_proj)", "impostor(raw, shadow.view_proj)"} {
 		src = strings.ReplaceAll(src, "let in = "+expr+";", "let in = deform("+expr+",false);")
 	}
 	src = strings.ReplaceAll(src, "var before = in;", "var before = raw;")

@@ -6,6 +6,12 @@
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+canvas.night+.hint{color:#a5b5d0}
+#widthPanel .row{justify-content:space-between;margin-top:16px}
+#stroke{width:100%;margin-top:8px}
+#pixels{font-variant-numeric:tabular-nums}
+#exports .row{flex-wrap:wrap;gap:7px}
 body{margin:0;color:#20272e;background:#fafbfb;font:14px/1.4 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
 header,footer,.row,.brand{display:flex;align-items:center;gap:12px}
 header{padding:16px 22px;justify-content:space-between;border-bottom:1px solid #cdd3d9}
@@ -16,6 +22,9 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 main{flex:1;position:relative;background:#e1e5e9;min-height:0;min-width:0}
 canvas{display:block;width:100%!important;height:100%!important;position:absolute;inset:0;cursor:grab;touch-action:none}
 canvas:active{cursor:grabbing}
+main{container-type:size}
+canvas.fixed{width:min(100cqw,100cqh * var(--aspect))!important;height:min(100cqh,100cqw / var(--aspect))!important;margin:auto}
+canvas.attached+.hint{display:none}
 aside{width:258px;padding:22px;overflow:auto;border-left:1px solid #cdd3d9}
 button,select,.file{background:white;color:inherit;font:inherit;font-weight:500;min-height:37px;padding:7px 12px;cursor:pointer;border:1px solid #cdd3d9;border-radius:7px}
 select{width:100%;margin:8px 0}
@@ -23,8 +32,36 @@ button:hover,select:hover,.file:hover{border-color:#64717e}
 button[aria-pressed=true],#save{color:white;background:#20272e;border-color:#20272e}
 #save:hover{background:#374657}
 .file:focus-within{outline:2px solid #237aba}
-#file{position:absolute;opacity:0;width:1px;height:1px}
-#surface{border-top:1px solid #d9dfe4;margin:22px 0;padding-top:20px}
+.file{position:relative;overflow:hidden}
+#file,#studyFile,#textureFile,#newTextureFile{position:absolute;top:0;left:0;clip-path:inset(50%);pointer-events:none;width:1px;height:1px}
+#texturePanel{margin-top:15px;border-top:1px solid #d9dfe4;padding-top:10px}
+#texturePanel .row{gap:6px}
+#texturePanel .file{padding:8px;flex-shrink:0}
+#texturePanel select{min-width:0;font-size:13px;padding:6px}
+#texturePreview{display:block;width:100%;height:70px;border-radius:5px;object-fit:contain;background:#e7ebee;margin-top:2px}
+#textureInfo{font-size:12px;color:#526172}
+#shaderPanel{margin-top:16px;border-top:1px solid #d9dfe4;padding-top:12px}
+#shaderPanel .row{gap:6px;margin:7px 0}
+#shaderPanel input[type=number]{background:white;border:1px solid #cdd3d9;border-radius:5px;font:inherit;width:100%;min-width:0;padding:5px}
+#shaderValues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#shaderValues label{display:flex;gap:5px;align-items:center;font-size:12px}
+#shaderPlay{min-width:69px}
+#shaderSlot{margin:0;min-width:0}
+#variantPanel,#purposePanel{margin-top:16px}
+#xrPanel{margin:15px 0 0}
+#xrPanel .row{gap:8px;flex-wrap:wrap}
+#xrPanel button{flex:1;white-space:nowrap}
+#xrMessage{display:block;margin-top:7px;color:#465766;font-size:12px;overflow-wrap:anywhere}
+#xrOverlay{display:none}
+#xrOverlay:is(:fullscreen,:xr-overlay){display:flex;align-items:flex-end;justify-content:center;background:transparent;pointer-events:none}
+#xrOverlay .row{max-width:520px;gap:8px;pointer-events:auto;flex-wrap:wrap;justify-content:center;background:#152230eb;color:white;border-radius:14px;margin:16px 12px max(20px,env(safe-area-inset-bottom));padding:10px 14px}
+#xrOverlay button,#xrOverlay select{color:#152230;min-height:44px}
+#xrOverlay output{width:100%;text-align:center}
+#xrOverlay select{width:auto;margin:0;max-width:170px}
+#xrForget[data-confirm]{background:#ffddd2;color:#81290f}
+#variant{width:100%;margin-top:5px}
+#surface,#motion{border-top:1px solid #d9dfe4;margin:18px 0;padding-top:16px}
+#motion .row{gap:8px;margin:6px 0}#motion input[type=range]{flex:1}#motion button{min-width:72px}
 #surface:disabled{opacity:.55}
 label.row{justify-content:space-between;margin-top:19px}
 input{accent-color:#ed552b}input[type=range]{width:52%;margin:0}input[type=color]{border:0;padding:0;width:52px;height:26px;background:none}
@@ -33,6 +70,17 @@ h2{font-size:18px;font-weight:550;letter-spacing:-.02em;margin:6px 0;overflow-wr
 .hint{position:absolute;left:18px;bottom:16px;pointer-events:none}
 footer{padding:10px 20px;justify-content:space-between;border-top:1px solid #cdd3d9;font-variant-numeric:tabular-nums}
 #status{overflow-wrap:anywhere}#fps{white-space:nowrap}
+details{border-top:1px solid #d9dfe4;padding:12px 0}summary{cursor:pointer;font-weight:550}
+#metrics{display:block;white-space:pre-wrap;font:12px/1.8 monospace;margin-top:8px}
+.embed header,.embed footer,.embed aside,.embed .hint{display:none}
+#source{width:100%;padding:9px;min-height:230px;resize:vertical;font:12px/1.5 monospace;border:1px solid #cdd3d9;border-radius:7px;margin:12px 0}
+#notice{display:block;color:#a93011;margin:6px 0;overflow-wrap:anywhere}
+#graph label{display:flex;align-items:center;gap:6px;font-size:12px}
+#graph select,#graph input{font-size:12px;min-width:0;width:100%;padding:5px;min-height:31px}
+#graph .block{padding:6px 10px;background:#edf1f4;border-left:3px solid #488487;margin:8px 0}
+#graph .block:nth-child(1){border-color:#ed552b}
+#steps{max-height:380px;overflow:auto}
+#graph button{padding:5px 9px;font-size:13px}
 @media(max-width:700px){
 header{padding:10px 12px}.brand small,.hint{display:none}.row{gap:7px}button,.file{padding:7px 9px;font-size:13px}
 #tools{flex-direction:column}aside{width:100%;padding:12px 16px;max-height:40vh;border-left:0;border-top:1px solid #cdd3d9}
@@ -44,7 +92,8 @@ footer{padding:8px 14px}}
 <header>
   <div class="brand"><i class="mark"></i><strong>Trogon</strong><small>3D viewer</small></div>
   <div class="row">
-    <label class="file">Open GLB<input type="file" id="file" accept=".glb"></label>
+    <label class="file" title="Choose a GLB, glTF, USD, USDZ, FBX, OBJ, PLY or STL model together with any companion files">Open model<input type="file" id="file" multiple accept=".glb,.gltf,.usd,.usda,.usdc,.usdz,.fbx,.obj,.mtl,.ply,.stl,.bin,.png,.jpg,.jpeg,.webp,.avif,.ktx2"></label>
+    <button id="cancel" hidden>Cancel</button>
     <button id="save">Save GLB</button>
   </div>
 </header>
@@ -55,6 +104,10 @@ footer{padding:8px 14px}}
   </main>
   <aside>
     <div>
+      <div id="usdPanel" hidden>
+        <label for="usdRoot">USD root layer</label>
+        <select id="usdRoot"></select>
+      </div>
       <label for="scene">Example</label>
       <select id="scene" aria-label="Example">
         <option value="imported" id="imported" hidden disabled>Imported model</option><option selected value="radio">Table radio</option>
@@ -62,56 +115,722 @@ footer{padding:8px 14px}}
         <option value="knot">Trefoil knot</option>
         <option value="columns">Wave field</option>
         <option value="grid">Material grid</option>
+        <option value="robot">Pip · animated robot</option>
+        <option value="finishes">Physical surfaces</option>
+        <option value="monitor">Studio monitor</option>
+        <option value="aurora">Aurora ridge</option>
       </select>
+      <div id="cameraPanel" hidden>
+        <label for="camera">Camera</label>
+        <select id="camera"></select>
+      </div>
       <div class="row"><button id="reset">Reset view</button><button id="spin" aria-pressed="false">Rotate</button></div>
+      <label class="row">Orthographic<input type="checkbox" id="ortho"></label>
+      <div id="lightsPanel" hidden><label class="row">Model lights<input type="checkbox" id="nodeLights" checked></label></div>
+      <label class="row">Sun shadows<input type="checkbox" id="shadows" checked></label>
     </div>
 
+    <div id="xrPanel" hidden>
+      <div class="row">
+        <button id="xrVR" hidden>Enter VR</button>
+        <button id="xrAR" hidden>View in AR</button>
+        <button id="xrReset" hidden>Recenter</button>
+        <button id="xrExit" hidden>Exit XR</button>
+      </div>
+      <output id="xrMessage" role="status"></output>
+    </div>
+
+    <div id="purposePanel" hidden>
+      <label for="usdPurpose">USD material purpose</label>
+      <select id="usdPurpose" aria-describedby="purposeHint"></select>
+      <small id="purposeHint">Changing this reloads the model and clears edits.</small>
+    </div>
+    <div id="variantPanel" hidden>
+      <label for="variant">Material variant</label>
+      <select id="variant"></select>
+    </div>
+
+    <fieldset id="shaderPanel" hidden>
+      <legend>Shader inputs</legend>
+      <div class="row" id="shaderClock" hidden>
+        <button id="shaderPlay">Pause</button>
+        <input type="number" step=".1" id="shaderTime" aria-label="Shader time in seconds">
+        <span>s</span>
+      </div>
+      <div id="shaderParams" hidden>
+        <div class="row">
+          <select id="shaderSlot" aria-label="Uniform slot"></select>
+          <input type="color" id="shaderTint" aria-label="Uniform color">
+        </div>
+        <div id="shaderValues">
+          <label>X<input id="shaderX" type="number" step=".01"></label>
+          <label>Y<input id="shaderY" type="number" step=".01"></label>
+          <label>Z<input id="shaderZ" type="number" step=".01"></label>
+          <label>W<input id="shaderW" type="number" step=".01"></label>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset id="texturePanel" hidden>
+      <legend>Texture <span id="textureInfo"></span></legend>
+      <img id="texturePreview" alt="Selected texture">
+      <div class="row">
+        <select id="textureSlot" aria-label="Texture slot"></select>
+        <label class="file">Replace<input type="file" id="textureFile" accept="image/png,image/jpeg"></label>
+      </div>
+      <div class="row">
+        <select id="textureFilter" aria-label="Texture filter"><option value="trilinear">Trilinear</option><option value="linear">Linear</option><option value="nearest">Nearest</option></select>
+        <select id="textureSpace" aria-label="Texture color space"><option value="srgb">sRGB</option><option value="linear">Linear data</option></select>
+      </div>
+    </fieldset>
+    <fieldset id="motion" hidden>
+      <label for="clip">Animation</label>
+      <select id="clip"></select>
+      <div class="row"><button id="play">Pause</button><input aria-label="Animation time" type="range" id="seek" min="0" step=".001"></div>
+      <div class="row"><select id="speed" aria-label="Playback speed">
+        <option value="-1">Reverse</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+      </select><label class="row"><input id="loop" type="checkbox" checked>Loop</label></div>
+      <label for="overlayClip">Animation layer</label>
+      <select id="overlayClip"></select>
+      <div class="row"><input id="overlayWeight" aria-label="Layer weight" type="range" min="0" max="1" step=".01" value="0"><output id="overlayValue" for="overlayWeight">0%</output></div>
+      <label class="row"><input id="overlayAdd" type="checkbox">Additive</label>
+    </fieldset>
+    <button id="motionGLB" hidden title="Bake four seconds of vertex motion at 24 fps for other glTF players">Save motion · 4 s</button>
+    <button id="pose" hidden title="Download the current frame as a static GLB">Save pose</button>
     <fieldset id="surface">
       <small>Material</small>
       <h2 id="selection">Select a part</h2>
+      <select id="mode" aria-label="Transform selected part"><option value="">Orbit camera</option><option value="move">Move part</option><option value="rotate">Rotate part</option><option value="scale">Scale part</option></select>
       <label class="row">Base color<input id="paint" type="color"></label>
+      <div id="widthPanel" hidden>
+        <label class="row" for="stroke"><span id="widthLabel">Line width</span><output id="pixels" for="stroke"></output></label>
+        <input id="stroke" type="range" min=".25" max="24" step=".25">
+      </div>
       <label class="row">Roughness<input id="rough" type="range" min="0" max="1" step=".01"></label>
       <label class="row">Metallic<input id="metal" type="range" min="0" max="1" step=".01"></label>
     </fieldset>
+    <details id="exports">
+      <summary>More formats</summary>
+      <p>Open GLB, glTF, USD, USDZ, FBX, OBJ, PLY or STL. Select buffers, material files and textures together with the model.</p>
+      <button id="gltf">Save glTF</button>
+      <p>Save the current pose. USDZ includes textures. USDA saves material values only.</p>
+      <div class="row"><button id="usdz">Save USDZ</button><button id="usda">Save USDA</button></div>
+      <div class="row"><button id="obj">Save OBJ</button><button id="ply">Save PLY</button><button id="stl" title="Triangle surfaces only">Save STL</button></div>
+    </details>
+    <details><summary>Performance</summary><output id="metrics"></output></details>
+    <details id="playground">
+      <summary>Scene playground</summary>
+      <label for="study">Editable examples</label>
+      <select id="study"><option value="">Choose a study</option></select>
+      <div class="row" style="gap:6px;margin:6px 0;flex-wrap:wrap">
+        <label class="file" style="padding:7px 8px">Open study<input type="file" id="studyFile" accept=".scene,.json"></label>
+        <button id="saveStudy" style="padding:7px 8px" disabled>Save study</button>
+      </div>
+      <label class="file" style="display:block;text-align:center;margin:6px 0">New study from image<input id="newTextureFile" type="file" accept="image/png,image/jpeg"></label>
+      <textarea id="source" aria-label="Scene JSON" spellcheck="false">{
+  "name": "Orbit",
+  "meshes": [
+    {
+      "kind": "torus",
+      "color": "#00a6a0",
+      "metallic": 0.7,
+      "rotation": [0.5,0,0]
+    },
+    {
+      "kind": "sphere",
+      "scale": [0.5,0.5,0.5]
+    }
+  ]
+}</textarea>
+      <button id="apply">Run scene</button>
+      <button id="nodes">Node example</button>
+      <button id="editGraph">Edit graph</button>
+      <div id="graph" hidden>
+        <label>Mesh<select id="graphMesh"></select></label>
+        <label>Output<select id="output">
+          <option value="glow.blue">Blue emission</option><option value="glow.red">Red emission</option>
+          <option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option>
+          <option value="color">Color (vec3)</option><option value="glow">Emission (vec3)</option>
+          <option value="normal">Normal (vec3)</option><option value="occlusion">Occlusion</option>
+          <option value="metallic">Metallic</option><option value="roughness">Roughness</option>
+          <option value="glow.green">Green emission</option><option value="opacity">Opacity</option>
+          <option value="film">Iridescence</option><option value="film_thickness">Film thickness</option>
+          <option value="clearcoat">Clearcoat</option><option value="anisotropy">Anisotropy</option>
+        </select></label>
+        <label>Source<select id="outputNode"></select></label>
+        <div id="steps"></div>
+        <div class="row"><button id="addNode">Add node</button><button id="undoNode">Remove last</button></div>
+      </div>
+      <output id="notice" role="status"></output>
+      <p>Use box, cone, cylinder, plane, sphere or torus. For text, set kind to text, enter a line in text and optionally set depth or bold. For points, lines, lineStrip, lineLoop and triangles, supply positions as [x, y, z] arrays. Optional colors and indices select vertex colors and drawing order. Set pointSize or lineWidth in pixels.</p>
+    </details>
   </aside>
 </fieldset>
 <footer><span id="status" role="status">Loading the viewer…</span><span id="fps"></span></footer>
+<div id="xrOverlay">
+  <div class="row">
+    <output id="xrHint" role="status">Tap to place the model</output>
+    <button id="xrSave" hidden>Save place</button>
+    <select id="xrPlaces" aria-label="Saved places" hidden></select>
+    <button id="xrRestore" hidden>Restore</button>
+    <button id="xrForget" hidden>Forget</button>
+    <button id="xrPlace">Move model</button>
+    <button id="xrLeave">Exit AR</button>
+  </div>
+</div>
+<script src="gallery.js"></script>
+<script src="webxr.js"></script>
 <script src="wasm_exec.js"></script>
 <script>
+if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed')
+// Programs are created explicitly by applications, never from model data.
+// Each kernel owns its device so closing it also releases pipeline caches.
+async function createCompute(wgsl,bindings) {
+  if(typeof wgsl!=='string'||!wgsl.trim()||!Array.isArray(bindings)||!bindings.length)
+    throw new TypeError('Provide WGSL and storage bindings')
+  const adapter=await navigator.gpu?.requestAdapter()
+  if(!adapter)throw new Error('WebGPU compute is unavailable')
+  const device=await adapter.requestDevice()
+  const buffers=[]
+  let closed=false
+  const close=()=>{
+    if(closed)return
+    closed=true
+    for(const buffer of buffers)buffer.destroy()
+    device.destroy()
+  }
+  device.lost.then(()=>{closed=true})
+  const check=()=>{if(closed)throw new Error('Compute device is closed')}
+  const aligned=n=>Number.isSafeInteger(n)&&n>=0&&n%4===0
+  try {
+    const limits=device.limits
+    if(bindings.length>limits.maxStorageBuffersPerShaderStage)throw new RangeError('Too many storage buffers')
+    device.pushErrorScope('validation')
+    device.pushErrorScope('out-of-memory')
+    const entries=Array.from(bindings,({size,readOnly=false},binding)=>{
+      if(!aligned(size)||!size||size>Math.min(limits.maxStorageBufferBindingSize,limits.maxBufferSize)||typeof readOnly!=='boolean')
+        throw new RangeError('Invalid storage binding '+binding)
+      buffers.push(device.createBuffer({size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST}))
+      return {binding,visibility:GPUShaderStage.COMPUTE,buffer:{type:readOnly?'read-only-storage':'storage',minBindingSize:size}}
+    })
+    const layout=device.createBindGroupLayout({entries})
+    const pipeline=await device.createComputePipelineAsync({
+      layout:device.createPipelineLayout({bindGroupLayouts:[layout]}),
+      compute:{module:device.createShaderModule({code:wgsl}),entryPoint:'main'}
+    })
+    const group=device.createBindGroup({layout,entries:buffers.map((buffer,binding)=>({binding,resource:{buffer}}))})
+    const memory=await device.popErrorScope()
+    const validation=await device.popErrorScope()
+    if(memory||validation)throw new Error((memory||validation).message)
+    const range=(slot,offset,size)=>{
+      check()
+      if(!Number.isInteger(slot)||!buffers[slot]||!aligned(offset)||!aligned(size)||!size||size>buffers[slot].size-offset)
+        throw new RangeError('Invalid storage buffer range')
+      return buffers[slot]
+    }
+    return Object.freeze({
+      write(slot,data,offset=0) {
+        if(!ArrayBuffer.isView(data))throw new TypeError('Expected a typed array')
+        device.queue.writeBuffer(range(slot,offset,data.byteLength),offset,data)
+      },
+      dispatch(x,y=1,z=1) {
+        check()
+        if(![x,y,z].every(n=>Number.isInteger(n)&&n>0&&n<=limits.maxComputeWorkgroupsPerDimension))
+          throw new RangeError('Invalid compute workgroup count')
+        const encoder=device.createCommandEncoder()
+        const pass=encoder.beginComputePass()
+        pass.setPipeline(pipeline)
+        pass.setBindGroup(0,group)
+        pass.dispatchWorkgroups(x,y,z)
+        pass.end()
+        device.queue.submit([encoder.finish()])
+      },
+      async read(slot,offset=0,size=buffers[slot]?.size-offset) {
+        const source=range(slot,offset,size)
+        const staging=device.createBuffer({size,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ})
+        try {
+          const encoder=device.createCommandEncoder()
+          encoder.copyBufferToBuffer(source,offset,staging,0,size)
+          device.queue.submit([encoder.finish()])
+          await staging.mapAsync(GPUMapMode.READ)
+          return staging.getMappedRange().slice(0)
+        } finally {staging.destroy()}
+      },
+      close
+    })
+  } catch(error) {close();throw error}
+}
+
+function connectTrogon(api) {
+  const el=id=>document.getElementById(id)
+  const xr=new TrogonXR(el('view'),el('xrOverlay'))
+  const xrMessage=text=>el('xrMessage').textContent=text
+  let vr=false, ar=false
+  const places=el('xrPlaces'),forget=el('xrForget'),hint=el('xrHint')
+  let editingPlace=false
+  const updatePlaces=()=>{
+    const saved=xr.persistentAnchors
+    const selected=places.value
+    places.replaceChildren(...saved.map((handle,i)=>new Option('Place '+(i+1)+' · '+handle.slice(0,5),handle)))
+    if (saved.includes(selected)) places.value=selected
+    else if (xr.anchorHandle) places.value=xr.anchorHandle
+    const busy=editingPlace || xr.anchorState==='restoring'
+    el('xrSave').hidden=!xr.canSaveAnchor
+    el('xrSave').disabled=busy
+    places.hidden=forget.hidden=el('xrRestore').hidden=!saved.length
+    places.disabled=forget.disabled=busy
+    el('xrRestore').disabled=busy || (xr.anchorState==='tracking' && places.value===xr.anchorHandle)
+    forget.removeAttribute('data-confirm')
+    forget.textContent='Forget'
+  }
+  const editPlace=async action=>{
+    if (editingPlace) return
+    const session=xr.session, handle=places.value
+    editingPlace=true
+    updatePlaces()
+    try {
+      if (action==='save') {
+        const saved=await xr.saveAnchor()
+        if (session===xr.session) {
+          updatePlaces()
+          places.value=saved
+          hint.textContent='Place saved on this device'
+        }
+      } else if (action==='restore') {
+        await xr.restoreAnchor(handle)
+      } else {
+        await xr.deleteAnchor(handle)
+        if (session===xr.session) hint.textContent='Saved place removed'
+      }
+    } catch (error) {
+      if (session===xr.session && error.name!=='AbortError') hint.textContent=error.message
+    } finally {
+      editingPlace=false
+      updatePlaces()
+    }
+  }
+  places.onchange=updatePlaces
+  el('xrSave').onclick=()=>editPlace('save')
+  el('xrRestore').onclick=()=>editPlace('restore')
+  forget.onclick=()=>{
+    if (forget.dataset.confirm===places.value) return editPlace('delete')
+    forget.dataset.confirm=places.value
+    forget.textContent='Confirm removal'
+  }
+  xr.addEventListener('anchorchange',({detail:{state,handle}})=>{
+    updatePlaces()
+    if (state==='lost') hint.textContent='Tracking lost. Look around or move the model.'
+    if (state==='restoring') hint.textContent='Looking for this place…'
+    if (state==='tracking') hint.textContent=handle?'At a saved place':'Tap a part to select it'
+    if (state==='failed') hint.textContent='Placed without tracking'
+  })
+  const xrUI=()=>{
+    const active=xr.state!=='idle', presenting=xr.state==='presenting'
+    el('xrPanel').hidden=!active && !vr && !ar
+    el('xrVR').hidden=active || !vr
+    el('xrAR').hidden=active || !ar
+    el('xrReset').hidden=!presenting
+    el('xrExit').hidden=!active
+    el('xrExit').disabled=xr.state==='ending'
+    el('xrExit').textContent=presenting?'Exit XR':'Cancel'
+    xrMessage(presenting?'Select a part with the trigger. Squeeze to move the model.':
+      active?'Connecting to the device…':'')
+  }
+  const devices=async()=>{
+    ;[vr,ar]=await Promise.all(['immersive-vr','immersive-ar'].map(mode=>xr.supported(mode)))
+    xrUI()
+  }
+  let xrError=''
+  xr.addEventListener('error',e=>{xrError=e.detail.message})
+  xr.addEventListener('statechange',()=>{
+    xrUI()
+    updatePlaces()
+    if(xr.state==='idle' && xrError){xrMessage(xrError);xrError=''}
+  })
+  xr.addEventListener('placement',e=>{
+    const {placed,surface}=e.detail
+    updatePlaces()
+    el('xrHint').textContent=placed?'Tap a part to select it':surface?'Tap to place on this surface':'Tap to place in front of you'
+  })
+  xr.addEventListener('input',e=>{
+    if(e.detail.hit) {
+      const message=e.detail.hit.name||'Mesh'
+      el('xrHint').textContent=message
+      xrMessage(message)
+    }
+  })
+  const enter=mode=>xr.start(mode,{depthSensing:new URLSearchParams(location.search).get('depth')==='1'}).catch(error=>{
+    if(error.name!=='AbortError')xrMessage(error.message)
+  })
+  el('xrVR').onclick=()=>enter('immersive-vr')
+  el('xrAR').onclick=()=>enter('immersive-ar')
+  el('xrReset').onclick=el('xrPlace').onclick=()=>xr.recenter()
+  el('xrLeave').onclick=el('xrExit').onclick=()=>xr.end().catch(error=>xrMessage(error.message))
+  window.addEventListener('pagehide',()=>xr.end().catch(()=>{}))
+  navigator.xr?.addEventListener('devicechange',devices)
+  requestAnimationFrame(devices)
+  function intersections(coords,{near=0,far=0,layers=0,pointThreshold=0,lineThreshold=0,limit=1024}={}) {
+    const finite=n=>Number.isFinite(n)&&Number.isFinite(Math.fround(n))
+    if(!coords.every(finite))return []
+    if(![near,far,pointThreshold,lineThreshold].every(n=>finite(n)&&n>=0)||(far>0&&far<near))
+      throw new RangeError('Invalid picking distance or threshold')
+    if(!Number.isInteger(layers)||layers<0||layers>0xffffffff)throw new RangeError('Expected an unsigned layer mask')
+    if(!Number.isInteger(limit)||limit<1||limit>4096)throw new RangeError('Expected a hit limit between 1 and 4096')
+    return api.intersect(near,far,layers,pointThreshold,lineThreshold,limit,...coords)
+  }
+  // Keep the selected texture in sync with programmatic scene changes.
+  let images=[]
+  function previewImage() {
+    const spec=images[Number(el('textureSlot').value)]
+    if(!spec)return
+    const img=el('texturePreview')
+    img.onload=()=>{el('textureInfo').textContent=img.naturalWidth+' × '+img.naturalHeight}
+    if(spec.src)img.src=spec.src
+    else{
+      const canvas=document.createElement('canvas')
+      canvas.width=spec.width
+      canvas.height=spec.height
+      const data=Uint8ClampedArray.from(atob(spec.rgba),c=>c.charCodeAt(0))
+      canvas.getContext('2d').putImageData(new ImageData(data,spec.width,spec.height),0,0)
+      img.src=canvas.toDataURL()
+    }
+    el('textureFilter').value=spec.filter||'trilinear'
+    el('textureSpace').value=spec.space||'srgb'
+  }
+  function showImages(specs) {
+    images=specs||[]
+    el('texturePanel').hidden=!images.length
+    el('textureSlot').replaceChildren(...images.map((_,i)=>new Option('Image '+i,i)))
+    if(images.length)previewImage()
+  }
+  function image(file){
+    return new Promise((resolve,reject)=>{
+      if(!['image/png','image/jpeg'].includes(file.type)||file.size>8*1024*1024){
+        reject(new Error('Choose a PNG or JPEG up to 8 MiB'))
+        return
+      }
+      const reader=new FileReader()
+      reader.onload=()=>resolve({src:reader.result})
+      reader.onerror=()=>reject(reader.error)
+      reader.readAsDataURL(file)
+    })
+  }
+  window.trogon=Object.freeze({
+    xr,createCompute,graph:trogonGraph,vertexGraph:trogonVertexGraph,image,
+    render(scene) {
+      const error=api.draw(JSON.stringify(scene))
+      if(error) throw new Error(error)
+      showImages(scene.textures)
+    },
+    uniform(slot,value) {
+      if(!Number.isInteger(slot)||slot<0||slot>=16)throw new RangeError('Expected a uniform slot from 0 to 15')
+      if(value===undefined)return api.uniform(slot)
+      if(!Array.isArray(value)||value.length!==4||!Array.from(value).every(x=>Number.isFinite(x)&&Number.isFinite(Math.fround(x))))
+        throw new TypeError('Expected four finite float components')
+      return api.uniform(slot,...value)
+    },
+    shaderTime(seconds,paused=true) {
+      if(seconds===undefined)return api.shaderTime()
+      if(!Number.isFinite(seconds)||!Number.isFinite(Math.fround(seconds))||typeof paused!=='boolean')
+        throw new TypeError('Expected finite seconds and a pause flag')
+      return api.shaderTime(seconds,paused)
+    },
+    layer(clip,weight,additive=false) {
+      if(!Number.isInteger(clip)||clip<0||clip>=el('overlayClip').options.length||!Number.isFinite(weight)||weight<0||weight>1||typeof additive!=='boolean'||!api.layer(clip,weight,additive))
+        throw new RangeError('Choose a clip and a layer weight from 0 to 1')
+    },
+    load:api.load,stats:api.stats,orbit:api.orbit,
+    pick(x,y,options){return intersections([x,y],{...options,limit:1})[0]??null},
+    pickAll(x,y,options){return intersections([x,y],options)},
+    raycast(origin,direction,options) {
+      if(origin?.length!==3||direction?.length!==3)return []
+      return intersections([origin[0],origin[1],origin[2],direction[0],direction[1],direction[2]],options)
+    },
+    export(format='glb'){
+      const data=api.encode(format)
+      if(typeof data==='string') throw new Error(data)
+      return data
+    },
+    variants:()=>Array.from(el('variant').options).slice(1).map(o=>o.text),
+    variant(index) {
+      const menu=el('variant')
+      if(!Number.isInteger(index)||index<0||index>=menu.options.length) throw new RangeError('Unknown material variant')
+      menu.selectedIndex=index
+      menu.dispatchEvent(new Event('change'))
+    },
+    cameras:()=>Array.from(el('camera').options).slice(1).map(o=>o.text),
+    camera(index) {
+      const menu=el('camera')
+      if(!Number.isInteger(index)||index<0||index>=menu.options.length) throw new RangeError('Unknown camera')
+      menu.selectedIndex=index
+      menu.dispatchEvent(new Event('change'))
+    },
+    example(id) {
+      const menu=el('scene')
+      if(!Array.from(menu.options).some(o=>!o.disabled && o.value===id)) throw new Error('Unknown scene')
+      menu.value=id
+      menu.dispatchEvent(new Event('change'))
+    },
+    cancel(){el('cancel').click()},
+    reset(){el('reset').click()}
+  })
+  const apply=()=>{
+    try {
+      window.trogon.render(JSON.parse(el('source').value))
+      el('notice').textContent=''
+    } catch(e) {el('notice').textContent=e.message}
+  }
+  el('apply').onclick=apply
+  el('textureSlot').onchange=previewImage
+  function pretty({textures,...scene}){
+    return JSON.stringify({...scene,textures},null,2)
+  }
+  function runStudy(scene) {
+    window.trogon.render(scene)
+    el('source').value=pretty(scene)
+    el('graph').hidden=true
+    el('notice').textContent=''
+  }
+  async function editTexture(input) {
+    const current=images,slot=Number(el('textureSlot').value)
+    try{
+      const file=input?.files[0]
+      if(input&&!file)return
+      if(input)input.value=''
+      const replacement=file?await image(file):null
+      if(images!==current || el('texturePanel').hidden)return
+      const scene=JSON.parse(new TextDecoder().decode(window.trogon.export('scene')))
+      const spec=scene.textures[slot]
+      if(replacement){
+        delete spec.width;delete spec.height;delete spec.rgba
+        spec.src=replacement.src
+      }
+      spec.space=el('textureSpace').value
+      spec.filter=el('textureFilter').value
+      runStudy(scene)
+      el('textureSlot').value=String(slot)
+      previewImage()
+    }catch(err){previewImage();el('notice').textContent=err.message}
+  }
+  el('textureFilter').onchange=el('textureSpace').onchange=()=>editTexture()
+  el('textureFile').onchange=e=>editTexture(e.target)
+  el('newTextureFile').onchange=async e=>{
+    const file=e.target.files[0]
+    if(!file)return
+    e.target.value=''
+    try{
+      const texture=await image(file)
+      const im=new Image()
+      im.src=texture.src
+      await im.decode()
+      const factor=2/Math.max(im.naturalWidth,im.naturalHeight)
+      const graph=trogonGraph(g=>({color:g.xyz(g.texture(0,g.uv()))}))
+      runStudy({name:file.name,textures:[texture],meshes:[{kind:'box',scale:[im.naturalWidth*factor,im.naturalHeight*factor,.04],rotation:[-.237,.38,0],unlit:true,color:'#ffffff',maps:{base:0},graph}]})
+      el('study').value=''
+    }catch(err){el('notice').textContent=err.message}
+  }
+  el('studyFile').onchange=async e=>{
+    const file=e.target.files[0]
+    if(!file)return
+    e.target.value=''
+    try{
+      if(file.size>12*1024*1024)throw new Error('Choose a study up to 12 MiB')
+      const scene=JSON.parse(await file.text())
+      runStudy(scene)
+      el('study').value=''
+      el('notice').textContent=''
+    }catch(err){el('notice').textContent=err.message}
+  }
+  for(const [section,studies] of Object.entries(trogonStudies)){
+    const group=document.createElement('optgroup')
+    group.label=section
+    for(const name of Object.keys(studies))group.append(new Option(name,name))
+    el('study').append(group)
+  }
+  el('study').onchange=()=>{
+    el('graph').hidden=true
+    const option=el('study').selectedOptions[0]
+    if(!option.value)return
+    el('source').value=pretty(trogonStudies[option.parentElement.label][option.value]())
+    apply()
+  }
+  // Edit one mesh at a time. All channels can point at independent nodes.
+  const ops={}
+  trogonShaderOps.forEach((names,arity)=>names.forEach(name=>ops[name]=arity))
+  const samplers={sample:1,sample_lod:2,sample_grad:3,texture_size:1,texel_fetch:2}
+  Object.assign(ops,samplers)
+  let editor,graph,nodes,imagesForMesh,syncInputs
+  const output=el('output'),link=el('outputNode')
+  function refreshLink(){
+    link.replaceChildren(new Option('Use material',0),...nodes.map((n,i)=>new Option('#'+(i+1)+' '+n.op,i+1)))
+    link.value=String(graph.outputs[output.value]||0)
+  }
+  function refreshGraph(update=true) {
+    refreshLink()
+    el('steps').replaceChildren()
+    nodes.forEach((node,i)=>{
+      const block=document.createElement('div')
+      block.className='block'
+      const field=(name,options,value,set)=>{
+        const row=document.createElement('label')
+        row.textContent=name
+        const input=document.createElement(options?'select':'input')
+        if(options)for(const opt of options)input.append(Array.isArray(opt)?new Option(opt[0],opt[1]):new Option(opt,opt))
+        else {input.type='number';input.step='any'}
+        input.value=value
+        input.onchange=()=>{set(input.value);refreshGraph()}
+        row.append(input)
+        block.append(row)
+      }
+      const names=Object.keys(ops).filter(k=>(i||!ops[k])&&(!samplers[k]||imagesForMesh.length))
+      field('#'+(i+1),names,node.op,op=>{
+        nodes[i]={op,inputs:Array(ops[op]).fill(i)}
+        if(op==='parameter')nodes[i].value=.5
+        if(op==='uniform')nodes[i].value=0
+        if(samplers[op])nodes[i].value=imagesForMesh[0][1]
+      })
+      if(samplers[node.op])field('Texture',imagesForMesh,node.value??0,v=>node.value=Number(v))
+      if(node.op==='uniform')field('Slot',Array.from({length:16},(_,k)=>k),node.value??0,v=>node.value=Number(v))
+      if(node.op==='parameter')field('Value',null,node.value??0,v=>node.value=Number(v))
+      const labels={sample:['UV'],sample_lod:['UV','Level'],sample_grad:['UV','dX','dY'],texture_size:['Level'],texel_fetch:['Pixel','Level']}
+      node.inputs?.forEach((id,j)=>field(labels[node.op]?.[j]||'Input',Array.from({length:i},(_,k)=>k+1),id,v=>node.inputs[j]=Number(v)))
+      el('steps').append(block)
+    })
+    el('undoNode').disabled=nodes.length<=1
+    el('addNode').disabled=nodes.length>=128
+    if(update){
+      editor.meshes[Number(el('graphMesh').value)].graph=graph
+      if(syncInputs&&!el('saveStudy').disabled){
+        const clock=window.trogon.shaderTime()
+        editor.shaderTime=clock.seconds
+        editor.shaderPaused=clock.paused
+        editor.uniforms=Array.from({length:16},(_,slot)=>window.trogon.uniform(slot))
+      }
+      el('source').value=pretty(editor)
+      apply()
+    }
+  }
+  function selectMesh(){
+    const mesh=editor.meshes[Number(el('graphMesh').value)]
+    graph=mesh.graph??{nodes:[{op:'base_color'}],outputs:{color:1}}
+    graph.nodes??=[]
+    if(!graph.nodes.length)graph.nodes.push({op:'base_color'})
+    nodes=graph.nodes
+    graph.outputs??={}
+    imagesForMesh=(editor.textures||[]).map((_,i)=>['Image '+i,trogonMapRoles.length+i])
+    for(const role of Object.keys(mesh.maps||{}))imagesForMesh.push([role,trogonMapRoles.indexOf(role)])
+    output.value=Object.keys(graph.outputs)[0]||'color'
+    refreshGraph(false)
+  }
+  el('graphMesh').onchange=selectMesh
+  function openGraph(scene,sync=true){
+    syncInputs=sync
+    editor=scene
+    const menu=el('graphMesh')
+    menu.replaceChildren(...editor.meshes.map((m,i)=>new Option(m.name||m.kind+' '+(i+1),i)))
+    menu.selectedIndex=Math.max(0,editor.meshes.findIndex(m=>m.graph))
+    el('graph').hidden=false
+    selectMesh()
+  }
+  el('editGraph').onclick=()=>{
+    try{
+      if(el('saveStudy').disabled)throw new Error('Run a playground study first')
+      openGraph(JSON.parse(new TextDecoder().decode(window.trogon.export('scene'))))
+      el('notice').textContent=''
+    }catch(err){el('notice').textContent=err.message}
+  }
+  el('nodes').onclick=()=>{
+    const nodes=[{op:'facing'},{op:'invert',inputs:[1]},{op:'square',inputs:[2]}]
+    openGraph({meshes:[{kind:'sphere',color:'#472780',graph:{nodes,outputs:{'glow.blue':3}}}]},false)
+    refreshGraph()
+  }
+  el('source').oninput=()=>el('graph').hidden=true
+  output.onchange=refreshLink
+  link.onchange=()=>{
+    if(Number(link.value))graph.outputs[output.value]=Number(link.value)
+    else delete graph.outputs[output.value]
+    refreshGraph()
+  }
+  el('undoNode').onclick=()=>{
+    nodes.pop()
+    for(const key of Object.keys(graph.outputs))if(graph.outputs[key]>nodes.length)graph.outputs[key]=nodes.length
+    refreshGraph()
+  }
+  el('addNode').onclick=()=>{
+    const chain=graph.outputs[output.value]===nodes.length
+    nodes.push({op:'invert',inputs:[nodes.length]})
+    if(chain)graph.outputs[output.value]=nodes.length
+    refreshGraph()
+  }
+  el('source').onkeydown=e=>{if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) apply()}
+  queueMicrotask(()=>window.dispatchEvent(new Event('trogon-ready')))
+}
 (async()=>{
   const status=document.querySelector('#status');
   const url=new URL(location.href);
   const embedded=document.getElementById('binary');
   const requested=!embedded && url.searchParams.get('renderer')==='webgpu';
+  let watchdog
   const fallback=()=>{
+    clearTimeout(watchdog)
     url.searchParams.set('renderer','webgl');
     location.replace(url);
   };
   try {
+    if(requested)watchdog=setTimeout(fallback,30000)
     const go=new Go();
     const gpu=requested && navigator.gpu && await navigator.gpu.requestAdapter();
-    if(requested && (!gpu || gpu.info?.isFallbackAdapter)) return fallback();
+    if(requested && (!gpu || gpu.info?.isFallbackAdapter || gpu.isFallbackAdapter)) return fallback();
     document.body.dataset.renderer=gpu?'webgpu':'webgl';
     go.exit=code=>{
       if(code && gpu) fallback();
       else if(code) status.textContent='Viewer stopped. See the developer console.';
     };
-    let response;
-    if(embedded && typeof DecompressionStream!=='function')throw Error('This offline copy requires a browser with gzip decompression.');
-    if(!gpu && typeof DecompressionStream==='function'){
-      const gz=embedded
-        ? new Response(Uint8Array.from(atob(embedded.textContent.trim()),c=>c.charCodeAt(0)))
-        : await fetch('viewer.wasm.gz');
-      if(gz.ok){
-        const stream=gz.headers.get('Content-Encoding')?gz.body:gz.body.pipeThrough(new DecompressionStream('gzip'));
-        response=new Response(stream,{headers:{'Content-Type':'application/wasm'}});
+    const binary=gpu?'webgpu.wasm':'viewer.wasm'
+    status.textContent=gpu?'Loading WebGPU renderer…':'Loading WebGL renderer…'
+    const instantiate=async response=>{
+      if(!response.ok)throw Error('Missing viewer build. Run build-web.sh first.')
+      if(WebAssembly.instantiateStreaming&&response.headers.get('Content-Type')?.startsWith('application/wasm')){
+        return WebAssembly.instantiateStreaming(response,go.importObject)
       }
+      return WebAssembly.instantiate(await response.arrayBuffer(),go.importObject)
     }
-    if(!response)response=await fetch(gpu?'webgpu.wasm':'viewer.wasm');
-    if(!response.ok)throw Error('Missing viewer build. Run build-web.sh first.');
-    const result=response.headers.get('Content-Type')?.startsWith('application/wasm')
-      ?await WebAssembly.instantiateStreaming(response,go.importObject)
-      :await WebAssembly.instantiate(await response.arrayBuffer(),go.importObject);
+    const embeddedBytes=()=>{
+      const text=embedded.textContent.trim()
+      embedded.textContent=''
+      if(Uint8Array.fromBase64)return Uint8Array.fromBase64(text)
+      // Avoid Uint8Array.from(string), which builds a temporary entry for
+      // every byte before allocating the typed array.
+      const raw=atob(text)
+      const bytes=new Uint8Array(raw.length)
+      for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+      return bytes
+    }
+    const load=async()=>{
+      if(typeof DecompressionStream==='function'){
+        try{
+          const gz=embedded
+            ?new Response(embeddedBytes())
+            :await fetch(binary+'.gz')
+          if(gz.ok){
+            const stream=gz.headers.get('Content-Encoding')?gz.body:gz.body.pipeThrough(new DecompressionStream('gzip'))
+            return await instantiate(new Response(stream,{headers:{'Content-Type':'application/wasm'}}))
+          }
+        }catch(error){
+          // A stale or truncated compressed response can still have HTTP 200.
+          if(embedded)throw error
+        }
+      }
+      if(embedded)throw Error('This offline copy requires a browser with gzip decompression.')
+      return instantiate(await fetch(binary))
+    }
+    const result=await load()
+    if(gpu){
+      const firstFrame=()=>{
+        if(window.trogon?.stats().Frames)clearTimeout(watchdog)
+        else requestAnimationFrame(firstFrame)
+      }
+      requestAnimationFrame(firstFrame)
+    }
     await go.run(result.instance);
   } catch(error){if(requested) fallback(); else status.textContent=error.message}
 })();

@@ -24,8 +24,32 @@ fn material_uv(uv: vec2<f32>, uv1: vec2<f32>, slot: u32) -> vec2<f32> {
     return select(uv, uv1, (material.uv_sets.x & (1u << slot)) != 0u);
 }
 
+// Project the segment derivative without dividing by either endpoint's w.
+// This keeps both sides parallel even as the line crosses the near plane.
+fn screen_position(in: VSIn, vp: mat4x4<f32>, place: vec4<f32>) -> vec4<f32> {
+    let p = vp * place;
+    let size = material.push.y;
+    if size == 0.0 { return p; }
+    var offset = in.tangent.xy * size;
+    if size < 0.0 {
+        var d = vp * (model_of(in) * vec4<f32>(in.normal, 0.0));
+        var side_sign = in.tangent.y;
+#ifdef SKINNED
+        if (in.joints_in.x >= 16384.0) {
+            let peer = skin_model(in, vec4<u32>(in.joints_in) >> vec4<u32>(7u), in.tangent);
+            d = vp * (peer * vec4<f32>(in.normal, 1.0));
+            side_sign = select(-1.0, 1.0, in.joints_in.x >= 32768.0);
+        }
+#endif
+        let axis = (d.xy * p.w - p.xy * d.w) * frame.viewport.xy;
+        let side = vec2<f32>(-axis.y, axis.x) * inverseSqrt(max(dot(axis, axis), 1e-20));
+        offset = side * (side_sign * -size);
+    }
+    return p + vec4<f32>(offset * p.w * frame.viewport.zw, 0.0, 0.0);
+}
+
 fn clip_position(in: VSIn) -> vec4<f32> {
-    return frame.view_proj * world_position(in);
+    return screen_position(in, frame.view_proj, world_position(in));
 }
 
 fn cell_rank(pos: vec2<f32>) -> f32 {

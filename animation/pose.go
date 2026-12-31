@@ -114,7 +114,10 @@ func sample[T any](keys []Key[T], t float64, base T, mix func(T, T, float32) T) 
 func lerp(a, b mgl32.Vec3, t float32) mgl32.Vec3 { return a.Add(b.Sub(a).Mul(t)) }
 func (t *Track) at(base Local, tick uint64) Local {
 	// Keep all 16 fractional bits until we know which keys bracket the time.
-	f := float64(tick) / float64(One)
+	return t.valueAt(base, float64(tick)/float64(One))
+}
+
+func (t *Track) valueAt(base Local, f float64) Local {
 	return Local{sample(t.Position, f, base.Position, lerp), sample(t.Scale, f, base.Scale, lerp), sample(t.Rotation, f, base.Rotation, mgl32.QuatSlerp)}
 }
 func (r *Rig) local(c Clock, i int) Local {

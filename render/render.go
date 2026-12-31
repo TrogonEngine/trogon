@@ -1126,11 +1126,14 @@ func (r *Renderer) prepareMesh(m *gfx.MeshData, u *MeshUpload, dynamic bool) err
 	all, levels := levelIndices(m)
 	ib := uint32Bytes(all)
 	var msh mesh
+	if m.SkinLinePairs && (len(m.Skin) == 0 || verts%4 != 0 || m.Format == gfx.MeshPosNormal) {
+		return fmt.Errorf("render: mesh %q: expected skinned line quads with full vertices", m.Label)
+	}
 	if len(m.Skin) > 0 {
 		if len(m.Skin) != int(verts) {
 			return fmt.Errorf("render: mesh %q: a skin for %d of %d vertices", m.Label, len(m.Skin), verts)
 		}
-		if vb, msh.joints, err = skinVertices(vb, len(vb)/len(m.Skin), m.Skin); err != nil {
+		if vb, msh.joints, err = skinVertices(vb, len(vb)/len(m.Skin), m.Skin, m.SkinLinePairs); err != nil {
 			return err
 		}
 	}

@@ -48,3 +48,38 @@ func (im *gltfImport) readCameras() error {
 	}
 	return nil
 }
+
+func (im *gltfImport) readAttachments() error {
+	d := im.doc
+	if err := im.readCameras(); err != nil {
+		return err
+	}
+	lights, err := im.readLights()
+	if err != nil {
+		return err
+	}
+	if len(lights) > 0 {
+		im.nodeLights = make(map[int]*assets.ModelLight)
+	}
+	for i, n := range d.Nodes {
+		if n == nil {
+			return corrupt("node %d is null", i)
+		}
+		if n.Camera != nil && (*n.Camera < 0 || *n.Camera >= len(im.cameras)) {
+			return corrupt("node %d uses camera %d of %d", i, *n.Camera, len(im.cameras))
+		}
+		if ext, ok := n.Extensions[punctualLights]; ok {
+			var ref struct {
+				Light *int `json:"light"`
+			}
+			if err := readLightExtension(ext, &ref); err != nil || ref.Light == nil {
+				return corrupt("node %d has an invalid %s light reference", i, punctualLights)
+			}
+			if *ref.Light < 0 || *ref.Light >= len(lights) {
+				return corrupt("node %d uses light %d of %d", i, *ref.Light, len(lights))
+			}
+			im.nodeLights[i] = &lights[*ref.Light]
+		}
+	}
+	return nil
+}

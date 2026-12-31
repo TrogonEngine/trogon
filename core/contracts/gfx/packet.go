@@ -60,11 +60,16 @@ func (f MeshFormat) Floats() int {
 // MeshPosNormalUVTangentUV1Color with both extra attributes.
 type MeshData struct {
 	// Skin has one influence per vertex, or is empty for rigid geometry.
-	Skin     []Influence
-	Label    string
-	Format   MeshFormat
-	Vertices []float32 // Format.Floats() per vertex
-	Indices  []uint32
+	Skin []Influence
+	// SkinLinePairs marks screen-space line quads ordered A,B,B,A.
+	// The normal slot contains the opposite endpoint's position and
+	// morph Normal its position delta. On upload the renderer pairs the
+	// joint indices and fills Tangent with the other corner's skin weights.
+	SkinLinePairs bool
+	Label         string
+	Format        MeshFormat
+	Vertices      []float32 // Format.Floats() per vertex
+	Indices       []uint32
 	// Submeshes splits Indices into ranges drawn separately, each with
 	// its own material ([Instance.Submesh]). Empty is one submesh of
 	// every index.
@@ -81,6 +86,8 @@ type MeshData struct {
 	// Morphs are the shapes instances can be blended towards with
 	// [Instance.Morphs].
 	Morphs []MorphTarget
+	// MorphAttributes is empty or has one entry per target in Morphs.
+	MorphAttributes []MorphAttributes
 	// Baked is a motion of all vertices, played with [Instance.Play]. It
 	// excludes Skin and Morphs. Vertices is the shape of an instance that
 	// plays nothing.
@@ -471,6 +478,21 @@ type Influence struct {
 	Weights [4]float32
 }
 
+// LineJointPairs packs both endpoints' four indices into the joint
+// attribute of a skinned line. The first lane also carries a line marker
+// and the sign of the projected perpendicular, relative to this endpoint.
+// Both palettes use seven-bit indices. All lanes fit exactly in float32.
+func LineJointPairs(own, peer [4]uint16, positive bool) [4]uint16 {
+	for j := range own {
+		own[j] |= peer[j] << 7
+	}
+	own[0] |= 1 << 14
+	if positive {
+		own[0] |= 1 << 15
+	}
+	return own
+}
+
 // MaxPaletteJoints is the most joints one [Palette] has, and MaxFrameJoints
 // the most that all those of a packet have together. A renderer leaves out
 // what is drawn with a palette past that, and counts it in
@@ -678,6 +700,10 @@ type AmbientOcclusion struct {
 
 // Environment is the scene's image-based lighting and exposure.
 type Environment struct {
+	// Surface graphs read these once per frame. Updating them preserves
+	// material handles and compiled pipelines.
+	ShaderTime     float32
+	ShaderUniforms [ShaderUniformCount]mgl32.Vec4
 	// Lighting channels shared by each class of effect. As for Instance,
 	// zero accepts all lights. These select direct lights independently
 	// of decal receiver filtering or indirect illumination.

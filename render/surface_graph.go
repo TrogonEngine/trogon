@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/pixelshader"
 )
 
 // Only validated instructions and finite numeric literals enter the shader.
@@ -26,16 +27,32 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		"mask_g": "occ_tex.g", "mask_b": "occ_tex.b", "mask_a": "occ_tex.a",
 		"u": "surface_uv0.x", "v": "surface_uv0.y", "world_x": "in.world.x", "world_y": "in.world.y", "world_z": "in.world.z",
 		"surface_x": "geometric.x", "surface_y": "geometric.y", "surface_z": "geometric.z",
-		"slope": "1.0-abs(geometric.y)", "facing": "abs(dot(n,normalize(frame.camera_pos.xyz-in.world)))",
+		"slope": "1.0-abs(geometric.y)", "facing": "abs(dot(n,normalize(to_eye)))",
 		"height": "mr_tex.r", "roughness_map": "mr_tex.g", "metallic_map": "mr_tex.b", "ao": "occ_tex.r", "normal_x": "normal_texel.r", "normal_y": "normal_texel.g",
 		"base_r": "base_tex.r", "base_g": "base_tex.g", "base_b": "base_tex.b", "vertex_r": "in.color.r", "vertex_g": "in.color.g", "vertex_b": "in.color.b",
 		"track": "track.broken", "track_height": "track.height",
+		"uv": "surface_uv0", "uv1": "surface_uv1", "world": "in.world", "view": "normalize(to_eye)",
+		"vertex": "in.color.rgb", "geometric": "geometric", "normal": "n", "base_color": "albedo", "emissive": "emission", "time": "frame.shader_clock.x",
 	}
 	expressions, err := surfaceExpressions(s, leaves, nil)
 	if err != nil {
 		return "", err
 	}
+	writesColor := s.Outputs["color"] != 0 || s.Outputs["red"] != 0 || s.Outputs["green"] != 0 || s.Outputs["blue"] != 0
 	code.WriteString(expressions)
+	if s.TextureMask() != 0 {
+		read, _ := builtinFile("graph_texture.wgsl")
+		helpers += "\n" + read
+		// Implicit texture gradients must be evaluated before a per-pixel discard.
+		// The unlit fast path only executes the graph for a color output.
+		const discard = "if mask == 0u { discard; }"
+		early := ""
+		if !writesColor {
+			early = "#ifdef UNLIT\n" + discard + "\n#endif"
+		}
+		src = strings.Replace(src, discard, early, 1)
+		code.WriteString(discard + "\n")
+	}
 	if s.Outputs["opacity"] != 0 {
 		opacity, err := surfaceOpacity(s)
 		if err != nil {
@@ -44,10 +61,14 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		helpers += "\n" + opacity
 		src = strings.Replace(src, "let base = material.base_color * in.color * base_tex;", "var base = material.base_color * in.color * base_tex; base.a *= surface_opacity(lit_uv(in, 0u));", 1)
 	}
-	dst := map[string]string{"red": "albedo.r", "green": "albedo.g", "blue": "albedo.b", "roughness": "raw", "metallic": "metallic", "weather_exposure": "weather_exposure", "wetness": "layers.finish.x", "anisotropy": "layers.finish.y", "sheen": "layers.finish.z", "clearcoat": "layers.finish.w", "glow.red": "emission.r", "glow.green": "emission.g", "glow.blue": "emission.b",
+	dst := map[string]string{"color": "albedo", "glow": "emission", "occlusion": "occlusion", "red": "albedo.r", "green": "albedo.g", "blue": "albedo.b", "roughness": "raw", "metallic": "metallic", "weather_exposure": "weather_exposure", "wetness": "layers.finish.x", "anisotropy": "layers.finish.y", "sheen": "layers.finish.z", "clearcoat": "layers.finish.w", "glow.red": "emission.r", "glow.green": "emission.g", "glow.blue": "emission.b",
 		"film": "surface_film.x", "film_thickness": "surface_film.z", "glints": "glints.amount"}
 	for _, k := range slices.Sorted(maps.Keys(s.Outputs)) {
 		if k == "opacity" {
+			continue
+		}
+		if k == "normal" {
+			fmt.Fprintf(&code, "n = normalize(select(geometric, px%[1]d, dot(px%[1]d,px%[1]d)>1e-12));\n", s.Outputs[k])
 			continue
 		}
 		lo, hi := "0.0", "1.0"
@@ -57,11 +78,15 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		if k == "roughness" {
 			lo = "0.045"
 		}
-		if strings.HasPrefix(k, "glow.") {
+		if k == "glow" || strings.HasPrefix(k, "glow.") {
 			hi = "65504.0"
 		}
 		if k == "film_thickness" {
 			hi = "10000.0"
+		}
+		if k == "color" || k == "glow" {
+			lo = "vec3<f32>(" + lo + ")"
+			hi = "vec3<f32>(" + hi + ")"
 		}
 		fmt.Fprintf(&code, "%s = clamp(px%d,%s,%s);\n", dst[k], s.Outputs[k], lo, hi)
 	}
@@ -71,6 +96,9 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		scale = 1
 	}
 	pre := "let surface_uv0 = in.uv * " + num(scale) + ";\n"
+	if strings.Contains(expressions, "surface_uv1") {
+		pre += "#ifdef TROGON_VERTEX_EXTRA\nlet surface_uv1 = in.uv1;\n#else\nlet surface_uv1 = vec2<f32>(0.0);\n#endif\n"
+	}
 	if s.Parallax > 0 {
 		pre += "let parallax_offset=surface_parallax(in,lit_uv(in,1u)*" + num(scale) + "," + num(s.Parallax) + ");\n"
 	}
@@ -159,6 +187,17 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 	}
 	pre += more.pre
 	body := more.graph + code.String() + late
+	// Unlit materials still evaluate the graph's base color. Move their
+	// early return after the graph, but before decals and lighting.
+	if writesColor {
+		before, block, ok := strings.Cut(src, "#ifdef UNLIT\n")
+		unlit, after, found := strings.Cut(block, "#else\n")
+		if !ok || !found {
+			return "", fmt.Errorf("render: missing unlit shader branch")
+		}
+		src = before + after
+		body += "\n#ifdef UNLIT\n" + strings.Replace(unlit, "base.rgb", "albedo", 1) + "#else\n"
+	}
 	return strings.NewReplacer("// @surface_helpers", helpers, "// @surface_uv", pre, "// @surface_graph", body, "// @surface_lobes", more.lobes, "// @surface_style", style).Replace(src), nil
 }
 
@@ -188,55 +227,5 @@ func (r *Renderer) surfaceShader(s *gfx.SurfaceGraph) (string, error) {
 }
 
 func surfaceExpressions(s *gfx.SurfaceGraph, leaves map[string]string, selected *[129]bool) (string, error) {
-	num := func(f float32) string { return strconv.FormatFloat(float64(f), 'e', -1, 32) }
-	var code strings.Builder
-	for i, node := range s.Nodes {
-		if selected != nil && !selected[i+1] {
-			continue
-		}
-		var args [3]string
-		for k, j := range node.Inputs {
-			args[k] = fmt.Sprintf("px%d", j)
-		}
-		a, b, t := args[0], args[1], args[2]
-		x := leaves[node.Op]
-		switch node.Op {
-		case "parameter":
-			x = num(node.Value)
-		case "invert":
-			x = "1.0-" + a
-		case "multiply":
-			x = a + "*" + b
-		case "square":
-			x = a + "*" + a
-		case "add":
-			x = a + "+" + b
-		case "subtract":
-			x = a + "-" + b
-		case "min", "max":
-			x = node.Op + "(" + a + "," + b + ")"
-		case "divide":
-			x = "select(" + a + "/select(" + b + ",1.0," + b + "==0.0),0.0," + b + "==0.0)"
-		case "power":
-			x = "pow(max(" + a + ",1e-6)," + b + ")"
-		case "step":
-			x = "step(" + a + "," + b + ")"
-		case "smoothstep":
-			x = "smoothstep(0.0,1.0," + a + ")"
-		case "fract", "abs", "sin":
-			x = node.Op + "(" + a + ")"
-		case "noise":
-			x = "surface_noise(vec2<f32>(" + a + "," + b + "))"
-		case "height_mix":
-			x = "mix(" + a + "," + b + ",clamp(" + t + "+(" + b + "-" + a + ")*0.5,0.0,1.0))"
-		case "mix":
-			x = "mix(" + a + "," + b + "," + t + ")"
-		}
-		if x == "" {
-			return "", fmt.Errorf("unsupported pixel node %q", node.Op)
-		}
-		fmt.Fprintf(&code, "let px%d: f32 = %s;\n", i+1, x)
-	}
-
-	return code.String(), nil
+	return pixelshader.WGSL.Emit(s, leaves, selected)
 }

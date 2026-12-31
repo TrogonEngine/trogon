@@ -316,7 +316,7 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	// The renderer adds the features the textures and alpha mode imply,
 	// when the program has them.
-	if d.Textures.Normal != 0 {
+	if d.Textures.Normal != 0 || d.LayerAtlas != nil && d.LayerAtlas.Maps&4 != 0 {
 		names = append(names, "NORMAL_MAP")
 	}
 	if d.Alpha == gfx.AlphaMask {
@@ -362,6 +362,9 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 			return material{}, fmt.Errorf("render: thin glass %q needs lit alpha blend and a glass IOR without slab thickness, absorption or clearcoat", d.Label)
 		}
 	}
+	if size := d.ScreenSize; size != 0 && (!(size >= -65536 && size <= 65536) || features&LitUnlit == 0 || !d.DoubleSided || !d.NoCastShadows) {
+		return material{}, fmt.Errorf("render: invalid screen primitive material %q", d.Label)
+	}
 	bend := d.Wind
 	vertex, customVertex := r.vertexMaterials[shader]
 	if customVertex {
@@ -374,11 +377,28 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	if !(bend.Push >= 0 && bend.Push <= 100 && bend.Sway >= 0 && bend.Bend >= 0 && bend.Flutter >= 0 && margin <= 10000) {
 		return material{}, fmt.Errorf("render: invalid wind displacement for material %q", d.Label)
 	}
+	sampled := d.Surface.TextureMask()
+	if sampled != 0 && (d.LayerAtlas == nil || sampled&^d.LayerAtlas.Sampled != 0) {
+		return material{}, fmt.Errorf("render: missing graph texture for %q", d.Label)
+	}
+	if d.LayerAtlas != nil {
+		a := d.LayerAtlas
+		if (shader != LitShader && d.Surface == nil) || mapFlags != 0 || impostor || d.VirtualTile != 0 ||
+			d.Surface != nil && (d.Surface.Field != nil || d.Surface.DirectionalLightmap) ||
+			r.textures[t.Occlusion] != gfx.FormatRGBA8Unorm || p.Optics.PackedCoat || p.Optics.PackedGlass ||
+			p.LeafTransmission != (mgl32.Vec3{}) || a.Maps|sampled == 0 || a.Maps>>gfx.SurfaceMapCount != 0 || a.UV1&^a.Maps != 0 ||
+			!(a.FilmMinimum >= 0 && a.FilmMinimum <= p.Optics.FilmThickness) || !(float32(math.Abs(float64(a.CoatNormalScale))) <= math.MaxFloat32) {
+			return material{}, fmt.Errorf("render: invalid material layer atlas for %q", d.Label)
+		}
+		features |= litLayerMaps
+	} else if (shader == LitShader || d.Surface != nil) && features&litLayerMaps != 0 {
+		return material{}, fmt.Errorf("render: LAYER_MAPS requires a layer atlas")
+	}
 	if shader == LitShader {
 		// Only the renderer chooses this specialization. Programs that share
 		// lit.wgsl keep the general path, including authored surface graphs.
 		features &^= litBasic
-		if features&(LitUnlit|LitThinGlass|litDeepHair|litDispersion) == 0 && d.VirtualTile == 0 && basicPBR(&p) {
+		if features&(LitUnlit|LitThinGlass|litDeepHair|litDispersion|litLayerMaps) == 0 && d.VirtualTile == 0 && basicPBR(&p) {
 			features |= litBasic
 		}
 	}
@@ -410,7 +430,7 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 		Params:       mgl32.Vec4{p.Metallic, p.Roughness, orOne(p.NormalScale), orOne(p.Occlusion)},
 		Alpha:        mgl32.Vec4{p.AlphaCutoff, 0, 0, p.GlassIOR},
 		UvSets:       [4]uint32{uint32(d.Textures.UV1)},
-		Push:         mgl32.Vec4{bend.Push},
+		Push:         mgl32.Vec4{bend.Push, d.ScreenSize},
 	}
 	if o.Film > 0 {
 		u.Film = mgl32.Vec4{o.Film, o.FilmIOR, o.FilmThickness, 0}
@@ -435,6 +455,14 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 		u.Transmission = p.LeafTransmission.Vec4(-1)
 		if t.Occlusion != 0 {
 			u.Transmission[3] = -2
+		}
+	}
+	if a := d.LayerAtlas; a != nil {
+		// Neural residency and layer atlases are mutually exclusive. Their
+		// lookup data shares the same 16-byte block of the material uniform.
+		u.Neural = [4]uint32{a.Maps, a.UV1, math.Float32bits(a.CoatNormalScale), math.Float32bits(a.FilmMinimum)}
+		if a.Maps&1 != 0 {
+			u.UvSets[3] |= 1 << 14
 		}
 	}
 	if o.PackedCoat {
@@ -504,6 +532,11 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	u.Encode(data[:])
 	m := material{customVertex: customVertex, opacity: opacity, coatingFactors: u.Params, coatingGlow: p.Emissive.Vec4(u.Alpha[1]), cutoff: u.Alpha[0], wind: bend, margin: margin, rigid: shader == LitShader || d.Surface != nil || slices.Contains(r.cfg.RigidShaders, shader), mask: d.Alpha == gfx.AlphaMask, noCast: d.NoCastShadows, shadowless: d.NoCastShadows, base: p.BaseColor, rough: p.Roughness, rayMaps: rayMaps, virtualBase: virtual, clampBase: virtual && !d.VirtualRepeat, virtualDetail: d.VirtualDetail, emission: p.Emissive.Vec4(p.Metallic),
 		lit: materialKey(shader, features, hdrFormat), capture: captureKey(shader, features)}
+	if d.ScreenSize != 0 {
+		// A corner may be visible even with its center outside the frustum.
+		m.rigid = false
+		m.customVertex = true
+	}
 	if virtual && m.mask {
 		m.rootAlpha = r.rt.alpha[t.BaseColor].root(d.VirtualTile)
 	}
