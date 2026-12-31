@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -250,6 +251,23 @@ func Duplicate(ctx context.Context, root *os.Root, item Item, types *world.Types
 		}
 	}
 	m.GUID = assets.NewGUID()
+	// Duplicates keep the tags and part assignments, but exported names
+	// must remain unique across the project.
+	m.Symbol = ""
+	if item.Importer == "gltf" && len(m.Settings) > 0 {
+		var settings bake.GLTFSettings
+		if err = json.Unmarshal(m.Settings, &settings); err != nil {
+			return Item{}, err
+		}
+		if len(settings.Parts) > 0 {
+			for i := range settings.Parts {
+				settings.Parts[i].Symbol = ""
+			}
+			if m.Settings, err = json.Marshal(settings); err != nil {
+				return Item{}, err
+			}
+		}
+	}
 	return publishNew(ctx, root, importer(item.Path), to, m, data)
 }
 
