@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds"
 	"github.com/trogonengine/trogon/worlds/terrain/internal/land"
 )
@@ -88,6 +89,19 @@ func (m *Map) Biome(x, z float32) (worlds.Biome, bool) {
 		return l.Biome(x, z)
 	}
 	return 0, false
+}
+
+// VisitPropSites visits the placement plan in one patch, including unregistered
+// props and unloaded patches. Gameplay can change the live entities separately.
+// Returns false if visit stopped the walk by returning false.
+func (m *Map) VisitPropSites(cell procedural.Cell, visit func(procedural.Instance) bool) bool {
+	return m.resolve(nil).VisitPropSites(cell, visit)
+}
+
+// HasProp reports whether the terrain plugin has a mesh for this asset name.
+func (m *Map) HasProp(asset string) bool {
+	_, ok := m.cfg.Props[asset]
+	return ok
 }
 
 // Network returns the roads with their landmarks; the one named
