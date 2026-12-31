@@ -1,9 +1,10 @@
-package entity
+package entity_test
 
 import (
 	"slices"
 	"testing"
 
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
@@ -11,8 +12,8 @@ import (
 	"github.com/trogonengine/trogon/core/store"
 )
 
-func cueClip() Clip {
-	return Clip{FPS: 4, Frames: 3, Tracks: []Track{{Component: "worldtest.body", Field: "mass", Keys: []Key{{Value: []byte("1")}}}}, Cues: []Cue{
+func cueClip() entity.Clip {
+	return entity.Clip{FPS: 4, Frames: 3, Tracks: []entity.Track{{Component: "worldtest.body", Field: "mass", Keys: []entity.Key{{Value: []byte("1")}}}}, Cues: []entity.Cue{
 		{Frame: 1, Name: "bell", OnReturn: true, Args: []byte(`{"gain":2}`)},
 		{Frame: 0, Name: "open", OnReturn: true},
 		{Frame: 1, Name: "flash"},
@@ -20,7 +21,7 @@ func cueClip() Clip {
 	}}
 }
 
-func namesOf(events []Event) []string {
+func namesOf(events []entity.Event) []string {
 	var names []string
 	for _, e := range events {
 		name := e.Name
@@ -38,7 +39,7 @@ func TestTraceCues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for mode, want := range map[Playback][]string{
+	for mode, want := range map[entity.Playback][]string{
 		{}:                           {"open", "bell", "flash", "turn"},
 		{PingPong: true}:             {"open", "bell", "flash", "turn", "-bell", "-open"},
 		{PingPong: true, Loop: true}: {"open", "bell", "flash", "turn", "-bell"},
@@ -79,7 +80,7 @@ func TestGameplayCues(t *testing.T) {
 	}
 	link := value.(*gameplay.Animation)
 	*link = gameplay.Animation{Clip: core.MustText("cue"), Loop: true, PingPong: true}
-	lib, err := Prepare(st, func(string) (Clip, error) { return cueClip(), nil })
+	lib, err := entity.Prepare(st, func(string) (entity.Clip, error) { return cueClip(), nil })
 	if err != nil {
 		t.Fatal(err)
 	}

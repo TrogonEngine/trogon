@@ -1,4 +1,4 @@
-package entity
+package entity_test
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
@@ -15,16 +16,16 @@ import (
 )
 
 func TestAnimation(t *testing.T) {
-	c := Clip{FPS: 10, Frames: 11, Tracks: []Track{
-		{"worldtest.body", "mass", []Key{{Frame: 0, Value: json.RawMessage("2"), Ease: "smooth"}, {Frame: 10, Value: json.RawMessage("6"), Ease: ""}}},
-		{"worldtest.body", "position", []Key{{Frame: 0, Value: json.RawMessage("[1,2,3]"), Ease: ""}, {Frame: 10, Value: json.RawMessage("[5,6,7]"), Ease: ""}}},
-		{"worldtest.marker", "kind", []Key{{Frame: 0, Value: json.RawMessage("0"), Ease: ""}, {Frame: 10, Value: json.RawMessage("1"), Ease: ""}}},
+	c := entity.Clip{FPS: 10, Frames: 11, Tracks: []entity.Track{
+		{Component: "worldtest.body", Field: "mass", Keys: []entity.Key{{Frame: 0, Value: json.RawMessage("2"), Ease: "smooth"}, {Frame: 10, Value: json.RawMessage("6"), Ease: ""}}},
+		{Component: "worldtest.body", Field: "position", Keys: []entity.Key{{Frame: 0, Value: json.RawMessage("[1,2,3]"), Ease: ""}, {Frame: 10, Value: json.RawMessage("[5,6,7]"), Ease: ""}}},
+		{Component: "worldtest.marker", Field: "kind", Keys: []entity.Key{{Frame: 0, Value: json.RawMessage("0"), Ease: ""}, {Frame: 10, Value: json.RawMessage("1"), Ease: ""}}},
 	}}
 	b, err := json.Marshal(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	read, err := Read(fstest.MapFS{"jump.clip": {Data: b}}, "jump.clip")
+	read, err := entity.Read(fstest.MapFS{"jump.clip": {Data: b}}, "jump.clip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestAnimation(t *testing.T) {
 		t.Fatal("endpoint")
 	}
 	other := c.Clone()
-	other.Tracks[0].Set(Key{Frame: 0, Value: json.RawMessage("-2")})
+	other.Tracks[0].Set(entity.Key{Frame: 0, Value: json.RawMessage("-2")})
 	if _, err := other.Bind(worldtest.NewTypes()); err == nil || string(c.Tracks[0].Keys[0].Value) != "2" {
 		t.Fatal("bounds or clone")
 	}
@@ -62,9 +63,9 @@ func TestPlayCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ := world.StoreOf(w)
-	c := Clip{FPS: 10, Frames: 11, Tracks: []Track{
-		{"world.transform", "rotation", []Key{{Frame: 0, Value: json.RawMessage("[0,0,0,1]"), Ease: ""}, {Frame: 10, Value: json.RawMessage("[0,1,0,0]"), Ease: ""}}},
-		{"world.transform", "position", []Key{{Frame: 0, Value: json.RawMessage("[1,0,0]"), Ease: "hold"}, {Frame: 10, Value: json.RawMessage("[3,0,0]"), Ease: ""}}},
+	c := entity.Clip{FPS: 10, Frames: 11, Tracks: []entity.Track{
+		{Component: "world.transform", Field: "rotation", Keys: []entity.Key{{Frame: 0, Value: json.RawMessage("[0,0,0,1]"), Ease: ""}, {Frame: 10, Value: json.RawMessage("[0,1,0,0]"), Ease: ""}}},
+		{Component: "world.transform", Field: "position", Keys: []entity.Key{{Frame: 0, Value: json.RawMessage("[1,0,0]"), Ease: "hold"}, {Frame: 10, Value: json.RawMessage("[3,0,0]"), Ease: ""}}},
 	}}
 	anim, err := c.Bind(st.Types())
 	if err != nil {

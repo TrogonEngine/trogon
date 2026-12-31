@@ -1,17 +1,19 @@
-package entity
+package entity_test
 
 import (
+	"testing"
+
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/store"
-	"testing"
 )
 
 func TestNamedTargets(t *testing.T) {
 	c := cueClip()
-	c.Targets = []Target{{Name: "door", Tracks: []Track{{Component: "worldtest.body", Field: "mass", Keys: []Key{{Value: []byte("6")}}}}, Cues: []Cue{{Frame: 0, Name: "door"}}}}
+	c.Targets = []entity.Target{{Name: "door", Tracks: []entity.Track{{Component: "worldtest.body", Field: "mass", Keys: []entity.Key{{Value: []byte("6")}}}}, Cues: []entity.Cue{{Frame: 0, Name: "door"}}}}
 	clone := c.Clone()
 	clone.Targets[0].Tracks[0].Keys[0].Value[0] = '9'
 	clone.Targets = append(clone.Targets, clone.Targets[0])
@@ -38,8 +40,8 @@ func TestNamedTargets(t *testing.T) {
 		*link.(*gameplay.Animation) = gameplay.Animation{Clip: core.MustText("gate"), Target: core.MustText(target)}
 	}
 	reads := 0
-	load := func(string) (Clip, error) { reads++; return c, nil }
-	lib, err := Prepare(st, load)
+	load := func(string) (entity.Clip, error) { reads++; return c, nil }
+	lib, err := entity.Prepare(st, load)
 	if err != nil || reads != 1 {
 		t.Fatal(reads, err)
 	}
@@ -64,7 +66,7 @@ func TestNamedTargets(t *testing.T) {
 		}
 	}
 	c.Targets = nil
-	if _, err = Prepare(st, load); err == nil {
+	if _, err = entity.Prepare(st, load); err == nil {
 		t.Fatal("broken binding")
 	}
 }

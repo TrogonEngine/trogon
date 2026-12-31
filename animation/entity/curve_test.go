@@ -1,19 +1,20 @@
-package entity
+package entity_test
 
 import (
 	"math"
 	"testing"
 	"uuid"
 
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
 
 func TestTimingCurve(t *testing.T) {
 	c := cueClip()
 	c.Frames = 11
-	curve := Curve{X1: 1.0 / 3, X2: 2.0 / 3}
-	c.Tracks[0].Set(Key{Frame: 0, Value: []byte("1"), Ease: "curve", Curve: &curve})
-	c.Tracks[0].Set(Key{Frame: 10, Value: []byte("9")})
+	curve := entity.Curve{X1: 1.0 / 3, X2: 2.0 / 3}
+	c.Tracks[0].Set(entity.Key{Frame: 0, Value: []byte("1"), Ease: "curve", Curve: &curve})
+	c.Tracks[0].Set(entity.Key{Frame: 10, Value: []byte("9")})
 	clone := c.Clone()
 	b, err := c.Bind(worldtest.NewTypes())
 	if err != nil {
@@ -27,7 +28,7 @@ func TestTimingCurve(t *testing.T) {
 	if math.Abs(got-2) > 1e-6 {
 		t.Fatal(got)
 	}
-	if x := (Curve{X1: 1, Y2: 1}).At(.5); x != .5 {
+	if x := (entity.Curve{X1: 1, Y2: 1}).At(.5); x != .5 {
 		t.Fatal("flat tangent", x)
 	}
 	clone.Tracks[0].Keys[0].Curve = nil

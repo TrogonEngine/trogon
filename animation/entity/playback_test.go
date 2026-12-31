@@ -1,12 +1,14 @@
-package entity
+package entity_test
 
 import (
+	"testing"
+
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/store"
-	"testing"
 )
 
 func TestAutomaticPlayback(t *testing.T) {
@@ -29,14 +31,14 @@ func TestAutomaticPlayback(t *testing.T) {
 		*v.(*gameplay.Animation) = gameplay.Animation{Clip: core.MustText("size"), Loop: i == 1}
 	}
 	calls := 0
-	load := func(name string) (Clip, error) {
+	load := func(name string) (entity.Clip, error) {
 		if name != "size" {
 			t.Fatal(name)
 		}
 		calls++
-		return Clip{FPS: 120, Frames: 4, Tracks: []Track{{Component: "worldtest.body", Field: "mass", Keys: []Key{{Value: []byte("2")}, {Frame: 3, Value: []byte("8")}}}}}, nil
+		return entity.Clip{FPS: 120, Frames: 4, Tracks: []entity.Track{{Component: "worldtest.body", Field: "mass", Keys: []entity.Key{{Value: []byte("2")}, {Frame: 3, Value: []byte("8")}}}}}, nil
 	}
-	if _, err := Prepare(st, load); err == nil {
+	if _, err := entity.Prepare(st, load); err == nil {
 		t.Fatal("accepted missing body")
 	}
 	for _, h := range objects {
@@ -45,7 +47,7 @@ func TestAutomaticPlayback(t *testing.T) {
 		}
 	}
 	calls = 0
-	lib, err := Prepare(st, load)
+	lib, err := entity.Prepare(st, load)
 	if err != nil || calls != 1 {
 		t.Fatal(calls, err)
 	}

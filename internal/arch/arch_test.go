@@ -487,7 +487,7 @@ func integrationTestImport(pkg, imp string, external bool) bool {
 	switch pkg {
 	case "github.com/trogonengine/trogon/assets/link":
 		return external && imp == "github.com/trogonengine/trogon/assets/bake"
-	case "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/core/gameplay", "github.com/trogonengine/trogon/core/gameplay/scenario":
+	case "github.com/trogonengine/trogon/animation/entity", "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/core/gameplay", "github.com/trogonengine/trogon/core/gameplay/scenario":
 		return external && imp == "github.com/trogonengine/trogon/core/store"
 	case "github.com/trogonengine/trogon/render":
 		return !external && imp == "github.com/trogonengine/trogon/render/internal/shadertest"
@@ -513,6 +513,9 @@ func TestIntegrationTestImports(t *testing.T) {
 	}{
 		{"assets/link", "assets/bake", true, true},
 		{"assets/link", "assets/bake", false, false},
+		{"animation/entity", "core/store", true, true},
+		{"animation/entity", "core/store", false, false},
+		{"animation/entity", "render", true, false},
 		{"physics", "core/store", true, true},
 		{"physics", "core/store", false, false},
 		{"physics", "render", true, false},
