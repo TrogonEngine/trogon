@@ -112,7 +112,7 @@ func batchRange(b batch, m *mesh) gfx.IndexRange {
 // reach is zero for the sun. skip is the channels the light is not in.
 func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu, glass bool, layer int) {
 	planes := casterPlanes(vp)
-	mask := r.casterMask(&planes, gpu)
+	var mask []byte
 	clip := !r.shadowScissor && (r.cfg.VirtualShadows && reach[3] > 0 || r.cfg.VirtualSunShadows && reach[3] == 0)
 	var bindings []preparedCaster
 	if layer >= 0 { // Probe captures run outside shadowPass.Encode.
@@ -127,11 +127,14 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 	if packed {
 		r.packedShadows.draw(r, layer)
 		count = len(r.packedShadows.remaining)
+		mask = r.packedShadows.directMask(r, &planes)
+	} else {
+		mask = r.casterMask(&planes, gpu)
 	}
 	for j := 0; j < count; j++ {
 		bi := j
 		if packed {
-			bi = r.packedShadows.remaining[j]
+			bi = r.packedShadows.remaining[j].batch
 		}
 		b := r.depthBatches[bi]
 		var prepared preparedCaster
@@ -178,11 +181,15 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 				limit = 0 // an instance in a gap may be one to leave out
 			}
 
+			maskFirst := b.first
+			if packed {
+				maskFirst = r.packedShadows.remaining[j].maskFirst
+			}
 			for k := uint32(0); k < b.count; k++ {
 				slot := b.first + k
-				if mask != nil && mask[slot/8]&(1<<(slot%8)) == 0 {
+				if pos := maskFirst + k; mask != nil && mask[pos/8]&(1<<(pos%8)) == 0 {
 					// Preserve gap merging even across an entirely rejected group.
-					if slot%8 == 0 && mask[slot/8] == 0 && b.count-k >= 8 {
+					if pos%8 == 0 && mask[pos/8] == 0 && b.count-k >= 8 {
 						k += 7
 						gap += 8
 					} else {
