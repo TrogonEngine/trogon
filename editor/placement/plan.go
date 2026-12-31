@@ -129,6 +129,19 @@ func RunWithInputs(ctx context.Context, files fs.FS, name string, inputs Inputs)
 	if err != nil {
 		return nil, err
 	}
+	return src.preview(ctx, name, inputs)
+}
+
+// WithInputs reruns the previewed source. Changing a field must never
+// silently pick up new Go code from disk.
+func (p *Plan) WithInputs(ctx context.Context, dir string, inputs Inputs) (*Plan, error) {
+	if err := p.Check(dir); err != nil {
+		return nil, err
+	}
+	return p.sources.preview(ctx, p.Name, inputs)
+}
+
+func (src sources) preview(ctx context.Context, name string, inputs Inputs) (*Plan, error) {
 	result, err := src.run(ctx, inputs)
 	if err != nil {
 		return nil, err

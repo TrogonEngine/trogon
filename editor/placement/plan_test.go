@@ -82,6 +82,9 @@ func step(n int) float64 {
 	if p.Check(dir) == nil {
 		t.Fatal("accepted stale helper")
 	}
+	if _, err := p.WithInputs(t.Context(), dir, nil); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("field edit should require a fresh preview, got %v", err)
+	}
 }
 
 func TestRecordReferences(t *testing.T) {

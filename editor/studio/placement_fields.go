@@ -9,7 +9,7 @@ import (
 )
 
 // Editing a parameter runs a fresh preview. Only its own Apply closure
-// can commit the resulting objects, after checking all source modules.
+// can commit the resulting objects, after checking the tool’s Go files.
 func (e *studio) placementFields(s *sheet, p *placement.Plan) []sheetRow {
 	rows := []sheetRow{{label: "Tool inputs", heading: true}}
 	for _, field := range p.Parameters {
@@ -22,7 +22,7 @@ func (e *studio) placementFields(s *sheet, p *placement.Plan) []sheetRow {
 					inputs[q.Name] = q.Value
 				}
 			}
-			return e.previewPlacementInputs(p.Name, inputs)
+			return e.previewPlacementInputs(p.Name, p, inputs)
 		}
 		row := sheetRow{label: field.Name, note: fmt.Sprint(field.Value)}
 		if b, ok := field.Value.(bool); ok {
@@ -59,7 +59,7 @@ func (e *studio) placementFields(s *sheet, p *placement.Plan) []sheetRow {
 		rows = append(rows, row)
 	}
 	rows = append(rows, sheetRow{label: "Reset inputs", do: func() {
-		if err := e.previewPlacements(p.Name); err != nil {
+		if err := e.previewPlacementInputs(p.Name, p, nil); err != nil {
 			s.problem = sentence(err)
 		}
 	}}, sheetRow{label: "New objects", heading: true})

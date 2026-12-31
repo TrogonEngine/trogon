@@ -104,7 +104,7 @@ func (e *studio) placementTools() {
 		rows = append(rows, sheetRow{label: "Project tools", heading: true})
 	}
 	for _, name := range names {
-		add("Preview "+name, placement.SourceFile(name), func() {
+		add("Run and preview "+name, placement.SourceFile(name), func() {
 			if err := e.previewPlacements(name); err != nil {
 				s.problem = sentence(err)
 			}
@@ -117,10 +117,10 @@ func (e *studio) placementTools() {
 }
 
 func (e *studio) previewPlacements(name string) error {
-	return e.previewPlacementInputs(name, nil)
+	return e.previewPlacementInputs(name, nil, nil)
 }
 
-func (e *studio) previewPlacementInputs(name string, inputs placement.Inputs) error {
+func (e *studio) previewPlacementInputs(name string, plan *placement.Plan, inputs placement.Inputs) error {
 	if err := e.canUsePlacements(); err != nil {
 		return err
 	}
@@ -143,7 +143,13 @@ func (e *studio) previewPlacementInputs(name string, inputs placement.Inputs) er
 		return errors.New("close the current dialog first")
 	}
 	err := jobs.Go("placement", func(context.Context) error {
-		p, err := placement.InProjectWithInputs(ctx, root, name, inputs)
+		var p *placement.Plan
+		var err error
+		if plan == nil {
+			p, err = placement.InProject(ctx, root, name)
+		} else {
+			p, err = plan.WithInputs(ctx, root, inputs)
+		}
 		postUntil(ctx, app, func() {
 			if ctx.Err() != nil || e.sheet != busy {
 				return
