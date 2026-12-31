@@ -34,6 +34,17 @@ func TestEntityClipLink(t *testing.T) {
 	if !d.advance(d.start.Add(100*time.Millisecond)) || d.frame != 58 {
 		t.Fatal("turnaround", d.frame)
 	}
+	d.toggle()
+	d.toggle()
+	if !d.advance(d.start.Add(100*time.Millisecond)) || d.frame != 55 {
+		t.Fatal("resume changed direction", d.frame)
+	}
+	d.toggle()
+	d.seek(20)
+	d.toggle()
+	if !d.advance(d.start.Add(100*time.Millisecond)) || d.frame != 23 {
+		t.Fatal("seek retained return phase", d.frame)
+	}
 	d.pause()
 	for _, r := range d.rows("") {
 		if r.label == "Loop on start" {

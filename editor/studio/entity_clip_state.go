@@ -30,7 +30,8 @@ type clipDesk struct {
 	edit                       *transformEdit
 	bound                      *entity.Animation
 	undo, redo                 []clipState
-	start                      time.Time
+	start                      time.Time // last preview sample, zero while stopped
+	elapsed                    time.Duration
 	from                       int
 	ghosts, pingPong           bool
 	layer                      *image.RGBA
@@ -140,20 +141,29 @@ func (d *clipDesk) seek(frame int) {
 	d.frame = max(0, min(frame, d.clip.Frames-1))
 	d.preview()
 }
-func (d *clipDesk) pause() { d.start = time.Time{} }
+
+// Seeking or editing starts the next preview on the forward pass.
+func (d *clipDesk) pause() { d.start, d.elapsed = time.Time{}, 0 }
+
 func (d *clipDesk) toggle() {
 	if !d.start.IsZero() {
-		d.pause()
+		// Keep the cycle phase, including the direction of the return pass.
+		d.start = time.Time{}
 		return
 	}
-	d.from, d.start = d.frame, time.Now()
+	if d.elapsed == 0 {
+		d.from = d.frame
+	}
+	d.start = time.Now()
 }
 
 func (d *clipDesk) advance(now time.Time) bool {
 	if d.start.IsZero() {
 		return false
 	}
-	f := d.bound.FrameFrom(d.from, now.Sub(d.start), entity.Playback{Loop: true, PingPong: d.pingPong})
+	d.elapsed += max(0, now.Sub(d.start))
+	d.start = now
+	f := d.bound.FrameFrom(d.from, d.elapsed, entity.Playback{Loop: true, PingPong: d.pingPong})
 	if f == d.frame {
 		return false
 	}
