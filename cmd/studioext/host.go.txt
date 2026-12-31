@@ -1,24 +1,12 @@
 package main
 
 import (
- "context"
- "flag"
- "fmt"
- "os"
- "runtime"
-
- "github.com/trogonengine/trogon/core"
- "github.com/trogonengine/trogon/editor/studio"
+ "github.com/trogonengine/trogon/editor/studio/standalone"
  @imports@
 )
 
-func main(){
- runtime.LockOSThread()
- root:=flag.String("project",".","game project directory")
- scenes:=flag.String("scene","","comma-separated project scene paths")
- flag.Parse()
- cfg:=studio.Config{Project:*root,Scenes:*scenes,OptionalPlugins:[]core.Plugin{
+func main() {
+ standalone.Main(
  @plugins@
- }}
- if err:=studio.Run(context.Background(),cfg);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
+ )
 }
