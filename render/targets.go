@@ -102,6 +102,7 @@ func (r *Renderer) bucketFor(t *viewTargets, w, h uint32) (bw, bh uint32, reallo
 // viewTargets are the GPU objects of one view slot. A surface slot borrows
 // its output from the window for one frame.
 type viewTargets struct {
+	sprites            [2]spriteTarget
 	renderScale        float32
 	particleMeter      gfx.TextureID
 	tileIDs            gfx.TextureID
@@ -725,6 +726,9 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	}
 	t.panes.release(r)
 	t.effects.free(r)
+	for i := range t.sprites {
+		t.sprites[i].release(r)
+	}
 	r.Defer(t.particleMeter.Resource())
 	r.Defer(t.tileIDs.Resource())
 	t.tileIDs, t.particleMeter = 0, 0

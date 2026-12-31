@@ -33,6 +33,24 @@ func pressField(t *testing.T, s *studio, field string, dir int) {
 	t.Fatalf("no button %s %d", field, dir)
 }
 
+func terrainStudio(t *testing.T) (*studio, *core.App) {
+	t.Helper()
+	must := func(err error) { t.Helper(); logicCheck(t, err) }
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	plugin, _ := landPlugin(nil, log)
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, plugin)
+	must(a.Start())
+	t.Cleanup(func() { must(a.Shutdown()) })
+	s := &studio{root: t.TempDir(), path: "marker.scene", log: log}
+	for _, suffix := range []string{"", ".meta"} {
+		data, err := os.ReadFile(filepath.Join("../examples/minimal/scenes", s.path+suffix))
+		must(err)
+		must(os.WriteFile(filepath.Join(s.root, s.path+suffix), data, 0o600))
+	}
+	must(s.Init(a))
+	return s, a
+}
+
 // A terrain is added, changed in the inspector and undone, each in one step,
 // and the viewport shows what the scene says.
 func TestTerrain(t *testing.T) {
@@ -42,18 +60,7 @@ func TestTerrain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	plugin, _ := landPlugin(nil, log)
-	a := core.NewApp(store.NewPlugin(), previewTypes{}, plugin)
-	must(a.Start())
-	defer func() { must(a.Shutdown()) }()
-	s := &studio{root: t.TempDir(), path: "marker.scene", log: log}
-	for _, suffix := range []string{"", ".meta"} {
-		data, err := os.ReadFile(filepath.Join("../examples/minimal/scenes", s.path+suffix))
-		must(err)
-		must(os.WriteFile(filepath.Join(s.root, s.path+suffix), data, 0o600))
-	}
-	must(s.Init(a))
+	s, a := terrainStudio(t)
 	view, _ := world.StoreOf(s.view.w)
 	hasGrid := func() bool {
 		return view.Get(s.view.grid[0], gfx.MeshInstanceComponentID).(*gfx.MeshInstance).Mesh != uuid.UUID{}

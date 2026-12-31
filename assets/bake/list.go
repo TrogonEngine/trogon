@@ -44,7 +44,9 @@ func (GLTFImporter) list(ctx context.Context, in *ImportContext) (Listing, error
 		return Listing{}, err
 	}
 	im.listing = &Listing{}
-	im.nameParts()
+	if err := im.nameParts(); err != nil {
+		return Listing{}, im.failed(err)
+	}
 	for i, m := range im.doc.Meshes {
 		drawn := false
 		for _, p := range m.Primitives {

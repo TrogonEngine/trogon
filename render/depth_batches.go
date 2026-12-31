@@ -65,21 +65,61 @@ func (r *Renderer) joinDepth(p *gfx.FramePacket, prev *batch, b batch) bool {
 const casterCapacity = 2048
 
 type casterRun struct{ first, count uint32 }
+type casterBinding struct {
+	pipe  gfx.PipelineID
+	group gfx.BindGroupID
+}
+
+// Only valid inside shadowPass.Encode. No handle lookup or material
+// selection is needed again for another page of the same view.
+type preparedCaster struct {
+	casterBinding
+	mesh  *mesh
+	glass bool
+}
+
 type casterStream struct {
 	bounds      []float32
 	mask        []byte
 	runs        []casterRun
+	directMasks []casterRun
+	bindings    [2][]preparedCaster
 	buf         gfx.BufferID
 	data        []byte
 	unavailable bool
 }
 
+// Within one shadow pass, only page clipping can change the pipeline of
+// a depth batch. Allocate lazily, since the layer cache may skip every map.
+func (s *casterStream) pageBindings(n int, clip bool) []preparedCaster {
+	p := &s.bindings[0]
+	if clip {
+		p = &s.bindings[1]
+	}
+	if len(*p) == 0 {
+		*p = slices.Grow(*p, n)[:n]
+	}
+	return *p
+}
+
+func (s *casterStream) releasePages() {
+	for i, pages := range s.bindings {
+		clear(pages) // Drop pointers before any handles can be recycled.
+		s.bindings[i] = pages[:0]
+	}
+}
+
 // Reorder the spheres once, lazily on the first shadow draw. All shadow
 // pages, cascades and light faces then test eight adjacent slots at a time.
-// Keep the per-batch scalar loop for small scenes and GPU-compacted draws.
+// For a mixed pass, skip full mask bytes owned by the GPU. The two ends
+// of an unaligned batch may share a byte with a direct draw.
 func (r *Renderer) casterMask(planes *casterFrustum, gpu bool) []byte {
 	n := len(r.order)
-	if !vec.AVX2() || gpu || n < 256 {
+	if !vec.AVX2() || n < 256 {
+		return nil
+	}
+	candidates := int(r.gpuCasters.stats.Candidates)
+	if gpu && (candidates == 0 || n-candidates < 256) {
 		return nil
 	}
 	s := &r.casters
@@ -90,13 +130,45 @@ func (r *Renderer) casterMask(planes *casterFrustum, gpu bool) []byte {
 			b := r.spheres[id]
 			s.bounds[i], s.bounds[n+i], s.bounds[2*n+i], s.bounds[3*n+i] = b[0], b[1], b[2], b[3]
 		}
+		s.directMasks = s.directMasks[:0]
+		if candidates != 0 {
+			for i := range r.depthBatches {
+				b := &r.depthBatches[i]
+				if b.casterSlot != 0 || b.count == 0 {
+					continue
+				}
+				first, end := b.first&^7, b.first+b.count
+				if k := len(s.directMasks); k > 0 {
+					last := &s.directMasks[k-1]
+					if first < last.first {
+						// A reordered depth list cannot share a partial final byte safely.
+						s.directMasks = s.directMasks[:1]
+						s.directMasks[0] = casterRun{count: uint32(n)}
+						break
+					}
+					if first <= last.first+last.count {
+						last.count = max(last.count, end-last.first)
+						continue
+					}
+				}
+				s.directMasks = append(s.directMasks, casterRun{first: first, count: end - first})
+			}
+		}
 	}
 	var p [len(casterFrustum{})]vec.Plane
 	for i, v := range planes {
 		p[i] = vec.Plane{X: v.normal[0], Y: v.normal[1], Z: v.normal[2], D: v.offset}
 	}
+	frustum := vec.PrepareSphereFrustum(p[:])
 	buf := s.bounds
-	vec.SphereMask(s.mask, p[:], vec.Spheres{X: buf[:n], Y: buf[n : 2*n], Z: buf[2*n : 3*n], Radius: buf[3*n:]})
+	if gpu {
+		for _, run := range s.directMasks {
+			i, j := int(run.first), int(run.first+run.count)
+			frustum.Mask(s.mask[i/8:], vec.Spheres{X: buf[i:j], Y: buf[n+i : n+j], Z: buf[2*n+i : 2*n+j], Radius: buf[3*n+i : 3*n+j]})
+		}
+		return s.mask
+	}
+	frustum.Mask(s.mask, vec.Spheres{X: buf[:n], Y: buf[n : 2*n], Z: buf[2*n : 3*n], Radius: buf[3*n:]})
 	return s.mask
 }
 

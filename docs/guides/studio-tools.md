@@ -372,6 +372,133 @@ Studio saves working files under the project's hidden `.author` directory. Game 
 - **GPU effects** supports folder assignment, folder solo and mute in the preview, track locks and nested copies. Folder paths and locks are stored in the effect graph. Templates shared with other clips remain shared. Use `effects.Graph.Nest` for independent copies of another asset. The preview requires Vulkan.
 - **Synthesize speech** imports a WAV generated locally by eSpeak NG. Try `[en] Welcome`. Go programs can call `bake.Speech` for PCM. Install the executable on any machine that synthesizes speech.
 
+### Terrain layers
+
+In a stopped 3D scene, choose **Add object → Terrain** or select one visible, unlocked terrain. Open **Terrain layers** from the inspector or command palette. These edits live on the generated terrain in the scene. **Sculpt mesh terrain** works on a separate mesh document.
+
+Pick a brush and click the surface. One point makes a circle. Additional points extend the same stroke along a smooth curve. The orange outline shows the radius at the last point. To enter exact values, open **Control points** and type comma-separated triples of X, Z and height, such as `-12 0 80, 0 3 120, 12 0 80` for a road. Use whole metres for X, Z and radius and whole centimetres for height.
+
+| Brush | Height and settings |
+| --- | --- |
+| Draw road | Leave **Road height** blank to sample the surface at each click or enter an absolute grade. |
+| Draw river | Set a negative **Bed height** below the water level at zero. |
+| Raise or lower | Set a signed **Height change**. For example, `-75` lowers the centre by 75 cm. |
+| Paint biome | Choose grass, forest, rock, path or water. Use zero height. |
+| Plant or clear | Set **Prop name** and **Spacing**. Leave the name blank to clear matching grid sites. Use zero height. |
+
+The planting preview marks nearby sites in green when the plugin has a mesh and orange when the asset needs one. The game draws registered props. To clear every site in a brush, set spacing to 1 m.
+
+Choose **Back to layers** to add a stroke or select an existing one. Later layers act on the result of earlier ones. Try **Disable layer** or **Move earlier** to compare. **Ctrl+Z** and **Ctrl+Y** undo and redo draft changes. **Cancel** discards the draft. **Apply to scene** records the whole draft as one scene edit. Save with **Ctrl+S**.
+
+Road and river brushes change the ground and its collision. Existing generated routes keep their paths. See [Landscape layers](../../worlds/docs/edits.md#landscape-layers) for limits and game configuration.
+
+#### Review a terrain proposal with an MCP client
+
+In a development build of Studio (`-tags agentapi`), aim the camera at the area to edit and open **Terrain layers → Share terrain**. Put `mcp-bridge` alongside Studio or on your path. Choose **Copy Codex config** or **Copy Claude config** and connect a trusted local client. Remove the temporary entry after the session.
+
+`mcp-bridge -terrain DIR` exposes only the `terrain` tool. Call it with `{"op":"inspect"}` for the unsaved layers, their revision and up to 9 × 9 samples of height and biome around the camera focus, spaced 8 m apart. Use that revision to propose 1 to 16 additional layers.
+
+```json
+{
+  "op": "propose",
+  "revision": "REPLACE_WITH_CURRENT_REVISION",
+  "name": "Creek crossing",
+  "layers": [{
+    "mode": "river",
+    "radius": 3,
+    "points": [
+      {"x": -12, "z": 0, "height_cm": -150},
+      {"x": 12, "z": 1, "height_cm": -200}
+    ]
+  }]
+}
+```
+
+Sharing ends after one valid proposal or when you leave. Select a point to centre the view. Switch between **Preview proposal** and **Show original**. **Discard and return** keeps your earlier work. **Keep in draft** adds the proposal as one undoable draft change. Only **Apply to scene** changes the document.
+
+### Snap mesh vertices
+
+Frame two loaded rigid meshes in the 3D view. Select the object or group you want to move and choose **Snap mesh vertices** from the snapping menu or command palette.
+
+1. Click an orange vertex on the selection or one of its children.
+2. Click a green vertex on another object. Studio previews the translation in world space. Children keep their local transforms.
+3. Choose **Apply in one undo step**, **Pick again** or **Cancel**. Esc also cancels.
+
+Studio draws a sample of the markers on dense meshes. Clicking checks all vertices within 12 screen points, including those behind faces. For overlapping points at the same screen distance, the nearer point wins. Hidden objects, terrain, morph targets and baked motion are excluded.
+
+### Animate a scene object
+
+Select one unlocked object in the 3D view and run **Animate object**. The first key holds its current local position. Move along the timeline, choose **Set key** and enter a position such as `[2, 1, 0]`. Drag a square on the path to reposition its key. **Drag plane** switches between the camera plane and XZ, XY or YZ. A whole drag takes one undo step.
+
+Press **Space** to play or pause and use the arrow keys to step. **Onion skins** shows earlier poses in blue and later poses in orange. The preview uses oriented bounds for unloaded meshes and meshes over 1024 triangles.
+
+Use **Choose field** to add a track for an authored component property, including a custom Go field. Values use the same JSON syntax as scenes. Floating-point and vector tracks interpolate. Rotation uses spherical interpolation. Integers, switches, references, text and lists change at the key. **Easing** cycles through linear, smooth and hold. **Apply frame to object** commits all sampled fields as one scene edit. Scrubbing alone leaves the scene untouched.
+
+Save a clip as `travel`, select another object with the same components, then choose **Animate object → Open animation** and enter `travel`. The file `animations/travel.clip` contains the field names and keys.
+
+At a key on a floating-point, vector or rotation track, choose **Edit easing curve** to shape the next interval. Drag the orange and green handles, or start with a preset. Time goes from left to right. Progress stays within the two key values. **Apply** commits one edit. **Cancel** drops the curve changes.
+
+Use **Ctrl+C** on a key or **Ctrl+Shift+C** on a track. Open another clip if needed, select a compatible field, move the playhead and press **Ctrl+V**. Paste aligns the first key to the playhead, converts the intervals to the destination frame rate and extends the clip if needed. Only keys at matching frames are replaced. If two pasted keys would land on the same frame, Studio keeps the destination unchanged.
+
+Choose **Keep variation** before trying another motion. Keep up to 12 named versions in the open editor. **Compare variations** overlays the saved pose in green at the same time in seconds. **Restore this track** copies the matching field at the same frame rate. **Restore entire variation** brings back the other tracks, targets, timing and cues too. Either is one undo step. Closing the editor or opening another clip clears the variations. Use **Save a copy** to keep a take on disk.
+
+Choose **Play once on start** or **Loop on start** to attach that clip to the selected object. Save the scene. Studio Play and starter games now sample the clip from the first simulation tick. A one-shot clip writes its last key once and releases the fields. Each object has its own clock, including when several objects use the same file. Choose **Edit attached animation** to reopen it or **Detach animation** to remove just that object's link. Both attaching and detaching support scene undo.
+
+Turn **Ping-pong** on before attaching to play to the last frame and back to the first. A one-shot returns to its starting pose before releasing control. Looping changes direction without repeating either endpoint. The setting belongs to the scene object.
+
+#### Animate several objects together
+
+One clip can hold a main set of tracks and up to 63 named targets. For example, animate a gate under **Main**, then choose **Animation target → New target** and enter `lamp`. Each target has its own field tracks and cues. They share the frame rate and length. Start with a position track that both objects have, then edit each target on the appropriate object.
+
+1. Save the clip. Open it on the gate, choose **Main** and attach it.
+2. Open the same clip on the lamp. Choose **Animation target → lamp**, then **Choose field** to add the lamp's intensity. Remove the initial position track if the lamp should stay where it is. Save and reopen to attach **lamp**.
+3. Give both objects the same loop and ping-pong settings for synchronized playback. Studio remembers the target on each scene object. Other scenes can reuse the file with different objects.
+
+#### Review an unsaved animation with an MCP client
+
+In a development build of Studio (`-tags agentapi`), open **Animate object → Share animation**. Install `mcp-bridge` alongside Studio or on your path. Use **Copy Codex config** or **Copy Claude config** to connect a trusted local client while this panel stays open. Each session has a fresh private directory. Remove the temporary client entry when you finish.
+
+The command `mcp-bridge -animation DIR` exposes only the `animation` tool. Call it with `{"op":"inspect"}` to read the selected target's tracks, cues, timing and revision. To propose a change to a position track, copy the returned revision and use zero-based track and frame numbers.
+
+```json
+{"op":"propose","revision":"REPLACE_WITH_CURRENT_REVISION","name":"Gentle lift","keys":[{"track":0,"frame":15,"value":[0,1,0]}]}
+```
+
+A proposal can insert, replace or delete up to 256 keys on existing tracks. Use `"delete":true` without a value to remove a key. Replacing a value keeps its easing. Sharing ends when Studio receives a proposal or you leave the panel.
+
+Review the changes and choose **Compare with current animation**. Studio checks component types and ranges before showing the new variation. Choose **Restore this track** or **Restore entire variation** to apply it. Undo restores your previous edits. Save separately to write the clip.
+
+#### Send cues to Go gameplay
+
+Move to a frame, open **Gameplay cues**, choose **Add cue** and name it, for example `gate_open`. Select it again to edit the frame, JSON arguments or **Also on return**. The traces list events for a single pass and a loop. Select a trace entry to inspect that pose. Scrubbing never runs game code.
+
+In a Go rule registered after the animation plugin, declare `ReadsRes: core.Types(core.T[*entity.Player]())` on the system and read the events for the current tick. The event carries the receiving object's UUID, frame, name, optional JSON text and return direction.
+
+```go
+for _, cue := range w.MustResource[*entity.Player]().Events() {
+    if cue.Name == "gate_open" {
+        openGate(cue.Entity)
+    }
+}
+```
+
+A step that skips several frames delivers every crossed cue in order for that object. Frame zero fires on startup and once per loop. In ping-pong mode the far endpoint fires once. The return to zero ends a single pass or starts a new loop.
+
+Keep the clip and all its target components available when the scene loads. Automatic playback cannot change parent links or replace its own animation or script file. The build checks clip files, key timing and the presence of target components. The game validates custom Go fields against its registered schemas when loading the scene.
+
+Custom games using `project.ReadSaved` can register `entity.Plugin{}` alongside `gameplay.Plugin{}` before their game rules. The starter already includes both.
+
+For manual playback without a scene link, import `github.com/trogonengine/trogon/animation/entity`. Read and bind the clip once, then submit it before each simulation step with the absolute elapsed time.
+
+```go
+clip, err := entity.Read(files, "animations/travel.clip")
+if err != nil { return err }
+track, err := clip.Bind(store.Types())
+if err != nil { return err }
+_, err = track.Submit(playWorld, objectID, elapsed, true)
+return err
+```
+
 ### Motion graphics
 
 Open **Motion graphics** to edit `motion.json`. A new composition starts with a two-second title. Press **Space** to play or pause the loop. Click or drag along the track to scrub. Drag a white marker to move a key. Occupied frames reject the move. A single undo reverses the entire drag. Use **Left** and **Right** to step frame by frame or hold **Shift** to jump between keys.
@@ -381,6 +508,38 @@ Open **Motion graphics** to edit `motion.json`. A new composition starts with a 
 3. Duplicate, reorder, hide or lock layers. Hidden layers are skipped in the preview and export. Change the title, text size or colour in the layer controls. Colours accept six or eight hexadecimal digits in RGB or RGBA order.
 4. **Canvas settings** takes width, height, frames per second and total frames. For example, enter `1280 720 24 96` for four seconds. Existing positions stay in pixels. Move or remove any keys beyond the new end first.
 5. Use **Save and export** to render to a dated `.author/render-*` folder. PNG stills and sequences retain transparency. Video needs FFmpeg with VP9 for transparent WebM or H.264 for MP4 on black. Both are silent.
+
+#### Play a composition in a game
+
+Select the title and set **Layer parameter** to `headline`. Go to the frame where it appears and set **Event at this frame** to `reveal`. Green marks below the timeline show events. **Next event** jumps between them. Each frame can have one event. Clear its name to remove it.
+
+Choose **Publish for game** and enter `intro`. Studio writes `motion/intro.motion` into the project. Keep image layers in folders included in the game, such as `assets/`. **Open game composition** loads a published file by name. To update an existing file, open it before editing. **Ctrl+S** saves the private working copy in `.author/`.
+
+Use the [motion package](../../motion) in your Go game. Load once from a project filesystem and make a player for each instance.
+
+```go
+clip, err := motion.Load(files, "motion/intro.motion")
+if err != nil { return err }
+title := clip.Player()
+if err := title.SetText("headline", "Round two"); err != nil { return err }
+board, err := title.NewSurface(renderer, "arena sign")
+if err != nil { return err }
+material.Textures.Emissive = board.Texture
+```
+
+Create the mesh material with that texture and a nonzero emissive colour. Between render frames, advance the player once and share it across both displays.
+
+```go
+events, err := title.Advance(elapsed)
+if err != nil { return err }
+for _, event := range events {
+    if event.Name == "reveal" { showScore() }
+}
+title.Draw(hud, image.Pt(24, 32))
+if err := board.Update(); err != nil { return err }
+```
+
+Use a freshly drawn HUD each frame. Destroy the mesh material before calling `board.Close()`. For HUD playback alone, omit the surface. Set `Loop` or `Paused` on the player to control playback. `Seek` skips events. `Restart` includes events at frame zero on the next advance. Named layers accept `SetVisible`, `SetTransform` and `Reset`. Text and shape layers also support `SetColor`.
 
 ## UI and character checks
 
@@ -405,6 +564,55 @@ During the built-in Play preview, select one scripted object, click its filename
 Before building the game, Studio checks the staged copies of saved scenes with a `.scene.meta` file. It resolves prefab instances and their overrides and compiles each linked script once. A missing controller, an invalid script or a scripted object without a transform stops the build. Unlinked drafts can stay in `scripts/`. The check runs no handlers, so use Play to test initialization and movement.
 
 For the Go preview or an exported game, save the scene and start the game again. The included `game/` program uses `starter.Main()`. Choose that folder in **Project settings → Maps & startup** when building the sample. A custom Go host can use the [script plugin](../../mods/scripting/README.md#move-an-entity). The player loads scripts referenced by the scene when it opens.
+
+### Record and replay placements
+
+Open **Go placement tools** in the command search and choose **Start recording placements**. Add objects to the scene, move them and edit their components. Return to **Go placement tools → Save recorded placements**. Enter a name such as `stairs`. Studio creates `tools/placements/stairs/main.go`. **New Go tool** creates an editable row of four markers.
+
+The recording captures the final state of new scene objects. It omits objects you deleted and changes to existing objects. Prefab members cannot be recorded individually. Links between recorded objects point to the new copies each time you run the tool. Links to existing objects keep their original IDs.
+
+**Run only Go tools you trust.** Preview, input changes and input descriptions execute the program with your permissions. Studio builds the selected tool in a temporary folder and runs it in a separate process. The program can access your files and network. The one-second execution limit catches accidental loops.
+
+Choose **Edit stairs** to inspect the source, then **Run and preview stairs** to review the proposed objects. Use **Stop** or **Esc** to cancel a build. **Apply** adds the objects in one undo step. Preview again if the scene or any of the tool's Go files change. The `tools/placements` folder stays out of game builds and the game startup picker.
+
+#### Write a tool
+
+Use a `main` package with a `main.go` entry point. Put helper functions in additional Go files in the same folder. Studio uses the Go compiler selected by `TROGON_GO` or the default Studio toolchain. The build includes the Go standard library and the placement API. It ignores project module files and test files. Keep each tool within 32 Go files and 1 MiB of source. Reserve standard output for `tool.Run` and send diagnostics to standard error.
+
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/trogonengine/trogon/editor/placement/tool"
+)
+
+func main() {
+    tool.Run(func(p *tool.Builder) {
+        count := p.Int("count", 6, 1, 32)
+        spacing := p.Number("spacing", 1, 0.1, 5)
+        label := p.Text("label", "Step")
+        if p.Bool("reverse", false) {
+            spacing = -spacing
+        }
+        for i := range count {
+            step := p.Place(fmt.Sprintf("%s %d", label, i+1), float64(i)*spacing, float64(i)*0.25, 0)
+            step.Components = `{"world.transform":{"scale":[1,0.25,2]}}`
+        }
+    })
+}
+```
+
+Declare up to 64 uniquely named controls with `Int`, `Number`, `Text` and `Bool`. Numbers take a default, minimum and maximum. Edit a field under **Tool inputs** to rebuild the preview. **Reset inputs** restores the defaults.
+
+Each run can propose up to 1,024 objects. `Place` sets a name and local position. Assign `Key` and `Components` to the returned object as needed. Use `p.Spawn(key, componentJSON)` to supply the entire component map in scene format. A field such as `{"$ref":"base"}` links to the object with the key `base`.
+
+#### Preview from the CLI or MCP
+
+From the SDK root, run `go run ./cmd/placement -project /path/to/project -world edit:main stairs` to print a `cmd.batch` request with `dry_run` enabled. Pass `-describe` before the tool name to list inputs and defaults or `-inputs '{"count":8,"spacing":1.5}'` to override them.
+
+Start a connected MCP bridge with `-placements /path/to/project` to allow the client to run named Go tools from that trusted project. Call `cmd` with `op` set to `placement`, the target `world` and `placement` set to `stairs`. Use `"describe":true` to list inputs or `"inputs":{"count":8,"spacing":1.5}` to override them. The engine validates the dry run and returns a separate batch for review. Apply that batch only after reviewing it.
 
 ### Transform a selection
 
@@ -441,6 +649,63 @@ Studio excludes `tools/*.tmod` from game exports. Keep [gameplay scripts](../../
 ### Import media
 
 With `trogon-author` on PATH, the asset linker prefers its Go readers for SVG, MP3 and FLAC. Set `TROGON_STATIC_MESHES=1` to use the helper for simple OBJ and binary FBX geometry. It triangulates polygon fans in local coordinates. Keep Blender for material, UV, skin, animation or hierarchy conversion. Use the helper directly as `trogon-author INPUT OUTPUT` with a new output file.
+
+## Reimport a model
+
+1. In Assets, open the model's **Import settings** and choose **Model parts**. Do this before replacing a Blender export for the first time. Choose **Use matches**, then **Import again** to store the part list in the model's `.meta` file.
+2. Replace the GLB or glTF. If the recorded parts changed, baking stops until you review the new export. Reopen **Model parts**. Studio matches persistent IDs and unique names. Check unnamed and duplicate parts by hand, as an index alone cannot reveal a swap.
+3. Select an incoming mesh, material or image to give it a previous identity. Assigning one that is in use swaps the matches. Review missing parts before accepting removals. **Use matches** stages the choices. **Import again** validates the model and writes the sidecar.
+
+The review covers exported meshes, materials and images. Keep the existing character reimport tool for animation and rig references. Version the source and sidecar together.
+
+### Go asset references
+
+Use **Asset metadata** on a tracked asset to set an exported Go name and comma-separated tags. For a mesh or material inside a model, set **Go name** under **Model parts** and finish the import. Choose **Save and generate Go references** from **Asset metadata** to rebuild `assetrefs/assets_gen.go` for the project. Repeat after renaming or removing references.
+
+In a starter game, import `mygame/assetrefs`. A part named `CabinDoor` gives you `assetrefs.CabinDoor().UUID()` for the mesh field. Use `assetrefs.ByTag("scenery")` to get the source asset GUIDs with that tag.
+
+## Material response
+
+Select one mesh and choose **Material response**. Drag across the colour strip to preview the change. Choose **Input** to cycle between a normalized value, a signal channel, an interaction and the object's graph flag. **Save response** adds the settings to the scene in one undo step. In the Inspector, choose a material and set its switch threshold to change the whole surface as well as the tint.
+
+For example, set the input to **Signal**, channel 3 and a fade of 12 ticks. A graph that sends 3 starts the flash on the following fixed tick. Go can call `gameplay.TriggerSignal(st, id, 3)` on just that object. For a continuous effect, drive `gameplay.material_response.value` from 0 to 1 with a game rule or animation. A game running its own simulation calls `gameplay.Runner.Step` before propagation. The gameplay plugin and Studio Play already do this.
+
+The response owns the mesh colour and material while active. Return the input to zero or call `response.Reset(mesh)` before replacing the underlying material or removing the component in a running game.
+
+## Inspect streamed geometry
+
+In **Project settings → Ray tracing and streaming**, enable **Geometry streaming**. Open a 3D scene and choose **Inspect geometry streaming**. Cycle **Colour by** through page, level and detail. **Freeze detail** keeps the current selection while the camera moves. **Compare original** shows ordinary meshes and clears the freeze. **Reset view** restores the normal streamed view.
+
+Choose **Selected mesh** for a mesh override or **Folder rule** for an asset directory such as `buildings/doors`. Use `.` for the entire asset tree. A mesh override wins, followed by the closest matching folder. Use a mesh override when the runtime cannot resolve a source path.
+
+Choose **Use ordinary meshes** to exclude the selection from streaming. Otherwise zero values use the defaults of 2048 triangles, 64 KiB pages, 1.5 pixels of error and all available detail slots. Lower the pixel error for finer detail. **Save rule** stores the rule in the project settings.
+
+## Control particle cost
+
+In an `effects.Look`, set `resolution` to `full`, `half`, `quarter` or `adaptive`. Set `lighting` independently to `full`, `directional`, `ambient` or `adaptive`. Both default to full. For example, smoke can use `"resolution": "half"` and `"lighting": "ambient"`. Go callers set the corresponding fields on `gfx.ParticleLook`.
+
+Adaptive quality estimates projected sprite coverage for each view and look. At one screen of coverage it halves each dimension, and at four screens it uses quarter resolution. Adaptive lighting switches to directional at half a screen and ambient at two screens. Simulation continues at its normal rate.
+
+Reduced resolution uses scene depth to composite billboards and GPU sprites along opaque edges. MSAA, optical blending and views without suitable depth keep full resolution. Ribbons, Gaussian splats and mesh emitters also stay full size.
+
+## Query a rendered scene
+
+Use the shared workspace with the updated GPU fork and build with `-tags trogon_rayquery`. Enable `HardwareRayQueries` in the renderer configuration and set `frame.Environment.RayTracing = true`. After rendering, check `renderer.RayPipelineActive()`. This requires a live native triangle scene and support for a dedicated Vulkan or DXR pipeline.
+
+Call from the render thread between frames. A batch waits for GPU completion. Group picks together and avoid calling once per pixel.
+
+```go
+hits, err := renderer.TraceRays([]gfx.TraceRay{
+    {Origin: mgl32.Vec3{0, 1, 0}, Direction: mgl32.Vec3{0, 0, -1}, Max: 100},
+})
+if err != nil { return err }
+if hits[0].Hit {
+    picked := frame.Instances[hits[0].Instance]
+    fmt.Println(picked.Mesh, hits[0].Primitive, hits[0].T)
+}
+```
+
+Each hit identifies the original frame instance and a triangle within its ray geometry. The point is `Origin + T * Direction`. Directions must be nonzero and all values finite, with `0 <= Min < Max`. A miss has `Hit == false` and `Instance == -1`. Without an active pipeline the call returns `gfx.ErrUnsupported`. Normal rendering keeps its existing inline, compute and raster paths.
 
 ## Runtime surfaces and devices
 

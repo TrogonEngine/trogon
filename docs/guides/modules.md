@@ -25,6 +25,8 @@ bash tools/check.sh cross-build
 
 A folder may import only what [TestFolderImports](../../internal/arch/folders_test.go) lists for it. For example, Physics may use Core but not Render. The test covers test files and files behind build tags, and it fails on an entry that nothing uses any more. A new entry is a design decision, so it needs the owner's review.
 
+Studio imports `motion` to edit and export compositions. Motion depends on Core and sends textures through the graphics contracts. Only the renderer's `motion_surface_test.go` integration test loads a composition directly to check the resulting pixels.
+
 No engine folder may import the SDK root, `cmd/` or the root `internal/`.
 
 ## Check a game against a change

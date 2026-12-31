@@ -5,10 +5,11 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
 )
 
-// The command below writes schema_gen.go. Run "go generate ./..." after each
-// change of the fields.
+// Studio generates schema_gen.go before Go preview and builds. From a
+// terminal, run "go generate ./..." after changing the fields.
 //go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock schema.lock
 
 // firstGameID is where the component IDs of a game begin. It must be the same
@@ -36,11 +37,9 @@ func (plugin) Build(a *core.App) error {
 	if err := world.RegisterGame(a, firstGameID, world.Define[@Type@](@Type@{Speed: 1})); err != nil {
 		return err
 	}
-	return a.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
+	return gameplay.AddRule(a, world.System{
 		Decl: core.System{
 			Name:   "game.@name@",
-			// The starter runs visual graphs, entity scripts and then propagation.
-			Before: []string{"gameplay.run"},
 			Reads:  core.Types(core.T[@Type@]()),
 			Writes: core.Types(core.T[world.Transform]()),
 		},

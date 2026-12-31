@@ -9,6 +9,8 @@
 @group(0) @binding(4) var<storage, read_write> caster_output: array<u32>;
 @group(0) @binding(5) var<storage, read_write> caster_args: array<atomic<u32>>;
 
+#include "caster_common.wgsl"
+
 // Only the first block of each batch owns the reset. Bind the vertex
 // buffer at the batch base so firstInstance is zero on every backend.
 @compute @workgroup_size(1)
@@ -23,12 +25,6 @@ fn cs_reset(@builtin(global_invocation_id) id: vec3<u32>) {
     atomicStore(&caster_args[a+4u], 0u);
 }
 
-// Match casterPlanes and reaches. Never reject at the near plane:
-// shadow depth clamping may still project such objects onto the map.
-fn caster_outside(p: vec4<f32>, s: vec4<f32>) -> bool {
-    return dot(p.xyz, s.xyz) + p.w < -s.w * length(p.xyz);
-}
-
 @compute @workgroup_size(64)
 fn cs_compact(@builtin(workgroup_id) group_id: vec3<u32>,
               @builtin(local_invocation_index) lane: u32) {
@@ -36,10 +32,7 @@ fn cs_compact(@builtin(workgroup_id) group_id: vec3<u32>,
     if (lane >= span.y) { return; }
     let i = span.x + lane;
     let s = caster_bounds[i];
-    let light = caster_view.reach;
-    let d = s.xyz - light.xyz;
-    let radius = s.w + light.w;
-    if (light.w > 0.0 && dot(d, d) > radius * radius) { return; }
+    if (caster_too_far(s, caster_view.reach)) { return; }
     compact_visible(span, i, s, false);
 }
 
@@ -56,16 +49,14 @@ fn cs_visible(@builtin(workgroup_id) group_id: vec3<u32>,
 }
 
 fn compact_visible(span: vec4<u32>, i: u32, s: vec4<f32>, camera: bool) {
-    let rows = transpose(caster_view.view_proj);
-    if (camera && caster_outside(rows[3] - rows[2], s)) { return; }
-    if (caster_outside(rows[3] + rows[0], s) || caster_outside(rows[3] - rows[0], s) ||
-        caster_outside(rows[3] + rows[1], s) || caster_outside(rows[3] - rows[1], s) ||
-        caster_outside(rows[2], s)) { return; }
-
-    // Only opaque or depth draws are eligible. Copy the complete
-    // packed instance (including palette, morph, fade and probe fields).
+    if (!caster_visible(s, camera, caster_view.view_proj)) { return; }
     let dst = span.z + atomicAdd(&caster_args[span.w * 5u + 1u], 1u);
-    for (var w = 0u; w < 25u; w++) {
-        caster_output[dst * 25u + w] = caster_source[i * 25u + w];
-    }
+    copy_caster(dst, i);
+}
+
+@compute @workgroup_size(256)
+fn cs_shadow_batch(@builtin(workgroup_id) group_id: vec3<u32>,
+                   @builtin(local_invocation_index) lane: u32) {
+    let job = caster_blocks[group_id.x];
+    shadow_batch(job, lane, caster_view.view_proj, caster_view.reach, job.span.z, job.span.w, 0u);
 }

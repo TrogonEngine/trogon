@@ -90,7 +90,7 @@ func (e *studio) ticked() {
 		return
 	}
 	e.sim.seen = playMark{}
-	if e.play.Scripts == nil && (e.play.Graphs == nil || e.play.Graphs.Count == 0) {
+	if e.play.Animations == nil && e.play.Scripts == nil && (e.play.Graphs == nil || e.play.Graphs.Count == 0) {
 		e.sim.seen = playMark{e.play.Store().Changes(), e.refreshes}
 	}
 }

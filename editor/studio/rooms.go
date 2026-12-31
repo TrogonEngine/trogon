@@ -53,6 +53,11 @@ func (e *studio) openRooms(a *core.App) error {
 	if e.program != nil {
 		return e.openCode(a)
 	}
+	// Read source before the first scene parse. A type unknown at parse
+	// time would be kept as opaque JSON instead of editable fields.
+	if err := e.readComponents(a); err != nil {
+		return fmt.Errorf("Go components: %w", err)
+	}
 	names := strings.Split(e.path, ",")
 	state := project.Session{SchemaVersion: 1, Open: names, Active: names[0]}
 	restored := false

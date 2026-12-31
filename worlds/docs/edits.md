@@ -57,7 +57,29 @@ Set `terrain.Config.Landscape` to an ordered slice of `worlds.Stroke`. The plugi
 
 - Sculpt adds a height offset with a softer edge. RoadSpline grades to the control heights and paints the path biome. RiverSpline cuts below the zero-height water surface. Water is drawn wherever the ground lies below that surface, so a deep Sculpt pit fills too. Ground of the path biome stays dry.
 - PaintBiome changes the material classification. The texture baker blends adjacent biome colours. Plant paints assets on a regular grid with a positive spacing. An empty asset erases vegetation. Register the named prop in the plugin configuration.
-- The layer affects generated samples, collision, drawing and the network of `Map.Network()`: its ground, landmark heights and props. Its roads stay where they were, so close a road that a river cuts. Strokes crossing a covered passage are rejected to preserve clearance. The compile limit is 4,194,304 brush sample visits. These are programmatic brushes.
+- The layer changes generated samples, collision, drawing and the ground, landmark heights and props in `Map.Network()`. Routes stay where they were, so close a road that a river cuts. Strokes crossing a covered passage are rejected to preserve clearance. The compile limit is 4,194,304 brush sample visits across all enabled strokes.
+
+The plugin applies the scene's [Terrain layers](../../docs/guides/studio-tools.md#terrain-layers) after `Config.Landscape`. Starter games include the default plugin. Pass `terrain.NewPlugin(cfg)` to `starter.Main` to supply a custom configuration. Register meshes in `cfg.Props` under the names used by planting layers. Use `Map.PatchCell` and `Map.VisitPropSites` to inspect planned placements independently of loaded entities. `Map.HasProp` checks whether a mesh is registered.
+
+To append a road to an existing `terrain.Terrain` component named `ground`, keep the other layers in order.
+
+~~~go
+layers, err := terrain.DecodeLandscape(ground.Landscape)
+if err != nil { return err }
+layers = append(layers, terrain.Layer{
+    Mode: "road", Radius: 3,
+    Points: []terrain.ControlPoint{
+        {X: -12, Z: 0, HeightCM: 80},
+        {X: 0, Z: 3, HeightCM: 120},
+        {X: 12, Z: 0, HeightCM: 80},
+    },
+})
+data, err := terrain.EncodeLandscape(layers)
+if err != nil { return err }
+ground.Landscape = data
+~~~
+
+A scene can store 128 layers with up to 2,048 layers and points combined. Each layer needs at least one point and a radius of 1 to 128 m. Planting uses a world-aligned grid spaced 1 to 256 m apart. An empty prop name clears only matching grid sites. Use spacing 1 to clear the whole brush.
 
 ## Layered ground and tracks
 

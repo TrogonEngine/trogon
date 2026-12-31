@@ -3,6 +3,7 @@ package project
 import (
 	"errors"
 
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/world"
@@ -12,10 +13,14 @@ import (
 
 // Saved is a scene as it was last saved, for a program that plays it.
 type Saved struct {
-	GUID    assets.GUID
-	data    []byte // the snapshot that Scene.Play would take
-	scripts []sceneScript
+	GUID       assets.GUID
+	data       []byte // the snapshot that Scene.Play would take
+	scripts    []sceneScript
+	animations entity.Library
 }
+
+// AnimationNames lists the prepared clip dependencies for checkpoints.
+func (s *Saved) AnimationNames() []string { return s.animations.Names() }
 
 // ReadSaved reads the scene name of the project in root for playing. Unlike
 // [Open] it keeps no document and writes nothing, so the project may be in a
@@ -40,6 +45,9 @@ func ReadSaved(app *core.App, root, name string) (*Saved, error) {
 	if _, err = world.Instantiate(st, sc, core.ScenePersist); err == nil {
 		s.data = world.AppendWorld(nil, st, core.SnapshotPersist)
 		s.scripts, err = readSceneScripts(root, st)
+		if err == nil {
+			s.animations, err = readSceneAnimations(root, st)
+		}
 	}
 	if err = errors.Join(err, app.DestroyWorld(w)); err != nil {
 		return nil, err
@@ -58,6 +66,9 @@ func (s *Saved) Play(app *core.App) (*core.World, error) {
 	if err := world.LoadWorld(st, s.data, core.SnapshotPersist); err != nil {
 		return nil, errors.Join(err, app.DestroyWorld(w))
 	}
+	if err := s.BindAnimations(w); err != nil {
+		return nil, errors.Join(err, app.DestroyWorld(w))
+	}
 	if len(s.scripts) > 0 {
 		set, ok := w.Resource[*scripting.Bindings]()
 		if !ok {
@@ -69,4 +80,17 @@ func (s *Saved) Play(app *core.App) (*core.World, error) {
 		st.Propagate()
 	}
 	return w, nil
+}
+
+// BindAnimations installs a fresh player over the prepared clip library.
+// Restored component clocks are preserved when resuming a checkpoint.
+func (s *Saved) BindAnimations(w *core.World) error {
+	if len(s.animations) == 0 {
+		return nil
+	}
+	if !w.HasResource[*entity.Player]() {
+		return errors.New("scene animations require animation/entity.Plugin")
+	}
+	w.SetDerivedResource(s.animations.NewPlayer())
+	return nil
 }

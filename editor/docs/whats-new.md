@@ -59,6 +59,7 @@ These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists ev
 - UI Design: double-click a text to edit it on the canvas. For a translated text Studio names the language file
 - UI Design: right-click menu to rename, copy, paste, duplicate, delete, put in a row or column, and bring forward or back
 - UI Design: **Compare sizes** shows phone, tablet and desktop side by side and marks what does not fit
+- **Variations** previews compact and spacious designs. Protect a widget, its children or individual properties and apply a design in one undo step.
 - UI Design: ready-made main, pause, settings and inventory menus made of normal widgets
 - A problems list shows what is wrong in the open scene, in the assets and in Go code. Click a row to go there. The status bar shows the count
 - A log panel shows the output of the game, of the Go build and of Studio, with a level filter, search, copy and clear
@@ -117,7 +118,7 @@ These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists ev
 - New package `starter`: a game program for Studio projects in one line, `starter.Main()`
 - **New screen** in UI Design and in the assets panel. A click on a screen or a character in the assets panel opens it. The UI Design and Character tabs offer a list of files
 - **Save scene as**, **Duplicate scene** and **Start the game here**
-- **New Go component** writes a component and its rule and opens the file
+- **New Go component** creates a component and its rule. Studio discovers tagged project components and shows their fields, nested records and lists in the Inspector. Go preview and builds refresh the generated code.
 - Play says why nothing moves, hides the icons and the grid, fills the window, runs in slow motion, starts again with one key and shows chosen values
 - **Fix** buttons for a body without a collider, several cameras or suns, and links to objects that are gone
 - Make a prefab from the selected objects: right-click them and choose **Make a prefab**

@@ -180,14 +180,7 @@ func (e *studio) showMCPSetup(client, name, mode string) {
 			e.fail(err)
 			return
 		}
-		bridge := "mcp-bridge"
-		if runtime.GOOS == "windows" {
-			bridge += ".exe"
-		}
-		path := filepath.Join(filepath.Dir(exe), bridge)
-		if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
-			bridge = path
-		}
+		bridge := mcpBridgePath(exe)
 		cmd, config = mcpRegistration(client, "trogon-live", bridge, []string{"-attach", dir, "-client", client})
 		back = e.openRuntimeMCP
 		intro = "Run this command in a terminal and reopen your client. Enable sharing on the Play session you want to use."
@@ -253,4 +246,17 @@ func (e *studio) showTestSteps(r *AgentReport) {
 	}
 	s.rows = func(string) []sheetRow { return rows }
 	e.showSheet(s)
+}
+
+func mcpBridgePath(exe string) string {
+	bridge := "mcp-bridge"
+	if runtime.GOOS == "windows" {
+		bridge += ".exe"
+	}
+	path := filepath.Join(filepath.Dir(exe), bridge)
+	if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
+		bridge = path
+	}
+
+	return bridge
 }

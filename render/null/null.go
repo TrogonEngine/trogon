@@ -437,6 +437,7 @@ func (d *Device) Submit(l *gfx.CommandList) (gfx.SubmissionIndex, error) {
 
 func (d *Device) validate(l *gfx.CommandList) error {
 	inPass, compute := false, false
+	var width, height uint32
 	for i, c := range l.Cmds {
 		var err error
 		switch c.Op {
@@ -492,14 +493,12 @@ func (d *Device) validate(l *gfx.CommandList) error {
 			if err == nil && (p.Width == 0) != (p.Height == 0) {
 				err = fmt.Errorf("pass %q has a drawn area of %dx%d", p.Label, p.Width, p.Height)
 			}
-			if err == nil && p.Scissor != (gfx.ScissorRect{}) {
-				w, h := p.Width, p.Height
-				if w == 0 {
-					w, h = max(cw, dw), max(ch, dh)
-				}
-				if !p.Scissor.Fits(w, h) {
-					err = fmt.Errorf("null: pass %q invalid scissor %+v", p.Label, p.Scissor)
-				}
+			width, height = p.Width, p.Height
+			if width == 0 {
+				width, height = max(cw, dw), max(ch, dh)
+			}
+			if err == nil && !p.Scissor.Fits(width, height) {
+				err = fmt.Errorf("null: pass %q invalid scissor %+v", p.Label, p.Scissor)
 			}
 			if err == nil && p.ShadingRate != 0 {
 				_, err = d.get(gfx.KindTexture, uint64(p.ShadingRate))
@@ -514,7 +513,7 @@ func (d *Device) validate(l *gfx.CommandList) error {
 				return fmt.Errorf("null: command %d: %s outside a pass", i, c.Op)
 			}
 			renderOnly := c.Op == gfx.OpSetVertexBuffer || c.Op == gfx.OpSetIndexBuffer || c.Op == gfx.OpDraw ||
-				c.Op == gfx.OpDrawIndexed || c.Op == gfx.OpDrawIndirect || c.Op == gfx.OpDrawIndexedIndirect || c.Op == gfx.OpSetShadingRate
+				c.Op == gfx.OpDrawIndexed || c.Op == gfx.OpDrawIndirect || c.Op == gfx.OpDrawIndexedIndirect || c.Op == gfx.OpSetShadingRate || c.Op == gfx.OpSetScissor
 			computeOnly := c.Op == gfx.OpDispatch || c.Op == gfx.OpDispatchIndirect
 			if compute && renderOnly || !compute && computeOnly {
 				kind := "render"
@@ -541,6 +540,10 @@ func (d *Device) validate(l *gfx.CommandList) error {
 					err = fmt.Errorf("indirect offset %d is not a multiple of 4", c.Offset)
 				} else if err == nil && c.Count > 1 && !d.caps.Features.Has(gfx.FeatureMultiDrawIndirect) {
 					err = fmt.Errorf("%d indirect draws in one command without FeatureMultiDrawIndirect", c.Count)
+				}
+			case gfx.OpSetScissor:
+				if q := c.Scissor(); q.Width == 0 || !q.Fits(width, height) {
+					err = fmt.Errorf("invalid scissor %+v", q)
 				}
 			case gfx.OpSetShadingRate:
 				if c.Index > 255 || !gfx.ShadingRate(c.Index).Valid() || !d.caps.Features.Has(gfx.FeatureVariableRateShading) {

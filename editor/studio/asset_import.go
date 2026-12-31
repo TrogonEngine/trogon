@@ -110,6 +110,7 @@ type importDraft struct {
 	old    browser.ImportSettings
 	values map[string]jsontext.Value
 	fields []importField
+	review *browser.ModelReview
 }
 
 func (d *importDraft) value(f importField) string {
@@ -210,6 +211,13 @@ func (e *studio) importSheet(d *importDraft, at string) {
 			}
 			row.do = func() { e.importChoice(d, f) }
 			rows = append(rows, row)
+		}
+		if d.item.Importer == "gltf" {
+			note := "Set up"
+			if len(d.values["parts"]) != 0 {
+				note = "Review"
+			}
+			rows = append(rows, sheetRow{id: "parts", label: "Model parts", note: note, do: func() { e.reviewModel(d) }})
 		}
 		return rows
 	}

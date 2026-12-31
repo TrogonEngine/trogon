@@ -45,6 +45,8 @@ type GLTFSettings struct {
 	// 0018) that a mesh of one primitive and at least LODMinTriangles
 	// triangles is baked with.
 	NoLOD bool `json:"no_lod,omitempty"`
+	// Parts pins a reviewed export to the identities used by existing scenes.
+	Parts []ModelPart `json:"parts,omitempty"`
 }
 
 // LODMinTriangles is the size from which a mesh is baked with a LOD chain
@@ -455,7 +457,7 @@ func (im *gltfImport) checkView(v, off, count, elem int) error {
 }
 
 // nameParts sets the names of the sub-assets.
-func (im *gltfImport) nameParts() {
+func (im *gltfImport) nameParts() error {
 	im.meshID = im.ids("mesh", len(im.doc.Meshes), func(i int) any { return im.doc.Meshes[i].Extras })
 	im.materialID = im.ids("material", len(im.doc.Materials), func(i int) any { return im.doc.Materials[i].Extras })
 	im.imageID = im.ids("image", len(im.doc.Images), func(i int) any {
@@ -464,10 +466,16 @@ func (im *gltfImport) nameParts() {
 		}
 		return im.doc.Images[i].Extras
 	})
+	if len(im.s.Parts) != 0 {
+		return im.bindParts()
+	}
+	return nil
 }
 
 func (im *gltfImport) run() error {
-	im.nameParts()
+	if err := im.nameParts(); err != nil {
+		return err
+	}
 	im.influences = make(map[int][]assets.Influence)
 	im.radii = make(map[assets.GUID]float64)
 	im.morphs = make(map[int]morphInfo)

@@ -84,7 +84,15 @@ func TestFileHistoryPrefab(t *testing.T) {
 		t.Helper()
 		e.status = ""
 		e.rollBack(seq, dir, undo)
-		until(t, e, a, "rollback", func() bool { return !e.versions.busy && e.status != "" })
+		until(t, e, a, "rollback", func() bool {
+			if e.versions.err != nil {
+				t.Fatal("history stopped", e.versions.err)
+			}
+			if !e.versions.busy && e.sheet != nil && e.sheet.problem != "" {
+				t.Fatalf("rollback to %d %q: %s", seq, dir, e.sheet.problem)
+			}
+			return !e.versions.busy && e.status != ""
+		})
 		if !strings.HasPrefix(e.status, "Rolled back") && e.status != "The rollback is undone" {
 			t.Fatal(e.status)
 		}

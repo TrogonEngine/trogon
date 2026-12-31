@@ -228,6 +228,14 @@ Press **Ctrl+S** before switching tabs. Each screen opens with a fresh undo hist
 | Next language | **Ctrl+L** |
 | Return to the scene | **U** when outside a text field |
 
+## Compare variations
+
+Click **Variations** to see **Current**, **Compact** and **Spacious** at the active device size. Each alternative shows the number of changes. The previews adjust spacing, corner radii, explicit font and icon sizes, and button sizes. They also show orange frames around widgets that do not fit.
+
+Select a widget and click **Protect in variations** in the Inspector. Choose **Whole widget and children** or individual properties. A lock marks a protected choice. Click it again to remove protection. Property choices also cover values inside `when` blocks. You can still edit these values by hand. Widgets locked in Structure keep their entire contents.
+
+Double-click a preview to apply it in one undo step. Double-click **Current** or click **Variations** again to close the comparison without applying a design. Save the screen to keep your choices. Studio stores them in `// @keep` comments inside the widget.
+
 ## Compare sizes
 
 Click **Compare sizes** in the toolbar to see the screen on a phone, a tablet and a desktop side by side. What does not fit has an orange frame. Click a widget to select it and change it in the inspector. Double-click a screen to edit at that size.

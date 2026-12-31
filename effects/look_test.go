@@ -130,3 +130,38 @@ func TestLookValidation(t *testing.T) {
 		t.Errorf("set atlas: %v, %v", err, e.Sources[0].Look.Atlas)
 	}
 }
+
+func TestEffectQuality(t *testing.T) {
+	e := texturedEffect()
+	l := &e.Sources[0].Look
+	for _, c := range []struct {
+		resolution, lighting string
+		wantResolution       gfx.ParticleResolution
+		wantLighting         gfx.ParticleLighting
+	}{
+		{"", "", gfx.ParticleFull, gfx.ParticleAllLights},
+		{"full", "ambient", gfx.ParticleFull, gfx.ParticleAmbient},
+		{"half", "directional", gfx.ParticleHalf, gfx.ParticleDirectional},
+		{"quarter", "adaptive", gfx.ParticleQuarter, gfx.ParticleAdaptiveLights},
+		{"adaptive", "full", gfx.ParticleAdaptive, gfx.ParticleAllLights},
+	} {
+		l.Resolution, l.Lighting = c.resolution, c.lighting
+		sys, err := effects.New(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &gfx.FramePacket{}
+		sys.Append(p, effects.Play{}, 1, 0)
+		if len(p.Looks) != 1 || p.Looks[0].Resolution != c.wantResolution || p.Looks[0].Lighting != c.wantLighting {
+			t.Errorf("resolution %q, lighting %q: got %+v", c.resolution, c.lighting, p.Looks)
+		}
+	}
+	l.Resolution = "invalid"
+	if e.Validate() == nil {
+		t.Fatal("bad resolution")
+	}
+	l.Resolution, l.Lighting = "", "invalid"
+	if e.Validate() == nil {
+		t.Fatal("bad lighting")
+	}
+}

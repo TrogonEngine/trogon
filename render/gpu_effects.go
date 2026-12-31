@@ -422,6 +422,8 @@ func (r *Renderer) drawEffectSlice(ctx *gfx.PassContext, accumulating bool, slic
 func (r *Renderer) drawEffectParts(ctx *gfx.PassContext, accumulating bool, slice int, opaque bool) error {
 	t, c := r.cur, ctx.Cmds
 	b := &t.effects
+	batch := spriteBatch{r: r, ctx: ctx}
+	defer batch.end()
 	started := false
 	for _, part := range b.parts {
 		if part.opaque != opaque {
@@ -436,7 +438,11 @@ func (r *Renderer) drawEffectParts(ctx *gfx.PassContext, accumulating bool, slic
 		if e.ExactSort && i != b.merge {
 			continue
 		}
-		look := lookOf(ctx.Packet, &gfx.Billboard{Look: e.Look})
+		look := r.looks.quality(ctx.Packet, ctx.ViewIndex, e.Look)
+		if e.ExactSort {
+			// One merged draw must use the same lighting tier throughout.
+			look = lookOf(ctx.Packet, &gfx.Billboard{Look: e.Look})
+		}
 		if e.Mesh == 0 && look.Blend == gfx.ParticleUnseen {
 			continue // heat.go draws it
 		}
@@ -455,6 +461,16 @@ func (r *Renderer) drawEffectParts(ctx *gfx.PassContext, accumulating bool, slic
 		}
 		if accumulating {
 			k.Blend, k.SampleCount = gfx.BlendAdditive, 0
+		} else if slice < 0 {
+			scale := look.Resolution
+			if e.Mesh != 0 || e.Ribbon || e.ExactSort {
+				scale = gfx.ParticleFull
+			}
+			var err error
+			k, err = batch.begin(k, scale)
+			if err != nil {
+				return err
+			}
 		}
 		pipe, ok, failed := r.readyFor(k, e.Mesh != 0 && e.MeshBasis.Det() < 0)
 		if failed {
@@ -464,12 +480,7 @@ func (r *Renderer) drawEffectParts(ctx *gfx.PassContext, accumulating bool, slic
 			r.stats.SkippedDraws++
 			continue
 		}
-		if !started {
-			if !accumulating && slice < 0 {
-				c.BeginPass(r.viewPass(ctx))
-				defer c.EndPass()
-				ctx.ColorLoad, ctx.DepthLoad = gfx.LoadKeep, gfx.LoadKeep
-			}
+		if !started && !batch.open {
 			started = true
 			c.SetBindGroup(0, ctx.FrameGroup)
 		}

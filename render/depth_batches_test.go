@@ -241,6 +241,92 @@ func TestCollapsedRigidInstance(t *testing.T) {
 	}
 }
 
+func TestShadowPageBindings(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{Cascades: 2, VirtualShadows: true, NoShadowCache: true})
+	defer closeAll(t, r, dev)
+	p := pagedSpotScene(t, r, 1)
+	p.Sun.Shadows = true
+	material := func(alpha gfx.AlphaMode, wind gfx.WindBend) gfx.MaterialID {
+		d := defaultMaterialDesc()
+		d.Alpha, d.Wind = alpha, wind
+		id, err := r.CreateMaterial(&d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	solid := material(gfx.AlphaOpaque, gfx.WindBend{})
+	wind := material(gfx.AlphaOpaque, gfx.WindBend{Sway: .1})
+	mask := material(gfx.AlphaMask, gfx.WindBend{})
+	push := material(gfx.AlphaOpaque, gfx.WindBend{Push: 1})
+	p.Instances = slices.Repeat(p.Instances, 3)
+	p.Instances[1].Material, p.Instances[2].Material = wind, mask
+	if err := r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
+	// Reuse the same batch slots with different materials. A sun cascade
+	// and a virtual spot page can require different shaders in one view.
+	for _, first := range []gfx.MaterialID{solid, push, solid} {
+		p.Instances[0].Material = first
+		r.shadowScissor = false
+		if err := r.Render(p); err != nil {
+			t.Fatal(err)
+		}
+		var shadow, clip, bound bool
+		var pipe gfx.PipelineID
+		var group gfx.BindGroupID
+		var plain, clipped int
+		list := dev.LastSubmit()
+		for _, c := range list.Cmds {
+			if c.Op == gfx.OpBeginPass {
+				depth := list.Passes[c.Index].Depth
+				shadow, clip = depth.Target == r.shared.shadowMap, int(depth.Layer) >= r.cfg.Cascades
+				bound, pipe, group = false, 0, 0
+			}
+			if !shadow {
+				continue
+			}
+			switch c.Op {
+			case gfx.OpSetPipeline:
+				pipe = gfx.PipelineID(c.ID)
+			case gfx.OpSetBindGroup:
+				if c.Slot == 2 {
+					group = gfx.BindGroupID(c.ID)
+				}
+			case gfx.OpSetVertexBuffer:
+				if c.Slot == 1 {
+					if bound || c.ID != uint64(r.instBuf) || c.Offset != 0 {
+						t.Fatalf("unexpected direct instance binding %+v", c)
+					}
+					bound = true
+				}
+			case gfx.OpDrawIndexed:
+				if !bound || c.Instances != 1 || int(c.FirstInstance) >= len(r.order) {
+					t.Fatalf("unexpected shadow draw %+v", c)
+				}
+				id := p.Instances[r.order[c.FirstInstance]].Material
+				m, _ := r.material(id)
+				want, ok := r.cache.peek(m.casterKey(clip))
+				wantGroup := m.group
+				if clip {
+					clipped++
+				} else {
+					plain++
+					if id == solid {
+						wantGroup = r.defMat.group
+					}
+				}
+				if !ok || pipe != want || group != wantGroup {
+					t.Fatalf("material %d clip=%v: got %d/%d, want %d/%d", id, clip, pipe, group, want, wantGroup)
+				}
+			}
+		}
+		if plain < 3 || clipped < 3 {
+			t.Fatalf("expected all materials in both projections: plain=%d clipped=%d", plain, clipped)
+		}
+	}
+}
+
 func TestShadowCompaction(t *testing.T) {
 	r, dev := newRenderer(t, null.Config{}, Config{})
 	defer closeAll(t, r, dev)
@@ -341,6 +427,15 @@ func TestShadowCompaction(t *testing.T) {
 			shadow = dev.LastSubmit().Passes[c.Index].Depth.Target == r.shared.shadowMap
 		case gfx.OpDrawIndexed:
 			if shadow {
+				// After the first compact draw the two surviving runs
+				// address the original buffer at slots 0 and 258.
+				var first uint32
+				if draws > 0 && draws%2 == 0 {
+					first = 258
+				}
+				if c.FirstInstance != first {
+					t.Fatalf("wrong first instance in fallback draw %d: %+v", draws, c)
+				}
 				draws++
 				instances += int(c.Instances)
 			}

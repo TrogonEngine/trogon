@@ -58,6 +58,7 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 	}
 	var surface bool
 	var pass *gw.RenderPassEncoder
+	var extent gfx.ScissorRect
 	var cpass *gw.ComputePassEncoder
 	fail := func(i int, err error) (gfx.SubmissionIndex, error) {
 		if pass != nil {
@@ -179,7 +180,7 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 				return fail(i, fmt.Errorf("pass index %d out of range", c.Index))
 			}
 			surface = surface || d.usesSurface(l.Passes[c.Index].Color)
-			if err := d.fillPassDesc(&l.Passes[c.Index]); err != nil {
+			if err := d.fillPassDesc(&l.Passes[c.Index], &extent); err != nil {
 				return fail(i, err)
 			}
 			if queries != nil {
@@ -297,6 +298,13 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 			}
 			calls++
 			draws++
+		case gfx.OpSetScissor:
+			q := c.Scissor()
+			if !d.SupportsPassScissor() || q.Width == 0 || !q.Fits(extent.Width, extent.Height) {
+				return fail(i, fmt.Errorf("invalid or unsupported scissor %+v", q))
+			}
+			pass.SetScissorRect(gputypes.ScissorRect{X: q.X, Y: q.Y, Width: q.Width, Height: q.Height})
+			calls++
 		case gfx.OpSetShadingRate:
 			if st.rate == c.Index {
 				skipped++
@@ -350,7 +358,8 @@ func (d *Device) SupportsPassScissor() bool { return d.caps.Backend == gfx.Backe
 
 // fillPassDesc writes p into the reused pass descriptor. A pass with no
 // colour target is depth-only.
-func (d *Device) fillPassDesc(p *gfx.RenderPassDesc) error {
+func (d *Device) fillPassDesc(p *gfx.RenderPassDesc, extent *gfx.ScissorRect) error {
+	extent.Width, extent.Height = ^uint32(0), ^uint32(0)
 	d.passDesc.Label = p.Label
 	d.passDesc.ColorAttachments = d.colorAtt[:0]
 	d.passDesc.ShadingRate = nil
@@ -373,6 +382,7 @@ func (d *Device) fillPassDesc(p *gfx.RenderPassDesc) error {
 		if p.Width != 0 {
 			w, h = p.Width, p.Height
 		}
+		extent.Width, extent.Height = min(extent.Width, w), min(extent.Height, h)
 		if !p.Scissor.Fits(w, h) || p.Scissor.Width != 0 && !d.SupportsPassScissor() {
 			return fmt.Errorf("wgpu: pass %q invalid or unsupported scissor %+v", p.Label, p.Scissor)
 		}

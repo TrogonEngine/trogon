@@ -305,7 +305,7 @@ func (p *Plugin) updateMesh(g uuid.UUID, e *meshEntry) bool {
 			}
 		}
 	}
-	stream := p.pageMesh(&data)
+	stream := p.pageMesh(assets.GUID(g), &data)
 	var id gfx.MeshID
 	if stream == nil {
 		id, err = p.r.CreateMesh(&data)

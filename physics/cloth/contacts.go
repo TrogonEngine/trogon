@@ -73,16 +73,60 @@ func (s *Solver) query(lo, hi cell, count int, visit func(int)) {
 	}
 }
 
+// A new row often clears all earlier particles. Keep the highest Y before
+// that row as a conservative bound, even for panels which are not ordered.
+// Check for the first contact without modifying the net. Once points can
+// move, resume the original traversal from that particle in the same order.
+func smallContacts(pos []V, pinned []bool, gap float32) {
+	high := float32(-math.MaxFloat32)
+	squared := gap * gap
+	before, row := high, 0
+	for i := range pos {
+		p := &pos[i]
+		y := p[1]
+		if y-high >= gap {
+			row, before, high = i, high, y
+			continue
+		}
+		first := 0
+		if y-before >= gap {
+			first = row
+		}
+		for j := first; j < i; j++ {
+			q := &pos[j]
+			dx := q[0] - p[0]
+			if dx*dx >= squared {
+				continue
+			}
+			if dy := q[1] - y; float32(math.Abs(float64(dy))) < gap {
+				dz := q[2] - p[2]
+				if float32(dx*dx)+float32(dy*dy)+float32(dz*dz) >= squared {
+					continue
+				}
+				resolveSmallContacts(pos, pinned, gap, i)
+				return
+			}
+		}
+		if y > high {
+			high = y
+		}
+	}
+}
+
+func resolveSmallContacts(pos []V, pinned []bool, gap float32, start int) {
+	for i := start; i < len(pos); i++ {
+		for j := 0; j < i; j++ {
+			if pos[i][1]-pos[j][1] < gap && pos[j][1]-pos[i][1] < gap {
+				particle(pos, pinned, i, j, gap)
+			}
+		}
+	}
+}
+
 func (s *Solver) contacts(pos []V, pinned []bool, faces [][3]int, gap float32) {
 	r := V{gap, gap, gap}
 	if len(pos) <= smallNet {
-		for i := range pos {
-			for j := 0; j < i; j++ {
-				if pos[i][1]-pos[j][1] < gap && pos[j][1]-pos[i][1] < gap {
-					particle(pos, pinned, i, j, gap)
-				}
-			}
-		}
+		smallContacts(pos, pinned, gap)
 	} else {
 		scale := .5 / gap
 		s.index(pos, scale)
@@ -94,9 +138,13 @@ func (s *Solver) contacts(pos []V, pinned []bool, faces [][3]int, gap float32) {
 			})
 		}
 	}
-	if len(faces) == 0 {
+	if len(faces) == 0 || len(pos) <= 128 && len(faces) >= 32 && clearPanel(pos, faces, gap) {
 		return
 	}
+	s.faceContacts(pos, pinned, faces, gap)
+}
+
+func (s *Solver) faceContacts(pos []V, pinned []bool, faces [][3]int, gap float32) {
 	// Use typical edge size for the triangle grid, independent of the
 	// thickness. A thin sail can have hundreds of thicknesses per edge.
 	var sum float32
@@ -165,15 +213,23 @@ func closest(p, a, b, c V) V {
 	return scale(V{va, vb, vc}, 1/(va+vb+vc))
 }
 
-func faceContact(pos []V, pinned []bool, i int, f [3]int, gap float32) {
+func faceOverlap(pos []V, i int, f [3]int, gap float32) (n, w, d V, hit bool) {
 	a, b, c := pos[f[0]], pos[f[1]], pos[f[2]]
-	n := cross(sub(b, a), sub(c, a))
+	n = cross(sub(b, a), sub(c, a))
 	if dot(n, n) < 1e-18 {
 		return
 	}
-	w := closest(pos[i], a, b, c)
-	d := sub(pos[i], madd(madd(scale(a, w[0]), b, w[1]), c, w[2]))
+	w = closest(pos[i], a, b, c)
+	d = sub(pos[i], madd(madd(scale(a, w[0]), b, w[1]), c, w[2]))
 	if dot(d, d) >= gap*gap {
+		return
+	}
+	return n, w, d, true
+}
+
+func faceContact(pos []V, pinned []bool, i int, f [3]int, gap float32) {
+	n, w, d, hit := faceOverlap(pos, i, f, gap)
+	if !hit {
 		return
 	}
 	// Equal inverse masses for free nodes. Weight each correction by the

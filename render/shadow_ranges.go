@@ -60,15 +60,23 @@ type cameraRange struct {
 	span  gfx.IndexRange
 }
 
+// cameraBindings belongs to one physical depth or opaque pass. A direct
+// draw can select its packed instance range with firstInstance, keeping
+// the same slot-1 binding across material, mesh and pipeline changes.
+type cameraBindings struct {
+	vertices, indices, instances gfx.BufferID
+}
+
 // Only the primary depth and opaque passes use the camera row. In
 // particular, reflected views and probes can see different triangles.
-func (r *Renderer) drawCameraBatch(b batch, m *mesh, mode drawMode) {
+func (r *Renderer) drawCameraBatch(b batch, m *mesh, mode drawMode, customVertex bool, bound *cameraBindings) {
 	g := &r.shadowRanges
 	if g.active && mode == drawCulled && b.count == 1 && len(m.ranges) != 0 {
 		for _, entry := range g.camera[:g.cameraCount] {
 			if entry.first != b.first {
 				continue
 			}
+			*bound = cameraBindings{}
 			c := &r.cmds
 			r.bindShape(b, m)
 			c.SetVertexBuffer(0, m.vbuf, 0)
@@ -78,7 +86,29 @@ func (r *Renderer) drawCameraBatch(b batch, m *mesh, mode drawMode) {
 			return
 		}
 	}
-	r.drawBatch(b, m, mode)
+	// Indirect commands own their instance addressing. A custom vertex
+	// shader can also observe a batch-relative builtin(instance_index).
+	if customVertex || mode == drawLate || b.cameraSlot != 0 || (mode == drawCulled && b.job >= 0 && r.cull.active) {
+		*bound = cameraBindings{}
+		r.drawBatch(b, m, mode)
+		return
+	}
+	c := &r.cmds
+	r.bindShape(b, m)
+	if bound.vertices != m.vbuf {
+		c.SetVertexBuffer(0, m.vbuf, 0)
+		bound.vertices = m.vbuf
+	}
+	if bound.instances != r.instBuf {
+		c.SetVertexBuffer(1, r.instBuf, 0)
+		bound.instances = r.instBuf
+	}
+	if bound.indices != m.ibuf {
+		c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
+		bound.indices = m.ibuf
+	}
+	span := batchRange(b, m)
+	c.DrawIndexed(span.Count+b.extraIndices, b.count, span.First, 0, b.first)
 }
 
 func (g *shadowRanges) free(r *Renderer) {

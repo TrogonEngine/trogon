@@ -71,6 +71,13 @@ func CreateFrom(dir, name, id string) error {
 		if err := WriteModule(dir); err != nil {
 			return err
 		}
+		data, err := (ComponentSet{}).pluginList(root)
+		if err != nil {
+			return err
+		}
+		if err := createFile(root, componentList, data); err != nil {
+			return err
+		}
 	}
 	if t.screen == "" {
 		return nil

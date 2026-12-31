@@ -286,7 +286,7 @@ struct BloomPass {
 struct CasterBlock {
     // First input, lane count, batch output base, indirect record number.
     span: vec4<u32>,
-    // Index count and first index, followed by padding.
+    // Index count, first index, dense layer offset or sort count, sort header.
     draw: vec4<u32>,
 };
 

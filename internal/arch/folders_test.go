@@ -28,11 +28,12 @@ var folderImports = map[string][]string{
 	"characters":  {"animation", "core", "physics"},
 	"core":        {},
 	"diagnostics": {"core"},
-	"editor": {"animation", "assets", "characters", "core", "diagnostics", "effects", "mixer", "mods", "navigation", "physics", "playtest", "procedural", "render", "text", "worlds",
+	"editor": {"animation", "assets", "characters", "core", "diagnostics", "effects", "mixer", "mods", "motion", "navigation", "physics", "playtest", "procedural", "render", "text", "worlds",
 		orgPath + "canvas", orgPath + "gpu", orgPath + "trogon/agents/attach", orgPath + "trogon/agents/mcpstdio", orgPath + "ui"},
 	"effects":    {"core"},
 	"mixer":      {"core", orgPath + "audio"},
 	"mods":       {"core", "navigation"},
+	"motion":     {"core"},
 	"navigation": {"core"},
 	"netcode":    {"core"},
 	"physics":    {"core"},
@@ -43,8 +44,15 @@ var folderImports = map[string][]string{
 	"worlds":     {"core", "physics", "playtest", "procedural"},
 }
 
+// Keep integration dependencies out of production packages. The motion
+// surface test needs both a compiled composition and the render test harness.
+var integrationImports = map[string]string{
+	"render/motion_surface_test.go": modulePath + "/motion",
+}
+
 func TestFolderImports(t *testing.T) {
 	used := map[string]bool{}
+	usedIntegration := map[string]bool{}
 	for _, folder := range slices.Sorted(maps.Keys(folderImports)) {
 		files := 0
 		err := walkModuleGoFiles(folder, func(name string) error {
@@ -59,6 +67,10 @@ func TestFolderImports(t *testing.T) {
 					return err
 				}
 				entry, ok := folderImport(folder, imp)
+				if file := filepath.ToSlash(name); !ok && strings.HasSuffix(file, "_test.go") && integrationImports[file] == imp {
+					usedIntegration[file] = true
+					continue
+				}
 				if !ok {
 					t.Errorf("%s: %s may not import %s", filepath.ToSlash(name), folder, imp)
 				}
@@ -76,6 +88,11 @@ func TestFolderImports(t *testing.T) {
 			if !used[folder+" "+entry] {
 				t.Errorf("%s no longer imports %s; remove the entry", folder, entry)
 			}
+		}
+	}
+	for file, path := range integrationImports {
+		if !usedIntegration[file] {
+			t.Errorf("%s no longer needs the test-only import of %s", file, path)
 		}
 	}
 }
@@ -114,6 +131,11 @@ func TestFolderImportRules(t *testing.T) {
 		{"render", modulePath + "/internal/renderflags", false},
 		{"render", modulePath + "/render/internal/shadertest", true},
 		{"editor", modulePath + "/cmd/newgame", false},
+		{"editor", modulePath + "/motion", true},
+		{"motion", modulePath + "/core/contracts/gfx", true},
+		{"motion", modulePath + "/editor", false},
+		{"motion", modulePath + "/render", false},
+		{"render", modulePath + "/motion", false},
 		{"mixer", modulePath + "/mixer/audio3d/binaural", true},
 		{"mixer", orgPath + "audio", true},
 		{"playtest", orgPath + "waterworks/game", false},

@@ -14,22 +14,28 @@ import (
 
 // shapes are the previews of Compare sizes. The size menu has them too, so
 // that a click can go on at one of them.
-var shapes = []struct {
+type previewShape struct {
 	name string
 	size geometry.Size
-}{{"Phone", geometry.Sz(390, 844)}, {"Tablet", geometry.Sz(1024, 768)}, {"Desktop", geometry.Sz(1280, 720)}}
+}
+
+var shapes = []previewShape{{"Phone", geometry.Sz(390, 844)}, {"Tablet", geometry.Sz(1024, 768)}, {"Desktop", geometry.Sz(1280, 720)}}
 
 // compare shows the screen on three devices at once. Each has an editor of
 // its own that only reads, so when blocks and problems are those of its size.
 type compare struct {
 	widget.WidgetBase
-	d     *Desk
-	on    bool
-	of    *screen.File // what the previews are made of
-	views []preview
+	d        *Desk
+	on       bool
+	variants bool
+	size     geometry.Size
+	of       *screen.File // what the previews are made of
+	views    []preview
 }
 
 type preview struct {
+	shape   previewShape
+	changes int
 	ed      *designer.Editor
 	picture *image.RGBA
 	scale   float32
@@ -48,8 +54,12 @@ func newCompare(d *Desk) *compare {
 // ToggleCompare shows phone, tablet and desktop side by side, or goes back to
 // the canvas.
 func (d *Desk) ToggleCompare() {
+	d.setCompare(!d.compare.on || d.compare.variants, false)
+}
+
+func (d *Desk) setCompare(on, variants bool) {
 	d.Commit()
-	d.compare.on = !d.compare.on
+	d.compare.on, d.compare.variants = on, on && variants
 	d.compare.of, d.compare.views = nil, nil
 	d.arrange()
 	d.SetNeedsRedraw(true)
@@ -67,15 +77,27 @@ func (c *compare) Layout(_ widget.Context, l geometry.Constraints) geometry.Size
 // update makes the previews again after a change of the file.
 func (c *compare) update() {
 	f := c.d.ed.File()
-	if f == c.of && c.views != nil {
+	if f == c.of && c.views != nil && (!c.variants || c.size == c.d.ed.Size()) {
 		return
 	}
-	c.of, c.views = f, nil
-	for _, x := range shapes {
+	c.of, c.views, c.size = f, nil, c.d.ed.Size()
+	layout := shapes
+	if c.variants {
+		layout = []previewShape{{"Current", c.size}, {"Compact", c.size}, {"Spacious", c.size}}
+	}
+	for i, x := range layout {
 		o := c.d.ed.Options()
 		o.Size = x.size
-		ed := designer.NewEditor(c.d.ed.Name(), c.d.ed.Text(), o)
-		c.views = append(c.views, preview{ed: ed, bad: misfits(ed)})
+		text, changes := c.d.ed.Text(), 0
+		if c.variants && i > 0 && f != nil {
+			copy := *f
+			copy.Root = f.Root.Clone()
+			if changes = vary(copy.Root, i == 2); changes > 0 {
+				text = screen.Format(&copy)
+			}
+		}
+		ed := designer.NewEditor(c.d.ed.Name(), text, o)
+		c.views = append(c.views, preview{ed: ed, shape: x, changes: changes, bad: misfits(ed)})
 	}
 }
 
@@ -131,19 +153,19 @@ func (c *compare) Draw(_ widget.Context, canvas widget.Canvas) {
 	defer canvas.PopClip()
 	canvas.DrawRect(b, widget.Hex(0x15181D))
 	var sum float32
-	for _, x := range shapes {
-		sum += x.size.Width / x.size.Height
+	for _, v := range c.views {
+		sum += v.shape.size.Width / v.shape.size.Height
 	}
 	on := c.d.s.color("onSurface")
-	height := min((b.Width()-float32(len(shapes)+1)*previewGap)/sum, b.Height()-previewHead-previewFoot-2*previewGap)
+	height := min((b.Width()-float32(len(c.views)+1)*previewGap)/sum, b.Height()-previewHead-previewFoot-2*previewGap)
 	if height < 40 {
-		canvas.DrawText(c.d.s.t("Make the window larger to compare sizes"), b, 13, on, false, widget.TextAlignCenter)
+		canvas.DrawText(c.d.s.t("Make the window larger to compare"), b, 13, on, false, widget.TextAlignCenter)
 		return
 	}
-	x := b.Min.X + (b.Width()-sum*height-float32(len(shapes)-1)*previewGap)/2
+	x := b.Min.X + (b.Width()-sum*height-float32(len(c.views)-1)*previewGap)/2
 	y := b.Min.Y + max(previewGap, (b.Height()-height-previewHead-previewFoot)/2) + previewHead
 	for i := range c.views {
-		v, shape := &c.views[i], shapes[i]
+		v, shape := &c.views[i], c.views[i].shape
 		v.at = geometry.NewRect(float32(math.Round(float64(x))), float32(math.Round(float64(y))), height*shape.size.Width/shape.size.Height, height)
 		x += v.at.Width() + previewGap
 		k := height / shape.size.Height
@@ -152,6 +174,9 @@ func (c *compare) Draw(_ widget.Context, canvas widget.Canvas) {
 		}
 		head := geometry.NewRect(v.at.Min.X-previewGap/2, v.at.Min.Y-previewHead, v.at.Width()+previewGap, 20)
 		title := fmt.Sprintf("%s  %.0f × %.0f", shape.name, shape.size.Width, shape.size.Height)
+		if c.variants && i > 0 {
+			title = fmt.Sprintf("%s (%d)", shape.name, v.changes)
+		}
 		if canvas.MeasureText(title, rowFont, false) > head.Width() {
 			title = shape.name
 		}
@@ -181,7 +206,11 @@ func (c *compare) Draw(_ widget.Context, canvas widget.Canvas) {
 		canvas.DrawText(c.d.s.t(say), geometry.NewRect(head.Min.X, v.at.Max.Y+4, head.Width(), 18), 11, color, false, widget.TextAlignCenter)
 	}
 	foot := geometry.NewRect(b.Min.X, b.Max.Y-30, b.Width(), 20)
-	canvas.DrawText(c.d.s.t("Click a widget to select it and change it on the right. Double-click a screen to edit at that size."), foot, rowFont, on.WithAlpha(.7), false, widget.TextAlignCenter)
+	hint := "Click a widget to select it and change it on the right. Double-click a screen to edit at that size."
+	if c.variants {
+		hint = "Double-click a design to keep it. Choose Current to cancel."
+	}
+	canvas.DrawText(c.d.s.t(hint), foot, rowFont, on.WithAlpha(.7), false, widget.TextAlignCenter)
 }
 
 func (v *preview) shown(r geometry.Rect) geometry.Rect {
@@ -201,7 +230,13 @@ func (c *compare) Event(_ widget.Context, ev event.Event) bool {
 			continue
 		}
 		if twice {
-			c.d.ed.SetDevice(designer.Device{Pixels: shapes[i].size, Scale: 1})
+			if c.variants {
+				if err := c.d.applyVariation(i); err != nil {
+					c.d.ed.Say(sentence(err))
+				}
+				return true
+			}
+			c.d.ed.SetDevice(designer.Device{Pixels: v.shape.size, Scale: 1})
 			c.d.ToggleCompare()
 			return true
 		}

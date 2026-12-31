@@ -221,7 +221,7 @@ func (l *Log) Scan(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := l.look(root, p, first); err != nil {
+		if err := l.look(root, p, first, false); err != nil {
 			return err
 		}
 	}
@@ -251,10 +251,10 @@ func (l *Log) Update(paths []string) error {
 	defer root.Close()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.update(root, paths)
+	return l.update(root, paths, false)
 }
 
-func (l *Log) update(root *os.Root, paths []string) error {
+func (l *Log) update(root *os.Root, paths []string, restoring bool) error {
 	if l.err != nil {
 		return l.err
 	}
@@ -264,7 +264,7 @@ func (l *Log) update(root *os.Root, paths []string) error {
 		needed = l.store.current
 	}
 	for _, p := range paths {
-		if err := l.look(root, p, false); err != nil {
+		if err := l.look(root, p, false, restoring); err != nil {
 			return err
 		}
 	}
@@ -278,7 +278,7 @@ func (l *Log) update(root *os.Root, paths []string) error {
 		}
 		slices.Sort(left)
 		for _, p := range left {
-			if err := l.look(root, p, false); err != nil {
+			if err := l.look(root, p, false, restoring); err != nil {
 				return err
 			}
 		}
@@ -291,18 +291,32 @@ func (l *Log) update(root *os.Root, paths []string) error {
 
 // look compares the file at p with what is known of it. A base file is part
 // of the state the history starts from, and gives no record.
-func (l *Log) look(root *os.Root, p string, base bool) error {
+func (l *Log) look(root *os.Root, p string, base, restoring bool) error {
 	if !fs.ValidPath(p) || p == "." || ignored(p) {
 		return nil
 	}
-	info, err := root.Lstat(p)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		// Unreadable: nothing to record. But it is gone if a parent is.
-		if dir, derr := root.Stat(path.Dir(p)); derr == nil && dir.IsDir() {
-			return nil
+	for range 3 {
+		info, err := root.Lstat(p)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			// Unreadable: nothing to record. But it is gone if a parent is.
+			if dir, derr := root.Stat(path.Dir(p)); derr == nil && dir.IsDir() {
+				return nil
+			}
+			info = nil
 		}
-		info = nil
+		if err := l.observe(root, p, base, info); !errors.Is(err, errFileChanging) {
+			return err
+		}
 	}
+	// Watchers will report another change. A restore must never overwrite a
+	// file whose current contents could not be captured for undo.
+	if restoring {
+		return fmt.Errorf("%w: %q is still changing", ErrConflict, p)
+	}
+	return nil
+}
+
+func (l *Log) observe(root *os.Root, p string, base bool, info fs.FileInfo) error {
 	old := l.known[p]
 	var now file
 	if info != nil && info.Mode().IsRegular() {
@@ -315,10 +329,10 @@ func (l *Log) look(root *os.Root, p string, base bool) error {
 		return nil
 	}
 	if now.exists && l.store != nil {
-		hash, err := l.put(root, p, now.size, !base)
+		hash, err := l.put(root, p, now, !base)
 		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return nil // gone again: the watcher will say so
+		case errors.Is(err, errFileChanging), errors.Is(err, fs.ErrNotExist):
+			return errFileChanging
 		case err != nil:
 			l.cfg.Logger.Warn("file history: contents not kept", "path", p, "err", err)
 		}
@@ -358,8 +372,11 @@ func (l *Log) keep(root *os.Root, p string, now file) error {
 	if l.store == nil || l.known[p].hash != "" || now.size > l.cfg.MaxFile || now.size > l.cfg.MaxBytes-l.store.current {
 		return nil
 	}
-	hash, err := l.put(root, p, now.size, true)
+	hash, err := l.put(root, p, now, true)
 	if err != nil {
+		if errors.Is(err, errFileChanging) {
+			return err
+		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			l.cfg.Logger.Warn("file history: contents not kept", "path", p, "err", err)
 		}
@@ -684,7 +701,7 @@ func (l *Log) Restore(seq uint64, dir string, limit int, dry bool) ([]Record, er
 		}
 	}
 	paths := slices.Sorted(maps.Keys(touched))
-	if err := l.update(root, paths); err != nil {
+	if err := l.update(root, paths, true); err != nil {
 		return nil, err
 	}
 	// The update may have dropped old changes or kept more contents.
@@ -747,7 +764,7 @@ func (l *Log) Restore(seq uint64, dir string, limit int, dry bool) ([]Record, er
 			break
 		}
 	}
-	if err := l.update(root, changed); err != nil {
+	if err := l.update(root, changed, true); err != nil {
 		return nil, errors.Join(failed, err)
 	}
 	var done []Record

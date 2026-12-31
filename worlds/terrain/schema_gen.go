@@ -43,6 +43,7 @@ func (Terrain) Schema() core.ComponentSchema {
 			{ID: 9, Name: "path_z", Kind: core.KindInt, Class: core.Authored, Bits: 32, Unit: "m", Doc: "PathZ is where a raised path runs along X, from end to end."},
 			{ID: 10, Name: "path_height", Kind: core.KindInt, Class: core.Authored, Min: 1, HasMin: true, Bits: 32, Unit: "cm", Doc: "PathHeight is the height of that path."},
 			{ID: 11, Name: "props", Kind: core.KindUint, Class: core.Runtime, Doc: "Props names the set of road props that was placed in the world, or is"},
+			{ID: 12, Name: "landscape", Kind: core.KindArray, Element: core.KindText, MaxItems: 2048, Class: core.Authored, Doc: "Landscape holds ordered edits after Config.Landscape. Use EncodeLandscape and DecodeLandscape."},
 		},
 	}
 }
@@ -73,6 +74,8 @@ func (c *Terrain) GetField(id core.FieldID) (core.Value, bool) {
 		return core.IntValue(int64(c.PathHeight)), true
 	case 11:
 		return core.UintValue(c.Props), true
+	case 12:
+		return core.ArrayValue(schemagenTypedArray(c.Landscape, core.KindText)), true
 	}
 	return core.Value{}, false
 }
@@ -175,6 +178,16 @@ func (c *Terrain) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Props = v.Uint()
 		return nil
+	case 12:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("worlds.terrain", id, core.KindArray, v)
+		}
+		f := core.FieldSchema{ID: 12, Name: "landscape", Kind: core.KindArray, Element: core.KindText, MaxItems: 2048, Class: core.Authored}
+		if err := f.ValidateValue(v); err != nil {
+			return err
+		}
+		c.Landscape = v.Array()
+		return nil
 	}
 	return core.UnknownField("worlds.terrain", id)
 }
@@ -189,6 +202,12 @@ func (c *Terrain) RestoreField(id core.FieldID, v core.Value) error {
 			return core.KindMismatch("worlds.terrain", id, core.KindUint, v)
 		}
 		c.Layer = uint32(v.Uint())
+		return nil
+	case 12:
+		if v.Kind() != core.KindArray {
+			return core.KindMismatch("worlds.terrain", id, core.KindArray, v)
+		}
+		c.Landscape = v.Array()
 		return nil
 	}
 	return c.SetField(id, v)
@@ -210,6 +229,7 @@ func (c *Terrain) HashState(h *core.StateHasher) {
 	h.Value(core.IntValue(int64(c.PathZ)))
 	h.Value(core.IntValue(int64(c.PathHeight)))
 	h.Value(core.UintValue(c.Props))
+	h.Value(core.ArrayValue(schemagenTypedArray(c.Landscape, core.KindText)))
 }
 
 // AppendState appends the fields of Terrain whose class is in classes to dst,
@@ -249,6 +269,9 @@ func (c *Terrain) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Runtime) {
 		dst = core.AppendField(dst, 11, core.UintValue(c.Props))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 12, core.ArrayValue(schemagenTypedArray(c.Landscape, core.KindText)))
+	}
 	return dst
 }
 
@@ -262,7 +285,7 @@ func (c *Terrain) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10:
+		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12:
 			class = core.Authored
 		case 11:
 			class = core.Runtime
@@ -355,4 +378,13 @@ func (c *Focus) DecodeState(src []byte, classes core.ClassMask) error {
 		}
 	}
 	return d.Err()
+}
+
+// schemagenTypedArray returns a, or the typed empty array when a is the zero
+// handle, so a component's zero value holds valid empty arrays.
+func schemagenTypedArray(a core.Array, element core.ValueKind) core.Array {
+	if a == (core.Array{}) {
+		a, _ = core.NewArray(element, nil)
+	}
+	return a
 }

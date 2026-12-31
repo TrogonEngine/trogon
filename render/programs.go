@@ -394,6 +394,9 @@ func builtinPrograms() []builtinProgram {
 		{particleDepthShader, "particle_depth.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.frame, l.aoPass}
 		}, false, nil},
+		{particleResolveShader, "particle_resolve.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
+			return []gfx.BindGroupLayoutID{l.frame, l.airFilterPass}
+		}, false, []string{"QUARTER"}},
 		{capsuleShader, "capsule_shadow.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.frame, l.aoPass}
 		}, false, nil},

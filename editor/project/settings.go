@@ -18,6 +18,7 @@ import (
 
 	"github.com/trogonengine/trogon/assets/bake/vfs"
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/editor/project/module"
 )
 
@@ -26,6 +27,7 @@ const SettingsFile = "trogon.project.json"
 // Settings are shared with the project. Studio interprets only an allowlist
 // of editor overrides. A game can use the player defaults via project/launch.
 type Settings struct {
+	Geometry        assets.GeometryRules     `json:"geometry_rules,omitempty"`
 	DisabledPlugins []string                 `json:"disabled_plugins,omitempty"`
 	Modules         module.Values            `json:"modules,omitempty"`
 	Platforms       map[string]module.Values `json:"platforms,omitempty"`
@@ -165,6 +167,9 @@ func ValidTarget(name string) bool { return targetOS.MatchString(name) }
 
 // Validate checks runtime bounds without requiring source files on disk.
 func (s Settings) Validate() error {
+	if err := s.Geometry.Validate(); err != nil {
+		return err
+	}
 	seen := make(map[string]bool)
 	for _, id := range s.DisabledPlugins {
 		if !ValidPluginID(id) || seen[id] {

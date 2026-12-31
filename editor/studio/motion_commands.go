@@ -8,7 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/trogon/editor/motion"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/motion"
 )
 
 func (m *motionDesk) rows(string) []sheetRow {
@@ -146,6 +147,7 @@ func (m *motionDesk) rows(string) []sheetRow {
 	edit("Duplicate layer", "", func() error {
 		copy := m.active().Clone()
 		copy.Locked = false
+		copy.Parameter = ""
 		m.index++
 		m.doc.Layers = slices.Insert(m.doc.Layers, m.index, copy)
 		return nil
@@ -155,6 +157,48 @@ func (m *motionDesk) rows(string) []sheetRow {
 		note := map[string]string{"text": "One line", "box": "Width and height", "path": "Polygon XY pairs in canvas pixels", "image": "Project PNG path, e.g. assets/logo.png"}[kind]
 		ask("Add "+kind, note, "", func(v string) error { return m.addLayer(kind, v) })
 	}
+	heading("Game playback")
+	if !l.Locked {
+		row("Layer parameter", l.Parameter, func() {
+			m.ask("Layer parameter", "Unique name for the game. Clear it to remove the parameter.", l.Parameter, func(v string) error {
+				return m.change(func() error { m.active().Parameter = strings.TrimSpace(v); return nil })
+			})
+		})
+	}
+	cue := m.doc.EventAt(m.frame)
+	row("Event at this frame", cue, func() {
+		m.ask("Event at this frame", "Name sent when the game reaches this frame. Clear it to remove the event.", cue, func(v string) error {
+			return m.change(func() error { return m.doc.SetEvent(m.frame, strings.TrimSpace(v)) })
+		})
+	})
+	if len(m.doc.Events) > 0 {
+		next := m.doc.Events[0]
+		for _, ev := range m.doc.Events {
+			if ev.Frame > m.frame {
+				next = ev
+				break
+			}
+		}
+		row("Next event", fmt.Sprintf("%s   ·   %d", next.Name, next.Frame), func() { m.seek(next.Frame) })
+	}
+	ask("Publish for game", "Write motion/<name>.motion for Go preview and builds. Use a new name for a copy.", m.asset.Name(), func(v string) error {
+		if err := m.asset.Publish(m.e.root, strings.TrimSpace(v), m.doc); err != nil {
+			return err
+		}
+		m.e.status = "Published motion/" + m.asset.Name() + ".motion"
+		return nil
+	})
+	ask("Open game composition", "Enter a name from motion/. Undo restores the current canvas.", m.asset.Name(), func(v string) error {
+		a, doc, err := project.OpenMotion(m.e.root, strings.TrimSpace(v))
+		if err != nil {
+			return err
+		}
+		if err := m.change(func() error { m.doc = doc; m.frame, m.index = 0, 0; return nil }); err != nil {
+			return err
+		}
+		m.asset = a
+		return nil
+	})
 	heading("Canvas and export")
 	ask("Canvas settings", "Width  height  fps  total frames. Existing positions stay in pixels.", fmt.Sprintf("%d %d %d %d", m.doc.Width, m.doc.Height, m.doc.FPS, m.doc.Frames), m.settings)
 	row("Undo", "Ctrl+Z", func() { m.restore(false) })

@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/render/null"
 )
 
-func pagedSpotScene(t *testing.T, r *Renderer, count int) *gfx.FramePacket {
+func pagedSpotScene(t testing.TB, r *Renderer, count int) *gfx.FramePacket {
 	t.Helper()
 	p := shadowScene(t, r, 1)
 	p.Sun.Shadows = false

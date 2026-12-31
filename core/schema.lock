@@ -2416,6 +2416,131 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 53,
+      "name": "gameplay.material_response",
+      "package": "github.com/trogonengine/trogon/core/gameplay",
+      "go_type": "MaterialResponse",
+      "version": 1,
+      "fingerprint": "a737e6d29cd46e2e",
+      "fields": [
+        {
+          "id": 1,
+          "name": "input",
+          "kind": "uint",
+          "class": "authored",
+          "enum": "value|signal|interaction|flag"
+        },
+        {
+          "id": 2,
+          "name": "value",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "channel",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "ticks",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "tint",
+          "kind": "vec4",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 6,
+          "name": "material",
+          "kind": "uuid",
+          "class": "authored",
+          "reference": "asset:material"
+        },
+        {
+          "id": 7,
+          "name": "threshold",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "pending",
+          "kind": "bool",
+          "class": "runtime"
+        },
+        {
+          "id": 9,
+          "name": "remaining",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 10,
+          "name": "active",
+          "kind": "bool",
+          "class": "runtime"
+        },
+        {
+          "id": 11,
+          "name": "base_tint",
+          "kind": "vec4",
+          "class": "runtime"
+        },
+        {
+          "id": 12,
+          "name": "base_material",
+          "kind": "uuid",
+          "class": "runtime"
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "name": "gameplay.animation",
+      "package": "github.com/trogonengine/trogon/core/gameplay",
+      "go_type": "Animation",
+      "version": 1,
+      "fingerprint": "7cf6434e943475fe",
+      "fields": [
+        {
+          "id": 1,
+          "name": "clip",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "elapsed",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 4,
+          "name": "ping_pong",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "target",
+          "kind": "text",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }

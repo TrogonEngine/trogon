@@ -131,6 +131,7 @@ func (e *studio) snapMenu(at image.Point) {
 	items := []popupItem{
 		{action{label: "Snap to steps", icon: "grid-snap", mark: o.GridSnap}, set(func(s *Settings) { s.GridSnap = !o.GridSnap })},
 		{action{label: "Snap to corners of objects", icon: "selection", mark: o.SnapObjects}, set(func(s *Settings) { s.SnapObjects = !o.SnapObjects })},
+		{action{label: "Snap mesh vertices", icon: "move-tool", off: e.canSnapVertices() != nil}, e.snapVertices},
 	}
 	step := o.SnapCM
 	if step == 0 {

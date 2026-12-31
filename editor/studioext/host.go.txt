@@ -1,0 +1,15 @@
+package main
+
+import (
+ "github.com/trogonengine/trogon/editor/studio/standalone"
+ "github.com/trogonengine/trogon/editor/studioext"
+ @imports@
+)
+
+func main() {
+ standalone.Main([]studioext.Source{
+ @sources@
+ },
+ @plugins@
+ )
+}

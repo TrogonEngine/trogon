@@ -19,6 +19,7 @@ import (
 	"github.com/trogonengine/trogon/editor/internal/framepipe"
 	"github.com/trogonengine/trogon/editor/preview/control"
 	"github.com/trogonengine/trogon/editor/preview/gotool"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // Drain even a noisy child without retaining unbounded logs.
@@ -79,6 +80,9 @@ type game struct {
 
 func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RGBA, Status, error) {
 	var status Status
+	if err := project.SyncComponents(cfg.Project); err != nil {
+		return nil, nil, status, err
+	}
 	dir, err := os.MkdirTemp("", "trogon-game-*")
 	if err != nil {
 		return nil, nil, status, err
@@ -132,8 +136,8 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	cmd.Dir = cfg.Project
 	cmd.Env = append(cmd.Environ(), "TROGON_SCENE="+cfg.Scene,
 		"TROGON_TRAIN_PGO="+cfg.TrainPGO, "TROGON_LIVE_FUNCTIONS="+cfg.LiveFunctions, "TROGON_LIVE_HOST_PACKAGES="+manifest)
-	if os.Getenv("TROGON_GO") != "" {
-		cmd.Env = append(cmd.Env, "TROGON_GO="+gotool.Path())
+	if tool := gotool.Path(); tool != "go" {
+		cmd.Env = append(cmd.Env, "TROGON_GO="+tool)
 	}
 	if cfg.Snapshot != nil {
 		cmd.Env = append(cmd.Env, "TROGON_SNAPSHOT="+stage)

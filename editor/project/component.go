@@ -84,6 +84,11 @@ func NewComponent(dir, name string) (string, error) {
 			return "", errors.Join(err, root.RemoveAll(folder))
 		}
 	}
+	if managedComponents(root) {
+		if err := SyncComponents(dir); err != nil {
+			return file, fmt.Errorf("created %s but could not update starter: %w", file, err)
+		}
+	}
 	return file, nil
 }
 

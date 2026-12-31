@@ -71,6 +71,40 @@ func planeSpheres(mask []byte, s Spheres, p Plane, radiusScale float32) {
 	}
 }
 
+// Keep four input vectors live across the planes. A rejected group of
+// eight needs no more work for this projection. As in planeSpheres the
+// products are rounded separately, including at exact contact.
+func frustumBlocks(mask []byte, s Spheres, f *SphereFrustum) {
+	xs, ys, zs, rs := s.X, s.Y, s.Z, s.Radius
+	n := len(xs)
+	if len(ys) != n || len(zs) != n || len(rs) != n || uint(f.count) > uint(len(f.planes)) {
+		panic("vec: invalid frustum inputs")
+	}
+	ys, zs, rs = ys[:n:n], zs[:n:n], rs[:n:n]
+	planes := f.planes[:f.count]
+	for i := 0; i <= n-8; i += 8 {
+		if i/8 >= len(mask) {
+			panic("vec: short sphere mask")
+		}
+		x := archsimd.LoadFloat32x8(xs[i : i+8])
+		y := archsimd.LoadFloat32x8(ys[i : i+8])
+		z := archsimd.LoadFloat32x8(zs[i : i+8])
+		r := archsimd.LoadFloat32x8(rs[i : i+8])
+		visible := uint8(255)
+		for j, p := range planes {
+			d := x.Mul(archsimd.BroadcastFloat32x8(p.X))
+			d = d.Add(y.Mul(archsimd.BroadcastFloat32x8(p.Y)))
+			d = d.Add(z.Mul(archsimd.BroadcastFloat32x8(p.Z))).Add(archsimd.BroadcastFloat32x8(p.D))
+			limit := r.Mul(archsimd.BroadcastFloat32x8(f.scales[j]))
+			visible &^= d.Less(limit).ToBits()
+			if visible == 0 {
+				break
+			}
+		}
+		mask[i/8] = visible
+	}
+}
+
 func cullBoxes(mask []uint32, planes []Plane, boxes AABBs) int {
 	for i := range mask {
 		mask[i] = 1

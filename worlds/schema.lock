@@ -7,7 +7,7 @@
       "package": "github.com/trogonengine/trogon/worlds/terrain",
       "go_type": "Terrain",
       "version": 1,
-      "fingerprint": "0270b690a8e75664",
+      "fingerprint": "0114fe0700644e9a",
       "fields": [
         {
           "id": 1,
@@ -75,6 +75,14 @@
           "name": "props",
           "kind": "uint",
           "class": "runtime"
+        },
+        {
+          "id": 12,
+          "name": "landscape",
+          "kind": "array",
+          "class": "authored",
+          "element": "text",
+          "max_items": 2048
         }
       ]
     },

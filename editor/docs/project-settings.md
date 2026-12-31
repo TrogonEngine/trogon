@@ -312,6 +312,8 @@ The quality buttons set the following starting values. Adjust individual choices
 
 ### Enable or disable an optional Studio plugin
 
+To install or change the version of a plugin in standalone Studio, use [Manage Go extensions](getting-started.md#manage-go-extensions). The controls below select which linked plugins participate in the project.
+
 In an embedded host, pass trusted add-ons through `studio.Config.OptionalPlugins`. Use `Config.Plugins` for required extensions. The Distribute example demonstrates the optional registration on a temporary copy of the project.
 
 Open **Project settings → Modules → Plugins**. Change the selection, inspect it in **Review**, then choose **Apply** and reopen Studio. If disabling a provider would leave a required capability unavailable, Studio explains the dependency and keeps the saved file unchanged. Changes apply to all setups. A disabled plugin's stored settings survive while it is absent.

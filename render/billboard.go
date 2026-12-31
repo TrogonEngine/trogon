@@ -70,7 +70,7 @@ func quadLayout() []gfx.VertexBufferLayout {
 // first, so that errors keep the author's line numbers.
 func (r *Renderer) particleProgram(name, surface string) *gfx.ShaderProgram {
 	return &gfx.ShaderProgram{
-		Name: name, WGSL: surface + "\n#include \"particle_3d.wgsl\"\n", Features: []string{"LIT", "PARTICLE_MEASURE"},
+		Name: name, WGSL: surface + "\n#include \"particle_3d.wgsl\"\n", Features: []string{"LIT", "PARTICLE_MEASURE", "PARTICLE_DIRECTIONAL", "PARTICLE_AMBIENT", "SPRITE_LOW", "SPRITE_QUARTER"},
 		VertexEntry: "vs_main", FragmentEntry: "fs_main",
 		BindGroupLayouts: []gfx.BindGroupLayoutID{r.lay.frame, r.lay.litPass, r.lay.particleLook, r.lay.particleScene},
 		VertexLayouts:    [][]gfx.VertexBufferLayout{quadLayout()},
@@ -133,6 +133,7 @@ func (r *Renderer) addParticleProgram(p *gfx.ShaderProgram) error {
 // quadRun is a range of a view's sorted billboards that draw with one
 // pipeline and one texture.
 type quadRun struct {
+	scale       gfx.ParticleResolution
 	key         gfx.PipelineKey
 	look        gfx.BindGroupID // the texture's group, particle_look.wgsl
 	view        int
@@ -158,7 +159,16 @@ func (r *Renderer) lookKey(l *gfx.ParticleLook) gfx.PipelineKey {
 	if p, ok := r.particles[l.Shader]; ok {
 		program = p.colour
 	}
-	return r.sceneKey(particleKey(program, l.Light > 0, l.Blend), false)
+	key := particleKey(program, l.Light > 0, l.Blend)
+	if l.Light > 0 {
+		switch l.Lighting {
+		case gfx.ParticleDirectional:
+			key.Features |= 4
+		case gfx.ParticleAmbient:
+			key.Features |= 8
+		}
+	}
+	return r.sceneKey(key, false)
 }
 
 // PrewarmParticleLooks builds the billboard pipelines used by these looks
@@ -170,9 +180,29 @@ func (r *Renderer) PrewarmParticleLooks(looks ...gfx.ParticleLook) error {
 	}
 	keys := make([]gfx.PipelineKey, 0, len(looks))
 	for i := range looks {
-		key := r.lookKey(&looks[i])
-		if !slices.Contains(keys, key) {
-			keys = append(keys, key)
+		look := looks[i]
+		for lighting := gfx.ParticleAllLights; lighting <= gfx.ParticleAmbient; lighting++ {
+			if looks[i].Lighting == gfx.ParticleAdaptiveLights {
+				look.Lighting = lighting
+			} else if lighting != 0 {
+				break
+			}
+			key := r.lookKey(&look)
+			if !r.msaa() {
+				for _, scale := range []gfx.ParticleResolution{gfx.ParticleHalf, gfx.ParticleQuarter} {
+					if look.Resolution == scale || look.Resolution == gfx.ParticleAdaptive {
+						low, resolve := reducedKeys(key, scale)
+						for _, k := range []gfx.PipelineKey{low, resolve} {
+							if !slices.Contains(keys, k) {
+								keys = append(keys, k)
+							}
+						}
+					}
+				}
+			}
+			if !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
 		}
 	}
 	return r.cache.Prewarm(append(keys, fullscreenKey(particleDepthShader, 0, hdrFormat))...)
@@ -284,7 +314,7 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 		}
 		slices.SortFunc(r.quadOrder, compareQuads)
 		var last, slot uint32
-		var litSplat bool
+		var litSplat, splat bool
 		var cloud gfx.TextureID
 		var look gfx.ParticleLook
 		for k, d := range r.quadOrder {
@@ -313,10 +343,11 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 				saved += instanceStride - 4
 				continue
 			}
-			if k == 0 || q.Look != last || cloud != 0 || litSplat != (q.GaussianMaterial != 0) {
+			if k == 0 || q.Look != last || cloud != 0 || litSplat != (q.GaussianMaterial != 0) || splat != (q.GaussianDepth > 0) {
+				splat = q.GaussianDepth > 0
 				cloud = 0
 				litSplat = q.GaussianMaterial != 0
-				last, look = q.Look, lookOf(p, q)
+				last, look = q.Look, r.looks.quality(p, j, q.Look)
 				if litSplat {
 					look.Light = 1
 				}
@@ -325,8 +356,15 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 				if look.Soft > 0 && slot > 0 {
 					r.looks.soft[j] = true
 				}
-				if key := r.lookKey(&look); k == 0 || key != r.quadRuns[len(r.quadRuns)-1].key || group != r.quadRuns[len(r.quadRuns)-1].look {
-					r.quadRuns = append(r.quadRuns, quadRun{key: key, look: group, view: j, first: uint32(count), compacted: saved})
+				scale := look.Resolution
+				if splat || r.msaa() {
+					scale = gfx.ParticleFull
+				}
+				if scale != gfx.ParticleFull {
+					r.looks.soft[j] = true
+				}
+				if key := r.lookKey(&look); k == 0 || key != r.quadRuns[len(r.quadRuns)-1].key || group != r.quadRuns[len(r.quadRuns)-1].look || scale != r.quadRuns[len(r.quadRuns)-1].scale {
+					r.quadRuns = append(r.quadRuns, quadRun{key: key, look: group, view: j, first: uint32(count), compacted: saved, scale: scale})
 				}
 			}
 			r.quadRuns[len(r.quadRuns)-1].size++
@@ -381,22 +419,22 @@ func (p quadPass) Encode(ctx *gfx.PassContext) error {
 			return err
 		}
 	}
-	c := ctx.Cmds
-	c.BeginPass(p.r.viewPass(ctx))
-	defer c.EndPass()
-	c.SetBindGroup(0, ctx.FrameGroup)
-	c.SetBindGroup(1, p.r.blendedGroup(t, t.litGroup))
-	c.SetBindGroup(3, p.r.looks.sceneGroup(t))
+	batch := spriteBatch{r: p.r, ctx: ctx}
+	defer batch.end()
 	base := len(p.r.order)
 	for _, run := range p.r.quadRuns {
 		if run.view != ctx.ViewIndex {
 			continue
 		}
+		key, err := batch.begin(run.key, run.scale)
+		if err != nil {
+			return err
+		}
+		run.key = key
 		if err := p.r.drawQuads(ctx, &run, base+int(run.first), run.size); err != nil {
 			return err
 		}
 	}
-	ctx.ColorLoad, ctx.DepthLoad = gfx.LoadKeep, gfx.LoadKeep
 	return nil
 }
 

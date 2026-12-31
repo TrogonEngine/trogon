@@ -198,6 +198,35 @@ func TestSceneStreamingSwitchAndResidency(t *testing.T) {
 	if p.pending != 0 || len(packet.Instances) < 2 {
 		t.Fatal("mesh pages did not settle", p.pending, len(packet.Instances))
 	}
+	id := assets.GUID(mesh)
+	p.cfg.GeometrySource = func(assets.GUID) string { return "props/room.glb" }
+	cut := p.GeometrySelection(id, 0, nil)
+	p.SetGeometryView(GeometryView{Debug: geometrypages.Debug{Colour: geometrypages.ByPage, Freeze: true}})
+	draw()
+	if len(cut) < 2 || packet.Instances[0].Color == packet.Instances[1].Color || len(p.GeometrySelection(id, 0, nil)) != len(cut) {
+		t.Fatal("cluster inspection")
+	}
+	p.SetGeometryView(GeometryView{Original: true})
+	draw()
+	if len(packet.Instances) != 1 || p.meshes[mesh].stream != nil {
+		t.Fatal("compare original")
+	}
+	p.SetGeometryView(GeometryView{})
+	rules := assets.GeometryRules{{Folder: "props", Disabled: true}}
+	if err := p.SetGeometryRules(rules); err != nil {
+		t.Fatal(err)
+	}
+	draw()
+	if p.meshes[mesh].stream != nil {
+		t.Fatal("ignored folder rule")
+	}
+	if err := p.SetGeometryRules(append(rules, assets.GeometryRule{Mesh: id, PageKiB: 32, PixelError: .75, DetailSlots: 4})); err != nil {
+		t.Fatal(err)
+	}
+	draw()
+	if p.meshes[mesh].stream == nil {
+		t.Fatal("ignored mesh override")
+	}
 	if err := r.SetGraphicsFeatures(false, false, true); err != nil {
 		t.Fatal(err)
 	}

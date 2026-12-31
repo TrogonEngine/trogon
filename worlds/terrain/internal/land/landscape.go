@@ -8,13 +8,30 @@ import (
 	"github.com/trogonengine/trogon/worlds"
 )
 
+// BrushBudget bounds rasterization work across all enabled strokes.
+const BrushBudget int64 = 4 << 20
+
+func segmentSteps(b, c procedural.Point) int32 {
+	return 2 * max(1, b.X-c.X, c.X-b.X, b.Z-c.Z, c.Z-b.Z)
+}
+
+// StrokeCost counts the brush samples visited for a validated stroke.
+func StrokeCost(s worlds.Stroke) int64 {
+	n := int64(1)
+	for i := 1; i < len(s.Points); i++ {
+		n += int64(segmentSteps(s.Points[i-1], s.Points[i]))
+	}
+	width := int64(2*s.Radius + 1)
+	return n * width * width
+}
+
 // Compile the layer stack once. Sampling a shared patch border must not
 // depend on edit order within a single brush stroke or worker scheduling.
 func (l *Land) sculpt(strokes []worlds.Stroke) error {
 	l.paint = make(map[procedural.Cell]worlds.PaintedSample)
 	planted := map[procedural.Cell]string{}
 	var order []procedural.Cell
-	budget := 4 << 20
+	budget := BrushBudget
 	for i, s := range strokes {
 		if s.Disabled {
 			continue
@@ -27,6 +44,10 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 				return fmt.Errorf("terrain stroke %d outside limits", i)
 			}
 		}
+		budget -= StrokeCost(s)
+		if budget < 0 {
+			return fmt.Errorf("terrain brush exceeds work budget")
+		}
 		// Rasterize centreline splines with integer Catmull-Rom interpolation.
 		// Only the nearest centre sample influences each point of a stroke.
 		type hit struct{ dist, height int32 }
@@ -34,10 +55,6 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 		var cells []procedural.Cell
 		radius := s.Radius
 		dab := func(p procedural.Point) error {
-			budget -= int((2*radius + 1) * (2*radius + 1))
-			if budget < 0 {
-				return fmt.Errorf("terrain brush exceeds work budget")
-			}
 			for dz := -radius; dz <= radius; dz++ {
 				for dx := -radius; dx <= radius; dx++ {
 					dist := dx*dx + dz*dz
@@ -64,7 +81,7 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 		}
 		for j := 1; j < len(s.Points); j++ {
 			a, b, c, d := s.Points[max(0, j-2)], s.Points[j-1], s.Points[j], s.Points[min(j+1, len(s.Points)-1)]
-			n := 2 * max(1, b.X-c.X, c.X-b.X, b.Z-c.Z, c.Z-b.Z)
+			n := segmentSteps(b, c)
 			for k := int32(1); k <= n; k++ {
 				t := int64(k) * 65536 / int64(n)
 				spline := func(a, b, c, d int32) int32 {

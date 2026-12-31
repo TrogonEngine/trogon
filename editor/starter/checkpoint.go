@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/project"
@@ -120,7 +121,7 @@ func parseMark(data []byte) (*componentMark, error) {
 
 // Only hash source scenes when checkpointing is explicitly enabled. Never
 // associate a running world with a newer, manually edited scene file.
-func (g *game) sourceDigest(name string) ([sha256.Size]byte, error) {
+func (g *game) sourceDigest(name string, clips []string) ([sha256.Size]byte, error) {
 	var digest [sha256.Size]byte
 	if g.checkpoint == nil {
 		return digest, nil
@@ -133,6 +134,23 @@ func (g *game) sourceDigest(name string) ([sha256.Size]byte, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return digest, err
+	}
+	for _, clip := range clips {
+		file, err := os.OpenInRoot(g.root, filepath.Join("animations", clip+".clip"))
+		if err != nil {
+			return digest, err
+		}
+		h.Write([]byte{0})
+		io.WriteString(h, clip)
+		h.Write([]byte{0})
+		n, err := io.Copy(h, io.LimitReader(file, entity.MaxBytes+1))
+		file.Close()
+		if err != nil {
+			return digest, err
+		}
+		if n > entity.MaxBytes {
+			return digest, fmt.Errorf("animation %q exceeds 8 MiB", clip)
+		}
 	}
 	h.Sum(digest[:0])
 	return digest, nil
@@ -154,12 +172,13 @@ func (g *game) saveCheckpoint(id string) error {
 	if !ok {
 		return errors.New("no live component store")
 	}
-	digest, err := g.sourceDigest(g.scene)
+	animations, _ := w.Resource[*entity.Player]()
+	digest, err := g.sourceDigest(g.scene, animations.Names())
 	if err != nil {
 		return err
 	}
 	if digest != g.sceneDigest {
-		return errors.New("the saved scene changed since this world opened")
+		return errors.New("the saved scene or a linked animation changed since this world opened")
 	}
 	m := componentMark{
 		Scene: g.scene, World: w.Name(), Mark: id, SceneDigest: g.sceneDigest,
@@ -220,6 +239,9 @@ func (g *game) resumeCheckpoint(a *core.App, scene *project.Saved) error {
 	st, _ := world.StoreOf(w)
 	if err := world.LoadWorld(st, m.data, core.SnapshotPersist); err != nil {
 		return errors.Join(fmt.Errorf("checkpoint: %w", err), a.DestroyWorld(w))
+	}
+	if err := scene.BindAnimations(w); err != nil {
+		return errors.Join(err, a.DestroyWorld(w))
 	}
 	g.world = w
 	g.walk.pitch, g.walk.set = m.Pitch, m.PitchSet

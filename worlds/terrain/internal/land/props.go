@@ -49,6 +49,18 @@ func (l *Land) byPatch() map[procedural.Cell][]procedural.Instance {
 	return out
 }
 
+// VisitPropSites stops when visit returns false, passing each site by value.
+func (l *Land) VisitPropSites(cell procedural.Cell, visit func(procedural.Instance) bool) bool {
+	if l != nil {
+		for _, site := range l.patches[cell] {
+			if !visit(site) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // PlaceProps queues commands that leave the road props of l and no others of
 // a terrain in s; a nil l has none. With a window it places those in its
 // patches, and leaves the ones that are there up to one patch beyond, or

@@ -265,7 +265,27 @@ During Studio Play, select one object and click its script in the Inspector. **R
 
 ### Write a component
 
-**Add component → New Go component** makes `components/<name>/` in the project and opens the file. Give the component to your program with `starter.Main(<name>.New())`. After a change of its fields, run `go generate ./...`. Studio cannot show it in the Inspector, because Studio was built without it.
+**Add component → New Go component** creates `components/<name>/` and opens the source file. Select an object and choose the new component in **Add component**. Edit its values in the Inspector and save the scene.
+
+Studio reads tagged Go structs under `components/` without running project code. Save a new field and return to Studio, or run **Refresh Go components**. Keep existing field IDs, names and types stable. If a refresh fails, Studio keeps the last working fields. For defaults, use named fields with literal values in the plugin's `world.Define` call.
+
+For a group of related fields, define a record in the same package. This example needs the engine's `core` package. Pick a free component ID starting at 1000000.
+
+```go
+type Move struct {
+    Power int32      `god3:"id=1,name=power,class=authored"`
+    Times core.Array `god3:"id=2,name=times,class=authored,element=float32,items=8"`
+}
+
+//god3:component name=game.combo id=1000031 version=1
+type Combo struct {
+    Moves [2]Move `god3:"id=100,group=move,stride=10"`
+}
+```
+
+The two records fold separately in the Inspector. Their field IDs are 101 and 102, then 111 and 112. Leave enough room in each stride for every field. To use one record, write `Move` instead of `[2]Move` and omit `stride`. Use the buttons on a list to add or remove items. Click an item's number to duplicate or move it.
+
+Go preview and **Build game** generate the accessors before compiling. Starters with `game/components_gen.go` include each package's `New()` plugin automatically. A package with data alone can omit `New()` and use exported component types with zero defaults. In a custom host, register the plugin yourself with `starter.Main(mycomponent.New())`. Use Go preview to run your Go rules. For a terminal build, run `go generate ./...` after editing the generated starter's source fields.
 
 ### Play
 
@@ -451,7 +471,9 @@ Choose **Add object → Camera** to add a camera that sees what you see now. Whi
 
 Choose **Add object → Terrain**. Generated ground replaces the grid, and new objects and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
 
-The scene stores the generation settings. Use the [terrain plugin](https://github.com/TrogonEngine/trogon/tree/main/worlds) in a game to reproduce the same surface, or supply your own plugin to Studio for custom colors and trees.
+With the terrain selected, open [**Terrain layers**](../../docs/guides/studio-tools.md#terrain-layers) in the inspector. Choose **Draw road**, click a few points on the ground and choose **Back to layers**. Try a river crossing the road, then move the river earlier in the list to put the road on top. **Apply to scene** makes one undo step. Press **Ctrl+S** to save the scene.
+
+Starter games load the saved terrain automatically. Supply the same [terrain plugin configuration](../../worlds/docs/edits.md#landscape-layers) to Studio and your game for custom colors, trees and base layers.
 
 ### Generated content
 
@@ -612,6 +634,40 @@ Studio checks for disk changes before saving. The active scene stays open after 
 ## Extend it
 
 Start a custom editor with `studio.Run`. Plugins register [project settings pages](project-settings.md#register-a-plugin-page) with `extension.Settings` and commands with `extension.Commands`. Commands appear under **Extensions** and operate on the document and selection.
+
+To make a full-window tool, register an `extension.Workspace` with `extension.Workspaces(app)` during plugin Build. Each visit opens a panel with its own values, actions, optional interactive canvas and animation callback. Open **Extension workspaces** from the command search while editing a scene.
+
+### Manage Go extensions
+
+Open a project in standalone Studio, stop Play and press **Ctrl+Shift+P**. Choose **Manage Go extensions**. Use the Trogon Go fork and keep the SDK available to the builder. Review each plugin before building or opening it. Plugin code runs with the same access as Studio.
+
+1. Choose **Add local plugin** and select the folder containing its `go.mod`, or use **Add GitHub plugin** with a full path such as `github.com/team/sketchpad@v1.2.3`. Studio rejects floating versions. The plugin package lives at the module root and exports `New() core.Plugin`.
+2. Choose **Review and build**. Check the list, then select **Build Studio**. Go can download dependencies. Studio checks that the linked versions match your pins. You can cancel during compilation. A failed build leaves the current executable in place.
+3. Choose **Save and reopen** to save the session and switch executables. Studio restores your tabs, selection and camera. Choose **Stay here** to keep editing in the current build. The new executable is available under **Installed builds**.
+
+Select a plugin to **Change pinned version**, **Choose local copy** or **Remove from next build**. Removing the last plugin builds a clean Studio. **Reset to running build** discards list edits. To disable a linked plugin for one project, use [Project settings → Modules → Plugins](project-settings.md#enable-or-disable-an-optional-studio-plugin).
+
+**Rebuild Studio** compiles the current list again. For local development, choose **Reload on next change → Watch and reopen**. Studio waits for a stable save in a linked local module, rebuilds once, then reopens after three idle seconds with saved documents and Play stopped. Use **Manage Go extensions → Stop automatic reload** to cancel. Changes to Go source, native source, `go.mod` and `go.sum` are watched. Rebuild manually for embedded assets or changes outside those folders. Each reload starts a fresh process. A plugin's private in-memory state ends with the old process.
+
+To roll back, choose **Installed builds**, select a saved build by date and ID, review its sources and choose **Save and reopen**. **Use this plugin list** copies the old inputs into the editor for another build. A local folder uses its current contents when rebuilt. **Show build folder** locates the executable for direct launches. **Delete saved build** removes an inactive build and keeps your source files. The user cache holds these builds outside the project. Opening a project never selects an executable for you.
+
+### Build an extension from the command line
+
+From the SDK root, create and test the native sketchpad example, then build a separate Studio executable. Use a new directory and output name.
+
+```sh
+go run ./cmd/studioext new ../sketchpad github.com/example/sketchpad
+go run ./cmd/studioext test ../sketchpad
+go run ./cmd/studioext install ./studio-sketch ../sketchpad
+./studio-sketch -extension-report
+./studio-sketch -project /path/to/game -scene scenes/main.scene
+```
+
+The generated module exports `New() core.Plugin`. Replace the example module path with your own repository path before publishing. Use the Trogon Go fork for these commands. When working from an engine checkout, the generated `go.work` points to that checkout. The executable records its linked plugin sources, including absolute paths for local modules. Check `-extension-report` before distributing the executable. As with any Go program, package initialization runs even for a report.
+
+To install a trusted GitHub module, pass its Go path and full version in place of the local folder, for example `github.com/team/sketchpad@v1.2.3`. You can pass several modules or directories after the output name. The command uses the Go module download settings and builds a host with optional plugins. Plugin code runs in Studio with the same access as Studio. Review the code before testing or launching it.
+
+For project tools that place objects, see [Record and replay placements](../../docs/guides/studio-tools.md#record-and-replay-placements).
 
 - [Plugin tool example](../examples/distribute)
 - [Headless example](../examples/minimal/README.md#headless-scene-edit) for editing, undo, Play and saving without a window

@@ -32,8 +32,9 @@ func registerParts(a *core.App) error {
 // needs says which component works only beside another one. Adding the first
 // brings the second along, and the second stays while the first is there.
 var needs = map[string]string{
-	"physics.body": "physics.collider",
-	"gfx.impostor": "gfx.mesh_instance",
+	"gameplay.material_response": "gfx.mesh_instance",
+	"physics.body":               "physics.collider",
+	"gfx.impostor":               "gfx.mesh_instance",
 }
 
 // addable reports whether the menu offers a component. The others are for
@@ -65,6 +66,9 @@ func (e *studio) addPartMenu(at image.Point) {
 	if err := e.partsFixed(); err != nil {
 		e.fail(err)
 		return
+	}
+	if e.canNewComponent() == nil {
+		e.refreshComponents(false)
 	}
 	st, objects := e.store(), e.selectedObjects()
 	l := &listBox{hint: "Search components", none: "No component with this name", index: 0}

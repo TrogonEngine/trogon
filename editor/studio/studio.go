@@ -72,11 +72,14 @@ type Config struct {
 	Recover    bool   // reopen the last session and replay unsaved edits
 	// Plugins are composed into the app after Studio's own. One that
 	// registers an extension.Command in Build gets a button under
-	// Extensions. Use extension.Settings to add project settings pages.
+	// Extensions. Use extension.Settings for project settings pages and
+	// extension.Workspaces to add full-window tools.
 	Plugins []core.Plugin
 	// OptionalPlugins are trusted plugins the project may disable on restart.
 	// Plugins above and Studio's built-ins are always required.
 	OptionalPlugins []core.Plugin
+	// Extensions enables explicit installation and handoff in standalone Studio.
+	Extensions *ExtensionHost
 	// UpdateReady optionally receives the version prepared for the next launch.
 	// The standalone command owns the update. Embedders can leave this nil.
 	UpdateReady     <-chan string
@@ -116,6 +119,7 @@ func Run(ctx context.Context, cfg Config) error {
 	e.prefs, e.apply = cfg.Settings, cfg.ApplySettings
 	e.shared = cfg.ProjectSettings
 	e.optional = cfg.OptionalPlugins
+	e.extensions = cfg.Extensions
 	if len(e.optional) > 0 && e.shared == nil {
 		f, err := project.ReadProfile(cfg.Project, cfg.Profile)
 		if err != nil {
@@ -196,6 +200,10 @@ type studio struct {
 	liveState
 	preferences
 	filesState
+	componentSet         project.ComponentSet
+	placementRecording   *placementRecording
+	animationKeys        keyClipboard
+	componentScanPending bool
 	updateReady          <-chan string
 	updateVersion        string
 	status               string
@@ -260,6 +268,8 @@ type studio struct {
 	hearing              soundCheck
 	tester               agentTester
 	commands             *extension.Registry
+	workspaces           []extension.Workspace
+	activeWorkspace      *extension.Panel
 	assetPanel           *assetPanel
 	tree                 treeState
 	dropped              []string // files dropped on the window, waiting to be imported
@@ -268,8 +278,12 @@ type studio struct {
 	library              *library // the project's assets; nil in tests
 	plugins              []core.Plugin
 	optional             []core.Plugin
+	extensions           *ExtensionHost
+	extensionReload      *extensionReload
 	required             []core.Plugin
 	graphics             graphicsControl
+	sceneRenderer        *scenerender.Plugin
+	geometryView         scenerender.GeometryView
 	frameReport          frameReport
 	log                  *slog.Logger
 	err                  error
@@ -294,7 +308,15 @@ func (e *studio) run(ctx context.Context) error {
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.NewPlugin(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	sceneConfig := scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }}
+	if e.library.baker != nil {
+		sceneConfig.GeometrySource = e.library.baker.OutputSource
+	}
+	if e.shared != nil {
+		sceneConfig.GeometryRules = e.shared.Values.Geometry
+	}
+	renderer := scenerender.NewPlugin(sceneConfig)
+	e.sceneRenderer = renderer
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
@@ -430,6 +452,7 @@ func (e *studio) Init(a *core.App) error {
 		return err
 	}
 	e.commands = extension.Commands(a)
+	e.workspaces = extension.Workspaces(a).List()
 	if e.game.export != nil {
 		if err := e.registerExport(a); err != nil {
 			return err
@@ -554,6 +577,9 @@ func (e *studio) Build(a *core.App) error {
 		}
 		moved := false
 		for i, ev := range events {
+			if ev.Kind == core.InputFocus && ev.X != 0 {
+				post(func() { e.componentScanPending = true })
+			}
 			if ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0 {
 				post(func() { // also under a dialog
 					e.releaseOver(ev)
@@ -739,13 +765,16 @@ func (e *studio) Build(a *core.App) error {
 				return
 			}
 			e.pollCode()
+			e.pollGoComponents()
 		})
-		if e.restart != nil || e.prefs != nil {
+		if e.restart != nil || e.prefs != nil || e.extensionReload != nil {
 			hadInput := len(events) > 0 || accessInput
 			post(func() {
 				now := time.Now()
 				e.autoSave(now, hadInput)
-				if e.tryRestart(now, hadInput) {
+				if e.extensionReload != nil {
+					e.tryExtensionReload(now, hadInput)
+				} else if e.tryRestart(now, hadInput) {
 					a.RequestQuit()
 				}
 			})
@@ -826,6 +855,7 @@ func (e *studio) present(out image.Point) error {
 
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
+	e.releaseWorkspace()
 	runtimeErr := e.stopRuntimeMCP()
 	saveErr := e.endSave()
 	e.leaveCameras(true)
@@ -1258,6 +1288,7 @@ func (e *studio) advance(ticks int) {
 		defer func() { rec.samples = rec.samples[:0] }()
 	}
 	quiet := true // only the simulation changes the copy
+	materialChanged := false
 	for i := range ticks {
 		quiet = quiet && e.sim != nil && e.quiet(e.play.Store())
 		if rec != nil && (e.route.Done() || !rec.capture(rec.samples[i])) {
@@ -1285,6 +1316,9 @@ func (e *studio) advance(ticks int) {
 			e.remember()
 			e.redraw()
 			return
+		}
+		if r := e.play.Graphs; r != nil && r.MaterialChanged {
+			materialChanged = true
 		}
 		if e.runtimeMCP != nil {
 			e.runtimeMCP.profileTick(e)
@@ -1321,11 +1355,11 @@ func (e *studio) advance(ticks int) {
 		e.status = e.auditionStatus()
 	}
 	e.follow()
-	if quiet && e.showMoved() {
+	if quiet && !materialChanged && e.showMoved() {
 		e.ticked()
 		return
 	}
-	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Scripts != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
+	if materialChanged || e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Animations != nil || e.play.Scripts != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}

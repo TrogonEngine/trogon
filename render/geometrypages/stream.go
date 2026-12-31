@@ -119,6 +119,8 @@ func (q *queue) Pop() any {
 }
 
 type Stream struct {
+	debug         Debug
+	drawn         []selection
 	upcoming      []gfx.View
 	moving        bool
 	memory        residency
@@ -512,6 +514,12 @@ func (s *Stream) draw(p *gfx.FramePacket, i int, weight float32) {
 			return
 		}
 	}
+	s.drawn = append(s.drawn, selection{i, weight})
+	s.emit(p, i, weight)
+}
+
+func (s *Stream) emit(p *gfx.FramePacket, i int, weight float32) {
+	n := &s.nodes[i]
 	var shape gfx.MorphRange
 	if weight > 0 && n.linked {
 		shape = p.AddMorphs([]float32{weight})
@@ -522,6 +530,9 @@ func (s *Stream) draw(p *gfx.FramePacket, i int, weight float32) {
 		}
 		in.Mesh = n.mesh
 		in.Submesh = 0
+		if s.debug.Colour != Natural {
+			in.Color = s.colour(i, in.Color[3])
+		}
 		if in.Material == 0 {
 			in.Material = n.page.Material
 		}
@@ -632,6 +643,16 @@ func (s *Stream) appendPages(p *gfx.FramePacket, views []gfx.View, instances []g
 	if len(s.instances) == 0 {
 		s.instances = append(s.instances, gfx.Instance{Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}})
 	}
+	if s.debug.Freeze && len(s.drawn) > 0 {
+		s.collect()
+		for _, d := range s.drawn {
+			s.emit(p, d.page, d.weight)
+		}
+		st.Drawn, st.Resident = len(s.drawn)*len(s.instances), len(s.live)
+		s.report(&st)
+		return st, nil
+	}
+	s.drawn = s.drawn[:0]
 	s.models = s.models[:0]
 	for i, in := range s.instances {
 		radius := s.cfg.MotionRadius

@@ -1,6 +1,7 @@
 package scenerender
 
 import (
+	"cmp"
 	"image"
 	"math"
 	"time"
@@ -54,6 +55,7 @@ func (p *Plugin) refreshPolicy() bool {
 		return false
 	}
 	_, geo, vt := r.GraphicsFeatures()
+	geo = geo && !p.geometryView.Original
 	changed := geo != p.geometry || vt != p.virtual
 	if geo && p.capture == nil && p.geometryStats.Denied > 0 {
 		// Deferred device frees can make a rejected sibling group fit
@@ -75,8 +77,12 @@ func (p *Plugin) refreshPolicy() bool {
 	return changed
 }
 
-func (p *Plugin) pageMesh(data *gfx.MeshData) *streamedMesh {
-	if !p.geometry || len(data.Indices) < 2048*3 {
+func (p *Plugin) pageMesh(id assets.GUID, data *gfx.MeshData) *streamedMesh {
+	if !p.geometry {
+		return nil
+	}
+	rule := p.cfg.GeometryRules.Resolve(id, p.geometrySource(id))
+	if rule.Disabled || len(data.Indices)/3 < cmp.Or(rule.MinTriangles, 2048) {
 		return nil
 	}
 	ranges := data.Submeshes
@@ -89,13 +95,17 @@ func (p *Plugin) pageMesh(data *gfx.MeshData) *streamedMesh {
 	for _, sub := range ranges {
 		part := *data
 		part.Submeshes = []gfx.IndexRange{sub}
-		h, err := geometrypages.Partition(&part, 64<<10, nil)
+		h, err := geometrypages.Partition(&part, cmp.Or(rule.PageKiB, 64)<<10, nil)
 		if err != nil {
 			root.close()
 			return nil
 		}
 		refined = refined || len(h.Pages) > h.Roots
-		cfg := h.Config(len(h.Pages), 1.5)
+		slots := len(h.Pages)
+		if rule.DetailSlots > 0 {
+			slots = h.Roots + min(rule.DetailSlots, slots-h.Roots)
+		}
+		cfg := h.Config(slots, cmp.Or(rule.PixelError, 1.5))
 		cfg.GPURequests = r.Caps().Backend.DesktopCompute() && len(h.Pages) > h.Roots
 		cfg.UploadTime = 2 * time.Millisecond
 		cfg.MotionRadius = p.cfg.MotionRadius
@@ -185,6 +195,7 @@ func (p *Plugin) flushMeshes() {
 		}
 		var st geometrypages.Stats
 		var err error
+		s.stream.SetDebug(p.geometryView.Debug)
 		if len(s.packet.Views) == 0 || s.unbounded {
 			st, err = s.stream.AppendFullInstances(&s.packet, s.instances, budget)
 		} else {

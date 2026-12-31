@@ -364,6 +364,9 @@ type Billboard struct {
 // ParticleLook is how billboards are shaded. All billboards of one source
 // usually share one.
 type ParticleLook struct {
+	// Resolution and Lighting are independent. Both default to full quality.
+	Resolution ParticleResolution
+	Lighting   ParticleLighting
 	// ShadowOpacity scales alpha for soft particle shadows on surfaces.
 	// Zero disables shadows. Additive and unseen particles cast none.
 	ShadowOpacity float32

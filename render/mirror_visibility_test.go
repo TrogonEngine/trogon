@@ -47,7 +47,17 @@ func TestVulkanOceanTileParity(t *testing.T) {
 		}
 		if i == 0 {
 			p.Instances[1].ReflectInWater = false
-			if bytes.Equal(tiled.Pix, s.draw().Pix) {
+			packed := s.draw()
+			if len(s.r.casters.data) < 2*instanceStride {
+				t.Fatal("missing separated reflection runs")
+			}
+			s.r.casters.unavailable = true
+			direct := s.draw()
+			s.r.casters.unavailable = false
+			if !bytes.Equal(packed.Pix, direct.Pix) {
+				t.Fatal("packed reflection differs from separate draws")
+			}
+			if bytes.Equal(tiled.Pix, packed.Pix) {
 				t.Fatal("no reflection on visible water")
 			}
 			p.Instances[1].ReflectInWater = true

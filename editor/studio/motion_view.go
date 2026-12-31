@@ -181,6 +181,10 @@ func (m *motionDesk) paint(p painter, r image.Rectangle) {
 		x := at(k.Frame)
 		p.box(image.Rect(x-3, y-5, x+4, y+6), 2, theme.Bright, theme.Seam)
 	}
+	for _, cue := range m.doc.Events {
+		x := at(cue.Frame)
+		p.fill(image.Rect(x-2, y+8, x+3, y+13), theme.Jade)
+	}
 	x := at(m.frame)
 	p.fill(image.Rect(x-1, y-11, x+2, y+11), theme.Orange)
 	p.box(image.Rect(x-4, y-13, x+5, y-8), 2, theme.Orange, theme.Orange)

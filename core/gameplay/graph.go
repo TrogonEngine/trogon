@@ -34,10 +34,24 @@ type Script struct {
 	File core.Text `god3:"id=1,name=file,class=authored"`
 }
 
+// Animation links an object to animations/<clip>.clip in the project.
+// Play starts at frame zero on the first world tick.
+//
+//god3:component name=gameplay.animation id=54 version=1
+type Animation struct {
+	Clip     core.Text `god3:"id=1,name=clip,class=authored"`
+	Loop     bool      `god3:"id=2,name=loop,class=authored"`
+	Elapsed  uint64    `god3:"id=3,name=elapsed,class=runtime"`
+	PingPong bool      `god3:"id=4,name=ping_pong,class=authored"`
+	Target   core.Text `god3:"id=5,name=target,class=authored"`
+}
+
 // Register adds the authored gameplay components for tools and games.
 // Games can instead include Plugin in their app.
 func Register(a *core.App) error {
-	return world.Register(a, GraphType(), world.Define[Script](Script{}))
+	return world.Register(a, GraphType(), world.Define[Script](Script{}),
+		world.Define[MaterialResponse](DefaultMaterialResponse()),
+		world.Define[Animation](Animation{}))
 }
 
 // GraphType provides the same defaults to standalone simulation stores.

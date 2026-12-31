@@ -14,6 +14,9 @@ import (
 // Look is how a source's particles are shaded. The zero Look is a soft disc
 // that glows with its own colour.
 type Look struct {
+	// Resolution and Lighting select independent 3D sprite quality budgets.
+	Resolution string `json:"resolution,omitzero"` // full, half, quarter, adaptive
+	Lighting   string `json:"lighting,omitzero"`   // full, directional, ambient, adaptive
 	// Shader names one of the effect's Shaders or of [StockShaders]. Any other
 	// name must be added to the renderer by the program.
 	Shader string `json:"shader,omitzero"`
@@ -73,7 +76,41 @@ type Flipbook struct {
 // maxAtlas bounds a look's atlas columns and rows.
 const maxAtlas = 256
 
+func (l *Look) resolution() (gfx.ParticleResolution, bool) {
+	switch l.Resolution {
+	case "", "full":
+		return gfx.ParticleFull, true
+	case "half":
+		return gfx.ParticleHalf, true
+	case "quarter":
+		return gfx.ParticleQuarter, true
+	case "adaptive":
+		return gfx.ParticleAdaptive, true
+	}
+	return gfx.ParticleFull, false
+}
+
+func (l *Look) lighting() (gfx.ParticleLighting, bool) {
+	switch l.Lighting {
+	case "", "full":
+		return gfx.ParticleAllLights, true
+	case "directional":
+		return gfx.ParticleDirectional, true
+	case "ambient":
+		return gfx.ParticleAmbient, true
+	case "adaptive":
+		return gfx.ParticleAdaptiveLights, true
+	}
+	return gfx.ParticleAllLights, false
+}
+
 func (l *Look) validate() error {
+	if _, ok := l.resolution(); !ok {
+		return fmt.Errorf("resolution: unknown %q", l.Resolution)
+	}
+	if _, ok := l.lighting(); !ok {
+		return fmt.Errorf("lighting: unknown %q", l.Lighting)
+	}
 	switch {
 	case l.Blend != "" && l.Blend != Additive && l.Blend != Premultiplied && l.Blend != Unseen:
 		return fmt.Errorf("blend: unknown %q", l.Blend)
@@ -167,6 +204,8 @@ func (sys *System) AddShaders(to ...gfx.ParticleShaders) error {
 func (l *Look) index(p *gfx.FramePacket, textures func(string) gfx.TextureID) uint32 {
 	g := gfx.ParticleLook{Shader: gfx.ParticleShaderOf(l.Shader), Params: l.Params, Blend: l.blend(), Light: l.Light, Scatter: l.Scatter, Round: l.Round,
 		Atlas: l.Atlas, Soft: l.Soft, Heat: l.Heat, Flipbook: gfx.Flipbook(l.Flipbook)}
+	g.Resolution, _ = l.resolution()
+	g.Lighting, _ = l.lighting()
 	if l.Texture != "" && textures != nil {
 		g.Texture = textures(l.Texture)
 	}

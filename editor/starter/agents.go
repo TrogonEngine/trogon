@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/agents/attach"
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -160,6 +161,7 @@ func (g *game) mark() (func() error, error) {
 	var state world.StateCopy
 	state.Take(st, core.SnapshotPersist)
 	restorePhysics := physics.SceneCheckpoint(w)
+	animations, _ := w.Resource[*entity.Player]()
 	var restoreScripts func(*scripting.Bindings) error
 	if scripts, ok := w.Resource[*scripting.Bindings](); ok {
 		restoreScripts = scripts.SceneCheckpoint()
@@ -193,6 +195,9 @@ func (g *game) mark() (func() error, error) {
 				return errors.Join(err, app.DestroyWorld(fresh))
 			}
 			restorePhysics(fresh)
+			if animations != nil {
+				fresh.SetDerivedResource(animations.Fork())
+			}
 			if old != nil {
 				if err = app.DestroyWorld(old); err != nil {
 					return errors.Join(err, app.DestroyWorld(fresh))

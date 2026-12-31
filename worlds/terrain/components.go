@@ -1,5 +1,7 @@
 package terrain
 
+import "github.com/trogonengine/trogon/core"
+
 //go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock ../schema.lock
 
 // layers names the 32 collision layers, as in contracts/physics.
@@ -44,12 +46,16 @@ type Terrain struct {
 	// 0. While it is right no prop is placed or removed, so one that
 	// gameplay destroys stays gone.
 	Props uint64 `god3:"id=11,name=props,class=runtime"`
+
+	// Landscape holds ordered edits after Config.Landscape. Use EncodeLandscape and DecodeLandscape.
+	Landscape core.Array `god3:"id=12,name=landscape,class=authored,element=text,items=2048"`
 }
 
 // DefaultTerrain is a new Terrain: 32 m patches drawn to 256 m and solid to
 // 64 m on layer 1, with roads to five landmarks.
 func DefaultTerrain() Terrain {
-	return Terrain{Seed: 42, PatchSize: 32, ViewDistance: 256, PhysicsDistance: 64, Layer: 1,
+	empty, _ := core.NewTextArray(nil)
+	return Terrain{Landscape: empty, Seed: 42, PatchSize: 32, ViewDistance: 256, PhysicsDistance: 64, Layer: 1,
 		Roads: true, Landmarks: 5, PropSpacing: 3, PathHeight: 80}
 }
 

@@ -40,6 +40,11 @@ func (e *studio) applyGraphics() error {
 	if e.graphics == nil || e.shared == nil {
 		return nil
 	}
+	if e.sceneRenderer != nil {
+		if err := e.sceneRenderer.SetGeometryRules(e.shared.Values.Geometry); err != nil {
+			return err
+		}
+	}
 	_, cfg, err := launch.ConfigFor(e.shared.Values, runtime.GOOS, nil)
 	if err != nil {
 		return err

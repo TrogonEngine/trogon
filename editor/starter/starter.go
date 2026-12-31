@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/agents/attach"
+	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core"
@@ -44,6 +45,7 @@ import (
 	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 func init() { runtime.LockOSThread() } // the window belongs to the main thread
@@ -205,7 +207,11 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 	if s.Startup.Screen != nil {
 		g.startup = *s.Startup.Screen
 	}
-	g.view = scenerender.NewPlugin(scenerender.Config{World: project.PlayWorld(guid), Surface: !studio})
+	view := scenerender.Config{World: project.PlayWorld(guid), Surface: !studio, GeometryRules: s.Geometry}
+	if f, ok := source.(*files); ok && f.baker != nil {
+		view.GeometrySource = f.baker.OutputSource
+	}
+	g.view = scenerender.NewPlugin(view)
 	var plugins []core.Plugin
 	if studio {
 		graphics.RedrawOnChange = false // Studio asks for each picture; see picture
@@ -224,8 +230,19 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 	}
 	plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(graphics),
 		store.NewPlugin(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(), g.view,
-		gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, scripting.NewPlugin(), g)
-	return g, core.NewApp(append(plugins, rules...)...), nil
+		gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, entity.Plugin{}, scripting.NewPlugin(), g)
+	return g, core.NewApp(withTerrain(append(plugins, rules...))...), nil
+}
+
+// Studio can author terrain in any project. Keep the game's plugin when it
+// supplies one, including its own prop meshes and base landscape.
+func withTerrain(plugins []core.Plugin) []core.Plugin {
+	for _, p := range plugins {
+		if p != nil && p.ID() == terrain.ID {
+			return plugins
+		}
+	}
+	return append(plugins, terrain.NewPlugin(terrain.DefaultConfig()))
 }
 
 // types are the components of 2D maps that the physics plugin does not know.
@@ -294,7 +311,7 @@ func (g *game) Init(a *core.App) error {
 	if err != nil {
 		return err
 	}
-	if g.sceneDigest, err = g.sourceDigest(g.scene); err != nil {
+	if g.sceneDigest, err = g.sourceDigest(g.scene, s.AnimationNames()); err != nil {
 		return err
 	}
 	resume := g.checkpoint != nil && g.checkpoint.resume != nil

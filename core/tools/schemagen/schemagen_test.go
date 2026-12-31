@@ -6,7 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/trogonengine/trogon/core/tools/schemagen/source"
 )
+
+func run(dir, lockPath, out string) error { return source.Run(dir, lockPath, out, 0) }
 
 // writeModule makes a temporary module with one package holding src, and
 // returns the package directory.
@@ -219,11 +223,11 @@ func TestParseErrors(t *testing.T) {
 // compares it with the checked-in file, so a stale generator output fails
 // go test as well as CI's drift check.
 func TestExampleUpToDate(t *testing.T) {
-	info, err := parseDir("example", "schema_gen.go")
+	info, err := source.Parse(os.DirFS("example"), "schema_gen.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := generate(info, describeSource(info))
+	got, err := info.Generate()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +315,7 @@ func TestSchemaLockGameNamespace(t *testing.T) {
 	game := strings.Replace(v1, "id=1 version=1", "id=1000000 version=1", 1)
 	dir := writeModule(t, game)
 	lock := filepath.Join(filepath.Dir(dir), "schema.lock")
-	if err := runGame(dir, "", "schema_gen.go", 1000000); err != nil {
+	if err := source.Run(dir, "", "schema_gen.go", 1000000); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(lock)
@@ -322,7 +326,7 @@ func TestSchemaLockGameNamespace(t *testing.T) {
 	if err := run(dir, "", "schema_gen.go"); err != nil {
 		t.Fatal("the lock's namespace is enough on later runs:", err)
 	}
-	if err := runGame(dir, "", "schema_gen.go", 2000000); err == nil || !strings.Contains(err.Error(), "cannot move it") {
+	if err := source.Run(dir, "", "schema_gen.go", 2000000); err == nil || !strings.Contains(err.Error(), "cannot move it") {
 		t.Fatal("moved the namespace:", err)
 	}
 	setSource(t, dir, game+strings.Replace(strings.Replace(v1, "id=1 version=1", "id=999999 version=1", 1), "t.door", "t.hatch", 1)[1:])
@@ -333,7 +337,7 @@ func TestSchemaLockGameNamespace(t *testing.T) {
 	if err := run(engine, "", "schema_gen.go"); err != nil {
 		t.Fatal(err)
 	}
-	if err := runGame(engine, "", "schema_gen.go", 1000000); err == nil || !strings.Contains(err.Error(), "own lock") {
+	if err := source.Run(engine, "", "schema_gen.go", 1000000); err == nil || !strings.Contains(err.Error(), "own lock") {
 		t.Fatal("turned an engine lock into a game lock:", err)
 	}
 }

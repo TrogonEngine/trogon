@@ -428,6 +428,7 @@ type Renderer struct {
 	autoGI                    automaticGI
 	virtualTexturesRegistered bool
 	profile                   func(PassSample)
+	submissionProbe           func(uint64, string)
 	recorded                  map[gfx.PipelineKey]string
 	monitor                   *frameMonitor
 	viewScale                 float32
@@ -1463,8 +1464,15 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	}
 	r.ctx.Packet = nil
 	r.encoded++
+	probe := r.submissionProbe
+	if probe != nil {
+		probe(p.Frame, "throttle")
+	}
 	if err := r.throttle(); err != nil {
 		return err
+	}
+	if probe != nil {
+		probe(p.Frame, "encode")
 	}
 	if r.adaptive != nil {
 		r.adaptive.begin(r, p)
@@ -1551,6 +1559,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 
 	r.clusterCompute.stats = GPUClusterStats{}
 	r.shadowCache.stats = ShadowCacheStats{}
+	r.shadowCache.passes = 0
 	r.virtual.stats = VirtualShadowStats{}
 	r.inFrame = true
 	r.cache.inFrame.Store(true)
@@ -1735,6 +1744,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 				r.shadowCache.prepare(r, p)
 			}
 			r.gpuCasters.stats.Layers = 0
+			r.gpuCasters.stats.Dispatches = 0
 			r.gpuCasters.stats.ConditionalPages = 0
 		}
 		if err := r.prepareDecals(p); err != nil {
@@ -1841,7 +1851,13 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if capturing {
 		setup.finishCaptureStage(r, "Frame finalization", -1)
 	}
+	if probe != nil {
+		probe(p.Frame, "submit")
+	}
 	idx, err := r.submitFrame()
+	if probe != nil {
+		probe(p.Frame, "submitted")
+	}
 	r.motion.snapshots.finish(err == nil)
 	if err == nil {
 		r.live.finish()

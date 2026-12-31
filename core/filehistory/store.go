@@ -316,9 +316,12 @@ func (s *store) ref(hash string, delta int) {
 	s.objects[hash] = obj
 }
 
+var errFileChanging = errors.New("file changed during capture")
+
 // put keeps the contents of a file and returns their hash. With sync they
 // survive a power failure.
-func (l *Log) put(root *os.Root, p string, size int64, sync bool) (string, error) {
+func (l *Log) put(root *os.Root, p string, observed file, sync bool) (string, error) {
+	size := observed.size
 	if size > l.cfg.MaxFile {
 		return "", fmt.Errorf("%d bytes, over the limit of %d for one file", size, l.cfg.MaxFile)
 	}
@@ -332,6 +335,15 @@ func (l *Log) put(root *os.Root, p string, size int64, sync bool) (string, error
 		return "", err
 	}
 	defer src.Close()
+	// A stale watcher event can arrive between truncate and write. Check the
+	// path again after the copy, including the case of a same-size replacement.
+	stable := func(n int64) bool {
+		if n != size {
+			return false
+		}
+		info, err := root.Lstat(p)
+		return err == nil && info.Mode().IsRegular() && info.Size() == size && info.ModTime().Equal(observed.mod) && info.Mode().Perm() == observed.perm
+	}
 	sum := sha256.New()
 	if size > room {
 		// No new object fits. Check for a duplicate without writing a copy.
@@ -341,7 +353,10 @@ func (l *Log) put(root *os.Root, p string, size int64, sync bool) (string, error
 				return "", err
 			}
 			hash := hex.EncodeToString(sum.Sum(nil))
-			if n == size && s.objects[hash].refs > 0 {
+			if !stable(n) {
+				return "", errFileChanging
+			}
+			if s.objects[hash].refs > 0 {
 				return hash, nil
 			}
 		}
@@ -359,8 +374,8 @@ func (l *Log) put(root *os.Root, p string, size int64, sync bool) (string, error
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return "", err
 	}
-	if n != size {
-		return "", errors.New("file changed size while being read")
+	if !stable(n) {
+		return "", errFileChanging
 	}
 	hash := hex.EncodeToString(sum.Sum(nil))
 	if _, ok := s.objects[hash]; ok {
