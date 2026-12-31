@@ -9,5 +9,6 @@ func AVX2() bool { return false }
 func AVX512() bool { return false }
 
 // Unreachable when AVX2 is a constant false.
-func planeSpheres([]byte, Spheres, Plane, float32) {}
-func cullBoxes(v []uint32, p []Plane, b AABBs) int { return CullAABBsScalar(v, p, b) }
+func planeSpheres([]byte, Spheres, Plane, float32)  {}
+func frustumBlocks([]byte, Spheres, *SphereFrustum) {}
+func cullBoxes(v []uint32, p []Plane, b AABBs) int  { return CullAABBsScalar(v, p, b) }
