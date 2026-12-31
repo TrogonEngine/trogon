@@ -37,14 +37,14 @@ func (d *clipDesk) chooseField() {
 				continue
 			}
 			name := ct.Name()
-			index := slices.IndexFunc(d.clip.Tracks, func(t entity.Track) bool { return t.Component == name && t.Field == f.Name })
+			index := slices.IndexFunc(d.tracks(), func(t entity.Track) bool { return t.Component == name && t.Field == f.Name })
 			rows = append(rows, sheetRow{label: name + "." + f.Name, note: val.String(), mark: index >= 0, do: func() {
 				if index >= 0 {
 					d.active = index
 				} else {
 					err := d.change(false, func() {
-						d.active = len(d.clip.Tracks)
-						d.clip.Tracks = append(d.clip.Tracks, entity.Track{Component: name, Field: f.Name, Keys: []entity.Key{{Frame: d.frame, Value: world.AppendJSONValue(nil, val)}}})
+						d.active = len(d.tracks())
+						d.setTracks(append(d.tracks(), entity.Track{Component: name, Field: f.Name, Keys: []entity.Key{{Frame: d.frame, Value: world.AppendJSONValue(nil, val)}}}))
 					})
 					if err != nil {
 						q.problem = sentence(err)
@@ -106,18 +106,23 @@ func (d *clipDesk) rows(string) []sheetRow {
 		})
 	})
 	add("Ping-pong", map[bool]string{true: "On · Return to start", false: "Off · Forward only"}[d.pingPong], func() { d.pause(); d.pingPong = !d.pingPong })
-	add("Gameplay cues", strconv.Itoa(len(d.clip.Cues)), d.cueList)
+	target := d.targetName()
+	if target == "" {
+		target = "Main"
+	}
+	add("Animation target", target, d.chooseTarget)
+	add("Gameplay cues", strconv.Itoa(len(d.cues())), d.cueList)
 	add("Onion skins", map[bool]string{true: "On", false: "Off"}[d.ghosts], func() { d.ghosts = !d.ghosts })
 	add("Drag plane", []string{"View", "XZ", "XY", "YZ"}[d.plane], func() { d.plane = (d.plane + 1) % 4 })
 	t := d.track()
 	rows = append(rows, sheetRow{label: t.Component + "." + t.Field, heading: true})
-	add("Choose field", fmt.Sprintf("%d tracks", len(d.clip.Tracks)), d.chooseField)
-	if len(d.clip.Tracks) > 1 {
-		add("Next track", "", func() { d.active = (d.active + 1) % len(d.clip.Tracks) })
+	add("Choose field", fmt.Sprintf("%d tracks", len(d.tracks())), d.chooseField)
+	if len(d.tracks()) > 1 {
+		add("Next track", "", func() { d.active = (d.active + 1) % len(d.tracks()) })
 		add("Remove track", "", run(func() error {
 			return d.change(false, func() {
-				d.clip.Tracks = slices.Delete(d.clip.Tracks, d.active, d.active+1)
-				d.active = min(d.active, len(d.clip.Tracks)-1)
+				d.setTracks(slices.Delete(d.tracks(), d.active, d.active+1))
+				d.active = min(d.active, len(d.tracks())-1)
 			})
 		}))
 	}

@@ -95,7 +95,30 @@ func (d *clipDesk) load(name string) error {
 	}
 	previous := d.clipState
 	d.clipState = clipState{clip: c}
-	if err := d.bind(); err != nil {
+	link := d.playbackLink()
+	if link.Clip.String() == name && link.Target.String() != "" {
+		for i, t := range c.Targets {
+			if t.Name == link.Target.String() {
+				d.slot = i + 1
+				break
+			}
+		}
+		if d.slot == 0 {
+			d.clipState = previous
+			return fmt.Errorf("missing animation target %q", link.Target.String())
+		}
+	}
+	err = d.bind()
+	if err != nil && link.Clip.String() != name {
+		// A second object may lack components used only by Main.
+		for i := range c.Targets {
+			if d.switchTarget(i+1) == nil {
+				err = nil
+				break
+			}
+		}
+	}
+	if err != nil {
 		d.clipState = previous
 		return err
 	}

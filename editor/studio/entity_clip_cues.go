@@ -15,10 +15,10 @@ func (d *clipDesk) cueList() {
 	s := &sheet{name: "clip-cues", title: "Gameplay cues", note: "Select a cue to edit it. Select a trace entry to see its pose.", back: back}
 	rows := []sheetRow{{label: "Add cue", note: fmt.Sprintf("Frame %d", d.frame), do: func() {
 		d.ask("Cue name", "", "Name received by Go game rules", func(name string) error {
-			return d.change(false, func() { d.clip.Cues = append(d.clip.Cues, entity.Cue{Frame: d.frame, Name: name}) })
+			return d.change(false, func() { d.setCues(append(d.cues(), entity.Cue{Frame: d.frame, Name: name})) })
 		})
 	}}}
-	for i, c := range d.clip.Cues {
+	for i, c := range d.cues() {
 		rows = append(rows, sheetRow{label: c.Name, id: fmt.Sprintf("cue-%d", i), note: fmt.Sprintf("Frame %d", c.Frame), do: func() { d.editCue(i) }})
 	}
 	for _, loop := range []bool{false, true} {
@@ -40,10 +40,10 @@ func (d *clipDesk) cueList() {
 }
 
 func (d *clipDesk) editCue(i int) {
-	c := d.clip.Cues[i]
+	c := d.cues()[i]
 	s := &sheet{name: "clip-cue", title: c.Name, note: fmt.Sprintf("Frame %d", c.Frame), back: d.cueList}
 	edit := func(update func(*entity.Cue)) error {
-		return d.change(false, func() { update(&d.clip.Cues[i]) })
+		return d.change(false, func() { update(&d.cues()[i]) })
 	}
 	done := func(err error) {
 		if err != nil {
@@ -82,7 +82,7 @@ func (d *clipDesk) editCue(i int) {
 				done(edit(func(q *entity.Cue) { q.OnReturn = !q.OnReturn }))
 			}},
 			{label: "Delete cue", do: func() {
-				done(d.change(false, func() { d.clip.Cues = slices.Delete(d.clip.Cues, i, i+1) }))
+				done(d.change(false, func() { d.setCues(slices.Delete(d.cues(), i, i+1)) }))
 			}},
 		}
 	}

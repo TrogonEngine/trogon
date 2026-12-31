@@ -41,7 +41,7 @@ func (d *clipDesk) paint(p painter, rail image.Rectangle) {
 		x := at(k.Frame)
 		p.box(image.Rect(x-3, y-6, x+4, y+7), 2, theme.Bright, theme.Seam)
 	}
-	for _, cue := range d.clip.Cues {
+	for _, cue := range d.cues() {
 		x := at(cue.Frame)
 		p.fill(image.Rect(x-2, y-16, x+3, y-9), theme.Jade)
 	}
@@ -78,7 +78,7 @@ func (d *clipDesk) paint(p painter, rail image.Rectangle) {
 			d.ghost(l, g, d.pose(float64(f)), ink, uint8(104/max(off, -off)))
 		}
 	}
-	for _, t := range d.clip.Tracks {
+	for _, t := range d.tracks() {
 		if t.Component != "world.transform" || t.Field != "position" {
 			continue
 		}
@@ -187,7 +187,7 @@ func (d *clipDesk) stroke(pt image.Point, first bool) {
 	if first {
 		g := d.projection(d.e.viewRect(d.e.size))
 		best := float32(11 * 11)
-		for i, t := range d.clip.Tracks {
+		for i, t := range d.tracks() {
 			if t.Component != "world.transform" || t.Field != "position" {
 				continue
 			}

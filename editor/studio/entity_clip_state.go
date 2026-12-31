@@ -15,9 +15,9 @@ import (
 )
 
 type clipState struct {
-	clip          entity.Clip
-	active, frame int
-	changed       bool
+	clip                entity.Clip
+	active, frame, slot int
+	changed             bool
 }
 
 type clipDesk struct {
@@ -49,7 +49,11 @@ func (d *clipDesk) bind() error {
 	if err != nil {
 		return err
 	}
-	for _, track := range d.clip.Tracks {
+	a, err = a.ForTarget(d.targetName())
+	if err != nil {
+		return err
+	}
+	for _, track := range d.tracks() {
 		ct, _ := st.Types().ByName(track.Component)
 		if !st.Has(obj, ct.ID()) {
 			return fmt.Errorf("add %s to the object first", track.Component)
@@ -59,7 +63,7 @@ func (d *clipDesk) bind() error {
 	return nil
 }
 
-func (d *clipDesk) track() *entity.Track { return &d.clip.Tracks[d.active] }
+func (d *clipDesk) track() *entity.Track { return &d.tracks()[d.active] }
 func (d *clipDesk) currentKey() int {
 	return slices.IndexFunc(d.track().Keys, func(k entity.Key) bool { return k.Frame == d.frame })
 }

@@ -58,6 +58,7 @@ func (d *clipDesk) attach(loop, remove bool) error {
 			{ID: 1, Value: core.TextValue(core.MustText(d.file.Name()))},
 			{ID: 2, Value: core.BoolValue(loop)},
 			{ID: 4, Value: core.BoolValue(d.pingPong)},
+			{ID: 5, Value: core.TextValue(core.MustText(d.targetName()))},
 		}})
 	}
 	if err = e.scene.Document.Replace(label, ids, entities); err != nil {
