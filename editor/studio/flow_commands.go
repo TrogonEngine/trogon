@@ -16,6 +16,7 @@ func flowCommands() []command {
 		{id: "code.workspaces", label: "Extension workspaces", group: "File", where: inScene, run: (*studio).chooseWorkspace, off: (*studio).canOpenWorkspace},
 		{id: "material.response", label: "Material response", group: "Edit", where: inScene, run: (*studio).editResponse, off: (*studio).canEditResponse},
 		{id: "geometry.streaming", label: "Inspect geometry streaming", group: "View", where: inScene, run: (*studio).geometryPanel, off: (*studio).canNewComponent},
+		{id: "snap.vertices", label: "Snap mesh vertices", group: "Edit", where: inScene, run: (*studio).snapVertices, off: (*studio).canSnapVertices},
 		{id: "animation.object", label: "Animate object", group: "Edit", where: inScene, run: func(e *studio) {
 			if _, err := e.newEntityClip(); err != nil {
 				e.fail(err)

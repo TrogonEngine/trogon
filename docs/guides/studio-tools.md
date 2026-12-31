@@ -372,6 +372,16 @@ Studio saves working files under the project's hidden `.author` directory. Game 
 - **GPU effects** supports folder assignment, folder solo and mute in the preview, track locks and nested copies. Folder paths and locks are stored in the effect graph. Templates shared with other clips remain shared. Use `effects.Graph.Nest` for independent copies of another asset. The preview requires Vulkan.
 - **Synthesize speech** imports a WAV generated locally by eSpeak NG. Try `[en] Welcome`. Go programs can call `bake.Speech` for PCM. Install the executable on any machine that synthesizes speech.
 
+### Snap mesh vertices
+
+Frame two loaded rigid meshes in the 3D view. Select the object or group you want to move and choose **Snap mesh vertices** from the snapping menu or command palette.
+
+1. Click an orange vertex on the selection or one of its children.
+2. Click a green vertex on another object. Studio previews the translation in world space. Children keep their local transforms.
+3. Choose **Apply in one undo step**, **Pick again** or **Cancel**. Esc also cancels.
+
+Studio draws a sample of the markers on dense meshes. Clicking checks all vertices within 12 screen points, including those behind faces. For overlapping points at the same screen distance, the nearer point wins. Hidden objects, terrain, morph targets and baked motion are excluded.
+
 ### Animate a scene object
 
 Select one unlocked object in the 3D view and run **Animate object**. The first key holds its current local position. Move along the timeline, choose **Set key** and enter a position such as `[2, 1, 0]`. Drag a square on the path to reposition its key. **Drag plane** switches between the camera plane and XZ, XY or YZ. A whole drag takes one undo step.
