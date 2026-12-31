@@ -65,6 +65,7 @@ import (
  "time"
  "mygame/components/rotor"
  "mygame/components/stats"
+ "github.com/trogonengine/trogon/animation/entity"
  "github.com/trogonengine/trogon/core"
  "github.com/trogonengine/trogon/core/contracts/world"
  "github.com/trogonengine/trogon/core/gameplay"
@@ -89,6 +90,16 @@ func TestGame(t *testing.T){
  before:=st.Get(obj,world.TransformComponentID).(*world.Transform).Rotation
  if err:=a.Frame(time.Second/30);err!=nil{t.Fatal(err)}
  if st.Get(obj,world.TransformComponentID).(*world.Transform).Rotation==before{t.Fatal("the registered rule did not run")}
+ clip:=entity.Clip{FPS:10,Frames:11,Tracks:[]entity.Track{
+  {Component:"game.rotor",Field:"speed",Keys:[]entity.Key{{Frame:0,Value:[]byte("3")},{Frame:10,Value:[]byte("9")}}},
+  {Component:"game.rotor",Field:"move1_power",Keys:[]entity.Key{{Frame:0,Value:[]byte("14")}}},
+ }}
+ motion,err:=clip.Bind(st.Types())
+ if err!=nil{t.Fatal(err)}
+ if _,err:=motion.Submit(w,st.ID(obj),time.Second/2,false);err!=nil{t.Fatal(err)}
+ if err:=a.Frame(time.Second/30);err!=nil{t.Fatal(err)}
+ r=st.Get(obj,rotor.RotorComponentID).(*rotor.Rotor)
+ if r.Speed!=6||r.Moves[0].Power!=14{t.Fatalf("animated Go fields: %+v",r)}
 }
 `})
 	cmd := exec.Command("go", "test", "-count=1", "./game")
