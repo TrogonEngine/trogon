@@ -106,6 +106,7 @@ type Ocean struct {
 	rowPhases        [][waveCount]wavePhase
 	refraction       refractionGrid
 	surface, pending swellSurface
+	points           *swellPoints
 	gpuSwell         bool
 	shoreBreak       bool
 	shoreSeed        uint64
@@ -430,6 +431,7 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 	if o.gpuSwell {
 		o.live.ocean = o
 		o.surface, o.pending = o.pending, o.surface
+		o.resetPoints()
 	} else {
 		o.surface.bends = nil
 	}
@@ -636,6 +638,23 @@ func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 	}
 }
 
+// Nearby hull probes revisit the same displaced corners. Keep a bounded
+// table for the published GPU surface only. A collision replaces a point,
+// never the identity check. Append owns publication exclusively.
+type swellPoints struct {
+	mu   sync.Mutex
+	keys [2048]int // vertex index + 1, zero is empty
+	xyz  [2048]mgl32.Vec3
+}
+
+func (o *Ocean) resetPoints() {
+	if o.points == nil {
+		o.points = new(swellPoints)
+	} else {
+		clear(o.points.keys[:])
+	}
+}
+
 // HeightAt samples the last CPU ocean in packet space. Floating objects
 // follow shoaling, channels and wakes. Optional GPU ripple detail is visual.
 // Returns false outside the mesh or before the first Append. A wind sea
@@ -660,13 +679,29 @@ func (o *Ocean) HeightAt(x, z float32) (float32, bool) {
 		return max(0, lo-1), min(len(o.axis)-1, hi)
 	}
 	w := len(o.axis)
+	// Readers may sample the same frame concurrently. A busy cache
+	// simply leaves the caller on the independent evaluation path.
+	points := o.points
+	if points != nil && points.mu.TryLock() {
+		defer points.mu.Unlock()
+	} else {
+		points = nil
+	}
 	point := func(i int) mgl32.Vec3 {
 		data := o.data[i*meshVertexStride:]
-		if len(o.surface.bends) != 0 {
-			d := o.surface.displacement(o, i, o.surface.bedAt(i, data), false)
-			return mgl32.Vec3{o.axis[i%w] + d[0], d[1], o.axis[i/w] + d[2]}
+		if len(o.surface.bends) == 0 {
+			return readStreamVec(data)
 		}
-		return readStreamVec(data)
+		slot := i & (len(points.keys) - 1)
+		if points != nil && points.keys[slot] == i+1 {
+			return points.xyz[slot]
+		}
+		d := o.surface.displacement(o, i, o.surface.bedAt(i, data), false)
+		pos := mgl32.Vec3{o.axis[i%w] + d[0], d[1], o.axis[i/w] + d[2]}
+		if points != nil {
+			points.keys[slot], points.xyz[slot] = i+1, pos
+		}
+		return pos
 	}
 	triangle := func(a, b, c mgl32.Vec3) (float32, bool) {
 		ab, ac := b.Sub(a), c.Sub(a)
@@ -703,5 +738,6 @@ func (o *Ocean) Close() error {
 	o.r = nil
 	o.refraction = refractionGrid{}
 	o.surface, o.pending = swellSurface{}, swellSurface{}
+	o.points = nil
 	return errors.Join(r.DestroyMesh(o.mesh), r.DestroyMaterial(o.mat), r.DestroyTexture(o.detail))
 }
