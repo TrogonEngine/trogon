@@ -72,6 +72,7 @@ type sheetRow struct {
 	id                     string // for the access tree, when labels repeat
 	stamp                  string // local time in the file history
 	heading                bool
+	readOnly               bool   // informational row with a visible value
 	raw                    bool   // the label is not a text of Studio
 	off                    string // why it cannot be chosen
 	mark                   bool   // the one that is current
@@ -678,8 +679,9 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 			continue
 		}
 		fg, tint := uint32(theme.Soft), uint32(theme.Quiet)
+		readOnly := s.readOnly || it.readOnly
 		switch {
-		case s.readOnly:
+		case readOnly:
 			// Only the footer and explicit side controls are actionable.
 		case it.do == nil && it.off == "" && (s.name == "files-changed" || s.name == "compare"):
 			// The file history also lists read-only information.
@@ -758,7 +760,7 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 			}
 			p.register(at, button{name: b.label + " " + it.label, tip: b.label, field: id + "/" + sideID, do: b.do})
 		}
-		if s.readOnly {
+		if readOnly {
 			p.register(r, button{name: it.label, raw: it.raw, role: "listitem", value: value, field: id, disabled: true})
 			continue
 		}

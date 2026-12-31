@@ -32,12 +32,16 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 	planted := map[procedural.Cell]string{}
 	var order []procedural.Cell
 	budget := BrushBudget
+	sites := procedural.Context{Seed: l.Spec.Seed}
 	for i, s := range strokes {
 		if s.Disabled {
 			continue
 		}
 		if s.Radius < 1 || s.Radius > 128 || len(s.Points) < 1 || len(s.Points) > 4096 || s.Biome > worlds.Path || s.Mode > worlds.Plant || s.Mode == worlds.Plant && (s.Spacing < 1 || s.Spacing > 256) {
 			return fmt.Errorf("invalid terrain stroke %d", i)
+		}
+		if s.Mask&^worlds.AllBiomes != 0 || s.Density < 0 || s.Density > 100 || (s.Mode != worlds.Plant && s.Density != 0) {
+			return fmt.Errorf("invalid biome mask or planting density on terrain stroke %d", i)
 		}
 		for _, c := range s.Points {
 			if c.X <= -Limit || c.X >= Limit || c.Z <= -Limit || c.Z >= Limit || c.Y < -1000000 || c.Y > 1000000 {
@@ -96,12 +100,27 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 			}
 		}
 		for _, c := range cells {
+			// A previous stroke can paint a mask. Each cell is visited only
+			// once per stroke, so this is the surface just before this layer.
+			var h int32
+			var b worlds.Biome
+			if s.Mode != worlds.Plant || s.Mask != 0 {
+				h, b = l.sample(c.X, c.Z)
+				if s.Mask != 0 && s.Mask&b.Mask() == 0 {
+					continue
+				}
+			}
 			if _, blocked := l.cuts.samples[c]; blocked {
 				return fmt.Errorf("terrain stroke %d crosses a passage", i)
 			}
 			v := hits[c]
 			if s.Mode == worlds.Plant {
 				if c.X%s.Spacing == 0 && c.Z%s.Spacing == 0 {
+					// Absolute sites keep their rank across changes to brush
+					// radius, point order, patch boundaries and density.
+					if s.Density > 0 && s.Density < 100 && sites.RandomAt(c.X, c.Z, 0)%100 >= uint64(s.Density) {
+						continue
+					}
 					if _, ok := planted[c]; !ok {
 						order = append(order, c)
 					}
@@ -109,7 +128,6 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 				}
 				continue
 			}
-			h, b := l.sample(c.X, c.Z)
 			w := min(int64(1024), int64(radius*radius-v.dist)*2048/int64(radius*radius))
 			switch s.Mode {
 			case worlds.Sculpt:

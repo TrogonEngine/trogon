@@ -69,6 +69,16 @@ func TestLandscapePanel(t *testing.T) {
 	choose("Plant or clear")
 	choose("Prop name")
 	logicCheck(t, e.sheet.enter("oak"))
+	choose("Biome mask")
+	choose("Exclude this biome")
+	if got := toolRow(t, e, "Biome mask").note; got != "Except grass" {
+		t.Fatal(got)
+	}
+	choose("Site density")
+	if e.sheet.enter("101") == nil {
+		t.Fatal("accepted invalid density")
+	}
+	logicCheck(t, e.sheet.enter("40"))
 	points("6 2 0")
 	choose("Back to layers")
 	choose("Paint biome")
@@ -80,7 +90,7 @@ func TestLandscapePanel(t *testing.T) {
 		t.Fatal("apply", s.problem)
 	}
 	data, err := terrain.DecodeLandscape(e.current().land.Landscape)
-	if err != nil || len(data) != 3 || data[1].Asset != "oak" {
+	if err != nil || len(data) != 3 || data[1].Asset != "oak" || data[1].Mask != "grass" || !data[1].Exclude || data[1].Density != 40 {
 		t.Fatal(data, err)
 	}
 	e.execute(platform.KeyZ, true)

@@ -30,6 +30,8 @@ func TestLandscapeEdit(t *testing.T) {
 		t.Fatal("draft undo", got)
 	}
 	logicCheck(t, d.restore(true))
+	plant := terrain.Layer{Mode: "plant", Radius: 4, Spacing: 1, Asset: "pine", Mask: "path", Exclude: true, Density: 35, Points: []terrain.ControlPoint{{}}}
+	logicCheck(t, d.change([]terrain.Layer{road, plant}))
 	logicCheck(t, d.apply())
 	if got, _ := m.Height(0, 0); got != 3.25 {
 		t.Fatal("apply", got)
@@ -52,6 +54,10 @@ func TestLandscapeEdit(t *testing.T) {
 	e.redraw()
 	if got, _ := m.Height(0, 0); got != 3.25 {
 		t.Fatal("reopened", got)
+	}
+	layers, err := terrain.DecodeLandscape(e.current().land.Landscape)
+	if err != nil || len(layers) != 2 || layers[1].Mask != "path" || !layers[1].Exclude || layers[1].Density != 35 {
+		t.Fatal("lost planting rule", layers, err)
 	}
 	d, err = e.newLandscapeEdit()
 	logicCheck(t, err)

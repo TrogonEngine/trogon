@@ -386,9 +386,17 @@ Pick a brush and click the surface. One point makes a circle. Additional points 
 | Paint biome | Choose grass, forest, rock, path or water. Use zero height. |
 | Plant or clear | Set **Prop name** and **Spacing**. Leave the name blank to clear matching grid sites. Use zero height. |
 
-The planting preview marks nearby sites in green when the plugin has a mesh and orange when the asset needs one. The game draws registered props. To clear every site in a brush, set spacing to 1 m.
+Use **Biome mask** on any brush to cycle through the ground types. Choose **Exclude this biome** to protect that ground instead. Masks are evaluated in layer order. For example, paint a forest, then plant trees with **Only forest**. Moving the paint layer below the trees changes which sites qualify.
+
+The planting preview marks nearby sites in green when the plugin has a mesh and orange when the asset needs one. The game draws registered props. **Site density** controls the percentage of eligible sites used by a planting or clearing stroke. Raising it fills more sites without rearranging the others. To clear every site in a brush, select **All biomes**, set spacing to 1 m and density to 100%.
 
 Choose **Back to layers** to add a stroke or select an existing one. Later layers act on the result of earlier ones. Try **Disable layer** or **Move earlier** to compare. **Ctrl+Z** and **Ctrl+Y** undo and redo draft changes. **Cancel** discards the draft. **Apply to scene** records the whole draft as one scene edit. Save with **Ctrl+S**.
+
+Choose **Save brush preset** to keep the current settings in your personal Studio folder. Give each preset a unique name. It remembers the radius, biome mask, next point height and any painting or planting settings. Control points and disabled state stay with the original layer. In any project, open **Terrain layers → Brush presets** and choose a name to start a fresh stroke. The scene stays unchanged until you draw and apply the draft.
+
+**Terrain streaming** takes three distances in metres. For example, `16 96 24` uses 16 m patches, draws ground up to 96 m from the camera and keeps collision within 24 m of a focus. Choose a power of two from 2 to 128 for the patch size. Drawing can extend 32 patches and collision 8. A zero distance turns that feature off.
+
+Use **Terrain profiles → Save current profile** to reuse those distances in another project. Choose a saved profile to preview it. It leaves your seed, roads, collision layer and strokes intact. Profiles and strokes share the draft undo history. **Apply to scene** records them together.
 
 Road and river brushes change the ground and its collision. Existing generated routes keep their paths. See [Landscape layers](../../worlds/docs/edits.md#landscape-layers) for limits and game configuration.
 
@@ -396,7 +404,26 @@ Road and river brushes change the ground and its collision. Existing generated r
 
 In a development build of Studio (`-tags agentapi`), aim the camera at the area to edit and open **Terrain layers → Share terrain**. Put `mcp-bridge` alongside Studio or on your path. Choose **Copy Codex config** or **Copy Claude config** and connect a trusted local client. Remove the temporary entry after the session.
 
-`mcp-bridge -terrain DIR` exposes only the `terrain` tool. Call it with `{"op":"inspect"}` for the unsaved layers, their revision and up to 9 × 9 samples of height and biome around the camera focus, spaced 8 m apart. Use that revision to propose 1 to 16 additional layers.
+`mcp-bridge -terrain DIR` exposes only the `terrain` tool. Call it with `{"op":"inspect"}` for the unsaved layers, their revision and up to 9 × 9 samples of height and biome around the camera focus, spaced 8 m apart. Supply the current revision, a name and 1 to 16 changes in total. The tool processes `edits` in order, then appends any new `layers`.
+
+Layer numbers start at 1, as in Studio. Each `index` uses the stack left by the previous edit. A move's `to` is its final position. A replacement supplies a complete `layer` and keeps its enabled state. Use `enable`, `disable` or `delete` with just an index. For example, to bring the second layer forward and replace the first layer of the original stack, send the following proposal.
+
+```json
+{
+  "op": "propose",
+  "revision": "REPLACE_WITH_CURRENT_REVISION",
+  "name": "Grade road after sculpting",
+  "edits": [
+    {"action": "move", "index": 2, "to": 1},
+    {"action": "replace", "index": 2, "layer": {
+      "mode": "road", "radius": 3,
+      "points": [{"x": -8, "z": 0, "height_cm": 120}, {"x": 8, "z": 0, "height_cm": 120}]
+    }}
+  ]
+}
+```
+
+To append a new layer, use `layers`. For new or replacement layers, set `mask` to a biome name to work only on that ground, or include `"exclude": true` to protect it. Planting layers accept `density` from 1 to 100 percent. An invalid proposal leaves the draft unchanged and sharing stays open for a correction.
 
 ```json
 {

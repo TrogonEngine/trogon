@@ -7,6 +7,14 @@ import (
 	"github.com/trogonengine/trogon/procedural"
 )
 
+// BiomeMask selects ground painted by earlier layers or by the generator.
+type BiomeMask uint8
+
+const AllBiomes BiomeMask = 1<<(Path+1) - 1
+
+// Mask returns the bit for this biome. Combine masks with |.
+func (b Biome) Mask() BiomeMask { return 1 << b }
+
 // Stroke is one reversible landscape edit. X and Z are metres, Y is
 // centimetres. A single control point makes a round brush.
 type Stroke struct {
@@ -17,6 +25,8 @@ type Stroke struct {
 	Biome    Biome
 	Asset    string // empty clears vegetation
 	Spacing  int32
+	Mask     BiomeMask // zero applies to all biomes
+	Density  int32     // percent of eligible plant sites, zero means full coverage
 }
 
 type BrushMode uint8

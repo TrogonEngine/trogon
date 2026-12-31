@@ -4022,3 +4022,91 @@ References without a Go heap block	Referências sem bloco identificado no heap d
 Includes whole backing blocks, even for a slice or a component in a pool. Shared blocks count once per scene. Physical RAM is measured separately for the process.	Inclui o bloco inteiro, mesmo quando o objeto usa só um trecho. Cada bloco conta uma vez na cena. A RAM física é medida separadamente para o processo.
 Blocks containing components	Blocos que contêm componentes
 Memory in MB	Memória em MB
+
+# Terrain layers and review
+Terrain layers	Camadas do terreno
+Terrain · %w	Terreno · %w
+Add a stroke or select a layer to edit.	Adicione uma pincelada ou selecione uma camada para editar.
+Draw road	Traçar estrada
+Draw river	Traçar rio
+Raise or lower	Elevar ou rebaixar
+Paint biome	Pintar bioma
+Plant or clear	Plantar ou limpar
+Brush presets	Predefinições de pincel
+Save brush preset	Salvar predefinição de pincel
+Settings only	Apenas configurações
+Save preset	Salvar predefinição
+Personal	Pessoal
+Save the brush settings for all your projects. Control points stay in this scene.	Salve as configurações do pincel para todos os seus projetos. Os pontos de controle ficam nesta cena.
+Select a preset to start a new stroke.	Escolha uma predefinição para iniciar uma nova pincelada.
+Choose a terrain brush and select Save brush preset to add it here.	Escolha um pincel de terreno e selecione Salvar predefinição de pincel para adicioná-lo aqui.
+Back to layers	Voltar às camadas
+Keep preview	Manter prévia
+Layers in application order	Camadas na ordem de aplicação
+Click terrain to add points. X and Z use metres.	Clique no terreno para adicionar pontos. X e Z usam metros.
+Enable this layer to draw more points.	Ative esta camada para desenhar mais pontos.
+Control points	Pontos de controle
+Brush radius	Raio do pincel
+Biome mask	Máscara de bioma
+All biomes	Todos os biomas
+Exclude this biome	Excluir este bioma
+Use only this biome	Usar apenas este bioma
+Biome	Bioma
+Road height	Altura da estrada
+Follow ground	Acompanhar o terreno
+Height change	Variação de altura
+Bed height	Altura do leito
+Prop name	Nome do objeto
+Clear sites	Limpar locais
+Site density	Densidade de plantio
+Green sites have meshes. Orange sites need a prop mesh.	Os pontos verdes já têm malha. Os laranja precisam de uma malha de objeto.
+Remove last point	Remover último ponto
+Disable layer	Desativar camada
+Enable layer	Ativar camada
+Remove layer	Remover camada
+Undo terrain edit	Desfazer edição do terreno
+Redo terrain edit	Refazer edição do terreno
+Apply to scene	Aplicar à cena
+Terrain streaming	Carregamento do terreno
+Terrain profiles	Perfis de terreno
+Save current profile	Salvar perfil atual
+Save terrain profile	Salvar perfil de terreno
+Profile name	Nome do perfil
+Invalid profile	Perfil inválido
+Patch size, view and physics distances	Tamanho do trecho e distâncias de visão e física
+%d m patches · %d m view · %d m physics	Trechos de %d m · visão de %d m · física de %d m
+Three values in metres. Patch size is a power of two from 2 to 128. View covers up to 32 patches and physics up to 8.	Informe três valores em metros. Use uma potência de dois entre 2 e 128 para os trechos. A visão cobre até 32 trechos e a física até 8.
+A profile changes patch size, view distance and physics distance in the draft.	O perfil altera o tamanho dos trechos e as distâncias de visão e física no rascunho.
+Share terrain	Compartilhar terreno
+Review via MCP	Revisar via MCP
+Review terrain	Revisar terreno
+Sharing stops after one proposal or when you leave.	O compartilhamento termina após uma proposta ou quando você sair.
+A local MCP client can read the unsaved terrain layers and nearby heights and biomes. You can review changes, removals and new layers before keeping them.	Um cliente MCP local pode ler as camadas não salvas, as alturas e os biomas próximos. Revise as alterações, remoções e novas camadas antes de aceitá-las.
+Discard and return	Descartar e voltar
+Preview proposal	Visualizar proposta
+Show original	Mostrar original
+Keep in draft	Manter no rascunho
+Layer state	Estado da camada
+Missing mesh	Malha ausente
+Replace layer %d · %w	Substituir camada %d · %w
+With · %w	Por · %w
+Move layer %d to %d · %w	Mover camada %d para %d · %w
+Delete layer %d · %w	Excluir camada %d · %w
+Add layer %d · %w	Adicionar camada %d · %w
+Disable layer %d · %w	Desativar camada %d · %w
+Enable layer %d · %w	Ativar camada %d · %w
+Only path	Somente caminho
+Except path	Exceto caminho
+Only grass	Somente grama
+Except grass	Exceto grama
+Only water	Somente água
+Except water	Exceto água
+Only forest	Somente floresta
+Except forest	Exceto floresta
+Only rock	Somente rocha
+Except rock	Exceto rocha
+road	estrada
+river	rio
+sculpt	escultura
+plant	plantio
+paint	pintura

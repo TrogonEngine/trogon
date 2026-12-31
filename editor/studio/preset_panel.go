@@ -25,7 +25,7 @@ func (e *studio) openPresets() {
 	}
 	e.profilePage("presets")
 	d.info("", false)
-	names, err := e.presetFiles()
+	names, err := e.presetFiles(e.presetFolder())
 	if err != nil {
 		d.info(err.Error(), true)
 		return
@@ -94,7 +94,7 @@ func (e *studio) presetAction(action string) error {
 		}
 		return e.previewPreset([]byte(text))
 	case "preview":
-		data, err := e.readPreset(d.source)
+		data, err := e.readPreset(e.presetFolder(), d.source)
 		if err != nil {
 			return err
 		}
@@ -115,7 +115,7 @@ func (e *studio) presetAction(action string) error {
 			d.info("Preset JSON copied to the clipboard.", false)
 			return nil
 		}
-		if err := e.writePreset(d.presetName, data); err != nil {
+		if err := e.writePreset(e.presetFolder(), d.presetName, data); err != nil {
 			return err
 		}
 		d.source, d.presetName = d.presetName, ""
