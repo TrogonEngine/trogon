@@ -38,6 +38,15 @@ func (s subscription) directory(name string) bool {
 	return s.accepted != nil && s.accepted.dirs[name] || s.candidate != nil && s.candidate.dirs[name]
 }
 
+func (s subscription) changed(event fsnotify.Event) bool {
+	// Match the polling snapshot: directory timestamps can change on an
+	// unrelated child write. Only the child's own filter should see it.
+	if event.Op == fsnotify.Chmod || event.Op&^fsnotify.Chmod == fsnotify.Write && s.directory(event.Name) {
+		return false
+	}
+	return s.matches(event.Name)
+}
+
 type stamp struct {
 	time time.Time
 	size int64
@@ -119,7 +128,7 @@ func (h *Host) observe(ctx context.Context) error {
 				schedule()
 				continue
 			}
-			if event.Op != fsnotify.Chmod && current.matches(event.Name) {
+			if current.changed(event) {
 				if event.Has(fsnotify.Remove|fsnotify.Rename) && current.directory(event.Name) {
 					// A moved subtree may keep native watches attached to its
 					// old names. Drop them and detect restoration even if Go

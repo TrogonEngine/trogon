@@ -8,7 +8,27 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fsnotify/fsnotify"
 )
+
+func TestSubscriptionDirectoryWrite(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.bonus")
+	dep := &dependencies{dirs: map[string]bool{dir: true}, files: map[string]bool{file: true}}
+	for _, s := range []subscription{{accepted: dep}, {candidate: dep}} {
+		for _, op := range []fsnotify.Op{fsnotify.Write, fsnotify.Write | fsnotify.Chmod} {
+			if s.changed(fsnotify.Event{Name: dir, Op: op}) || !s.changed(fsnotify.Event{Name: file, Op: op}) {
+				t.Errorf("%v should rebuild for the file alone", op)
+			}
+		}
+		for _, op := range []fsnotify.Op{fsnotify.Create, fsnotify.Remove, fsnotify.Rename} {
+			if !s.changed(fsnotify.Event{Name: dir, Op: op}) {
+				t.Errorf("missed directory %v", op)
+			}
+		}
+	}
+}
 
 func TestHostLocalDependencies(t *testing.T) {
 	if testing.Short() {
