@@ -1,25 +1,39 @@
 package scene3d
 
 import (
-	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
-	"image/draw"
 	_ "image/jpeg"
 	_ "image/png"
 	"math"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 	_ "golang.org/x/image/webp"
 )
 
 const maxFile = 64 << 20
 const instances = "EXT_mesh_gpu_instancing"
+const meshQuantization = "KHR_mesh_quantization"
+
+const meshoptExt = "EXT_meshopt_compression"
+const meshoptKHR = "KHR_meshopt_compression"
+const avif = "EXT_texture_avif"
+const basis = "KHR_texture_basisu"
+
+func decodeLimits() assets.Limits {
+	limits := assets.DefaultLimits()
+	limits.MaxFileBytes, limits.MaxVertices, limits.MaxIndices = maxFile, 2_000_000, 6_000_000
+	return limits
+}
 
 // LoadGLB reads a local path or HTTP(S) URL. In a browser, relative URLs
 // resolve against the page. Only self-contained GLBs are accepted.
@@ -32,7 +46,7 @@ func (s *Scene) LoadGLB(path string) (*Object, error) {
 }
 
 // LoadGLBBytes attaches the active scene only after all its meshes have
-// decoded. Animation, skins and morphs belong in the full asset pipeline.
+// decoded and its skins and clips have been validated.
 func (s *Scene) LoadGLBBytes(data []byte) (*Object, error) {
 	root, err := DecodeGLB(data)
 	if err != nil {
@@ -44,10 +58,19 @@ func (s *Scene) LoadGLBBytes(data []byte) (*Object, error) {
 
 type glbReader struct {
 	gltf.Document
+	quantized                          bool
+	resources                          modelResources
+	variants                           *MaterialVariants
+	variantTables                      map[*gltf.Primitive]*variantMaterials
+	ctx                                context.Context
 	images                             map[int]*image.NRGBA
 	mats                               map[int]*Material
 	geometries                         map[*gltf.Primitive]*Geometry
-	seen                               map[int]bool
+	nodes                              map[int]*Object
+	cameras                            []CameraLens
+	lights                             map[int]*PunctualLight
+	order                              []int
+	deltas, samples, weightSlots       int
 	vertices, indices, pixels, objects int
 }
 
@@ -71,6 +94,14 @@ func chunk(b []byte, kind uint32) ([]byte, []byte, error) {
 
 // DecodeGLB returns a detached model. Mesh instances share geometry and images.
 func DecodeGLB(data []byte) (*Object, error) {
+	return decodeGLB(context.Background(), data)
+}
+
+func decodeGLB(ctx context.Context, data []byte) (*Object, error) {
+	return decodeBinary(ctx, data, nil)
+}
+
+func decodeBinary(ctx context.Context, data []byte, resolve ResourceResolver) (*Object, error) {
 	if len(data) < 20 || len(data) > maxFile || string(data[:4]) != "glTF" || binary.LittleEndian.Uint32(data[4:]) != 2 || int(binary.LittleEndian.Uint32(data[8:])) != len(data) {
 		return nil, errors.New("scene3d: expected a GLB 2.0 file up to 64 MiB")
 	}
@@ -81,41 +112,63 @@ func DecodeGLB(data []byte) (*Object, error) {
 	if len(header) > 8<<20 {
 		return nil, errors.New("scene3d: GLB JSON too large")
 	}
-	doc := &glbReader{images: map[int]*image.NRGBA{}, mats: map[int]*Material{}, geometries: map[*gltf.Primitive]*Geometry{}, seen: map[int]bool{}}
-	if err = json.Unmarshal(header, &doc.Document); err != nil {
-		return nil, fmt.Errorf("scene3d: GLB header: %w", err)
-	}
-	if doc.Asset.Version != "2.0" || len(doc.Buffers) != 1 || doc.Buffers[0] == nil || doc.Buffers[0].URI != "" {
-		return nil, errors.New("scene3d: expected one embedded glTF 2.0 buffer")
-	}
-	for _, ext := range doc.ExtensionsRequired {
-		switch ext {
-		case instances, "EXT_texture_webp", transformExtension:
-		default:
-			return nil, fmt.Errorf("scene3d: unsupported required extension %s", ext)
-		}
-	}
-	if len(doc.Animations) > 0 {
-		return nil, errors.New("scene3d: use assets/bake for animated models")
-	}
 	bin, _, err := chunk(body, 0x004e4942)
 	if err != nil {
 		return nil, err
 	}
-	b := doc.Buffers[0]
-	if b.ByteLength < 1 || b.ByteLength > len(bin) || len(bin)-b.ByteLength > 3 {
-		return nil, errors.New("scene3d: inconsistent GLB buffer length")
+	return decodeDocument(ctx, header, bin, resolve)
+}
+
+func decodeDocument(ctx context.Context, header, bin []byte, resolve ResourceResolver) (*Object, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	b.Data = bin[:b.ByteLength]
+	doc := &glbReader{images: map[int]*image.NRGBA{}, mats: map[int]*Material{}, geometries: map[*gltf.Primitive]*Geometry{}, nodes: map[int]*Object{}}
+	doc.ctx = ctx
+	if err := json.Unmarshal(header, &doc.Document); err != nil {
+		return nil, fmt.Errorf("scene3d: glTF header: %w", err)
+	}
+	if doc.Asset.Version != "2.0" || len(doc.Buffers) == 0 {
+		return nil, errors.New("scene3d: expected glTF 2.0 with buffers")
+	}
+	for _, ext := range doc.ExtensionsRequired {
+		if physicalExtension(ext) {
+			continue
+		}
+		switch ext {
+		case meshQuantization:
+			doc.quantized = true
+		case variantsExtension, punctualExtension, instances, "EXT_texture_webp", transformExtension, meshoptExt, meshoptKHR, basis, avif, "KHR_draco_mesh_compression":
+		default:
+			return nil, fmt.Errorf("scene3d: unsupported required extension %s", ext)
+		}
+	}
+	doc.resources = modelResources{resolve: resolve, remaining: maxFile - len(header) - len(bin)}
+	if err := doc.loadBuffers(bin); err != nil {
+		return nil, err
+	}
+	for _, a := range doc.Accessors {
+		if a == nil || a.Count <= 0 || a.Count > 6_000_000 || a.ByteOffset < 0 {
+			return nil, errors.New("scene3d: invalid or oversized accessor")
+		}
+		// The modeler validates each sparse index and its ordering while
+		// decoding. Bound the entry count before allocating any storage.
+		if s := a.Sparse; s != nil && (s.Count <= 0 || s.Count > a.Count || s.Indices.ByteOffset < 0 || s.Values.ByteOffset < 0) {
+			return nil, errors.New("scene3d: invalid sparse accessor")
+		}
+	}
+	if err := bake.ExpandGeometry(ctx, &doc.Document, decodeLimits(), assetDecoder()); err != nil {
+		return nil, fmt.Errorf("scene3d: decompress: %w", err)
+	}
 	for _, v := range doc.BufferViews {
-		if v == nil || v.Buffer != 0 || v.ByteOffset < 0 || v.ByteLength <= 0 || v.ByteLength > b.ByteLength || v.ByteOffset > b.ByteLength-v.ByteLength {
+		if v == nil || v.Buffer < 0 || v.Buffer >= len(doc.Buffers) || v.ByteOffset < 0 || v.ByteLength <= 0 || v.ByteOffset > len(doc.Buffers[v.Buffer].Data)-v.ByteLength {
 			return nil, errors.New("scene3d: invalid buffer view")
 		}
 	}
-	for _, a := range doc.Accessors {
-		if a == nil || a.Count <= 0 || a.Count > 6_000_000 || a.ByteOffset < 0 || a.Sparse != nil {
-			return nil, errors.New("scene3d: invalid, sparse or oversized accessor")
-		}
+	var err error
+	doc.cameras, doc.lights, err = bake.SceneAttachments(&doc.Document, decodeLimits())
+	if err != nil {
+		return nil, fmt.Errorf("scene3d: %w", err)
 	}
 	scene := 0
 	if doc.Scene != nil {
@@ -126,6 +179,12 @@ func DecodeGLB(data []byte) (*Object, error) {
 		return nil, err
 	}
 	root := Group(sc.Name)
+	if err := root.readShaderInputs(sc.Extras); err != nil {
+		return nil, err
+	}
+	if err := doc.readVariants(root); err != nil {
+		return nil, err
+	}
 	for _, index := range sc.Nodes {
 		if err := doc.node(root, index, 0); err != nil {
 			return nil, err
@@ -134,6 +193,13 @@ func DecodeGLB(data []byte) (*Object, error) {
 	if len(doc.geometries) == 0 {
 		return nil, errors.New("scene3d: scene contains no triangle mesh")
 	}
+	if err := doc.bindSkins(); err != nil {
+		return nil, fmt.Errorf("scene3d: skin: %w", err)
+	}
+	root.Mixer, err = doc.mixer()
+	if err != nil {
+		return nil, fmt.Errorf("scene3d: animation: %w", err)
+	}
 	return root, nil
 }
 
@@ -141,18 +207,23 @@ func vec(v [3]float64) Vec3 { return Vec3{float32(v[0]), float32(v[1]), float32(
 func finite(f float32) bool { return f >= -math.MaxFloat32 && f <= math.MaxFloat32 }
 
 func (d *glbReader) node(parent *Object, index, depth int) error {
-	if depth > 128 || d.seen[index] {
+	if err := d.ctx.Err(); err != nil {
+		return err
+	}
+	if depth > 128 || d.nodes[index] != nil {
 		return errors.New("scene3d: repeated or excessively nested node")
 	}
-	d.seen[index] = true
 	n, err := lookup(d.Nodes, index)
 	if err != nil {
 		return err
 	}
-	if n.Skin != nil {
-		return errors.New("scene3d: use assets/bake for skinned meshes")
-	}
 	o := Group(n.Name)
+	if n.Camera != nil {
+		o.Lens = &d.cameras[*n.Camera]
+	}
+	o.Punctual = d.lights[index]
+	d.nodes[index] = o
+	d.order = append(d.order, index)
 	parent.Add(o)
 	for i, v := range n.MatrixOrDefault() {
 		o.matrix[i] = float32(v)
@@ -181,11 +252,27 @@ func (d *glbReader) node(parent *Object, index, depth int) error {
 			return errors.New("scene3d: invalid or oversized primitive list")
 		}
 		d.objects += len(mesh.Primitives) * len(parents)
-		for _, prim := range mesh.Primitives {
-			if prim == nil || prim.Mode != gltf.PrimitiveTriangles || len(prim.Targets) != 0 {
-				return errors.New("scene3d: expected rigid triangles")
+		for j, prim := range mesh.Primitives {
+			if prim == nil || prim.Mode > gltf.PrimitiveTriangleFan {
+				return errors.New("scene3d: invalid primitive mode")
+			}
+			if j == 0 {
+				d.weightSlots += len(prim.Targets)
+				if d.weightSlots > 2000000 {
+					return errors.New("scene3d: excessive instance morph weights")
+				}
+				o.Weights, err = morphDefaults(n, mesh, len(prim.Targets))
+				if err != nil {
+					return err
+				}
+			} else if len(o.Weights) != len(prim.Targets) {
+				return errors.New("scene3d: inconsistent morph count")
 			}
 			mat, err := d.material(prim.Material)
+			if err != nil {
+				return err
+			}
+			table, err := d.variantTable(prim, mat)
 			if err != nil {
 				return err
 			}
@@ -197,8 +284,15 @@ func (d *glbReader) node(parent *Object, index, depth int) error {
 				}
 				d.geometries[prim] = g
 			}
+			if g.program != nil && !g.program.direct && (n.Skin != nil || len(mesh.Primitives) != 1 || n.Extensions[instances] != nil) {
+				return errors.New("scene3d: a vertex graph needs a single unskinned primitive")
+			}
 			for _, p := range parents {
 				part := Mesh(g, mat)
+				if table != nil {
+					d.variants.parts[part] = table
+				}
+				part.Weights = o.Weights
 				part.Name = mesh.Name
 				if part.Name == "" {
 					part.Name = n.Name
@@ -228,7 +322,7 @@ func (d *glbReader) geometry(p *gltf.Primitive, mat *Material) (*Geometry, error
 	if d.vertices > 2_000_000 {
 		return nil, errors.New("too many vertices")
 	}
-	pos, err := modeler.ReadPosition(&d.Document, a, nil)
+	pos, err := d.vertexAttribute(a, "POSITION", false)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +332,7 @@ func (d *glbReader) geometry(p *gltf.Primitive, mat *Material) (*Geometry, error
 		if err != nil || b.Count != len(pos) {
 			return nil, errors.New("invalid NORMAL")
 		}
-		norm, err = modeler.ReadNormal(&d.Document, b, nil)
+		norm, err = d.vertexAttribute(b, "NORMAL", false)
 		if err != nil {
 			return nil, err
 		}
@@ -248,16 +342,39 @@ func (d *glbReader) geometry(p *gltf.Primitive, mat *Material) (*Geometry, error
 		return nil, err
 	}
 	var idx []uint32
+	var indexAccessor *gltf.Accessor
+	count := len(pos)
 	if p.Indices != nil {
-		b, err := lookup(d.Accessors, *p.Indices)
+		indexAccessor, err = lookup(d.Accessors, *p.Indices)
 		if err != nil {
 			return nil, err
 		}
-		d.indices += b.Count
-		if d.indices > 6_000_000 {
-			return nil, errors.New("too many indices")
+		count = indexAccessor.Count
+	}
+	if count < 1 || count > 6_000_000 {
+		return nil, errors.New("invalid primitive index count")
+	}
+	mode := Primitive(p.Mode)
+	switch p.Mode {
+	case gltf.PrimitiveTriangleStrip, gltf.PrimitiveTriangleFan:
+		if count < 3 {
+			return nil, errors.New("incomplete triangle primitive")
 		}
-		idx, err = modeler.ReadIndices(&d.Document, b, nil)
+		count = 3 * (count - 2)
+		mode = TriangleList
+	case gltf.PrimitivePoints, gltf.PrimitiveLineLoop:
+		count *= 6
+	case gltf.PrimitiveLineStrip:
+		count = 6 * (count - 1)
+	case gltf.PrimitiveLines:
+		count *= 3
+	}
+	if count > 6_000_000-d.indices {
+		return nil, errors.New("too many expanded indices")
+	}
+	d.indices += count
+	if indexAccessor != nil {
+		idx, err = modeler.ReadIndices(&d.Document, indexAccessor, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -265,6 +382,12 @@ func (d *glbReader) geometry(p *gltf.Primitive, mat *Material) (*Geometry, error
 		idx = make([]uint32, len(pos))
 		for i := range idx {
 			idx[i] = uint32(i)
+		}
+	}
+	if mode == TriangleList {
+		idx, err = bake.TriangleIndices(p.Mode, idx)
+		if err != nil {
+			return nil, err
 		}
 	}
 	positions := make([]Vec3, len(pos))
@@ -275,11 +398,66 @@ func (d *glbReader) geometry(p *gltf.Primitive, mat *Material) (*Geometry, error
 	for i, v := range norm {
 		normals[i] = v
 	}
-	g, err := Triangles(positions, normals, sets[0], idx)
+	// Generate the tangent basis in the normal map's coordinate system.
+	// The vertex attributes themselves stay unchanged for other maps.
+	var tangentUV []Vec2
+	var mapping *tangentMapping
+	for _, slot := range []int{MapNormal, MapCoatNormal, MapAnisotropy} {
+		if mode != TriangleList || *mat.mapSlots()[slot] == nil {
+			continue
+		}
+		mapping = &tangentMapping{set: mat.UVSet(slot), transform: mat.Transforms[slot]}
+		tangentUV, err = mapping.transform.tangentUVs(sets[mapping.set])
+		if err != nil {
+			return nil, err
+		}
+		break
+	}
+	var g *Geometry
+	if mode == TriangleList {
+		g, err = triangles(positions, normals, sets[0], tangentUV, idx)
+	} else {
+		g, err = primitiveGeometry(mode, positions, normals, sets[0], idx)
+	}
 	if err != nil {
 		return nil, err
 	}
+	if i, ok := p.Attributes["TANGENT"]; ok {
+		if err := d.readTangents(g, i, len(pos)); err != nil {
+			return nil, err
+		}
+	}
+	if !g.authoredTangents {
+		g.morphBasis = mapping
+	}
 	g.uv1, g.colors = sets[1], colors
+	if err := d.deformAttributes(g, p, len(pos)); err != nil {
+		return nil, err
+	}
+	extras, _ := p.Extras.(map[string]any)
+	meta, _ := extras["trogon"].(map[string]any)
+	if raw := meta["vertexGraph"]; raw != nil {
+		var graph VertexGraph
+		if err := unpack(raw, &graph); err != nil {
+			return nil, err
+		}
+		g.program, err = compileVertexGraph(graph)
+		if err != nil {
+			return nil, err
+		}
+		if g.program.direct {
+			return g, nil
+		}
+		if len(graph.Targets) != len(g.morphs) || len(g.influences) != 0 || len(g.attributes) != 0 {
+			return nil, errors.New("vertex graph does not match its targets")
+		}
+		for _, target := range g.morphs {
+			if len(target.Position) != len(pos) {
+				return nil, errors.New("missing vertex graph positions")
+			}
+		}
+
+	}
 	return g, nil
 }
 
@@ -377,27 +555,14 @@ func (d *glbReader) material(index *int) (*Material, error) {
 	if src.AlphaMode == gltf.AlphaMask {
 		m.AlphaCutoff = float32(src.AlphaCutoffOrDefault())
 	}
-	var normal *gltf.TextureInfo
-	if n := src.NormalTexture; n != nil {
-		if n.Index == nil {
-			return nil, errors.New("scene3d: missing normal texture index")
-		}
-		normal = &gltf.TextureInfo{Index: *n.Index, TexCoord: n.TexCoord, Extensions: n.Extensions}
+	if err := d.readMaps(m, src, p); err != nil {
+		return nil, err
 	}
-	dst := [4]**image.NRGBA{&m.BaseMap, &m.MetalRoughMap, &m.NormalMap, &m.EmissiveMap}
-	infos := [4]*gltf.TextureInfo{p.BaseColorTexture, p.MetallicRoughnessTexture, normal, src.EmissiveTexture}
-	for _, i := range []int{2, 0, 1, 3} {
-		info := infos[i]
-		if info == nil {
-			continue
-		}
-		if err := m.bindMapping(i, info); err != nil {
-			return nil, err
-		}
-		*dst[i], err = d.texture(info.Index)
-		if err != nil {
-			return nil, err
-		}
+	if err := d.readMaterialExtras(m, src.Extras); err != nil {
+		return nil, err
+	}
+	if err := m.readSurface(src.Extensions); err != nil {
+		return nil, err
 	}
 	d.mats[*index] = m
 	return m, nil
@@ -409,12 +574,22 @@ func (d *glbReader) texture(index int) (*image.NRGBA, error) {
 		return nil, err
 	}
 	source := tex.Source
-	if ext := tex.Extensions["EXT_texture_webp"]; ext != nil {
-		var webp struct{ Source *int }
-		if err := unpack(ext, &webp); err != nil {
-			return nil, err
+	var codec string
+	for _, ext := range []string{basis, avif, "EXT_texture_webp"} {
+		if value, ok := tex.Extensions[ext]; ok {
+			var info struct{ Source *int }
+			if err := unpack(value, &info); err != nil || info.Source == nil {
+				return nil, fmt.Errorf("scene3d: invalid %s source", ext)
+			}
+			if _, err := lookup(d.Images, *info.Source); err != nil {
+				return nil, err
+			}
+			if source != nil && ext != "EXT_texture_webp" && !slices.Contains(d.ExtensionsRequired, ext) && !hasDecoder() {
+				continue
+			}
+			source, codec = info.Source, ext
+			break
 		}
-		source = webp.Source
 	}
 	if source == nil {
 		return nil, errors.New("scene3d: missing texture source")
@@ -426,31 +601,35 @@ func (d *glbReader) texture(index int) (*image.NRGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	if src.BufferView == nil {
-		return nil, errors.New("scene3d: expected embedded image buffer view")
+	var data []byte
+	switch {
+	case src.BufferView != nil && src.URI == "":
+		v, e := lookup(d.BufferViews, *src.BufferView)
+		if e != nil {
+			return nil, e
+		}
+		data, err = modeler.ReadBufferView(&d.Document, v)
+	case src.BufferView == nil && src.URI != "":
+		data, err = d.resources.read(d.ctx, src.URI, true)
+	default:
+		return nil, errors.New("scene3d: image requires one buffer view or URI")
 	}
-	v, err := lookup(d.BufferViews, *src.BufferView)
 	if err != nil {
 		return nil, err
 	}
-	data, err := modeler.ReadBufferView(&d.Document, v)
+	if codec == "" {
+		switch src.MimeType {
+		case "image/ktx2":
+			codec = basis
+		case "image/avif":
+			codec = avif
+		}
+	}
+	out, err := decodeImageBudget(d.ctx, data, codec, 16_777_216-d.pixels)
 	if err != nil {
 		return nil, err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || cfg.Width*cfg.Height > 16_777_216-d.pixels {
-		return nil, errors.New("scene3d: texture budget exceeded")
-	}
-	d.pixels += cfg.Width * cfg.Height
-	im, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	out := image.NewNRGBA(image.Rect(0, 0, cfg.Width, cfg.Height))
-	draw.Draw(out, out.Bounds(), im, im.Bounds().Min, draw.Src)
+	d.pixels += out.Rect.Dx() * out.Rect.Dy()
 	d.images[*source] = out
 	return out, nil
 }

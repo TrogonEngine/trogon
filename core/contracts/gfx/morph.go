@@ -2,6 +2,7 @@ package gfx
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
 
@@ -19,6 +20,44 @@ type MorphTarget struct {
 	// object units, or are empty. The renderer stores a component to within
 	// 1/65534 of the largest one in its slice.
 	Position, Normal, Tangent [][3]float32
+}
+
+// MorphAttributes displaces texture coordinates and linear vertex color.
+// Each nonempty channel follows the corresponding MorphTarget.Vertices.
+// Color (including alpha) is clamped once after blending all deltas.
+// UV[1] and Color require MeshPosNormalUVTangentUV1Color.
+type MorphAttributes struct {
+	UV    [2][][2]float32
+	Color [][4]float32
+}
+
+// Validate checks channel lengths and values for a target with count
+// affected vertices. Empty channels contribute zero.
+func (a *MorphAttributes) Validate(format MeshFormat, count int) error {
+	if (len(a.UV[1]) != 0 || len(a.Color) != 0) && format != MeshPosNormalUVTangentUV1Color {
+		return fmt.Errorf("UV1 and color require extra vertex attributes")
+	}
+	for i, n := range [...]int{len(a.UV[0]), len(a.UV[1]), len(a.Color)} {
+		if n != 0 && n != count {
+			return fmt.Errorf("%d %s deltas for %d vertices", n, [...]string{"UV0", "UV1", "color"}[i], count)
+		}
+	}
+	valid := func(x float32) bool { return x >= -math.MaxFloat32 && x <= math.MaxFloat32 }
+	for set, uv := range a.UV {
+		for i, v := range uv {
+			if !valid(v[0]) || !valid(v[1]) {
+				return fmt.Errorf("invalid UV%d delta %d", set, i)
+			}
+		}
+	}
+	for i, c := range a.Color {
+		for _, v := range c {
+			if !valid(v) {
+				return fmt.Errorf("invalid color delta %d", i)
+			}
+		}
+	}
+	return nil
 }
 
 // MaxActiveMorphs is the most morph targets that shape one instance. Of more

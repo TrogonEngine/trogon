@@ -1,0 +1,77 @@
+#usda 1.0
+(
+    defaultPrim = "Wheel"
+    timeCodesPerSecond = 12
+)
+
+def Xform "Wheel" (
+    variants = {
+        string enamel = "Jade"
+    }
+    prepend variantSets = "enamel"
+)
+{
+    double3 xformOp:translate = (0, -4, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+
+    def "Pedestal" (
+        references = @metal.usda@</Stand>
+    )
+    {
+    }
+
+    def Xform "Rotor" (
+        prepend payload = @metal.usda@
+    )
+    {
+        float xformOp:rotateZ.timeSamples = {
+            0: 0,
+            12: 360,
+            24: 720,
+            36: 1080,
+        }
+        double3 xformOp:translate = (0, 2.11, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+    }
+    variantSet "enamel" = {
+        "Azure" {
+            over "Rotor"
+            {
+                over "Enamel"
+                {
+                    over "Surface"
+                    {
+                        color3f inputs:diffuseColor = (0.021, 0.26, 1)
+                    }
+                }
+            }
+
+        }
+        "Jade" {
+            over "Rotor"
+            {
+                over "Enamel"
+                {
+                    over "Surface"
+                    {
+                        color3f inputs:diffuseColor = (0.008, 0.82, 0.64)
+                    }
+                }
+            }
+
+        }
+        "Vermilion" {
+            over "Rotor"
+            {
+                over "Enamel"
+                {
+                    over "Surface"
+                    {
+                        color3f inputs:diffuseColor = (1, 0.048, 0.008)
+                    }
+                }
+            }
+
+        }
+    }
+}

@@ -1,0 +1,25 @@
+#usda 1.0
+(
+    timeCodesPerSecond = 24
+)
+
+def Xform "Garden"
+{
+    def "West" (
+        prepend references = @parts/wheel.usda@ (offset = 6)
+    )
+    {
+    }
+
+    def "North" (
+        references = @parts/wheel.usda@</Wheel> (offset = 6; scale = 2)
+    )
+    {
+    }
+
+    def "East" (
+        references = @parts/wheel.usda@ (offset = 6; scale = 0.6666666666666666)
+    )
+    {
+    }
+}

@@ -17,15 +17,41 @@ struct MotionOut {
     @location(3) @interpolate(flat) fade: f32,
     @location(5) @interpolate(flat) owner: f32,
 #ifdef TROGON_VERTEX_EXTRA
-#ifndef MORPHED
 #ifndef STREAM_MOTION
     @location(4) uv1: vec2<f32>,
 #endif
 #endif
-#endif
 };
 
-@vertex fn vs_main(raw:VSIn,
+#ifdef MORPHED
+// The motion record at byte 80 contains the previous morph, palette,
+// object index and fade. A single uint4 frees location 14 for coverage.
+struct MotionInput {
+    @location(0) pos: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) tangent: vec4<f32>,
+    @location(4) m0: vec4<f32>,
+    @location(5) m1: vec4<f32>,
+    @location(6) m2: vec4<f32>,
+    @location(7) m3: vec4<f32>,
+    @location(8) color: vec4<f32>,
+    @location(9) history: vec4<u32>,
+#ifdef SKINNED
+    @location(10) joints_in: vec4<f32>,
+    @location(11) weights: vec4<f32>,
+#endif
+    @location(15) morphs: u32,
+    @builtin(vertex_index) vertex: u32,
+};
+#endif
+
+@vertex fn vs_main(
+#ifdef MORPHED
+                   src:MotionInput,
+#else
+                   raw:VSIn,
+#endif
 #ifdef SKINNED
                    @location(13) prior:vec2<f32>,
 #else
@@ -33,11 +59,10 @@ struct MotionOut {
                    @location(12) c:vec4<f32>, @location(13) d:vec4<f32>,
 #endif
 #ifdef TROGON_VERTEX_EXTRA
-#ifndef MORPHED
+#ifdef MORPHED
+                   @location(14) extra:vec4<u32>,
+#else
 #ifndef STREAM_MOTION
-                   // Morphed or with a prior position, every location is
-                   // taken: the alpha test then reads UV set 0 and no
-                   // vertex colour.
                    @location(15) extra:vec4<u32>,
 #endif
 #endif
@@ -47,9 +72,28 @@ struct MotionOut {
 #endif
                    ) -> MotionOut {
 #ifdef MORPHED
-    let in = morph(raw);
+    var raw: VSIn;
+    raw.pos = src.pos;
+    raw.normal = src.normal;
+    raw.tangent = src.tangent;
+    raw.uv = src.uv;
+    raw.m0 = src.m0;
+    raw.m1 = src.m1;
+    raw.m2 = src.m2;
+    raw.m3 = src.m3;
+    raw.color = src.color;
+    raw.fade = bitcast<f32>(src.history.w);
+    raw.morphs = src.morphs;
+    raw.vertex = src.vertex;
+#ifdef SKINNED
+    raw.joints_in = src.joints_in;
+    raw.weights = src.weights;
+    raw.palette = src.history.y;
+#endif
+    let shape = morph_vertex(raw);
+    let in = shape.vertex;
     var last = raw;
-    last.morphs = raw.probe; // Motion has no reflection probe.
+    last.morphs = src.history.x;
     var before = morph(last);
 #else
     let in = impostor(raw, frame.view_proj);
@@ -81,11 +125,14 @@ struct MotionOut {
     if (material.push.x > 0.0 && frame.grass_info.z != 0u) {
         old_place += vec4<f32>(grass_lean(grass_at(old_world.xyz,model_of(before)[3].y,frame.grass_prior,true),before.pos.y*length(model_of(before)[1].xyz)),0.0);
     }
-    v.previous=frame.motion_previous*old_place;
+    v.previous=screen_position(before,frame.motion_previous,old_place);
     v.uv=in.uv;
     v.alpha=in.color.a;
 #ifdef TROGON_VERTEX_EXTRA
-#ifndef MORPHED
+#ifdef MORPHED
+    v.uv1=extra_uv1(extra)+shape.uv1;
+    v.alpha*=clamp(extra_color(extra).a+shape.tint.a,0.0,1.0);
+#else
 #ifndef STREAM_MOTION
     v.uv1=extra_uv1(extra);
     v.alpha*=extra_color(extra).a;
@@ -107,10 +154,8 @@ struct MotionOut {
 @fragment fn fs_main(v:MotionOut) -> @location(0) vec4<f32> {
     var uv = v.uv;
 #ifdef TROGON_VERTEX_EXTRA
-#ifndef MORPHED
 #ifndef STREAM_MOTION
     uv = material_uv(v.uv,v.uv1,0u);
-#endif
 #endif
 #endif
 #ifdef TROGON_IMPOSTOR

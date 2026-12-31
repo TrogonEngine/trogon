@@ -71,6 +71,22 @@ func morphVertexLayout(name string, skin bool) []gfx.VertexBufferLayout {
 	} else {
 		layout = programLayout(name)
 	}
+	if name == motionShader {
+		// The previous shape, palette and fade already occupy three
+		// lanes of the same 16-byte record. Read them together so that
+		// motion can still use the mesh's UV1 and vertex alpha at 14.
+		attrs := layout[1].Attributes[:0]
+		for _, a := range layout[1].Attributes {
+			if a.Location == 14 || skin && a.Location == 12 {
+				continue
+			}
+			if a.Location == 9 {
+				a.Format = gfx.VertexUint32x4
+			}
+			attrs = append(attrs, a)
+		}
+		layout[1].Attributes = attrs
+	}
 	layout[1].Attributes = append(layout[1].Attributes, gfx.VertexAttribute{Location: 15, Offset: 96, Format: gfx.VertexUint32})
 	return layout
 }

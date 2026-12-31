@@ -1,0 +1,35 @@
+#usda 1.0
+(
+    defaultPrim = "Garden"
+    endTimeCode = 54
+    metersPerUnit = 1
+    startTimeCode = 6
+    subLayers = [
+        @pinwheels/arrange.usda@,
+        @pinwheels/field.usda@
+    ]
+    timeCodesPerSecond = 24
+    upAxis = "Y"
+)
+
+over "Garden"
+{
+    over "North" (
+        variants = {
+            string enamel = "Vermilion"
+        }
+    )
+    {
+    }
+
+    def Camera "GardenView"
+    {
+        float2 clippingRange = (0.1, 100)
+        float focalLength = 33
+        float horizontalAperture = 24
+        float verticalAperture = 17
+        float xformOp:rotateX = -9
+        double3 xformOp:translate = (0, 3.16, 9.45)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+    }
+}

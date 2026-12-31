@@ -8,6 +8,10 @@ Call `Partition` once at load time or during baking. Supply a rigid or skinned
 triangle mesh with optional sparse morph targets and one renderer material ID for each input
 submesh. Supply nil to use the default material throughout.
 
+Screen-space line quads with `SkinLinePairs` require adjacent corners to
+stay paired. Partitioning would reorder them. Use the ordered point and
+line uploads in `scene3d` for these primitives.
+
 ```go
 h, err := geometrypages.Partition(source, 64 << 10, materials)
 if err != nil {
@@ -67,7 +71,10 @@ Each copy draws the finest level needed by any view or placement.
 
 For animation, include joint palettes and morph weights in each frame
 packet. Set `Instance.Morphs` from `packet.AddMorphs` in source target order.
-All pages of a placement share those weights. For `AppendInstances`,
+All pages of a placement share those weights. UV and color deltas in
+`MeshData.MorphAttributes` follow each target's sparse vertex order.
+Partitioning and archive loading preserve the target indices and signed deltas.
+For `AppendInstances`,
 set `Config.MotionRadius` to the largest combined skin and morph
 displacement in local metres across the clip. For different bounds on
 each copy, use `AppendBoundedInstances(packet, placements, radii, bytes)`.

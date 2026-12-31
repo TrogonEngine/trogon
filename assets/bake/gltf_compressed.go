@@ -17,10 +17,11 @@ import (
 const (
 	dracoExt   = "KHR_draco_mesh_compression"
 	meshoptExt = "EXT_meshopt_compression"
+	meshoptKHR = "KHR_meshopt_compression"
 	basisExt   = "KHR_texture_basisu"
 )
 
-// EXT_meshopt_compression permits a URI-less placeholder for decoded
+// Meshopt compression permits a URI-less placeholder for decoded
 // views. The generic decoder stops there. Finish loading only the real
 // buffers with the same confined resolver. Never allocate the placeholder.
 func decodeGLTF(in *ImportContext, d *gltf.Document) (err error) {
@@ -32,7 +33,7 @@ func decodeGLTF(in *ImportContext, d *gltf.Document) (err error) {
 		}
 	}()
 	err = gltf.NewDecoderFS(glbReader(in.Source), gltfFS{in}).Decode(d)
-	if err == nil || err.Error() != "gltf: buffer without URI" || !slices.Contains(d.ExtensionsRequired, meshoptExt) {
+	if err == nil || err.Error() != "gltf: buffer without URI" || (!slices.Contains(d.ExtensionsRequired, meshoptExt) && !slices.Contains(d.ExtensionsRequired, meshoptKHR)) {
 		return err
 	}
 	if len(d.Buffers) > in.Limits.MaxGLTFElements || len(d.BufferViews) > in.Limits.MaxGLTFElements {
@@ -40,7 +41,7 @@ func decodeGLTF(in *ImportContext, d *gltf.Document) (err error) {
 	}
 	placeholders := make([]bool, len(d.Buffers))
 	for _, v := range d.BufferViews {
-		if v != nil && v.Buffer >= 0 && v.Buffer < len(placeholders) && v.Extensions[meshoptExt] != nil {
+		if v != nil && v.Buffer >= 0 && v.Buffer < len(placeholders) && (v.Extensions[meshoptExt] != nil || v.Extensions[meshoptKHR] != nil) {
 			placeholders[v.Buffer] = true
 		}
 	}
@@ -98,10 +99,15 @@ type meshoptView struct {
 	Filter     string `json:"filter"`
 }
 
-func (im *gltfImport) decodeView(v *gltf.BufferView, ext any, remaining *int64) error {
+func (im *gltfImport) decodeView(v *gltf.BufferView, name string, ext any, remaining *int64) error {
 	var x meshoptView
 	if readLightExtension(ext, &x) != nil || x.Buffer == nil || *x.Buffer < 0 || *x.Buffer >= len(im.doc.Buffers) || im.doc.Buffers[*x.Buffer] == nil {
 		return corrupt("invalid meshopt source")
+	}
+	if v.Buffer < 0 || v.Buffer >= len(im.doc.Buffers) || im.doc.Buffers[v.Buffer] == nil ||
+		v.ByteOffset < 0 || v.ByteLength < 1 || v.ByteLength > im.doc.Buffers[v.Buffer].ByteLength ||
+		v.ByteOffset > im.doc.Buffers[v.Buffer].ByteLength-v.ByteLength {
+		return corrupt("invalid meshopt fallback range")
 	}
 	src := im.doc.Buffers[*x.Buffer].Data
 	n, s := x.Count, x.ByteStride
@@ -121,6 +127,10 @@ func (im *gltfImport) decodeView(v *gltf.BufferView, ext any, remaining *int64) 
 		case "OCTAHEDRAL":
 			if s != 4 && s != 8 {
 				return corrupt("invalid octahedral stride")
+			}
+		case "COLOR":
+			if name != meshoptKHR || (s != 4 && s != 8) {
+				return corrupt("invalid meshopt color filter")
 			}
 		case "QUATERNION":
 			if s != 8 {
@@ -244,13 +254,25 @@ func (im *gltfImport) decompress() error {
 		im.warn(ext, "%s unavailable, using core fallback", ext)
 		return true
 	}
+	for i, b := range d.Buffers {
+		if b != nil && b.Extensions[meshoptExt] != nil && b.Extensions[meshoptKHR] != nil {
+			return corrupt("overlapping meshopt extensions on buffer %d", i)
+		}
+	}
 	for i, v := range d.BufferViews {
 		if v == nil {
 			continue
 		}
-		if ext, ok := v.Extensions[meshoptExt]; ok {
-			if err := im.decodeView(v, ext, &remaining); err != nil && !fallback(meshoptExt, err) {
-				return fmt.Errorf("%s view %d: %w", meshoptExt, i, err)
+		name := meshoptExt
+		if v.Extensions[meshoptKHR] != nil {
+			if v.Extensions[meshoptExt] != nil {
+				return corrupt("overlapping meshopt extensions on view %d", i)
+			}
+			name = meshoptKHR
+		}
+		if ext, ok := v.Extensions[name]; ok {
+			if err := im.decodeView(v, name, ext, &remaining); err != nil && !fallback(name, err) {
+				return fmt.Errorf("%s view %d: %w", name, i, err)
 			}
 		}
 	}

@@ -3,13 +3,17 @@ package scene3d
 import "image"
 
 type textureKey struct {
-	pixels *image.NRGBA
-	srgb   bool
+	pixels    *image.NRGBA
+	srgb      bool
+	sampler   Sampler
+	atlas     bool
+	transform *TextureTransform
 }
 
 type materialKey struct {
 	*Material
-	cast bool
+	cast   bool
+	vertex *vertexProgram
 }
 
 type entry[V any] struct {
@@ -48,6 +52,12 @@ func (c cache[K, V]) sweep(destroy func(V) error) error {
 	return nil
 }
 
+func (k textureKey) validImage() bool {
+	p := k.pixels
+	w, h := p.Rect.Dx(), p.Rect.Dy()
+	return w > 0 && h > 0 && w <= len(p.Pix)/4 && p.Stride >= 4*w && h-1 <= (len(p.Pix)-4*w)/p.Stride
+}
+
 func (k textureKey) bytes() []byte {
 	p := k.pixels
 	size := 4 * p.Rect.Dx()
@@ -59,8 +69,4 @@ func (k textureKey) bytes() []byte {
 		copy(dst[y*size:], p.Pix[y*p.Stride:y*p.Stride+size])
 	}
 	return dst
-}
-
-func (m *Material) maps() [4]textureKey {
-	return [4]textureKey{{m.BaseMap, true}, {m.MetalRoughMap, false}, {m.NormalMap, false}, {m.EmissiveMap, true}}
 }

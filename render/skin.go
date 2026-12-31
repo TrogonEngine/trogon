@@ -70,12 +70,19 @@ func (m *mesh) layout(k gfx.PipelineKey) gfx.PipelineKey {
 }
 
 // skinVertices appends each vertex's influences to its stride bytes in v.
-func skinVertices(v []byte, stride int, skin []gfx.Influence) ([]byte, uint32, error) {
+func skinVertices(v []byte, stride int, skin []gfx.Influence, paired bool) ([]byte, uint32, error) {
+	if paired && (len(skin)%2 != 0 || stride < meshVertexStride) {
+		return nil, 0, fmt.Errorf("render: invalid paired skin layout")
+	}
 	out := make([]byte, len(skin)*(stride+32))
 	var count uint32
 	for i, inf := range skin {
 		b := out[i*(stride+32):]
 		copy(b[:stride], v[i*stride:])
+		ids := inf.Joints
+		if paired {
+			ids = gfx.LineJointPairs(ids, skin[i^1].Joints, i&1 != 0)
+		}
 		var sum float32
 		for j, w := range inf.Weights {
 			if !(w >= 0 && w <= 1) || inf.Joints[j] >= gfx.MaxPaletteJoints {
@@ -83,13 +90,19 @@ func skinVertices(v []byte, stride int, skin []gfx.Influence) ([]byte, uint32, e
 			}
 			sum += w
 			count = max(count, uint32(inf.Joints[j])+1)
-			putF32(b[stride+j*4:], float32(inf.Joints[j]))
+			putF32(b[stride+j*4:], float32(ids[j]))
 		}
 		if sum < .999 || sum > 1.001 {
 			return nil, 0, fmt.Errorf("render: skin weights sum to %g at vertex %d", sum, i)
 		}
 		for j, w := range inf.Weights {
 			putF32(b[stride+16+j*4:], w/sum)
+		}
+		if paired && i&1 != 0 {
+			// Both sides must use exactly the same normalized weights.
+			peer := out[(i-1)*(stride+32):]
+			copy(b[32:48], peer[stride+16:stride+32])
+			copy(peer[32:48], b[stride+16:stride+32])
 		}
 	}
 	return out, count, nil

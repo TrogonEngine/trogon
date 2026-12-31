@@ -114,7 +114,7 @@ scripting, the F1 menu and recovery.
 
 | Source | Result |
 | --- | --- |
-| `.png`, `.jpg`, `.jpeg` | Textures with mips and block compression where supported |
+| `.png`, `.jpg`, `.jpeg`, `.avif` | Textures with mips and block compression where supported |
 | `.psd`, `.psb`, `.kra`, `.ora`, `.aseprite`, `.ase` | The same, from the picture with all visible layers. Neither Photoshop, Krita nor Aseprite is needed. Aseprite animation frames lie side by side |
 | `.ktx2` | 2D textures with plain, Zstandard or ZLIB mip levels |
 | `.glb`, `.gltf` | Models, meshes, materials, skins, animations and morph targets |
@@ -293,6 +293,25 @@ What is dropped or simplified gives a warning that names the node:
 
 To see a document, run `go run ./examples/materialx file.mtlx` in the SDK.
 
+## USD in the scene viewer
+
+The [scene3d loader](../scene3d/README.md#usd-import-and-export) reads
+text and binary USD layers and USDZ packages directly. Open the root
+layer together with its images and referenced layers. Save the current
+pose as USDZ for bundled textures or USDA for editable text. Use GLB
+to keep transform and vertex animation. Meshes default to Catmull–Clark
+subdivision as specified by USD. For polygon models, author
+`subdivisionScheme = "none"`. The [subdivision options](../scene3d/README.md#subdivision-surfaces)
+control refinement for Go applications. Project import in `assets/link` uses Blender.
+
+## FBX in the scene viewer
+
+The [scene3d loader](../scene3d/README.md#fbx-import) reads binary and ASCII
+FBX at runtime. Its [embedded decoder](bake/codecs/README.md) converts the
+mesh, skin, clips and material data in memory. It needs Node.js for native
+viewing and a Web Worker in the browser. The separate project import
+pipeline in `assets/link` still uses Blender.
+
 ## glTF support
 
 Meshes keep a second UV set (`TEXCOORD_1`) and vertex colours (`COLOR_0`), and
@@ -311,7 +330,8 @@ when it drops a non-zero weight.
 | `KHR_materials_clearcoat` | Uses clearcoat strength and roughness factors and their maps |
 | `KHR_materials_transmission`, `KHR_materials_ior` | Uses transmission factor and map and the index of refraction (1.5 by default) for blended glass |
 | `KHR_draco_mesh_compression` | Decodes indexed triangle primitives by attribute ID |
-| `EXT_meshopt_compression` | Decodes attributes, triangle indices and index sequences, including octahedral, quaternion and exponential filters |
+| `EXT_meshopt_compression`, `KHR_meshopt_compression` | Decodes attributes, triangle indices and index sequences, including octahedral, quaternion and exponential filters. The KHR form also accepts the color filter. |
+| `EXT_texture_avif` | Decodes still AVIF images to straight RGBA8 before baking |
 | `KHR_texture_basisu` | Transcodes the referenced KTX2 image before target compression |
 | `KHR_materials_anisotropy` | Preserves strength and rotation relative to the mesh tangent |
 | `KHR_materials_sheen` | Preserves linear RGB tint, strength and roughness |
@@ -323,6 +343,8 @@ when it drops a non-zero weight.
 Compressed imports use the [bundled WebAssembly decoders](bake/codecs/README.md)
 with `node` on the baker's PATH. The tests use Node.js 22. No npm install
 or network connection is needed. The game reads ordinary baked assets.
+For optional AVIF and Basis textures, the baker uses the core image when
+Node.js is unavailable. A required extension needs its decoder.
 
 Perspective and orthographic cameras live on `ModelNode.Camera`. To obtain
 the reverse-Z projection, call `camera.Projection(viewportAspect)`. A missing

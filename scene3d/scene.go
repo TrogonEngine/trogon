@@ -13,17 +13,21 @@ import (
 )
 
 type Vec3 = mgl32.Vec3
+type Vec4 = mgl32.Vec4
 type Mat4 = mgl32.Mat4
 type Color = mgl32.Vec4
+
+func linearRGB(x float64) float64 {
+	if x <= .04045 {
+		return x / 12.92
+	}
+	return math.Pow((x+.055)/1.055, 2.4)
+}
 
 // RGB converts a packed sRGB colour to linear RGBA.
 func RGB(hex uint32) Color {
 	linear := func(b byte) float32 {
-		x := float64(b) / 255
-		if x <= 0.04045 {
-			return float32(x / 12.92)
-		}
-		return float32(math.Pow((x+.055)/1.055, 2.4))
+		return float32(linearRGB(float64(b) / 255))
 	}
 	return Color{linear(byte(hex >> 16)), linear(byte(hex >> 8)), linear(byte(hex)), 1}
 }
@@ -31,13 +35,29 @@ func RGB(hex uint32) Color {
 // Material and its images are immutable once uploaded. Assign a new material
 // to change a surface. Texture pixels are straight RGBA, in top-down order.
 type Material struct {
+	Surface
+	LayerMaps
+	Samplers   [MapCount]Sampler
+	Transforms [MapCount]*TextureTransform
+	Unlit      bool
+	// Screen-space size in pixels. Defaults to 4 for points and 2 for lines.
+	PointSize, LineWidth float32
+	screenSize           float32
+	Graph                *ShaderGraph
+	// Textures supply graph-only images. Material maps can also be sampled
+	// from a graph without adding a second entry here.
+	Textures *ShaderTextures
+	// Fragment is an optional WebGL 2 GLSL body, executed after Graph.
+	// It can change paint (vec4), mr (metal and roughness) and glow (vec3).
+	Fragment string
+	// View replaces the base map with a live camera feed.
+	View                                           *RenderTexture
 	Base                                           Color
 	Metallic, Roughness                            float32
 	Emissive                                       Vec3
 	BaseMap, MetalRoughMap, NormalMap, EmissiveMap *image.NRGBA
 	DoubleSided, Blend                             bool
 	AlphaCutoff                                    float32
-	mappings                                       []mapping
 	secondary                                      int
 }
 
@@ -52,12 +72,32 @@ type Object struct {
 	Position, Scale Vec3
 	Rotation        mgl32.Quat
 	Geometry        *Geometry
-	Material        *Material
-	Hidden          bool
-	CastShadow      bool
-	parent          *Object
-	children        []*Object
-	matrix          Mat4
+	// Levels switch rigid meshes at increasing world-space distances.
+	Levels   []LOD
+	Material *Material
+	// Mixer is set on the root of an animated GLB. Advance it from App.Run.
+	Mixer *Mixer
+	// Variants belongs to the model root. Select zero to restore the default.
+	Variants *MaterialVariants
+	// USDMaterialPurposes lists named material purposes authored on the
+	// imported stage. Pass one to USDOptions.MaterialPurpose when loading.
+	USDMaterialPurposes []string
+	// Lens and Punctual attach a projection and a light to the local -Z axis.
+	Lens     *CameraLens
+	Punctual *PunctualLight
+	// Weights are shared by the imported mesh node and its primitive leaves.
+	// Edit elements in place to pose a morph target.
+	Weights []float32
+	skin    *skin
+	Hidden  bool
+	// PickLayers is a bit mask for ray queries on this mesh. Zero uses bit 0.
+	PickLayers   uint32
+	CastShadow   bool
+	Billboard    bool
+	shaderInputs *ShaderInputs
+	parent       *Object
+	children     []*Object
+	matrix       Mat4
 }
 
 func Group(name string) *Object {
@@ -134,13 +174,20 @@ func (o *Object) parentMatrix() Mat4 {
 
 type drawItem struct {
 	object    *Object
+	geometry  *Geometry
 	transform Mat4
 	mat       *Material
 	shadows   bool
 }
 
 func (o *Object) walk(parent Mat4, shadows bool, fn func(drawItem)) {
-	if o.Hidden {
+	o.walkMeshes(parent, shadows, false, fn)
+}
+
+// Animated visibility can use STEP scale keys. Only a full hierarchy
+// export needs meshes that are collapsed at the current time.
+func (o *Object) walkMeshes(parent Mat4, shadows, includeCollapsed bool, fn func(drawItem)) {
+	if o.Hidden || (!includeCollapsed && o.Scale == (Vec3{})) {
 		return
 	}
 	transform := parent.Mul4(o.local())
@@ -150,17 +197,17 @@ func (o *Object) walk(parent Mat4, shadows bool, fn func(drawItem)) {
 		if mat == nil {
 			mat = white
 		}
-		fn(drawItem{o, transform, mat, shadows})
+		fn(drawItem{o, o.Geometry, transform, mat, shadows})
 	}
 	for _, c := range o.children {
-		c.walk(transform, shadows, fn)
+		c.walkMeshes(transform, shadows, includeCollapsed, fn)
 	}
 }
 
 // Bounds returns a world-space bounding box over visible descendants.
 func (o *Object) Bounds() (lo, hi Vec3, ok bool) {
 	o.walk(o.parentMatrix(), true, func(d drawItem) {
-		a, b := d.object.Geometry.box(d.transform)
+		a, b := d.object.posed().box(d.transform)
 		if !ok {
 			lo, hi, ok = a, b, true
 			return
@@ -180,12 +227,38 @@ type Sun struct {
 }
 
 type Scene struct {
+	// Shaders holds scene-wide live parameters. Changes do not require
+	// replacing materials or compiling new shader programs.
+	Shaders           ShaderInputs
+	animatedShaders   bool
+	primitiveSurfaces cache[primitiveKey, *Material]
+	poses             cache[poseKey, *Geometry]
+	viewportHeight    int
 	*Object
 	Camera     Camera
-	Sun        Sun
-	Background Color
-	lighting   *env.Map
+	cameraNode *Object
+	cameraCut  bool
+	freeCamera Camera
+	// DisableNodeLights leaves manually configured scene lighting active.
+	DisableNodeLights bool
+	frameLights       resolvedLights
+	Sun               Sun
+	Lights            []*Light
+	Effects           Effects
+	Background        Color
+	lighting          *env.Map
+	stats             Stats
 }
+
+// Stats describes the latest rendered frame. WebGL reports actual draw
+// calls, including shadow and post passes. Native reports submitted meshes.
+type Stats struct {
+	Frames                                                        uint64
+	Points, Lines                                                 int
+	Draws, Instances, Triangles, ShadowDraws, Culled, UploadBytes int
+}
+
+func (s *Scene) Stats() Stats { return s.stats }
 
 // Environment loads and prefilters a 2:1 Radiance HDR panorama for lighting.
 // Pass an empty path to restore the default lighting. Bake before Run.
@@ -211,7 +284,16 @@ func (s *Scene) EnvironmentHDR(data []byte) error {
 }
 
 func (s *Scene) PerspectiveCamera(degrees float32) *Camera {
+	s.UseCamera(nil)
+	s.Camera.OrthoHeight = 0
 	s.Camera.FOV = degrees
+	return &s.Camera
+}
+
+// OrthographicCamera uses a fixed vertical span in world units.
+func (s *Scene) OrthographicCamera(height float32) *Camera {
+	s.UseCamera(nil)
+	s.Camera.OrthoHeight = max(.0001, height)
 	return &s.Camera
 }
 
@@ -227,21 +309,32 @@ type App struct {
 	Width, Height int
 	Title, Canvas string
 	OnPick        func(*Object)
-	scene         Scene
-	orbit         *Camera
-	closed        bool
+	// OnDemand lets WebGL reuse the canvas when idle. Call Invalidate after
+	// editing a scene. Camera and canvas size changes invalidate automatically.
+	OnDemand bool
+	// GPUDriven requests indirect instance and shadow draws on supported
+	// Trogon devices. VRAMBudget caps native resource use in bytes.
+	GPUDriven  bool
+	VRAMBudget uint64
+	dirty      bool
+	gizmo      *gizmo
+	scene      Scene
+	orbit      *Camera
+	closed     bool
 }
 
 func New() *App {
 	a := &App{Width: 960, Height: 600, Title: "Trogon", Canvas: "canvas"}
 	a.scene = Scene{Object: Group("Scene"), Camera: Camera{Position: Vec3{0, 1, 4}, FOV: 45, Near: .01},
 		Background: RGB(0x192331), Sun: Sun{Direction: Vec3{-.6, -1, -.7}.Normalize(), Color: Vec3{3, 3, 3}, Ambient: .16, Shadows: true}}
+	a.scene.Object.shaderInputs = &a.scene.Shaders
 	return a
 }
 
 func (a *App) Scene() *Scene                { return &a.scene }
 func (a *App) OrbitControls(camera *Camera) { a.orbit = camera }
 func (a *App) Close()                       { a.closed = true }
+func (a *App) Invalidate()                  { a.dirty = true }
 
 // Run calls update before drawing each frame. The argument is seconds.
 func (a *App) Run(update func(float32)) error {
@@ -249,7 +342,14 @@ func (a *App) Run(update func(float32)) error {
 		return errors.New("scene3d: invalid window size")
 	}
 	a.closed = false
-	return a.run(update)
+	return a.run(func(dt float32) {
+		if a.scene.animatedShaders && !a.scene.Shaders.Paused {
+			a.scene.Shaders.Time += dt
+		}
+		if update != nil {
+			update(dt)
+		}
+	})
 }
 
 func (a *App) click(x, y, w, h float32) {
@@ -261,8 +361,12 @@ func (a *App) click(x, y, w, h float32) {
 
 // Hex returns the base colour as a packed sRGB value without alpha.
 func (m *Material) Hex() uint32 {
+	return colorHex(m.Base)
+}
+
+func colorHex(c Color) uint32 {
 	var hex uint32
-	for _, ch := range m.Base.Vec3() {
+	for _, ch := range c.Vec3() {
 		v := float64(min(1, max(0, ch)))
 		if v <= .0031308 {
 			v *= 12.92

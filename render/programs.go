@@ -73,13 +73,15 @@ const (
 	litDeepHair
 	// Plain metallic-roughness surfaces omit the optional optical layers.
 	litBasic
+	// One shader for all combinations of independently sampled material maps.
+	litLayerMaps
 
 	litFeatureEnd // the first bit after litFeatures
 )
 
 // litFeatures are the names of LitShader's feature bits, in bit order.
 func litFeatures() []string {
-	return []string{"UNLIT", "NORMAL_MAP", "ALPHA_MASK", "THIN_GLASS", "SURFACE_BUFFER", "EMISSION_ONLY", "NO_DIRECT", "DISPERSION", "DEEP_HAIR", "BASIC_PBR"}
+	return []string{"UNLIT", "NORMAL_MAP", "ALPHA_MASK", "THIN_GLASS", "SURFACE_BUFFER", "EMISSION_ONLY", "NO_DIRECT", "DISPERSION", "DEEP_HAIR", "BASIC_PBR", "LAYER_MAPS"}
 }
 
 // Formats of the renderer's own targets.
@@ -129,16 +131,16 @@ func extraLayout(v []gfx.VertexBufferLayout, loc uint32) []gfx.VertexBufferLayou
 // extraLocation is where program name reads the extra attributes: 13,
 // free in every mesh program once picking reads its code at 9, except in
 // the motion programs, which hold the previous transform there. Those
-// read them at 15, free unless morphed or given a prior position; those two do
-// without.
+// read them at 15 or, with packed morph history, 14. Streamed
+// positions have their own layout in streamMotionProgram.
 func extraLocation(name string, morphed bool) uint32 {
 	if name != motionShader {
 		return 13
 	}
 	if morphed {
-		return 0
-	}
-	return 15
+        return 14
+    }
+    return 15
 }
 
 // meshLayouts are a mesh program's two vertex layouts: the standard one,

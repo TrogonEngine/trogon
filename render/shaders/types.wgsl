@@ -195,6 +195,8 @@ struct Frame {
     fog_plane: vec4<f32>, // planar reflection start, unit normal and height
     water_profile: vec4<f32>, // local XZ slopes and quadratic height coefficients
     effect_masks: vec4<u32>, // excluded direct light channels for water, particles, decals and fog
+    shader_clock: vec4<f32>, // x: surface time in seconds
+    shader_uniforms: array<vec4<f32>,16>,
     view_clip: vec4<f32>, // View.Clip: only where dot(xyz, p) + w >= 0 is drawn. Zero draws all.
 };
 
@@ -209,13 +211,13 @@ struct Material {
     transmission: vec4<f32>, // RGB absorption per metre, w slab thickness
     surface: vec4<f32>,      // wetness, anisotropy, sheen, coating
     subsurface: vec4<f32>,   // RGB diffusion distances, w maximum
-    uv_sets: vec4<u32>,        // x: UV1, y: virtual root, z: two-sided, w: packed coat (1), glass (2), strand (4), R8 coverage (8), impostor (16), iris recess in upper 16 bits
+    uv_sets: vec4<u32>,        // x: UV1, y: virtual root, z: two-sided, w: packed coat (1), glass (2), strand (4), R8 coverage (8), impostor (16), atlas alpha (16384), iris recess in upper 16 bits
     dielectric: vec4<f32>,     // RGB normal-incidence reflectance, transmission fraction
     fibre: vec4<f32>,          // normalized sheen tint and roughness
     coating: vec4<f32>,        // tangent rotation cos/sin, coat roughness, custom dielectric flag
     film: vec4<f32>,           // thin film strength, IOR and thickness in nanometres
     push: vec4<f32>,           // x: radians a metre of a plant leans when pressed flat
-    neural: vec4<u32>,         // MR, normal, occlusion and emissive word offsets. Base uses uv_sets.y.
+    neural: vec4<u32>,         // MR, normal, occlusion and emissive word offsets. Base uses uv_sets.y. For LAYER_MAPS: mask, UV1 mask, coat normal scale and minimum film thickness.
 };
 
 // A BVH node of the ray-traced scene: a box, and either two children

@@ -29,8 +29,8 @@ func wgslFloat(f float32) string {
 func surfaceEffects(s *gfx.SurfaceGraph, src string) (_ string, add effectCode, late string, err error) {
 	if s.Outputs["film"]+s.Outputs["film_thickness"] > 0 {
 		// The output varies a film that the material may leave out.
-		src = strings.ReplaceAll(src, "material.film", "surface_film")
-		add.graph += "var surface_film = material.film;\nif (surface_film.y < 1.0) { surface_film.y = 1.3; }\n"
+		src = strings.ReplaceAll(src, "film_params", "surface_film")
+		add.graph += "if (surface_film.y < 1.0) { surface_film.y = 1.3; }\n"
 		if s.Outputs["film"] == 0 {
 			add.graph += "surface_film.x = select(1.0, surface_film.x, surface_film.x > 0.0);\n"
 		}

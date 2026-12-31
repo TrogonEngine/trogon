@@ -15,6 +15,22 @@ import (
 	"github.com/trogonengine/trogon/render/wgpu"
 )
 
+func TestPairedSkinOrdering(t *testing.T) {
+	src := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, SkinLinePairs: true,
+		Vertices: make([]float32, 4*12), Indices: []uint32{0, 1, 2, 0, 2, 3}, Skin: make([]gfx.Influence, 4)}
+	for i := range src.Skin {
+		src.Skin[i].Weights[0] = 1
+	}
+	src.Vertices[12], src.Vertices[24] = 1, 1
+	if _, err := Partition(src, 8192, nil); err == nil {
+		t.Fatal("paired corners can be reordered")
+	}
+	src.SkinLinePairs = false
+	if _, err := Partition(src, 8192, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPageArchive(t *testing.T) {
 	src := grid(24)
 	n := uint32(len(src.Indices) / 2)
@@ -470,6 +486,10 @@ func TestArchiveAnimatedParts(t *testing.T) {
 	m := skinnedGrid()
 	half := uint32(len(m.Indices) / 2)
 	m.Submeshes = []gfx.IndexRange{{Count: half}, {First: half, Count: half}}
+	m.MorphAttributes = []gfx.MorphAttributes{{}, {
+		UV:    [2][][2]float32{{{1, -.5}, {2, 1}}, {{.5, -1}, {-.125, 0}}},
+		Color: [][4]float32{{-2, .25, 0, .5}, {1, .5, -1, -1}},
+	}}
 	m.Morphs = []gfx.MorphTarget{{}, {Vertices: []uint32{0, uint32(len(m.Skin) - 1)}, Position: [][3]float32{{1, 2, 3}, {4, 5, 6}}, Normal: [][3]float32{{0, 1, 0}, {0, 0, 1}}, Tangent: [][3]float32{{0, 0, 1}, {1, 0, 0}}}}
 	var dst bytes.Buffer
 	if err := Bake(&dst, m, 32768); err != nil {
@@ -498,6 +518,13 @@ func TestArchiveAnimatedParts(t *testing.T) {
 			orig := m.Vertices[int(m.Morphs[1].Vertices[k])*m.Format.Floats():]
 			if v[6] != orig[6] || v[7] != orig[7] || morph.Position[j] != m.Morphs[1].Position[k] || morph.Normal[j] != m.Morphs[1].Normal[k] || morph.Tangent[j] != m.Morphs[1].Tangent[k] {
 				t.Fatal("changed delta or vertex", i, index)
+			}
+			if len(mesh.MorphAttributes) != 2 {
+				t.Fatal("missing attribute targets", i)
+			}
+			got, want := mesh.MorphAttributes[1], m.MorphAttributes[1]
+			if got.UV[0][j] != want.UV[0][k] || got.UV[1][j] != want.UV[1][k] || got.Color[j] != want.Color[k] {
+				t.Fatal("changed attribute delta", i, index)
 			}
 			seen[p.Material] = true
 		}

@@ -162,6 +162,20 @@ type MaterialTextures struct {
 	UV1 TextureSet
 }
 
+// LayerAtlas describes independently sampled RGBA8 images in the
+// Occlusion binding. Maps and UV1 are bit sets in this order: base,
+// metal-roughness, normal, emissive, occlusion, coat, coat roughness,
+// coat normal, transmission, thickness, film, film thickness, sheen,
+// sheen roughness, anisotropy, specular strength and specular tint.
+// The layout is defined alongside the packer in scene3d/atlas.go.
+type LayerAtlas struct {
+	Maps, UV1 uint32
+	// Sampled additionally identifies descriptors available at graph-defined UVs.
+	// Descriptors 17..31 are independent of the standard material maps.
+	Sampled                      uint32
+	CoatNormalScale, FilmMinimum float32
+}
+
 // TextureSet is a set of a material's textures.
 type TextureSet uint8
 
@@ -199,17 +213,22 @@ type WindBend struct {
 // the built-in bind-group layouts; Features names its feature keys. The
 // renderer adds NORMAL_MAP when Normal is set and ALPHA_MASK for AlphaMask.
 type MaterialDesc struct {
+	// ScreenSize expands unlit, double-sided quads in framebuffer pixels.
+	// Positive values give square point diameters, negatives give line widths.
+	// Tangent.xy holds signed corners and normal holds the local segment vector.
+	ScreenSize float32
 	// AssetID identifies this material across reloads and render workers.
 	// Film mattes use the runtime handle when it is zero.
-	AssetID  uuid.UUID
-	Surface  *SurfaceGraph
-	Wind     WindBend
-	Label    string
-	Shader   string
-	Features []string
-	Params   MaterialParams
-	Textures MaterialTextures
-	Alpha    AlphaMode
+	AssetID    uuid.UUID
+	Surface    *SurfaceGraph
+	Wind       WindBend
+	Label      string
+	Shader     string
+	Features   []string
+	Params     MaterialParams
+	Textures   MaterialTextures
+	LayerAtlas *LayerAtlas
+	Alpha      AlphaMode
 	// NoCastShadows leaves the material's instances out of shadow maps:
 	// a lamp's bulb around its light, glass, decals.
 	NoCastShadows bool

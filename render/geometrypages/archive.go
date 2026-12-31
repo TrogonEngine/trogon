@@ -51,16 +51,25 @@ func encodeMesh(grid lattice, m *gfx.MeshData, links []collapse, dst []byte) []b
 			binary.LittleEndian.PutUint32(b[i*24+8+j*4:], math.Float32bits(w))
 		}
 	}
-	// The low 29 bits hold the sparse vertex count. The high bits mark
-	// the three optional delta channels. Keep empty targets in sequence.
+	// Even the largest page holds fewer than 2^26 vertices. Bits 26–28
+	// mark UV0, UV1 and color. Bits 29–31 mark the geometry channels.
 	put := binary.LittleEndian.AppendUint32
 	data = put(data, uint32(len(m.Morphs)))
-	for _, t := range m.Morphs {
+	for i, t := range m.Morphs {
 		channels := [3][][3]float32{t.Position, t.Normal, t.Tangent}
 		header := uint32(len(t.Vertices))
 		for j, c := range channels {
 			if len(c) > 0 {
 				header |= 1 << (29 + j)
+			}
+		}
+		var a gfx.MorphAttributes
+		if len(m.MorphAttributes) > 0 {
+			a = m.MorphAttributes[i]
+		}
+		for j, n := range [...]int{len(a.UV[0]), len(a.UV[1]), len(a.Color)} {
+			if n > 0 {
+				header |= 1 << (26 + j)
 			}
 		}
 		data = put(data, header)
@@ -72,6 +81,18 @@ func encodeMesh(grid lattice, m *gfx.MeshData, links []collapse, dst []byte) []b
 				for _, x := range d {
 					data = put(data, math.Float32bits(x))
 				}
+			}
+		}
+		for _, uv := range a.UV {
+			for _, d := range uv {
+				for _, x := range d {
+					data = put(data, math.Float32bits(x))
+				}
+			}
+		}
+		for _, c := range a.Color {
+			for _, x := range c {
+				data = put(data, math.Float32bits(x))
 			}
 		}
 	}
@@ -302,9 +323,11 @@ func decodeMorphs(m *gfx.MeshData, n int, data []byte, limit int) bool {
 		}
 		header := get(data)
 		data = data[4:]
-		size := int(header & ((1 << 29) - 1))
+		size := int(header & ((1 << 26) - 1))
+		attrs := (header >> 26) & 7
 		flags := header >> 29
-		if size > n || size > len(data)/4/(1+3*bits.OnesCount32(flags)) {
+		words := 1 + 3*bits.OnesCount32(flags) + 2*bits.OnesCount32(attrs&3) + int(attrs&4)
+		if size > n || size > len(data)/4/words || size == 0 && attrs != 0 {
 			return false
 		}
 		if size == 0 {
@@ -336,6 +359,36 @@ func decodeMorphs(m *gfx.MeshData, n int, data []byte, limit int) bool {
 				}
 			}
 			*channel = values
+		}
+		if attrs == 0 {
+			continue
+		}
+		if m.MorphAttributes == nil {
+			m.MorphAttributes = make([]gfx.MorphAttributes, count)
+		}
+		a := &m.MorphAttributes[i]
+		read := func(v []float32) {
+			for j := range v {
+				v[j] = math.Float32frombits(get(data))
+				data = data[4:]
+			}
+		}
+		for set := range a.UV {
+			if attrs&(1<<set) != 0 {
+				a.UV[set] = make([][2]float32, size)
+				for j := range a.UV[set] {
+					read(a.UV[set][j][:])
+				}
+			}
+		}
+		if attrs&4 != 0 {
+			a.Color = make([][4]float32, size)
+			for j := range a.Color {
+				read(a.Color[j][:])
+			}
+		}
+		if a.Validate(m.Format, size) != nil {
+			return false
 		}
 	}
 	return len(data) == 0 && n*uploadStride(m)+len(m.Indices) <= limit/4

@@ -64,7 +64,7 @@ func etc2Target(target string) bool {
 	return MobileTarget(target) && strings.HasSuffix(target, "-etc2")
 }
 
-// TextureImporter imports PNG and JPEG files as [assets.Texture], and the
+// TextureImporter imports PNG, JPEG and AVIF files as [assets.Texture], and the
 // files of Photoshop, Krita, Aseprite and other programs that write
 // OpenRaster. Of those it takes the picture with all visible layers; the
 // frames of an Aseprite animation lie side by side.
@@ -78,7 +78,7 @@ func (TextureImporter) Version() int { return 3 }
 
 // Extensions implements [Importer].
 func (TextureImporter) Extensions() []string {
-	return []string{".png", ".jpg", ".jpeg", ".basis", ".psd", ".psb", ".kra", ".ora", ".aseprite", ".ase"}
+	return []string{".png", ".jpg", ".jpeg", ".avif", ".basis", ".psd", ".psb", ".kra", ".ora", ".aseprite", ".ase"}
 }
 
 // Import implements [Importer].
@@ -105,7 +105,7 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 	return nil
 }
 
-// DecodeImage decodes a PNG, JPEG, Photoshop, Krita, OpenRaster, Aseprite or Basis
+// DecodeImage decodes a PNG, JPEG, AVIF, Photoshop, Krita, OpenRaster, Aseprite or Basis
 // image into tightly packed, non-premultiplied RGBA8. It checks the
 // dimensions against the limits before decoding the pixels (§15.15).
 func DecodeImage(data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
@@ -117,6 +117,9 @@ func DecodeImage(data []byte, lim assets.Limits) (rgba []byte, w, h int, err err
 func decodeImage(ctx context.Context, c *codecs, data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
 	if bytes.HasPrefix(data, []byte("sB")) {
 		return decodeBasisFile(ctx, c, data, lim)
+	}
+	if IsAVIF(data) {
+		return decodeAVIF(ctx, c, data, lim)
 	}
 	if isBasis(data) {
 		return decodeBasis(ctx, c, data, lim)
