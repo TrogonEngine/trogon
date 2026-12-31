@@ -70,6 +70,11 @@ func TestPlayCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rest := world.Transform{}
+	rest.Scale[1] = 3
+	if pose := anim.TransformAt(rest, 5); pose.Position[0] != 1 || pose.Scale != rest.Scale {
+		t.Fatal("sampled transform lost unkeyed fields", pose)
+	}
 	id := uuid.NewV7()
 	obj, err := st.Spawn(id)
 	if err != nil {

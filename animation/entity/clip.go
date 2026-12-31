@@ -94,6 +94,7 @@ type channel struct {
 type Animation struct {
 	fps, frames int
 	channels    []channel
+	transform   []channel
 }
 
 func (c Clip) Bind(types *world.Types) (*Animation, error) {
@@ -140,8 +141,20 @@ func (c Clip) Bind(types *world.Types) (*Animation, error) {
 			last = k.Frame
 		}
 		a.channels = append(a.channels, ch)
+		if ch.component == world.TransformComponentID {
+			a.transform = append(a.transform, ch)
+		}
 	}
 	return a, nil
+}
+
+// TransformAt samples just the spatial channels without allocating field
+// commands. Unkeyed axes of the pose retain their authored values.
+func (a *Animation) TransformAt(rest world.Transform, frame float64) world.Transform {
+	for _, ch := range a.transform {
+		_ = rest.SetField(ch.field, ch.at(frame))
+	}
+	return rest
 }
 
 // FrameAt uses absolute elapsed time. Splitting seconds from the remainder
