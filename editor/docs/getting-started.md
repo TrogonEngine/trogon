@@ -633,6 +633,23 @@ Studio checks for disk changes before saving. The active scene stays open after 
 
 Start a custom editor with `studio.Run`. Plugins register [project settings pages](project-settings.md#register-a-plugin-page) with `extension.Settings` and commands with `extension.Commands`. Commands appear under **Extensions** and operate on the document and selection.
 
+To make a full-window tool, register an `extension.Workspace` with `extension.Workspaces(app)` during plugin Build. Each visit opens a panel with its own values, actions, optional interactive canvas and animation callback. Open **Extension workspaces** from the command search while editing a scene.
+
+From the SDK root, create and test the native sketchpad example, then build a separate Studio executable. Use a new directory and output name.
+
+```sh
+go run ./cmd/studioext new ../sketchpad github.com/example/sketchpad
+go run ./cmd/studioext test ../sketchpad
+go run ./cmd/studioext install ./studio-sketch ../sketchpad
+./studio-sketch -project /path/to/game -scene scenes/main.scene
+```
+
+The generated module exports `New() core.Plugin`. Replace the example module path with your own repository path before publishing. Use the Trogon Go fork for these commands. When working from an engine checkout, the generated `go.work` points to that checkout.
+
+To install a trusted GitHub module, pass its Go path and full version in place of the local folder, for example `github.com/team/sketchpad@v1.2.3`. You can pass several modules or directories after the output name. The command uses the Go module download settings and builds a host with optional plugins. Plugin code runs in Studio with the same access as Studio. Review the code before testing or launching it.
+
+For project tools that place objects, see [Record and replay placements](../../docs/guides/studio-tools.md#record-and-replay-placements).
+
 - [Plugin tool example](../examples/distribute)
 - [Headless example](../examples/minimal/README.md#headless-scene-edit) for editing, undo, Play and saving without a window
 - [Waterworks tools](https://github.com/TrogonEngine/waterworks/tree/main/cmd/editor) for game-specific rules
