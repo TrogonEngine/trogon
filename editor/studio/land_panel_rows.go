@@ -30,6 +30,7 @@ func (d *landscapePanel) rows(string) []sheetRow {
 		} {
 			add(tool.label, "", func() { d.selectLayer(-1, tool.layer) })
 		}
+		d.addShareRow(add)
 		if len(d.layers) > 0 {
 			rows = append(rows, sheetRow{heading: true, label: "Layers in application order"})
 		}
