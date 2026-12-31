@@ -152,7 +152,8 @@ func (d *clipDesk) rows(string) []sheetRow {
 		}
 		add("Easing", curr, run(func() error {
 			return d.change(false, func() {
-				d.track().Keys[i].Ease = map[string]string{"linear": "smooth", "smooth": "hold", "hold": "linear"}[curr]
+				d.track().Keys[i].Curve = nil
+				d.track().Keys[i].Ease = map[string]string{"curve": "linear", "linear": "smooth", "smooth": "hold", "hold": "linear"}[curr]
 			})
 		}))
 		if len(t.Keys) > 1 {

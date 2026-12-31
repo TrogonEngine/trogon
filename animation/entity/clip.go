@@ -34,7 +34,17 @@ type Track struct {
 type Key struct {
 	Frame int             `json:"frame"`
 	Value json.RawMessage `json:"value"`
-	Ease  string          `json:"ease,omitempty"` // linear (default), smooth or hold
+	Ease  string          `json:"ease,omitempty"` // linear (default), smooth, hold or curve
+	Curve *Curve          `json:"curve,omitempty"`
+}
+
+func (k Key) Clone() Key {
+	k.Value = slices.Clone(k.Value)
+	if k.Curve != nil {
+		v := *k.Curve
+		k.Curve = &v
+	}
+	return k
 }
 
 func (c Clip) Clone() Clip {
@@ -46,7 +56,7 @@ func (c Clip) Clone() Clip {
 	for i, t := range c.Tracks {
 		c.Tracks[i].Keys = slices.Clone(t.Keys)
 		for j, k := range t.Keys {
-			c.Tracks[i].Keys[j].Value = slices.Clone(k.Value)
+			c.Tracks[i].Keys[j] = k.Clone()
 		}
 	}
 	return c
@@ -54,7 +64,7 @@ func (c Clip) Clone() Clip {
 
 func (t *Track) Set(k Key) {
 	i, ok := slices.BinarySearchFunc(t.Keys, k.Frame, func(a Key, b int) int { return cmp.Compare(a.Frame, b) })
-	k.Value = slices.Clone(k.Value)
+	k = k.Clone()
 	if ok {
 		t.Keys[i] = k
 	} else {
@@ -88,6 +98,7 @@ type sample struct {
 	frame int
 	value core.Value
 	ease  string
+	curve *Curve
 }
 type channel struct {
 	component core.ComponentID
@@ -126,7 +137,10 @@ func (c Clip) Validate() error {
 		}
 		last := -1
 		for _, k := range t.Keys {
-			if k.Frame <= last || k.Frame >= c.Frames || k.Ease != "" && k.Ease != "linear" && k.Ease != "smooth" && k.Ease != "hold" {
+			if (k.Ease == "curve") != (k.Curve != nil) || k.Curve != nil && !k.Curve.valid() {
+				return fmt.Errorf("%s.%s has an invalid easing curve at frame %d", t.Component, t.Field, k.Frame)
+			}
+			if k.Frame <= last || k.Frame >= c.Frames || k.Ease != "" && k.Ease != "linear" && k.Ease != "smooth" && k.Ease != "hold" && k.Ease != "curve" {
 				return fmt.Errorf("%s.%s has invalid timing or easing at frame %d", t.Component, t.Field, k.Frame)
 			}
 			if len(k.Value) == 0 {
@@ -170,7 +184,12 @@ func (c Clip) Bind(types *world.Types) (*Animation, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%s.%s at frame %d: %w", t.Component, t.Field, k.Frame, err)
 			}
-			ch.keys = append(ch.keys, sample{k.Frame, v, k.Ease})
+			s := sample{frame: k.Frame, value: v, ease: k.Ease}
+			if k.Curve != nil {
+				curve := *k.Curve
+				s.curve = &curve
+			}
+			ch.keys = append(ch.keys, s)
 		}
 		a.channels = append(a.channels, ch)
 		if ch.component == world.TransformComponentID {

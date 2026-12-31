@@ -28,7 +28,7 @@ func (d *clipDesk) copyKeys(all bool) error {
 	}
 	copied := slices.Clone(keys)
 	for i := range copied {
-		copied[i].Value = slices.Clone(copied[i].Value)
+		copied[i] = copied[i].Clone()
 	}
 	d.e.animationKeys = keyClipboard{d.clip.FPS, copied}
 	d.e.status = fmt.Sprintf("Copied %d animation keys", len(copied))
@@ -62,8 +62,7 @@ func (d *clipDesk) pasteKeys() error {
 			if len(old) > 0 && old[0].Frame == k.Frame {
 				old = old[1:]
 			}
-			k.Value = slices.Clone(k.Value)
-			merged = append(merged, k)
+			merged = append(merged, k.Clone())
 		}
 		d.track().Keys = append(merged, old...)
 	})

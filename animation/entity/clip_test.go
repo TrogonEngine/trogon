@@ -16,9 +16,9 @@ import (
 
 func TestAnimation(t *testing.T) {
 	c := Clip{FPS: 10, Frames: 11, Tracks: []Track{
-		{"worldtest.body", "mass", []Key{{0, json.RawMessage("2"), "smooth"}, {10, json.RawMessage("6"), ""}}},
-		{"worldtest.body", "position", []Key{{0, json.RawMessage("[1,2,3]"), ""}, {10, json.RawMessage("[5,6,7]"), ""}}},
-		{"worldtest.marker", "kind", []Key{{0, json.RawMessage("0"), ""}, {10, json.RawMessage("1"), ""}}},
+		{"worldtest.body", "mass", []Key{{Frame: 0, Value: json.RawMessage("2"), Ease: "smooth"}, {Frame: 10, Value: json.RawMessage("6"), Ease: ""}}},
+		{"worldtest.body", "position", []Key{{Frame: 0, Value: json.RawMessage("[1,2,3]"), Ease: ""}, {Frame: 10, Value: json.RawMessage("[5,6,7]"), Ease: ""}}},
+		{"worldtest.marker", "kind", []Key{{Frame: 0, Value: json.RawMessage("0"), Ease: ""}, {Frame: 10, Value: json.RawMessage("1"), Ease: ""}}},
 	}}
 	b, err := json.Marshal(c)
 	if err != nil {
@@ -63,8 +63,8 @@ func TestPlayCommands(t *testing.T) {
 	}
 	st, _ := world.StoreOf(w)
 	c := Clip{FPS: 10, Frames: 11, Tracks: []Track{
-		{"world.transform", "rotation", []Key{{0, json.RawMessage("[0,0,0,1]"), ""}, {10, json.RawMessage("[0,1,0,0]"), ""}}},
-		{"world.transform", "position", []Key{{0, json.RawMessage("[1,0,0]"), "hold"}, {10, json.RawMessage("[3,0,0]"), ""}}},
+		{"world.transform", "rotation", []Key{{Frame: 0, Value: json.RawMessage("[0,0,0,1]"), Ease: ""}, {Frame: 10, Value: json.RawMessage("[0,1,0,0]"), Ease: ""}}},
+		{"world.transform", "position", []Key{{Frame: 0, Value: json.RawMessage("[1,0,0]"), Ease: "hold"}, {Frame: 10, Value: json.RawMessage("[3,0,0]"), Ease: ""}}},
 	}}
 	anim, err := c.Bind(st.Types())
 	if err != nil {

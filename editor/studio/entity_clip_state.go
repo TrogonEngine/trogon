@@ -126,6 +126,7 @@ func (d *clipDesk) setKey(value []byte, merge bool) error {
 	k := entity.Key{Frame: d.frame, Value: value}
 	if i := d.currentKey(); i >= 0 {
 		k.Ease = d.track().Keys[i].Ease
+		k.Curve = d.track().Keys[i].Curve
 	}
 	return d.change(merge, func() { d.track().Set(k) })
 }

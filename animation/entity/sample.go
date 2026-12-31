@@ -33,7 +33,9 @@ func (ch channel) at(frame float64) core.Value {
 		return a.value
 	}
 	t := (frame - float64(a.frame)) / float64(b.frame-a.frame)
-	if a.ease == "smooth" {
+	if a.curve != nil {
+		t = a.curve.At(t)
+	} else if a.ease == "smooth" {
 		t = t * t * (3 - 2*t)
 	}
 	mix := func(x, y float32) float32 { return float32(float64(x)*(1-t) + float64(y)*t) }
