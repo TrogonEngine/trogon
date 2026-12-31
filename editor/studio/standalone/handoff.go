@@ -39,6 +39,13 @@ func (h *handoff) prepare(tag string, state studio.Resume) error {
 	if path == "" || !strings.HasPrefix(filepath.Base(path), tag+"_") {
 		return errors.New("prepared Studio build changed")
 	}
+	return h.start(path, state)
+}
+
+func (h *handoff) start(path string, state studio.Resume) error {
+	if h.child != nil {
+		return errors.New("Studio is already restarting")
+	}
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err

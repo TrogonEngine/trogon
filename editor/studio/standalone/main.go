@@ -211,6 +211,16 @@ func run(sources []studioext.Source, factories []func() core.Plugin) error {
 	feeds := bg.configure(prefs)
 	cfg.UpdateReady, cfg.Live, cfg.ApplySettings = feeds.Ready, feeds.Live, bg.save
 	h := handoff{cache: cache, current: version}
+	if cacheErr == nil && !cfg.StartPage {
+		dir := filepath.Join(cache, "extensions")
+		cfg.Extensions = &studio.ExtensionHost{Cache: dir, Sources: sources, Prepare: func(build studioext.Installation, state studio.Resume) error {
+			path, err := build.Executable(dir)
+			if err != nil {
+				return err
+			}
+			return h.start(path, state)
+		}}
+	}
 	if bg.installed && !cfg.StartPage {
 		cfg.PrepareRestart = h.prepare
 	}

@@ -78,6 +78,8 @@ type Config struct {
 	// OptionalPlugins are trusted plugins the project may disable on restart.
 	// Plugins above and Studio's built-ins are always required.
 	OptionalPlugins []core.Plugin
+	// Extensions enables explicit installation and handoff in standalone Studio.
+	Extensions *ExtensionHost
 	// UpdateReady optionally receives the version prepared for the next launch.
 	// The standalone command owns the update. Embedders can leave this nil.
 	UpdateReady     <-chan string
@@ -117,6 +119,7 @@ func Run(ctx context.Context, cfg Config) error {
 	e.prefs, e.apply = cfg.Settings, cfg.ApplySettings
 	e.shared = cfg.ProjectSettings
 	e.optional = cfg.OptionalPlugins
+	e.extensions = cfg.Extensions
 	if len(e.optional) > 0 && e.shared == nil {
 		f, err := project.ReadProfile(cfg.Project, cfg.Profile)
 		if err != nil {
@@ -275,6 +278,7 @@ type studio struct {
 	library              *library // the project's assets; nil in tests
 	plugins              []core.Plugin
 	optional             []core.Plugin
+	extensions           *ExtensionHost
 	required             []core.Plugin
 	graphics             graphicsControl
 	sceneRenderer        *scenerender.Plugin
