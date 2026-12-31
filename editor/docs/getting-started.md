@@ -637,16 +637,33 @@ Start a custom editor with `studio.Run`. Plugins register [project settings page
 
 To make a full-window tool, register an `extension.Workspace` with `extension.Workspaces(app)` during plugin Build. Each visit opens a panel with its own values, actions, optional interactive canvas and animation callback. Open **Extension workspaces** from the command search while editing a scene.
 
+### Manage Go extensions
+
+Open a project in standalone Studio, stop Play and press **Ctrl+Shift+P**. Choose **Manage Go extensions**. Use the Trogon Go fork and keep the SDK available to the builder. Review each plugin before building or opening it. Plugin code runs with the same access as Studio.
+
+1. Choose **Add local plugin** and select the folder containing its `go.mod`, or use **Add GitHub plugin** with a full path such as `github.com/team/sketchpad@v1.2.3`. Studio rejects floating versions. The plugin package lives at the module root and exports `New() core.Plugin`.
+2. Choose **Review and build**. Check the list, then select **Build Studio**. Go can download dependencies. Studio checks that the linked versions match your pins. You can cancel during compilation. A failed build leaves the current executable in place.
+3. Choose **Save and reopen** to save the session and switch executables. Studio restores your tabs, selection and camera. Choose **Stay here** to keep editing in the current build. The new executable is available under **Installed builds**.
+
+Select a plugin to **Change pinned version**, **Choose local copy** or **Remove from next build**. Removing the last plugin builds a clean Studio. **Reset to running build** discards list edits. To disable a linked plugin for one project, use [Project settings → Modules → Plugins](project-settings.md#enable-or-disable-an-optional-studio-plugin).
+
+**Rebuild Studio** compiles the current list again. For local development, choose **Reload on next change → Watch and reopen**. Studio waits for a stable save in a linked local module, rebuilds once, then reopens after three idle seconds with saved documents and Play stopped. Use **Manage Go extensions → Stop automatic reload** to cancel. Changes to Go source, native source, `go.mod` and `go.sum` are watched. Rebuild manually for embedded assets or changes outside those folders. Each reload starts a fresh process. A plugin's private in-memory state ends with the old process.
+
+To roll back, choose **Installed builds**, select a saved build by date and ID, review its sources and choose **Save and reopen**. **Use this plugin list** copies the old inputs into the editor for another build. A local folder uses its current contents when rebuilt. **Show build folder** locates the executable for direct launches. **Delete saved build** removes an inactive build and keeps your source files. The user cache holds these builds outside the project. Opening a project never selects an executable for you.
+
+### Build an extension from the command line
+
 From the SDK root, create and test the native sketchpad example, then build a separate Studio executable. Use a new directory and output name.
 
 ```sh
 go run ./cmd/studioext new ../sketchpad github.com/example/sketchpad
 go run ./cmd/studioext test ../sketchpad
 go run ./cmd/studioext install ./studio-sketch ../sketchpad
+./studio-sketch -extension-report
 ./studio-sketch -project /path/to/game -scene scenes/main.scene
 ```
 
-The generated module exports `New() core.Plugin`. Replace the example module path with your own repository path before publishing. Use the Trogon Go fork for these commands. When working from an engine checkout, the generated `go.work` points to that checkout.
+The generated module exports `New() core.Plugin`. Replace the example module path with your own repository path before publishing. Use the Trogon Go fork for these commands. When working from an engine checkout, the generated `go.work` points to that checkout. The executable records its linked plugin sources, including absolute paths for local modules. Check `-extension-report` before distributing the executable. As with any Go program, package initialization runs even for a report.
 
 To install a trusted GitHub module, pass its Go path and full version in place of the local folder, for example `github.com/team/sketchpad@v1.2.3`. You can pass several modules or directories after the output name. The command uses the Go module download settings and builds a host with optional plugins. Plugin code runs in Studio with the same access as Studio. Review the code before testing or launching it.
 
