@@ -11,7 +11,7 @@ import unicodedata
 import zipfile
 
 TARGETS = ("linux-amd64", "windows-amd64", "darwin-arm64")
-PROFILES = ("debug", "release")
+PROFILES = ("debug", "release", "steam")
 # Shared by staging, archive verification, repacking and offline patching.
 # ZIP64 entry sizes are declared up front so large files stay streaming.
 MAX_ASSETS = 200_000
@@ -229,8 +229,8 @@ def build(project, output, name, target, profile, assets=None, windowed=False, *
         env["GOWORK"] = "off"
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         binary = Path(tmp) / exe
-        flags = [] if profile == "release" else ["-gcflags=all=-N -l"]
-        linker = ["-s", "-w"] if profile == "release" else []
+        flags = ["-gcflags=all=-N -l"] if profile == "debug" else []
+        linker = [] if profile == "debug" else ["-s", "-w"]
         if windowed and goos == "windows":
             linker.append("-H=windowsgui")
         if linker:

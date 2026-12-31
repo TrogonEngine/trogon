@@ -16,6 +16,12 @@ import (
 // of intervals along each axis, rounded up to even. Defaults are 128
 // intervals, a 2500 metre radius and wave amplitude 1.
 type OceanConfig struct {
+	// ShoreBreak selects short coastal swells, crest sharpening and clear
+	// water over a shallow bed. Applies to camera-centred swell grids.
+	ShoreBreak bool
+	// ShoreSeed changes the coastal spectrum and traveling wave packets.
+	// Supply the same seed for reproducible captures and replay.
+	ShoreSeed uint64
 	// Workers allows concurrent evaluation of independent rows. Values
 	// above one require thread-safe Bed and Waterline callbacks. All GPU
 	// operations run on the calling thread.
@@ -63,12 +69,22 @@ type OceanFrame struct {
 	// Returning +Inf certifies that the distance is at least three
 	// throughout a one-metre neighbourhood, allowing GPU displacement.
 	Waterline func(x, z float32) float32
+	// BedRevision permits caching Bed samples at a fixed grid position.
+	// Change it whenever Bed changes. Zero preserves per-frame sampling.
+	BedRevision uint64
+	// Hulls replaces Waterline for up to eight moving hulls. With a
+	// stable refracted grid and static bed, compute evaluates contact
+	// directly on displaced vertices. Append copies any retained inputs.
+	Hulls []WaterlineHull
 }
 
 const waveCount = 8
 
 type wavePhase struct{ sin, cos float64 }
-type swell struct{ x, z, k, speed, height, phase, lagSin, lagCos float64 }
+type swell struct {
+	x, z, k, speed, height, phase, lagSin, lagCos float64
+	shorePacket
+}
 
 // Ocean owns a reusable raster mesh and material. Update it once per frame
 // on the render thread, before Render. RayTracing opts into refitting the wave mesh.
@@ -91,6 +107,8 @@ type Ocean struct {
 	refraction       refractionGrid
 	surface, pending swellSurface
 	gpuSwell         bool
+	shoreBreak       bool
+	shoreSeed        uint64
 	shiftBound       float32
 
 	sea     *oceanSea  // nil without OceanConfig.Sea
@@ -147,26 +165,51 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 	// Cap the sum of horizontal steepness to keep even storm settings
 	// from folding the surface over itself.
 	var steepness float64
-	for j, band := range [waveCount]struct{ length, angle, height, phase float64 }{
+	type bandSpec struct{ length, angle, height, phase float64 }
+	bands := [waveCount]bandSpec{
 		{37, .16, .61, 1.42}, {22, -.27, .46, -.52}, {14, .04, .32, 1.67},
 		{11, .78, .145, 3.7}, {8.4, -.48, .161, .62}, {6.1, .28, .10, 2.81},
 		{4.3, -1.04, .062, 4.11}, {3.1, .57, .039, 1.5},
-	} {
+	}
+	o.shoreBreak = cfg.ShoreBreak && sea == nil && cfg.CellSize == 0
+	if o.shoreBreak {
+		o.shoreSeed = cfg.ShoreSeed
+		// Directional carriers for independently traveling wave packets.
+		bands = [waveCount]bandSpec{
+			{25.4, .14, .50, 1.42}, {18.1, .31, .431, -.52}, {13.8, -.24, .318, 1.67},
+			{10.6, .59, .238, 3.7}, {8.9, .18, .187, .62}, {6.58, -.55, .151, 2.81},
+			{5.27, .81, .108, 4.11}, {4.05, -.13, .078, 1.5},
+		}
+	}
+	for j, band := range bands {
+		key := packetHash(uint32(cfg.ShoreSeed) ^ packetHash(uint32(cfg.ShoreSeed>>32)) ^ uint32(j+1)*0x9e3779b9)
+		if o.shoreBreak && cfg.ShoreSeed != 0 {
+			unit := func(i uint32) float64 { return float64(packetHash(key+i)) / 4294967296 }
+			band.angle += (unit(1) - .5) * .24
+			band.length *= .92 + .16*unit(2)
+			band.phase += 2 * math.Pi * unit(3)
+		}
 		a := float64(cfg.WindAngle) + band.angle
 		k := 2 * math.Pi / band.length
 		speed := math.Sqrt(9.81 * k)
 		h := float64(cfg.Amplitude) * band.height
 		ls, lc := math.Sincos(.58 * speed)
-		o.waves[j] = swell{math.Cos(a), math.Sin(a), k, speed, h, band.phase, ls, lc}
+		o.waves[j] = swell{math.Cos(a), math.Sin(a), k, speed, h, band.phase, ls, lc, shorePacket{key: key & 0x7fffff}}
 		steepness += k * h
 	}
 	if sea != nil {
 		o.waves = [waveCount]swell{}
 	} else if steepness > 0 {
+		if o.shoreBreak {
+			steepness *= packetBound * 1.22
+		}
 		o.chop = min(1.15, .93/steepness)
 	}
 	for _, w := range o.waves {
 		o.shiftBound += float32(w.height * o.chop)
+	}
+	if o.shoreBreak {
+		o.shiftBound *= packetBound * 1.22 * 1.88
 	}
 	// Power spacing concentrates samples around the camera. Keep the same
 	// topology, buffer capacity and draw call throughout the flight.
@@ -237,7 +280,14 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 	}
 	// Ocean packs wind, wave amplitude and the planar projection scale
 	// in the four base-colour channels of its custom material.
+	// Shallow swells transmit the real bed in the forward blend pass.
+	// Spectral seas and local simulation patches retain their own shading.
+	alpha := gfx.AlphaOpaque
+	if o.shoreBreak {
+		alpha = gfx.AlphaBlend
+	}
 	o.mat, err = r.CreateMaterial(&gfx.MaterialDesc{
+		Alpha:  alpha,
 		Shader: program, Features: features, Label: "ocean", NoCastShadows: true,
 		Textures: gfx.MaterialTextures{Normal: o.detail, BaseColor: target},
 		Params:   gfx.MaterialParams{BaseColor: mgl32.Vec4{float32(o.wind[0]), float32(o.wind[1]), min(cfg.Amplitude, 2), planar}, Roughness: 1},
@@ -270,7 +320,18 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 	if err := f.validate(); err != nil {
 		return err
 	}
-	if b := f.Refraction; b != nil && (o.sea != nil || b.wind != o.wind || b.n < 2 || !finite(b.Min[:]...)) {
+	if len(f.Hulls) > 0 {
+		if f.Waterline != nil || len(f.Hulls) > maxSwellHulls {
+			return errors.New("render: use either Waterline or up to eight hulls")
+		}
+		for i := range f.Hulls {
+			if !f.Hulls[i].valid() {
+				return fmt.Errorf("render: invalid waterline hull %d", i)
+			}
+		}
+		f.Waterline = waterlineHulls(f.Hulls).edge
+	}
+	if b := f.Refraction; b != nil && (o.sea != nil || b.wind != o.wind || b.shoreBreak != o.shoreBreak || b.shoreSeed != o.shoreSeed || b.n < 2 || !finite(b.Min[:]...)) {
 		return errors.New("render: incompatible swell refraction field")
 	}
 	if err := m.ripples.validate(f); err != nil {
@@ -320,7 +381,13 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 	if o.gpuSwell && &o.scratch[0] == &o.data[0] {
 		o.scratch = make([]byte, len(o.data))
 	}
-	if o.gpuSwell {
+	resident := o.gpuSwell && m.swell.resident
+	if resident {
+		o.pending.set(o, f)
+		o.pending.samples = m.swell.samples
+		o.pending.resident = true
+		o.pending.hulls = append(o.pending.hulls, f.Hulls...)
+	} else if o.gpuSwell {
 		o.swellInputs(f)
 	} else if o.workers <= 1 {
 		o.rows(f, 0, len(o.axis))
@@ -333,8 +400,10 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 		group.Wait()
 	}
 	o.refraction.ready = len(o.refraction.bends) > 0
-	if err := o.r.dev.WriteBuffer(m.vbuf, 0, o.scratch); err != nil {
-		return err
+	if !resident {
+		if err := o.r.dev.WriteBuffer(m.vbuf, 0, o.scratch); err != nil {
+			return err
+		}
 	}
 	if o.sea != nil {
 		if err := o.sea.raise(o.r, f, uint32(len(o.axis)*len(o.axis))); err != nil {
@@ -408,6 +477,20 @@ func (row *wakeRow) selectWakes(wakes []Wake, extents *[maxWakes]float32, z floa
 	}
 }
 
+// Preserve enough energy for run-up. Shoaling steepens each crest
+// through its second harmonic before the swash dissipates on dry land.
+// This profile is shared with buoyancy and mirrored in swell_compute.
+func (o *Ocean) shoreProfile(depth float32) (float64, float64) {
+	if !o.shoreBreak {
+		return float64(min(1, max(.025, .14+depth*.53))), 0
+	}
+	smooth := func(v float32) float32 { v = max(0, min(1, v)); return v * v * (3 - 2*v) }
+	u := smooth((depth + .17) / .17)
+	// The incoming swell builds over the outer bar, then loses energy in the surf.
+	amount := u * (.422 + .798*smooth(depth/.39) - .22*smooth((depth-.39)/.88))
+	return float64(amount), float64(.175 * (1 - smooth(depth/1.68)))
+}
+
 func (o *Ocean) rows(f OceanFrame, start, end int) {
 	o.fillRows(f, start, end, false)
 }
@@ -425,8 +508,9 @@ func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 	local := f
 	waves := o.waves
 	for i := range waves {
-		// A lull loses the short chop first. Never increase the
-		// steepness or the horizontal bound used by HeightAt.
+		if o.shoreBreak && !restore {
+			waves[i].placePacket(f)
+		}
 		waves[i].height = waves[i].at(f.Calm)
 	}
 	for j, z := range o.axis[start:end] {
@@ -444,7 +528,7 @@ func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 			}
 			depth := float32(60)
 			if restore && o.surface.bed {
-				depth = level - readStreamFloat(o.data[k+24:])
+				depth = level - o.surface.bedAt(k/meshVertexStride, o.data[k:])
 			}
 			if f.Bed != nil {
 				depth = level - f.Bed(px, pz)
@@ -456,7 +540,8 @@ func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 			}
 			var y, dx, dz, sx, sz, xx, zz, xz, trail float64
 			r2 := float64(x*x + z*z)
-			amount := float64(min(1, max(.025, .14+depth*.53))) * max(0, 1-r2/110000)
+			amount, sharp := o.shoreProfile(depth)
+			amount *= max(0, 1-r2/110000)
 			if amount > 0 && o.sea == nil {
 				var bends *[waveCount]waveBend
 				if f.Refraction != nil {
@@ -473,18 +558,26 @@ func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 					a, b := o.columns[col][i], row[i]
 					s, co := a.sin*b.cos+a.cos*b.sin, a.cos*b.cos-a.sin*b.sin
 					wx, wz, wk := w.x, w.z, w.k
+					gain, delay := 1.0, 0.0
 					if bends != nil {
 						v := &bends[i]
 						s, co = s*v.cos+co*v.sin, co*v.cos-s*v.sin
 						wx, wz, wk = v.x, v.z, v.k
+						gain, delay = v.gain, v.delay
 					}
-					h := w.height * amount * max(0, 1-r2*wk*wk/6300)
-					y += h * s
+					if o.shoreBreak {
+						var amp float64
+						s, co, amp = w.packet(x, z, delay, s, co)
+						gain *= amp
+					}
+					h := w.height * gain * amount * max(0, 1-r2*wk*wk/6300)
+					shape, derivative := shoreShape(s, co, sharp)
+					y += h * shape
 					dx += wx * h * co * o.chop
 					dz += wz * h * co * o.chop
 					grad := h * wk
-					sx += wx * grad * co
-					sz += wz * grad * co
+					sx += wx * grad * derivative
+					sz += wz * grad * derivative
 					compression := grad * s * o.chop
 					xx += compression * wx * wx
 					zz += compression * wz * wz
@@ -495,7 +588,7 @@ func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 			// Compress troughs smoothly in shallow water. Keep the
 			// derivative with the height so the normal flattens too.
 			if y < 0 && depth < 12 {
-				limit := max(.035, float64(depth)*.77)
+				limit := o.troughLimit(depth)
 				q := y / limit
 				factor := 1 / math.Sqrt(1+q*q)
 				y *= factor
@@ -518,7 +611,7 @@ func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 			// Evaluate contact after horizontal displacement so the wash
 			// stays against the hull as individual wave crests pass it.
 			edge := float32(3)
-			if restore {
+			if restore && !o.surface.resident {
 				edge = readStreamFloat(o.data[k+44:])
 			}
 			if f.Waterline != nil {
@@ -557,10 +650,7 @@ func (o *Ocean) HeightAt(x, z float32) (float32, bool) {
 		return o.center[1] + y, ok
 	}
 	// Horizontal displacement is bounded by the sum of wave amplitudes.
-	var bound float32
-	for _, w := range o.waves {
-		bound += float32(w.height * o.chop)
-	}
+	bound := o.shiftBound
 	cells := func(p float32) (int, int) {
 		lo, _ := slices.BinarySearch(o.axis, p-bound)
 		hi, exact := slices.BinarySearch(o.axis, p+bound)
@@ -573,7 +663,7 @@ func (o *Ocean) HeightAt(x, z float32) (float32, bool) {
 	point := func(i int) mgl32.Vec3 {
 		data := o.data[i*meshVertexStride:]
 		if len(o.surface.bends) != 0 {
-			d := o.surface.displacement(o, i, readStreamFloat(data[24:]), false)
+			d := o.surface.displacement(o, i, o.surface.bedAt(i, data), false)
 			return mgl32.Vec3{o.axis[i%w] + d[0], d[1], o.axis[i/w] + d[2]}
 		}
 		return readStreamVec(data)

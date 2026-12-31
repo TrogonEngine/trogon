@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Build and Export"
+  short_description: "Build, package and verify Trogon game exports"
+  default_prompt: "Use $trogon-release to prepare a local desktop build and verify the archive."

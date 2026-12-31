@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Rendering"
+  short_description: "Draw 2D and 3D scenes and verify frames"
+  default_prompt: "Use $trogon-rendering to light this scene at dusk and check the result in a capture."

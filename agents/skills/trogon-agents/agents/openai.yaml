@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Agent Bridge"
+  short_description: "Inspect, play and edit Trogon games over MCP"
+  default_prompt: "Use $trogon-agents to inspect the available controls and try a route in this game."

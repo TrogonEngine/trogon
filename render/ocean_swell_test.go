@@ -11,8 +11,15 @@ import (
 // Include both handoff directions, shallow water, changes of origin,
 // and the portable GI fallback. Read the actual device buffer.
 func TestVulkanSwellParity(t *testing.T) {
-	s, o, read := seaStageWithHost(t, 64, 64, OceanConfig{Grid: 176, Radius: 180, Amplitude: .151, WindAngle: 1.2740903, Workers: 6}, true)
-	ref, f := coastalOcean(t, 1)
+	for _, shore := range []bool{false, true} {
+		cfg := OceanConfig{Grid: 176, Radius: 180, Amplitude: .151, WindAngle: 1.2740903, Workers: 6, ShoreBreak: shore, ShoreSeed: 963854}
+		t.Run(map[bool]string{false: "open", true: "packets"}[shore], func(t *testing.T) { checkSwellParity(t, cfg) })
+	}
+}
+func checkSwellParity(t *testing.T, cfg OceanConfig) {
+	s, o, read := seaStageWithHost(t, 64, 64, cfg, true)
+	cfg.Workers = 1
+	ref, f := coastalTestScene(t, cfg)
 	f.Wakes = wakeSequence()
 	var p gfx.FramePacket
 	m, _ := s.r.meshes.Get(meshHandle(o.mesh))
