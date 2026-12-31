@@ -12,6 +12,7 @@ const (
 	GraphComponentID            core.ComponentID = 19
 	ScriptComponentID           core.ComponentID = 52
 	MaterialResponseComponentID core.ComponentID = 53
+	AnimationComponentID        core.ComponentID = 54
 )
 
 // RegisterSchemas registers the schema of every component in this package
@@ -21,6 +22,7 @@ func RegisterSchemas(r *core.SchemaRegistry) error {
 		Graph{}.Schema(),
 		Script{}.Schema(),
 		MaterialResponse{}.Schema(),
+		Animation{}.Schema(),
 	} {
 		if err := r.Register(s); err != nil {
 			return err
@@ -512,6 +514,97 @@ func (c *MaterialResponse) DecodeState(src []byte, classes core.ClassMask) error
 		}
 		if class == core.Derived || !classes.Has(class) {
 			return core.ClassNotStored("gameplay.material_response", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of Animation.
+func (Animation) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 54, Name: "gameplay.animation", Version: 1,
+		Doc: "Animation links an object to animations/<clip>.clip in the project. Play starts at frame zero on the first world tick.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "clip", Kind: core.KindText, Class: core.Authored},
+			{ID: 2, Name: "loop", Kind: core.KindBool, Class: core.Authored},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if Animation has no such field.
+func (c *Animation) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.TextValue(c.Clip), true
+	case 2:
+		return core.BoolValue(c.Loop), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if Animation has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *Animation) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindText {
+			return core.KindMismatch("gameplay.animation", id, core.KindText, v)
+		}
+		c.Clip = v.Text()
+		return nil
+	case 2:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gameplay.animation", id, core.KindBool, v)
+		}
+		c.Loop = v.Bool()
+		return nil
+	}
+	return core.UnknownField("gameplay.animation", id)
+}
+
+// HashState feeds the authored and runtime fields of Animation to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *Animation) HashState(h *core.StateHasher) {
+	h.Uint32(54)
+	h.Value(core.TextValue(c.Clip))
+	h.Value(core.BoolValue(c.Loop))
+}
+
+// AppendState appends the fields of Animation whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *Animation) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.TextValue(c.Clip))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 2, core.BoolValue(c.Loop))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *Animation) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1, 2:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gameplay.animation", d.Field(), class)
 		}
 		if err := c.SetField(d.Field(), d.Value()); err != nil {
 			return err

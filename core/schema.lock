@@ -2501,6 +2501,28 @@
           "class": "runtime"
         }
       ]
+    },
+    {
+      "id": 54,
+      "name": "gameplay.animation",
+      "package": "github.com/trogonengine/trogon/core/gameplay",
+      "go_type": "Animation",
+      "version": 1,
+      "fingerprint": "95d88d87e87ccb40",
+      "fields": [
+        {
+          "id": 1,
+          "name": "clip",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
