@@ -31,7 +31,7 @@ func (l *particleLooks) coverage(p *gfx.FramePacket) {
 				return
 			}
 			x, y := pos[0]/pos[3], pos[1]/pos[3]
-			w, h := v.Proj[0]*half[0]/pos[3], v.Proj[5]*half[1]/pos[3]
+			w, h := abs32(v.Proj[0])*half[0]/pos[3], abs32(v.Proj[5])*half[1]/pos[3]
 			w = max(0, min(1, x+w)-max(-1, x-w))
 			h = max(0, min(1, y+h)-max(-1, y-h))
 			l.cost[start+int(index)-1] += w * h * .25 * float32(count)

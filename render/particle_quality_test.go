@@ -24,6 +24,11 @@ func TestParticleCoverage(t *testing.T) {
 	if l.quality(&p, 0, 1).Resolution != gfx.ParticleQuarter || l.quality(&p, 1, 1).Resolution != gfx.ParticleFull || p.Looks[0].Resolution != gfx.ParticleAdaptive {
 		t.Fatal(l.cost)
 	}
+	p.Views[0].Proj[5] *= -1
+	l.coverage(&p)
+	if l.quality(&p, 0, 1).Resolution != gfx.ParticleQuarter {
+		t.Fatal("flipped projection lost coverage", l.cost)
+	}
 }
 
 func TestParticleLightTiers(t *testing.T) {
