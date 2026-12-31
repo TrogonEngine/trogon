@@ -66,9 +66,10 @@ def stage(archives, output, sdk, app, depots, description=""):
             # With this file the game would not start through Steam.
             if any(p.name.casefold() == "steam_appid.txt" for p in unpacked.rglob("*")):
                 raise ValueError(f"{archive} has a steam_appid.txt, which is for development only")
-            library = sdk / LIBRARIES[target]
-            check_library(library, target)
-            shutil.copyfile(library, unpacked / library.name)
+            if sdk is not None:
+                library = sdk / LIBRARIES[target]
+                check_library(library, target)
+                shutil.copyfile(library, unpacked / library.name)
             os.chmod(unpacked, 0o755)
             unpacked.rename(root / "content" / target)
         if names.keys() != depots.keys() or len(set(names.values())) != 1:
@@ -88,7 +89,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path, nargs="+", help="ZIP files from desktop.py or game.py")
     parser.add_argument("output", type=Path, help="new directory")
-    parser.add_argument("--sdk", type=Path, required=True, help="the sdk directory of your Steamworks SDK")
+    api = parser.add_mutually_exclusive_group(required=True)
+    api.add_argument("--sdk", type=Path, help="the sdk directory of your Steamworks SDK")
+    api.add_argument("--no-steam-api", action="store_true", help="stage a game that does not use the Steam API")
     parser.add_argument("--app", type=int, required=True)
     parser.add_argument("--depot", type=depot, action="append", required=True, metavar="SYSTEM=ID")
     parser.add_argument("--description", default="", help="shown to you in the list of builds")

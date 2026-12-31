@@ -62,7 +62,7 @@ python3 packaging/desktop.py verify demo.zip
 python3 -B -m unittest discover -s packaging
 ```
 
-Choose `linux-amd64`, `windows-amd64` or `darwin-arm64`. Release builds strip debug information. Debug builds disable optimizations and inlining. Both profiles use a matching `trogon_build_release` or `trogon_build_debug` tag, disable cgo, trim paths and omit VCS metadata. These flags are independent of Studio's rendering profiles.
+Choose `linux-amd64`, `windows-amd64` or `darwin-arm64`. The `release` and `steam` profiles strip debug information. The `debug` profile disables optimizations and inlining. Each selects its own Go build tag, `trogon_build_release`, `trogon_build_steam` or `trogon_build_debug`. The CLI disables cgo, trims paths and omits VCS metadata. These flags are independent of Studio's rendering profiles.
 
 Each ZIP contains the executable and `build.json` with its SHA-256 digest, target, package, toolchain, profile and dependencies. A workspace replacement appears as local. Verification reads the executable's build information without running it. Compare the archive digest against one obtained through a trusted channel. Use identical sources, dependencies, Go and Python toolchains for repeatable builds.
 
@@ -149,14 +149,23 @@ On macOS the application keeps the binary in `Contents/MacOS` and assets in `Con
 
 ### Upload a game to Steam
 
-`steam.py` prepares the ZIP files of a game that uses [the Steam package](../steam/README.md). It takes the library from your own copy of the Steamworks SDK. The library belongs to Valve, so keep it out of the repository and out of public archives.
+For a game that keeps art in external packs on Steam, implement the player under the `trogon_build_steam` tag and exclude the corresponding `go:embed` declarations from that build. Pass the prepared packs to the desktop builder. Each pack should cover one level or feature and use stable asset IDs. Trogon's [pak writer](../assets/pak/pak.go) orders entries by GUID and preserves the GPU texture data.
+
+```sh
+python3 -B packaging/desktop.py build ../mygame mygame-linux.zip --name mygame --target linux-amd64 --profile steam --assets ../packs
+python3 -B packaging/desktop.py build ../mygame mygame-windows.zip --name mygame --target windows-amd64 --profile steam --assets ../packs --windowed
+```
+
+`steam.py` verifies and unpacks the ZIPs locally. SteamPipe receives the player and individual files under `assets/`. Keep the packs directly readable so [SteamPipe](https://partner.steamgames.com/doc/sdk/uploading) can compress downloads and reconstruct the files during installation. The player can open them beside the executable on every launch.
+
+For a game using [the Steam package](../steam/README.md), supply the library from your own Steamworks SDK. The library belongs to Valve, so keep it out of the repository and out of public archives. For a game that uses Steam only for distribution, replace `--sdk ../steamworks/sdk` with `--no-steam-api`.
 
 ```sh
 python3 -B packaging/steam.py mygame-linux.zip mygame-windows.zip upload \
   --sdk ../steamworks/sdk --app 1000 --depot linux-amd64=1001 --depot windows-amd64=1002 --description v1.2.0
 ```
 
-Use the IDs from your app's settings. The new directory has the files of each depot in `content` and the build script `app_build.vdf`. The tool verifies each ZIP, checks that the library is the 64-bit one and refuses a `steam_appid.txt`. It uploads nothing.
+Use the IDs from your app's settings. The new directory has the files of each depot in `content` and the build script `app_build.vdf`. The tool checks that any supplied library is the 64-bit one and refuses a `steam_appid.txt`. It uploads nothing.
 
 Upload with `steamcmd` from the SDK or your package manager. It asks for the password itself, so never write it into a script.
 
