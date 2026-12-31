@@ -277,6 +277,7 @@ type studio struct {
 	required             []core.Plugin
 	graphics             graphicsControl
 	sceneRenderer        *scenerender.Plugin
+	geometryView         scenerender.GeometryView
 	frameReport          frameReport
 	log                  *slog.Logger
 	err                  error
