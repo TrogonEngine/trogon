@@ -92,6 +92,8 @@ const (
 	FeatureVariableRateShading
 	// FeatureSubgroupOperations enables quad exchange in fragment shaders.
 	FeatureSubgroupOperations
+	// FeatureMultiDrawIndirectCount allows the GPU to select the number of indexed draws.
+	FeatureMultiDrawIndirectCount
 )
 
 // Has reports whether every feature in f2 is in f.

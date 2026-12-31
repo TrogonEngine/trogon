@@ -69,7 +69,7 @@ func (p *passTimer) record(r *Renderer, name string, view int, observe bool) {
 	sample.measure(r, p.before)
 	for _, cmd := range r.cmds.Cmds[p.first:] {
 		switch cmd.Op {
-		case gfx.OpDraw, gfx.OpDrawIndexed, gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect:
+		case gfx.OpDraw, gfx.OpDrawIndexed, gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect, gfx.OpDrawIndexedIndirectCount:
 			sample.Draws++
 		case gfx.OpDispatch, gfx.OpDispatchIndirect:
 			sample.Dispatches++

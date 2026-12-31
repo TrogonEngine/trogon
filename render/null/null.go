@@ -423,7 +423,7 @@ func (d *Device) Submit(l *gfx.CommandList) (gfx.SubmissionIndex, error) {
 	}
 	for i := range l.Cmds {
 		d.ops[l.Cmds[i].Op]++
-		if op := l.Cmds[i].Op; op == gfx.OpDraw || op == gfx.OpDrawIndexed || op == gfx.OpDrawIndirect || op == gfx.OpDrawIndexedIndirect {
+		if op := l.Cmds[i].Op; op == gfx.OpDraw || op == gfx.OpDrawIndexed || op == gfx.OpDrawIndirect || op == gfx.OpDrawIndexedIndirect || op == gfx.OpDrawIndexedIndirectCount {
 			d.stats.Draws++
 		}
 	}
@@ -513,7 +513,7 @@ func (d *Device) validate(l *gfx.CommandList) error {
 				return fmt.Errorf("null: command %d: %s outside a pass", i, c.Op)
 			}
 			renderOnly := c.Op == gfx.OpSetVertexBuffer || c.Op == gfx.OpSetIndexBuffer || c.Op == gfx.OpDraw ||
-				c.Op == gfx.OpDrawIndexed || c.Op == gfx.OpDrawIndirect || c.Op == gfx.OpDrawIndexedIndirect || c.Op == gfx.OpSetShadingRate || c.Op == gfx.OpSetScissor
+				c.Op == gfx.OpDrawIndexed || c.Op == gfx.OpDrawIndirect || c.Op == gfx.OpDrawIndexedIndirect || c.Op == gfx.OpDrawIndexedIndirectCount || c.Op == gfx.OpSetShadingRate || c.Op == gfx.OpSetScissor
 			computeOnly := c.Op == gfx.OpDispatch || c.Op == gfx.OpDispatchIndirect
 			if compute && renderOnly || !compute && computeOnly {
 				kind := "render"
@@ -532,10 +532,16 @@ func (d *Device) validate(l *gfx.CommandList) error {
 				_, err = d.get(gfx.KindBindGroup, c.ID)
 			case gfx.OpSetVertexBuffer, gfx.OpSetIndexBuffer:
 				_, err = d.get(gfx.KindBuffer, c.ID)
-			case gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect, gfx.OpDispatchIndirect:
+			case gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect, gfx.OpDrawIndexedIndirectCount, gfx.OpDispatchIndirect:
 				var o *object
 				if o, err = d.get(gfx.KindBuffer, c.ID); err == nil && o.bufUsage&gfx.BufferIndirect == 0 {
 					err = fmt.Errorf("buffer %q has no indirect usage", o.label)
+				} else if err == nil && c.Op == gfx.OpDrawIndexedIndirectCount {
+					if !d.caps.Features.Has(gfx.FeatureMultiDrawIndirectCount | gfx.FeatureMultiDrawIndirect) {
+						err = gfx.ErrUnsupported
+					} else if !c.CountedDrawsFit(o.size) {
+						err = fmt.Errorf("invalid counted draws at %d for %d records in %d bytes", c.Offset, c.Count, o.size)
+					}
 				} else if err == nil && c.Offset%4 != 0 {
 					err = fmt.Errorf("indirect offset %d is not a multiple of 4", c.Offset)
 				} else if err == nil && c.Count > 1 && !d.caps.Features.Has(gfx.FeatureMultiDrawIndirect) {

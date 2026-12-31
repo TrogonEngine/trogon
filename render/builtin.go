@@ -122,7 +122,18 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 	var bound casterBinding
 	var vertices, indices gfx.BufferID
 	var instances gfx.BufferID // slot 1, or zero for a non-zero buffer offset
-	for bi, b := range r.depthBatches {
+	packed := gpu && layer >= 0 && layer < moonStart && r.gpuCasters.layers.rows[layer] != 0 && r.gpuCasters.stats.PackedGroups != 0
+	count := len(r.depthBatches)
+	if packed {
+		r.packedShadows.draw(r, layer)
+		count = len(r.packedShadows.remaining)
+	}
+	for j := 0; j < count; j++ {
+		bi := j
+		if packed {
+			bi = r.packedShadows.remaining[j]
+		}
+		b := r.depthBatches[bi]
 		var prepared preparedCaster
 		if bindings != nil {
 			prepared = bindings[bi]

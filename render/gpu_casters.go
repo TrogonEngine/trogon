@@ -17,7 +17,10 @@ const (
 // GPUShadowStats reports the workload of the most recent frame. Counts
 // are before GPU rejection. RenderStats.CulledCasters remains CPU only.
 type GPUShadowStats struct {
-	Batches, Candidates, Layers uint32
+	// PackedCandidates counts additional rigid instances. PackedGroups is
+	// the number of counted draw lists per participating shadow layer.
+	PackedCandidates, PackedGroups uint32
+	Batches, Candidates, Layers    uint32
 	// Dispatches counts compute commands, including conditional resets.
 	Dispatches uint32
 	// ConditionalPages counts indirect decisions for sun cascades, fixed
@@ -124,6 +127,9 @@ func (s *gpuCasterStream) allocate(r *Renderer, slots uint64) error {
 	n := uint64(r.instCap)
 	s.slots = slots
 	blocks := min(n/casterLanes+slots, r.limits.MaxComputeWorkgroupsPerDimension)
+	if s == &r.gpuCasters && r.packedShadows.enabled && (blocks+packedExtraBlocks)*gpuCasterBlockSize <= r.cullLimit() {
+		blocks += packedExtraBlocks
+	}
 	for _, b := range []struct {
 		dst   *gfx.BufferID
 		name  string

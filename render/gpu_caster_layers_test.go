@@ -67,7 +67,12 @@ func TestCasterLayerCapacity(t *testing.T) {
 
 // Compare the same depth tiles with the legacy serial GPU path. A moving
 // occluder above the camera changes the floor only through its shadow.
-func TestVulkanCasterLayers(t *testing.T) {
+func TestVulkanCasterLayers(t *testing.T) { testVulkanCasterLayers(t, false) }
+
+func TestVulkanCountedShadows(t *testing.T) { testVulkanCasterLayers(t, true) }
+
+func testVulkanCasterLayers(t *testing.T, counted bool) {
+	t.Helper()
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("set GOD3_GFX_BACKEND=vulkan")
 	}
@@ -76,6 +81,20 @@ func TestVulkanCasterLayers(t *testing.T) {
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	white := mgl32.Vec4{1, 1, 1, 1}
 	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Color: white, Transform: mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(3, .1, 3))})
+	if counted {
+		if !s.r.packedShadows.enabled {
+			t.Skip("requires Vulkan counted draws")
+		}
+		// Distinct meshes keep the individual batches below casterLanes.
+		// Cross a group boundary and leave most of the last group empty.
+		for range 6 {
+			small := s.mesh(shapes.CubeMesh())
+			for range 45 {
+				p.Instances = append(p.Instances, gfx.Instance{Mesh: small, Color: white, Transform: mgl32.Translate3D(500, 6, 0)})
+			}
+		}
+	}
+	largeStart := len(p.Instances)
 	mesh := s.mesh(shapes.CubeMesh())
 	for range gpuCasterMinBatch {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Color: white, Transform: mgl32.Translate3D(500, 6, 0)})
@@ -86,16 +105,27 @@ func TestVulkanCasterLayers(t *testing.T) {
 	var previous []byte
 	for _, x := range []float32{-1.45, 1.45, 500} {
 		p.Instances[1].Transform = mgl32.Translate3D(x, 6, 0).Mul4(mgl32.Scale3D(.13, .13, .13))
+		if counted {
+			p.Instances[largeStart].Transform = mgl32.Translate3D(-x, 6, .4).Mul4(mgl32.Scale3D(.25, .2, .15))
+		}
 		s.r.gpuCasters.layers.failed = false
 		p.Frame++
 		got := s.draw().Pix
 		if st := s.r.GPUShadowStats(); st.Layers < 2 || st.Dispatches != 1 {
 			t.Fatalf("missing layer dispatch: %+v", st)
 		}
+		if counted {
+			if len(s.r.packedShadows.large) != 1 || s.r.packedShadows.large[0].baseVertex == 0 {
+				t.Fatalf("large batch missing from packed geometry: %v", s.r.packedShadows.large)
+			}
+			if st := s.r.GPUShadowStats(); st.PackedCandidates != 271 || st.PackedGroups != 2 {
+				t.Fatalf("counted path inactive: %+v", st)
+			}
+		}
 		s.r.gpuCasters.layers.failed = true
 		p.Frame++
 		ref := s.draw().Pix
-		if st := s.r.GPUShadowStats(); st.Dispatches != st.Layers || st.Layers < 2 {
+		if st := s.r.GPUShadowStats(); st.Dispatches != st.Layers || st.Layers < 2 || st.PackedGroups != 0 {
 			t.Fatalf("missing serial reference: %+v", st)
 		}
 		if !bytes.Equal(got, ref) {

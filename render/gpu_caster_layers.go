@@ -18,6 +18,7 @@ type casterLayers struct {
 	group                gfx.BindGroupID
 	uniform, out, args   gfx.BufferID
 	outBytes, argBytes   uint64
+	extra                uint32            // additional indirect records per row
 	rows                 [moonStart]uint32 // row + 1, zero selects the regular path
 	data                 []byte
 	failed, indirectBase bool
@@ -129,10 +130,15 @@ func (g *casterLayers) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 		return nil
 	}
 	outBytes := uint64(n) * uint64(s.stats.Candidates) * instanceStride
-	argBytes := uint64(n) * uint64(s.active) * casterDrawBytes
+	g.extra = r.packedShadows.prepare(r)
+	argBytes := uint64(n) * uint64(s.active+g.extra) * casterDrawBytes
 	if outBytes > g.outBytes || argBytes > g.argBytes {
 		var fits bool
 		outBytes, argBytes, fits = g.capacity(outBytes, argBytes, r.cullLimit(), r.StreamingHeadroom())
+		if !fits && g.extra != 0 {
+			g.extra = 0
+			outBytes, argBytes, fits = g.capacity(uint64(n)*uint64(s.stats.Candidates)*instanceStride, uint64(n)*uint64(s.active)*casterDrawBytes, r.cullLimit(), r.StreamingHeadroom())
+		}
 		if !fits {
 			return nil
 		}
@@ -144,7 +150,15 @@ func (g *casterLayers) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 		}
 	}
 	putU32(g.data, s.stats.Candidates)
-	putU32(g.data[4:], s.active)
+	putU32(g.data[4:], s.active+g.extra)
+	putU32(g.data[12:], s.active)
+	jobs := s.active
+	if g.extra != 0 {
+		if err := r.packedShadows.upload(r); err != nil {
+			return err
+		}
+		jobs += s.stats.PackedGroups
+	}
 	// With indirect firstInstance the GPU already knows the output base.
 	// All batches and rows can then share a zero-offset vertex binding.
 	g.indirectBase = r.dev.Caps().Features.Has(gfx.FeatureIndirectFirstInstance)
@@ -164,7 +178,7 @@ func (g *casterLayers) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 	c.BeginCompute()
 	c.SetPipeline(g.pipe)
 	c.SetBindGroup(0, g.group)
-	c.Dispatch(s.active, uint32(n), 1)
+	c.Dispatch(jobs, uint32(n), 1)
 	c.EndPass()
 	s.stats.Dispatches++
 	s.stats.Layers += uint32(n)
@@ -182,7 +196,7 @@ func (s *gpuCasterStream) draw(c *gfx.CommandList, b batch, layer int, mesh *mes
 		} else {
 			first = (row-1)*s.stats.Candidates + binary.LittleEndian.Uint32(s.blockData[slot*gpuCasterBlockSize+24:])
 		}
-		slot += (row - 1) * s.active
+		slot += (row - 1) * (s.active + s.layers.extra)
 	}
 	if first != 0 || bound != out {
 		c.SetVertexBuffer(1, out, uint64(first)*instanceStride)

@@ -44,6 +44,9 @@ func fromFeatures(f gputypes.Features) gfx.Features {
 	if f.Contains(gputypes.FeatureIndirectFirstInstance) {
 		out |= gfx.FeatureIndirectFirstInstance
 	}
+	if f.Contains(gputypes.FeatureMultiDrawIndirectCount) {
+		out |= gfx.FeatureMultiDrawIndirectCount
+	}
 	if f.Contains(gputypes.FeatureMultiDrawIndirect) {
 		out |= gfx.FeatureMultiDrawIndirect
 	}
