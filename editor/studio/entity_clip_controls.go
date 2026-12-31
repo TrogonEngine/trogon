@@ -164,6 +164,23 @@ func (d *clipDesk) rows(string) []sheetRow {
 			}))
 		}
 	}
+	add("Keep variation", "This session", func() {
+		d.ask("Variation name", "", "Kept until you close or open a different clip", d.keepVariation)
+	})
+	if len(d.variations) > 0 {
+		add("Compare variations", strconv.Itoa(len(d.variations)), d.compareVariations)
+	}
+	if v := d.comparing; v != nil {
+		rows = append(rows, sheetRow{label: "Comparing · " + v.name, heading: true})
+		if i := d.comparisonTrack(); i >= 0 {
+			add("Restore this track", d.variationValue(i), run(func() error { return d.acceptVariation(false) }))
+		}
+		add("Restore entire variation", fmt.Sprintf("%d tracks", len(v.clip.Tracks)), run(func() error { return d.acceptVariation(true) }))
+		add("Discard variation", v.name, func() {
+			d.variations = slices.DeleteFunc(d.variations, func(other *clipVariation) bool { return v == other })
+			d.comparing = nil
+		})
+	}
 	add("Apply frame to object", "One scene edit", run(d.apply))
 	if link := d.link(); link != "" {
 		add("Edit attached animation", link, run(func() error { return d.load(link) }))

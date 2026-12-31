@@ -21,6 +21,8 @@ type clipState struct {
 }
 
 type clipDesk struct {
+	variations []*clipVariation
+	comparing  *clipVariation
 	clipState
 	e                          *studio
 	s                          *sheet

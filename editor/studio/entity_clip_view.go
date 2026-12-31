@@ -55,6 +55,15 @@ func (d *clipDesk) paint(p painter, rail image.Rectangle) {
 	}
 	g := d.projection(vp)
 	l := p.axisLayer(s.canvas)
+	if v := d.comparing; v != nil {
+		r := d.edit.roots[0]
+		tr := v.bound.TransformAt(r.from, d.comparisonFrame())
+		pose := world.GlobalTransform(tr)
+		if r.parented {
+			pose = world.Compose(r.parent, tr)
+		}
+		d.ghost(l, g, pose, theme.Jade, 154)
+	}
 	if d.ghosts {
 		step := max(1, d.clip.FPS/5)
 		for _, off := range []int{-2, 2, -1, 1} {

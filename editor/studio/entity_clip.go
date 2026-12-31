@@ -100,6 +100,7 @@ func (d *clipDesk) load(name string) error {
 		return err
 	}
 	d.file, d.undo, d.redo = a, nil, nil
+	d.variations, d.comparing = nil, nil
 	d.preview()
 	return nil
 }
