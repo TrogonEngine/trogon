@@ -43,7 +43,7 @@ func checkGameScripts(ctx context.Context, root string, files []string) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		for _, entity := range scene.Entities {
-			var file, label, clip string
+			var file, label, clip, target string
 			var scripted, transform, animated bool
 			for _, c := range entity.Components {
 				switch c.Name {
@@ -55,13 +55,18 @@ func checkGameScripts(ctx context.Context, root string, files []string) error {
 					scripted, file = true, sceneText(c)
 				case "gameplay.animation":
 					animated, clip = true, sceneText(c)
+					for _, f := range c.Fields {
+						if f.ID == 5 {
+							target = f.Value.Text().String()
+						}
+					}
 				}
 			}
 			if label == "" {
 				label = entity.ID.String()
 			}
 			if animated {
-				if err := checkAnimationLink(root, types, clips, clip, entity.Components); err != nil {
+				if err := checkAnimationLink(root, types, clips, clip, target, entity.Components); err != nil {
 					return fmt.Errorf("%s: %s: animation %q: %w", name, label, clip, err)
 				}
 			}

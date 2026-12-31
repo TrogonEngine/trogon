@@ -35,4 +35,12 @@ func TestBuildChecksStagedAnimation(t *testing.T) {
 		writeFiles(t, root, map[string]string{"animations/travel.clip": strings.Replace(good, test[0], test[1], 1)})
 		check(test[2])
 	}
+
+	writeFiles(t, root, map[string]string{FirstScene: strings.Replace(src, `"clip":"travel"`, `"clip":"travel","target":"door"`, 1)})
+	check("unknown animation target")
+	const pair = `{"fps":30,"frames":3,"tracks":[{"component":"game.stats","field":"health","keys":[{"frame":0,"value":2}]}],"targets":[{"name":"door","tracks":[{"component":"world.transform","field":"position","keys":[{"frame":2,"value":[1,2,3]}]}]}]}`
+	writeFiles(t, root, map[string]string{"animations/travel.clip": pair})
+	check("")
+	writeFiles(t, root, map[string]string{"animations/travel.clip": strings.Replace(pair, "position", "badfield", 1)})
+	check("badfield")
 }
