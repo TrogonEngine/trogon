@@ -36,6 +36,8 @@ type Meta struct {
 	GUID          assets.GUID    `json:"guid"`
 	Importer      string         `json:"importer,omitempty"`
 	Settings      jsontext.Value `json:"settings,omitzero"`
+	Symbol        string         `json:"symbol,omitempty"`
+	Tags          []string       `json:"tags,omitempty"`
 }
 
 // Marshal returns the canonical bytes of m: fixed key order, two-space

@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"go/token"
 	"io/fs"
 	"os"
 	"strings"
@@ -158,7 +157,7 @@ func (r *ModelReview) Parts() ([]bake.ModelPart, error) {
 			reserved[p.Target] = true
 		}
 		if name := p.Symbol; name != "" {
-			if !token.IsIdentifier(name) || !token.IsExported(name) || symbols[name] || modelKind(p.Source) == "image" {
+			if validateSymbol(name) != nil || symbols[name] || modelKind(p.Source) == "image" {
 				return nil, fmt.Errorf("%q must be a unique exported Go name for a mesh or material", name)
 			}
 			symbols[name] = true
