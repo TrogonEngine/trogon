@@ -1,13 +1,13 @@
-package main
+// Package source reads component declarations without compiling or running project code.
+package source
 
 import (
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"io/fs"
 	"path"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -45,17 +45,18 @@ type component struct {
 	file   string // source file name, for messages
 }
 
-// pkgInfo is what the generator learned from a package's source.
-type pkgInfo struct {
+// Package is what the generator learned from a package's source.
+type Package struct {
 	name    string
+	files   []*ast.File
 	comps   []component
 	imports map[string]string // package name -> import path, of the types fields use; never a local name
 	firstID uint32            // first ID of a game namespace, from the lock; 0 for the engine
 }
 
-// parseDir parses the non-test, non-generated Go files of dir.
-func parseDir(dir, skip string) (*pkgInfo, error) {
-	entries, err := os.ReadDir(dir)
+// Parse reads the non-test Go files in a package, skipping the generator output.
+func Parse(dir fs.FS, skip string) (*Package, error) {
+	entries, err := fs.ReadDir(dir, ".")
 	if err != nil {
 		return nil, err
 	}
@@ -63,21 +64,25 @@ func parseDir(dir, skip string) (*pkgInfo, error) {
 	var files []*ast.File
 	for _, e := range entries {
 		n := e.Name()
-		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") || n == skip {
+		if !e.Type().IsRegular() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") || n == skip {
 			continue
 		}
-		f, err := parser.ParseFile(fset, filepath.Join(dir, n), nil, parser.ParseComments)
+		data, err := fs.ReadFile(dir, n)
+		if err != nil {
+			return nil, err
+		}
+		f, err := parser.ParseFile(fset, n, data, parser.ParseComments|parser.SkipObjectResolution)
 		if err != nil {
 			return nil, err
 		}
 		files = append(files, f)
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no Go files in %s", dir)
+		return nil, fmt.Errorf("no Go files")
 	}
-	info := &pkgInfo{name: files[0].Name.Name, imports: map[string]string{}}
+	info := &Package{files: files, name: files[0].Name.Name, imports: map[string]string{}}
 
-	// Named non-struct types of the package, for enums and the like, and
+	// Named types of the package, for enums and the like, and
 	// its constant expressions, for enum=@name and flags=@name.
 	named := map[string]namedType{}
 	consts := map[string]ast.Expr{}
@@ -97,7 +102,7 @@ func parseDir(dir, skip string) (*pkgInfo, error) {
 			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.TYPE {
 				for _, s := range g.Specs {
 					ts := s.(*ast.TypeSpec)
-					if _, isStruct := ts.Type.(*ast.StructType); !isStruct && ts.TypeParams == nil {
+					if ts.TypeParams == nil {
 						named[ts.Name.Name] = namedType{ts.Type, imports}
 					}
 				}
@@ -107,7 +112,7 @@ func parseDir(dir, skip string) (*pkgInfo, error) {
 
 	var errs []string
 	for _, f := range files {
-		fname := filepath.Base(fset.Position(f.Pos()).Filename)
+		fname := fset.Position(f.Pos()).Filename
 		imports := fileImports(f)
 		for _, d := range f.Decls {
 			g, ok := d.(*ast.GenDecl)
@@ -197,7 +202,7 @@ type namedType struct {
 
 // scope is what a field's type and tag may refer to in its package.
 type scope struct {
-	named   map[string]namedType // named non-struct types
+	named   map[string]namedType // named types
 	consts  map[string]ast.Expr  // constant expressions
 	imports map[string]string    // of the field's file
 	used    map[string]string    // imports the generated code needs
@@ -316,18 +321,12 @@ func parseComponent(goName, line, doc string, st *ast.StructType, sc *scope) (co
 	}
 	c.schema.Version = ver
 
-	for _, fl := range st.Fields.List {
-		if len(fl.Names) != 1 {
-			errs = append(errs, "every component field needs its own line with one name (embedded fields are not supported)")
-			continue
-		}
-		f, err := parseField(fl, sc)
-		if err != nil {
-			errs = append(errs, fmt.Sprintf("field %s: %v", fl.Names[0].Name, err))
-			continue
-		}
-		c.fields = append(c.fields, f)
+	budget := 4096
+	fields, err := recordFields(st, sc, 0, &budget)
+	if err != nil {
+		errs = append(errs, err.Error())
 	}
+	c.fields = fields
 	slices.SortFunc(c.fields, func(a, b field) int { return int(a.schema.ID) - int(b.schema.ID) })
 	for _, f := range c.fields {
 		c.schema.Fields = append(c.schema.Fields, f.schema)

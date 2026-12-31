@@ -1,4 +1,4 @@
-package main
+package source
 
 import (
 	"bytes"
@@ -131,7 +131,7 @@ func (f *field) schemaLit(docs bool) string {
 }
 
 // generate returns the gofmt-ed generated file for a package.
-func generate(info *pkgInfo, source string) ([]byte, error) {
+func generate(info *Package, source string) ([]byte, error) {
 	var b bytes.Buffer
 	p := func(format string, args ...any) { fmt.Fprintf(&b, format, args...) }
 
