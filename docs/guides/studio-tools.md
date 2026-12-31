@@ -543,6 +543,41 @@ For example, set the input to **Signal**, channel 3 and a fade of 12 ticks. A gr
 
 The response owns the mesh colour and material while active. Return the input to zero or call `response.Reset(mesh)` before replacing the underlying material or removing the component in a running game.
 
+## Inspect streamed geometry
+
+In **Project settings → Ray tracing and streaming**, enable **Geometry streaming**. Open a 3D scene and choose **Inspect geometry streaming**. Cycle **Colour by** through page, level and detail. **Freeze detail** keeps the current selection while the camera moves. **Compare original** shows ordinary meshes and clears the freeze. **Reset view** restores the normal streamed view.
+
+Choose **Selected mesh** for a mesh override or **Folder rule** for an asset directory such as `buildings/doors`. Use `.` for the entire asset tree. A mesh override wins, followed by the closest matching folder. Use a mesh override when the runtime cannot resolve a source path.
+
+Choose **Use ordinary meshes** to exclude the selection from streaming. Otherwise zero values use the defaults of 2048 triangles, 64 KiB pages, 1.5 pixels of error and all available detail slots. Lower the pixel error for finer detail. **Save rule** stores the rule in the project settings.
+
+## Control particle cost
+
+In an `effects.Look`, set `resolution` to `full`, `half`, `quarter` or `adaptive`. Set `lighting` independently to `full`, `directional`, `ambient` or `adaptive`. Both default to full. For example, smoke can use `"resolution": "half"` and `"lighting": "ambient"`. Go callers set the corresponding fields on `gfx.ParticleLook`.
+
+Adaptive quality estimates projected sprite coverage for each view and look. At one screen of coverage it halves each dimension, and at four screens it uses quarter resolution. Adaptive lighting switches to directional at half a screen and ambient at two screens. Simulation continues at its normal rate.
+
+Reduced resolution uses scene depth to composite billboards and GPU sprites along opaque edges. MSAA, optical blending and views without suitable depth keep full resolution. Ribbons, Gaussian splats and mesh emitters also stay full size.
+
+## Query a rendered scene
+
+Use the shared workspace with the updated GPU fork and build with `-tags trogon_rayquery`. Enable `HardwareRayQueries` in the renderer configuration and set `frame.Environment.RayTracing = true`. After rendering, check `renderer.RayPipelineActive()`. This requires a live native triangle scene and support for a dedicated Vulkan or DXR pipeline.
+
+Call from the render thread between frames. A batch waits for GPU completion. Group picks together and avoid calling once per pixel.
+
+```go
+hits, err := renderer.TraceRays([]gfx.TraceRay{
+    {Origin: mgl32.Vec3{0, 1, 0}, Direction: mgl32.Vec3{0, 0, -1}, Max: 100},
+})
+if err != nil { return err }
+if hits[0].Hit {
+    picked := frame.Instances[hits[0].Instance]
+    fmt.Println(picked.Mesh, hits[0].Primitive, hits[0].T)
+}
+```
+
+Each hit identifies the original frame instance and a triangle within its ray geometry. The point is `Origin + T * Direction`. Directions must be nonzero and all values finite, with `0 <= Min < Max`. A miss has `Hit == false` and `Instance == -1`. Without an active pipeline the call returns `gfx.ErrUnsupported`. Normal rendering keeps its existing inline, compute and raster paths.
+
 ## Runtime surfaces and devices
 
 [Projection](../../render/virtualtexture/projection.go) stores sRGB and the highest covered world Y in an XZ square. Submit triangles with a shading callback. Use `p.Read` as a virtual texture source with `Tile * Pages` equal to the projection resolution. Pass `p.Sample` to [terrain.BlendProjected](../../worlds/terrain/layers.go) to blend a prop near that surface. The [integration test](../../projected_surface_test.go) shows a writer and a receiver. This implementation rasterizes on the CPU. Rebuild resident pages and resample affected props after changing writers.
