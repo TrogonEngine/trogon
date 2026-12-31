@@ -2,6 +2,7 @@ package studioext
 
 import (
 	"context"
+	"debug/buildinfo"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -148,6 +150,46 @@ func Build(ctx context.Context, output string, sources []Source, out io.Writer) 
 	if err := goCmd(ctx, dir, out, append(build, ".")...); err != nil {
 		return err
 	}
+	binary := filepath.Join(dir, "studio")
+	info, err := buildinfo.ReadFile(binary)
+	if err != nil {
+		return err
+	}
+	if err := verifyModules(info, sources); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// No replacement of an existing binary, even if another build finished first.
-	return os.Link(filepath.Join(dir, "studio"), output)
+	return os.Link(binary, output)
+}
+
+// A go.mod require is a minimum. A transitive dependency can select a newer
+// version or a workspace replacement, even after downloading the exact pin.
+func verifyModules(info *debug.BuildInfo, sources []Source) error {
+	linked := make(map[string]*debug.Module, len(info.Deps))
+	for _, dep := range info.Deps {
+		linked[dep.Path] = dep
+	}
+	for _, src := range sources {
+		dep := linked[src.Module]
+		if dep == nil {
+			return fmt.Errorf("missing plugin module %s in Studio build", src.Module)
+		}
+		if src.Dir != "" {
+			if dep.Replace != nil && filepath.Clean(dep.Replace.Path) == src.Dir || dep.Replace == nil && dep.Version == "(devel)" {
+				continue
+			}
+			return fmt.Errorf("expected local plugin %s from %s", src.Module, src.Dir)
+		}
+		if dep.Version != src.Version || dep.Replace != nil {
+			actual := dep.Version
+			if dep.Replace != nil {
+				actual = "replacement " + dep.Replace.Path
+			}
+			return fmt.Errorf("plugin %s pinned to %s but Go selected %s", src.Module, src.Version, actual)
+		}
+	}
+	return nil
 }
