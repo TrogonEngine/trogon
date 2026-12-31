@@ -55,6 +55,27 @@ func TestInstallations(t *testing.T) {
 	if _, err := build.Executable(cache); err == nil {
 		t.Fatal("changed binary")
 	}
+	if err := build.Remove(cache); err == nil {
+		t.Fatal("deleted a changed build")
+	}
+	write(path, []byte("first"))
+	extra := filepath.Join(dir, "keep")
+	write(extra, []byte("mine"))
+	if err := build.Remove(cache); err == nil {
+		t.Fatal("unexpected files")
+	}
+	if err := os.Remove(extra); err != nil {
+		t.Fatal(err)
+	}
+	if err := build.Remove(cache); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("deleted build folder still present")
+	}
+	if _, err := os.Stat(tmp); err != nil {
+		t.Fatal("unrelated file removed")
+	}
 }
 
 func TestFailedInstallLeavesNoEntry(t *testing.T) {

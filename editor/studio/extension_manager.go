@@ -193,6 +193,8 @@ func (d *extensionManager) ready(b studioext.Installation, back func()) {
 		if err := e.openFolder(filepath.Join(e.extensions.Cache, b.ID)); err != nil {
 			s.problem = sentence(err)
 		}
+	}}, sheetRow{label: "Delete saved build", do: func() {
+		d.confirmRemoval(b, func() { d.ready(b, back) })
 	}}, sheetRow{label: "Back", key: "Esc", do: back})
 	s.rows = func(string) []sheetRow { return rows }
 	s.foot = []popupItem{
@@ -220,6 +222,23 @@ func (d *extensionManager) review() {
 	s.foot = []popupItem{
 		{action{label: "Build Studio", primary: true}, func() { d.startBuild(studioext.Install) }},
 		{action{label: "Cancel"}, d.show},
+	}
+	d.e.showSheet(s)
+}
+
+func (d *extensionManager) confirmRemoval(b studioext.Installation, back func()) {
+	s := &sheet{name: "extension-remove", title: "Delete Studio build " + b.ID[:10] + "?", width: 760, back: back, dismiss: back, note: "This permanently removes the saved executable. Source folders stay on disk."}
+	rows := sourceRows(b.Sources)
+	s.rows = func(string) []sheetRow { return rows }
+	s.foot = []popupItem{
+		{action{label: "Keep build", primary: true}, back},
+		{action{label: "Delete build"}, func() {
+			if err := b.Remove(d.e.extensions.Cache); err != nil {
+				s.problem = sentence(err)
+				return
+			}
+			d.history()
+		}},
 	}
 	d.e.showSheet(s)
 }

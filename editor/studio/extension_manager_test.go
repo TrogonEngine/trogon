@@ -103,6 +103,11 @@ func TestExtensionBuildLifecycle(t *testing.T) {
 	if toolRow(t, e, src.Module).note != src.Version || launches != 0 {
 		t.Fatal("wrong source or automatic launch")
 	}
+	e.runRow(toolRow(t, e, "Delete saved build"))
+	if e.sheet.name != "extension-remove" {
+		t.Fatal("expected confirmation")
+	}
+	e.leaveSheet()
 	e.sheet.foot[0].do()
 	if e.sheet == nil || e.sheet.problem != "Unable to open" || launches != 1 {
 		t.Fatal("lost failed launch", launches, e.status)

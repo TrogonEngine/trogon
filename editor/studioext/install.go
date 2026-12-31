@@ -193,3 +193,42 @@ func (b Installation) Executable(cache string) (string, error) {
 	}
 	return path, nil
 }
+
+// Remove deletes only a reviewed, inactive build and its manifest. Leave
+// modified builds, source folders and unrelated files alone.
+func (b Installation) Remove(cache string) error {
+	path, err := b.Executable(cache)
+	if err != nil {
+		return err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	running, err := os.Stat(self)
+	if err != nil {
+		return err
+	}
+	target, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if os.SameFile(running, target) {
+		return errors.New("switch to another build before deleting the running one")
+	}
+	dir := filepath.Dir(path)
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	if len(files) != 2 {
+		return errors.New("build folder has other files, leaving it unchanged")
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, manifest)); err != nil {
+		return err
+	}
+	return os.Remove(dir)
+}
