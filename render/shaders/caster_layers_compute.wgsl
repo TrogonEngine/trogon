@@ -32,8 +32,10 @@ fn cs_shadow_layers(@builtin(workgroup_id) group_id: vec3<u32>,
         if (lane == 0u) { atomicStore(&shadow_count, 0u); }
         workgroupBarrier();
         let start = (row * layers.strides.y + job.span.z) * 5u;
-        if (lane < job.span.y) {
-            let rigid = caster_blocks[job.span.x + lane];
+        // Keep one count for this projection. The workgroup synchronizes
+        // once after all strides, without a separate clear or CPU readback.
+        for (var i = lane; i < job.span.y; i += 256u) {
+            let rigid = caster_blocks[job.span.x + i];
             let sphere = bitcast<vec4<f32>>(rigid.span);
             if (!caster_too_far(sphere, view.reach) && caster_visible(sphere, false, view.view_proj)) {
                 let offset = start + 1u + atomicAdd(&shadow_count, 1u) * 5u;

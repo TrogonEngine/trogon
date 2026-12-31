@@ -105,13 +105,17 @@ func TestShadowPackLargeJobs(t *testing.T) {
 		job.Encode(s.blockData[int(i)*gpuCasterBlockSize:])
 	}
 	original := bytes.Clone(s.blockData[:3*gpuCasterBlockSize])
-	p := shadowPack{headers: []gpuCasterBlock{{Span: [4]uint32{0, 2, 3, 0}}}, records: make([]gpuCasterBlock, 2),
+	p := shadowPack{records: make([]gpuCasterBlock, 2),
 		large: []packedBatch{{0, 320, 41}, {2, 720, 99}}}
 	if err := p.upload(r); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(original, s.blockData[:len(original)]) {
 		t.Fatal("serial jobs changed")
+	}
+	header := s.blockData[3*gpuCasterBlockSize:]
+	if s.stats.PackedGroups != 1 || binary.LittleEndian.Uint32(header) != 4 || binary.LittleEndian.Uint32(header[4:]) != 2 || binary.LittleEndian.Uint32(header[8:]) != 3 {
+		t.Fatal("incorrect packed job header")
 	}
 	cloned := s.blockData[6*gpuCasterBlockSize:]
 	if !bytes.Equal(cloned[gpuCasterBlockSize:2*gpuCasterBlockSize], original[gpuCasterBlockSize:2*gpuCasterBlockSize]) {
