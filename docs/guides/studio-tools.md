@@ -521,6 +521,20 @@ Studio excludes `tools/*.tmod` from game exports. Keep [gameplay scripts](../../
 
 With `trogon-author` on PATH, the asset linker prefers its Go readers for SVG, MP3 and FLAC. Set `TROGON_STATIC_MESHES=1` to use the helper for simple OBJ and binary FBX geometry. It triangulates polygon fans in local coordinates. Keep Blender for material, UV, skin, animation or hierarchy conversion. Use the helper directly as `trogon-author INPUT OUTPUT` with a new output file.
 
+## Reimport a model
+
+1. In Assets, open the model's **Import settings** and choose **Model parts**. Do this before replacing a Blender export for the first time. Choose **Use matches**, then **Import again** to store the part list in the model's `.meta` file.
+2. Replace the GLB or glTF. If the recorded parts changed, baking stops until you review the new export. Reopen **Model parts**. Studio matches persistent IDs and unique names. Check unnamed and duplicate parts by hand, as an index alone cannot reveal a swap.
+3. Select an incoming mesh, material or image to give it a previous identity. Assigning one that is in use swaps the matches. Review missing parts before accepting removals. **Use matches** stages the choices. **Import again** validates the model and writes the sidecar.
+
+The review covers exported meshes, materials and images. Keep the existing character reimport tool for animation and rig references. Version the source and sidecar together.
+
+### Go asset references
+
+Use **Asset metadata** on a tracked asset to set an exported Go name and comma-separated tags. For a mesh or material inside a model, set **Go name** under **Model parts** and finish the import. Choose **Save and generate Go references** from **Asset metadata** to rebuild `assetrefs/assets_gen.go` for the project. Repeat after renaming or removing references.
+
+In a starter game, import `mygame/assetrefs`. A part named `CabinDoor` gives you `assetrefs.CabinDoor().UUID()` for the mesh field. Use `assetrefs.ByTag("scenery")` to get the source asset GUIDs with that tag.
+
 ## Material response
 
 Select one mesh and choose **Material response**. Drag across the colour strip to preview the change. Choose **Input** to cycle between a normalized value, a signal channel, an interaction and the object's graph flag. **Save response** adds the settings to the scene in one undo step. In the Inspector, choose a material and set its switch threshold to change the whole surface as well as the tint.
