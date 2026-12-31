@@ -530,6 +530,7 @@ func (Animation) Schema() core.ComponentSchema {
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "clip", Kind: core.KindText, Class: core.Authored},
 			{ID: 2, Name: "loop", Kind: core.KindBool, Class: core.Authored},
+			{ID: 3, Name: "elapsed", Kind: core.KindUint, Class: core.Runtime},
 		},
 	}
 }
@@ -542,6 +543,8 @@ func (c *Animation) GetField(id core.FieldID) (core.Value, bool) {
 		return core.TextValue(c.Clip), true
 	case 2:
 		return core.BoolValue(c.Loop), true
+	case 3:
+		return core.UintValue(c.Elapsed), true
 	}
 	return core.Value{}, false
 }
@@ -562,6 +565,12 @@ func (c *Animation) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Loop = v.Bool()
 		return nil
+	case 3:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("gameplay.animation", id, core.KindUint, v)
+		}
+		c.Elapsed = v.Uint()
+		return nil
 	}
 	return core.UnknownField("gameplay.animation", id)
 }
@@ -573,6 +582,7 @@ func (c *Animation) HashState(h *core.StateHasher) {
 	h.Uint32(54)
 	h.Value(core.TextValue(c.Clip))
 	h.Value(core.BoolValue(c.Loop))
+	h.Value(core.UintValue(c.Elapsed))
 }
 
 // AppendState appends the fields of Animation whose class is in classes to dst,
@@ -584,6 +594,9 @@ func (c *Animation) AppendState(dst []byte, classes core.ClassMask) []byte {
 	}
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 2, core.BoolValue(c.Loop))
+	}
+	if classes.Has(core.Runtime) {
+		dst = core.AppendField(dst, 3, core.UintValue(c.Elapsed))
 	}
 	return dst
 }
@@ -600,6 +613,8 @@ func (c *Animation) DecodeState(src []byte, classes core.ClassMask) error {
 		switch d.Field() {
 		case 1, 2:
 			class = core.Authored
+		case 3:
+			class = core.Runtime
 		default:
 			continue
 		}

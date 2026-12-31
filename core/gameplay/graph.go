@@ -39,8 +39,9 @@ type Script struct {
 //
 //god3:component name=gameplay.animation id=54 version=1
 type Animation struct {
-	Clip core.Text `god3:"id=1,name=clip,class=authored"`
-	Loop bool      `god3:"id=2,name=loop,class=authored"`
+	Clip    core.Text `god3:"id=1,name=clip,class=authored"`
+	Loop    bool      `god3:"id=2,name=loop,class=authored"`
+	Elapsed uint64    `god3:"id=3,name=elapsed,class=runtime"`
 }
 
 // Register adds the authored gameplay components for tools and games.

@@ -2508,7 +2508,7 @@
       "package": "github.com/trogonengine/trogon/core/gameplay",
       "go_type": "Animation",
       "version": 1,
-      "fingerprint": "95d88d87e87ccb40",
+      "fingerprint": "aa50890fb428b402",
       "fields": [
         {
           "id": 1,
@@ -2521,6 +2521,12 @@
           "name": "loop",
           "kind": "bool",
           "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "elapsed",
+          "kind": "uint",
+          "class": "runtime"
         }
       ]
     }
