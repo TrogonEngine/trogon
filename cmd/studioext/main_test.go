@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"debug/buildinfo"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/editor/studioext"
 )
 
@@ -34,6 +36,19 @@ func TestExtensionDistribution(t *testing.T) {
 	call("install", exe, dir)
 	if info, err := os.Stat(exe); err != nil || info.Size() == 0 {
 		t.Fatal("missing custom Studio", err)
+	}
+	info, err := buildinfo.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var development bool
+	for _, setting := range info.Settings {
+		if setting.Key == "-tags" && setting.Value == "agentapi" {
+			development = true
+		}
+	}
+	if development != attach.Enabled {
+		t.Fatal("changed Studio development mode", info.Settings)
 	}
 	data, err := exec.CommandContext(t.Context(), exe, "-extension-report").Output()
 	if err != nil {

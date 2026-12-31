@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/editor/preview/gotool"
 	"github.com/trogonengine/trogon/editor/project"
 	"golang.org/x/mod/module"
@@ -145,6 +146,10 @@ func Build(ctx context.Context, output string, sources []Source, out io.Writer) 
 	}
 	// This host is generated in a scratch module. It has no VCS identity.
 	build := []string{"build", "-buildvcs=false", "-o", "studio"}
+	// Keep development-only sharing available when rebuilding that host.
+	if attach.Enabled {
+		build = append(build, "-tags=agentapi")
+	}
 	if _, err := os.Stat(filepath.Join(dir, "go.work")); errors.Is(err, os.ErrNotExist) {
 		build = append(build, "-mod=mod")
 	}
