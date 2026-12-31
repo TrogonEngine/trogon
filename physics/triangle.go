@@ -51,7 +51,13 @@ func inTriangle(x, a, b, c, n vec3) bool {
 // segmentTriangle returns the contact between the rounded segment p-q of
 // radius r and the triangle a-b-c.
 func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
-	n, _ := normalize(cross(sub(b, a), sub(c, a)))
+	// Match normalize inline here. Only the direction is needed.
+	n := cross(sub(b, a), sub(c, a))
+	if l := length(n); l < 1e-12 {
+		n = vec3{}
+	} else {
+		n = scale(n, 1/l)
+	}
 	sp, sq := dot(sub(p, a), n), dot(sub(q, a), n)
 	// The side the segment is on: that of its midpoint.
 	side := float32(1)
@@ -85,55 +91,7 @@ func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
 		a[0] == b[0] && a[0] == c[0] && best == float32(gap[0]*gap[0]) && pointsAway(p[0], q[0], a[0]) ||
 		a[2] == b[2] && a[2] == c[2] && best == float32(gap[2]*gap[2]) && pointsAway(p[2], q[2], a[2])
 	if !minimum {
-		try := func(s, t vec3) {
-			w := sub(s, t)
-			if d := dot(w, w); d < best {
-				gap, point, best = w, t, d
-			}
-		}
-		// On a horizontal face the Y terms in closestOnTriangle are zero.
-		// A vertical capsule projects to the same XZ point at both ends.
-		// The farther end cannot improve the distance, but an edge can.
-		vertical := floor && same(p[0], q[0]) && same(p[2], q[2])
-		if !vertical && !sameVector(&p, &q) {
-			try(q, closestOnTriangle(q, a, b, c))
-		}
-
-		// For a vertical segment moving away from a horizontal edge,
-		// the directions are orthogonal and the closest parameter on
-		// p-q is zero. Project onto each edge in XZ, in the same order.
-		dy := q[1] - p[1]
-		height2 := float32(dy * dy)
-		if vertical && height2 > segmentEpsilon && finite(p[1]-a[1]) {
-			// Reconstruct even at s=0 to preserve signed zeros.
-			start := madd(p, sub(q, p), 0)
-			edge := func(u, v vec3) {
-				dir := sub(v, u)
-				e := float32(dir[0]*dir[0]) + float32(dir[2]*dir[2])
-				f := float32(dir[0]*(p[0]-u[0])) + float32(dir[2]*(p[2]-u[2]))
-				// Keep the general solver for tiny edges, overflow and
-				// f=0, where adding b*s can change the sign of zero.
-				if e <= segmentEpsilon || !finite(float32(height2*e)) || !finite(f) || f == 0 {
-					try(closestSegments(p, q, u, v))
-					return
-				}
-				// As in closestSegments, leave an underflowed -0 intact.
-				t := f / e
-				if t < 0 {
-					t = 0
-				} else if t > 1 {
-					t = 1
-				}
-				try(start, madd(u, dir, t))
-			}
-			edge(a, b)
-			edge(b, c)
-			edge(c, a)
-		} else {
-			try(closestSegments(p, q, a, b))
-			try(closestSegments(p, q, b, c))
-			try(closestSegments(p, q, c, a))
-		}
+		refineTrianglePair(p, q, a, b, c, floor, &gap, &point, &best)
 	}
 
 	// Same tiny-length rule and product order as normalize.
@@ -142,6 +100,60 @@ func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
 		return contact{dist: 0 - r, normal: scale(n, side), point: point}
 	}
 	return contact{dist: d - r, normal: scale(gap, 1/d), point: point}
+}
+
+// refineTrianglePair checks the other endpoint and all three edges.
+// Keep this scratch work off the path for a definitive face contact.
+func refineTrianglePair(p, q, a, b, c vec3, floor bool, gap, point *vec3, best *float32) {
+	try := func(s, t vec3) {
+		w := sub(s, t)
+		if d := dot(w, w); d < *best {
+			*gap, *point, *best = w, t, d
+		}
+	}
+	// On a horizontal face the Y terms in closestOnTriangle are zero.
+	// A vertical capsule projects to the same XZ point at both ends.
+	// The farther end cannot improve the distance, but an edge can.
+	vertical := floor && same(p[0], q[0]) && same(p[2], q[2])
+	if !vertical && !sameVector(&p, &q) {
+		try(q, closestOnTriangle(q, a, b, c))
+	}
+
+	// For a vertical segment moving away from a horizontal edge,
+	// the directions are orthogonal and the closest parameter on
+	// p-q is zero. Project onto each edge in XZ, in the same order.
+	dy := q[1] - p[1]
+	height2 := float32(dy * dy)
+	if vertical && height2 > segmentEpsilon && finite(p[1]-a[1]) {
+		// Reconstruct even at s=0 to preserve signed zeros.
+		start := madd(p, sub(q, p), 0)
+		edge := func(u, v vec3) {
+			dir := sub(v, u)
+			e := float32(dir[0]*dir[0]) + float32(dir[2]*dir[2])
+			f := float32(dir[0]*(p[0]-u[0])) + float32(dir[2]*(p[2]-u[2]))
+			// Keep the general solver for tiny edges, overflow and
+			// f=0, where adding b*s can change the sign of zero.
+			if e <= segmentEpsilon || !finite(float32(height2*e)) || !finite(f) || f == 0 {
+				try(closestSegments(p, q, u, v))
+				return
+			}
+			// As in closestSegments, leave an underflowed -0 intact.
+			t := f / e
+			if t < 0 {
+				t = 0
+			} else if t > 1 {
+				t = 1
+			}
+			try(start, madd(u, dir, t))
+		}
+		edge(a, b)
+		edge(b, c)
+		edge(c, a)
+	} else {
+		try(closestSegments(p, q, a, b))
+		try(closestSegments(p, q, b, c))
+		try(closestSegments(p, q, c, a))
+	}
 }
 
 func pointsAway(p, q, plane float32) bool {
