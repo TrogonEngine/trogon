@@ -1,11 +1,13 @@
 package terrain
 
 import (
+	"reflect"
+	"strings"
+	"testing"
+
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds"
-	"reflect"
-	"testing"
 )
 
 func TestSceneLayersCodec(t *testing.T) {
@@ -31,7 +33,14 @@ func TestSceneLayersCodec(t *testing.T) {
 		t.Fatal("noncanonical array", err)
 	}
 }
+
 func TestInvalidSceneLayers(t *testing.T) {
+	for _, asset := range []string{"tree\xff", strings.Repeat("&", 64)} {
+		l := Layer{Mode: "plant", Radius: 2, Spacing: 1, Points: []ControlPoint{{}}, Asset: asset}
+		if _, err := CompileLandscape([]Layer{l}); err == nil {
+			t.Errorf("approved an unrepresentable prop name %q", asset)
+		}
+	}
 	for _, lines := range [][]string{
 		{"0 0 0"}, {`{"mode":"road","radius":4}`},
 		{`{"mode":"road","radius":1}`, "0 4 42 extra"},

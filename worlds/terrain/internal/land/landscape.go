@@ -8,6 +8,9 @@ import (
 	"github.com/trogonengine/trogon/worlds"
 )
 
+// BrushBudget bounds rasterization work across all enabled strokes.
+const BrushBudget int64 = 4 << 20
+
 func segmentSteps(b, c procedural.Point) int32 {
 	return 2 * max(1, b.X-c.X, c.X-b.X, b.Z-c.Z, c.Z-b.Z)
 }
@@ -28,7 +31,7 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 	l.paint = make(map[procedural.Cell]worlds.PaintedSample)
 	planted := map[procedural.Cell]string{}
 	var order []procedural.Cell
-	budget := int64(4 << 20)
+	budget := BrushBudget
 	for i, s := range strokes {
 		if s.Disabled {
 			continue

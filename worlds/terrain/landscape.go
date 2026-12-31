@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/procedural"
@@ -40,6 +41,18 @@ const (
 	maxLandscapeRows = 2048
 )
 
+func (l Layer) header() (string, error) {
+	l.Points = nil
+	data, err := json.Marshal(l)
+	if err != nil {
+		return "", err
+	}
+	if len(data) > core.MaxTextLen {
+		return "", errors.New("encoded terrain header too long, shorten the prop name")
+	}
+	return string(data), nil
+}
+
 func (l Layer) stroke() (worlds.Stroke, error) {
 	s := worlds.Stroke{Radius: l.Radius, Disabled: l.Disabled}
 	if l.Radius < 1 || l.Radius > 128 || len(l.Points) == 0 {
@@ -67,8 +80,12 @@ func (l Layer) stroke() (worlds.Stroke, error) {
 			return s, errors.New("choose water, grass, forest, rock or path")
 		}
 	case "plant":
-		if l.Spacing < 1 || l.Spacing > 256 || len(l.Asset) > 64 || strings.TrimSpace(l.Asset) != l.Asset || strings.ContainsAny(l.Asset, "\r\n\t\x00") {
+		if l.Spacing < 1 || l.Spacing > 256 || len(l.Asset) > 64 || !utf8.ValidString(l.Asset) || strings.TrimSpace(l.Asset) != l.Asset || strings.ContainsAny(l.Asset, "\r\n\t\x00") {
 			return s, errors.New("use 1 to 256 m spacing and a prop name up to 64 bytes")
+		}
+		// Only asset names have variable escaping costs in the scene header.
+		if _, err := l.header(); err != nil {
+			return s, err
 		}
 		s.Mode, s.Asset, s.Spacing = worlds.Plant, l.Asset, l.Spacing
 	default:
@@ -95,7 +112,7 @@ func CompileLandscape(layers []Layer) ([]worlds.Stroke, error) {
 	if len(layers) > MaxLayers {
 		return nil, fmt.Errorf("at most %d terrain layers", MaxLayers)
 	}
-	rows, budget := len(layers), int64(4<<20)
+	rows, budget := len(layers), land.BrushBudget
 	var strokes []worlds.Stroke
 	for i, l := range layers {
 		rows += len(l.Points)
@@ -125,14 +142,12 @@ func EncodeLandscape(layers []Layer) (core.Array, error) {
 	}
 	var lines []string
 	for _, l := range layers {
-		points := l.Points
-		l.Points = nil
-		data, err := json.Marshal(l)
+		header, err := l.header()
 		if err != nil {
 			return core.Array{}, err
 		}
-		lines = append(lines, string(data))
-		for _, p := range points {
+		lines = append(lines, header)
+		for _, p := range l.Points {
 			lines = append(lines, fmt.Sprintf("%d %d %d", p.X, p.Z, p.HeightCM))
 		}
 	}
