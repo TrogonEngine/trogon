@@ -417,6 +417,15 @@ func (w *Watcher) collect(fw *fsnotify.Watcher, known map[string]fileStamp, d *d
 		if st, err := os.Lstat(ev.Name); err == nil {
 			isDir = st.IsDir()
 		}
+	} else if ev.Op&^fsnotify.Chmod == fsnotify.Write {
+		// Windows can report a parent timestamp change alongside a child
+		// event. Reporting the parent would invalidate unrelated embeds.
+		// The snapshot contains only files, so ordinary saves need no stat.
+		if _, file := known[r]; !file {
+			if st, err := os.Lstat(ev.Name); err == nil && st.IsDir() {
+				return nil
+			}
+		}
 	}
 	if isDir || !keep && (ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename)) {
 		keep = w.accepts(r, true)

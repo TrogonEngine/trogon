@@ -19,9 +19,15 @@ func TestBreakerSpray(t *testing.T) {
 	for i := range o.waves {
 		o.waves[i].height = 0
 	}
-	w := &o.waves[2]
+	const band = 2
+	w := &o.waves[band]
 	w.height, w.x, w.z, w.phase = .67, 1, 0, math.Pi/2
-	o.chop = 0
+	// NewOcean cached the original oblique swell. The synthetic wave
+	// travels along X, so its phase offset along Z is zero in every row.
+	for i := range o.rowPhases {
+		o.rowPhases[i][band] = wavePhase{cos: 1}
+	}
+	o.chop, o.shiftBound = 0, 0
 	f := OceanFrame{Bed: func(x, z float32) float32 { return -1.15 }}
 	a := BreakerSpray{Side: 17, Min: mgl32.Vec2{-4, -4}, Spacing: .5, Count: 1024, Seed: 44}
 	b := a

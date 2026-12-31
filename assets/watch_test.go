@@ -11,8 +11,47 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/trogonengine/trogon/core"
 )
+
+func TestWatcherDirectoryWrite(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "boosts")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	w := NewWatcher(root, WatchConfig{}, nil)
+	w.dir = root
+	known := w.scan()
+	var d debouncer
+	collect := func(name string, op fsnotify.Op) {
+		t.Helper()
+		if err := w.collect(nil, known, &d, fsnotify.Event{Name: name, Op: op}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Windows can report both the new file and the parent timestamp.
+	file := filepath.Join(dir, "ignored.txt")
+	if err := os.WriteFile(file, []byte("unrelated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	collect(file, fsnotify.Create)
+	collect(dir, fsnotify.Write)
+	d.reconcile(known, w.scan(), true)
+	if got := d.take(); !slices.Equal(got, []string{"boosts/ignored.txt"}) {
+		t.Errorf("new file batch = %q", got)
+	}
+	collect(file, fsnotify.Write)
+	collect(dir, fsnotify.Write|fsnotify.Chmod)
+	if got := d.take(); !slices.Equal(got, []string{"boosts/ignored.txt"}) {
+		t.Errorf("file write batch = %q", got)
+	}
+	collect(dir, fsnotify.Remove)
+	if got := d.take(); !slices.Equal(got, []string{"boosts"}) {
+		t.Errorf("directory removal batch = %q", got)
+	}
+}
 
 func TestDebouncer(t *testing.T) {
 	var d debouncer

@@ -135,7 +135,7 @@ The scene retains its Vulkan device, pipeline, geometry and depth buffer. Each s
 
 Previews use opaque depth testing, vertex colour, instance tint and directional lighting with channel masks. They omit material programs, textures, shadow maps and post-processing. The interactive scene renderer retains its compute meshlet culling and indexed draws. The native path requires Vulkan 1.3 with dynamic rendering, maintenance4 and `VK_EXT_mesh_shader`. Other builds and devices return `gfx.ErrUnsupported`.
 
-Regenerate the embedded SPIR-V after editing GLSL with `go generate ./render/meshshader` and `glslc` on PATH.
+After editing GLSL, run `go generate -tags trogon_meshshader ./render/meshshader` on Linux with `glslc` and `sha256sum` on PATH. Commit the SPIR-V and `shaders.sha256` together. The default test suite checks the sources and binaries against that manifest without requiring a shader compiler.
 
 ## OpenColorIO
 

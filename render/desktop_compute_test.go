@@ -37,7 +37,7 @@ func (d *computeRecorder) Submit(l *gfx.CommandList) (gfx.SubmissionIndex, error
 		case gfx.OpDispatch, gfx.OpDispatchIndirect:
 			name := d.Label(pipeline.Resource())
 			d.dispatches[name]++
-			if op.Op == gfx.OpDispatchIndirect && name == "trogon.cluster.cs_clusters" {
+			if op.Op == gfx.OpDispatchIndirect && (name == "trogon.cluster.cs_clusters" || name == "trogon.cluster.cs_small") {
 				d.indirectClusters++
 			}
 		}
@@ -80,9 +80,23 @@ func TestDesktopComputeCommands(t *testing.T) {
 			if _, active := r.GIProgress(); !active || r.GPUClusterStats().Dispatched != 1 {
 				t.Fatal("inactive probe or cluster pass")
 			}
-			for _, label := range []string{"dynamicgi.probes", "dynamicgi.tileBounds", "trogon.cluster.cs_clusters", "effects.simulation.cs_effects"} {
+			for _, label := range []string{"dynamicgi.probes", "dynamicgi.tileBounds", "trogon.cluster.cs_small", "effects.simulation.cs_effects"} {
 				if d.dispatches[label] != 1 {
 					t.Fatalf("expected one %s dispatch, got %v", label, d.dispatches)
+				}
+			}
+			// The first 32 active lights fit in a single mask word. The
+			// next light must select the general direct dispatch instead.
+			for _, tc := range []struct{ lights, small, general int }{{32, 1, 0}, {33, 0, 1}} {
+				d.dispatches["trogon.cluster.cs_small"] = 0
+				d.dispatches["trogon.cluster.cs_clusters"] = 0
+				p.Frame++
+				p.Lights = clusterPacketForBudget(tc.lights).Lights
+				if err := r.Render(p); err != nil {
+					t.Fatal(err)
+				}
+				if d.dispatches["trogon.cluster.cs_small"] != tc.small || d.dispatches["trogon.cluster.cs_clusters"] != tc.general {
+					t.Fatalf("%d lights: unexpected cluster dispatches %v", tc.lights, d.dispatches)
 				}
 			}
 			if d.indirectClusters != 0 {
@@ -93,7 +107,7 @@ func TestDesktopComputeCommands(t *testing.T) {
 			if err := r.Render(p); err != nil {
 				t.Fatal(err)
 			}
-			if d.dispatches["cluster.rank.cs_rank"] != 1 || d.indirectClusters != 1 {
+			if d.dispatches["cluster.rank.cs_rank"] != 1 || d.indirectClusters != 1 || d.dispatches["trogon.cluster.cs_clusters"] != 2 {
 				t.Fatalf("expected ranking and indirect clustering, got %v and %d indirect dispatches", d.dispatches, d.indirectClusters)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
