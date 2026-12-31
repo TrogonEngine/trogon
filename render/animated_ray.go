@@ -72,6 +72,24 @@ func (v rtVertex) morphSurface(i uint32, deltas []uint32, active []byte, tangent
 		nscale := math.Float32frombits(binary.LittleEndian.Uint32(active[4:]))
 		tscale := math.Float32frombits(binary.LittleEndian.Uint32(active[8:]))
 		active = active[gpuMorphActiveSize:]
+		if addr&attributeAddress != 0 {
+			flags, offset := attributeOffset(deltas, addr, i)
+			next := func() mgl32.Vec3 {
+				d := deltas[offset:]
+				offset += 3
+				return mgl32.Vec3{math.Float32frombits(d[0]), math.Float32frombits(d[1]), math.Float32frombits(d[2])}.Mul(scale)
+			}
+			if flags&deltaPosition != 0 {
+				v.pos = v.pos.Add(next())
+			}
+			if flags&deltaNormal != 0 {
+				normal = normal.Add(next())
+			}
+			if flags&deltaTangent != 0 && tangent != nil {
+				*tangent = tangent.Add(next())
+			}
+			continue
+		}
 		if kind != 0 {
 			block, bit := base+(i>>5)*2, uint32(1)<<(i&31)
 			mask := deltas[block]

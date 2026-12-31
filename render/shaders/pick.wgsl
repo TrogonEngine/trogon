@@ -28,7 +28,8 @@ fn vs_main(
 #endif
 ) -> PickOut {
 #ifdef MORPHED
-    let in = morph(raw);
+    let shape = morph_vertex(raw);
+    let in = shape.vertex;
 #else
     let in = impostor(raw, frame.view_proj);
 #endif
@@ -47,8 +48,13 @@ fn vs_main(
     out.uv = in.uv;
     out.color = in.color;
 #ifdef TROGON_VERTEX_EXTRA
+#ifdef MORPHED
+    out.uv1 = extra_uv1(extra) + shape.uv1;
+    out.color *= clamp(extra_color(extra) + shape.tint, vec4<f32>(0.0), vec4<f32>(1.0));
+#else
     out.uv1 = extra_uv1(extra);
     out.color *= extra_color(extra);
+#endif
 #endif
     // Picking has no reflection probe: the probe location holds the code.
     let code = in.probe;

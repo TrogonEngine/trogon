@@ -22,7 +22,7 @@ func surfaceOpacity(s *gfx.SurfaceGraph) (string, error) {
 			}
 		}
 	}
-	leaves := map[string]string{"u": "uv.x", "v": "uv.y"}
+	leaves := map[string]string{"uv": "uv", "u": "uv.x", "v": "uv.y"}
 	for tex, outputs := range map[string][]string{
 		"base_color_tex":  {"base_r", "base_g", "base_b"},
 		"metal_rough_tex": {"height", "roughness_map", "metallic_map"},

@@ -227,6 +227,9 @@ func (r *Renderer) requestMorphs(skinned bool) {
 // packMorphs lays a mesh's deltas out as morph.wgsl reads them. It returns
 // nil for a mesh without targets.
 func packMorphs(m *gfx.MeshData, verts uint32) ([]morphTarget, []uint32, error) {
+	if n := len(m.MorphAttributes); n != 0 && n != len(m.Morphs) {
+		return nil, nil, fmt.Errorf("render: mesh %q: %d attribute sets for %d morph targets", m.Label, n, len(m.Morphs))
+	}
 	if len(m.Morphs) == 0 {
 		return nil, nil, nil
 	}
@@ -254,7 +257,11 @@ func packMorphs(m *gfx.MeshData, verts uint32) ([]morphTarget, []uint32, error) 
 				}
 			}
 		}
-		if t.scale == (mgl32.Vec3{}) {
+		mask, width, err := attributeLayout(m, k)
+		if err != nil {
+			return nil, nil, err
+		}
+		if mask == 0 && t.scale == (mgl32.Vec3{}) {
 			continue // nothing moves
 		}
 		var lo, hi mgl32.Vec3
@@ -270,13 +277,19 @@ func packMorphs(m *gfx.MeshData, verts uint32) ([]morphTarget, []uint32, error) 
 		t.spread = hi.Sub(lo).Len() * 1.0001
 
 		// Four-word alignment leaves two bits in the word address for
-		// the format. See morph.wgsl. Only position-only targets can
-		// bypass the masks entirely when every vertex moves.
+		// the compact format. See morph.wgsl.
 		for len(words)%4 != 0 {
 			words = append(words, 0)
 		}
 		var format uint32
 		switch {
+		case mask != 0:
+			t.address = attributeAddress | uint32(len(words))
+			t.scale[0], t.stride = 1, width // carry the unscaled weight
+			if uint32(n) != verts {
+				mask |= deltaSparse
+			}
+			words = append(words, mask, width)
 		case t.scale[2] > 0:
 			format, t.stride = 3, 5
 		case t.scale[1] > 0:
@@ -287,8 +300,10 @@ func packMorphs(m *gfx.MeshData, verts uint32) ([]morphTarget, []uint32, error) 
 			format, t.stride = 0, 2
 		}
 		blocks := uint32(len(words))
-		t.address = blocks | format
-		if format != 0 {
+		if mask == 0 {
+			t.address = blocks | format
+		}
+		if format != 0 || mask&deltaSparse != 0 {
 			words = append(words, make([]uint32, (verts+31)/32*2)...)
 			for _, v := range src.Vertices {
 				words[blocks+v/32*2] |= 1 << (v % 32)
@@ -300,6 +315,10 @@ func packMorphs(m *gfx.MeshData, verts uint32) ([]morphTarget, []uint32, error) 
 				words[b+1] = first
 				first += uint32(bits.OnesCount32(words[b])) * t.stride
 			}
+		}
+		if mask != 0 {
+			words = packAttributes(words, m, k, width)
+			continue
 		}
 		for i := range n {
 			var q [10]uint32

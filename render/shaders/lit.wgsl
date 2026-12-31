@@ -67,6 +67,9 @@ fn surface_fog(clear: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 #include "cable_coverage.wgsl"
 #endif
 
+#ifdef LAYER_MAPS
+#include "layer_maps.wgsl"
+#endif
 // @surface_helpers
 @fragment
 fn fs_main(in: LitOut) ->
@@ -82,6 +85,14 @@ fn fs_main(in: LitOut) ->
     neural_position=vec2<u32>(in.clip.xy);
 #endif
     // @surface_uv
+#ifdef LAYER_MAPS
+#ifdef TROGON_VERTEX_EXTRA
+    let maps = layer_samples(in.uv, in.uv1);
+#else
+    let maps = layer_samples(in.uv, in.uv);
+#endif
+    let active_maps = material.neural.x;
+#endif
 #ifdef TROGON_IMPOSTOR
     let base_tex=picture_sample(base_color_tex,in.picture_a,in.picture_b,in.picture_mix);
     let mr_tex=picture_sample(metal_rough_tex,in.picture_a,in.picture_b,in.picture_mix);
@@ -98,6 +109,13 @@ fn fs_main(in: LitOut) ->
     let emissive_tex_c=picture_sample(emissive_tex,in.picture_a,in.picture_b,in.picture_mix);
 #else
     // Every implicit-LOD sample comes first, in uniform control flow.
+#ifdef LAYER_MAPS
+    let base_tex = select(textureSample(base_color_tex, material_sampler, lit_uv(in, 0u)), maps.base, (active_maps & 1u) != 0u);
+    let mr_tex = select(textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u)), maps.mr, (active_maps & 2u) != 0u);
+    let normal_texel = select(textureSample(normal_tex, material_sampler, lit_uv(in, 2u)), maps.normal, (active_maps & 4u) != 0u);
+    let emissive_tex_c = select(textureSample(emissive_tex, material_sampler, lit_uv(in, 4u)), maps.glow, (active_maps & 8u) != 0u);
+    let occ_tex = maps.ao;
+#else
 #ifdef NEURAL_BASE_COLOR
     let base_uv = lit_uv(in, 0u);
     let modes = material.uv_sets.w;
@@ -169,7 +187,7 @@ fn fs_main(in: LitOut) ->
     let occ_tex = textureSample(occlusion_tex, material_sampler, lit_uv(in, 3u));
     let emissive_tex_c = textureSample(emissive_tex, material_sampler, lit_uv(in, 4u));
 #endif
-
+#endif
 #endif
     // Derivatives must run before any masked fragment discards. The
     // variance of a linear slope over a one-pixel box is slope² / 12.
@@ -240,12 +258,40 @@ fn fs_main(in: LitOut) ->
     layers.strand = strand;
     layers.finish = material.surface;
     layers.fibre = material.fibre;
+    var film_params = material.film;
+    var rotation = material.coating.xy;
+#ifdef LAYER_MAPS
+    let coat_maps = vec3<f32>(maps.coat, maps.specular.a);
+    let glass_maps = maps.glass;
+    let specular_tint = maps.specular.rgb;
+    film_params.x *= maps.film.x;
+    film_params.z = mix(bitcast<f32>(material.neural.w), film_params.z, maps.film.y);
+    layers.finish.y *= maps.anisotropy.z;
+    rotation = rotation * maps.anisotropy.x + vec2<f32>(-rotation.y, rotation.x) * maps.anisotropy.y;
+    layers.fibre *= maps.sheen;
+    if (active_maps & 4096u) != 0u && !any(layers.fibre.rgb > vec3<f32>(0.0)) {
+        layers.finish.z = 0.0;
+    }
+    layers.coat_normal = n;
+    if (active_maps & 128u) != 0u {
+        let tangent = in.tangent.xyz - geometric * dot(geometric, in.tangent.xyz);
+        let detail = maps.coat_normal.xy * bitcast<f32>(material.neural.z);
+        if dot(tangent,tangent) > 1e-8 {
+            let right = normalize(tangent);
+            let down = cross(geometric, right) * (in.tangent.w * side);
+            let painted = right * detail.x + down * detail.y + geometric * maps.coat_normal.z;
+            if dot(painted, painted) > 1e-8 { layers.coat_normal = normalize(painted); }
+        }
+    }
+#else
+    let specular_tint = vec3<f32>(1.0);
     let coat_maps = select(vec3<f32>(1.0), occ_tex.gba, (material.uv_sets.w & 1u) != 0u);
     let glass_maps = select(vec2<f32>(1.0), mr_tex.ra, (material.uv_sets.w & 2u) != 0u);
+#endif
     layers.finish.w *= coat_maps.x;
     let coat_roughness = material.coating.z * coat_maps.y;
     layers.coat_alpha = max(0.04, coat_roughness * coat_roughness);
-    let dielectric_f0 = material.dielectric.rgb * coat_maps.z;
+    let dielectric_f0 = material.dielectric.rgb * coat_maps.z * specular_tint;
     let thickness = material.transmission.w * glass_maps.y;
     var weather_exposure = 1.0;
     // @surface_graph
@@ -340,8 +386,8 @@ fn fs_main(in: LitOut) ->
             axis = cross(n, select(vec3<f32>(0,1,0), vec3<f32>(1,0,0), abs(n.y) > 0.9));
         }
         let tangent_dir = normalize(axis);
-        layers.axis = tangent_dir * material.coating.x +
-            cross(n, tangent_dir) * (material.coating.y * in.tangent.w * side);
+        layers.axis = tangent_dir * rotation.x +
+            cross(n, tangent_dir) * (rotation.y * in.tangent.w * side);
     }
     layers.leaf=material.transmission.w<0.0;
     if layers.leaf {
@@ -425,8 +471,8 @@ fn fs_main(in: LitOut) ->
     let diffuse = cover_color * ((1.0 - cover_metal) * (1.0 - 0.45 * layers.finish.x));
     var f0 = mix(dielectric_f0, cover_color, cover_metal);
 #ifndef BASIC_PBR
-    if (material.film.x > 0.0) {
-        f0 = film_f0(min(1.0, abs(dot(n, normalize(to_eye)))), f0, material.film);
+    if (film_params.x > 0.0) {
+        f0 = film_f0(min(1.0, abs(dot(n, normalize(to_eye)))), f0, film_params);
     }
 #endif
     let screen = select(screen_shadows(in.clip.xy), vec3<f32>(1.0), material.alpha.z < 0.0);
@@ -527,11 +573,11 @@ fn fs_main(in: LitOut) ->
     let edge = 1.0 - min(1.0, abs(dot(n,v)));
     let f = select(0.0, r*r + (1.0-r*r)*pow(edge,5.0), eta > 1.0);
     var share = vec3<f32>(2.0*f / (1.0+f));
-    if (material.film.x > 0.0) {
+    if (film_params.x > 0.0) {
         // The film covers one face, or is the whole pane at an IOR of 1.
-        let front = film_fresnel(1.0 - edge, vec3<f32>(r*r), material.film);
+        let front = film_fresnel(1.0 - edge, vec3<f32>(r*r), film_params);
         let past = vec3<f32>(1.0) - front;
-        share = mix(share, front + past*past*f / (vec3<f32>(1.0) - front*f), material.film.x);
+        share = mix(share, front + past*past*f / (vec3<f32>(1.0) - front*f), film_params.x);
     }
     let most = max(max(share.r, share.g), max(share.b, 1e-6));
     let coverage = opacity * most;
@@ -624,7 +670,7 @@ fn fs_main(in: LitOut) ->
         let face = select(-n, n, dot(n,v) >= 0.0);
         let cosine = abs(dot(face, v));
 #ifdef DISPERSION
-        let transmitted = dispersed(in.world, in.clip, v, face, ior, material.film.w, thickness, rough, layer, in.probe, intensity);
+        let transmitted = dispersed(in.world, in.clip, v, face, ior, film_params.w, thickness, rough, layer, in.probe, intensity);
 #else
         let eta = 1.0 / ior;
         var through = -eta*v + (eta*cosine - sqrt(max(0.0, 1.0 - eta*eta*(1.0 - cosine*cosine)))) * face;
@@ -680,18 +726,28 @@ fn fs_main(in: LitOut) ->
         transmitted *= exp(-material.transmission.rgb * path);
 #endif
         let f = (ior - 1.0) / (ior + 1.0);
-        let glass_f0 = select(vec3<f32>(f*f) * coat_maps.z, dielectric_f0, material.coating.w > 0.5);
+        let glass_f0 = select(vec3<f32>(f*f) * coat_maps.z * specular_tint, dielectric_f0, material.coating.w > 0.5);
         var fresnel = f_schlick(glass_f0, clamp(cosine,0.0,1.0));
-        if (material.film.x > 0.0) {
-            fresnel = mix(fresnel, film_fresnel(clamp(cosine,0.0,1.0), glass_f0, material.film), material.film.x);
+        if (film_params.x > 0.0) {
+            fresnel = mix(fresnel, film_fresnel(clamp(cosine,0.0,1.0), glass_f0, film_params), film_params.x);
         }
         let glass_color = emission + mix(transmitted * albedo, reflected, fresnel);
         color = mix(color, glass_color, material.dielectric.w * glass_maps.x);
     }
     // The smooth dielectric coating attenuates the base as it reflects.
     if (layers.finish.w > 0.0) {
-        let coat = textureSampleLevel(env_specular, clamp_sampler, spec_dir, layer, coat_roughness * frame.env.z).rgb * intensity;
-        let coat_nv = select(nv, min(1.0, abs(dot(n, v))), ior >= 1.0);
+        var coat_dir = spec_dir;
+        var coat_nv = select(nv, min(1.0, abs(dot(n, v))), ior >= 1.0);
+#ifdef LAYER_MAPS
+        if (active_maps & 128u) != 0u {
+            coat_dir = reflected_direction(-v, layers.coat_normal);
+            if in.probe > 0u && frame.camera_pos.w < 0.5 {
+                coat_dir = box_project(in.world, coat_dir, frame.probes[in.probe - 1u]);
+            }
+            coat_nv = min(1.0, abs(dot(layers.coat_normal,v)));
+        }
+#endif
+        let coat = textureSampleLevel(env_specular, clamp_sampler, coat_dir, layer, coat_roughness * frame.env.z).rgb * intensity;
         let weight = layers.finish.w * (0.04 + 0.96 * pow(1.0-coat_nv,5.0));
         color = mix(color, coat, weight);
         diffuse_energy *= 1.0-weight;

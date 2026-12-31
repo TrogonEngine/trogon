@@ -572,6 +572,8 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	fillFog(f, p.Environment.Fog)
 	fillWeather(f, p.Environment.Wind, p.Environment.Clouds)
 	r.cameraClimate(p.Environment.Climate)
+	f.ShaderClock[0] = p.Environment.ShaderTime
+	f.ShaderUniforms = p.Environment.ShaderUniforms
 	f.SmokeBox, f.SmokeSide = r.shared.smoke.box, uint32(r.cfg.SmokeGrid)
 	f.TrailArea, f.TrailInfo, f.TrailLook = r.trails.place()
 	r.grass.fill(f)

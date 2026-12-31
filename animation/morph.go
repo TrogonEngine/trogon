@@ -69,11 +69,15 @@ func mix(a, b, t float32) float32 { return a + float32(float32(b-a)*t) }
 
 // morph samples one weight of a clip, at rest without a track.
 func (r *Rig) morph(clip uint16, i int, tick uint64) float32 {
+	return r.morphAt(clip, i, float64(tick)/float64(One))
+}
+
+func (r *Rig) morphAt(clip uint16, i int, t float64) float32 {
 	rest := r.Morphs[i].Weight
 	if int(clip) >= len(r.MorphTracks) || len(r.MorphTracks[clip]) == 0 {
 		return rest
 	}
-	return sample(r.MorphTracks[clip][i], float64(tick)/float64(One), rest, mix)
+	return sample(r.MorphTracks[clip][i], t, rest, mix)
 }
 
 // SampleMorphs writes the weights that go with [Rig.Pose], one for each of

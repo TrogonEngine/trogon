@@ -15,19 +15,32 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
-//go:embed codecs/*.js codecs/*.cjs codecs/*.wasm
+//go:embed codecs/*.js codecs/*.mjs codecs/*.cjs codecs/*.wasm
 var codecFiles embed.FS
+
+// Both hosts evaluate bundled decoders as CommonJS factories. The
+// upstream AVIF factory is an ES module. Only adapt its module bindings,
+// always providing the embedded Wasm bytes to the factory.
+func decoderSource(name string) ([]byte, error) {
+	code, err := codecFiles.ReadFile("codecs/" + name)
+	if err == nil && name == "avif_dec.mjs" {
+		code = bytes.ReplaceAll(code, []byte("import.meta.url"), []byte("module.url"))
+		code = bytes.ReplaceAll(code, []byte("export default Module;"), []byte("module.exports=Module;"))
+	}
+	return code, err
+}
 
 // codecs decodes the compressed data of one import in one Node process,
 // which starts with the first request and ends with close. It writes no
 // project data to disk and interpolates no input into JS source. The zero
 // value is ready to use, by one goroutine at a time.
 type codecs struct {
-	cmd    *exec.Cmd
-	in     io.WriteCloser
-	out    io.ReadCloser
-	stderr stderrHead
-	sent   map[string]bool // decoders the process has
+	runExternal Decoder
+	cmd         *exec.Cmd
+	in          io.WriteCloser
+	out         io.ReadCloser
+	stderr      stderrHead
+	sent        map[string]bool // decoders the process has
 }
 
 // stderrHead keeps the start of what a process writes.
@@ -47,7 +60,11 @@ func (c *codecs) start(kind string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("node", "-e", string(script))
+	shared, err := codecFiles.ReadFile("codecs/decoder.js")
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command("node", "-e", string(script)+"\n"+string(shared))
 	if cmd.Err != nil {
 		return fmt.Errorf("%w: %s decoding needs Node.js: %v", assets.ErrUnsupported, kind, cmd.Err)
 	}
@@ -85,6 +102,13 @@ func (c *codecs) run(ctx context.Context, kind string, options any, data []byte,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if c.runExternal != nil {
+		out, err := c.runExternal(ctx, kind, options, data, size)
+		if err == nil && size >= 0 && len(out) != size {
+			return nil, corrupt("unexpected %s decoder output size", kind)
+		}
+		return out, err
+	}
 	if err := c.start(kind); err != nil {
 		return nil, err
 	}
@@ -112,6 +136,10 @@ func (c *codecs) run(ctx context.Context, kind string, options any, data []byte,
 func (c *codecs) request(kind string, options any, data []byte, size int) (status uint32, out []byte, err error) {
 	js, wasm := "meshopt_decoder.js", ""
 	switch kind {
+	case "fbx":
+		js, wasm = "fbx.js", "ufbx.wasm"
+	case "avif":
+		js, wasm = "avif_dec.mjs", "avif_dec.wasm"
 	case "basis", "basis-file":
 		js, wasm = "basis_transcoder.js", "basis_transcoder.wasm"
 	case "draco":
@@ -119,7 +147,7 @@ func (c *codecs) request(kind string, options any, data []byte, size int) (statu
 	}
 	var code, module []byte
 	if !c.sent[js] {
-		if code, err = codecFiles.ReadFile("codecs/" + js); err != nil {
+		if code, err = decoderSource(js); err != nil {
 			return 0, nil, err
 		}
 		if wasm != "" {
@@ -152,6 +180,9 @@ func (c *codecs) request(kind string, options any, data []byte, size int) (statu
 	}
 	status = le.Uint32(answer[:])
 	n := int(le.Uint32(answer[4:]))
+	if kind == "fbx" && (n < 0 || n > maxFBXBytes) {
+		return 0, nil, assets.ErrLimit
+	}
 	if status == 0 && size >= 0 && n != size {
 		return 0, nil, corrupt("%d bytes, expected %d", n, size)
 	}

@@ -1,0 +1,548 @@
+{
+  "all": [
+    {
+      "path": "/Pier/Stand",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Rim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car0/Shell",
+      "material": "Rose",
+      "color": [
+        1.0,
+        0.023,
+        0.064
+      ],
+      "source": "/Pier.material:binding:collection:base"
+    },
+    {
+      "path": "/Pier/Wheel/Car0/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car1/Shell",
+      "material": "Honey",
+      "color": [
+        1.0,
+        0.46,
+        0.014
+      ],
+      "source": "/Pier.material:binding:collection:honey"
+    },
+    {
+      "path": "/Pier/Wheel/Car1/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car2/Shell",
+      "material": "Mint",
+      "color": [
+        0.006,
+        0.67,
+        0.54
+      ],
+      "source": "/Pier.material:binding:collection:mint"
+    },
+    {
+      "path": "/Pier/Wheel/Car2/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car3/Shell",
+      "material": "Ocean",
+      "color": [
+        0.02,
+        0.25,
+        0.97
+      ],
+      "source": "/Pier.material:binding:collection:ocean"
+    },
+    {
+      "path": "/Pier/Wheel/Car3/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car4/Shell",
+      "material": "Rose",
+      "color": [
+        1.0,
+        0.023,
+        0.064
+      ],
+      "source": "/Pier.material:binding:collection:base"
+    },
+    {
+      "path": "/Pier/Wheel/Car4/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car5/Shell",
+      "material": "Honey",
+      "color": [
+        1.0,
+        0.46,
+        0.014
+      ],
+      "source": "/Pier.material:binding:collection:honey"
+    },
+    {
+      "path": "/Pier/Wheel/Car5/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car6/Shell",
+      "material": "Mint",
+      "color": [
+        0.006,
+        0.67,
+        0.54
+      ],
+      "source": "/Pier.material:binding:collection:mint"
+    },
+    {
+      "path": "/Pier/Wheel/Car6/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car7/Shell",
+      "material": "Ocean",
+      "color": [
+        0.02,
+        0.25,
+        0.97
+      ],
+      "source": "/Pier.material:binding:collection:ocean"
+    },
+    {
+      "path": "/Pier/Wheel/Car7/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    }
+  ],
+  "preview": [
+    {
+      "path": "/Pier/Stand",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Rim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car0/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car0/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car1/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car1/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car2/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car2/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car3/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car3/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car4/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car4/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car5/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car5/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car6/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car6/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car7/Shell",
+      "material": "Clay",
+      "color": [
+        0.8,
+        0.71,
+        0.55
+      ],
+      "source": "/Pier.material:binding:collection:preview:clay"
+    },
+    {
+      "path": "/Pier/Wheel/Car7/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    }
+  ],
+  "full": [
+    {
+      "path": "/Pier/Stand",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Rim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car0/Shell",
+      "material": "Rose",
+      "color": [
+        1.0,
+        0.023,
+        0.064
+      ],
+      "source": "/Pier.material:binding:collection:base"
+    },
+    {
+      "path": "/Pier/Wheel/Car0/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car1/Shell",
+      "material": "Honey",
+      "color": [
+        1.0,
+        0.46,
+        0.014
+      ],
+      "source": "/Pier.material:binding:collection:honey"
+    },
+    {
+      "path": "/Pier/Wheel/Car1/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car2/Shell",
+      "material": "Mint",
+      "color": [
+        0.006,
+        0.67,
+        0.54
+      ],
+      "source": "/Pier.material:binding:collection:mint"
+    },
+    {
+      "path": "/Pier/Wheel/Car2/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car3/Shell",
+      "material": "Orchid",
+      "color": [
+        0.58,
+        0.037,
+        0.7
+      ],
+      "source": "/Pier.material:binding:collection:full:orchid"
+    },
+    {
+      "path": "/Pier/Wheel/Car3/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car4/Shell",
+      "material": "Rose",
+      "color": [
+        1.0,
+        0.023,
+        0.064
+      ],
+      "source": "/Pier.material:binding:collection:base"
+    },
+    {
+      "path": "/Pier/Wheel/Car4/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car5/Shell",
+      "material": "Honey",
+      "color": [
+        1.0,
+        0.46,
+        0.014
+      ],
+      "source": "/Pier.material:binding:collection:honey"
+    },
+    {
+      "path": "/Pier/Wheel/Car5/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car6/Shell",
+      "material": "Mint",
+      "color": [
+        0.006,
+        0.67,
+        0.54
+      ],
+      "source": "/Pier.material:binding:collection:mint"
+    },
+    {
+      "path": "/Pier/Wheel/Car6/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    },
+    {
+      "path": "/Pier/Wheel/Car7/Shell",
+      "material": "Orchid",
+      "color": [
+        0.58,
+        0.037,
+        0.7
+      ],
+      "source": "/Pier.material:binding:collection:full:orchid"
+    },
+    {
+      "path": "/Pier/Wheel/Car7/Trim",
+      "material": "Ivory",
+      "color": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "/Pier.material:binding"
+    }
+  ]
+}

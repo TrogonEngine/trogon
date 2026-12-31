@@ -128,10 +128,11 @@ func (s *SurfaceGraph) Validate() error {
 	if s.Interior != nil && (s.Triplanar || s.Stochastic || s.Parallax > 0) {
 		return errors.New("an interior requires plain UVs")
 	}
-	for i, n := range s.Nodes {
-		if PixelArity(n.Op) != len(n.Inputs) || !(n.Value >= -math.MaxFloat32 && n.Value <= math.MaxFloat32) {
-			return errors.New("invalid pixel operation")
-		}
+	widths, err := s.NodeWidths()
+	if err != nil {
+		return err
+	}
+	for _, n := range s.Nodes {
 		if s.Trail == nil && (n.Op == "track" || n.Op == "track_height") {
 			return errors.New("a track leaf without a trail")
 		}
@@ -145,18 +146,27 @@ func (s *SurfaceGraph) Validate() error {
 				return errors.New("the distance field occupies the occlusion texture")
 			}
 		}
-		for _, v := range n.Inputs {
-			if v < 1 || v > i {
-				return errors.New("invalid pixel graph dependency")
-			}
-		}
 	}
 	for k, v := range s.Outputs {
 		if v < 1 || v > len(s.Nodes) {
 			return errors.New("invalid pixel graph output")
 		}
 		switch k {
-		case "red", "green", "blue", "metallic", "roughness", "weather_exposure", "wetness", "clearcoat", "sheen", "anisotropy", "glow.red", "glow.green", "glow.blue", "film", "film_thickness":
+		case "color", "glow", "normal":
+			if widths[v] != 3 {
+				return errors.New(k + " output requires a vec3")
+			}
+			if k == "color" && (s.Outputs["red"] != 0 || s.Outputs["green"] != 0 || s.Outputs["blue"] != 0) ||
+				k == "glow" && (s.Outputs["glow.red"] != 0 || s.Outputs["glow.green"] != 0 || s.Outputs["glow.blue"] != 0) {
+				return errors.New("cannot mix a vector output with its channels")
+			}
+			continue
+		}
+		if widths[v] != 1 {
+			return errors.New(k + " output requires a scalar")
+		}
+		switch k {
+		case "red", "green", "blue", "occlusion", "metallic", "roughness", "weather_exposure", "wetness", "clearcoat", "sheen", "anisotropy", "glow.red", "glow.green", "glow.blue", "film", "film_thickness":
 		case "opacity":
 			// All visibility passes have the base UV and material textures.
 			// Other branches of the graph can still use view-dependent inputs.
@@ -167,9 +177,12 @@ func (s *SurfaceGraph) Validate() error {
 					continue
 				}
 				n := s.Nodes[i-1]
+				if n.SamplesTexture() {
+					return errors.New("explicit texture samples are unavailable in opacity passes")
+				}
 				if len(n.Inputs) == 0 {
 					switch n.Op {
-					case "parameter", "u", "v":
+					case "parameter", "u", "v", "uv":
 					case "base_r", "base_g", "base_b", "height", "metallic_map", "roughness_map", "ao", "normal_x", "normal_y", "mask_g", "mask_b", "mask_a":
 						// Those passes cannot repeat the other projections.
 						if s.Triplanar || s.Stochastic || s.Parallax > 0 {

@@ -13,9 +13,9 @@ struct StereoOut {
 @vertex
 fn vs_main(in: VSIn) -> StereoOut {
     let world = world_position(in);
-    var p = frame.view_proj * world;
+    var p = screen_position(in, frame.view_proj, world);
     if in.fade > 0.5 {
-        p = frame.stereo_proj * world;
+        p = screen_position(in, frame.stereo_proj, world);
     }
     p.x = 0.5 * (p.x + (in.fade * 2.0 - 1.0) * p.w);
     return StereoOut(p, in.uv, in.color, in.fade);

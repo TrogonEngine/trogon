@@ -73,8 +73,11 @@ func TestGeometry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Extrude([]Vec2{{0, 0}, {1, 0}, {.4, .4}, {1, 1}, {0, 1}}, 1); err == nil {
-		t.Fatal("concave extrusion")
+	if _, err := Extrude([]Vec2{{0, 0}, {1, 0}, {.4, .4}, {1, 1}, {0, 1}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Extrude([]Vec2{{0, 0}, {1, 1}, {0, 1}, {1, 0}}, 1); err == nil {
+		t.Fatal("self-intersecting extrusion")
 	}
 	if _, err := Triangles([]Vec3{{}}, nil, nil, []uint32{0, 1, 2}); err == nil {
 		t.Fatal("invalid index")
@@ -200,18 +203,19 @@ func TestTextureTransformAndVertexColor(t *testing.T) {
 	data := sample(t, func(d *gltf.Document) {
 		prim := d.Meshes[0].Primitives[0]
 		prim.Attributes["TEXCOORD_0"] = modeler.WriteTextureCoord(d, [][2]float32{{0, 0}, {1, 0}, {0, 1}})
+		prim.Attributes["TEXCOORD_1"] = modeler.WriteTextureCoord(d, [][2]float32{{0, 0}, {.5, 0}, {0, 1}})
 		prim.Attributes["COLOR_0"] = modeler.WriteColor(d, [][4]uint8{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}})
 		prim.Material = gltf.Index(0)
 		m := Paint(0xeeeeee)
 		m.BaseMap = image.NewNRGBA(image.Rect(0, 0, 2, 2))
 		m.MetalRoughMap = m.BaseMap
-		if err := exportMaterial(d, m, map[*image.NRGBA]int{}); err != nil {
+		if err := exportMaterial(d, m, &textureWriter{}, true); err != nil {
 			t.Fatal(err)
 		}
 		d.ExtensionsUsed = []string{transformExtension}
 		d.ExtensionsRequired = d.ExtensionsUsed
 		d.Materials[0].PBRMetallicRoughness.MetallicRoughnessTexture.Extensions = gltf.Extensions{
-			transformExtension: json.RawMessage(`{"offset":[0.125,0.25],"scale":[2,1]}`),
+			transformExtension: json.RawMessage(`{"texCoord":1,"offset":[0.125,0.25],"scale":[2,1]}`),
 		}
 	})
 	for round := range 2 {
@@ -226,11 +230,12 @@ func TestTextureTransformAndVertexColor(t *testing.T) {
 			}
 		})
 		g := mesh.Geometry
-		if mesh.Material.secondary != 2 || g.uv1[1] != (Vec2{2.125, .25}) || g.colors[1] != ([4]float32{0, 1, 0, 1}) {
+		tr := mesh.Material.Transforms[MapMetalRough]
+		if mesh.Material.secondary != 2 || tr == nil || g.uv1[1] != (Vec2{.5, 0}) || transformUV(tr.rows(), g.uv1[1]) != (Vec2{1.125, .25}) || g.colors[1] != ([4]float32{0, 1, 0, 1}) {
 			t.Fatalf("mapping changed on round %d", round)
 		}
 		v, n := g.interleaved()
-		if n != 18 || v[n+12] != 2.125 || v[n+15] != 1 {
+		if n != 18 || v[n+12] != .5 || v[n+15] != 1 {
 			t.Fatal("expanded vertex layout")
 		}
 		var buf bytes.Buffer

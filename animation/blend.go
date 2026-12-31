@@ -31,6 +31,19 @@ func (r *Rig) SampleClip(dst Pose, clip uint16, tick uint64) {
 	}
 }
 
+// SampleClipAt samples local transforms and optional morph weights at a
+// fractional key time. Use it for imported tracks whose adjacent keys can
+// be closer together than one 16.16 clock increment. Time is expressed in
+// the same units as Key.Tick. Values beyond the endpoints are held.
+func (r *Rig) SampleClipAt(dst Pose, weights []float32, clip uint16, time float64) {
+	for i, j := range r.Joints {
+		dst[i] = r.Tracks[clip][i].valueAt(j.Bind, time)
+	}
+	for i := range weights {
+		weights[i] = r.morphAt(clip, i, time)
+	}
+}
+
 // SampleClock writes the same transforms that [Rig.Pose] evaluates.
 func (r *Rig) SampleClock(dst Pose, c Clock) {
 	for i := range r.Joints {

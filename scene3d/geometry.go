@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/assets/bake/gi"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 type Vec2 = mgl32.Vec2
@@ -14,15 +16,41 @@ const stride = 12 // position, normal, UV and tangent with bitangent sign
 
 // Geometry is immutable. Multiple meshes can share one GPU upload.
 type Geometry struct {
-	vertices     []float32
-	indices      []uint32
-	uv1          []Vec2
-	colors       [][4]float32
-	boundsOnce   sync.Once
-	center, half Vec3
+	primitive        Primitive
+	vertices         []float32
+	authoredTangents bool
+	indices          []uint32
+	uv1              []Vec2
+	colors           [][4]float32
+	influences       []gfx.Influence
+	program          *vertexProgram
+	morphs           []gfx.MorphTarget
+	attributes       []attributeMorph
+	morphBasis       *tangentMapping
+	posedMesh        bool
+	subdivision      *subdivisionPose
+	boundsOnce       sync.Once
+	treeOnce         sync.Once
+	chunkOnce        sync.Once
+	rigidOnce        sync.Once
+	staticOnce       sync.Once
+	staticMesh       *Geometry
+	rigid            *Geometry
+	chunks           []*Geometry
+	continuation     bool
+	tree             *gi.BVH
+	center, half     Vec3
 }
 
-func (g *Geometry) Triangles() int { return len(g.indices) / 3 }
+// VertexCount returns the number of vertices before indexing.
+func (g *Geometry) VertexCount() int { return len(g.vertices) / stride }
+
+func (g *Geometry) Triangles() int {
+	if g.primitive != TriangleList {
+		return 0
+	}
+	return len(g.indices) / 3
+}
 func (g *Geometry) point(i uint32) Vec3 {
 	v := g.vertices[int(i)*stride:]
 	return Vec3{v[0], v[1], v[2]}
@@ -43,27 +71,50 @@ func (g *Geometry) quad(a, b, c, d uint32) {
 // Triangles builds indexed geometry. With no normals or UVs, the constructor
 // calculates smooth vertex normals or supplies zero texture coordinates.
 func Triangles(positions, normals []Vec3, uv []Vec2, indices []uint32) (*Geometry, error) {
+	return triangles(positions, normals, uv, nil, indices)
+}
+
+func triangles(positions, normals []Vec3, uv, tangentUV []Vec2, indices []uint32) (*Geometry, error) {
 	n := len(positions)
 	if n == 0 || len(indices) == 0 || len(indices)%3 != 0 || len(normals) != 0 && len(normals) != n || len(uv) != 0 && len(uv) != n {
 		return nil, errors.New("scene3d: invalid triangle attribute counts")
 	}
 	for _, i := range indices {
-		if int(i) >= n {
+		if uint64(i) >= uint64(n) {
 			return nil, errors.New("scene3d: vertex index out of bounds")
 		}
 	}
 	if len(uv) == 0 {
 		uv = make([]Vec2, n)
 	}
+	if tangentUV == nil {
+		tangentUV = uv
+	}
 	smooth := len(normals) == 0
 	if smooth {
 		normals = make([]Vec3, n)
 	}
+	tangent, bitangent := generateBasis(positions, normals, tangentUV, indices, smooth)
+	g := &Geometry{vertices: make([]float32, 0, n*stride), indices: append([]uint32(nil), indices...)}
+	for i, p := range positions {
+		normal, t, sign := orthogonalBasis(normals[i], tangent[i], bitangent[i])
+		g.vertex(p, normal, uv[i], t, sign)
+	}
+	for _, v := range g.vertices {
+		if !(v >= -math.MaxFloat32 && v <= math.MaxFloat32) {
+			return nil, errors.New("scene3d: non-finite vertex")
+		}
+	}
+	return g, nil
+}
+
+func generateBasis(positions, normals []Vec3, tangentUV []Vec2, indices []uint32, smooth bool) ([]Vec3, []Vec3) {
+	n := len(positions)
 	tangent, bitangent := make([]Vec3, n), make([]Vec3, n)
 	for j := 0; j < len(indices); j += 3 {
 		a, b, c := indices[j], indices[j+1], indices[j+2]
 		e, f := positions[b].Sub(positions[a]), positions[c].Sub(positions[a])
-		u, v := uv[b].Sub(uv[a]), uv[c].Sub(uv[a])
+		u, v := tangentUV[b].Sub(tangentUV[a]), tangentUV[c].Sub(tangentUV[a])
 		det := u[0]*v[1] - u[1]*v[0]
 		for _, i := range indices[j : j+3] {
 			if smooth {
@@ -75,22 +126,17 @@ func Triangles(positions, normals []Vec3, uv []Vec2, indices []uint32) (*Geometr
 			}
 		}
 	}
-	g := &Geometry{vertices: make([]float32, 0, n*stride), indices: append([]uint32(nil), indices...)}
-	for i, p := range positions {
-		normal := unit(normals[i], Vec3{0, 1, 0})
-		t := unit(tangent[i].Sub(normal.Mul(normal.Dot(tangent[i]))), perpendicular(normal))
-		sign := float32(1)
-		if normal.Cross(t).Dot(bitangent[i]) < 0 {
-			sign = -1
-		}
-		g.vertex(p, normal, uv[i], t, sign)
+	return tangent, bitangent
+}
+
+func orthogonalBasis(n, tan, bitan Vec3) (Vec3, Vec3, float32) {
+	normal := unit(n, Vec3{0, 1, 0})
+	t := unit(tan.Sub(normal.Mul(normal.Dot(tan))), perpendicular(normal))
+	sign := float32(1)
+	if normal.Cross(t).Dot(bitan) < 0 {
+		sign = -1
 	}
-	for _, v := range g.vertices {
-		if !(v >= -math.MaxFloat32 && v <= math.MaxFloat32) {
-			return nil, errors.New("scene3d: non-finite vertex")
-		}
-	}
-	return g, nil
+	return normal, t, sign
 }
 
 func perpendicular(n Vec3) Vec3 {
@@ -200,25 +246,32 @@ func Torus(radius, tube float32, segments, sides int) *Geometry {
 // Transform the local box by the absolute linear part of the world matrix.
 // Shared meshes scan their vertices once, even in large instance fields.
 func (g *Geometry) box(m Mat4) (lo, hi Vec3) {
-	g.boundsOnce.Do(func() {
-		if len(g.vertices) == 0 {
-			return
+	g.boundsOnce.Do(g.measure)
+	return transformBox(m, g.center, g.half)
+}
+
+func (g *Geometry) measure() {
+	if len(g.indices) == 0 {
+		return
+	}
+	mn, mx := g.point(g.indices[0]), g.point(g.indices[0])
+	for _, id := range g.indices[1:] {
+		v := g.point(id)
+		for j := range 3 {
+			mn[j] = min(mn[j], v[j])
+			mx[j] = max(mx[j], v[j])
 		}
-		mn, mx := g.point(0), g.point(0)
-		for i := stride; i < len(g.vertices); i += stride {
-			for j := range 3 {
-				mn[j] = min(mn[j], g.vertices[i+j])
-				mx[j] = max(mx[j], g.vertices[i+j])
-			}
-		}
-		g.center = mn.Add(mx).Mul(.5)
-		g.half = mx.Sub(mn).Mul(.5)
-	})
-	center := m.Mul4x1(g.center.Vec4(1)).Vec3()
+	}
+	g.center = mn.Add(mx).Mul(.5)
+	g.half = mx.Sub(mn).Mul(.5)
+}
+
+func transformBox(m Mat4, local, half Vec3) (Vec3, Vec3) {
+	center := m.Mul4x1(local.Vec4(1)).Vec3()
 	var extent Vec3
 	for j := range 3 {
 		for i := range 3 {
-			extent[j] += float32(math.Abs(float64(m[i*4+j]))) * g.half[i]
+			extent[j] += float32(math.Abs(float64(m[i*4+j]))) * half[i]
 		}
 	}
 	return center.Sub(extent), center.Add(extent)
