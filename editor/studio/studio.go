@@ -196,6 +196,8 @@ type studio struct {
 	liveState
 	preferences
 	filesState
+	componentSet         project.ComponentSet
+	componentScanPending bool
 	updateReady          <-chan string
 	updateVersion        string
 	status               string
@@ -554,6 +556,9 @@ func (e *studio) Build(a *core.App) error {
 		}
 		moved := false
 		for i, ev := range events {
+			if ev.Kind == core.InputFocus && ev.X != 0 {
+				post(func() { e.componentScanPending = true })
+			}
 			if ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0 {
 				post(func() { // also under a dialog
 					e.releaseOver(ev)
@@ -739,6 +744,7 @@ func (e *studio) Build(a *core.App) error {
 				return
 			}
 			e.pollCode()
+			e.pollGoComponents()
 		})
 		if e.restart != nil || e.prefs != nil {
 			hadInput := len(events) > 0 || accessInput

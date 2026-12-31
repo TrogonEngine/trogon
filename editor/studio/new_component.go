@@ -7,16 +7,59 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/project"
 )
 
-// Studio knows the component types it was built with. A component of the game
-// is Go code, so Studio can write its file and open it, but cannot show it in
-// the Inspector: the types of the engine are Go types and need a new program.
-// The sheets here say so.
+func (e *studio) readComponents(a *core.App) error {
+	next, err := project.ScanComponents(e.root)
+	if err != nil {
+		return err
+	}
+	if next.Same(e.componentSet) {
+		return nil
+	}
+	if err := next.CheckPresent(e.componentSet); err != nil {
+		return err
+	}
+	if err := next.Register(a); err != nil {
+		return err
+	}
+	e.componentSet = next
+	return nil
+}
+
+func (e *studio) pollGoComponents() {
+	if !e.componentScanPending || e.scene == nil || e.canNewComponent() != nil {
+		return
+	}
+	if e.drag != nil || e.sheet != nil || e.menu != nil || e.saving != nil {
+		return
+	}
+	e.componentScanPending = false
+	e.refreshComponents(false)
+}
+
+func (e *studio) refreshComponents(announce bool) {
+	if e.scene == nil || e.play != nil || e.game.host != nil || e.program != nil {
+		return
+	}
+	e.waitSave()
+	previous := e.componentSet
+	if err := e.readComponents(e.scene.Document.World().App()); err != nil {
+		e.fail(fmt.Errorf("Go components: %w", err))
+		return
+	}
+	if announce || !e.componentSet.Same(previous) {
+		e.status = fmt.Sprintf("Go components in Add component: %d", e.componentSet.Len())
+		e.redraw()
+	}
+}
 
 func (e *studio) canNewComponent() error {
 	switch {
+	case e.play != nil || e.game.host != nil:
+		return errors.New("stop Play first")
 	case e.program != nil:
 		return errors.New("this scene comes from code")
 	case e.start || e.root == "":
@@ -39,6 +82,7 @@ func (e *studio) askNewComponent() {
 			}
 			full := filepath.Join(e.root, filepath.FromSlash(file))
 			e.toCode(full, 1)()
+			e.refreshComponents(false)
 			e.showNewComponent(file, full)
 			e.redraw()
 			return nil
@@ -48,16 +92,16 @@ func (e *studio) askNewComponent() {
 // showNewComponent says what is left to do, which Studio cannot do itself.
 func (e *studio) showNewComponent(file, full string) {
 	pkg := strings.TrimSuffix(path.Base(file), ".go")
-	use := "2. Give it to your game: starter.Main(" + pkg + ".New())"
-	if programs, err := project.Programs(e.root); err == nil && len(programs) == 0 {
+	use := "2. Register it with starter.Main(" + pkg + ".New())"
+	if project.ManagedComponents(e.root) {
+		use = "2. The starter includes it automatically in Go preview and builds."
+	} else if programs, err := project.Programs(e.root); err == nil && len(programs) == 0 {
 		use = fmt.Sprintf("2. Add %s.New() to the plugins of your game's program.", pkg)
 	}
 	steps := []string{
-		"1. Write what it holds and what it does.",
+		"1. Select an object and choose Add component to attach it.",
 		use,
-		"3. After a change of its fields, run: go generate ./...",
-		"Studio's Add component does not list it, because Studio was built without it.",
-		"Give it to objects in your Go code.",
+		"3. Save new fields and return to Studio to refresh the Inspector.",
 	}
 	e.showSheet(&sheet{name: "madecomponent", title: "Your component is ready", note: file, rows: func(string) []sheetRow {
 		var rows []sheetRow

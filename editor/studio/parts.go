@@ -20,6 +20,7 @@ import (
 // first row in sight. The rows are laid out at each paint.
 type partList struct {
 	folded map[core.ComponentID]bool
+	groups map[string]bool
 	top    int
 	last   int // the greatest top that still fills the panel
 	r      image.Rectangle
@@ -409,8 +410,23 @@ func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
 		}})
 	}
 	defaults := ct.New()
+	var lastGroup string
 	for i := range s.Fields {
 		if f := &s.Fields[i]; f.Class.Revisioned() && e.counts(ct, f) && e.found(s.Name, f) {
+			group := e.componentSet.FieldGroup(id, f.ID)
+			if group != "" {
+				key := "part/" + s.Name + "/group/" + group
+				folded := e.parts.groups[key] && len(e.partWords()) == 0
+				if group != lastGroup {
+					rows = append(rows, e.groupHeading(key, group, folded))
+				}
+				lastGroup = group
+				if folded {
+					continue
+				}
+			} else {
+				lastGroup = ""
+			}
 			rows = append(rows, e.fieldRows(ct, f, e.partState(ct, f, defaults))...)
 		}
 	}
@@ -425,6 +441,24 @@ func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
 		}
 	}
 	return rows
+}
+
+func (e *studio) groupHeading(key, group string, folded bool) partRow {
+	return partRow{fieldH, func(p painter, r image.Rectangle) {
+		head := r.Inset(2)
+		icon := "chevron-down"
+		if folded {
+			icon = "chevron-right"
+		}
+		p.icon(icon, head.Min.X+pad+6, head.Min.Y+head.Dy()/2, 12, theme.Soft)
+		p.text(image.Rect(head.Min.X+pad+18, head.Min.Y, head.Max.X-pad, head.Max.Y), group, theme.Small, theme.Bright, true)
+		p.register(head, button{field: key, name: group, do: func() {
+			if e.parts.groups == nil {
+				e.parts.groups = map[string]bool{}
+			}
+			e.parts.groups[key] = !folded
+		}})
+	}}
 }
 
 // partMenuButton opens the menu of a component at the end of its heading.
@@ -694,7 +728,29 @@ func (e *studio) arrayRows(ct *world.ComponentType, f *core.FieldSchema, s partS
 		rows = append(rows, partRow{h, func(p painter, r image.Rectangle) {
 			x0, x1 := r.Min.X+pad, r.Max.X-pad
 			box := image.Rect(x0+18, r.Min.Y, x1-28, r.Min.Y+fieldH)
-			p.text(image.Rect(x0, r.Min.Y, box.Min.X, box.Max.Y), fmt.Sprint(i+1), theme.Caption, theme.Quiet, false)
+			indexBox := image.Rect(x0, r.Min.Y, box.Min.X, box.Max.Y)
+			p.text(indexBox, fmt.Sprint(i+1), theme.Caption, theme.Quiet, false)
+			p.register(indexBox, button{field: fmt.Sprintf("%s#%d/options", id, i+1), name: fmt.Sprintf("%s item %d", label, i+1), tip: "Move or duplicate this item", do: func() {
+				change := func(label string, to int, duplicate bool) popupItem {
+					disabled := to < 0 || to >= len(values) || duplicate && len(values) >= int(f.MaxItems)
+					return popupItem{action{label: label, off: disabled}, func() {
+						if disabled {
+							return
+						}
+						set(label, func(v []core.Value) []core.Value {
+							if !slices.Equal(values, v) {
+								return v
+							}
+							if duplicate {
+								return slices.Insert(v, i+1, v[i])
+							}
+							v[i], v[to] = v[to], v[i]
+							return v
+						})
+					}}
+				}
+				e.showMenu(label, indexBox.Min, []popupItem{change("Move up", i-1, false), change("Move down", i+1, false), change("Duplicate item", i, true)})
+			}})
 			if vector {
 				e.paintVector(p, image.Rect(box.Min.X, box.Min.Y, box.Max.X, r.Max.Y), ct, f, &element, partState{value: v}, k)
 			} else {

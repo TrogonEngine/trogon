@@ -66,6 +66,9 @@ func (e *studio) addPartMenu(at image.Point) {
 		e.fail(err)
 		return
 	}
+	if e.canNewComponent() == nil {
+		e.refreshComponents(false)
+	}
 	st, objects := e.store(), e.selectedObjects()
 	l := &listBox{hint: "Search components", none: "No component with this name", index: 0}
 	// The picker validates the source first. Adding a default script
