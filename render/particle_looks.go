@@ -156,6 +156,24 @@ func (l *particleLooks) prepare(r *Renderer, p *gfx.FramePacket) {
 	for range p.Views {
 		l.soft = append(l.soft, false)
 	}
+	for i := range p.GPUEmitters {
+		e := &p.GPUEmitters[i]
+		for j := range l.soft {
+			if l.soft[j] {
+				continue
+			}
+			for _, index := range [2]uint32{e.Look, e.Impact.Look} {
+				if index == 0 {
+					continue
+				}
+				q := l.quality(p, j, index)
+				if q.Soft > 0 || (!r.msaa() && q.Resolution != gfx.ParticleFull) {
+					l.soft[j] = true
+					break
+				}
+			}
+		}
+	}
 	l.slots = l.slots[:0]
 	l.data = l.data[:0]
 	if l.buf == 0 {
