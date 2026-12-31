@@ -97,12 +97,46 @@ type Animation struct {
 	transform   []channel
 }
 
+// Validate checks the timeline without requiring project Go types.
+// Bind also checks field names, types and value ranges against a registry.
+func (c Clip) Validate() error {
+	if c.FPS < 1 || c.FPS > 240 || c.Frames < 1 || c.Frames > 864000 || len(c.Tracks) == 0 || len(c.Tracks) > 256 {
+		return errors.New("invalid animation timing or track count")
+	}
+	count := 0
+	seen := make(map[[2]string]bool, len(c.Tracks))
+	for _, t := range c.Tracks {
+		pair := [2]string{t.Component, t.Field}
+		if t.Field == "" || t.Component == "" || seen[pair] {
+			return fmt.Errorf("missing or duplicate track name %s.%s", t.Component, t.Field)
+		}
+		seen[pair] = true
+		count += len(t.Keys)
+		if len(t.Keys) == 0 || count > 65536 {
+			return errors.New("empty track or more than 65536 keys")
+		}
+		last := -1
+		for _, k := range t.Keys {
+			if k.Frame <= last || k.Frame >= c.Frames || k.Ease != "" && k.Ease != "linear" && k.Ease != "smooth" && k.Ease != "hold" {
+				return fmt.Errorf("%s.%s has invalid timing or easing at frame %d", t.Component, t.Field, k.Frame)
+			}
+			if len(k.Value) == 0 {
+				return fmt.Errorf("%s.%s has no value at frame %d", t.Component, t.Field, k.Frame)
+			}
+			last = k.Frame
+		}
+	}
+	return nil
+}
+
 func (c Clip) Bind(types *world.Types) (*Animation, error) {
-	if types == nil || c.FPS < 1 || c.FPS > 240 || c.Frames < 1 || c.Frames > 864000 || len(c.Tracks) == 0 || len(c.Tracks) > 256 {
-		return nil, errors.New("invalid animation timing, registry or track count")
+	if types == nil {
+		return nil, errors.New("missing component registry")
+	}
+	if err := c.Validate(); err != nil {
+		return nil, err
 	}
 	a := &Animation{fps: c.FPS, frames: c.Frames}
-	count := 0
 	for _, t := range c.Tracks {
 		ct, ok := types.ByName(t.Component)
 		if !ok {
@@ -115,18 +149,7 @@ func (c Clip) Bind(types *world.Types) (*Animation, error) {
 		}
 		f := &fields[i]
 		ch := channel{component: ct.ID(), field: f.ID}
-		if slices.ContainsFunc(a.channels, func(v channel) bool { return ch.component == v.component && ch.field == v.field }) {
-			return nil, fmt.Errorf("duplicate track %s.%s", t.Component, t.Field)
-		}
-		count += len(t.Keys)
-		if len(t.Keys) == 0 || count > 65536 {
-			return nil, errors.New("empty track or more than 65536 keys")
-		}
-		last := -1
 		for _, k := range t.Keys {
-			if k.Frame <= last || k.Frame >= c.Frames || k.Ease != "" && k.Ease != "linear" && k.Ease != "smooth" && k.Ease != "hold" {
-				return nil, fmt.Errorf("%s.%s has invalid timing or easing at frame %d", t.Component, t.Field, k.Frame)
-			}
 			v, err := world.ParseJSONValue(f, []byte(k.Value))
 			if err == nil {
 				err = f.ValidateValue(v)
@@ -138,7 +161,6 @@ func (c Clip) Bind(types *world.Types) (*Animation, error) {
 				return nil, fmt.Errorf("%s.%s at frame %d: %w", t.Component, t.Field, k.Frame, err)
 			}
 			ch.keys = append(ch.keys, sample{k.Frame, v, k.Ease})
-			last = k.Frame
 		}
 		a.channels = append(a.channels, ch)
 		if ch.component == world.TransformComponentID {
