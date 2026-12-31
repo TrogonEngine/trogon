@@ -107,6 +107,10 @@ type Config struct {
 	// GeometryUploadBytes limits detail transfers across all paged meshes
 	// in one extraction. Zero uses 1 MiB. Coarse roots load immediately.
 	GeometryUploadBytes int
+	// GeometrySource maps a loaded mesh to its source beneath the asset
+	// root. Folder rules need this lookup. Mesh rules work without it.
+	GeometrySource func(assets.GUID) string
+	GeometryRules  assets.GeometryRules
 	// SharedUploadBytes optionally ranks mesh and tile payloads together.
 	// Allow at least one 130x130 RGBA tile with its packed detail atlas.
 	SharedUploadBytes int
@@ -164,6 +168,7 @@ type Config struct {
 // Plugin draws a world through the renderer. It requires the world store,
 // the renderer and the asset registry.
 type Plugin struct {
+	geometryView                 GeometryView
 	partition                    partitionState
 	geometryTurn                 int
 	upcoming                     []gfx.View
@@ -388,6 +393,9 @@ func (p *Plugin) Build(app *core.App) error {
 	}
 	if p.cfg.SharedUploadBytes != 0 && p.cfg.SharedUploadBytes < 2*4*130*130 {
 		return core.Codef(core.CodeInvalid, "scenerender: shared transfer budget must fit a complete detail tile")
+	}
+	if err := p.cfg.GeometryRules.Validate(); err != nil {
+		return err
 	}
 	if p.cfg.GeometryUploadBytes != 0 && p.cfg.GeometryUploadBytes < 4 {
 		return core.Codef(core.CodeInvalid, "scenerender: geometry upload budget must allow at least four bytes")
