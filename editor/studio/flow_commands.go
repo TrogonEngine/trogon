@@ -14,6 +14,11 @@ func flowCommands() []command {
 		{id: "code.rescan", label: "Refresh Go components", group: "File", where: inScene, run: func(e *studio) { e.refreshComponents(true) }, off: (*studio).canNewComponent},
 		{id: "code.placement", label: "Lua placement tools", group: "File", where: inScene, run: (*studio).placementTools, off: (*studio).canPlaceScript},
 		{id: "code.workspaces", label: "Extension workspaces", group: "File", where: inScene, run: (*studio).chooseWorkspace, off: (*studio).canOpenWorkspace},
+		{id: "animation.object", label: "Animate object", group: "Edit", where: inScene, run: func(e *studio) {
+			if _, err := e.newEntityClip(); err != nil {
+				e.fail(err)
+			}
+		}, off: (*studio).canAnimateObject},
 		{id: "game.build", label: "Build game", group: "File", where: everywhere, run: (*studio).openBuild, off: (*studio).canBuildGame},
 		{id: "game.sound", label: "Check the sound", group: "File", where: everywhere, run: (*studio).openSoundCheck, off: (*studio).canCheckSound},
 	}...)
