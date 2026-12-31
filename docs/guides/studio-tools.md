@@ -438,6 +438,32 @@ Before building the game, Studio checks the staged copies of saved scenes with a
 
 For the Go preview or an exported game, save the scene and start the game again. The included `game/` program uses `starter.Main()`. Choose that folder in **Project settings → Maps & startup** when building the sample. A custom Go host can use the [script plugin](../../mods/scripting/README.md#move-an-entity). The player loads scripts referenced by the scene when it opens.
 
+### Record and replay placements
+
+Open **Lua placement tools** in the command search and choose **Start recording placements**. Add objects to this scene, move them and edit their components. Return to **Lua placement tools → Save recorded placements**. Enter a name such as `stairs`. Studio writes `tools/placements/stairs.lua`.
+
+The recording contains the final state of newly added ordinary scene objects. It omits objects you deleted and changes to existing objects. Prefab members cannot be recorded individually. A link between recorded objects points to the new copy on each run. Links to existing objects keep their original IDs.
+
+Choose **Preview stairs** to review the list of objects. **Apply** adds them in one undo step. Studio asks for a fresh preview if the scene, script or any imported module changes. **New Lua tool** creates a working example. The `tools/placements` folder stays out of game builds.
+
+Only run trusted Lua tools. They run in the Studio process and share its memory. The tool host supplies basic Lua, strings, tables, math and local modules. It stops long loops after one second. A run can place up to 1024 objects. Imports use names like `require("spacing")` for `spacing.lua` in the same folder.
+
+```lua
+local function height(n)
+    if n == 1 then return 0 end
+    return 0.25 + height(n - 1)
+end
+
+for i = 1, 6 do
+    place("Step " .. i, i, height(i), 0,
+        [=[{"world.transform":{"scale":[1,0.25,2]}}]=])
+end
+```
+
+`place(name, x, y, z, components, key)` sets a name and local position. The last two arguments are optional. `spawn(components, key)` creates the components exactly as supplied. Pass the component map as a JSON string in scene format. To refer to another object's key, use a field value like `{"$ref":"base"}`.
+
+From the SDK root, `go run ./cmd/placement -project /path/to/project -world edit:main stairs` prints a `cmd.batch` request with `dry_run` enabled. For a connected MCP bridge, opt in with `-placements /path/to/project` to enable named tools from that trusted project. Call `cmd` with `op` set to `placement`, the target `world` and `placement` set to `stairs`. The engine validates the dry run and returns a separate batch for review. Apply that batch only after reviewing it.
+
 ### Transform a selection
 
 1. In a 3D scene, stop Play and select objects in the order you want to move them.

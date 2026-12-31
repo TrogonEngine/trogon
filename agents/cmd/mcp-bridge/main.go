@@ -71,6 +71,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	tokenFile := fs.String("token-file", os.Getenv("GOD3_AGENT_TOKEN_FILE"), "file holding the agent's token (0600)")
 	timeout := fs.Duration("timeout", 2*time.Minute, "longest wait for one engine call")
 	sdkOnly := fs.Bool("sdk-only", false, "serve the Go feature catalog without loading credentials or connecting to an engine")
+	placements := fs.String("placements", "", "enable dry runs of trusted Lua placement tools in this project directory")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -100,9 +101,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		e.socket, e.agentID, e.token, e.timeout = *socket, *agentID, token, *timeout
 	}
 	b := &bridge{
-		eng: e,
-		out: bufio.NewWriter(stdout),
-		log: newLogger(stderr, e.token),
+		eng:        e,
+		placements: *placements,
+		out:        bufio.NewWriter(stdout),
+		log:        newLogger(stderr, e.token),
 	}
 	defer b.eng.shutdown()
 	return mcpstdio.Read(stdin, maxLine, b.handle)
@@ -151,9 +153,10 @@ func readToken(path, agentID string) (string, error) {
 
 // bridge answers the agent's MCP messages.
 type bridge struct {
-	eng *engine
-	out *bufio.Writer
-	log *slog.Logger
+	eng        *engine
+	placements string
+	out        *bufio.Writer
+	log        *slog.Logger
 
 	initialized bool
 	// Catalogs are replaced as a unit. Keep the last one seen by the
@@ -191,6 +194,7 @@ func (b *bridge) handle(line []byte) error {
 		b.listed = b.eng.refreshCatalog()
 		list := tools(b.listed)
 		addPreview(list, b.liveRecipes(b.listed))
+		b.addPlacements(list, b.listed)
 		return b.reply(rpcResponse{ID: m.ID, Result: map[string]any{"tools": list}})
 	case "tools/call":
 		res, rerr := b.callTool(m.Params)
@@ -344,6 +348,12 @@ func (b *bridge) callTool(params json.RawMessage) (*toolResult, *rpcError) {
 	}
 	if b.eng.attachDir != "" && !listed(liveMethods(), method) {
 		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "live play supports look, do, mark, back, try, release, history, profile, visual, scenario and edit"}
+	}
+	if p.Name == "cmd" && op == "placement" && b.placements != "" {
+		methods := b.eng.refreshCatalog()
+		if !listed(methods, "cmd.placement") {
+			return b.placementPreview(methods, p.Arguments)
+		}
 	}
 	if p.Name == "cmd" && op == "preview" {
 		methods := b.eng.refreshCatalog()

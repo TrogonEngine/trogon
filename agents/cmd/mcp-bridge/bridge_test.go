@@ -184,10 +184,11 @@ type mcpClient struct {
 	toolChanges int
 }
 
-func startBridge(t *testing.T, e *testEngine) *mcpClient {
+func startBridge(t *testing.T, e *testEngine, options ...string) *mcpClient {
 	t.Helper()
 	c := &mcpClient{t: t}
-	c.cmd = exec.Command(os.Args[0], "-socket", e.socket, "-agent", "builder", "-token-file", e.tokens)
+	args := []string{"-socket", e.socket, "-agent", "builder", "-token-file", e.tokens}
+	c.cmd = exec.Command(os.Args[0], append(args, options...)...)
 	c.cmd.Env = append(os.Environ(), "GOD3_MCP_BRIDGE_RUN_MAIN=1")
 	c.cmd.Stderr = &c.stderr
 	var err error
