@@ -6,6 +6,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/editor/clipreview"
+	"github.com/trogonengine/trogon/editor/landreview"
 )
 
 func animationTool() tool {
@@ -30,11 +31,15 @@ func animationTool() tool {
 		}}
 }
 
-func (b *bridge) animationCall(name string, args map[string]json.RawMessage) (*toolResult, *rpcError) {
-	if name != "animation" {
-		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "only animation is available in this session"}
+func (b *bridge) reviewCall(name string, args map[string]json.RawMessage) (*toolResult, *rpcError) {
+	kind, dir, call := "animation", b.animation, clipreview.Call
+	if b.terrain != "" {
+		kind, dir, call = "terrain", b.terrain, landreview.Call
 	}
-	data, err := clipreview.Call(b.animation, args)
+	if name != kind {
+		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "only " + kind + " is available in this session"}
+	}
+	data, err := call(dir, args)
 	if err != nil {
 		return errorResult(core.CodeInvalid, err.Error(), 0, nil), nil
 	}
