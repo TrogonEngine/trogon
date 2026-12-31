@@ -382,7 +382,39 @@ Use **Choose field** to add a track for an authored component property, includin
 
 Save a clip as `travel`, select another object with the same components, then choose **Animate object → Open animation** and enter `travel`. The file `animations/travel.clip` contains the field names and keys.
 
+At a key on a floating-point, vector or rotation track, choose **Edit easing curve** to shape the next interval. Drag the orange and green handles, or start with a preset. Time goes from left to right. Progress stays within the two key values. **Apply** commits one edit. **Cancel** drops the curve changes.
+
+Use **Ctrl+C** on a key or **Ctrl+Shift+C** on a track. Open another clip if needed, select a compatible field, move the playhead and press **Ctrl+V**. Paste aligns the first key to the playhead, converts the intervals to the destination frame rate and extends the clip if needed. Only keys at matching frames are replaced. If two pasted keys would land on the same frame, Studio keeps the destination unchanged.
+
+Choose **Keep variation** before trying another motion. Keep up to 12 named versions in the open editor. **Compare variations** overlays the saved pose in green at the same time in seconds. **Restore this track** copies the matching field at the same frame rate. **Restore entire variation** brings back the other tracks, targets, timing and cues too. Either is one undo step. Closing the editor or opening another clip clears the variations. Use **Save a copy** to keep a take on disk.
+
 Choose **Play once on start** or **Loop on start** to attach that clip to the selected object. Save the scene. Studio Play and starter games now sample the clip from the first simulation tick. A one-shot clip writes its last key once and releases the fields. Each object has its own clock, including when several objects use the same file. Choose **Edit attached animation** to reopen it or **Detach animation** to remove just that object's link. Both attaching and detaching support scene undo.
+
+Turn **Ping-pong** on before attaching to play to the last frame and back to the first. A one-shot returns to its starting pose before releasing control. Looping changes direction without repeating either endpoint. The setting belongs to the scene object.
+
+#### Animate several objects together
+
+One clip can hold a main set of tracks and up to 63 named targets. For example, animate a gate under **Main**, then choose **Animation target → New target** and enter `lamp`. Each target has its own field tracks and cues. They share the frame rate and length. Start with a position track that both objects have, then edit each target on the appropriate object.
+
+1. Save the clip. Open it on the gate, choose **Main** and attach it.
+2. Open the same clip on the lamp. Choose **Animation target → lamp**, then **Choose field** to add the lamp's intensity. Remove the initial position track if the lamp should stay where it is. Save and reopen to attach **lamp**.
+3. Give both objects the same loop and ping-pong settings for synchronized playback. Studio remembers the target on each scene object. Other scenes can reuse the file with different objects.
+
+#### Send cues to Go gameplay
+
+Move to a frame, open **Gameplay cues**, choose **Add cue** and name it, for example `gate_open`. Select it again to edit the frame, JSON arguments or **Also on return**. The traces list events for a single pass and a loop. Select a trace entry to inspect that pose. Scrubbing never runs game code.
+
+In a Go rule registered after the animation plugin, declare `ReadsRes: core.Types(core.T[*entity.Player]())` on the system and read the events for the current tick. The event carries the receiving object's UUID, frame, name, optional JSON text and return direction.
+
+```go
+for _, cue := range w.MustResource[*entity.Player]().Events() {
+    if cue.Name == "gate_open" {
+        openGate(cue.Entity)
+    }
+}
+```
+
+A step that skips several frames delivers every crossed cue in order for that object. Frame zero fires on startup and once per loop. In ping-pong mode the far endpoint fires once. The return to zero ends a single pass or starts a new loop.
 
 Keep the clip and all its target components available when the scene loads. Automatic playback cannot change parent links or replace its own animation or script file. The build checks clip files, key timing and the presence of target components. The game validates custom Go fields against its registered schemas when loading the scene.
 
