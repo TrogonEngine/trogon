@@ -204,8 +204,15 @@ func run(sources []studioext.Source, factories []func() core.Plugin) error {
 	if err := loadProject(&cfg); err != nil {
 		return err
 	}
-	for _, newPlugin := range factories {
-		cfg.OptionalPlugins = append(cfg.OptionalPlugins, newPlugin())
+	for i, newPlugin := range factories {
+		plugin, err := constructPlugin(sources[i].Module, newPlugin)
+		if err != nil {
+			if resume != nil {
+				return errors.Join(errOpening, err)
+			}
+			return err
+		}
+		cfg.OptionalPlugins = append(cfg.OptionalPlugins, plugin)
 	}
 	bg := services{path: path, project: cfg.Project, cache: cache, version: version, installed: installed && cacheErr == nil}
 	feeds := bg.configure(prefs)
