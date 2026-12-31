@@ -61,7 +61,9 @@ func vmax(a, b vec3) vec3 { return vec3{max(a[0], b[0]), max(a[1], b[1]), max(a[
 
 func clamp(x, lo, hi float32) float32 { return max(lo, min(hi, x)) }
 
-func finite(x float32) bool { return !math.IsNaN(float64(x)) && !math.IsInf(float64(x), 0) }
+// After clearing the sign, every finite float32 is below the infinity
+// encoding. Infinities and all NaNs have an all-ones exponent.
+func finite(x float32) bool { return math.Float32bits(x)&0x7fffffff < 0x7f800000 }
 
 func finite3(a vec3) bool { return finite(a[0]) && finite(a[1]) && finite(a[2]) }
 

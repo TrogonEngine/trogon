@@ -44,6 +44,8 @@ type space struct {
 	trig        []shape // trigger colliders, sorted by stable ID
 	rebuilt     uint64  // how many times the BVH was built (for tests)
 
+	pushLo, pushHi vec3 // extrema of the displacements used by pushOne, including zero
+
 	// Each pass visits a contiguous prefix of colliders in storage order.
 	// visitedWas excludes stale entries after a shorter pass. scanSame counts the
 	// statics in scan at the place they had in the last step's scan, of
@@ -54,6 +56,7 @@ type space struct {
 	pass                             uint64 // monotonically counts steps for mesh cache eviction
 	scanSame, scanWas                int
 	bodyOrder, charOrder, jointOrder refOrder
+	trigOrder, dynOrder, kinOrder    []int32      // scan indices in stable ID order
 	others                           []jointOther // by joint, in stable-ID order
 
 	// This space belongs to one world. A restore discards these handles
@@ -141,7 +144,10 @@ func (sp *space) sweep(p, q vec3, r float32, dir vec3, maxDist float32, mask uin
 func (sp *space) sweepExcept(p, q vec3, r float32, dir vec3, maxDist float32, mask uint32, ignore, pusher uuid.UUID) sweepHit {
 	lo, hi := sweptBounds(p, q, r, dir, maxDist)
 	sp.candidates(lo, hi, mask, ignore)
-	h := sp.advance(p, q, r, dir, maxDist, pusher)
+	h := sweepHit{dist: maxDist}
+	if len(sp.cand) > 0 {
+		h = sp.advance(p, q, r, dir, maxDist, pusher)
+	}
 	if len(sp.grounds) > 0 {
 		h = sp.sweepGrounds(p, q, r, dir, mask, h)
 	}
@@ -182,18 +188,30 @@ func (sp *space) advance(p, q vec3, r float32, dir vec3, maxDist float32, pusher
 		}
 	}
 	h := sweepHit{dist: maxDist}
+	// Cache only a primitive sampled at the final position. Mesh faces
+	// can share one ID, so keep the candidate index, not its entity.
+	winner := int32(-1)
 	for _, i := range sp.cand {
 		s := sp.at(i)
 		if pusher != (uuid.UUID{}) && s.id == pusher {
 			continue
 		}
 		if s.parts == nil {
-			s.stop(p, q, r, dir, &h)
+			if won, fresh := s.stop(p, q, r, dir, &h); won {
+				winner = -1
+				if fresh {
+					winner = i
+				}
+			}
 			continue
 		}
 		for j := range s.parts.parts {
 			part := s.partOf(j)
-			part.stop(p, q, r, dir, &h)
+			// The nearest part at the stop can differ from the part
+			// that shortened the sweep. Recheck the whole compound.
+			if won, _ := part.stop(p, q, r, dir, &h); won {
+				winner = -1
+			}
 		}
 	}
 	if !h.hit {
@@ -202,13 +220,18 @@ func (sp *space) advance(p, q vec3, r float32, dir vec3, maxDist float32, pusher
 		}
 		return h
 	}
-	if h.dist == 0 {
+	if h.dist == 0 || (winner >= 0 && len(sp.cand) == 1) {
 		return h
 	}
 	// Of all that is met on the way, such as the triangles of a floor, the
 	// nearest there has the say, as it has where the sweep starts.
 	cp, cq := madd(p, dir, h.dist), madd(q, dir, h.dist)
 	for _, i := range sp.cand {
+		// The second pass can only improve (gap, ID). The original
+		// contact cannot win again, even after another face takes over.
+		if i == winner {
+			continue
+		}
 		s := sp.at(i)
 		if pusher != (uuid.UUID{}) && s.id == pusher {
 			continue
@@ -228,14 +251,20 @@ func (sp *space) advance(p, q vec3, r float32, dir vec3, maxDist float32, pusher
 // tangent, which gives the next step: beside a wall that the sweep hardly
 // nears, the gap alone would take it nowhere. What it touches and moves
 // away from or along it never meets.
-func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) {
+//
+// The results say whether s replaced h and whether its contact was
+// measured at h.dist. The last iteration can advance t without sampling
+// the new position, in which case advance still needs its second pass.
+func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) (won, sampled bool) {
+	var sample float32
 	t, near := float32(0), float32(skin*1.5)
 	var c contact
 	for range 32 {
+		sample = t
 		c = s.distanceOne(madd(p, dir, t), madd(q, dir, t), r)
 		closing := -dot(dir, c.normal)
 		if !(closing > 0) || (c.dist <= float32(skin*1.5) && closing <= 1e-4) {
-			return
+			return false, false
 		}
 		if c.dist <= near {
 			break
@@ -248,7 +277,7 @@ func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) {
 		}
 		next := t + step
 		if !(next < h.dist) {
-			return
+			return false, false
 		}
 		if next == t {
 			break
@@ -256,12 +285,13 @@ func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) {
 		t = next
 	}
 	if h.hit && t == h.dist && (c.dist > h.gap || (c.dist == h.gap && !uuidLess(s.id, h.id))) {
-		return
+		return false, false
 	}
 	if !s.entered(madd(p, dir, t), madd(q, dir, t), r, dir, c) {
-		return
+		return false, false
 	}
 	*h = sweepHit{dist: t, gap: c.dist, normal: c.normal, point: c.point, id: s.id, hit: true}
+	return true, sample == t
 }
 
 // entered reports whether the rounded segment p-q, whose contact with s is

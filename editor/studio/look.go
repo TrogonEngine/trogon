@@ -230,7 +230,9 @@ func (n *node) small() bool {
 }
 
 // what says in words what kind of thing n is.
-func (e *studio) what(n node) string {
+func (e *studio) what(n node) string { return e.nodeKind(&n) }
+
+func (e *studio) nodeKind(n *node) string {
 	switch {
 	case n.key != "":
 		return n.key

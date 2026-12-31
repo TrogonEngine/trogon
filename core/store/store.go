@@ -31,7 +31,7 @@ type slot struct {
 	id      ecs.ID
 	builtin core.ComponentID // only for engine columns with a known Go layout
 	typ     reflect.Type     // T, to box pointers into Ark storage as *T
-	acc     *access          // for views; see Resolve
+	acc     slotAccess       // for Get and views; see Resolve
 }
 
 // slotTable is every slot, in the order of the store's types once synced.
@@ -43,6 +43,13 @@ type slotTable struct {
 	direct    [256]uint16   // by low schema ID: one plus the index, zero for absent
 }
 
+// Store.Get validates the handle before resolving a potentially new slot.
+// Views resolve their slot once and validate each handle in Get.
+type slotAccess interface {
+	world.Accessor
+	getLive(ecs.Entity) any
+}
+
 // access is one component type resolved for a view: world.Accessor.
 type access struct {
 	s   *Store
@@ -50,20 +57,46 @@ type access struct {
 	typ reflect.Type
 }
 
-// Local transforms are accessed in bulk by projection systems. The typed
-// Ark map checks for the component and gets its address in a single lookup.
-type localAccess access
+// Scene queries read these columns in bulk. A typed Ark map checks for
+// presence and gets the pointer in one lookup without reflection.
+type column[T any] struct {
+	s    *Store
+	data *ecs.Map[T]
+}
 
-func (c *localAccess) Get(e world.Entity) any {
+func (c *column[T]) Get(e world.Entity) any {
 	if a, ok := c.s.ark(e); ok {
-		if p := c.s.hier.xf.GetUnchecked(a); p != nil {
-			return p
-		}
+		return c.getLive(a)
 	}
 	return nil
 }
 
-func (c *localAccess) Has(e world.Entity) bool { return (*access)(c).Has(e) }
+func (c *column[T]) getLive(a ecs.Entity) any {
+	if p := c.data.GetUnchecked(a); p != nil {
+		return p
+	}
+	return nil
+}
+
+func (c *column[T]) Has(e world.Entity) bool {
+	a, ok := c.s.ark(e)
+	return ok && c.data.HasUnchecked(a)
+}
+
+func (s *Store) accessor(sl *slot) slotAccess {
+	switch sl.typ {
+	case reflect.TypeFor[world.Transform]():
+		return &column[world.Transform]{s, s.hier.xf}
+	case reflect.TypeFor[world.Parent]():
+		return &column[world.Parent]{s, s.hier.par}
+	case reflect.TypeFor[world.GlobalTransform]():
+		return &column[world.GlobalTransform]{s, s.hier.gx}
+	case reflect.TypeFor[world.Name]():
+		return &column[world.Name]{s, ecs.NewMap[world.Name](s.w)}
+	default:
+		return &access{s: s, id: sl.id, typ: sl.typ}
+	}
+}
 
 // Get implements world.Accessor. It does not allocate.
 func (c *access) Get(e world.Entity) any {
@@ -71,6 +104,10 @@ func (c *access) Get(e world.Entity) any {
 	if !ok {
 		return nil
 	}
+	return c.getLive(a)
+}
+
+func (c *access) getLive(a ecs.Entity) any {
 	u := c.s.w.Unsafe()
 	if !u.HasUnchecked(a, c.id) {
 		return nil
@@ -100,13 +137,10 @@ type entry struct {
 // the depth-sorted hierarchy, and typed access to components that are
 // registered at run time by schema.
 //
-// Components registered through world.Types are reached through Ark's
-// Unsafe API by Ark component ID. Get boxes the pointer as a *T in an
-// any, directly for common engine types and with reflect.NewAt for the
-// rest. Neither path walks or copies the value or allocates.
-// Views resolve their component type once (world.Resolver). The engine's
-// own transform components, used every tick by propagation, are reached
-// through typed ecs.Maps instead.
+// Get and resolved views read names, parent links and transforms through
+// typed ecs.Maps. For dynamic components, Ark's Unsafe API supplies a
+// pointer that reflect.NewAt boxes as a *T without copying or allocating.
+// Views resolve their component type once (world.Resolver).
 //
 // Like every world.Store it is used on the goroutine that drives the App,
 // with one exception: systems that the scheduler runs at the same time
@@ -176,7 +210,6 @@ func NewStore(types *world.Types) *Store {
 		index:   map[uuid.UUID]ecs.Entity{},
 	}
 	s.syncSlots()
-	s.hier.init(w)
 	return s
 }
 
@@ -209,8 +242,12 @@ func (s *Store) syncSlots() {
 		case reflect.TypeFor[world.GlobalTransform]():
 			sl.builtin = world.GlobalTransformComponentID
 		}
-		sl.acc = &access{s: s, id: sl.id, typ: sl.typ}
 		slots = slices.Insert(slots, j, sl)
+	}
+	// Register the supplied types first to preserve Ark's component order.
+	// Scene accessors then share the hierarchy's typed column maps.
+	if s.slots.Load() == nil {
+		s.hier.init(s.w)
 	}
 	t := &slotTable{slots: slots}
 	hasCollider, hasGlobal := false, false
@@ -218,6 +255,9 @@ func (s *Store) syncSlots() {
 		t.index[i] = -1
 	}
 	for j := range slots {
+		if slots[j].acc == nil {
+			slots[j].acc = s.accessor(&slots[j])
+		}
 		t.index[slots[j].id.Index()] = int16(j)
 		if slots[j].ct.Stored(core.HashedClasses) {
 			t.hashed.Add(j)
@@ -249,9 +289,6 @@ func (s *Store) loadSlots() []slot {
 // Resolve implements world.Resolver.
 func (s *Store) Resolve(c core.ComponentID) world.Accessor {
 	if sl := s.slot(c); sl != nil {
-		if c == world.TransformComponentID && sl.typ == reflect.TypeFor[world.Transform]() {
-			return (*localAccess)(sl.acc)
-		}
 		return sl.acc
 	}
 	return nil
@@ -363,7 +400,7 @@ func (s *Store) spawn(id uuid.UUID, columns []ecs.ID) (world.Entity, error) {
 		*s.revs.GetUnchecked(a) = revision{}
 	}
 	s.index[id] = a
-	if n := len(s.sorted); len(s.added) == 0 && (n == 0 || s.sorted[n-1].id.Compare(id) < 0) {
+	if n := len(s.sorted); len(s.added) == 0 && (n == 0 || lessID(&s.sorted[n-1].id, &id)) {
 		// Increasing IDs can keep appending without an ordered read.
 		// Reclaim holes before growing, but only if enough accumulated
 		// to amortize the scan over the destroys that made them.
@@ -571,7 +608,7 @@ func (s *Store) settleLocked() {
 		}
 	}
 	s.added = s.added[:0]
-	slices.SortFunc(add, func(a, b entry) int { return a.id.Compare(b.id) })
+	sortEntries(add)
 	// Merge from the back, in place: stable IDs are unique among the living.
 	i, j := len(s.sorted)-1, len(add)-1
 	s.sorted = slices.Grow(s.sorted, len(add))[:len(s.sorted)+len(add)]
@@ -588,7 +625,7 @@ func (s *Store) settleLocked() {
 		return
 	}
 	for k := len(s.sorted) - 1; j >= 0; k-- {
-		if i >= 0 && s.sorted[i].id.Compare(add[j].id) > 0 {
+		if i >= 0 && lessID(&add[j].id, &s.sorted[i].id) {
 			s.sorted[k] = s.sorted[i]
 			i--
 		} else {
@@ -705,11 +742,10 @@ func (s *Store) Get(e world.Entity, c core.ComponentID) any {
 	if !ok {
 		return nil
 	}
-	sl := s.slot(c)
-	if sl == nil || !s.w.Unsafe().HasUnchecked(a, sl.id) {
-		return nil
+	if sl := s.slot(c); sl != nil {
+		return sl.acc.getLive(a)
 	}
-	return s.box(sl, a)
+	return nil
 }
 
 // box returns a pointer to a's component of slot sl as a *T in an any. a
@@ -1180,8 +1216,9 @@ type hierarchy struct {
 	oldLocal            []childPose
 	oldGlobal           []world.GlobalTransform
 
-	// Render interpolation (blueprint §3): each entity's pose at the last
-	// two propagates, indexed by Ark entity ID.
+	// Render interpolation (blueprint §3) stores the previous pose by Ark
+	// entity ID. The current pose lives in GlobalTransform or, for an
+	// entity without that component, in the sweep's global cache.
 	interp []interpState
 	passes uint64 // counts propagates
 }
@@ -1203,7 +1240,7 @@ type node struct {
 	depth        int32 // -1 until visited, -2 while on the depth walk
 	old          int32 // index in the old sweep, -1 for a new node
 	pid          uuid.UUID
-	orphan       bool
+	orphan, hasP bool
 }
 
 type sweepNode struct {
@@ -1217,9 +1254,9 @@ type sweepNode struct {
 	children     int32 // nodes whose link is this one
 	// pid is the stable ID its world.parent named when it was linked, nil
 	// for none; orphan means it is counted under pid in orphans.
-	pid    uuid.UUID
-	orphan bool
-	hasG   bool
+	pid        uuid.UUID
+	orphan     bool
+	hasG, hasP bool // component presence, even if Parent names the nil UUID
 }
 
 func (h *hierarchy) init(w *ecs.World) {
@@ -1288,7 +1325,7 @@ func (h *hierarchy) bindPoses() {
 	for i := range h.sweep {
 		if e := h.sweep[i].e; e != (ecs.Entity{}) {
 			h.bound[i].local, h.bound[i].global = h.poses.GetUnchecked(e)
-			if h.parents {
+			if h.sweep[i].hasP {
 				h.bound[i].parent = h.par.GetUnchecked(e)
 			}
 		}
@@ -1300,23 +1337,20 @@ func (h *hierarchy) bindPoses() {
 // it was linked, then it rebuilds the sweep if the hierarchy is dirty.
 func (h *hierarchy) update(s *Store) {
 	if h.scan && h.parents && !h.dirty {
-		n := len(h.sweep) // a relinked node may move past the end
-		for k := 0; k < n && !h.dirty; k++ {
-			a := h.sweep[k].e
-			if a == (ecs.Entity{}) {
-				continue
+		end := len(h.sweep) // a relinked node may move past the end
+		for k := 0; k < end && !h.dirty; k++ {
+			n := &h.sweep[k]
+			if !n.hasP {
+				continue // roots without a Parent and holes
 			}
-			var pid uuid.UUID
+			a := n.e
 			var parent *world.Parent
 			if len(h.bound) != 0 {
 				parent = h.bound[k].parent
 			} else {
 				parent = h.par.GetUnchecked(a)
 			}
-			if parent != nil {
-				pid = parent.Entity
-			}
-			if pid != h.sweep[k].pid {
+			if parent.Entity != n.pid {
 				h.reparent(s, a)
 			}
 		}
@@ -1361,7 +1395,11 @@ func (h *hierarchy) insert(s *Store, a ecs.Entity) {
 	h.flags = append(h.flags, markLocal)
 	h.global = append(h.global, world.GlobalTransform{})
 	h.at[a.ID()] = k
-	h.link(s, k)
+	if p := h.par.GetUnchecked(a); p != nil {
+		h.parents = true
+		h.sweep[k].hasP = true
+		h.link(s, k, p.Entity)
+	}
 }
 
 // remove removes a's node: its entity is destroyed or lost its
@@ -1400,7 +1438,9 @@ func (h *hierarchy) reparent(s *Store, a ecs.Entity) {
 		return // not a node: a world.parent without a transform does nothing
 	}
 	var pid uuid.UUID
-	if parent := h.par.GetUnchecked(a); parent != nil {
+	parent := h.par.GetUnchecked(a)
+	h.sweep[k].hasP = parent != nil
+	if parent != nil {
 		// Even an empty link can be edited later through a pointer.
 		h.parents = true
 		pid = parent.Entity
@@ -1425,7 +1465,7 @@ func (h *hierarchy) reparent(s *Store, a ecs.Entity) {
 	depth := n.depth
 	h.unlink(k)
 	h.flags[k] |= markLocal
-	h.link(s, k)
+	h.link(s, k, pid)
 	if h.sweep[k].children > 0 && h.sweep[k].depth != depth {
 		h.depthsDirty = true
 	}
@@ -1442,14 +1482,11 @@ func (h *hierarchy) globalChanged(a ecs.Entity) {
 
 // link places an unlinked node under its named parent. Only a leaf may
 // need moving here. Branches that require reordering go through rebuild.
-func (h *hierarchy) link(s *Store, k int32) {
-	a := h.sweep[k].e
-	parent := h.par.GetUnchecked(a)
-	if parent == nil {
+func (h *hierarchy) link(s *Store, k int32, pid uuid.UUID) {
+	if pid == (uuid.UUID{}) {
 		return
 	}
-	h.parents = true
-	pid := parent.Entity
+	a := h.sweep[k].e
 	h.sweep[k].pid = pid
 	p := int32(-1)
 	if pe, ok := s.index[pid]; ok {
@@ -1459,10 +1496,8 @@ func (h *hierarchy) link(s *Store, k int32) {
 		p = h.find(pe)
 	}
 	if p < 0 {
-		if pid != (uuid.UUID{}) {
-			h.orphans[pid]++
-			h.sweep[k].orphan = true
-		}
+		h.orphans[pid]++
+		h.sweep[k].orphan = true
 		return
 	}
 	if p > k {
@@ -1573,6 +1608,7 @@ func (h *hierarchy) rebuild(s *Store) {
 			continue
 		}
 		h.parents = true
+		n.hasP = true
 		pid := parent.Entity
 		n.pid = pid
 		if pid == (uuid.UUID{}) {
@@ -1679,7 +1715,7 @@ func (h *hierarchy) rebuild(s *Store) {
 	}
 	for k, i := range h.perm {
 		n := &h.nodes[i]
-		sn := sweepNode{e: n.e, parent: -1, link: -1, depth: n.depth, pid: n.pid, orphan: n.orphan, hasG: h.gx.Has(n.e)}
+		sn := sweepNode{e: n.e, parent: -1, link: -1, depth: n.depth, pid: n.pid, orphan: n.orphan, hasG: h.gx.HasUnchecked(n.e), hasP: n.hasP}
 		var pe ecs.Entity
 		if n.parent >= 0 {
 			sn.parent, pe = h.stack[n.parent], h.nodes[n.parent].e

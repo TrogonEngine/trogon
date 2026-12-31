@@ -989,16 +989,25 @@ func (e *studio) paintScene(p painter) {
 	}
 	// Reserve one hierarchy row, even when a full model page and
 	// extension commands share the smallest window.
+	scroll := e.showCurrent()
+	rows, matches := e.hierarchyRows()
 	var listTop int
 	if e.canToggleAssets() {
-		title := e.treeTitle()
+		title := "Hierarchy  " + fmt.Sprint(len(e.nodes))
+		if matches >= 0 {
+			title = "Found  " + fmt.Sprint(matches)
+		}
 		listTop = p.panel(dock, title, "")
 		q := p
 		q.out = q.size
 		start := dock.Min.X + pad + q.width(title, theme.Body, true) + helpSize + 8
 		e.paintAssetToggle(p, image.Rect(start, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5))
 	} else {
-		listTop = p.panel(dock, "Hierarchy", e.treeCount())
+		count := fmt.Sprint(len(e.nodes))
+		if matches >= 0 {
+			count = fmt.Sprintf("%d of %d", matches, len(e.nodes))
+		}
+		listTop = p.panel(dock, "Hierarchy", count)
 	}
 	listTop = e.paintFind(p, dock, listTop)
 	bottom := dock.Max.Y
@@ -1050,7 +1059,7 @@ func (e *studio) paintScene(p painter) {
 	group("Models", models)
 	group("Add", adds)
 
-	e.paintTree(p, dock, listTop, bottom)
+	e.paintTree(p, dock, listTop, bottom, rows, scroll)
 
 	e.paintInspector(p, side)
 	e.paintSidePanel(p, mid)

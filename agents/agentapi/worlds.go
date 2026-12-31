@@ -419,9 +419,6 @@ func (p *Plugin) worldTree(ctx context.Context, c *conn, params json.RawMessage)
 		size := 0
 		var last uuid.UUID
 		visit := func(id uuid.UUID) bool {
-			if hasCursor && id.Compare(after) <= 0 {
-				return true
-			}
 			if len(res.Entities) >= limit || size >= budget {
 				res.Truncated = true
 				res.NextCursor = makeCursor(ws.rev, last)
@@ -435,12 +432,12 @@ func (p *Plugin) worldTree(ctx context.Context, c *conn, params json.RawMessage)
 		}
 		if len(ids) > 0 {
 			for _, id := range ids {
-				if !visit(id) {
+				if id.Compare(after) > 0 && !visit(id) {
 					break
 				}
 			}
 		} else {
-			ws.ents.Each(visit)
+			findFilter{}.candidates(ws.ents, after, visit)
 		}
 		return nil
 	})

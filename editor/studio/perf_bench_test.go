@@ -232,3 +232,88 @@ func BenchmarkSelectedScene(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkHierarchySearch measures a full rebuild of visible and offscreen
+// rows as the user types, including the parents of matching objects.
+func BenchmarkHierarchySearch(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	for _, tc := range []struct{ name, query string }{
+		{"idle", ""}, {"name", "marker 99"}, {"miss", "missing object"}, {"kind", "empty"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			s.tree.query = tc.query
+			s.treeRows() // the initial paint has established the scene order
+			b.ReportAllocs()
+			for b.Loop() {
+				s.treeRows()
+			}
+		})
+	}
+}
+
+// BenchmarkHierarchyEdit forces a new order on every search.
+func BenchmarkHierarchyEdit(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	s.tree.query = "marker 99"
+	st := s.store()
+	b.ReportAllocs()
+	for b.Loop() {
+		st.Touch()
+		s.treeRows()
+	}
+}
+
+// BenchmarkHierarchyTyping adds and removes characters in a 10k-node scene.
+// Each iteration measures one changed query, including broadening the search.
+func BenchmarkHierarchyTyping(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	queries := [...]string{"marker 9", "marker 99", "marker 999", "marker 9999", "marker 999", "marker 99"}
+	i := 0
+	s.treeRows()
+	b.ReportAllocs()
+	for b.Loop() {
+		s.tree.query = queries[i]
+		s.treeRows()
+		i = (i + 1) % len(queries)
+	}
+}
+
+// BenchmarkHierarchyTypingMixed varies names across the scene. Each step
+// types or deletes one character, or replaces the query with another name.
+func BenchmarkHierarchyTypingMixed(b *testing.B) {
+	s := benchStudio(b, 10_000)
+	names := [...]string{"Lamp post", "Table", "Player", "Wall", "Floor", "Tree", "Light", "Door"}
+	// Scene IDs are random. Use tree order so each run includes the same
+	// ancestors, rotating names across the four depths of each chain.
+	order, _ := s.sceneOrder()
+	for i, index := range order {
+		s.nodes[index].name = fmt.Sprintf("%s %d", names[(i+i/4)%len(names)], i)
+	}
+	var typing []string
+	const target = "lamp post 9824"
+	for i := 1; i <= len(target); i++ {
+		typing = append(typing, target[:i])
+	}
+	for i := len(target) - 1; i > 1; i-- {
+		typing = append(typing, target[:i])
+	}
+	for _, tc := range []struct {
+		name    string
+		queries []string
+	}{
+		{"type-delete", typing},
+		{"replace", []string{"lamp", "door", "floor", "player", "tree"}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			s.tree.query = ""
+			s.treeRows()
+			i := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				s.tree.query = tc.queries[i]
+				s.treeRows()
+				i = (i + 1) % len(tc.queries)
+			}
+		})
+	}
+}

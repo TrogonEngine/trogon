@@ -232,6 +232,15 @@ type GlobalRows interface {
 	EachGlobal(required, optional core.ComponentID, visit func(Entity, uuid.UUID, *GlobalTransform, any, any) bool)
 }
 
+// OrderedRows is an optional fast path for paginated component queries.
+// EachOrdered visits the live entities with every requested component in
+// ascending stable-ID order, starting at index start in the unfiltered
+// [Store.At] order. Returning false stops the traversal. As with [Store.Each],
+// the visitor must not change the structure of the world.
+type OrderedRows interface {
+	EachOrdered(with []core.ComponentID, start int, visit func(Entity, uuid.UUID) bool)
+}
+
 // reserveEntities gives stores that support bulk loading a size hint.
 // Use counts from validated snapshots or already materialized inputs.
 func reserveEntities(s Store, n int) {

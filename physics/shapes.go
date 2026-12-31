@@ -95,6 +95,14 @@ func overlaps(alo, ahi, blo, bhi vec3) bool {
 	return alo[0] <= bhi[0] && blo[0] <= ahi[0] && alo[1] <= bhi[1] && blo[1] <= ahi[1] && alo[2] <= bhi[2] && blo[2] <= ahi[2]
 }
 
+// Like overlaps, but read bounds directly from the BVH and dynamic lists.
+// Check the ground plane first since characters often share a height.
+func overlapInPlace(alo, ahi, blo, bhi *vec3) bool {
+	return alo[2] <= bhi[2] && blo[2] <= ahi[2] &&
+		alo[0] <= bhi[0] && blo[0] <= ahi[0] &&
+		alo[1] <= bhi[1] && blo[1] <= ahi[1]
+}
+
 // contact is the result of a distance query between a rounded segment
 // (the query) and a shape.
 type contact struct {
@@ -132,46 +140,80 @@ func (s *shape) distanceOne(p, q vec3, r float32) contact {
 	return contact{dist: d - r - s.radius, normal: n, point: madd(c2, n, s.radius)}
 }
 
+const segmentEpsilon = 1e-12
+
 // closestSegments returns the closest points of segments p1-q1 and p2-q2
 // (Ericson, Real-Time Collision Detection, 5.1.9).
 func closestSegments(p1, q1, p2, q2 vec3) (vec3, vec3) {
-	const eps = 1e-12
 	d1, d2, r := sub(q1, p1), sub(q2, p2), sub(p1, p2)
 	a, e, f := dot(d1, d1), dot(d2, d2), dot(d2, r)
 	var s, t float32
 	switch {
-	case a <= eps && e <= eps:
+	case a <= segmentEpsilon && e <= segmentEpsilon:
 		return p1, p2
-	case a <= eps:
-		t = clamp(f/e, 0, 1)
+	case a <= segmentEpsilon:
+		t = clampSegmentParam(f / e)
 	default:
 		c := dot(d1, r)
-		if e <= eps {
-			s = clamp(-c/a, 0, 1)
+		if e <= segmentEpsilon {
+			s = clampSegmentParam(-c / a)
 		} else {
 			b := dot(d1, d2)
 			denom := float32(a*e) - float32(b*b)
-			if denom > eps {
-				s = clamp((float32(b*f)-float32(c*e))/denom, 0, 1)
+			if denom > segmentEpsilon {
+				s = clampSegmentParam((float32(b*f) - float32(c*e)) / denom)
 			}
 			t = (float32(b*s) + f) / e
 			if t < 0 {
-				t, s = 0, clamp(-c/a, 0, 1)
+				t, s = 0, clampSegmentParam(-c/a)
 			} else if t > 1 {
-				t, s = 1, clamp((b-c)/a, 0, 1)
+				t, s = 1, clampSegmentParam((b-c)/a)
 			}
 		}
 	}
 	return madd(p1, d1, s), madd(p2, d2, t)
 }
 
+// Clamp a segment parameter to [0,1]. Comparisons avoid min/max in
+// the usual case. Match max(+0, min(1, x)) for -0 and, on overflow in
+// the projection, preserve the original handling of NaNs.
+func clampSegmentParam(x float32) float32 {
+	if x <= 0 {
+		return 0
+	}
+	if x >= 1 {
+		return 1
+	}
+	if x > 0 {
+		return x
+	}
+	// Only a NaN fails all three comparisons.
+	return clamp(x, 0, 1)
+}
+
+// Match only the canonical identity. A negative zero in a quaternion
+// component can change the signs of the zeros in the cross products.
+func identityBoxRotation(rot quat) bool {
+	return rot.W == 1 && math.Float32bits(rot.V[0])|math.Float32bits(rot.V[1])|math.Float32bits(rot.V[2]) == 0
+}
+
 // segmentBox returns the contact between the rounded segment p-q of radius
 // r and a box.
 func segmentBox(p, q vec3, r float32, center vec3, rot quat, half vec3) contact {
-	lp, lq := unrotate(rot, sub(p, center)), unrotate(rot, sub(q, center))
+	lp, lq := sub(p, center), sub(q, center)
+	// For finite coordinates both rotations by this identity leave every
+	// nonzero value intact and turn -0 into +0. Adding zero reproduces
+	// that rounding, including for the normal and point below.
+	aligned := identityBoxRotation(rot)
+	if aligned && finite3(lp) && finite3(lq) {
+		lp, lq = add(lp, vec3{}), add(lq, vec3{})
+	} else {
+		lp, lq = unrotate(rot, lp), unrotate(rot, lq)
+	}
+	var n, c vec3
+	var dist float32
 	if segmentHitsBox(lp, lq, half) {
 		best, bestAxis, bestSign := boxPush(lp, lq, half, r)
-		var n vec3
 		n[bestAxis] = bestSign
 		// The contact point: the deepest segment point, on the box face.
 		deep := lp
@@ -179,9 +221,18 @@ func segmentBox(p, q vec3, r float32, center vec3, rot quat, half vec3) contact 
 			deep = lq
 		}
 		deep[bestAxis] = bestSign * half[bestAxis]
-		return contact{dist: -best, normal: rotate(rot, n), point: add(center, rotate(rot, clampBox(deep, half)))}
+		c = clampBox(deep, half)
+		dist = -best
+	} else {
+		x := closestBoxPoint(lp, sub(lq, lp), half)
+		c = clampBox(x, half)
+		n, dist = normalize(sub(x, c))
+		dist -= r
 	}
-	return boxContact(closestBoxPoint(lp, sub(lq, lp), half), r, center, rot, half)
+	if aligned && finite3(n) && finite3(c) {
+		return contact{dist: dist, normal: add(n, vec3{}), point: add(center, add(c, vec3{}))}
+	}
+	return contact{dist: dist, normal: rotate(rot, n), point: add(center, rotate(rot, c))}
 }
 
 func boxPush(lp, lq, half vec3, r float32) (float32, int, float32) {
@@ -209,7 +260,7 @@ func closestBoxPoint(lp, d, half vec3) vec3 {
 	}
 	// Each axis starts inside its slab or moves away from it. No
 	// coordinate can get closer, even after rounding. The search prefers
-	// t=0 on ties. Do not mirror this test at t=1, which loses ties.
+	// t=0 on ties. At t=1 we must rule out ties first.
 	if startsClosest(lp[0], d[0], half[0]) && startsClosest(lp[1], d[1], half[1]) &&
 		startsClosest(lp[2], d[2], half[2]) && finite3(d) {
 		return madd(lp, d, 0)
@@ -219,6 +270,16 @@ func closestBoxPoint(lp, d, half vec3) vec3 {
 		y := slabGap(lp[1]+float32(d[1]*t), half[1])
 		z := slabGap(lp[2]+float32(d[2]*t), half[2])
 		return float32(x*x) + float32(y*y) + float32(z*z)
+	}
+	// From the other end, the same slab test means every squared gap
+	// is nonincreasing as t approaches 1, even with float32 rounding.
+	// Beating the previous representable t then beats every earlier t.
+	// On a tie, keep the search below to recover the original point.
+	const beforeEnd float32 = 1 - 0x1p-24
+	last := madd(lp, d, 1)
+	if startsClosest(last[0], -d[0], half[0]) && startsClosest(last[1], -d[1], half[1]) &&
+		startsClosest(last[2], -d[2], half[2]) && f(1) < f(beforeEnd) {
+		return last
 	}
 	lo, hi := float32(0), float32(1)
 	const g = 0.618034
@@ -272,7 +333,10 @@ func withinRadius(d2, r float32) bool {
 
 func roundedBoxOverlap(box, rounded *shape) bool {
 	p := unrotate(box.rot, sub(rounded.a, box.center))
-	q := unrotate(box.rot, sub(rounded.b, box.center))
+	q := p
+	if !sameVector(&rounded.a, &rounded.b) {
+		q = unrotate(box.rot, sub(rounded.b, box.center))
+	}
 	half, r := box.half, rounded.radius
 	if segmentHitsBox(p, q, half) {
 		push, _, _ := boxPush(p, q, half, r)
@@ -291,7 +355,11 @@ func roundedBoxOverlap(box, rounded *shape) bool {
 		}
 		// For 0 <= t <= 1 every rounded coordinate lies between the
 		// endpoints. The distance between the two AABBs is a lower bound.
-		gap := vmax(sub(vmax(vmin(p, last), neg(vmax(p, last))), half), vec3{})
+		gap := vec3{
+			intervalGap(p[0], last[0], half[0]),
+			intervalGap(p[1], last[1], half[1]),
+			intervalGap(p[2], last[2], half[2]),
+		}
 		if !withinRadius(dot(gap, gap), r) {
 			return false
 		}
@@ -299,21 +367,28 @@ func roundedBoxOverlap(box, rounded *shape) bool {
 	return withinRadius(dist2Box(closestBoxPoint(p, d, half), half), r)
 }
 
-// boxContact is the contact between a box and a sphere of radius r at x,
-// in the box's frame, outside it.
-func boxContact(x vec3, r float32, center vec3, rot quat, half vec3) contact {
-	c := clampBox(x, half)
-	n, l := normalize(sub(x, c))
-	return contact{dist: l - r, normal: rotate(rot, n), point: add(center, rotate(rot, c))}
-}
-
 func clampBox(x, half vec3) vec3 {
 	return vec3{clamp(x[0], -half[0], half[0]), clamp(x[1], -half[1], half[1]), clamp(x[2], -half[2], half[2])}
 }
 
 func dist2Box(x, half vec3) float32 {
-	d := sub(x, clampBox(x, half))
-	return dot(d, d)
+	gx, gy, gz := slabGap(x[0], half[0]), slabGap(x[1], half[1]), slabGap(x[2], half[2])
+	return float32(gx*gx) + float32(gy*gy) + float32(gz*gz)
+}
+
+// intervalGap returns the separation between finite endpoints a and b
+// taken as an interval and the box slab [-half,half].
+func intervalGap(a, b, half float32) float32 {
+	if a > b {
+		a, b = b, a
+	}
+	if a > half {
+		return a - half
+	}
+	if b < -half {
+		return -half - b
+	}
+	return 0
 }
 
 // segmentHitsBox reports whether the segment p-q meets the box [-half,

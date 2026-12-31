@@ -79,8 +79,21 @@ func (sp *space) seen(e world.Entity, id uuid.UUID, c *physics.Collider, g *worl
 		sp.colliders = append(sp.colliders, seenCollider{})
 	}
 	in := &sp.inputs[i]
-	if in.e == e && in.id == id && sameCollider(&in.c, c) && sameGlobal(&in.g, g) {
-		return in, i < sp.visitedWas
+	if in.e == e && in.id == id && sameCollider(&in.c, c) && sameBasis(&in.g, g) {
+		if sameVector(&in.g.Position, &g.Position) {
+			return in, i < sp.visitedWas
+		}
+		if c.Shape == physics.ShapeBox {
+			// Translation preserves the scaled extents and normalized rotation.
+			// Recompute the center from the input (never accumulate deltas)
+			// so the result rounds just as it would in fromCollider.
+			m := &sp.colliders[i]
+			m.sh.center = add(g.Position, rotate(m.sh.rot, mul(c.Center, g.Scale)))
+			m.sh.bounds()
+			in.g.Position, in.scanAt, in.scanRev = g.Position, -1, 0
+			m.massOK, m.solidOK, m.trisOK = false, false, false
+			return in, false
+		}
 	}
 	*in = colliderInput{e: e, id: id, c: *c, g: *g, scanAt: -1, action: colliderAction(c)}
 	m := &sp.colliders[i]
@@ -136,8 +149,8 @@ func sameCollider(a, b *physics.Collider) bool {
 		same(a.Radius, b.Radius) && same(a.Height, b.Height)
 }
 
-func sameGlobal(a, b *world.GlobalTransform) bool {
-	return sameVector(&a.Position, &b.Position) && sameVector(&a.Scale, &b.Scale) &&
+func sameBasis(a, b *world.GlobalTransform) bool {
+	return sameVector(&a.Scale, &b.Scale) &&
 		same(a.Rotation.W, b.Rotation.W) && sameVector(&a.Rotation.V, &b.Rotation.V)
 }
 

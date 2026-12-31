@@ -289,8 +289,12 @@ func (p *Plugin) bounds(w *core.World, ws *worldState, id uuid.UUID) (lo, hi [3]
 	if p.cfg.Bounds != nil {
 		return p.cfg.Bounds(w, ws.ents, id)
 	}
-	if lo, hi, ok := storeBounds(w, id, p.cfg.LocalBounds); ok {
-		return lo, hi, true
+	if s, found := world.StoreOf(w); found {
+		if e, found := s.Lookup(id); found {
+			if lo, hi, ok := storeBounds(s, e, p.cfg.LocalBounds); ok {
+				return lo, hi, true
+			}
+		}
 	}
 	return standinBounds(ws, id)
 }
@@ -299,15 +303,7 @@ func (p *Plugin) bounds(w *core.World, ws *worldState, id uuid.UUID) (lo, hi [3]
 // chain ([world.WorldTransform]), so a prefab's nested parts get their
 // world boxes: its local box (local, or the unit cube) scaled, rotated
 // and moved, then bounded.
-func storeBounds(w *core.World, id uuid.UUID, local func(world.Store, world.Entity) ([3]float32, [3]float32, bool)) (lo, hi [3]float32, ok bool) {
-	s, found := world.StoreOf(w)
-	if !found {
-		return lo, hi, false
-	}
-	e, found := s.Lookup(id)
-	if !found {
-		return lo, hi, false
-	}
+func storeBounds(s world.Store, e world.Entity, local func(world.Store, world.Entity) ([3]float32, [3]float32, bool)) (lo, hi [3]float32, ok bool) {
 	g, found := world.WorldTransform(s, e)
 	if !found {
 		return lo, hi, false
@@ -320,7 +316,16 @@ func storeBounds(w *core.World, id uuid.UUID, local func(world.Store, world.Enti
 	}
 	lo = [3]float32{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
 	hi = [3]float32{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
-	for i := range 8 {
+	// Without rotation each axis is independent, including mirrored scales.
+	// Keep quaternion arithmetic for signed zero and non-finite products.
+	step := 1
+	if g.Rotation == mgl32.QuatIdent() {
+		if l, h, ok := unrotatedBounds(g, box); ok {
+			return l, h, true
+		}
+		step = 7 // two opposite corners still cover all extrema
+	}
+	for i := 0; i < 8; i += step {
 		var c mgl32.Vec3
 		for a := range 3 {
 			c[a] = box[i>>a&1][a] * g.Scale[a]
@@ -329,6 +334,19 @@ func storeBounds(w *core.World, id uuid.UUID, local func(world.Store, world.Enti
 		for a := range 3 {
 			lo[a], hi[a] = min(lo[a], c[a]), max(hi[a], c[a])
 		}
+	}
+	return lo, hi, true
+}
+
+func unrotatedBounds(g world.GlobalTransform, box [2][3]float32) (lo, hi [3]float32, ok bool) {
+	for i := range 3 {
+		x := float32(box[0][i] * g.Scale[i])
+		y := float32(box[1][i] * g.Scale[i])
+		if x == 0 || y == 0 || !(math.Abs(float64(x)) <= math.MaxFloat32 && math.Abs(float64(y)) <= math.MaxFloat32) {
+			return lo, hi, false
+		}
+		x, y = x+g.Position[i], y+g.Position[i]
+		lo[i], hi[i] = min(float32(math.MaxFloat32), x, y), max(float32(-math.MaxFloat32), x, y)
 	}
 	return lo, hi, true
 }

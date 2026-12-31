@@ -244,22 +244,29 @@ func (t *bvh) overlap(shapes []shape, lo, hi vec3, out []int32) []int32 {
 	if len(t.nodes) == 0 {
 		return out
 	}
-	t.stack = append(t.stack[:0], 0)
-	for len(t.stack) > 0 {
-		n := &t.nodes[t.stack[len(t.stack)-1]]
-		t.stack = t.stack[:len(t.stack)-1]
-		if !overlaps(lo, hi, n.lo, n.hi) {
-			continue
-		}
-		if n.left < 0 {
-			for _, i := range t.idx[n.first : n.first+n.count] {
-				if overlaps(lo, hi, shapes[i].lo, shapes[i].hi) {
-					out = append(out, i)
+	// Visit left immediately and defer only the right subtree. This
+	// keeps the original left-first order without pushing both children.
+	stack := t.stack[:0]
+	i := int32(0)
+	for {
+		n := &t.nodes[i]
+		if overlapInPlace(&lo, &hi, &n.lo, &n.hi) {
+			if n.left >= 0 {
+				stack = append(stack, n.right)
+				i = n.left
+				continue
+			}
+			for _, j := range t.idx[n.first : n.first+n.count] {
+				if overlapInPlace(&lo, &hi, &shapes[j].lo, &shapes[j].hi) {
+					out = append(out, j)
 				}
 			}
-			continue
 		}
-		t.stack = append(t.stack, n.right, n.left)
+		if len(stack) == 0 {
+			t.stack = stack
+			return out
+		}
+		i = stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
 	}
-	return out
 }

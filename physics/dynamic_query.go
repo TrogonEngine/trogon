@@ -79,6 +79,16 @@ func (g *dynamicGrid) reset() {
 
 func (g *dynamicGrid) build(shapes []shape) {
 	n := len(shapes)
+	// The grid stores indices, not shape identities. When the count is
+	// unchanged, update each slot in place even if IDs have changed.
+	// The prior buckets stay valid until a shape crosses a cell boundary.
+	if len(g.heads) == n+1 {
+		g.links = g.links[:n]
+		for i := range shapes {
+			g.update(i, &shapes[i])
+		}
+		return
+	}
 	g.heads = slices.Grow(g.heads[:0], n+1)[:n+1]
 	clear(g.heads)
 	g.links = slices.Grow(g.links[:0], n)[:n]
@@ -92,13 +102,13 @@ func (g *dynamicGrid) build(shapes []shape) {
 // offset to follow any previous lists in the same query.
 func (g *dynamicGrid) overlap(shapes []shape, lo, hi vec3, mask uint32, offset int, out []int32) []int32 {
 	if len(shapes) >= dynamicThreshold {
-		if hits, indexed := g.indexedCandidates(shapes, lo, hi, mask, offset, out); indexed {
+		if hits, indexed := g.indexedCandidates(shapes, lo, hi, &mask, offset, out); indexed {
 			return hits
 		}
 	}
 	for i := range shapes {
 		s := &shapes[i]
-		if s.layer&mask != 0 && overlaps(lo, hi, s.lo, s.hi) {
+		if s.layer&mask != 0 && overlapInPlace(&lo, &hi, &s.lo, &s.hi) {
 			out = append(out, int32(offset+i))
 		}
 	}
@@ -108,14 +118,22 @@ func (g *dynamicGrid) overlap(shapes []shape, lo, hi vec3, mask uint32, offset i
 // A local query also checks the preceding cell on each axis, since a
 // shape may start there. Match coordinates exactly to reject collisions.
 // Sort just the new suffix to retain the original order of prior hits.
-func (g *dynamicGrid) indexedCandidates(shapes []shape, lo, hi vec3, mask uint32, offset int, out []int32) ([]int32, bool) {
+// A nil mask selects by bounds alone, including shapes on layer zero.
+// This lets a caller apply a single layer test to a whole collider.
+func (g *dynamicGrid) indexedCandidates(shapes []shape, lo, hi vec3, mask *uint32, offset int, out []int32) ([]int32, bool) {
 	x, z, maxX, maxZ, ok := gridRange(lo, hi)
 	if !ok || maxX-x >= 8 || maxZ-z >= 8 {
 		return out, false // scan broad queries instead of enumerating cells
 	}
 	if len(g.links) == 0 {
 		g.probes++
-		if g.probes < 8 {
+		// Wait for repeated queries. Refreshing an existing grid is
+		// cheaper than allocating and linking one for the first time.
+		threshold := 8
+		if len(g.heads) == len(shapes)+1 {
+			threshold = 2
+		}
+		if g.probes < threshold {
 			return out, false
 		}
 		g.build(shapes)
@@ -128,7 +146,7 @@ func (g *dynamicGrid) indexedCandidates(shapes []shape, lo, hi vec3, mask uint32
 				continue
 			}
 			s := &shapes[i-1]
-			if overlaps(lo, hi, s.lo, s.hi) && s.layer&mask != 0 {
+			if overlaps(lo, hi, s.lo, s.hi) && (mask == nil || s.layer&*mask != 0) {
 				out = append(out, int32(offset)+i-1)
 			}
 		}
@@ -139,6 +157,8 @@ func (g *dynamicGrid) indexedCandidates(shapes []shape, lo, hi vec3, mask uint32
 			visit(g.hash(u, v), u, v)
 		}
 	}
-	slices.Sort(out[start:])
+	if len(out) > start+1 {
+		slices.Sort(out[start:])
+	}
 	return out, true
 }

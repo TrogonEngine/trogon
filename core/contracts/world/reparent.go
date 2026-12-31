@@ -147,45 +147,49 @@ func shearResidual(ps mgl32.Vec3, q mgl32.Quat, ws mgl32.Vec3) float64 {
 // missing or has no world.transform, or that is part of a parent cycle, is
 // a root. It reports false for an entity without a world.transform.
 func WorldTransform(s Store, e Entity) (GlobalTransform, bool) {
-	local := func(e Entity) *Transform {
-		p, _ := s.Get(e, TransformComponentID).(*Transform)
-		return p
-	}
-	if local(e) == nil {
+	local, _ := s.Get(e, TransformComponentID).(*Transform)
+	if local == nil {
 		return GlobalTransform{}, false
 	}
-	chain := []Entity{e}
-	for {
-		pl, _ := s.Get(chain[len(chain)-1], ParentComponentID).(*Parent)
-		if pl == nil {
-			break
-		}
-		p, ok := s.Lookup(pl.Entity)
-		if !ok || local(p) == nil {
-			break
-		}
-		if k := indexOf(chain, p); k >= 0 {
-			// A cycle: its members are roots, so chain[k] is one.
-			chain = chain[:k+1]
-			break
-		}
-		chain = append(chain, p)
+	parent, _ := s.Get(e, ParentComponentID).(*Parent)
+	if parent == nil {
+		return GlobalTransform{Position: local.Position, Rotation: local.Rotation, Scale: local.Scale}, true
 	}
-	top := local(chain[len(chain)-1])
+
+	// No structural edits occur during the walk, so Get's pointers remain
+	// valid until composition finishes. Keep short paths on the stack.
+	type step struct {
+		entity Entity
+		local  *Transform
+	}
+	chain := make([]step, 1, 16)
+	chain[0] = step{e, local}
+walk:
+	for parent != nil {
+		p, ok := s.Lookup(parent.Entity)
+		if !ok {
+			break
+		}
+		for i := range chain {
+			if chain[i].entity == p {
+				// Members of a cycle are roots, including the first one we met.
+				chain = chain[:i+1]
+				break walk
+			}
+		}
+		tr, _ := s.Get(p, TransformComponentID).(*Transform)
+		if tr == nil {
+			break
+		}
+		chain = append(chain, step{p, tr})
+		parent, _ = s.Get(p, ParentComponentID).(*Parent)
+	}
+	top := chain[len(chain)-1].local
 	g := GlobalTransform{Position: top.Position, Rotation: top.Rotation, Scale: top.Scale}
 	for i := len(chain) - 2; i >= 0; i-- {
-		g = Compose(g, *local(chain[i]))
+		g = Compose(g, *chain[i].local)
 	}
 	return g, true
-}
-
-func indexOf(es []Entity, e Entity) int {
-	for i := range es {
-		if es[i] == e {
-			return i
-		}
-	}
-	return -1
 }
 
 // Reparent is a keep-world reparent, planned by [PlanReparent]: the

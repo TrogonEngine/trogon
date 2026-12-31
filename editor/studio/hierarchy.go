@@ -11,6 +11,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/textmatch"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
@@ -57,10 +58,42 @@ type rowHit struct {
 
 // keptOrder is what sceneOrder found last.
 type keptOrder struct {
-	play           *project.Preview
-	refreshes      uint64
-	order, parents []int
+	scene                 *project.Scene
+	play                  *project.Preview
+	refreshes, changes    uint64
+	order, parents, depth []int
+	holds                 []bool
+	find                  keptFind
 }
+
+// keptFind belongs to one scene order. Keep just one byte per node, even
+// for a search that shows the entire scene. Callers may edit their rows.
+type keptFind struct {
+	query            string
+	view             findView
+	matches, visible int
+	nodes            []nodeMatch
+}
+
+// These can change the searchable labels without changing the scene.
+type findView struct {
+	language int
+	reports  int // asset reports can rename meshes
+	types    int // registered component types
+	flat     bool
+}
+
+// A miss records the byte length of a prefix that ruled the node out.
+// The high bit marks a visible row, including the parents of hits.
+type nodeMatch uint8
+
+const (
+	showRow    nodeMatch = 1 << 7
+	longPrefix           = showRow - 1 // retest misses at or above this length
+)
+
+func (m nodeMatch) visible() bool         { return m&showRow != 0 }
+func (m nodeMatch) rejectedAt() nodeMatch { return m &^ showRow }
 
 // A treeRow is a row of the panel. faint marks a parent that shows only
 // because the search found something under it.
@@ -78,30 +111,30 @@ func (e *studio) treeShown() bool {
 // treeRows lists the rows from the first to the last, also those that are
 // scrolled out of sight. A search opens every parent of what it finds.
 func (e *studio) treeRows() []treeRow {
-	order, parents := e.sceneOrder()
-	depth, holds := make([]int, len(e.nodes)), make([]bool, len(e.nodes))
-	for _, i := range order {
-		if p := parents[i]; p >= 0 {
-			depth[i], holds[p] = depth[p]+1, true
+	rows, _ := e.hierarchyRows()
+	return rows
+}
+
+// hierarchyRows returns the visible rows and the number of direct matches.
+// A negative count means the search field is empty.
+func (e *studio) hierarchyRows() ([]treeRow, int) {
+	order, _ := e.sceneOrder()
+	depth, holds := e.tree.kept.depth, e.tree.kept.holds
+	if query := strings.TrimSpace(e.tree.query); query != "" {
+		f := e.searchOrder(query)
+		if f.visible == 0 {
+			return []treeRow{}, 0
 		}
-	}
-	rows := make([]treeRow, 0, len(order))
-	if found := e.finder(); found != nil {
-		hit, keep := make([]bool, len(e.nodes)), make([]bool, len(e.nodes))
-		for _, i := range slices.Backward(order) { // children come after their parent
-			hit[i] = found(i)
-			keep[i] = keep[i] || hit[i]
-			if p := parents[i]; keep[i] && p >= 0 {
-				keep[p] = true
-			}
-		}
+		rows := make([]treeRow, 0, f.visible)
 		for _, i := range order {
-			if keep[i] {
-				rows = append(rows, treeRow{index: i, depth: depth[i], open: true, faint: !hit[i]})
+			if f.nodes[i].visible() {
+				rows = append(rows, treeRow{index: i, depth: depth[i], open: true, faint: f.nodes[i].rejectedAt() != 0})
 			}
 		}
-		return rows
+		return rows, f.matches
 	}
+	e.tree.kept.find = keptFind{}
+	rows := make([]treeRow, 0, len(order))
 	closed := -1 // the depth of the folded parent that hides what follows
 	for _, i := range order {
 		if closed >= 0 && depth[i] > closed {
@@ -114,7 +147,56 @@ func (e *studio) treeRows() []treeRow {
 		}
 		rows = append(rows, treeRow{index: i, depth: depth[i], parent: holds[i], open: !folded})
 	}
-	return rows
+	return rows, -1
+}
+
+// searchOrder counts direct hits and opens their ancestors. Edits and
+// refreshes replace keptOrder. Play reuses the order across moving frames,
+// so it always reads the current nodes and components.
+func (e *studio) searchOrder(query string) keptFind {
+	c := &e.tree.kept
+	view := findView{language: e.options().Language, reports: e.out.reports, types: e.store().Types().Len(), flat: e.flat}
+	// Dots and underscores in component names are replaced by spaces, so
+	// appending text can only lose hits. Backspace preserves all direct
+	// hits and only needs to retest misses outside the shared prefix.
+	shared := 0
+	if e.play == nil && c.find.query != "" && c.find.view == view {
+		if query == c.find.query {
+			return c.find
+		}
+		limit := min(len(query), len(c.find.query), int(longPrefix)-1)
+		for shared < limit && query[shared] == c.find.query[shared] {
+			shared++
+		}
+	}
+	found := e.nodeFinder(query)
+	f := keptFind{query: query, view: view, nodes: make([]nodeMatch, len(e.nodes))}
+	miss := nodeMatch(min(len(query), int(longPrefix)))
+	for _, i := range slices.Backward(c.order) { // children come after their parent
+		var rejected nodeMatch
+		if shared > 0 {
+			rejected = c.find.nodes[i].rejectedAt()
+		}
+		switch {
+		case rejected != 0 && int(rejected) <= shared:
+			f.nodes[i] |= rejected
+		case (shared == len(query) && rejected == 0) || found(i):
+			f.nodes[i] = showRow
+			f.matches++
+		default:
+			f.nodes[i] |= miss
+		}
+		if f.nodes[i].visible() {
+			f.visible++
+			if p := c.parents[i]; p >= 0 {
+				f.nodes[p] = showRow
+			}
+		}
+	}
+	if e.play == nil {
+		c.find = f
+	}
+	return f
 }
 
 // plainWords writes a component's name the way people type it.
@@ -123,10 +205,14 @@ var plainWords = strings.NewReplacer("_", " ", ".", " ")
 // finder returns the test of the search field, or nil while it is empty. It
 // matches the name of an object, what it is, and its components.
 func (e *studio) finder() func(int) bool {
-	query := plainText(strings.TrimSpace(e.tree.query))
+	return e.nodeFinder(strings.TrimSpace(e.tree.query))
+}
+
+func (e *studio) nodeFinder(query string) func(int) bool {
 	if query == "" {
 		return nil
 	}
+	query = plainText(query)
 	st, word := e.store(), plainWords.Replace(query)
 	var kinds []core.ComponentID
 	for i := range st.Types().Len() {
@@ -140,10 +226,24 @@ func (e *studio) finder() func(int) bool {
 			kinds = append(kinds, ct.ID())
 		}
 	}
+	// Class labels repeat across a scene. Translate and compare each once
+	// per search, with a bound for generated instances with unique keys.
+	labels := make(map[string]bool)
 	return func(i int) bool {
-		n := e.nodes[i]
-		if strings.Contains(plainText(n.name), query) || strings.Contains(plainText(e.both(e.what(n))), query) {
+		n := &e.nodes[i]
+		if textmatch.Contains(n.name, query, plainText) {
 			return true
+		}
+		kind := e.nodeKind(n)
+		hit, known := labels[kind]
+		if !known {
+			hit = textmatch.Contains(e.both(kind), query, plainText)
+			if len(labels) < 64 {
+				labels[kind] = hit
+			}
+		}
+		if hit || len(kinds) == 0 {
+			return hit
 		}
 		obj, ok := st.Lookup(n.id)
 		return ok && slices.ContainsFunc(kinds, func(c core.ComponentID) bool { return st.Has(obj, c) })
@@ -245,10 +345,8 @@ func (e *studio) paintFind(p painter, dock image.Rectangle, y int) int {
 }
 
 // paintTree draws the list between top and bottom.
-func (e *studio) paintTree(p painter, dock image.Rectangle, top, bottom int) {
+func (e *studio) paintTree(p painter, dock image.Rectangle, top, bottom int, rows []treeRow, scroll bool) {
 	t := &e.tree
-	scroll := e.showCurrent()
-	rows := e.treeRows()
 	area := image.Rect(dock.Min.X, top, dock.Max.X, max(top, bottom-8))
 	t.area, t.hits = area, t.hits[:0]
 	d := e.treeDrag()
@@ -655,31 +753,9 @@ func (e *studio) stepFound(step int) {
 	e.redraw()
 }
 
-// treeTitle is the panel's title where a button takes the room of a note.
-func (e *studio) treeTitle() string {
-	if found, _, some := strings.Cut(e.treeCount(), " of "); some {
-		return "Found  " + found
-	}
-	return "Hierarchy  " + fmt.Sprint(len(e.nodes))
-}
-
-// treeCount is how many objects the scene has, or the search found.
-func (e *studio) treeCount() string {
-	if found := e.finder(); found != nil {
-		n := 0
-		for i := range e.nodes {
-			if found(i) {
-				n++
-			}
-		}
-		return fmt.Sprintf("%d of %d", n, len(e.nodes))
-	}
-	return fmt.Sprint(len(e.nodes))
-}
-
 // sortSiblings applies the order that a scene may give to what stands under
 // the same object, or at the top level. New objects come last there.
-func (e *studio) sortSiblings(children map[int][]int) {
+func (e *studio) sortSiblings(children [][]int) {
 	st := e.store()
 	if e.play != nil && e.program == nil && e.scene != nil {
 		// Play leaves out what only Studio needs, such as this order.
@@ -687,16 +763,23 @@ func (e *studio) sortSiblings(children map[int][]int) {
 			st = doc
 		}
 	}
-	for p, list := range children {
-		keys := make(map[int]string, len(list))
-		ordered := p < 0
+	var keys []string
+	for bucket, list := range children {
+		if len(list) < 2 {
+			continue
+		}
+		if keys == nil {
+			keys = make([]string, len(e.nodes))
+		}
+		root := bucket == 0
+		ordered := root
 		for _, i := range list {
 			var key *world.SiblingOrder
 			if obj, ok := st.Lookup(e.nodes[i].id); ok {
 				key, _ = st.Get(obj, world.SiblingOrderComponentID).(*world.SiblingOrder)
 			}
 			ordered = ordered || key != nil && key.Key != 0
-			keys[i] = document.OrderKey(e.nodes[i].id, key, p < 0)
+			keys[i] = document.OrderKey(e.nodes[i].id, key, root)
 		}
 		if ordered {
 			slices.SortStableFunc(list, func(a, b int) int { return strings.Compare(keys[a], keys[b]) })

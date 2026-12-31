@@ -79,3 +79,76 @@ func BenchmarkStateCopy10k(b *testing.B) {
 		c.Take(s, core.SnapshotPersist)
 	}
 }
+
+// BenchmarkSceneReads visits stable IDs spread across different archetypes.
+// Name is sparse, Transform is present on every entity, Body is game defined.
+func BenchmarkSceneReads(b *testing.B) {
+	s := benchStore(b, 10_000)
+	for i := 0; i < s.Len(); i += 2 {
+		p, err := s.Add(s.At(i), cw.NameComponentID)
+		if err != nil {
+			b.Fatal(err)
+		}
+		p.(*cw.Name).Text = core.MustText("Box")
+	}
+	for _, tc := range []struct {
+		name string
+		id   core.ComponentID
+		want int
+	}{
+		{"name", cw.NameComponentID, 5000},
+		{"pose", cw.TransformComponentID, 10000},
+		{"body", worldtest.BodyComponentID, 10000},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				got := 0
+				for i := range s.Len() {
+					if s.Get(s.At(i), tc.id) != nil {
+						got++
+					}
+				}
+				if got != tc.want {
+					b.Fatalf("got %d, want %d", got, tc.want)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkWorldTransform measures the live path before propagation, when
+// the last computed global pose may be stale.
+func BenchmarkWorldTransform(b *testing.B) {
+	s := store.NewStore(worldtest.NewTypes())
+	var chain [16]cw.Entity
+	for i := range chain {
+		e, err := s.Spawn(worldtest.ID(i))
+		if err != nil {
+			b.Fatal(err)
+		}
+		chain[i] = e
+		if _, err := s.Add(e, cw.TransformComponentID); err != nil {
+			b.Fatal(err)
+		}
+		if i > 0 {
+			p, err := s.Add(e, cw.ParentComponentID)
+			if err != nil {
+				b.Fatal(err)
+			}
+			p.(*cw.Parent).Entity = worldtest.ID(i - 1)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		level int
+	}{{"root", 0}, {"child", 1}, {"four", 3}, {"sixteen", 15}} {
+		b.Run(tc.name, func(b *testing.B) {
+			e := chain[tc.level]
+			for b.Loop() {
+				if _, ok := cw.WorldTransform(s, e); !ok {
+					b.Fatal("missing transform")
+				}
+			}
+		})
+	}
+}
