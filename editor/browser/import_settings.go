@@ -3,6 +3,7 @@ package browser
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -19,8 +20,9 @@ import (
 // ImportSettings is what the sidecar of a source tells its importer. Values
 // hold JSON; a missing one has the importer's default.
 type ImportSettings struct {
-	Values  map[string]jsontext.Value
-	sidecar []byte // as it was read
+	Values   map[string]jsontext.Value
+	sidecar  []byte    // as it was read
+	reviewed *[32]byte // source version shown in the part review
 }
 
 // Changed reports whether both would import a source in another way.
@@ -70,9 +72,15 @@ func Reimport(ctx context.Context, root *os.Root, item Item, old ImportSettings,
 	if err != nil {
 		return now, nil, err
 	}
+	if len(side) > 1<<20 {
+		return now, nil, fmt.Errorf("%s.meta: %w", item.Path, assets.ErrLimit)
+	}
 	data, err := read(root, item.Path, assets.DefaultLimits().MaxFileBytes)
 	if err != nil {
 		return now, nil, err
+	}
+	if old.reviewed != nil && sha256.Sum256(data) != *old.reviewed {
+		return now, nil, fmt.Errorf("%s: %w", item.Path, document.ErrExternal)
 	}
 	if _, warnings, err = decodeWarn(ctx, root, imp, item.Path, m, data); err != nil {
 		return now, nil, err
@@ -84,11 +92,20 @@ func Reimport(ctx context.Context, root *os.Root, item Item, old ImportSettings,
 	defer dir.Close()
 	base := path.Base(item.Path) + bake.MetaExt
 	err = materialfile.Publish(ctx, dir, base, side, func() (bool, error) {
+		if old.reviewed != nil {
+			current, err := digest(dir, path.Base(item.Path))
+			if err != nil {
+				return false, err
+			}
+			if current != *old.reviewed {
+				return false, fmt.Errorf("%s: %w", item.Path, document.ErrExternal)
+			}
+		}
 		have, err := read(dir, base, 1<<20)
 		if err == nil && !bytes.Equal(have, old.sidecar) {
 			err = fmt.Errorf("%s: %w", item.Path+bake.MetaExt, document.ErrExternal)
 		}
 		return true, err
 	})
-	return ImportSettings{values, side}, warnings, err
+	return ImportSettings{Values: values, sidecar: side, reviewed: old.reviewed}, warnings, err
 }
