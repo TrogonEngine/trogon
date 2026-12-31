@@ -14,6 +14,7 @@ func flowCommands() []command {
 		{id: "code.rescan", label: "Refresh Go components", group: "File", where: inScene, run: func(e *studio) { e.refreshComponents(true) }, off: (*studio).canNewComponent},
 		{id: "code.placement", label: "Lua placement tools", group: "File", where: inScene, run: (*studio).placementTools, off: (*studio).canPlaceScript},
 		{id: "code.workspaces", label: "Extension workspaces", group: "File", where: inScene, run: (*studio).chooseWorkspace, off: (*studio).canOpenWorkspace},
+		{id: "material.response", label: "Material response", group: "Edit", where: inScene, run: (*studio).editResponse, off: (*studio).canEditResponse},
 		{id: "animation.object", label: "Animate object", group: "Edit", where: inScene, run: func(e *studio) {
 			if _, err := e.newEntityClip(); err != nil {
 				e.fail(err)
