@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trogon Gameplay"
+  short_description: "Build deterministic game rules, AI and physics"
+  default_prompt: "Use $trogon-gameplay to add a pressure plate that opens a gate and test it headlessly."
