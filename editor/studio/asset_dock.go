@@ -701,7 +701,7 @@ func (e *studio) fileMenu(at image.Point) {
 		}
 		add("favorite", label, false, func() { e.toggleFavourites(picks) })
 	}
-	if _, ok := ui.item(ui.file); ok && len(picks) == 1 {
+	if item, ok := ui.item(ui.file); ok && len(picks) == 1 {
 		switch kindOf(ui.file) {
 		case materialKind:
 			add("settings", "Edit", busy, e.editMaterial)
@@ -716,6 +716,9 @@ func (e *studio) fileMenu(at image.Point) {
 		}
 		if e.hasImportSettings() {
 			add("import-asset", "Import settings", busy, e.openImportSettings)
+		}
+		if !item.ID.IsZero() {
+			add("text", "Asset metadata", busy, e.editMetadata)
 		}
 		add("hierarchy", "See what uses it", busy, e.showLinks)
 		favourite()
