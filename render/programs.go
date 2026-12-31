@@ -17,6 +17,7 @@ const (
 	depthShader         = "god3.depth"
 	depthMaskShader     = "god3.depth_mask"
 	shadowShader        = "god3.shadow"
+	packedShadowShader  = "god3.shadow.packed"
 	shadowMask          = "god3.shadow_mask"
 	shadowClear         = "god3.shadow_clear"
 	ssaoShader          = "god3.ssao"
@@ -281,6 +282,7 @@ func builtinPrograms() []builtinProgram {
 		{depthShader, "depth.wgsl", "vs_main", "", meshGroups, true, nil},
 		{depthMaskShader, "depth.wgsl", "vs_main", "fs_mask", meshGroups, true, nil},
 		{shadowShader, "shadow.wgsl", "vs_main", "", shadowGroups, true, nil},
+		{packedShadowShader, "shadow_packed.wgsl", "vs_main", "", shadowGroups, false, nil},
 		{shadowMask, "shadow.wgsl", "vs_main", "fs_mask", shadowGroups, true, []string{"CABLE"}},
 		{shadowClear, "shadow_clear.wgsl", "vs_main", "", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.frame, l.shadowPass}

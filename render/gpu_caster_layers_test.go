@@ -94,6 +94,7 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 			}
 		}
 	}
+	largeStart := len(p.Instances)
 	mesh := s.mesh(shapes.CubeMesh())
 	for range gpuCasterMinBatch {
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Color: white, Transform: mgl32.Translate3D(500, 6, 0)})
@@ -104,6 +105,9 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 	var previous []byte
 	for _, x := range []float32{-1.45, 1.45, 500} {
 		p.Instances[1].Transform = mgl32.Translate3D(x, 6, 0).Mul4(mgl32.Scale3D(.13, .13, .13))
+		if counted {
+			p.Instances[largeStart].Transform = mgl32.Translate3D(-x, 6, .4).Mul4(mgl32.Scale3D(.25, .2, .15))
+		}
 		s.r.gpuCasters.layers.failed = false
 		p.Frame++
 		got := s.draw().Pix
@@ -111,6 +115,9 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 			t.Fatalf("missing layer dispatch: %+v", st)
 		}
 		if counted {
+			if len(s.r.packedShadows.large) != 1 || s.r.packedShadows.large[0].baseVertex == 0 {
+				t.Fatalf("large batch missing from packed geometry: %v", s.r.packedShadows.large)
+			}
 			if st := s.r.GPUShadowStats(); st.PackedCandidates != 271 || st.PackedGroups != 2 {
 				t.Fatalf("counted path inactive: %+v", st)
 			}

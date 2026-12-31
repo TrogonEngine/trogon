@@ -59,7 +59,7 @@ fn shadow_batch(job: CasterBlock, lane: u32, vp: mat4x4<f32>, reach: vec4<f32>,
         atomicStore(&caster_args[a], job.draw.x);
         atomicStore(&caster_args[a+1u], count);
         atomicStore(&caster_args[a+2u], job.draw.y);
-        atomicStore(&caster_args[a+3u], 0u);
+        atomicStore(&caster_args[a+3u], job.draw.w);
         atomicStore(&caster_args[a+4u], first_instance);
     }
 }

@@ -8,13 +8,14 @@ import (
 )
 
 // A second, bounded copy of rigid meshes permits one vertex/index binding
-// for all rigid shadow draws in the same depth pipeline. The individual mesh buffers still serve
-// material, motion, ray and readback paths. Units are whole vertex strides.
+// for solid shadow draws. Keep the full vertices for material, motion,
+// ray and readback paths. The free list counts position strides.
 const (
-	shadowPackBytes   = 32 << 20
-	shadowPackLimit   = 512 << 10
-	packedLanes       = 256
-	packedExtraBlocks = 4096
+	shadowPositionStride = 3 * 4
+	shadowPackBytes      = 32 << 20
+	shadowPackLimit      = 512 << 10
+	packedLanes          = 256
+	packedExtraBlocks    = 4096
 )
 
 type shadowMeshRange struct {
@@ -27,9 +28,11 @@ type shadowPack struct {
 	geometry  gfx.BufferID
 	free      []shadowMeshRange
 	remaining []int
-	buckets   []packBucket
+	pipe      gfx.PipelineID
+	positions []byte
+	records   []gpuCasterBlock
+	large     []packedBatch
 	headers   []gpuCasterBlock
-	used      int
 }
 
 func (s *shadowPack) init(r *Renderer) bool {
@@ -45,32 +48,45 @@ func (s *shadowPack) init(r *Renderer) bool {
 		return false
 	}
 	s.geometry = id
-	s.free = []shadowMeshRange{{size: shadowPackBytes / meshVertexStride}}
+	s.free = []shadowMeshRange{{size: shadowPackBytes / shadowPositionStride}}
 	return true
 }
 
 // Additional uploads are restricted to synchronous mesh publication. Keep
 // the byte budget of streamed uploads and the dynamic mesh lifetime intact.
 func (s *shadowPack) add(r *Renderer, u *MeshUpload, m *mesh) {
-	if !s.enabled || u.offset != 0 || m.dynamic || m.morphs != nil || m.joints != 0 || m.extra || m.cut {
+	if !s.enabled || u.offset != 0 || m.dynamic || m.morphs != nil || m.joints != 0 || m.cut {
 		return
+	}
+	stride := meshVertexStride
+	if m.extra {
+		stride = extraStride
 	}
 	v, i := u.vertices, u.indices
-	if len(v) == 0 || len(i) == 0 || len(v) > shadowPackLimit || len(i) > shadowPackLimit-len(v) || !s.init(r) {
+	if len(v) == 0 || len(v)%stride != 0 || len(i) == 0 {
 		return
 	}
-	size := uint32((len(v) + len(i) + meshVertexStride - 1) / meshVertexStride)
+	n := len(v) / stride * shadowPositionStride
+	if n > shadowPackLimit || len(i) > shadowPackLimit-n || !s.init(r) {
+		return
+	}
+	size := uint32((n + len(i) + shadowPositionStride - 1) / shadowPositionStride)
 	for j, f := range s.free {
 		if size > f.size {
 			continue
 		}
-		offset := uint64(f.start) * meshVertexStride
-		// Failed writes have no readers. Leave the range free, with the
-		// mesh's normal buffers still valid for all draws.
-		if r.dev.WriteBuffer(s.geometry, offset, v) != nil || r.dev.WriteBuffer(s.geometry, offset+uint64(len(v)), i) != nil {
+		// Both rigid layouts start with three float32 position components.
+		// Copy their bits once at publication, with no unpacking per frame.
+		s.positions = slices.Grow(s.positions[:0], n)[:n]
+		for at := 0; at < n; at += shadowPositionStride {
+			copy(s.positions[at:at+shadowPositionStride], v[:shadowPositionStride])
+			v = v[stride:]
+		}
+		offset := uint64(f.start) * shadowPositionStride
+		if r.dev.WriteBuffer(s.geometry, offset, s.positions) != nil || r.dev.WriteBuffer(s.geometry, offset+uint64(n), i) != nil {
 			return
 		}
-		m.packed = shadowMeshRange{start: f.start, size: size, firstIndex: uint32(offset+uint64(len(v))) / 4}
+		m.packed = shadowMeshRange{start: f.start, size: size, firstIndex: uint32(offset+uint64(n)) / 4}
 		f.start += size
 		f.size -= size
 		if f.size == 0 {
@@ -111,102 +127,84 @@ func (s *shadowPack) close(r *Renderer) {
 	*s = shadowPack{}
 }
 
-type packBucket struct {
-	pipe    gfx.PipelineID
-	records []gpuCasterBlock
+func packedShadowKey() gfx.PipelineKey {
+	key := shadowKey(false)
+	key.Shader = packedShadowShader
+	return key
 }
 
-// prepare partitions solid draws by depth pipeline once per frame.
-// A zero result leaves the original depth list intact for all pages.
-// Each group reserves a full record for the count so the next group
-// and the next row stay on the original 20-byte stride.
+type packedBatch struct {
+	slot, firstIndex, baseVertex uint32
+}
+
+// Small batches emit one indexed command per visible instance. Large
+// batches keep their instancing and existing cooperative compaction.
+// One dispatch prepares both, with no readback between lights.
 func (s *shadowPack) prepare(r *Renderer) uint32 {
 	stream := &r.gpuCasters
 	if !s.enabled || s.geometry == 0 || r.shadowCache.customShader {
 		return 0
 	}
 	room := min(packedExtraBlocks, len(stream.blockData)/gpuCasterBlockSize-int(stream.active))
-	if room < packedLanes {
+	if room < packedLanes || int(stream.active) > room {
 		return 0
 	}
+	pipe, ok, _ := r.ready(packedShadowKey())
+	if !ok {
+		return 0
+	}
+	s.pipe = pipe
 	s.remaining = s.remaining[:0]
-	s.used = 0
-	size := 0
+	s.records = s.records[:0]
+	s.large = s.large[:0]
 	for i, b := range r.depthBatches {
-		if b.casterSlot != 0 || b.cameraSlot != 0 || b.fading || b.morphed || b.count == 0 ||
-			b.count >= casterLanes || (r.shadowRanges.active && r.shadowRanges.draws[i].Count != 0) {
+		if b.cameraSlot != 0 || b.fading || b.morphed || b.count == 0 || (r.shadowRanges.active && r.shadowRanges.draws[i].Count != 0) {
 			s.remaining = append(s.remaining, i)
 			continue
 		}
 		mat, m, ok := r.batchObjects(b)
-		if !ok || mat.noCast || mat.margin != 0 || mat.glass != nil || m.packed.size == 0 {
+		if !ok || mat.noCast || mat.margin != 0 || mat.glass != nil || m.packed.size == 0 || mat.casterKey(false) != shadowKey(false) {
 			s.remaining = append(s.remaining, i)
 			continue
 		}
-		key := r.meshKey(m, mat.casterKey(false), b)
-		if key.Shader != shadowShader {
-			s.remaining = append(s.remaining, i)
-			continue
-		}
-		pipe, ok, _ := r.ready(key)
-		if !ok {
-			s.remaining = append(s.remaining, i)
-			continue
-		}
-		k := 0
-		for k < s.used && s.buckets[k].pipe != pipe {
-			k++
-		}
-		if k == s.used {
-			if k == len(s.buckets) {
-				s.buckets = append(s.buckets, packBucket{})
-			}
-			bucket := &s.buckets[k]
-			bucket.pipe = pipe
-			bucket.records = bucket.records[:0]
-			s.used++
-		}
-		bucket := &s.buckets[k]
 		index := batchRange(b, m)
+		first := index.First + m.packed.firstIndex
+		if b.casterSlot != 0 {
+			s.large = append(s.large, packedBatch{b.casterSlot - 1, first, m.packed.start})
+			continue
+		}
+		if b.count >= casterLanes {
+			s.remaining = append(s.remaining, i)
+			continue
+		}
+		if int(b.count) > room-len(s.records) {
+			return 0
+		}
 		for slot := b.first; slot < b.first+b.count; slot++ {
-			if len(bucket.records)%packedLanes == 0 {
-				size++
-			}
-			size++
-			if size > room {
-				return 0
-			}
 			bound := r.spheres[r.order[slot]]
-			record := gpuCasterBlock{
+			s.records = append(s.records, gpuCasterBlock{
 				Span: [4]uint32{math.Float32bits(bound[0]), math.Float32bits(bound[1]), math.Float32bits(bound[2]), math.Float32bits(bound[3])},
-				Draw: [4]uint32{index.Count + b.extraIndices, index.First + m.packed.firstIndex, m.packed.start, slot},
-			}
-			bucket.records = append(bucket.records, record)
+				Draw: [4]uint32{index.Count + b.extraIndices, first, m.packed.start, slot},
+			})
 		}
 	}
-	if size < packedLanes {
+	n := uint32(len(s.records))
+	groups := (n + packedLanes - 1) / packedLanes
+	size := n + groups
+	if size < packedLanes || size+stream.active > uint32(room) || uint64(stream.active+groups) > r.limits.MaxComputeWorkgroupsPerDimension {
 		return 0
 	}
 	s.headers = s.headers[:0]
-	offset := uint32(0)
-	for k := range s.used {
-		bucket := &s.buckets[k]
-		for remaining := len(bucket.records); remaining > 0; remaining -= packedLanes {
-			count := uint32(min(remaining, packedLanes))
-			arg := stream.active + offset + uint32(len(s.headers))
-			s.headers = append(s.headers, gpuCasterBlock{Span: [4]uint32{offset, count, arg, 0}})
-			offset += count
-		}
+	for offset := uint32(0); offset < n; offset += packedLanes {
+		count := min(n-offset, uint32(packedLanes))
+		arg := stream.active + offset + uint32(len(s.headers))
+		s.headers = append(s.headers, gpuCasterBlock{Span: [4]uint32{offset, count, arg, 0}})
 	}
-	if uint64(stream.active)+uint64(len(s.headers)) > r.limits.MaxComputeWorkgroupsPerDimension {
-		return 0
-	}
-	return uint32(size)
+	// Reserve a private copy of the large jobs. Per-layer fallbacks
+	// still use the original mesh buffers and their unmodified ranges.
+	return size + stream.active
 }
 
-// The first stream.active records are the existing large batches. Append
-// group headers followed by bounds and draw ranges. The dispatch's X
-// coordinate selects the batch or header and Y selects the page.
 func (s *shadowPack) upload(r *Renderer) error {
 	stream := &r.gpuCasters
 	start := int(stream.active) * gpuCasterBlockSize
@@ -217,35 +215,40 @@ func (s *shadowPack) upload(r *Renderer) error {
 		job.Encode(data)
 		data = data[gpuCasterBlockSize:]
 	}
-	for k := range s.used {
-		stream.stats.PackedCandidates += uint32(len(s.buckets[k].records))
-		for _, rec := range s.buckets[k].records {
-			rec.Encode(data)
-			data = data[gpuCasterBlockSize:]
-		}
+	for _, rec := range s.records {
+		rec.Encode(data)
+		data = data[gpuCasterBlockSize:]
 	}
+	// Place the packed large draws after the counted lists. Preserve
+	// the original span and output instance prefix in each GPU job.
+	copy(data[:start], stream.blockData[:start])
+	first := base + uint32(len(s.records))
+	for i, b := range s.large {
+		job := data[int(b.slot)*gpuCasterBlockSize:]
+		putU32(job[12:], first+uint32(i))
+		putU32(job[20:], b.firstIndex)
+		putU32(job[28:], b.baseVertex)
+	}
+	end := len(stream.blockData) - len(data) + start
+	stream.stats.PackedCandidates += uint32(len(s.records))
 	stream.stats.PackedGroups = uint32(len(s.headers))
-	return r.dev.WriteBuffer(stream.blocks, uint64(start), stream.blockData[start:len(stream.blockData)-len(data)])
+	return r.dev.WriteBuffer(stream.blocks, uint64(start), stream.blockData[start:end])
 }
 
 func (s *shadowPack) draw(r *Renderer, layer int) {
 	g := &r.gpuCasters.layers
 	c := &r.cmds
 	row := (g.rows[layer] - 1) * (r.gpuCasters.active + g.extra)
-	j := 0
-	for k := range s.used {
-		bucket := &s.buckets[k]
-		c.SetPipeline(bucket.pipe)
-		c.SetBindGroup(2, r.defMat.group)
-		if k == 0 {
-			c.SetVertexBuffer(0, s.geometry, 0)
-			c.SetIndexBuffer(s.geometry, gfx.IndexUint32, 0)
-			c.SetVertexBuffer(1, r.instBuf, 0)
-		}
-		for left := len(bucket.records); left > 0; left -= packedLanes {
-			h := s.headers[j].Span
-			c.MultiDrawIndexedIndirectCount(g.args, uint64(row+h[2])*casterDrawBytes, h[1])
-			j++
-		}
+	c.SetPipeline(s.pipe)
+	c.SetBindGroup(2, r.defMat.group)
+	c.SetVertexBuffer(0, s.geometry, 0)
+	c.SetIndexBuffer(s.geometry, gfx.IndexUint32, 0)
+	c.SetVertexBuffer(1, r.instBuf, 0)
+	for _, h := range s.headers {
+		c.MultiDrawIndexedIndirectCount(g.args, uint64(row+h.Span[2])*casterDrawBytes, h.Span[1])
+	}
+	if len(s.large) != 0 {
+		c.SetVertexBuffer(1, g.out, 0)
+		c.MultiDrawIndexedIndirect(g.args, uint64(row+g.extra)*casterDrawBytes, uint32(len(s.large)))
 	}
 }

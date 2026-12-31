@@ -19,7 +19,10 @@ struct CasterLayers {
 @compute @workgroup_size(256)
 fn cs_shadow_layers(@builtin(workgroup_id) group_id: vec3<u32>,
                     @builtin(local_invocation_index) lane: u32) {
-    let job = caster_blocks[group_id.x];
+    // With packed geometry, the large jobs at the end of the table
+    // carry offsets into the common mesh. Otherwise the offset is zero.
+    let large_offset = layers.strides.y - layers.strides.w;
+    let job = caster_blocks[select(group_id.x, group_id.x + large_offset, group_id.x < layers.strides.w)];
     let row = group_id.y;
     let view = layers.views[row];
     // Additional groups compact small rigid shadow draws into a count

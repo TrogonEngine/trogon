@@ -765,6 +765,12 @@ func (r *Renderer) init() error {
 			VertexEntry: b.vertex, FragmentEntry: b.fragment, BindGroupLayouts: b.groups(&r.lay)}
 		if b.mesh {
 			p.VertexLayouts = meshLayouts(b.name, programLayout(b.name), false)
+		} else if b.name == packedShadowShader {
+			v := meshVertexLayout()
+			v[0].Stride = shadowPositionStride
+			v[0].Attributes = v[0].Attributes[:1]
+			v[1].Attributes = v[1].Attributes[:4]
+			p.VertexLayouts = [][]gfx.VertexBufferLayout{v}
 		} else if b.name == decalShader {
 			p.VertexLayouts = [][]gfx.VertexBufferLayout{decalLayout()}
 		} else if b.name == portalShader || b.name == portalDepthShader || b.name == portalMotionShader || b.name == portalFocusShader {
@@ -970,6 +976,9 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 	}
 	if r.cfg.OrderIndependentTransparency {
 		keys = append(keys, r.sceneKey(opticalKey(), false))
+	}
+	if r.packedShadows.enabled {
+		keys = append(keys, packedShadowKey())
 	}
 	if r.cfg.VirtualShadows || r.cfg.VirtualSunShadows || r.cfg.GPUShadowInvalidation {
 		keys = append(keys, shadowClearKey())

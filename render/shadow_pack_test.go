@@ -1,9 +1,12 @@
 package render
 
 import (
+	"bytes"
+	"encoding/binary"
 	"slices"
 	"testing"
 
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/null"
 )
 
@@ -42,17 +45,83 @@ func TestShadowPackRecovery(t *testing.T) {
 	}
 	u.offset = 0
 	p.add(r, &u, &m)
-	if m.packed.firstIndex != meshVertexStride/4 || m.packed.size != 2 {
+	if m.packed.firstIndex != shadowPositionStride/4 || m.packed.size != 2 {
 		t.Fatalf("first range: %+v", m.packed)
 	}
 	var other mesh
 	p.add(r, &u, &other)
-	if other.packed.start != 2 || other.packed.firstIndex != 3*meshVertexStride/4 {
+	if other.packed.start != 2 || other.packed.firstIndex != 3*shadowPositionStride/4 {
 		t.Fatalf("next range: %+v", other.packed)
 	}
 	p.remove(m.packed)
 	p.remove(other.packed)
-	if !slices.Equal(p.free, []shadowMeshRange{{size: shadowPackBytes / meshVertexStride}}) {
+	if !slices.Equal(p.free, []shadowMeshRange{{size: shadowPackBytes / shadowPositionStride}}) {
 		t.Fatalf("leaked geometry: %+v", p.free)
+	}
+}
+
+func TestShadowPackPositionBits(t *testing.T) {
+	d := null.New(null.Config{})
+	defer d.Close()
+	r := &Renderer{dev: d, cfg: Config{VRAMBudget: shadowPackBytes}}
+	p := shadowPack{enabled: true}
+	for _, stride := range []int{meshVertexStride, extraStride} {
+		m := mesh{extra: stride == extraStride}
+		src := make([]byte, 3*stride)
+		for i := range src {
+			src[i] = byte(i + 1)
+		}
+		expected := []byte{}
+		for i := range 3 {
+			expected = append(expected, src[i*stride:i*stride+shadowPositionStride]...)
+		}
+		p.add(r, &MeshUpload{vertices: src, indices: make([]byte, 12)}, &m)
+		if !bytes.Equal(p.positions, expected) || m.packed.size != 4 || m.packed.firstIndex != (m.packed.start+3)*shadowPositionStride/4 {
+			t.Fatalf("stride %d: packed range %+v, bytes %x", stride, m.packed, p.positions)
+		}
+	}
+	bad := mesh{extra: true}
+	p.add(r, &MeshUpload{vertices: make([]byte, meshVertexStride), indices: make([]byte, 12)}, &bad)
+	if bad.packed.size != 0 {
+		t.Fatal("incomplete extra vertex was accepted")
+	}
+}
+
+func TestShadowPackLargeJobs(t *testing.T) {
+	d := null.New(null.Config{})
+	defer d.Close()
+	r := &Renderer{dev: d}
+	s := &r.gpuCasters
+	s.active = 3
+	const words = 3 + 1 + 2 + 3 // original jobs, header, small records, private jobs
+	s.blockData = make([]byte, words*gpuCasterBlockSize)
+	id, err := d.CreateBuffer(&gfx.BufferDesc{Size: uint64(len(s.blockData)), Usage: gfx.BufferStorage | gfx.BufferCopyDst})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.blocks = id
+	for i := range s.active {
+		job := gpuCasterBlock{Span: [4]uint32{10 + i, 64, 10 + i, i}, Draw: [4]uint32{30, 60 + i, 64 * i, 0}}
+		job.Encode(s.blockData[int(i)*gpuCasterBlockSize:])
+	}
+	original := bytes.Clone(s.blockData[:3*gpuCasterBlockSize])
+	p := shadowPack{headers: []gpuCasterBlock{{Span: [4]uint32{0, 2, 3, 0}}}, records: make([]gpuCasterBlock, 2),
+		large: []packedBatch{{0, 320, 41}, {2, 720, 99}}}
+	if err := p.upload(r); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(original, s.blockData[:len(original)]) {
+		t.Fatal("serial jobs changed")
+	}
+	cloned := s.blockData[6*gpuCasterBlockSize:]
+	if !bytes.Equal(cloned[gpuCasterBlockSize:2*gpuCasterBlockSize], original[gpuCasterBlockSize:2*gpuCasterBlockSize]) {
+		t.Fatal("unpacked job changed")
+	}
+	for i, b := range p.large {
+		data := cloned[int(b.slot)*gpuCasterBlockSize:]
+		get := func(index int) uint32 { return binary.LittleEndian.Uint32(data[index*4:]) }
+		if get(3) != 6+uint32(i) || get(5) != b.firstIndex || get(6) != 64*b.slot || get(7) != b.baseVertex {
+			t.Fatalf("packed job %d: %x", i, data[:gpuCasterBlockSize])
+		}
 	}
 }
