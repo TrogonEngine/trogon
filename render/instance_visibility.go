@@ -95,10 +95,15 @@ func instanceBounds(t *mgl32.Mat4, c mgl32.Vec3) (cx, cy, cz, scale float32) {
 	// Squared lengths have nonnegative IEEE encodings. Unsigned order
 	// agrees with float order here and either sign of NaN sorts above +Inf.
 	longest := max(math.Float32bits(x), math.Float32bits(y), math.Float32bits(z))
-	return t[0]*c[0] + t[4]*c[1] + t[8]*c[2] + t[12],
-		t[1]*c[0] + t[5]*c[1] + t[9]*c[2] + t[13],
-		t[2]*c[0] + t[6]*c[1] + t[10]*c[2] + t[14],
-		float32(math.Sqrt(float64(math.Float32frombits(longest))))
+	cx, cy, cz = linearCenter(t, c)
+	return cx + t[12], cy + t[13], cz + t[14], float32(math.Sqrt(float64(math.Float32frombits(longest))))
+}
+
+// linearCenter omits translation, which can vary across a rigid run.
+func linearCenter(t *mgl32.Mat4, c mgl32.Vec3) (float32, float32, float32) {
+	return t[0]*c[0] + t[4]*c[1] + t[8]*c[2],
+		t[1]*c[0] + t[5]*c[1] + t[9]*c[2],
+		t[2]*c[0] + t[6]*c[1] + t[10]*c[2]
 }
 
 // translate expresses the camera planes in the local space of a placement.
