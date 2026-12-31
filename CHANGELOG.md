@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.7.1 - 2026-12-31
+
+### Performance
+
+- perf(render): reuse visibility work and draw groups for translated rigid instances ([#251](https://github.com/TrogonEngine/trogon/pull/251))
+- perf(engine): accelerate entity search, transform updates and physics contacts ([#248](https://github.com/TrogonEngine/trogon/pull/248))
+
+### Changed
+
+- Fix Windows preview reloads, shader generation and rendering tests ([#252](https://github.com/TrogonEngine/trogon/pull/252))
+- Show the Faultlight cave flythrough in the README ([#250](https://github.com/TrogonEngine/trogon/pull/250))
+- Improve engine performance, rendering, Studio previews and MCP playtests ([#249](https://github.com/TrogonEngine/trogon/pull/249))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.7.0...v0.7.1)
+
 ## v0.7.0 - 2026-12-30
 
 ### Breaking changes
