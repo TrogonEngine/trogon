@@ -45,6 +45,7 @@ import (
 	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 func init() { runtime.LockOSThread() } // the window belongs to the main thread
@@ -230,7 +231,18 @@ func compose(root, scene string, guid contract.GUID, s project.Settings, source 
 	plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(graphics),
 		store.NewPlugin(), types{}, assets.NewPlugin(assets.Config{Source: source}), physics.NewPlugin(), g.view,
 		gameplay.Plugin{Before: []string{scripting.UpdateSystem}}, entity.Plugin{}, scripting.NewPlugin(), g)
-	return g, core.NewApp(append(plugins, rules...)...), nil
+	return g, core.NewApp(withTerrain(append(plugins, rules...))...), nil
+}
+
+// Studio can author terrain in any project. Keep the game's plugin when it
+// supplies one, including its own prop meshes and base landscape.
+func withTerrain(plugins []core.Plugin) []core.Plugin {
+	for _, p := range plugins {
+		if p != nil && p.ID() == terrain.ID {
+			return plugins
+		}
+	}
+	return append(plugins, terrain.NewPlugin(terrain.DefaultConfig()))
 }
 
 // types are the components of 2D maps that the physics plugin does not know.
