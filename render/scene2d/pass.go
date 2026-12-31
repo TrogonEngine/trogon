@@ -10,6 +10,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/go-gl/mathgl/mgl32"
+
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
@@ -25,14 +27,16 @@ var lightWGSL string
 //go:embed particle2d.wgsl
 var particleWGSL string
 
-// quadStride is one instance: a clip-space rectangle, an sRGB colour, the
-// rectangle in pixels and its relief.
-const quadStride = 100
+// quadStride includes the rectangle, tint, relief, atlas transform and
+// two additional vertex attributes for posed triangles.
+const quadStride = 132
 
 // Quad is a filled rectangle in a view's pixels, origin at the top left.
 // Its colour is sRGB, as an image stores it. Light, Height, Bevel and Shine
 // are the [Sprite]'s, with lengths in pixels.
 type Quad struct {
+	triangle                    [3]mgl32.Vec4
+	skinned                     bool
 	Art                         Art
 	Rect                        image.Rectangle
 	Color                       color.NRGBA
@@ -186,6 +190,8 @@ func Register(r gfx.Renderer) (*Pass, error) {
 			{Format: gfx.VertexFloat32x4, Offset: 64, Location: 4},
 			{Format: gfx.VertexFloat32x4, Offset: 80, Location: 5},
 			{Format: gfx.VertexFloat32, Offset: 96, Location: 6},
+			{Format: gfx.VertexFloat32x4, Offset: 100, Location: 7},
+			{Format: gfx.VertexFloat32x4, Offset: 116, Location: 8},
 		}}}},
 	})
 	if err == nil {
@@ -333,11 +339,15 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 		if c == (color.NRGBA{}) && q.Art.Texture != 0 {
 			c = color.NRGBA{255, 255, 255, 255}
 		}
-		p.data = appendFloats(p.data,
-			2*float32(r.Min.X)/w-1, 1-2*float32(r.Min.Y)/h, 2*float32(r.Max.X)/w-1, 1-2*float32(r.Max.Y)/h,
+		x0, y0, x1, y1, aspect := 2*float32(r.Min.X)/w-1, 1-2*float32(r.Min.Y)/h, 2*float32(r.Max.X)/w-1, 1-2*float32(r.Max.Y)/h, w/h
+		a, b, d := q.triangle[0], q.triangle[1], q.triangle[2]
+		if q.skinned {
+			x0, y0, x1, y1, aspect = 2*a[0]/w-1, 1-2*a[1]/h, 2*b[0]/w-1, 1-2*b[1]/h, -1
+		}
+		p.data = appendFloats(p.data, x0, y0, x1, y1,
 			float32(c.R)/255, float32(c.G)/255, float32(c.B)/255, float32(c.A)/255,
 			float32(r.Min.X), float32(r.Min.Y), float32(r.Max.X), float32(r.Max.Y),
-			q.Light, q.Bevel, q.Height, q.Shine, u, v, du, dv, float32(cs), float32(sn), w/h, normal, max(q.Glow, 0))
+			q.Light, q.Bevel, q.Height, q.Shine, u, v, du, dv, float32(cs), float32(sn), aspect, normal, max(q.Glow, 0), a[2], a[3], b[2], b[3], 2*d[0]/w-1, 1-2*d[1]/h, d[2], d[3])
 	}
 	quads, err := p.write(&p.buf, ctx.ViewIndex*len(p.quads))
 	if err != nil {

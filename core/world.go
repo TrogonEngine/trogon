@@ -142,6 +142,7 @@ type hashSource struct {
 //
 //god3:scope
 type World struct {
+	scratch         scratchArena
 	app             *App
 	name            string
 	mode            WorldMode
@@ -354,6 +355,7 @@ func (w *World) Restarted() {
 		panic("core: cannot restart a world during command dispatch")
 	}
 	w.epoch.Add(1)
+	w.scratch.release()
 	b.dropped += uint64(len(b.queue))
 	clear(b.queue)
 	clear(b.cmdBuf)
@@ -545,6 +547,7 @@ func (a *App) CreateWorld(cfg WorldConfig) (*World, error) {
 		if err := h.Create(w); err != nil {
 			createErr := fmt.Errorf("core: create world %q: hook %q: %w", w.name, h.Owner, err)
 			w.alive = false
+			w.scratch.release()
 			return nil, errors.Join(createErr, a.runDestroyHooks(w, i))
 		}
 	}

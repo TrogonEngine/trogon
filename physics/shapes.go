@@ -3,6 +3,7 @@
 package physics
 
 import (
+	"math"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core/contracts/physics"
@@ -206,7 +207,19 @@ func closestBoxPoint(lp, d, half vec3) vec3 {
 		// bit for bit for every t the search could end on.
 		return madd(lp, d, 0)
 	}
-	f := func(t float32) float32 { x := madd(lp, d, t); return dist2Box(x, half) }
+	// Each axis starts inside its slab or moves away from it. No
+	// coordinate can get closer, even after rounding. The search prefers
+	// t=0 on ties. Do not mirror this test at t=1, which loses ties.
+	if startsClosest(lp[0], d[0], half[0]) && startsClosest(lp[1], d[1], half[1]) &&
+		startsClosest(lp[2], d[2], half[2]) && finite3(d) {
+		return madd(lp, d, 0)
+	}
+	f := func(t float32) float32 {
+		x := slabGap(lp[0]+float32(d[0]*t), half[0])
+		y := slabGap(lp[1]+float32(d[1]*t), half[1])
+		z := slabGap(lp[2]+float32(d[2]*t), half[2])
+		return float32(x*x) + float32(y*y) + float32(z*z)
+	}
 	lo, hi := float32(0), float32(1)
 	const g = 0.618034
 	m1, m2 := hi-float32(g*(hi-lo)), lo+float32(g*(hi-lo))
@@ -223,13 +236,28 @@ func closestBoxPoint(lp, d, half vec3) vec3 {
 		}
 	}
 	t := (lo + hi) / 2
-	if f(0) <= f(t) {
-		t = 0
+	best := f(t)
+	if first := f(0); first <= best {
+		t, best = 0, first
 	}
-	if f(1) < f(t) {
+	if f(1) < best {
 		t = 1
 	}
 	return madd(lp, d, t)
+}
+
+func startsClosest(p, d, half float32) bool {
+	return !(p > half && d < 0 || p < -half && d > 0)
+}
+
+// The distance to [-half, half] is the magnitude of x-clamp(x,-half,half).
+// Clear the sign bit before subtracting so only one face needs testing.
+func slabGap(x, half float32) float32 {
+	gap := math.Float32frombits(math.Float32bits(x)&0x7fffffff) - half
+	if gap < 0 {
+		return 0
+	}
+	return gap
 }
 
 // Boolean queries need neither a world-space normal nor a contact point.

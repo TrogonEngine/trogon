@@ -240,6 +240,19 @@ func reserveEntities(s Store, n int) {
 	}
 }
 
+// A loader can reserve all component columns in a single structural change.
+// Other stores use ordinary Spawn and let the field loader add missing types.
+type componentSpawner interface {
+	SpawnComponents(uuid.UUID, []*ComponentType) (Entity, error)
+}
+
+func spawnLoaded(s Store, id uuid.UUID, types []*ComponentType) (Entity, error) {
+	if batch, ok := s.(componentSpawner); ok {
+		return batch.SpawnComponents(id, types)
+	}
+	return s.Spawn(id)
+}
+
 // TypeSet is a set of component types: bit j%64 of word j/64 stands for the
 // j-th type of a store's [Types].
 type TypeSet [4]uint64
@@ -257,6 +270,21 @@ type Lister interface {
 	// List returns the i-th live entity in ascending stable-ID order, as
 	// [Store.At] does, its stable ID and the types of its components.
 	List(i int) (Entity, uuid.UUID, TypeSet)
+}
+
+// ListedReader can read a known-present component by its indices in List.
+// Callers must have seen bit j in List(i) and must not change membership
+// or register a type between listing the row and reading it.
+type ListedReader interface {
+	Lister
+	ListedComponent(i, j int) any
+}
+
+// EntityHasher lets a store walk its live rows directly. HashEntities feeds
+// each stable ID and its stored components in the order defined by HashStore.
+// HashStore feeds the spawn counter and entity count before calling it.
+type EntityHasher interface {
+	HashEntities(h *core.StateHasher)
 }
 
 // View is typed access to one component type in one store, built by [Read]
@@ -307,6 +335,10 @@ func HashStore(s Store, h *core.StateHasher) {
 	h.Uint64(s.SpawnCounter())
 	n := s.Len()
 	h.Uint64(uint64(n))
+	if direct, ok := s.(EntityHasher); ok {
+		direct.HashEntities(h)
+		return
+	}
 	types := s.Types()
 	rd := newComponentReader(s, core.HashedClasses)
 	for i := range n {
@@ -323,16 +355,18 @@ func HashStore(s Store, h *core.StateHasher) {
 
 // componentReader reads the components of a store that a use with a class
 // mask stores, like Store.Get, type by type in the order of its Types: what
-// hashing, saving and capturing do for every entity. It goes through
-// accessors resolved once when the store is a [Resolver], and only over the
-// types an entity has when it is a [Lister].
+// hashing, saving and capturing do for every entity. A [Lister] restricts
+// reads to present types. Read them directly with [ListedReader], through
+// accessors resolved once with [Resolver], or with Store.Get.
 type componentReader struct {
 	s      Store
 	types  *Types
 	mask   core.ClassMask
 	acc    [64]Accessor // by index in s.Types(); the rest through s.Get
 	n      int
-	lister Lister  // nil: try every type
+	lister Lister // nil: try every type
+	listed ListedReader
+	row    int
 	stored TypeSet // the types mask stores, with a lister
 	has    TypeSet // of those, the current entity's
 }
@@ -341,13 +375,14 @@ func newComponentReader(s Store, mask core.ClassMask) componentReader {
 	d := componentReader{s: s, types: s.Types(), mask: mask}
 	if l, ok := s.(Lister); ok && d.types.Len() <= MaxTypeSet {
 		d.lister = l
+		d.listed, _ = l.(ListedReader)
 		for j := range d.types.Len() {
 			if d.types.At(j).Stored(mask) {
 				d.stored.Add(j)
 			}
 		}
 	}
-	if r, ok := s.(Resolver); ok {
+	if r, ok := s.(Resolver); ok && d.listed == nil {
 		types := s.Types()
 		d.n = min(types.Len(), len(d.acc))
 		for j := range d.n {
@@ -363,7 +398,12 @@ func (d *componentReader) entity(i int) (Entity, uuid.UUID) {
 		e := d.s.At(i)
 		return e, d.s.ID(e)
 	}
+	d.row = i
 	e, id, has := d.lister.List(i)
+	if d.types.Len() <= 64 {
+		d.has[0] = has[0] & d.stored[0]
+		return e, id
+	}
 	for w := range has {
 		d.has[w] = has[w] & d.stored[w]
 	}
@@ -379,6 +419,12 @@ func (d *componentReader) next(j int) int {
 			j++
 		}
 		return j
+	}
+	if n <= 64 {
+		if rest := d.has[0] >> j; rest != 0 {
+			return j + bits.TrailingZeros64(rest)
+		}
+		return n
 	}
 	for w := j >> 6; w < len(d.has); w++ {
 		if rest := d.has[w] >> (j & 63); rest != 0 {
@@ -408,6 +454,9 @@ func (d *componentReader) count(e Entity) int {
 
 // get returns e's component of ct, the j-th of the store's types.
 func (d *componentReader) get(e Entity, j int, ct *ComponentType) any {
+	if d.listed != nil {
+		return d.listed.ListedComponent(d.row, j)
+	}
 	if j < d.n && d.acc[j] != nil {
 		return d.acc[j].Get(e)
 	}

@@ -21,5 +21,5 @@ fn fog_cover(dir: vec3<f32>, dist: f32) -> f32 {
 // fog_light is what thick fog sends to the camera along dir.
 fn fog_light(dir: vec3<f32>) -> vec3<f32> {
     let toward = max(dot(dir, -frame.sun_dir.xyz), 0.0);
-    return frame.fog_color.rgb + frame.sun_color.rgb * (frame.fog.w * pow(toward, 8.0));
+    return frame.fog_color.rgb + (frame.sun_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.y)) * (frame.fog.w * pow(toward, 8.0));
 }

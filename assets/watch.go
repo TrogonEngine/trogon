@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,7 +53,8 @@ type WatchConfig struct {
 // changed paths: relative to the root, with forward slashes, sorted and
 // without repeats. Hidden files and directories (a name starting with
 // '.'), editor backups ("~", ".swp", ".tmp") and vim's "4913" probe are
-// ignored; .meta files are not.
+// ignored by default. [Watcher.SetIncludeIgnored] can opt individual
+// paths into the watch. Ordinary .meta files are always visible.
 //
 // It is the one file-watcher goroutine of §5.5: [Watcher.Run] is a task
 // for a [core.TaskGroup] and calls the batch function on that task, so a
@@ -72,6 +72,17 @@ type Watcher struct {
 	ready     chan struct{}
 	readyOnce sync.Once
 	running   atomic.Bool
+
+	// Only Run touches include. Publish new filters through a single
+	// coalescing slot so a busy builder never blocks event delivery.
+	include  func(string, bool) bool
+	updateMu sync.Mutex
+	updates  chan watchUpdate
+}
+
+type watchUpdate struct {
+	include func(string, bool) bool
+	applied chan struct{}
 }
 
 // NewWatcher returns a watcher of root that calls onBatch with each batch.
@@ -89,7 +100,31 @@ func NewWatcher(root string, cfg WatchConfig, onBatch func(ctx context.Context, 
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Watcher{addWatch: (*fsnotify.Watcher).Add, root: root, dir: root, cfg: cfg, onBatch: onBatch, log: log, ready: make(chan struct{})}
+	return &Watcher{
+		addWatch: (*fsnotify.Watcher).Add, root: root, dir: root, cfg: cfg,
+		onBatch: onBatch, log: log, ready: make(chan struct{}), updates: make(chan watchUpdate, 1),
+	}
+}
+
+// SetIncludeIgnored allows selected exceptions to [Ignored]. Include
+// receives slash-separated paths relative to the root. For directories,
+// return true when they may contain a wanted file. Version-control
+// directories stay excluded. A nil function restores default filtering.
+//
+// The callback runs on the watcher task. The returned channel closes once
+// Run applies the filter or a newer filter replaces it. When waiting for
+// an update, also select on cancellation of the watcher task.
+func (w *Watcher) SetIncludeIgnored(include func(path string, isDir bool) bool) <-chan struct{} {
+	w.updateMu.Lock()
+	defer w.updateMu.Unlock()
+	select {
+	case old := <-w.updates:
+		close(old.applied)
+	default:
+	}
+	u := watchUpdate{include, make(chan struct{})}
+	w.updates <- u
+	return u.applied
 }
 
 // Batches returns the number of batches delivered.
@@ -102,16 +137,15 @@ func (w *Watcher) Polling() bool { return w.polling.Load() }
 // after it is seen.
 func (w *Watcher) Ready() <-chan struct{} { return w.ready }
 
-// Ignored reports whether the watcher skips the relative path p.
+// Ignored reports whether the watcher skips the relative path p by default.
 func Ignored(p string) bool {
 	for el := range strings.SplitSeq(p, "/") {
-		if strings.HasPrefix(el, ".") && el != "." {
+		if strings.HasPrefix(el, ".") && el != "." || strings.HasSuffix(el, "~") ||
+			strings.HasSuffix(el, ".swp") || strings.HasSuffix(el, ".tmp") || el == "4913" {
 			return true
 		}
 	}
-	base := path.Base(p)
-	return strings.HasSuffix(base, "~") || strings.HasSuffix(base, ".swp") ||
-		strings.HasSuffix(base, ".tmp") || base == "4913"
+	return false
 }
 
 // Run watches until ctx ends. It returns nil then, or an error if the tree
@@ -121,6 +155,12 @@ func (w *Watcher) Run(ctx context.Context) error {
 		return errors.New("watcher already running")
 	}
 	defer w.running.Store(false)
+	select {
+	case u := <-w.updates:
+		w.include = u.include
+		close(u.applied)
+	default:
+	}
 	w.polling.Store(false)
 	w.dir = w.root
 	if dir, err := filepath.EvalSymlinks(w.root); err == nil {
@@ -155,13 +195,29 @@ func (w *Watcher) Run(ctx context.Context) error {
 	return w.runPoll(ctx, nil)
 }
 
-func (w *Watcher) rel(abs string) (string, bool) {
+func (w *Watcher) accepts(r string, dir bool) bool {
+	if !Ignored(r) {
+		return true
+	}
+	if w.include == nil {
+		return false
+	}
+	for part := range strings.SplitSeq(r, "/") {
+		switch part {
+		case ".git", ".hg", ".svn", ".bzr":
+			return false
+		}
+	}
+	return w.include(r, dir)
+}
+
+func (w *Watcher) rel(abs string, dir bool) (string, bool) {
 	r, err := filepath.Rel(w.dir, abs)
-	if err != nil || r == "." || strings.HasPrefix(r, "..") {
+	if err != nil || r == "." || !filepath.IsLocal(r) {
 		return "", false
 	}
 	r = filepath.ToSlash(r)
-	return r, !Ignored(r)
+	return r, w.accepts(r, dir)
 }
 
 // addTree adds dir (relative) and its subdirectories to fw.
@@ -176,10 +232,65 @@ func (w *Watcher) addTree(fw *fsnotify.Watcher, dir string) error {
 		if !d.IsDir() {
 			return nil
 		}
-		if r, ok := w.rel(p); !ok && r != "" {
+		if r, ok := w.rel(p, true); !ok && r != "" {
 			return filepath.SkipDir
 		}
 		return w.addWatch(fw, p)
+	})
+}
+
+// refresh changes the baseline only for newly included or excluded
+// files. Installing a filter must not generate a synthetic rebuild, or
+// erase an actual save already pending on the ordinary source tree.
+func (w *Watcher) refresh(u watchUpdate, fw *fsnotify.Watcher, known map[string]fileStamp, d *debouncer) error {
+	defer close(u.applied)
+	old := w.include
+	w.include = u.include
+	for name := range known {
+		if !w.accepts(name, false) {
+			delete(known, name)
+		}
+	}
+	for name := range d.pending {
+		if !w.accepts(name, false) {
+			delete(d.pending, name)
+		}
+	}
+	if fw != nil {
+		for _, p := range fw.WatchList() {
+			if r, ok := w.rel(p, true); !ok && r != "" {
+				_ = fw.Remove(p)
+			}
+		}
+	}
+	if u.include == nil {
+		return nil
+	}
+	return filepath.WalkDir(w.dir, func(p string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		r, ok := w.rel(p, entry.IsDir())
+		if !ok {
+			if r != "" && entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !Ignored(r) || old != nil && old(r, entry.IsDir()) {
+			return nil
+		}
+		if entry.IsDir() {
+			if fw != nil {
+				return w.addWatch(fw, p)
+			}
+		} else if info, err := entry.Info(); err == nil {
+			known[r] = fileStamp{info.Size(), info.ModTime()}
+		}
+		return nil
 	})
 }
 
@@ -269,6 +380,10 @@ func (w *Watcher) runEvents(ctx context.Context, fw *fsnotify.Watcher, known map
 		select {
 		case <-ctx.Done():
 			return nil
+		case u := <-w.updates:
+			if err := w.refresh(u, fw, known, &d); err != nil {
+				return err
+			}
 		case ev, ok := <-fw.Events:
 			if !ok {
 				if ctx.Err() != nil {
@@ -293,7 +408,19 @@ func (w *Watcher) runEvents(ctx context.Context, fw *fsnotify.Watcher, known map
 }
 
 func (w *Watcher) collect(fw *fsnotify.Watcher, known map[string]fileStamp, d *debouncer, ev fsnotify.Event) error {
-	r, keep := w.rel(ev.Name)
+	r, keep := w.rel(ev.Name, false)
+	if !keep && (r == "" || w.include == nil) {
+		return nil
+	}
+	isDir := false
+	if ev.Has(fsnotify.Create) {
+		if st, err := os.Lstat(ev.Name); err == nil {
+			isDir = st.IsDir()
+		}
+	}
+	if isDir || !keep && (ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename)) {
+		keep = w.accepts(r, true)
+	}
 	if !keep {
 		return nil
 	}
@@ -308,25 +435,28 @@ func (w *Watcher) collect(fw *fsnotify.Watcher, known map[string]fileStamp, d *d
 			}
 		}
 	}
-	if ev.Has(fsnotify.Create) {
-		if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
-			// A new directory: watch it, and report what it
-			// already holds (a directory moved in, or files made
-			// before the watch was added).
-			if err := w.addTree(fw, r); err != nil {
-				return err
-			}
-			_ = filepath.WalkDir(ev.Name, func(p string, de fs.DirEntry, err error) error {
-				if err == nil && !de.IsDir() {
-					if rr, ok := w.rel(p); ok {
-						known[rr] = fileStamp{}
-						d.add(rr, now)
-					}
-				}
-				return nil
-			})
-			return nil
+	if isDir {
+		// A new directory: watch it, and report what it
+		// already holds (a directory moved in, or files made
+		// before the watch was added).
+		if err := w.addTree(fw, r); err != nil {
+			return err
 		}
+		_ = filepath.WalkDir(ev.Name, func(p string, de fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			rr, ok := w.rel(p, de.IsDir())
+			if !ok && de.IsDir() {
+				return filepath.SkipDir
+			}
+			if ok && !de.IsDir() {
+				known[rr] = fileStamp{}
+				d.add(rr, now)
+			}
+			return nil
+		})
+		return nil
 	}
 	if ev.Op == fsnotify.Chmod {
 		return nil
@@ -349,7 +479,7 @@ func (w *Watcher) scan() map[string]fileStamp {
 		if err != nil {
 			return nil
 		}
-		r, ok := w.rel(p)
+		r, ok := w.rel(p, d.IsDir())
 		if !ok {
 			if d.IsDir() && r != "" {
 				return filepath.SkipDir
@@ -430,6 +560,10 @@ func (w *Watcher) runPoll(ctx context.Context, known map[string]fileStamp) error
 		select {
 		case <-ctx.Done():
 			return nil
+		case u := <-w.updates:
+			if err := w.refresh(u, nil, prev, &d); err != nil {
+				w.log.Warn("assets: refreshing file filters", "err", err)
+			}
 		case <-tick.C:
 			poll()
 		case <-timer.C:

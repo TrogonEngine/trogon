@@ -1,0 +1,53 @@
+#version 460
+#extension GL_EXT_mesh_shader : require
+layout(local_size_x=32) in;
+layout(triangles, max_vertices=64, max_primitives=64) out;
+layout(location=0) out vec4 color[];
+layout(binding=0,std430) readonly buffer Mesh { uint data[]; };
+layout(push_constant) uniform View {
+    mat4 clip;
+    vec3 nx; uint vertexBase;
+    vec3 ny; uint clusterBase;
+    vec3 nz; uint lit;
+    vec4 tint;
+} view;
+vec3 load3(uint i) {
+    return uintBitsToFloat(uvec3(data[i],data[i+1],data[i+2]));
+}
+
+// Test the local sphere against the six homogeneous clip planes. Their
+// lengths incorporate the camera projection and any nonuniform model scale.
+bool outside(vec4 plane, vec4 center, float radius) {
+    return dot(plane,center) < -radius*length(plane.xyz)-1e-5;
+}
+bool visible(uint group) {
+    vec4 center=vec4(load3(group+130),1);
+    float radius=uintBitsToFloat(data[group+133]);
+    mat4 m=transpose(view.clip);
+    return !(outside(m[3]+m[0],center,radius) || outside(m[3]-m[0],center,radius) ||
+             outside(m[3]+m[1],center,radius) || outside(m[3]-m[1],center,radius) ||
+             outside(m[2],center,radius) || outside(m[3]-m[2],center,radius));
+}
+void main() {
+    uint group=view.clusterBase+gl_WorkGroupID.x*134;
+    bool live=visible(group);
+    uint vertices=live ? data[group] : 0;
+    uint triangles=live ? data[group+1] : 0;
+    SetMeshOutputsEXT(vertices,triangles);
+    for(uint i=gl_LocalInvocationIndex;i<vertices;i+=32) {
+        uint v=view.vertexBase+data[group+2+i]*10;
+        vec4 p=view.clip*vec4(load3(v),1);
+        gl_MeshVerticesEXT[i].gl_Position=vec4(p.x,-p.y,p.zw);
+        float energy=1.0;
+        if(view.lit!=0) {
+            vec3 n=load3(v+3);
+            vec3 local=vec3(dot(n,view.nx),dot(n,view.ny),dot(n,view.nz));
+            if(length(local)>0) energy=0.2+0.8*max(0,normalize(local).z);
+        }
+        color[i]=view.tint*vec4(load3(v+6)*energy,uintBitsToFloat(data[v+9]));
+    }
+    for(uint i=gl_LocalInvocationIndex;i<triangles;i+=32) {
+        uint indices=data[group+66+i];
+        gl_PrimitiveTriangleIndicesEXT[i]=uvec3(indices,indices>>8,indices>>16)&255u;
+    }
+}

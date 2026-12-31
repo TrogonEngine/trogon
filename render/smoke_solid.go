@@ -100,7 +100,10 @@ func NewMeshDistanceField(m *gfx.MeshData, cell float32) (*LiquidField, error) {
 // sampleSolid interpolates signed distances inside the field. Its box
 // must enclose the entire solid with a positive outer band.
 func (f *LiquidField) sampleSolid(p mgl32.Vec3) float32 {
-	q := p.Sub(f.Min).Mul(1 / f.Cell)
+	return f.sampleGrid(p.Sub(f.Min).Mul(1 / f.Cell))
+}
+
+func (f *LiquidField) sampleGrid(q mgl32.Vec3) float32 {
 	var b [3]int
 	for j, n := range f.Size {
 		if !(q[j] >= 0 && q[j] <= float32(n-1)) {

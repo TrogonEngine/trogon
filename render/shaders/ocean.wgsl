@@ -45,13 +45,17 @@ struct OceanOut {
 
 // Mirror each undisturbed grade using the same plane as its capture.
 // The three taps integrate along the stretched wave footprint.
-fn river_sample(tex:texture_2d<f32>,grade:vec3<f32>,flat:vec3<f32>,eye:vec3<f32>,sky:vec3<f32>,step_uv:vec2<f32>)->vec4<f32>{
+fn reflection_uv(grade:vec3<f32>,flat:vec3<f32>,eye:vec3<f32>,sky:vec3<f32>)->vec2<f32>{
     let level=dot(grade,vec3<f32>(flat.xz,1.0));
     let clip=frame.view_proj*vec4<f32>(flat+vec3<f32>(0.0,level,0.0),1.0);
     let reflected=reflected_direction(-eye,normalize(vec3<f32>(-grade.x,1.0,-grade.y)));
     let delta=(frame.view*vec4<f32>(sky-reflected,0.0)).xy;
     let offset=clip.xy/max(0.001,clip.w)*vec2<f32>(0.5,-0.5)+vec2<f32>(0.112,0.235)*delta;
-    let uv=vec2<f32>(0.5)+material.base_color.w*offset;
+    return vec2<f32>(0.5)+material.base_color.w*offset;
+}
+
+fn river_sample(tex:texture_2d<f32>,grade:vec3<f32>,flat:vec3<f32>,eye:vec3<f32>,sky:vec3<f32>,step_uv:vec2<f32>)->vec4<f32>{
+    let uv=reflection_uv(grade,flat,eye,sky);
     let edge=min(uv,vec2<f32>(1.0)-uv);
     let sample=0.5*textureSampleLevel(tex,clamp_sampler,uv,0.0)
               +0.25*textureSampleLevel(tex,clamp_sampler,uv+step_uv,0.0)
@@ -71,6 +75,9 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
 }
 
 @fragment fn fs_main(v: OceanOut) -> @location(0) vec4<f32> {
+#ifdef TROGON_LIGHT_EXTRAS
+    surface_unshared = frame.effect_masks.x;
+#endif
     let p = v.flow.xy / 256.0;
     let t = v.flow.z / 256.0;
     let eye = frame.camera_pos.xyz - v.world;
@@ -151,6 +158,13 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
 #else
     let sky = reflected_direction(-view,n);
 #endif
+#ifdef MIRROR_RECEIVER
+    // Keep all derivatives, normal maps and displacements identical to
+    // the colour pass. No lighting or mirror texture read is needed here.
+    let flat=v.world-vec3<f32>(0.0,v.water.w,0.0);
+    let coord=reflection_uv(vec3<f32>(0.0),flat,view,sky);
+    return vec4<f32>(clamp(coord,vec2<f32>(0.0),vec2<f32>(1.0)),0.0,1.0);
+#else
     let sun = clamp(dot(sky,light),0.0,1.0);
     let grazing = pow(1.0-facing,5.0);
 #ifdef TROGON_SEA
@@ -262,7 +276,7 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
     let focus = 1.0/(1.0+min(0.004,variance)*sharpness);
 #endif
     let glitter = pow(sun,sharpness*focus)*focus*mix(19.5,1.27,blur);
-    let warm = frame.sun_color.rgb*mix(vec3<f32>(1.0,0.79,0.49),vec3<f32>(1.4,1.25,1.04),frame.horizon.w);
+    let warm = (frame.sun_color.rgb * direct_gain(frame.effect_masks.x, frame.light_extra.y))*mix(vec3<f32>(1.0,0.79,0.49),vec3<f32>(1.4,1.25,1.04),frame.horizon.w);
     color += direct*clear_sky*warm*(glitter+0.19*pow(sun,80.0))*(0.36+0.64*grazing);
 
 #ifdef TROGON_LIGHT_EXTRAS
@@ -355,4 +369,5 @@ fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
     color = mix(color, horizon, smoothstep(120.0,1050.0,d));
 #endif
     return vec4<f32>(max(color,vec3<f32>(0.0)),1.0);
+#endif
 }

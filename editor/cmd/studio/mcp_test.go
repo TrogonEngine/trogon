@@ -39,14 +39,18 @@ func TestAgentPlaytestMCP(t *testing.T) {
 {"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"limit":1000}}}
 {"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"group_by":"asset","sort":"owners"}}}
 {"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"group_by":"asset","sort":"logic"}}}
-{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"sort":"blocks","limit":2}}}
+{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"trogon_scenario","arguments":{"steps":[{"action":"idle","ticks":1201,"expect":"safe"}],"repeat":3}}}
+{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"trogon_scenario","arguments":{"steps":[{"action":"idle","ticks":1,"unexpected":true}]}}}
+{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"trogon_report"}}
+{"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"trogon_inspect"}}
+{"jsonrpc":"2.0","id":24,"method":"tools/call","params":{"name":"trogon_profile","arguments":{"sort":"blocks","limit":2}}}
 `
 	var out bytes.Buffer
 	if err := runPlaytestMCP(t.Context(), studio.NewPlaySession(root, project.FirstScene, "2d"), bytes.NewBufferString(requests), &out); err != nil {
 		t.Fatal(err)
 	}
 	dec := json.NewDecoder(&out)
-	for i := 0; i < 21; i++ {
+	for i := 0; i < 25; i++ {
 		var msg struct {
 			ID     int
 			Error  *mcpstdio.Error
@@ -63,7 +67,7 @@ func TestAgentPlaytestMCP(t *testing.T) {
 			t.Fatal(i, msg)
 		}
 		r := msg.Result
-		if i == 1 && r.ProtocolVersion != "2025-11-25" || i == 2 && len(r.Tools) != 8 {
+		if i == 1 && r.ProtocolVersion != "2025-11-25" || i == 2 && len(r.Tools) != 10 {
 			t.Fatal(i, r)
 		}
 		if i == 2 {
@@ -79,7 +83,7 @@ func TestAgentPlaytestMCP(t *testing.T) {
 		if i < 3 || i == 12 {
 			continue
 		}
-		if r.IsError != (i == 3 || i == 4 || i == 6 || i == 16 || i == 17 || i == 19 || (i == 20 && !sceneprofile.HeapBlocksEnabled)) || len(r.Content) != 1 {
+		if r.IsError != (i == 3 || i == 4 || i == 6 || i == 16 || i == 17 || i == 19 || i == 21 || (i == 24 && !sceneprofile.HeapBlocksEnabled)) || len(r.Content) != 1 {
 			t.Fatal(i, r)
 		}
 		if r.IsError {
@@ -90,7 +94,7 @@ func TestAgentPlaytestMCP(t *testing.T) {
 			t.Fatal(err)
 		}
 		switch i {
-		case 20:
+		case 24:
 			heap := v["go_heap_blocks"].(map[string]any)
 			rows := v["objects"].([]any)
 			first := rows[0].(map[string]any)["go_heap_blocks"].(map[string]any)
@@ -109,9 +113,13 @@ func TestAgentPlaytestMCP(t *testing.T) {
 			if v["scope"] != "saved_replay" || v["tick"] != float64(3) || v["timed_ticks"] != float64(3) || v["scene_ram_bytes"].(float64)-1 != v["ram_change_bytes"] || len(v["objects"].([]any)) != 2 {
 				t.Fatal(v)
 			}
-		case 15:
+		case 20, 22:
+			if v["ticks"] != float64(3603) || v["failures"] != float64(0) || len(v["observations"].([]any)) != 3 {
+				t.Fatal("scenario report", v)
+			}
+		case 15, 23:
 			if v["tick"] != float64(3) || v["steps"] != float64(1) {
-				t.Fatal("profile moved interactive session", v)
+				t.Fatal("moved interactive session", v)
 			}
 		case 5, 10:
 			if v["player"] != "Player" || v["tick"] != float64(0) {

@@ -96,11 +96,14 @@ func testClusterBudget(t *testing.T, dev *wgpu.Device, budget int) {
 	ids := make([]byte, clusterCount*clusterWords(budget)*4)
 	draw := func(want GPUClusterStats) {
 		t.Helper()
-		before := observed.dispatches[r.clusterCompute.pipe]
+		dispatches := func() int {
+			return observed.dispatches[r.clusterCompute.pipe] + observed.dispatches[r.clusterCompute.small]
+		}
+		before := dispatches()
 		if err := r.Render(p); err != nil {
 			t.Fatal(err)
 		}
-		if actual := observed.dispatches[r.clusterCompute.pipe] - before; actual != want.Dispatched {
+		if actual := dispatches() - before; actual != want.Dispatched {
 			t.Fatalf("submitted %d cluster dispatches, want %d", actual, want.Dispatched)
 		}
 		if stats := r.GPUClusterStats(); stats != want {
@@ -181,6 +184,26 @@ func testClusterBudget(t *testing.T, dev *wgpu.Device, budget int) {
 	if check("dense") <= 64<<10 || r.Stats().Lights.ClusterOverflow != 0 {
 		t.Fatal("dropped lights in dense grid")
 	}
+	// Cross the single-mask boundary in both directions after filling
+	// every word. Verify even the unused words through GPU readback.
+	for _, count := range []int{32, 16, 33, 20} {
+		p.Lights = lights[:count]
+		small, wide := observed.dispatches[r.clusterCompute.small], observed.dispatches[r.clusterCompute.pipe]
+		draw(fresh)
+		if count <= 32 {
+			small++
+		} else {
+			wide++
+		}
+		if observed.dispatches[r.clusterCompute.small] != small || observed.dispatches[r.clusterCompute.pipe] != wide {
+			t.Fatalf("wrong cluster kernel for %d lights", count)
+		}
+		if check("boundary "+strconv.Itoa(count)) == 0 {
+			t.Fatal("no dense lights")
+		}
+		draw(cached)
+	}
+	p.Lights = lights
 	for i := range lights {
 		lights[i].Position[2] = 600
 	}

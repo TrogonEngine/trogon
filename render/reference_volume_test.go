@@ -15,14 +15,19 @@ func TestVulkanReferenceVolumePaths(t *testing.T) {
 		t.Skip("requires Vulkan")
 	}
 	const side = 16
-	s := causticStage(t, side, side, Config{})
+	native := os.Getenv("TROGON_VOLUME_NATIVE") == "1"
+	s := causticStage(t, side, side, Config{HardwareRayQueries: native})
 	s.p.Sun = gfx.DirectionalLight{}
 	s.looksDown(2)
 	panel := matte(0)
 	panel.Emissive = mgl32.Vec3{1, 0, 0}
 	s.put(shapes.QuadMesh(), panel, mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
 	trace := func(samples, bounces int, seed uint32) float64 {
+		t.Helper()
 		f := captureCaustics(t, s, ReferenceSettings{Samples: samples, Bounces: bounces, Seed: seed, VolumePaths: true, SeparatePasses: true, Centred: true, ResetHistory: true})
+		if got := s.r.HardwareRayQueriesActive(); got != native {
+			t.Fatalf("%d volumes, %d bounces: native traversal %t, want %t", len(s.p.Volumes), bounces, got, native)
+		}
 		sum := 0.0
 		for y := 4; y < 12; y++ {
 			for x := 4; x < 12; x++ {

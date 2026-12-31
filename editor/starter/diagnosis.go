@@ -19,8 +19,46 @@ import (
 
 type startupProbe struct {
 	opened, drive time.Time
+	firstPreview  time.Time
 	status        string
 	complete      bool
+}
+
+// recordPreview measures the child process through readback. A frame
+// returned to Studio may still be missing draws during pipeline warmup.
+func (g *game) recordPreview(now time.Time, complete bool) {
+	p := g.probe
+	if p == nil || g.generation == 0 && !complete && !p.firstPreview.IsZero() {
+		return
+	}
+	s := &runtimeplay.Startup{Scene: g.first, Preview: true, ProjectSetup: p.drive.Sub(p.opened)}
+	if g.generation != 0 {
+		s.Status = "interrupted"
+		s.NextCheck = "The launch scene changed or was restored before its first complete image."
+		g.probe = nil
+	} else {
+		if p.firstPreview.IsZero() {
+			p.firstPreview = now
+		}
+		if complete {
+			s.Status = "complete"
+			s.ScenePresent = now.Sub(p.opened)
+			g.probe = nil
+		} else {
+			s.Status = "first_image"
+			s.NextCheck = "Check pending pipelines and asset uploads before measuring the scene."
+		}
+	}
+	if !p.firstPreview.IsZero() {
+		s.FirstPresent = p.firstPreview.Sub(p.opened)
+	}
+	if g.monitor != nil {
+		g.monitor.Startup = s
+	}
+	if g.diagnose {
+		slog.Info("Game preview startup", "scene", s.Scene, "status", s.Status,
+			"first_image", s.FirstPresent, "complete_scene", s.ScenePresent)
+	}
 }
 
 // Point to the largest interval without attributing a display wait to the

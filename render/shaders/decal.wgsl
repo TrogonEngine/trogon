@@ -76,6 +76,9 @@ fn decal_sample(tex:texture_2d<f32>,bit:u32,base:u32,uv:vec2<f32>,ux:vec2<f32>,u
 
 @fragment
 fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
+#ifdef TROGON_LIGHT_EXTRAS
+    surface_unshared = frame.effect_masks.z;
+#endif
     let px = vec2<i32>(in.clip.xy);
     let here = surface_at(px);
     if (here.w <= 0.0) {
@@ -187,7 +190,7 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
     let sun_l = -frame.sun_dir.xyz;
     if (dot(n, sun_l) > 0.0) {
         let sun_vis = sun_shadow(world, geometric, view_dist, spin) * screen.y;
-        color = color + shade(n, v, sun_l, frame.sun_color.rgb * glass_shadow(world, 0u) * sun_vis, diffuse, f0, rough, layers.recovered);
+        color = color + shade(n, v, sun_l, (frame.sun_color.rgb * direct_gain(frame.effect_masks.z, frame.light_extra.y)) * glass_shadow(world, 0u) * sun_vis, diffuse, f0, rough, layers.recovered);
     }
     let cl = clusters[cluster_of(in.clip.xy, view_dist)];
     var left=select(1024u,frame.pixel_lights,frame.pixel_lights>0u);

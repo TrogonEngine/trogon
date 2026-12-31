@@ -17,6 +17,7 @@ import (
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/mods/scripting"
 	"github.com/trogonengine/trogon/playtest"
+	"github.com/trogonengine/trogon/playtest/scenario"
 	"github.com/trogonengine/trogon/render/scenerender"
 )
 
@@ -54,12 +55,16 @@ type AgentFinding struct {
 	Source      *AgentSource `json:"source,omitempty"`
 	Severity    string       `json:"severity"`
 	Tick        int          `json:"tick,omitempty"`
+	Step        int          `json:"step,omitempty"`
 	Preexisting bool         `json:"preexisting,omitempty"`
 }
 
 // AgentReport describes a saved or live playtest. Saved inputs replay from
 // spawn. A live report instead references the actual ticks of the preview.
 type AgentReport struct {
+	trace        []byte
+	Cost         *scenario.Cost     `json:"cost,omitempty"`
+	SavedTest    string             `json:"saved_test,omitempty"`
 	Scene        string             `json:"scene"`
 	Mode         string             `json:"mode"`
 	Player       string             `json:"player,omitempty"`
@@ -79,6 +84,11 @@ type AgentReport struct {
 
 func (r *AgentReport) add(f playtest.Finding, source *AgentSource) {
 	a := AgentFinding{Finding: f, Source: source, Severity: "review"}
+	if r.Test != nil {
+		// playSteps records one hold per step, even when adjacent
+		// steps use the same action or a fault cuts the last hold short.
+		a.Step = len(f.Inputs)
+	}
 	for _, h := range f.Inputs {
 		a.Tick += h.Ticks
 	}
@@ -121,7 +131,7 @@ func (s *PlaySession) run(ctx context.Context, budget int, test *AgentTest, insp
 	if err = ctx.Err(); err != nil {
 		return rep, err
 	}
-	g := &agentGame{ctx: ctx, flat: mode == "2d", sources: make(map[string]*AgentSource)}
+	g := &agentGame{ctx: ctx, recordTrace: s.recordTrace, flat: mode == "2d", sources: make(map[string]*AgentSource)}
 	g.app = newAgentApp()
 	if err = g.app.Start(); err != nil {
 		return rep, err
@@ -244,18 +254,19 @@ func (agentTypes) Build(a *core.App) error {
 }
 
 type agentGame struct {
-	ctx     context.Context
-	app     *core.App
-	saved   *project.Saved
-	flat    bool
-	player  uuid.UUID
-	play    *project.Preview
-	run     *map2d.Run
-	sim     *sim3D
-	yaw     float32
-	sources map[string]*AgentSource
-	inputs  []playtest.Hold
-	goal    *AgentGoal
+	recordTrace bool
+	ctx         context.Context
+	app         *core.App
+	saved       *project.Saved
+	flat        bool
+	player      uuid.UUID
+	play        *project.Preview
+	run         *map2d.Run
+	sim         *sim3D
+	yaw         float32
+	sources     map[string]*AgentSource
+	inputs      []playtest.Hold
+	goal        *AgentGoal
 }
 
 func (g *agentGame) stop() error {

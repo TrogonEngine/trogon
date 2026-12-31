@@ -78,6 +78,9 @@ func run() error {
 	diagnose := flag.Bool("diagnose", true, "include engine frame diagnostics in the Studio profiler")
 	flag.Uint64Var(&cfg.PreviewMaxMemoryBytes, "preview-memory", 0, "Linux address space ceiling in bytes per preview process (0 inherits limits)")
 	flag.StringVar(&cfg.Preview, "preview", "", "trusted Go main package directory to build and watch during scene Play")
+	flag.StringVar(&cfg.TrainPGO, "train-pgo", "", "record each Go preview's gameplay CPU profile in this directory")
+	flag.StringVar(&cfg.GamePGO, "game-pgo", "", "CPU profile file for Go preview and game builds")
+	flag.StringVar(&cfg.LiveFunctions, "preview-functions", "", "trusted Go source directory for individually reloadable gameplay functions")
 	if pathErr == nil {
 		cfg.UserSettingsDir = filepath.Dir(path)
 	}

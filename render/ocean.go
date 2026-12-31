@@ -60,6 +60,8 @@ type OceanFrame struct {
 	// Waterline is the signed distance in metres to a hull or piling,
 	// positive on the water side. Unlike Bed it does not attenuate the
 	// swell or change the height sampled by a floating object.
+	// Returning +Inf certifies that the distance is at least three
+	// throughout a one-metre neighbourhood, allowing GPU displacement.
 	Waterline func(x, z float32) float32
 }
 
@@ -71,20 +73,25 @@ type swell struct{ x, z, k, speed, height, phase, lagSin, lagCos float64 }
 // Ocean owns a reusable raster mesh and material. Update it once per frame
 // on the render thread, before Render. RayTracing opts into refitting the wave mesh.
 type Ocean struct {
-	workers       int
-	r             *Renderer
-	mesh          gfx.MeshID
-	mat           gfx.MaterialID
-	detail        gfx.TextureID
-	wind          [2]float64
-	chop          float64
-	axis          []float32
-	center        mgl32.Vec3
-	uploaded      bool
-	data, scratch []byte
-	live          liveGeometry
-	waves         [waveCount]swell
-	columns       [][waveCount]wavePhase
+	workers          int
+	r                *Renderer
+	mesh             gfx.MeshID
+	mat              gfx.MaterialID
+	detail           gfx.TextureID
+	wind             [2]float64
+	chop             float64
+	axis             []float32
+	center           mgl32.Vec3
+	uploaded         bool
+	data, scratch    []byte
+	live             liveGeometry
+	waves            [waveCount]swell
+	columns          [][waveCount]wavePhase
+	rowPhases        [][waveCount]wavePhase
+	refraction       refractionGrid
+	surface, pending swellSurface
+	gpuSwell         bool
+	shiftBound       float32
 
 	sea     *oceanSea  // nil without OceanConfig.Sea
 	place   [2]float64 // absolute centre of the last Append
@@ -121,7 +128,7 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 		if !ok {
 			return nil, fmt.Errorf("render: missing ocean shader")
 		}
-		if err := r.RegisterShader(r.MaterialProgram(oceanShader, source)); err != nil {
+		if err := r.RegisterShader(r.MaterialProgram(oceanShader, source, "MIRROR_RECEIVER")); err != nil {
 			return nil, err
 		}
 		r.oceanRegistered = true
@@ -158,6 +165,9 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 	} else if steepness > 0 {
 		o.chop = min(1.15, .93/steepness)
 	}
+	for _, w := range o.waves {
+		o.shiftBound += float32(w.height * o.chop)
+	}
 	// Power spacing concentrates samples around the camera. Keep the same
 	// topology, buffer capacity and draw call throughout the flight.
 	for i := range o.axis {
@@ -167,6 +177,14 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 		}
 		x := float64(i-n) / float64(n)
 		o.axis[i] = float32(x * (44 + .17*(float64(cfg.Radius)-44)*math.Pow(x, 6) + .83*(float64(cfg.Radius)-44)*math.Pow(x, 30)))
+	}
+	// Unlike the column phase the local Z term never depends on time.
+	o.rowPhases = make([][waveCount]wavePhase, width)
+	for j, z := range o.axis {
+		for i, w := range o.waves {
+			a := &o.rowPhases[j][i]
+			a.sin, a.cos = math.Sincos(float64(z) * w.z * w.k)
+		}
 	}
 	m := gfx.MeshData{Label: "ocean", Format: gfx.MeshPosNormalUVTangent, Vertices: make([]float32, width*width*12), Indices: make([]uint32, 0, 24*n*n)}
 	for j, z := range o.axis {
@@ -232,6 +250,9 @@ func (r *Renderer) NewOcean(cfg OceanConfig) (*Ocean, error) {
 	}
 	mat, _ := r.material(o.mat)
 	mat.mirror = mirror
+	if r.canTileMirror(mat) {
+		r.cache.Request(mirrorReceiverKey())
+	}
 	if o.sea != nil {
 		mat.extra = o.sea.surfaceGroup
 	}
@@ -267,7 +288,7 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 		if o.sea != nil {
 			break
 		}
-		phase := math.Remainder(((float64(c[0])+f.Origin[0])*w.x+(float64(c[2])+f.Origin[1])*w.z)*w.k+w.phase-f.Seconds*w.speed, math.Pi*2)
+		phase := o.phase(w, f)
 		for col, x := range o.axis {
 			a := &o.columns[col][i]
 			a.sin, a.cos = math.Sincos(float64(x)*w.x*w.k + phase)
@@ -289,7 +310,19 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 			o.scratch = make([]byte, len(o.data))
 		}
 	}
-	if o.workers <= 1 {
+	// If a new placement replaces an unpublished one, the last
+	// successful GPU surface can still own the previous backing array.
+	if len(o.surface.bends) != 0 && !o.refraction.ready && cap(o.refraction.bends) > 0 {
+		o.refraction.bends = nil
+	}
+	o.refraction.prepare(f, len(o.axis))
+	o.gpuSwell = o.prepareSwell(m, f)
+	if o.gpuSwell && &o.scratch[0] == &o.data[0] {
+		o.scratch = make([]byte, len(o.data))
+	}
+	if o.gpuSwell {
+		o.swellInputs(f)
+	} else if o.workers <= 1 {
 		o.rows(f, 0, len(o.axis))
 	} else {
 		var group sync.WaitGroup
@@ -299,6 +332,7 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 		o.rows(f, 0, len(o.axis)/o.workers)
 		group.Wait()
 	}
+	o.refraction.ready = len(o.refraction.bends) > 0
 	if err := o.r.dev.WriteBuffer(m.vbuf, 0, o.scratch); err != nil {
 		return err
 	}
@@ -308,13 +342,28 @@ func (o *Ocean) Append(p *gfx.FramePacket, f OceanFrame) error {
 		}
 		o.sea.host(o)
 	}
+	var pass *swellPass
+	if o.gpuSwell {
+		pass = m.swell
+	}
 	if m.ripples != nil {
-		if err := m.ripples.advance(o.r, f); err != nil {
+		if err := m.ripples.advance(o.r, f, pass); err != nil {
+			return err
+		}
+	} else if pass != nil {
+		if err := pass.dispatch(o.r); err != nil {
 			return err
 		}
 	}
 	o.data, o.scratch = o.scratch, o.data
 	o.center, o.uploaded, uploaded = c, true, true
+	o.live.ocean = nil
+	if o.gpuSwell {
+		o.live.ocean = o
+		o.surface, o.pending = o.pending, o.surface
+	} else {
+		o.surface.bends = nil
+	}
 	o.live.data = o.data
 	o.live.publish(o.r, o.mesh, m.vbuf, true)
 	// Project the absolute centre in double precision. The detail layers
@@ -360,6 +409,9 @@ func (row *wakeRow) selectWakes(wakes []Wake, extents *[maxWakes]float32, z floa
 }
 
 func (o *Ocean) rows(f OceanFrame, start, end int) {
+	o.fillRows(f, start, end, false)
+}
+func (o *Ocean) fillRows(f OceanFrame, start, end int, restore bool) {
 	c := f.Center
 	k := start * len(o.axis) * meshVertexStride
 	// Workers keep private scratch. Preserve input order where wakes
@@ -369,19 +421,17 @@ func (o *Ocean) rows(f OceanFrame, start, end int) {
 		extents[i] = wakeExtent(w)
 	}
 	var active wakeRow
+	var transient [waveCount]waveBend
 	local := f
 	waves := o.waves
 	for i := range waves {
 		// A lull loses the short chop first. Never increase the
 		// steepness or the horizontal bound used by HeightAt.
-		waves[i].height *= 1 - float64(f.Calm)*min(.85, max(0, (waves[i].k-.38)*1.25))
+		waves[i].height = waves[i].at(f.Calm)
 	}
-	for _, z := range o.axis[start:end] {
+	for j, z := range o.axis[start:end] {
 		active.selectWakes(f.Wakes, &extents, c[2]+z)
-		var row [waveCount]wavePhase
-		for i, w := range o.waves {
-			row[i].sin, row[i].cos = math.Sincos(float64(z) * w.z * w.k)
-		}
+		row := &o.rowPhases[start+j]
 		for col, x := range o.axis {
 			px, pz := c[0]+x, c[2]+z
 			level, churn := c[1], float32(0)
@@ -393,6 +443,9 @@ func (o *Ocean) rows(f OceanFrame, start, end int) {
 				level, churn = local.surface(px, pz)
 			}
 			depth := float32(60)
+			if restore && o.surface.bed {
+				depth = level - readStreamFloat(o.data[k+24:])
+			}
 			if f.Bed != nil {
 				depth = level - f.Bed(px, pz)
 			}
@@ -405,30 +458,37 @@ func (o *Ocean) rows(f OceanFrame, start, end int) {
 			r2 := float64(x*x + z*z)
 			amount := float64(min(1, max(.025, .14+depth*.53))) * max(0, 1-r2/110000)
 			if amount > 0 && o.sea == nil {
-				for i, w := range waves {
+				var bends *[waveCount]waveBend
+				if f.Refraction != nil {
+					bends = &transient
+					if len(o.refraction.bends) != 0 {
+						bends = &o.refraction.bends[k/meshVertexStride]
+					}
+					if !o.refraction.ready {
+						f.Refraction.bendsAt(px, pz, &waves, bends)
+					}
+				}
+				for i := range waves {
+					w := &waves[i]
 					a, b := o.columns[col][i], row[i]
 					s, co := a.sin*b.cos+a.cos*b.sin, a.cos*b.cos-a.sin*b.sin
-					if field := f.Refraction; field != nil {
-						delay, gx, gz := field.sample(px, pz, i)
-						sn, cs := math.Sincos(delay)
-						s, co = s*cs+co*sn, co*cs-s*sn
-						gx += w.k * w.x
-						gz += w.k * w.z
-						if k := math.Sqrt(gx*gx + gz*gz); k > 1e-8 {
-							w.x, w.z, w.k = gx/k, gz/k, k
-						}
+					wx, wz, wk := w.x, w.z, w.k
+					if bends != nil {
+						v := &bends[i]
+						s, co = s*v.cos+co*v.sin, co*v.cos-s*v.sin
+						wx, wz, wk = v.x, v.z, v.k
 					}
-					h := w.height * amount * max(0, 1-r2*w.k*w.k/6300)
+					h := w.height * amount * max(0, 1-r2*wk*wk/6300)
 					y += h * s
-					dx += w.x * h * co * o.chop
-					dz += w.z * h * co * o.chop
-					grad := h * w.k
-					sx += w.x * grad * co
-					sz += w.z * grad * co
+					dx += wx * h * co * o.chop
+					dz += wz * h * co * o.chop
+					grad := h * wk
+					sx += wx * grad * co
+					sz += wz * grad * co
 					compression := grad * s * o.chop
-					xx += compression * w.x * w.x
-					zz += compression * w.z * w.z
-					xz += compression * w.x * w.z
+					xx += compression * wx * wx
+					zz += compression * wz * wz
+					xz += compression * wx * wz
 					trail += grad * (s*w.lagCos + co*w.lagSin) * o.chop
 				}
 			}
@@ -458,6 +518,9 @@ func (o *Ocean) rows(f OceanFrame, start, end int) {
 			// Evaluate contact after horizontal displacement so the wash
 			// stays against the hull as individual wave crests pass it.
 			edge := float32(3)
+			if restore {
+				edge = readStreamFloat(o.data[k+44:])
+			}
 			if f.Waterline != nil {
 				if o.sea != nil {
 					// Vertices far from the hull keep the open sea's value.
@@ -507,7 +570,14 @@ func (o *Ocean) HeightAt(x, z float32) (float32, bool) {
 		return max(0, lo-1), min(len(o.axis)-1, hi)
 	}
 	w := len(o.axis)
-	point := func(i int) mgl32.Vec3 { return readStreamVec(o.data[i*meshVertexStride:]) }
+	point := func(i int) mgl32.Vec3 {
+		data := o.data[i*meshVertexStride:]
+		if len(o.surface.bends) != 0 {
+			d := o.surface.displacement(o, i, readStreamFloat(data[24:]), false)
+			return mgl32.Vec3{o.axis[i%w] + d[0], d[1], o.axis[i/w] + d[2]}
+		}
+		return readStreamVec(data)
+	}
 	triangle := func(a, b, c mgl32.Vec3) (float32, bool) {
 		ab, ac := b.Sub(a), c.Sub(a)
 		px, pz := x-a[0], z-a[2]
@@ -541,5 +611,7 @@ func (o *Ocean) Close() error {
 	}
 	r := o.r
 	o.r = nil
+	o.refraction = refractionGrid{}
+	o.surface, o.pending = swellSurface{}, swellSurface{}
 	return errors.Join(r.DestroyMesh(o.mesh), r.DestroyMaterial(o.mat), r.DestroyTexture(o.detail))
 }

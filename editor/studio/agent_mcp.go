@@ -231,13 +231,25 @@ func (e *studio) showTestSteps(r *AgentReport) {
 			row.note = fmt.Sprintf(e.say("Tick %d"), o.Tick)
 			if o.Expect != "" {
 				row.icon = "check"
-				if !o.Passed {
-					row.icon = "warning"
-					row.note = "Check failed"
-				}
 			}
 		}
 		rows = append(rows, row)
+	}
+	for _, f := range r.Findings {
+		if f.Step < 1 || f.Step > len(rows) {
+			continue
+		}
+		row := &rows[f.Step-1]
+		// A failed check or crash takes precedence over a fall to review.
+		if row.icon == "warning" && f.Severity != "failure" {
+			continue
+		}
+		row.icon, row.note, row.dim = "eye", e.agentTitle(f), false
+		if f.Severity == "failure" {
+			row.icon = "warning"
+		}
+		row.id = fmt.Sprintf("step-%d", f.Step)
+		row.do = func() { e.showAgentFinding(r, f, func() { e.showTestSteps(r) }) }
 	}
 	s.rows = func(string) []sheetRow { return rows }
 	e.showSheet(s)

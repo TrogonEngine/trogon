@@ -317,7 +317,7 @@ func (c *pipelineCache) startWorkerLocked() {
 		c.log.Error("render: pipeline builder failed", "err", e)
 	})
 	_ = c.tasks.Go("build", func(context.Context) error {
-		c.worker()
+		c.worker(false)
 		return nil
 	}) // cannot fail: the group was just made
 }
@@ -331,12 +331,25 @@ func (c *pipelineCache) wakeWorker() {
 	}
 }
 
-// worker is the background builder. Shader reloads go first: someone is
-// waiting to see them.
-func (c *pipelineCache) worker() {
+// assistWarmup lets the preview build its first material while the main
+// builder is still compiling the tone mapper. Only the main builder stays
+// alive to handle runtime requests and ordered shader reloads.
+func (c *pipelineCache) assistWarmup() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || len(c.queue) == 0 {
+		return
+	}
+	_ = c.tasks.Go("warmup", func(context.Context) error {
+		c.worker(true)
+		return nil
+	})
+}
+
+func (c *pipelineCache) worker(warmup bool) {
 	for {
 		c.mu.Lock()
-		if c.closed {
+		if c.closed || warmup && (len(c.queue) == 0 || len(c.reloads) > 0 || c.reloading > 0) {
 			c.mu.Unlock()
 			return
 		}

@@ -68,6 +68,7 @@ struct Frame {
     hud_opacity: f32,           // scales both colour and coverage after tone mapping
     working_space: u32,         // 0 linear Rec.709, 1 linear Rec.2020
     gamut_compression: f32,     // fraction of available chroma in the soft shoulder
+    screen_bounce_gain: f32,
     fog: vec4<f32>,             // density at the camera (0: no fog), falloff per metre, clear distance, sun glow
     fog_color: vec4<f32>,       // rgb, w most opacity
     lens: vec4<f32>,            // vignette, grain, grain seed, auto exposure on
@@ -182,9 +183,10 @@ struct Frame {
     particle_shadow_count: vec4<u32>,
     particle_shadows: array<vec4<f32>,128>, // two records per depth layer
     glass_info: vec4<u32>, // sun and moon sheet counts, shadow atlas layer and tile grid width
-    glass_proj: array<mat4x4<f32>,8>,
-    glass_tint: array<vec4<f32>,8>,
-    glass_lamps: array<vec4<u32>,2>, // base shadow slot + 1 of the lamp each tile is for, 0 for the sun, moon and none
+    glass_proj: array<mat4x4<f32>,16>,
+    glass_tint: array<vec4<f32>,16>,
+    glass_uv: array<vec4<f32>,32>, // two UV rows per sheet, w holds texture offset and coverage
+    glass_lamps: array<vec4<u32>,4>, // base shadow slot + 1 of the lamp each tile is for, 0 for the sun, moon and none
     cloud_upper_shade: vec4<f32>, // base, inverse height, sun and moon gains
     puddle_levels: vec4<f32>, // visible planes ordered by coverage, count
     fog_changes: array<vec4<f32>,64>, // changed light bounds in pairs, fog_shift.w counts pairs
@@ -192,6 +194,7 @@ struct Frame {
     reflected_air: vec4<f32>, // incident sky RGB, reflected volume count
     fog_plane: vec4<f32>, // planar reflection start, unit normal and height
     water_profile: vec4<f32>, // local XZ slopes and quadratic height coefficients
+    effect_masks: vec4<u32>, // excluded direct light channels for water, particles, decals and fog
     view_clip: vec4<f32>, // View.Clip: only where dot(xyz, p) + w >= 0 is drawn. Zero draws all.
 };
 

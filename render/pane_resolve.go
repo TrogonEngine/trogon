@@ -55,9 +55,14 @@ func (r *Renderer) selectPanes(t *viewTargets, p *gfx.FramePacket) {
 	if (f.OpticalBlend == 0 && f.Focus[1] <= 0) || len(p.Billboards)+len(p.GPUEmitters) > 0 || len(r.blended) == 0 || !r.canAccumulate(p) {
 		return
 	}
+	limit := uint32(maxPaneImages)
+	if r.cfg.DeepTransparency {
+		limit = 12
+	}
+	limit = min(limit, uint32(r.limits.MaxTextureArrayLayers))
 	var n uint32
 	for _, b := range r.blended {
-		if r.resident.indirect(b) || b.cameraSlot&cameraLODFlag != 0 || b.count > maxPaneImages-n {
+		if r.resident.indirect(b) || b.cameraSlot&cameraLODFlag != 0 || b.count > limit-n {
 			return
 		}
 		n += b.count
@@ -98,7 +103,9 @@ func (r *Renderer) drawPanes(ctx *gfx.PassContext) error {
 			c.SetBindGroup(2, mat.group)
 			one := b
 			one.first, one.count = b.first+i, 1
+			r.materialRate(c, mat, true)
 			r.drawBatch(one, msh, drawDirect)
+			r.materialRate(c, mat, false)
 			c.EndPass()
 			j++
 		}

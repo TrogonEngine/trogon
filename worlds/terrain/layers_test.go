@@ -2,6 +2,8 @@ package terrain
 
 import (
 	"bytes"
+	"image/color"
+	"math"
 	"testing"
 	"time"
 
@@ -10,6 +12,38 @@ import (
 	"github.com/trogonengine/trogon/procedural"
 	"github.com/trogonengine/trogon/worlds"
 )
+
+func TestProjectedChannelBits(t *testing.T) {
+	for i, got := range linearSRGB {
+		x := float64(i) / 255
+		want := float32(x / 12.92)
+		if x > .04045 {
+			want = float32(math.Pow((x+.055)/1.055, 2.4))
+		}
+		if math.Float32bits(got) != math.Float32bits(want) {
+			t.Fatalf("sRGB %d got %v, want %v", i, got, want)
+		}
+	}
+}
+
+func BenchmarkBlendProjected(b *testing.B) {
+	const n = 16384
+	mesh := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Vertices: make([]float32, n*gfx.MeshFullVertexFloats)}
+	for i := range n {
+		mesh.Vertices[i*gfx.MeshFullVertexFloats] = float32(i % 256)
+	}
+	sample := func(x, z float32) (color.NRGBA, float32, bool) {
+		v := uint8(x)
+		return color.NRGBA{R: v, G: 255 - v, B: v ^ 127, A: 255}, 0, true
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		dst, err := BlendProjected(mesh, mgl32.Ident4(), 1, sample)
+		if err != nil || len(dst.Vertices) != n*gfx.MeshExtraVertexFloats {
+			b.Fatalf("blend returned %d floats, err %v", len(dst.Vertices), err)
+		}
+	}
+}
 
 func TestGroundStrokes(t *testing.T) {
 	w, err := worlds.New(worlds.DefaultConfig())

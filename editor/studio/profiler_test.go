@@ -370,8 +370,13 @@ func TestObjectProfilerScenes(t *testing.T) {
 
 type profileRenderer struct {
 	graphicsControl
-	stats gfx.RenderStats
+	stats                        gfx.RenderStats
+	requested, tracing, hardware bool
 }
+
+func (p *profileRenderer) GraphicsFeatures() (bool, bool, bool) { return p.requested, false, false }
+func (p *profileRenderer) RayTracingActive() bool               { return p.tracing }
+func (p *profileRenderer) HardwareRayQueriesActive() bool       { return p.hardware }
 
 type profileSource struct {
 	perf.Source
@@ -478,20 +483,40 @@ func TestObjectProfilerRuntimeCounters(t *testing.T) {
 	logicCheck(t, e.play.Step())
 	link.profileTick(e)
 	renderer.stats.Frames++
+	renderer.requested, renderer.tracing = true, true
 	data, err := e.profileRuntime(link, agent.PlayProfileParams{GroupBy: "asset"})
 	logicCheck(t, err)
 	result := data.(profileResult)
+	if rt := result.RayTracing; rt == nil || !rt.HardwareRequested || rt.Traversal != "compute" || rt.Frame != 12 {
+		t.Fatal("missing compute fallback or wrong renderer frame", rt)
+	}
 	if result.Timed != 1 || result.VRAM == nil || *result.VRAM != 512 || result.VRAMBudget != 1024 || result.Frames == nil || *result.Frames != (frameCounts{Frames: 3, Draws: 12, Instances: 32}) {
 		t.Fatal("wrong render interval", result)
 	}
+	renderer.hardware = true
+	renderer.stats.Frames++
 	saved, err := e.profileRuntime(link, agent.PlayProfileParams{BaselineID: "capture"})
 	logicCheck(t, err)
+	if rt := saved.(profileResult).RayTracing; rt == nil || rt.Traversal != "hardware" || rt.Frame != 13 || result.RayTracing.Traversal != "compute" {
+		t.Fatal("expected a fresh native traversal snapshot", rt)
+	}
+	renderer.hardware, renderer.tracing = false, false
 	comp := agent.PlayProfileParams{BaselineID: saved.(profileResult).BaselineID, Sort: "growth"}
 	after, err := e.profileRuntime(link, comp)
 	logicCheck(t, err)
+	if rt := after.(profileResult).RayTracing; rt == nil || rt.Traversal != "off" || !rt.HardwareRequested {
+		t.Fatal("hardware preference should not imply active tracing", rt)
+	}
 	if after.(profileResult).Changes == nil || *after.(profileResult).Change != 0 {
 		t.Fatal(after)
 	}
+	e.playFlat = true
+	flat, err := e.profileRuntime(link, agent.PlayProfileParams{})
+	logicCheck(t, err)
+	if flat.(profileResult).RayTracing != nil {
+		t.Fatal("2D preview reported ray tracing from a different viewport")
+	}
+	e.playFlat = false
 	link.stopProfiling()
 	if _, err := e.profileRuntime(link, comp); err == nil {
 		t.Fatal("retained profile after restore")

@@ -57,6 +57,9 @@ type Config struct {
 	UserSettingsDir string
 	Project         string // project directory
 	Preview         string // trusted Go main package directory for separate-process scene Play
+	TrainPGO        string // collect a CPU profile per Go preview in this directory
+	GamePGO         string // use this CPU profile for Go preview and package builds
+	LiveFunctions   string // trusted source directory for plugin/livego functions
 	PreviewWatch    string // optional source tree for rebuilding a preview with shared packages
 	Scenes          string // scenes relative to Project, separated by commas
 	Screen          string // screen file relative to Project, created when saved; empty for none
@@ -102,6 +105,7 @@ func Run(ctx context.Context, cfg Config) error {
 	e := &studio{root: cfg.Project, path: cfg.Scenes, screenPath: cfg.Screen, charPath: cfg.Character, recover: cfg.Recover, plugins: cfg.Plugins, updateReady: cfg.UpdateReady}
 	e.staged = true
 	e.game.dir, e.game.watch = cfg.Preview, cfg.PreviewWatch
+	e.game.trainPGO, e.game.pgo, e.game.functions = cfg.TrainPGO, cfg.GamePGO, cfg.LiveFunctions
 	e.game.snapshot = cfg.GameSnapshot
 	e.game.export = cfg.GameExport
 	e.design.start = cfg.PlayScreen

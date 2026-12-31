@@ -33,6 +33,31 @@ fn cell_hit(l: ClusterLight, b: ClusterBox, tile: vec3<u32>) -> bool {
            along >= -b.sphere.w && along <= r+b.sphere.w;
 }
 
+fn cluster_mask(cell: u32, start: u32) -> u32 {
+    let width = cell_lights[0].span_min.w;
+    let height = cell_lights[0].span_max.w;
+    let tile = vec3<u32>(cell%width,(cell/width)%height,cell/(width*height));
+    let b = cell_boxes[cell];
+    let end = min(start+32u,u32(cell_lights[0].cone.z));
+    var mask = 0u;
+    for (var i=start; i<end; i++) {
+        if (cell_hit(cell_lights[i],b,tile)) { mask |= 1u<<(i-start); }
+    }
+    return mask;
+}
+
+// Up to 32 active lights fit in one mask. Keep the view's full stride so
+// the next frame can use the wide kernel without replacing its buffers.
+@compute @workgroup_size(64)
+fn cs_small(@builtin(global_invocation_id) id: vec3<u32>) {
+    let stride = 1u << u32(cell_lights[0].cone.w);
+    let base = id.x * stride;
+    let mask = cluster_mask(id.x, 0u);
+    cell_indices[base] = mask;
+    for (var j = 1u; j < stride; j++) { cell_indices[base+j] = 0u; }
+    cell_ranges[id.x] = vec2<u32>(base, select(0u,1u,mask!=0u));
+}
+
 var<workgroup> present: array<u32,64>;
 @compute @workgroup_size(64)
 fn cs_clusters(@builtin(global_invocation_id) id: vec3<u32>,
@@ -42,16 +67,7 @@ fn cs_clusters(@builtin(global_invocation_id) id: vec3<u32>,
     let cell = id.x>>shift;
     let chunk = lane & (stride-1u);
 
-    let width = cell_lights[0].span_min.w;
-    let height = cell_lights[0].span_max.w;
-    let tile = vec3<u32>(cell%width,(cell/width)%height,cell/(width*height));
-    let b = cell_boxes[cell];
-    let start = chunk*32u;
-    let end = min(start+32u,u32(cell_lights[0].cone.z));
-    var mask = 0u;
-    for (var i=start; i<end; i++) {
-        if (cell_hit(cell_lights[i],b,tile)) { mask |= 1u<<(i-start); }
-    }
+    let mask = cluster_mask(cell,chunk*32u);
     // One word per lane. The header lets shading skip empty words.
     cell_indices[id.x] = mask;
     present[lane] = select(0u,1u<<chunk,mask!=0u);

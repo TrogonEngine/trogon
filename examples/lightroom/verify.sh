@@ -4,15 +4,16 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../.."
 case "${1:-}" in
+ amd) extra='RayCoveragePixels'; sdk='' ;;
  intel) extra='MobileTexturesDrawLikeRGBA8'; sdk='|KTX2ParticleAtlas' ;;
  nvidia) extra='NativeRay(Deformation|SharedStream|ShadowPixels|Reflection|Playback|CoveragePixels)|NativeReflectedLightPixels|NativeHybridReflectionPixels'; sdk='' ;;
- *) echo 'Usage: verify.sh intel|nvidia [output-directory]' >&2; exit 2 ;;
+ *) echo 'Usage: verify.sh intel|amd|nvidia [output-directory]' >&2; exit 2 ;;
 esac
 out=${2:-$(mktemp -d)}
 mkdir -p "$out"
 export CGO_ENABLED=0 GOD3_GFX_BACKEND=vulkan
-export VK_DRIVER_FILES="/usr/share/vulkan/icd.d/${1}_icd.x86_64.json"
-test -f "$VK_DRIVER_FILES"
+source "$here/device.sh"
+select_vulkan_device "$1"
 vulkaninfo --summary 2>/dev/null | sed -n '/UUID/d; /^Devices:/,$p' > "$out/$1.info"
 grep -E 'PHYSICAL_DEVICE_TYPE_(DISCRETE|INTEGRATED)_GPU' "$out/$1.info"
 grep 'deviceName' "$out/$1.info"

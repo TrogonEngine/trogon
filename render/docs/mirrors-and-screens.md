@@ -110,7 +110,16 @@ r.(gfx.DynamicTextures).WriteDynamicTexture(id, rgba)
 
 ## Films
 
-Package `video` plays a film on such a texture. It reads motion JPEG in AVI files, animated GIFs and numbered images. It has no sound. To convert another film:
+Package `video` plays a film on such a texture. It reads motion JPEG in AVI files, animated GIFs and numbered images. Use `video.OpenCompressed(ctx, path)` for local MP4 and WebM files.
+By default it runs `ffprobe` and `ffmpeg` from PATH. The optional
+[GStreamer build](graphics-options.md#video-textures) decodes in process
+and adds MP4 and WebM support to `video.Open` for bundled assets.
+Keep the context alive for playback
+and call `Close` on the decoder afterwards. Opening indexes the frame
+timestamps, decoding streams RGBA frames and seeking backwards restarts
+the decoder. All these paths are silent.
+
+To prepare a Motion JPEG AVI for playback without a codec installation, run
 
 ```sh
 ffmpeg -i film.mp4 -c:v mjpeg -q:v 4 -an film.avi

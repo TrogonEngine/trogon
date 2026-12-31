@@ -250,11 +250,14 @@ func (p decalPass) Encode(ctx *gfx.PassContext) error {
 	}
 	var bound gfx.PipelineID
 	var group gfx.BindGroupID
+	var materialForRun *material
 	first, count := 0, 0 // decals with the bound pipeline and material, not yet drawn
 	flush := func() {
 		if count > 0 {
 			c.SetVertexBuffer(0, d.buf, uint64(first)*decalStride)
+			r.materialRate(c, materialForRun, true)
 			c.Draw(36, uint32(count), 0, 0)
+			r.materialRate(c, materialForRun, false)
 			count = 0
 		}
 	}
@@ -300,6 +303,7 @@ func (p decalPass) Encode(ctx *gfx.PassContext) error {
 				c.SetBindGroup(2, binding)
 			}
 			bound, group = pipe, binding
+			materialForRun = m
 		}
 		count++
 		drawn++

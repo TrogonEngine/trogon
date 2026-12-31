@@ -202,6 +202,10 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 				pass.SetScissorRect(gputypes.ScissorRect{Width: p.Width, Height: p.Height})
 				calls += 2
 			}
+			if q := l.Passes[c.Index].Scissor; q.Width != 0 {
+				pass.SetScissorRect(gputypes.ScissorRect{X: q.X, Y: q.Y, Width: q.Width, Height: q.Height})
+				calls++
+			}
 		case gfx.OpEndPass:
 			err := pass.End()
 			pass = nil
@@ -341,6 +345,9 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 	return gfx.SubmissionIndex(idx), nil
 }
 
+// SupportsPassScissor implements gfx.ScissorDevice.
+func (d *Device) SupportsPassScissor() bool { return d.caps.Backend == gfx.BackendVulkan }
+
 // fillPassDesc writes p into the reused pass descriptor. A pass with no
 // colour target is depth-only.
 func (d *Device) fillPassDesc(p *gfx.RenderPassDesc) error {
@@ -359,8 +366,15 @@ func (d *Device) fillPassDesc(p *gfx.RenderPassDesc) error {
 	}
 	// area checks that the drawn area fits an attachment of w by h.
 	area := func(t *textureObj, mip uint32) error {
-		if w, h := max(t.w>>mip, 1), max(t.h>>mip, 1); p.Width > w || p.Height > h {
+		w, h := max(t.w>>mip, 1), max(t.h>>mip, 1)
+		if p.Width > w || p.Height > h {
 			return fmt.Errorf("wgpu: pass %q draws %dx%d into %q of %dx%d", p.Label, p.Width, p.Height, t.label, w, h)
+		}
+		if p.Width != 0 {
+			w, h = p.Width, p.Height
+		}
+		if !p.Scissor.Fits(w, h) || p.Scissor.Width != 0 && !d.SupportsPassScissor() {
+			return fmt.Errorf("wgpu: pass %q invalid or unsupported scissor %+v", p.Label, p.Scissor)
 		}
 		return nil
 	}

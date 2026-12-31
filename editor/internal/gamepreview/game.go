@@ -18,6 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/internal/framepipe"
 	"github.com/trogonengine/trogon/editor/preview/control"
+	"github.com/trogonengine/trogon/editor/preview/gotool"
 )
 
 // Drain even a noisy child without retaining unbounded logs.
@@ -62,15 +63,18 @@ func (b *logBuffer) message(stage string, err error) error {
 }
 
 type game struct {
-	dir     string
-	cmd     *exec.Cmd
-	in      io.WriteCloser
-	out     io.ReadCloser
-	seq     uint32
-	slow    int // what the game was told last
-	log     logBuffer
-	stop    context.CancelFunc // ends frames; set when they begin
-	recycle chan *image.RGBA
+	hostPackages map[string]bool
+	dependencies *dependencies
+	dir          string
+	cmd          *exec.Cmd
+	in           io.WriteCloser
+	out          io.ReadCloser
+	seq          uint32
+	slow         int // what the game was told last
+	log          logBuffer
+	stop         context.CancelFunc // ends frames; set when they begin
+	recycle      chan *image.RGBA
+	checkpoints  chan captureRequest // non-nil only for an opted-in game
 }
 
 func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RGBA, Status, error) {
@@ -96,16 +100,28 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 			return nil, nil, status, err
 		}
 	}
-	build := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-o", path, ".")
-	build.Dir = cfg.Dir
-	// A build that is stopped leaves its working files behind. Here they go
-	// with the rest.
-	build.Env = append(build.Environ(), "GOTMPDIR="+dir)
-	output := newLog(cfg.BuildLog)
-	build.Stderr = &output
-	build.WaitDelay = time.Second
-	if err := build.Run(); err != nil {
-		return nil, nil, status, output.message("build failed", err)
+	args := []string{"build", "-buildvcs=false", "-mod=readonly", "-o", path}
+	if flag, err := gotool.PGO(cfg.PGO); err != nil {
+		return nil, nil, status, err
+	} else if flag != "" {
+		args = append(args, flag)
+	}
+	manifest, err := g.compile(ctx, cfg, func() error {
+		build := exec.CommandContext(ctx, gotool.Path(), append(args, ".")...)
+		build.Dir = cfg.Dir
+		// A build that is stopped leaves its working files behind. Here they go
+		// with the rest.
+		build.Env = append(build.Environ(), "GOTMPDIR="+dir)
+		output := newLog(cfg.BuildLog)
+		build.Stderr = &output
+		build.WaitDelay = time.Second
+		if err := build.Run(); err != nil {
+			return output.message("build failed", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, status, err
 	}
 	status.Build = time.Since(start)
 	start = time.Now()
@@ -114,7 +130,11 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 		cmd = exec.Command("/usr/bin/prlimit", fmt.Sprintf("--as=%d:%d", n, n), "--", path)
 	}
 	cmd.Dir = cfg.Project
-	cmd.Env = append(cmd.Environ(), "TROGON_SCENE="+cfg.Scene)
+	cmd.Env = append(cmd.Environ(), "TROGON_SCENE="+cfg.Scene,
+		"TROGON_TRAIN_PGO="+cfg.TrainPGO, "TROGON_LIVE_FUNCTIONS="+cfg.LiveFunctions, "TROGON_LIVE_HOST_PACKAGES="+manifest)
+	if os.Getenv("TROGON_GO") != "" {
+		cmd.Env = append(cmd.Env, "TROGON_GO="+gotool.Path())
+	}
 	if cfg.Snapshot != nil {
 		cmd.Env = append(cmd.Env, "TROGON_SNAPSHOT="+stage)
 	}
@@ -135,8 +155,37 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	// compiling shaders and uploading materials. Stopping Play or a newer
 	// save ends the wait at once.
 	limited, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	var enabled bool
+	err = g.exchange(limited, 0, func() error {
+		var err error
+		enabled, err = framepipe.Open(g.in, g.out)
+		return err
+	})
+	if err != nil {
+		g.close()
+		return nil, nil, status, g.diagnostic("first frame failed", err)
+	}
+	if enabled {
+		g.checkpoints = make(chan captureRequest)
+	}
+	if cfg.capture != nil {
+		if !enabled {
+			return nil, nil, status, errors.New("preview: new game did not opt into state transfer")
+		}
+		checkpoint, err := cfg.capture(limited)
+		if err != nil {
+			return nil, nil, status, fmt.Errorf("preview: capture state: %w", err)
+		}
+		// Limit the pause from restore through the first successful draw.
+		handoff, stop := context.WithTimeout(limited, 10*time.Second)
+		defer stop()
+		limited = handoff
+		if err := g.exchange(limited, 0, func() error { return framepipe.Restore(g.in, checkpoint) }); err != nil {
+			return nil, nil, status, g.diagnostic("restore state failed", err)
+		}
+	}
 	first, workers, err := g.request(limited, 0, size, nil, nil, framepipe.Command{})
-	cancel()
 	status.Workers = workers
 	if err != nil {
 		g.close()
@@ -169,6 +218,17 @@ func (g *game) ended(err error) bool {
 // request ends the game when it does not answer within grace after ctx ended.
 func (g *game) request(ctx context.Context, grace time.Duration, size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command) (*image.RGBA, []control.Status, error) {
 	g.seq++
+	var img *image.RGBA
+	var workers []control.Status
+	err := g.exchange(ctx, grace, func() error {
+		var err error
+		img, workers, err = framepipe.Request(g.in, g.out, g.seq, size, events, buf, command)
+		return err
+	})
+	return img, workers, err
+}
+
+func (g *game) exchange(ctx context.Context, grace time.Duration, call func() error) error {
 	answered, ended := make(chan struct{}), make(chan bool)
 	go func() {
 		select {
@@ -189,12 +249,12 @@ func (g *game) request(ctx context.Context, grace time.Duration, size image.Poin
 			ended <- true
 		}
 	}()
-	img, workers, err := framepipe.Request(g.in, g.out, g.seq, size, events, buf, command)
+	err := call()
 	close(answered)
 	if <-ended {
-		return nil, nil, errors.New("frame timeout")
+		return errors.New("frame timeout")
 	}
-	return img, workers, err
+	return err
 }
 
 // Closing stdin lets Run return through app.Shutdown before forced cleanup.
@@ -210,4 +270,31 @@ func (g *game) close() {
 	}
 	os.RemoveAll(g.dir)
 	g.dir = ""
+}
+
+// compile installs watches before the first build, including for missing
+// embeds. During a normal edit the active watch set already covers the
+// inputs, so go list and go build can run together. Join both even on error
+// or cancellation before the temporary build directory can be removed.
+func (g *game) compile(ctx context.Context, cfg Config, build func() error) (string, error) {
+	var done chan error
+	if cfg.watched != nil {
+		done = make(chan error, 1)
+		go func() { done <- build() }()
+	}
+	manifest, manifestErr := g.packageManifest(ctx, cfg)
+	var err error
+	if done != nil {
+		err = <-done
+	}
+	// A newly discovered file could have changed between compilation and
+	// subscription. Recheck with Go's build cache after the watch is live,
+	// also when that file was missing during the speculative build.
+	if done == nil || manifestErr == nil && ctx.Err() == nil && cfg.watched != g.dependencies {
+		err = build()
+	}
+	if err != nil {
+		return "", err
+	}
+	return manifest, manifestErr
 }

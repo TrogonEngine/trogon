@@ -23,9 +23,11 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
-// Startup is a snapshot of the standalone launch. Replace it as a whole
+// Startup is a snapshot of a game launch. Replace it as a whole
 // when the first complete scene arrives, since the writer retains snapshots.
+// In a preview the image times end at readback, before transport to Studio.
 type Startup struct {
+	Preview       bool          `json:"preview,omitempty"`
 	Scene         string        `json:"scene"`
 	Status        string        `json:"status"`
 	FirstPresent  time.Duration `json:"first_present_ns,omitempty"`
@@ -57,19 +59,20 @@ type Log struct {
 }
 
 type Entry struct {
-	At      time.Time  `json:"at"`
-	Agent   string     `json:"agent"`
-	Session uint32     `json:"session"`
-	Scene   string     `json:"scene"`
-	Method  string     `json:"method"`
-	Action  string     `json:"action,omitempty"`
-	From    uint64     `json:"from"`
-	To      uint64     `json:"to"`
-	Before  [3]float32 `json:"before"`
-	After   [3]float32 `json:"after"`
-	Ended   string     `json:"ended,omitempty"`
-	Fault   string     `json:"fault,omitempty"`
-	Stuck   bool       `json:"possibly_stuck,omitempty"`
+	At      time.Time      `json:"at"`
+	Agent   string         `json:"agent"`
+	Session uint32         `json:"session"`
+	Scene   string         `json:"scene"`
+	Method  string         `json:"method"`
+	Action  string         `json:"action,omitempty"`
+	From    uint64         `json:"from"`
+	To      uint64         `json:"to"`
+	Before  [3]float32     `json:"before"`
+	After   [3]float32     `json:"after"`
+	Ended   string         `json:"ended,omitempty"`
+	Fault   string         `json:"fault,omitempty"`
+	Stuck   bool           `json:"possibly_stuck,omitempty"`
+	Cost    agent.PlayCost `json:"cost,omitzero"`
 }
 
 type Stats struct {
@@ -87,6 +90,8 @@ type Monitor struct {
 	path         string
 	writer       *historyWriter
 	last, window time.Time
+	stepFrame    time.Time
+	stepCost     agent.PlayCost // survives eviction of an active row by other clients
 	frames       int
 	active       int
 }
@@ -238,9 +243,27 @@ func (m *Monitor) Save() error {
 	}
 }
 
+func heapObjectsBytes() uint64 {
+	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(samples)
+	return samples[0].Value.Uint64()
+}
+
+// Count only the part of an interval that belongs to this action. Startup,
+// thinking time and earlier actions still appear in the session statistics.
+func (m *Monitor) stepInterval(now time.Time) {
+	if m.stepFrame.IsZero() || !now.After(m.stepFrame) {
+		return
+	}
+	ms := float64(now.Sub(m.stepFrame)) / float64(time.Millisecond)
+	m.stepCost.FrameMS = max(m.stepCost.FrameMS, ms)
+	m.stepFrame = now
+}
+
 // Frame measures host frames instead of the agent's requested simulation
-// ticks. Sample live Go allocations at most once per second.
+// ticks. Sample the Go heap once a second and at action boundaries.
 func (m *Monitor) Frame(now time.Time) bool {
+	m.stepInterval(now)
 	s := &m.Performance
 	if !m.last.IsZero() {
 		d := now.Sub(m.last)
@@ -262,9 +285,10 @@ func (m *Monitor) Frame(now time.Time) bool {
 	}
 	m.frames = 0
 	m.window = now
-	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
-	metrics.Read(samples)
-	s.Heap = samples[0].Value.Uint64()
+	s.Heap = heapObjectsBytes()
+	if !m.stepFrame.IsZero() {
+		m.stepCost.HeapBytes = max(m.stepCost.HeapBytes, s.Heap)
+	}
 	s.Peak = max(s.Peak, s.Heap)
 	s.MemoryWarning = s.Heap > 512<<20
 	return true
@@ -283,11 +307,25 @@ func (m *Monitor) Publish(sessions []agent.SessionInfo) {
 }
 
 func (m *Monitor) Observe(a agent.PlayActivity, s State) {
+	m.observe(a, s, time.Now())
+}
+
+func (m *Monitor) observe(a agent.PlayActivity, s State, now time.Time) {
 	if a.Ended != "" {
+		if m.stepFrame.IsZero() {
+			return
+		}
+		m.stepInterval(now)
+		m.stepCost.HeapBytes = max(m.stepCost.HeapBytes, heapObjectsBytes())
+		if a.Cost != nil {
+			*a.Cost = m.stepCost
+		}
+		m.stepFrame = time.Time{}
 		if m.active < 0 {
 			return
 		}
 		entry := &m.Entries[m.active]
+		entry.Cost = m.stepCost
 		entry.To, entry.After, entry.Ended = s.Tick, s.Position, a.Ended
 		for _, o := range s.Objects {
 			if o.Fault != "" {
@@ -312,8 +350,10 @@ func (m *Monitor) Observe(a agent.PlayActivity, s State) {
 				m.active--
 			}
 		}
-		entry := Entry{At: time.Now(), Agent: a.Agent, Session: a.Session, Method: a.Method, From: s.Tick, To: s.Tick, Scene: s.Scene, Before: s.Position, After: s.Position, Action: a.Mark}
+		entry := Entry{At: now, Agent: a.Agent, Session: a.Session, Method: a.Method, From: s.Tick, To: s.Tick, Scene: s.Scene, Before: s.Position, After: s.Position, Action: a.Mark}
 		if a.Step != nil {
+			m.stepFrame = now
+			m.stepCost = agent.PlayCost{HeapBytes: heapObjectsBytes()}
 			var actions []string
 			if len(a.Step.Hold) > 0 {
 				actions = append(actions, strings.Join(a.Step.Hold, "+"))

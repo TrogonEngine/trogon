@@ -177,6 +177,22 @@ func (g *gameWorld) tick(tb testing.TB) {
 	}
 }
 
+// BenchmarkRollbackTick includes both simulation and capture. Changing
+// membership every tick exercises the first read of the new row order.
+func BenchmarkRollbackTick(b *testing.B) {
+	g := newGameWorld(b, 5000)
+	var checkpoint *core.ResourceCheckpoint
+	b.ReportAllocs()
+	for b.Loop() {
+		g.tick(b)
+		var err error
+		checkpoint, err = g.w.CheckpointResourcesInto(checkpoint)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // BenchmarkGameTick times what one tick of a 5000-entity game costs: the
 // tick, the state hash a replay or a lockstep peer takes of it, and the
 // checkpoint rollback takes of it and restores.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/gameplay/code"
 	"github.com/trogonengine/trogon/core/gameplay/code/preview"
+	"github.com/trogonengine/trogon/editor/preview/gotool"
 )
 
 // Package initializers run before main can redirect stdout. Separate any
@@ -93,7 +94,7 @@ func Build(ctx context.Context, dir string) (*code.Program, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var path bytes.Buffer
-	if err := run(ctx, dir, "", &path, "go", "list", "-mod=readonly", "-buildvcs=false", "-f", "{{.ImportPath}}", "."); err != nil {
+	if err := run(ctx, dir, "", &path, gotool.Path(), "list", "-mod=readonly", "-buildvcs=false", "-f", "{{.ImportPath}}", "."); err != nil {
 		return nil, fmt.Errorf("Go package: %w", err)
 	}
 	tmp, err := os.MkdirTemp("", "trogon-code-*")
@@ -105,7 +106,7 @@ func Build(ctx context.Context, dir string) (*code.Program, error) {
 	if err := os.WriteFile(src, []byte(fmt.Sprintf(launcher, strings.TrimSpace(path.String()), preamble)), 0600); err != nil {
 		return nil, err
 	}
-	if err := run(ctx, dir, tmp, io.Discard, "go", "build", "-mod=readonly", "-buildvcs=false", "-o", bin, src); err != nil {
+	if err := run(ctx, dir, tmp, io.Discard, gotool.Path(), "build", "-mod=readonly", "-buildvcs=false", "-o", bin, src); err != nil {
 		return nil, fmt.Errorf("Go build: %w", err)
 	}
 	execCtx, stop := context.WithTimeout(ctx, 10*time.Second)
