@@ -92,10 +92,15 @@ func instanceBounds(t *mgl32.Mat4, c mgl32.Vec3) (cx, cy, cz, scale float32) {
 	x := t[0]*t[0] + t[1]*t[1] + t[2]*t[2]
 	y := t[4]*t[4] + t[5]*t[5] + t[6]*t[6]
 	z := t[8]*t[8] + t[9]*t[9] + t[10]*t[10]
-	return t[0]*c[0] + t[4]*c[1] + t[8]*c[2] + t[12],
-		t[1]*c[0] + t[5]*c[1] + t[9]*c[2] + t[13],
-		t[2]*c[0] + t[6]*c[1] + t[10]*c[2] + t[14],
-		float32(math.Sqrt(float64(max(x, y, z))))
+	cx, cy, cz = linearCenter(t, c)
+	return cx + t[12], cy + t[13], cz + t[14], float32(math.Sqrt(float64(max(x, y, z))))
+}
+
+// linearCenter omits translation, which can vary across a rigid run.
+func linearCenter(t *mgl32.Mat4, c mgl32.Vec3) (float32, float32, float32) {
+	return t[0]*c[0] + t[4]*c[1] + t[8]*c[2],
+		t[1]*c[0] + t[5]*c[1] + t[9]*c[2],
+		t[2]*c[0] + t[6]*c[1] + t[10]*c[2]
 }
 
 // translate expresses the camera planes in the local space of a placement.

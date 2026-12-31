@@ -1965,8 +1965,18 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 	if r.cfg.AutoInstanceIndex {
 		indexed, build = r.index.begin(&camera, len(p.Instances))
 	}
-	for i := range p.Instances {
-		in := &p.Instances[i]
+	inst := p.Instances
+	// Layout merging, automatic indexing and split shadow queues each
+	// need their own per-instance accounting. Only batch the plain path.
+	// Sample ahead before entering a run. The inner loop still checks
+	// every entry and stops at the first mismatch.
+	const minRun = 8
+	runLimit := 0
+	if !layout.active && !r.cfg.AutoInstanceIndex && !split {
+		runLimit = len(inst) - minRun + 1
+	}
+	for i := 0; i < len(inst); i++ {
+		in := &inst[i]
 		if layout.active && layout.retained[i] {
 			if len(layout.bounds) != 0 {
 				old := layout.old(r.scenes.source, i)
@@ -1980,9 +1990,9 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 			hits++
 			continue
 		}
-		if m, ok := r.meshes.Get(meshHandle(p.Instances[i].Mesh)); ok && int(p.Instances[i].Submesh) < len(m.submeshes) {
+		if m, ok := r.meshes.Get(meshHandle(in.Mesh)); ok && int(in.Submesh) < len(m.submeshes) {
 			var shape morphed
-			if m.morphs != nil && p.Instances[i].Morphs.Count != 0 {
+			if m.morphs != nil && in.Morphs.Count != 0 {
 				var err error
 				if shape, err = r.morphInstance(p, i, m); err != nil {
 					return err
@@ -2000,7 +2010,7 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 				if found && mat.lit.Shader != LitShader && r.morphs.custom[mat.lit.Shader] == 0 {
 					return fmt.Errorf("render: skinning requires the built-in PBR shader or a registered morph material")
 				}
-				joints, err := jointsOf(p, &p.Instances[i], m)
+				joints, err := jointsOf(p, in, m)
 				if err != nil {
 					return err
 				}
@@ -2066,13 +2076,16 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 				layout.changed = append(layout.changed, layoutEntry{key, int32(i)})
 			} else {
 				r.draws.add(m, key)
+				if i < runLimit && len(m.levels) == 0 && m.joints == 0 && m.morphs == nil && found &&
+					sameRigidDraw(in, &inst[i+1]) && sameRigidDraw(in, &inst[i+minRun-1]) {
+					i = r.appendRigidTail(inst, i, m, mat, &camera, sphere[3])
+				}
 			}
 		}
 	}
 	if r.cfg.AutoInstanceIndex && camera.enabled {
-		r.index.finish(indexed, build, len(p.Instances), rejected+hits, hits)
+		r.index.finish(indexed, build, len(inst), rejected+hits, hits)
 	}
-	inst := p.Instances
 	if layout.active {
 		r.order = layout.merge(r.order)
 	} else {
@@ -2194,6 +2207,40 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 	return nil
 }
 
+// A rigid run shares the linear part of the model matrix. Compare its
+// bytes to preserve the sign of zero in bounds at a plane boundary.
+func sameRigidDraw(a, b *gfx.Instance) bool {
+	return a.Mesh == b.Mesh && a.Material == b.Material && a.Submesh == b.Submesh &&
+		*(*[48]byte)(uploadBytes(a.Transform[:12])) == *(*[48]byte)(uploadBytes(b.Transform[:12]))
+}
+
+// appendRigidTail extends the preceding visible group and returns the
+// last slot consumed. Share only the basis, radius, winding and draw key.
+// Visibility, picking and all packed attributes still belong to each slot.
+func (r *Renderer) appendRigidTail(inst []gfx.Instance, i int, m *mesh, mat *material, camera *instanceCamera, radius float32) int {
+	in := &inst[i]
+	cull := camera.enabled && mat.rigid && (!camera.shadows || mat.noCast)
+	mirror := r.mirror[i]
+	cx, cy, cz := linearCenter(&in.Transform, m.center)
+	start := len(r.order)
+	for i+1 < len(inst) && sameRigidDraw(in, &inst[i+1]) {
+		i++
+		next := &inst[i]
+		r.instLOD[i] = 0
+		sphere := mgl32.Vec4{cx + next.Transform[12], cy + next.Transform[13], cz + next.Transform[14], radius}
+		if cull && !next.ReflectInWater && !camera.contains(sphere) {
+			continue
+		}
+		r.order = append(r.order, int32(i))
+		r.mirror[i] = mirror
+		r.spheres[i] = sphere
+	}
+	if len(r.order) > start {
+		r.draws.repeat(len(r.order) - start)
+	}
+	return i
+}
+
 // groupKey is the draw state instances are batched by, as a sort key:
 // by mesh, unmorphed before morphed, submesh, LOD, material, then unmirrored
 // before mirrored. When sorting, tail also holds the group's number, which
@@ -2298,6 +2345,20 @@ func (d *drawGroups) add(m *mesh, g groupKey) {
 		m.drawCount++
 	}
 	d.of = append(d.of, id)
+}
+
+// repeat appends n more instances of the last draw group.
+func (d *drawGroups) repeat(n int) {
+	k := len(d.of)
+	g := d.of[k-1]
+	d.of = slices.Grow(d.of, n)[:k+n]
+	if g == 0 {
+		clear(d.of[k:])
+		return
+	}
+	for i := k; i < len(d.of); i++ {
+		d.of[i] = g
+	}
 }
 
 // sort reorders order, which holds the instances added in increasing
