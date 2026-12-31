@@ -374,6 +374,9 @@ fn particle_light(world: vec3<f32>, n: vec3<f32>, scatter: f32, probe: u32, pos:
         let gi = gi_irradiance(world, n);
         sum = mix(sum, gi.rgb, gi.w);
     }
+#ifdef PARTICLE_AMBIENT
+    return sum;
+#else
     let view_dist = -(frame.view * vec4<f32>(world, 1.0)).z;
     let spin = shadow_spin(pos);
     let sun = scattered(n, -frame.sun_dir.xyz, scatter);
@@ -386,6 +389,9 @@ fn particle_light(world: vec3<f32>, n: vec3<f32>, scatter: f32, probe: u32, pos:
         sum = sum + moon_light(world, n, view_dist, spin) * moon;
     }
 #endif
+#ifdef PARTICLE_DIRECTIONAL
+    return sum;
+#else
     let cl = clusters[cluster_of(pos, view_dist)];
     var left=select(1024u,frame.pixel_lights,frame.pixel_lights>0u);
     for (var words = cl.y; words != 0u && left>0u; words = words & (words - 1u)) {
@@ -436,6 +442,8 @@ fn particle_light(world: vec3<f32>, n: vec3<f32>, scatter: f32, probe: u32, pos:
         }
     }
     return sum;
+#endif
+#endif
 }
 #endif
 

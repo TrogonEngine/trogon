@@ -70,7 +70,7 @@ func quadLayout() []gfx.VertexBufferLayout {
 // first, so that errors keep the author's line numbers.
 func (r *Renderer) particleProgram(name, surface string) *gfx.ShaderProgram {
 	return &gfx.ShaderProgram{
-		Name: name, WGSL: surface + "\n#include \"particle_3d.wgsl\"\n", Features: []string{"LIT", "PARTICLE_MEASURE"},
+		Name: name, WGSL: surface + "\n#include \"particle_3d.wgsl\"\n", Features: []string{"LIT", "PARTICLE_MEASURE", "PARTICLE_DIRECTIONAL", "PARTICLE_AMBIENT"},
 		VertexEntry: "vs_main", FragmentEntry: "fs_main",
 		BindGroupLayouts: []gfx.BindGroupLayoutID{r.lay.frame, r.lay.litPass, r.lay.particleLook, r.lay.particleScene},
 		VertexLayouts:    [][]gfx.VertexBufferLayout{quadLayout()},
@@ -158,7 +158,16 @@ func (r *Renderer) lookKey(l *gfx.ParticleLook) gfx.PipelineKey {
 	if p, ok := r.particles[l.Shader]; ok {
 		program = p.colour
 	}
-	return r.sceneKey(particleKey(program, l.Light > 0, l.Blend), false)
+	key := particleKey(program, l.Light > 0, l.Blend)
+	if l.Light > 0 {
+		switch l.Lighting {
+		case gfx.ParticleDirectional:
+			key.Features |= 4
+		case gfx.ParticleAmbient:
+			key.Features |= 8
+		}
+	}
+	return r.sceneKey(key, false)
 }
 
 // PrewarmParticleLooks builds the billboard pipelines used by these looks
@@ -170,9 +179,17 @@ func (r *Renderer) PrewarmParticleLooks(looks ...gfx.ParticleLook) error {
 	}
 	keys := make([]gfx.PipelineKey, 0, len(looks))
 	for i := range looks {
-		key := r.lookKey(&looks[i])
-		if !slices.Contains(keys, key) {
-			keys = append(keys, key)
+		look := looks[i]
+		for lighting := gfx.ParticleAllLights; lighting <= gfx.ParticleAmbient; lighting++ {
+			if looks[i].Lighting == gfx.ParticleAdaptiveLights {
+				look.Lighting = lighting
+			} else if lighting != 0 {
+				break
+			}
+			key := r.lookKey(&look)
+			if !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
 		}
 	}
 	return r.cache.Prewarm(append(keys, fullscreenKey(particleDepthShader, 0, hdrFormat))...)
@@ -316,7 +333,7 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 			if k == 0 || q.Look != last || cloud != 0 || litSplat != (q.GaussianMaterial != 0) {
 				cloud = 0
 				litSplat = q.GaussianMaterial != 0
-				last, look = q.Look, lookOf(p, q)
+				last, look = q.Look, r.looks.quality(p, j, q.Look)
 				if litSplat {
 					look.Light = 1
 				}

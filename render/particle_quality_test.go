@@ -3,6 +3,7 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/wgpu"
 	"testing"
 )
 
@@ -22,5 +23,28 @@ func TestParticleCoverage(t *testing.T) {
 	l.coverage(&p)
 	if l.quality(&p, 0, 1).Resolution != gfx.ParticleQuarter || l.quality(&p, 1, 1).Resolution != gfx.ParticleFull || p.Looks[0].Resolution != gfx.ParticleAdaptive {
 		t.Fatal(l.cost)
+	}
+}
+
+func TestParticleLightTiers(t *testing.T) {
+	dev, err := wgpu.Open(wgpu.Config{Backend: gfx.BackendSoftware})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	r, err := New(dev, Config{Logger: quietLogger(), AntiAliasing: AAOff, ShadowSize: 64, ProbeSize: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	look := gfx.ParticleLook{Light: 1, Lighting: gfx.ParticleAdaptiveLights}
+	if err = r.PrewarmParticleLooks(look); err != nil {
+		t.Fatal(err)
+	}
+	for _, tier := range []gfx.ParticleLighting{gfx.ParticleAllLights, gfx.ParticleDirectional, gfx.ParticleAmbient} {
+		look.Lighting = tier
+		if _, ok := r.cache.peek(r.lookKey(&look)); !ok {
+			t.Fatal(tier)
+		}
 	}
 }

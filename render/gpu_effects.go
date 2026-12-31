@@ -436,7 +436,11 @@ func (r *Renderer) drawEffectParts(ctx *gfx.PassContext, accumulating bool, slic
 		if e.ExactSort && i != b.merge {
 			continue
 		}
-		look := lookOf(ctx.Packet, &gfx.Billboard{Look: e.Look})
+		look := r.looks.quality(ctx.Packet, ctx.ViewIndex, e.Look)
+		if e.ExactSort {
+			// One merged draw must use the same lighting tier throughout.
+			look = lookOf(ctx.Packet, &gfx.Billboard{Look: e.Look})
+		}
 		if e.Mesh == 0 && look.Blend == gfx.ParticleUnseen {
 			continue // heat.go draws it
 		}
