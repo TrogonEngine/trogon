@@ -1,12 +1,9 @@
 package project
 
 import (
-	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"regexp"
@@ -45,18 +42,8 @@ func OpenMotion(dir, name string) (MotionAsset, motion.Document, error) {
 		return a, d, err
 	}
 	defer root.Close()
-	info, err := root.Lstat(file)
+	data, err := readSource(root, file, motion.MaxFileBytes, &d)
 	if err != nil {
-		return a, d, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > motion.MaxFileBytes {
-		return a, d, errors.New("expected a regular composition under 16 MiB")
-	}
-	data, err := root.ReadFile(file)
-	if err != nil {
-		return a, d, err
-	}
-	if err := json.Unmarshal(data, &d); err != nil {
 		return a, d, err
 	}
 	return MotionAsset{name: name, data: data}, d, nil
@@ -93,38 +80,8 @@ func (a *MotionAsset) Publish(dir, name string, d motion.Document) error {
 	if len(data) > motion.MaxFileBytes {
 		return errors.New("composition exceeds 16 MiB")
 	}
-	if err := root.Mkdir("motion", 0755); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := publishSource(root, file, name, data, a.name, a.data); err != nil {
 		return err
-	}
-	if info, err := root.Lstat("motion"); err != nil || !info.IsDir() {
-		return errors.New("motion must be a project directory")
-	}
-	if name != a.name {
-		if err := createFile(root, file, data); err != nil {
-			return fmt.Errorf("open the composition first or choose a new name: %w", err)
-		}
-	} else {
-		tmp := path.Join("motion", ".publish-"+rand.Text())
-		if err := createFile(root, tmp, data); err != nil {
-			return err
-		}
-		info, err := root.Lstat(file)
-		if err == nil && (!info.Mode().IsRegular() || info.Size() != int64(len(a.data))) {
-			err = errors.New("composition changed on disk")
-		}
-		if err == nil {
-			var current []byte
-			current, err = root.ReadFile(file)
-			if err == nil && !bytes.Equal(a.data, current) {
-				err = errors.New("composition changed on disk")
-			}
-		}
-		if err == nil {
-			err = root.Rename(tmp, file)
-		}
-		if err != nil {
-			return errors.Join(err, root.Remove(tmp))
-		}
 	}
 	*a = MotionAsset{name: name, data: data}
 	return nil
