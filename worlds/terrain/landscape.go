@@ -31,6 +31,9 @@ type Layer struct {
 	Biome    string         `json:"biome,omitempty"`
 	Asset    string         `json:"asset,omitempty"`
 	Spacing  int32          `json:"spacing,omitempty"`
+	Mask     string         `json:"mask,omitempty"` // biome at this step of the stack
+	Exclude  bool           `json:"exclude,omitempty"`
+	Density  int32          `json:"density,omitempty"` // planting percentage, zero means all
 }
 
 // LandscapeFieldID identifies the layer array in the Terrain schema.
@@ -53,13 +56,34 @@ func (l Layer) header() (string, error) {
 	return string(data), nil
 }
 
+func namedBiome(name string) (worlds.Biome, error) {
+	for b := worlds.Water; b <= worlds.Path; b++ {
+		if b.String() == name {
+			return b, nil
+		}
+	}
+	return 0, errors.New("choose water, grass, forest, rock or path")
+}
+
 func (l Layer) stroke() (worlds.Stroke, error) {
 	s := worlds.Stroke{Radius: l.Radius, Disabled: l.Disabled}
 	if l.Radius < 1 || l.Radius > 128 || len(l.Points) == 0 {
 		return s, errors.New("choose a radius of 1 to 128 m and at least one point")
 	}
-	if l.Mode != "plant" && (l.Spacing != 0 || l.Asset != "") {
-		return s, errors.New("only planting uses asset and spacing")
+	if l.Mask != "" {
+		b, err := namedBiome(l.Mask)
+		if err != nil {
+			return s, fmt.Errorf("biome mask: %w", err)
+		}
+		s.Mask = b.Mask()
+		if l.Exclude {
+			s.Mask = worlds.AllBiomes &^ s.Mask
+		}
+	} else if l.Exclude {
+		return s, errors.New("choose a biome mask before excluding a biome")
+	}
+	if l.Mode != "plant" && (l.Spacing != 0 || l.Asset != "" || l.Density != 0) {
+		return s, errors.New("only planting uses asset, spacing and density")
 	}
 	if l.Mode != "paint" && l.Biome != "" {
 		return s, errors.New("only painting uses biome")
@@ -73,13 +97,16 @@ func (l Layer) stroke() (worlds.Stroke, error) {
 		s.Mode = worlds.RiverSpline
 	case "paint":
 		s.Mode = worlds.PaintBiome
-		for s.Biome <= worlds.Path && s.Biome.String() != l.Biome {
-			s.Biome++
+		b, err := namedBiome(l.Biome)
+		if err != nil {
+			return s, err
 		}
-		if s.Biome > worlds.Path {
-			return s, errors.New("choose water, grass, forest, rock or path")
-		}
+		s.Biome = b
 	case "plant":
+		if l.Density < 0 || l.Density > 100 {
+			return s, errors.New("choose planting density from 1 to 100 percent or leave it unset")
+		}
+		s.Density = l.Density
 		if l.Spacing < 1 || l.Spacing > 256 || len(l.Asset) > 64 || !utf8.ValidString(l.Asset) || strings.TrimSpace(l.Asset) != l.Asset || strings.ContainsAny(l.Asset, "\r\n\t\x00") {
 			return s, errors.New("use 1 to 256 m spacing and a prop name up to 64 bytes")
 		}

@@ -59,6 +59,10 @@ Set `terrain.Config.Landscape` to an ordered slice of `worlds.Stroke`. The plugi
 - PaintBiome changes the material classification. The texture baker blends adjacent biome colours. Plant paints assets on a regular grid with a positive spacing. An empty asset erases vegetation. Register the named prop in the plugin configuration.
 - The layer changes generated samples, collision, drawing and the ground, landmark heights and props in `Map.Network()`. Routes stay where they were, so close a road that a river cuts. Strokes crossing a covered passage are rejected to preserve clearance. The compile limit is 4,194,304 brush sample visits across all enabled strokes.
 
+Set a stroke's `Mask` to `worlds.Grass.Mask() | worlds.Forest.Mask()` to affect only those biomes. A zero mask accepts every biome. The test uses the ground after all preceding strokes, so moving a paint stroke can change which sites qualify. For scene layers use a biome name in `terrain.Layer.Mask` and set `Exclude` to invert the selection.
+
+On a planting stroke, `Density` selects a percentage of eligible grid sites for planting or clearing. Zero or 100 selects all sites. The terrain seed and world coordinates give each site a fixed rank. Increasing density preserves all previously selected sites. For example, `terrain.Layer{Mode: "plant", Asset: "oak", Radius: 12, Spacing: 2, Mask: "forest", Density: 35, Points: []terrain.ControlPoint{{X: 8, Z: 10}}}` scatters oaks on forest ground.
+
 The plugin applies the scene's [Terrain layers](../../docs/guides/studio-tools.md#terrain-layers) after `Config.Landscape`. Starter games include the default plugin. Pass `terrain.NewPlugin(cfg)` to `starter.Main` to supply a custom configuration. Register meshes in `cfg.Props` under the names used by planting layers. Use `Map.PatchCell` and `Map.VisitPropSites` to inspect planned placements independently of loaded entities. `Map.HasProp` checks whether a mesh is registered.
 
 To append a road to an existing `terrain.Terrain` component named `ground`, keep the other layers in order.
