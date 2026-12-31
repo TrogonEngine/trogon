@@ -48,6 +48,7 @@ func (e *studio) newEntityClip() (*clipDesk, error) {
 	s.animate = d.advance
 	s.leavePreview = func() { e.refresh(edit.roots[0].id); e.redraw() }
 	e.artSheet(s, func() bool { d.pause(); return d.changed }, d.save, d.restore)
+	d.clipboardShortcuts()
 	return d, nil
 }
 

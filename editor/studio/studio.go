@@ -199,6 +199,7 @@ type studio struct {
 	filesState
 	componentSet         project.ComponentSet
 	placementRecording   *placementRecording
+	animationKeys        keyClipboard
 	componentScanPending bool
 	updateReady          <-chan string
 	updateVersion        string

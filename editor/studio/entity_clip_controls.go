@@ -126,6 +126,13 @@ func (d *clipDesk) rows(string) []sheetRow {
 	add("Set key", encoded, func() {
 		d.ask(t.Field, encoded, "Enter the field value in scene JSON format", func(text string) error { return d.setKey([]byte(text), false) })
 	})
+	if d.currentKey() >= 0 {
+		add("Copy key", "Ctrl+C", run(func() error { return d.copyKeys(false) }))
+	}
+	add("Copy track keys", "Ctrl+Shift+C", run(func() error { return d.copyKeys(true) }))
+	if len(d.e.animationKeys.keys) > 0 {
+		add("Paste keys", "Ctrl+V", run(d.pasteKeys))
+	}
 	if len(t.Keys) > 1 {
 		add("Next key", fmt.Sprintf("%d keys", len(t.Keys)), func() {
 			f := t.Keys[0].Frame
