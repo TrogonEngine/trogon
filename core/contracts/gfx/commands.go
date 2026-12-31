@@ -20,6 +20,7 @@ const (
 	OpDrawIndexedIndirect
 	OpNativeCompute
 	OpSetShadingRate
+	OpSetScissor
 	NumOps
 )
 
@@ -43,6 +44,8 @@ func (o Op) String() string {
 		return "DrawIndexed"
 	case OpNativeCompute:
 		return "NativeCompute"
+	case OpSetScissor:
+		return "SetScissor"
 	case OpSetShadingRate:
 		return "SetShadingRate"
 	case OpBeginCompute:
@@ -79,6 +82,7 @@ const (
 //	SetIndexBuffer   ID = BufferID, Offset, Format
 //	Draw             Count = vertices, Instances, First = first vertex, FirstInstance
 //	DrawIndexed      Count = indices, Instances, First = first index, BaseVertex, FirstInstance
+//	SetScissor       First = x, FirstInstance = y, Count = width, Instances = height
 //	SetShadingRate   Index = ShadingRate (needs FeatureVariableRateShading)
 //	BeginCompute     (a compute pass; EndPass ends it)
 //	Dispatch         Count, Instances, First = workgroups in x, y, z
@@ -230,6 +234,17 @@ func (l *CommandList) BeginPass(desc RenderPassDesc) {
 
 // EndPass ends the current render pass.
 func (l *CommandList) EndPass() { l.Cmds = append(l.Cmds, Command{Op: OpEndPass}) }
+
+// SetScissor replaces the scissor inside a render pass, keeping its viewport.
+// Requires a ScissorDevice and a nonempty rectangle within the drawn area.
+func (l *CommandList) SetScissor(q ScissorRect) {
+	l.Cmds = append(l.Cmds, Command{Op: OpSetScissor, First: q.X, FirstInstance: q.Y, Count: q.Width, Instances: q.Height})
+}
+
+// Scissor returns the rectangle recorded by SetScissor.
+func (c Command) Scissor() ScissorRect {
+	return ScissorRect{X: c.First, Y: c.FirstInstance, Width: c.Count, Height: c.Instances}
+}
 
 // SetPipeline binds a pipeline.
 func (l *CommandList) SetPipeline(p PipelineID) {
