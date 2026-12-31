@@ -5,7 +5,6 @@ package studio
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"time"
 
 	"github.com/trogonengine/trogon/animation/entity"
@@ -66,27 +65,7 @@ func (d *clipDesk) shareAnimation() error {
 		title = "Main"
 	}
 	s := &sheet{name: "animation-review", title: "Share animation", note: "Sharing " + title + " until a proposal arrives or you leave.", back: back, leavePreview: session.Close, width: 740}
-	rows := textRows("A local MCP client can read this target's unsaved keys and cues and propose one variation. You decide which changes to keep.")
-	exe, _ := os.Executable()
-	bridge := mcpBridgePath(exe)
-	copyConfig := func(client string) func() {
-		return func() {
-			_, config := mcpRegistration(client, "trogon-animation", bridge, []string{"-animation", session.Dir})
-			if e.win == nil {
-				s.problem = "Clipboard unavailable"
-				return
-			}
-			if err := e.win.ClipboardWrite(config); err != nil {
-				s.problem = sentence(err)
-				return
-			}
-			e.status = "Copied MCP setup"
-		}
-	}
-	rows = append(rows, sheetRow{label: "Copy Codex config", note: ".codex/config.toml", do: copyConfig("codex")},
-		sheetRow{label: "Copy Claude config", note: ".mcp.json", do: copyConfig("claude")},
-		sheetRow{heading: true, label: "MCP command"}, sheetRow{heading: true, raw: true, label: bridge + " -animation " + session.Dir},
-		sheetRow{label: "Stop sharing", key: "Esc", do: back})
+	rows := e.draftSharingRows(s, "animation", session.Dir, "A local MCP client can read this target's unsaved keys and cues and propose one variation. You decide which changes to keep.")
 	s.rows = func(string) []sheetRow { return rows }
 	s.animate = func(time.Time) bool {
 		select {
