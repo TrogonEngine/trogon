@@ -473,6 +473,8 @@ The recording contains the final state of newly added ordinary scene objects. It
 
 Choose **Preview stairs** to review the list of objects. **Apply** adds them in one undo step. Studio asks for a fresh preview if the scene, script or any imported module changes. **New Lua tool** creates a working example. The `tools/placements` folder stays out of game builds.
 
+Use `input` to expose controls under **Tool inputs** in the preview. Changing a field runs the script again and updates the proposed objects. **Reset inputs** restores the defaults. Declare up to 64 unique names. For a number, give a default, minimum and maximum. A final `true` requires a whole number. Text and switches take just a name and default.
+
 Only run trusted Lua tools. They run in the Studio process and share its memory. The tool host supplies basic Lua, strings, tables, math and local modules. It stops long loops after one second. A run can place up to 1024 objects. Imports use names like `require("spacing")` for `spacing.lua` in the same folder.
 
 ```lua
@@ -481,8 +483,12 @@ local function height(n)
     return 0.25 + height(n - 1)
 end
 
-for i = 1, 6 do
-    place("Step " .. i, i, height(i), 0,
+local count = input("count", 6, 1, 32, true)
+local spacing = input("spacing", 1, 0.1, 5)
+local label = input("label", "Step")
+if input("reverse", false) then spacing = -spacing end
+for i = 1, count do
+    place(label .. " " .. i, i * spacing, height(i), 0,
         [=[{"world.transform":{"scale":[1,0.25,2]}}]=])
 end
 ```
@@ -490,6 +496,8 @@ end
 `place(name, x, y, z, components, key)` sets a name and local position. The last two arguments are optional. `spawn(components, key)` creates the components exactly as supplied. Pass the component map as a JSON string in scene format. To refer to another object's key, use a field value like `{"$ref":"base"}`.
 
 From the SDK root, `go run ./cmd/placement -project /path/to/project -world edit:main stairs` prints a `cmd.batch` request with `dry_run` enabled. For a connected MCP bridge, opt in with `-placements /path/to/project` to enable named tools from that trusted project. Call `cmd` with `op` set to `placement`, the target `world` and `placement` set to `stairs`. The engine validates the dry run and returns a separate batch for review. Apply that batch only after reviewing it.
+
+Pass `-describe` before the tool name to list inputs and defaults or `-inputs '{"count":8,"spacing":1.5}'` to override them. The MCP equivalents are `"describe":true` and `"inputs":{"count":8,"spacing":1.5}`. Describing a tool also runs its Lua code. Neither operation edits the scene.
 
 ### Transform a selection
 
