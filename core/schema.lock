@@ -2508,7 +2508,7 @@
       "package": "github.com/trogonengine/trogon/core/gameplay",
       "go_type": "Animation",
       "version": 1,
-      "fingerprint": "fa4e756ba117989c",
+      "fingerprint": "7cf6434e943475fe",
       "fields": [
         {
           "id": 1,
@@ -2532,6 +2532,12 @@
           "id": 4,
           "name": "ping_pong",
           "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "target",
+          "kind": "text",
           "class": "authored"
         }
       ]

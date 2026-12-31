@@ -19,10 +19,11 @@ import (
 )
 
 type Clip struct {
-	FPS    int     `json:"fps"`
-	Frames int     `json:"frames"`
-	Tracks []Track `json:"tracks"`
-	Cues   []Cue   `json:"cues,omitempty"`
+	FPS     int      `json:"fps"`
+	Frames  int      `json:"frames"`
+	Tracks  []Track  `json:"tracks"`
+	Cues    []Cue    `json:"cues,omitempty"`
+	Targets []Target `json:"targets,omitempty"`
 }
 
 type Track struct {
@@ -48,6 +49,7 @@ func (k Key) Clone() Key {
 }
 
 func (c Clip) Clone() Clip {
+	c.Targets = c.cloneTargets()
 	c.Cues = slices.Clone(c.Cues)
 	for i := range c.Cues {
 		c.Cues[i].Args = slices.Clone(c.Cues[i].Args)
@@ -108,6 +110,7 @@ type channel struct {
 
 // Animation is immutable. Bind it again if the component registry changes.
 type Animation struct {
+	targets            map[string]*Animation
 	fps, frames        int
 	channels           []channel
 	transform          []channel
@@ -119,6 +122,9 @@ type Animation struct {
 func (c Clip) Validate() error {
 	if c.FPS < 1 || c.FPS > 240 || c.Frames < 1 || c.Frames > 864000 || len(c.Tracks) == 0 || len(c.Tracks) > 256 {
 		return errors.New("invalid animation timing or track count")
+	}
+	if err := c.validateTargets(); err != nil {
+		return err
 	}
 	if err := c.validateCues(); err != nil {
 		return err
@@ -161,6 +167,9 @@ func (c Clip) Bind(types *world.Types) (*Animation, error) {
 	}
 	a := &Animation{fps: c.FPS, frames: c.Frames}
 	a.bindCues(c.Cues)
+	if err := a.bindTargets(c, types); err != nil {
+		return nil, err
+	}
 	for _, t := range c.Tracks {
 		ct, ok := types.ByName(t.Component)
 		if !ok {

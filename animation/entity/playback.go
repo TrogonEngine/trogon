@@ -32,7 +32,8 @@ func Prepare(st world.Store, read func(string) (Clip, error)) (Library, error) {
 	var lib Library
 	var failure error
 	st.Each([]core.ComponentID{gameplay.AnimationComponentID}, func(h world.Entity) bool {
-		name := st.Get(h, gameplay.AnimationComponentID).(*gameplay.Animation).Clip.String()
+		link := st.Get(h, gameplay.AnimationComponentID).(*gameplay.Animation)
+		name := link.Clip.String()
 		a := lib[name]
 		if a == nil {
 			c, err := read(name)
@@ -48,7 +49,11 @@ func Prepare(st world.Store, read func(string) (Clip, error)) (Library, error) {
 			}
 			lib[name] = a
 		}
-		if err := a.CheckTarget(st, h); err != nil {
+		target, err := a.ForTarget(link.Target.String())
+		if err == nil {
+			err = target.CheckTarget(st, h)
+		}
+		if err != nil {
 			failure = fmt.Errorf("animation %q on %s: %w", name, st.ID(h), err)
 			return false
 		}
@@ -120,6 +125,10 @@ func (p *Player) Step(st world.Store, rate int) error {
 		a := p.clips[link.Clip.String()]
 		if a == nil {
 			failure = fmt.Errorf("animation %q was not loaded", link.Clip.String())
+			return false
+		}
+		a, failure = a.ForTarget(link.Target.String())
+		if failure != nil {
 			return false
 		}
 		mode := Playback{Loop: link.Loop, PingPong: link.PingPong}

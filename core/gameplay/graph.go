@@ -43,6 +43,7 @@ type Animation struct {
 	Loop     bool      `god3:"id=2,name=loop,class=authored"`
 	Elapsed  uint64    `god3:"id=3,name=elapsed,class=runtime"`
 	PingPong bool      `god3:"id=4,name=ping_pong,class=authored"`
+	Target   core.Text `god3:"id=5,name=target,class=authored"`
 }
 
 // Register adds the authored gameplay components for tools and games.
