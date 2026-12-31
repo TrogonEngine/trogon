@@ -22,7 +22,8 @@ func (e *studio) geometryPanel() {
 		}
 		e.shared = f
 	}
-	s := &sheet{name: "geometry", title: "Geometry streaming", side: true, note: "Enable Geometry streaming under Ray tracing and streaming in Project settings."}
+	const hint = "No pages resident. Check Geometry streaming under Ray tracing and streaming in Project settings."
+	s := &sheet{name: "geometry", title: "Geometry streaming", side: true, note: hint}
 	view := &e.geometryView
 	update := func() {
 		if e.sceneRenderer != nil {
@@ -32,9 +33,10 @@ func (e *studio) geometryPanel() {
 	}
 	s.rows = func(string) []sheetRow {
 		labels := []string{"Natural", "Page", "Level", "Detail"}
+		s.note = hint
 		if e.sceneRenderer != nil {
 			st := e.sceneRenderer.GeometryStats()
-			if st.Resident != 0 {
+			if st.Resident != 0 || st.Pending != 0 || st.UploadedBytes != 0 {
 				s.note = fmt.Sprintf("%d resident   ·   %d pending   ·   %d KiB uploaded", st.Resident, st.Pending, st.UploadedBytes>>10)
 			}
 		}
@@ -63,7 +65,13 @@ func (e *studio) geometryPanel() {
 			}})
 		}})
 		for _, rule := range e.shared.Values.Geometry {
-			rows = append(rows, sheetRow{label: geometryLabel(rule), note: fmt.Sprintf("%g px", rule.PixelError), do: func() { e.geometryRule(rule) }})
+			note := "Default pixel error"
+			if rule.Disabled {
+				note = "Ordinary meshes"
+			} else if rule.PixelError > 0 {
+				note = fmt.Sprintf("%g px", rule.PixelError)
+			}
+			rows = append(rows, sheetRow{label: geometryLabel(rule), note: note, do: func() { e.geometryRule(rule) }})
 		}
 		return rows
 	}

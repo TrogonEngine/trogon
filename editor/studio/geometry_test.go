@@ -10,6 +10,11 @@ func TestGeometryPanel(t *testing.T) {
 	e := partStudio(t)
 	e.sceneRenderer = scenerender.NewPlugin(scenerender.Config{})
 	e.geometryPanel()
+	e.sheet.note = "old geometry stats"
+	e.sheet.rows("")
+	if e.sheet.note == "old geometry stats" {
+		t.Fatal("empty scene retained previous geometry stats")
+	}
 	row := func(label string) {
 		t.Helper()
 		for _, r := range e.sheet.rows("") {
