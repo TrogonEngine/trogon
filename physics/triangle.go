@@ -98,9 +98,42 @@ func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
 		if !vertical && !sameVector(&p, &q) {
 			try(q, closestOnTriangle(q, a, b, c))
 		}
-		try(closestSegments(p, q, a, b))
-		try(closestSegments(p, q, b, c))
-		try(closestSegments(p, q, c, a))
+
+		// For a vertical segment moving away from a horizontal edge,
+		// the directions are orthogonal and the closest parameter on
+		// p-q is zero. Project onto each edge in XZ, in the same order.
+		dy := q[1] - p[1]
+		height2 := float32(dy * dy)
+		if vertical && height2 > segmentEpsilon && finite(p[1]-a[1]) {
+			// Reconstruct even at s=0 to preserve signed zeros.
+			start := madd(p, sub(q, p), 0)
+			edge := func(u, v vec3) {
+				dir := sub(v, u)
+				e := float32(dir[0]*dir[0]) + float32(dir[2]*dir[2])
+				f := float32(dir[0]*(p[0]-u[0])) + float32(dir[2]*(p[2]-u[2]))
+				// Keep the general solver for tiny edges, overflow and
+				// f=0, where adding b*s can change the sign of zero.
+				if e <= segmentEpsilon || !finite(float32(height2*e)) || !finite(f) || f == 0 {
+					try(closestSegments(p, q, u, v))
+					return
+				}
+				// As in closestSegments, leave an underflowed -0 intact.
+				t := f / e
+				if t < 0 {
+					t = 0
+				} else if t > 1 {
+					t = 1
+				}
+				try(start, madd(u, dir, t))
+			}
+			edge(a, b)
+			edge(b, c)
+			edge(c, a)
+		} else {
+			try(closestSegments(p, q, a, b))
+			try(closestSegments(p, q, b, c))
+			try(closestSegments(p, q, c, a))
+		}
 	}
 
 	// Same tiny-length rule and product order as normalize.
