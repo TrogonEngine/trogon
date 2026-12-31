@@ -1351,7 +1351,7 @@ func (e *studio) advance(ticks int) {
 		e.ticked()
 		return
 	}
-	if materialChanged || e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Scripts != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
+	if materialChanged || e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Animations != nil || e.play.Scripts != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}
