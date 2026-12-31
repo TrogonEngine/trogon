@@ -7,17 +7,6 @@ import (
 	"testing"
 )
 
-func TestPinnedModule(t *testing.T) {
-	for _, src := range []string{"github.com/team/tool@latest", "../tool@v1.0.0", "example.com/x/y@v1.2.3", "github.com/a/b@v2.0.0", "github.com/owner/repo@v1"} {
-		if _, _, err := pinned(src); err == nil {
-			t.Fatal(src)
-		}
-	}
-	if _, _, err := pinned("github.com/owner/repo@v1.2.3"); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestExtensionDistribution(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "workshop")
@@ -30,7 +19,7 @@ func TestExtensionDistribution(t *testing.T) {
 		}
 	}
 	call("new", dir, "github.com/example/workshop")
-	if scaffold(dir, "github.com/example/replacement") == nil {
+	if run(t.Context(), []string{"new", dir, "github.com/example/replacement"}, &out) == nil {
 		t.Fatal("overwrote existing module")
 	}
 	if testing.Short() {

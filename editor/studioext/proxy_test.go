@@ -1,4 +1,4 @@
-package main
+package studioext
 
 import (
 	"archive/zip"
@@ -54,8 +54,8 @@ func TestFetchPlugin(t *testing.T) {
 	t.Setenv("GOMODCACHE", cache)
 	t.Setenv("GOFLAGS", "-modcacherw")
 	var out bytes.Buffer
-	got, err := fetchPlugin(t.Context(), dir, name+"@"+version, &out)
-	if err != nil || got != name {
+	err := fetchPlugin(t.Context(), dir, Source{Module: name, Version: version}, &out)
+	if err != nil {
 		t.Fatal(err, out.String())
 	}
 	if _, err := os.Stat(filepath.Join(cache, name+"@"+version, "plugin.go")); err != nil {

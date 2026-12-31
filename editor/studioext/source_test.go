@@ -34,3 +34,14 @@ func TestSources(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedModule(t *testing.T) {
+	for _, src := range []string{"github.com/team/tool@latest", "../tool@v1.0.0", "example.com/x/y@v1.2.3", "github.com/a/b@v2.0.0", "github.com/owner/repo@v1"} {
+		if _, err := Pinned(src); err == nil {
+			t.Fatal(src)
+		}
+	}
+	if _, err := Pinned("github.com/owner/repo@v1.2.3"); err != nil {
+		t.Fatal(err)
+	}
+}
