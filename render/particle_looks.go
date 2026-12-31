@@ -24,10 +24,11 @@ const lookFloats = 8
 // Frames without any keep the buffers as they are and draw with the
 // shared white texture and the far scene distance.
 type particleLooks struct {
-	slots []uint32 // per packet look: its record in data plus one, or 0
-	data  []byte   // records of particle_scene.wgsl's particle_looks
-	sent  []byte   // what the buffer holds
-	soft  []bool   // per view: a soft particle is drawn
+	cost  []float32 // estimated screen coverage per adaptive look and view
+	slots []uint32  // per packet look: its record in data plus one, or 0
+	data  []byte    // records of particle_scene.wgsl's particle_looks
+	sent  []byte    // what the buffer holds
+	soft  []bool    // per view: a soft particle is drawn
 
 	buf      gfx.BufferID
 	capacity int    // bytes of buf
@@ -150,6 +151,7 @@ func particleGrid(r *Renderer, g *gfx.ParticleLook) ([4]float32, uint32) {
 // prepare gives each look of the packet that needs one its record, for
 // the views about to be packed, and uploads the records that changed.
 func (l *particleLooks) prepare(r *Renderer, p *gfx.FramePacket) {
+	l.coverage(p)
 	l.soft = l.soft[:0]
 	for range p.Views {
 		l.soft = append(l.soft, false)
