@@ -10,6 +10,19 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
+func TestApplyGravity(t *testing.T) {
+	for _, c := range []struct{ speed, gravity, seconds, want float32 }{
+		{1.0 / 3, 20, TickSeconds, 0}, // Fused subtraction leaves a small negative speed.
+		{2, 15, 1.0 / 30, 1.5},
+		{-9, 30, 0.1, -10},
+	} {
+		m := Movement{Gravity: c.gravity, MaxFall: 10}
+		if got := m.ApplyGravity(c.speed, c.seconds); math.Float32bits(got) != math.Float32bits(c.want) {
+			t.Errorf("speed %v, gravity %v, step %v: got %.10g, want %.10g", c.speed, c.gravity, c.seconds, got, c.want)
+		}
+	}
+}
+
 func addProfile(t *testing.T, st world.Store, m Movement) {
 	t.Helper()
 	for i := range st.Len() {

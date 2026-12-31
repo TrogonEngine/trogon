@@ -10,6 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/vec"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
 )
@@ -373,6 +374,33 @@ func TestPrewarmMaterials(t *testing.T) {
 		for _, key := range append(m.keys(), m.depthKey(true), shadowKey(true), r.sceneKey(m.lit, true)) {
 			if _, ok := r.cache.peek(key); !ok {
 				t.Fatalf("missing %s at start", key.Shader)
+			}
+		}
+	}
+}
+
+func TestCasterMaskOrder(t *testing.T) {
+	const n = 263
+	r := Renderer{order: make([]int32, n), spheres: make([]mgl32.Vec4, n)}
+	for i := range r.order {
+		r.order[i] = int32((i*61 + 11) % n)
+		r.spheres[i] = mgl32.Vec4{float32(i%23) - 11, float32(i%13) - 6, float32(i%9) - 4, float32(i%5) * .3}
+	}
+	for _, vp := range []mgl32.Mat4{mgl32.Ident4(), gfx.PerspectiveReverseZ(1.1, 1.7, .15).Mul4(mgl32.Translate3D(.4, -2, -3))} {
+		planes := casterPlanes(vp)
+		if r.casterMask(&planes, true) != nil {
+			t.Fatal("CPU mask for GPU-compacted draw")
+		}
+		mask := r.casterMask(&planes, false)
+		if !vec.AVX2() {
+			if mask != nil {
+				t.Fatal("expected per-instance scalar path")
+			}
+			continue
+		}
+		for slot, id := range r.order {
+			if (mask[slot/8]&(1<<(slot%8)) != 0) != planes.inside(r.spheres[id]) {
+				t.Fatalf("mask mismatch at slot %d, instance %d", slot, id)
 			}
 		}
 	}

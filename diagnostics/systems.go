@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/allocs"
 )
 
 // Profiler label keys set on the frame goroutine while a system runs, so a
@@ -80,13 +81,15 @@ func (w *systemWatch) SystemStart(c *core.SystemCtx) {
 			s.name, s.plugin, s.stage = c.System(), c.Plugin(), c.Stage().String()
 		}
 		s.start = w.now()
+		s.before = allocs.Read()
 	}
 }
 
 func (w *systemWatch) SystemEnd(c *core.SystemCtx) {
 	if w.running != nil && c.Plugin() != w.self {
-		end := w.now()
 		s := &w.running[c.ID()]
+		s.alloc.AddSince(s.before)
+		end := w.now()
 		elapsed := end - s.start
 		s.total += elapsed
 		s.calls++

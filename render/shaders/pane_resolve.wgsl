@@ -66,9 +66,9 @@ fn pane_at(p:vec2<i32>,j:i32,solid:f32)->SheetSample{
 @fragment fn fs_main(@builtin(position) coord:vec4<f32>)->@location(0) vec4<f32>{
     let p=vec2<i32>(coord.xy);
     let solid=textureLoad(pane_solid,p,0);
-    var layers:array<SheetSample,6>;
+    var layers:array<SheetSample,12>;
     var count=0;
-    for(var j=0;j<min(6,i32(frame.optical_blend)-1);j++){
+    for(var j=0;j<min(12,i32(frame.optical_blend)-1);j++){
         let s=pane_at(p,j,solid);
         if s.radiance.a<=0.0 {continue;}
         var at=count;

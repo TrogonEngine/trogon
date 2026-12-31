@@ -352,6 +352,11 @@ fn excluded_blocker(h: Hit, mask: u32) -> bool {
 fn visibility(origin: vec3<f32>, dir: vec3<f32>, reach: f32, ao: bool, mask: u32) -> f32 {
     var distance = 0.0;
     var transmitted = 1.0;
+#ifndef TROGON_SIMPLE_TRACE
+#ifndef REFERENCE_DEEP
+    if !ao && frame.ray_splats!=0u {transmitted=splat_transmittance(origin,dir,reach);}
+#endif
+#endif
     var result = 0.0;
     // Native any-hit traversal can stop at a more distant excluded
     // blocker. Use ordered hits whenever the light leaves objects out.
@@ -506,7 +511,11 @@ fn trace_gloss(eye:vec3<f32>,direction:vec3<f32>,cell:vec2<u32>,world:vec3<f32>,
         let hit = raw_trace(ro + rd * distance, rd, RT_FAR - distance, false);
         let opening=ray_opening(ro+rd*distance,rd,select(RT_FAR,hit.t,hit.hit),tile_sample(cell,hops,4u));
         let segment=select(select(RT_FAR-distance,hit.t,hit.hit),opening.distance,opening.distance>0.0 && hops<4u);
+#ifdef TROGON_SIMPLE_TRACE
+        let card=ParticleRayHit(0.0,vec4<f32>(0.0));
+#else
         let card=reflected_card(ro+rd*distance,rd,segment);
+#endif
         let reach=select(segment,card.distance,card.distance>0.0);
         if frame.reflected_air.w>0.0 {
             let mist=fog_on_ray(ro+rd*distance,rd,reach);
@@ -518,11 +527,13 @@ fn trace_gloss(eye:vec3<f32>,direction:vec3<f32>,cell:vec2<u32>,world:vec3<f32>,
         refl+=(1.0-refl.a)*vec4<f32>(gain*fog.rgb,1.0-fog.w);
         if refl.a>=0.999 {break;}
 #endif
+#ifndef TROGON_SIMPLE_TRACE
         if frame.ray_splats!=0u {
             let cloud=trace_splats(ro+rd*distance,rd,reach);
             refl+=(1.0-refl.a)*vec4<f32>(gain*cloud.rgb,cloud.a);
             if refl.a>=0.999 {break;}
         }
+#endif
         if card.distance>0.0 {
             refl+=(1.0-refl.a)*vec4<f32>(gain*card.color.rgb,card.color.a);
             if refl.a>=0.999 {break;}
@@ -583,6 +594,9 @@ fn trace_gloss(eye:vec3<f32>,direction:vec3<f32>,cell:vec2<u32>,world:vec3<f32>,
     return refl;
 }
 
+// The offline volume module only dispatches cs_reference. Omitting the
+// unused real-time entry keeps its deep visibility code out of cs_trace.
+#ifndef REFERENCE_DEEP
 // Each invocation traces one cell of a half-resolution grid, for the
 // top-left pixel of its 2x2 block; the resolve filters them back up.
 @compute @workgroup_size(8, 8)
@@ -659,9 +673,6 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
             mask=frame.light_extra.z & 255u;
         }
         var open=visibility(o,dir,select(RT_FAR,AO_REACH,ambient),ambient,mask);
-        if !ambient && open>0.001 && frame.ray_splats!=0u {
-            open*=splat_transmittance(o,dir,RT_FAR);
-        }
         if ambient {ao+=open*open;}
         else if k==0u {sun=open;}
         else {moon=open;}
@@ -731,3 +742,4 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     rt_out[i + 1u] = pack2x16float(refl.rg);
     rt_out[i + 2u] = pack2x16float(refl.ba);
 }
+#endif

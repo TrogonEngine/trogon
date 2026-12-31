@@ -314,6 +314,8 @@ func Compare(a, b *Object, key string, ascending bool) int {
 		d = cmp.Compare(a.Triangles, b.Triangles)
 	case "logic":
 		d = cmp.Compare(a.LogicNS+a.ScriptNS, b.LogicNS+b.ScriptNS)
+	case "allocated":
+		d = cmp.Compare(a.HandlerAllocBytes, b.HandlerAllocBytes)
 	case "components":
 		d = cmp.Compare(a.ComponentCount, b.ComponentCount)
 	default:

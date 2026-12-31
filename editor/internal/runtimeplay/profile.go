@@ -7,6 +7,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/trogonengine/trogon/core/allocs"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
@@ -30,6 +31,7 @@ type ProfileResult struct {
 	GPU          uint64                  `json:"gpu_upload_bytes"`
 	VRAM         *uint64                 `json:"device_vram_bytes,omitempty"`
 	VRAMBudget   uint64                  `json:"device_vram_budget_bytes,omitempty"`
+	RayTracing   *RayTracing             `json:"ray_tracing,omitempty"`
 	Triangles    int                     `json:"triangles"`
 	Missing      int                     `json:"unloaded_assets"`
 	Count        int                     `json:"object_count"`
@@ -42,8 +44,44 @@ type ProfileResult struct {
 	Note         string                  `json:"note"`
 }
 
+// RayTracing pairs the current preference with what the renderer selected
+// for its last frame. Paused simulation ticks and render frames can differ.
+type RayTracing struct {
+	Frame             uint64 `json:"frame"`
+	HardwareRequested bool   `json:"hardware_requested"`
+	PipelinePending   bool   `json:"pipeline_pending,omitempty"`
+	Traversal         string `json:"traversal"`
+}
+
+// ReadRayTracing leaves the field absent until a renderer can report a frame.
+func ReadRayTracing(renderer any, frame uint64) *RayTracing {
+	r, ok := renderer.(interface {
+		GraphicsFeatures() (bool, bool, bool)
+		RayTracingActive() bool
+		HardwareRayQueriesActive() bool
+	})
+	if !ok || frame == 0 {
+		return nil
+	}
+	requested, _, _ := r.GraphicsFeatures()
+	mode := "off"
+	if r.HardwareRayQueriesActive() {
+		mode = "hardware"
+	} else if r.RayTracingActive() {
+		mode = "compute"
+	}
+	rt := &RayTracing{Frame: frame, HardwareRequested: requested, Traversal: mode}
+	if q, ok := renderer.(interface{ RayPipelinePending() bool }); ok {
+		rt.PipelinePending = q.RayPipelinePending()
+	}
+	return rt
+}
+
 // CheckProfile rejects invalid queries before inspecting a scene.
 func CheckProfile(q agent.PlayProfileParams) error {
+	if q.Sort == "allocated" && !allocs.Enabled {
+		return errors.New("allocation tracking requires a Trogon Go build with -tags=trogonruntime")
+	}
 	if q.Limit < 0 || q.Limit > 50 || q.Offset < 0 || len([]rune(q.Query)) > 128 || len(q.Object) > 36 || q.Baseline > 1<<63-1 || q.SampleTicks < 0 || q.SampleTicks > 600 {
 		return errors.New("use limit 1–50, a nonnegative offset, query up to 128 characters and at most 600 sample ticks")
 	}
@@ -64,10 +102,10 @@ func CheckProfile(q agent.PlayProfileParams) error {
 		}
 		if q.GroupBy == "system" {
 			switch q.Sort {
-			case "", "total", "p95", "p99", "peak", "worst":
+			case "", "total", "p95", "p99", "peak", "worst", "allocated":
 				return nil
 			}
-			return errors.New("sort systems by total, p95, p99, peak or worst")
+			return errors.New("sort systems by total, p95, p99, peak, worst or allocated")
 		}
 		switch q.Sort {
 		case "", "latest", "work", "period", "alloc":
@@ -90,10 +128,10 @@ func CheckProfile(q agent.PlayProfileParams) error {
 		return errors.New("group by object, asset, system or frame")
 	}
 	switch q.Sort {
-	case "", "ram", "exclusive", "shared", "growth", "gpu", "triangles", "components", "logic":
+	case "", "ram", "exclusive", "shared", "growth", "gpu", "triangles", "components", "logic", "allocated":
 		return nil
 	}
-	return errors.New("sort by ram, exclusive, shared, growth, gpu, triangles, components or logic")
+	return errors.New("sort by ram, exclusive, shared, growth, gpu, triangles, components, logic or allocated")
 }
 
 func (out *ProfileResult) page(count int, q agent.PlayProfileParams) (int, int) {

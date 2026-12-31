@@ -332,7 +332,7 @@ func (sp *space) simulate(dt float32) {
 	d.settled = false
 	d.link()
 	d.broad(sp, dt, woken || d.rouseJoined())
-	d.narrow(sp)
+	d.narrow(sp, dt/substeps)
 	d.pinUp(dt)
 	d.solve(dt)
 	d.tear(dt)
@@ -433,7 +433,7 @@ func runEnd(list []shape, i int) int {
 
 func hullOf(run []shape) span {
 	s := boundsOf(&run[0])
-	for i := range run {
+	for i := 1; i < len(run); i++ {
 		s.lo, s.hi = vmin(s.lo, run[i].lo), vmax(s.hi, run[i].hi)
 	}
 	return s
@@ -647,7 +647,7 @@ type partner struct {
 
 // narrow rebuilds the manifolds of the awake bodies and keeps those of the
 // sleeping ones.
-func (d *dynamics) narrow(sp *space) {
+func (d *dynamics) narrow(sp *space, h float32) {
 	d.cache, d.old = d.old[:0], d.cache
 	d.active = d.active[:0]
 	np, nb := 0, 0
@@ -670,6 +670,11 @@ func (d *dynamics) narrow(sp *space) {
 		*s = slot{dq: quat{W: 1}}
 		if !b.fixed {
 			s.v, s.w, s.im = b.v, b.w, b.invMass
+			// Gravity and damping stay constant throughout the substeps.
+			// Torques still use the current inverse inertia on each pass.
+			s.gravity = scale(d.gravity, float32(b.def.GravityScale*h))
+			s.linear = 1 / (1 + float32(b.def.LinearDamping*h))
+			s.angular = 1 / (1 + float32(b.def.AngularDamping*h))
 			for axis := range 3 {
 				var u vec3
 				u[axis] = 1

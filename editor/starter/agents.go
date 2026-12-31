@@ -8,6 +8,7 @@ import (
 	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/internal/runtimeplay"
 	"github.com/trogonengine/trogon/mods/scripting"
@@ -26,7 +27,7 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 	}
 	g.monitor = runtimeplay.NewMonitor(g.root)
 	g.liveHost = host
-	a.SetResource(&agent.Playable{
+	playable := &agent.Playable{
 		About:    "Live game. Y is up, positions are in metres. Walk with forward, back, left and right. Tap jump to jump. While a screen is open, use the directions, next, accept and cancel. Use mark, back and try across menus and scene changes. Use history for diagnostics. Each restore includes one neutral tick. Release control when finished.",
 		Controls: controls,
 		Mark:     g.mark,
@@ -40,8 +41,8 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			if q.SampleTicks > 0 && g.timing != nil && g.timing.Remaining > 0 {
 				return nil, errors.New("a timing sample is already running")
 			}
-			if q.Sort == "logic" && q.SampleTicks == 0 && g.timing == nil {
-				return nil, errors.New("request sample_ticks before sorting by logic")
+			if (q.Sort == "logic" || q.Sort == "allocated") && q.SampleTicks == 0 && g.timing == nil {
+				return nil, errors.New("request sample_ticks before sorting by " + q.Sort)
 			}
 			process := runtimeplay.ReadProcessUsage()
 			snapshot, err := g.captureScene()
@@ -66,6 +67,9 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			}
 			out.Game = &process
 			out.Startup = g.monitor.Startup
+			if renderer, ok := a.Resource[gfx.Renderer](); ok && renderer != nil {
+				out.RayTracing = runtimeplay.ReadRayTracing(renderer, renderer.Stats().Frames)
+			}
 			if g.performance != nil {
 				stats := g.performance.Stats()
 				out.Diagnosis = &stats.Diagnosis
@@ -105,7 +109,12 @@ func (g *game) offerRuntime(a *core.App, host attach.Plugin) error {
 			}
 			return s
 		},
-	})
+	}
+	if g.checkpoint != nil && g.checkpoint.output != "" {
+		playable.SaveMark = g.saveCheckpoint
+		playable.About += " Explicit marks also save a standalone component checkpoint. Close menus before marking."
+	}
+	a.SetResource(playable)
 	return nil
 }
 
@@ -145,6 +154,7 @@ func (g *game) mark() (func() error, error) {
 	tick, events := w.Tick(), w.Events().Checkpoint()
 	pitch, set := g.walk.pitch, g.walk.set
 	scene, name, seed := g.scene, w.Name(), w.Seed()
+	digest := g.sceneDigest
 	ui := g.ui.Checkpoint()
 	st, _ := world.StoreOf(w)
 	var state world.StateCopy
@@ -188,7 +198,7 @@ func (g *game) mark() (func() error, error) {
 					return errors.Join(err, app.DestroyWorld(fresh))
 				}
 			}
-			g.world, g.scene = fresh, scene
+			g.world, g.scene, g.sceneDigest = fresh, scene, digest
 			if g.view != nil {
 				g.view.SetWorld(name)
 			}

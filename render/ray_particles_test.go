@@ -10,6 +10,42 @@ import (
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
+// A particle behind the camera must appear in the mirror even when Play
+// started with a shader compiled for a scene with no particles.
+func TestTracePreviewParticle(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("Vulkan")
+	}
+	for _, hardware := range []bool{false, true} {
+		s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: hardware, BackgroundRayPipelines: true})
+		p := s.p
+		p.Environment.RayTracing = true
+		p.Environment.Intensity = .001
+		white := mgl32.Vec4{1, 1, 1, 1}
+		mirror, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Instances = []gfx.Instance{{Mesh: s.mesh(shapes.CubeMesh()), Material: mirror, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white}}
+		before := s.draw().NRGBAAt(32, 32)
+		pipe := &s.r.rt.pipe
+		if s.r.HardwareRayQueriesActive() {
+			pipe = &s.r.rt.native.pipe
+		}
+		if !s.r.RayTracingActive() || !pipe.simple {
+			t.Fatal("expected a settled mesh-only preview")
+		}
+		p.Billboards = []gfx.Billboard{{Position: mgl32.Vec3{0, 0, 1}, Right: mgl32.Vec3{1, 0, 0}, Up: mgl32.Vec3{0, 1, 0}, HalfSize: mgl32.Vec2{2, 2}, Color: mgl32.Vec4{1, 0, 0, 1}}}
+		red := s.draw().NRGBAAt(32, 32)
+		p.Billboards = nil
+		after := s.draw().NRGBAAt(32, 32)
+		t.Logf("hardware %t mirror before %v, with particle %v, after %v", s.r.HardwareRayQueriesActive(), before, red, after)
+		if pipe.simple || !s.r.RayTracingActive() || int(red.R)-int(before.R) < 80 || before != after {
+			t.Fatal("particle missing or stale reflection after shader upgrade")
+		}
+	}
+}
+
 func TestParticleMirror(t *testing.T) {
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("Vulkan")

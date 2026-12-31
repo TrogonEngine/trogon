@@ -378,7 +378,7 @@ fn particle_light(world: vec3<f32>, n: vec3<f32>, scatter: f32, probe: u32, pos:
     let spin = shadow_spin(pos);
     let sun = scattered(n, -frame.sun_dir.xyz, scatter);
     if (sun > 0.0) {
-        sum = sum + frame.sun_color.rgb * (sun * sun_shadow(world, n, view_dist, spin));
+        sum = sum + (frame.sun_color.rgb * direct_gain(frame.effect_masks.y, frame.light_extra.y)) * (sun * sun_shadow(world, n, view_dist, spin));
     }
 #ifdef TROGON_LIGHT_EXTRAS
     let moon = scattered(n, -frame.moon_dir.xyz, scatter);
@@ -441,6 +441,9 @@ fn particle_light(world: vec3<f32>, n: vec3<f32>, scatter: f32, probe: u32, pos:
 
 @fragment
 fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
+#ifdef TROGON_LIGHT_EXTRAS
+    surface_unshared = frame.effect_masks.y;
+#endif
     // At the vertices' mip level: without slopes, a fragment shader runs
     // pixel by pixel on devices that emulate quads (the software one).
     var texel = vec4<f32>(1.0);

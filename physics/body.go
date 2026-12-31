@@ -150,8 +150,20 @@ func conj(q quat) quat { return quat{W: q.W, V: neg(q.V)} }
 
 // spin returns q turned by the angular velocity w for a time h.
 func spin(q quat, w vec3, h float32) quat {
-	dq := mulQuat(quat{V: w}, q)
-	return normQuat(quat{W: q.W + float32(dq.W*h*0.5), V: madd(q.V, dq.V, h*0.5)})
+	// Expand mulQuat({0, w}, q) directly into the integration step.
+	// Keep the zero products for the sign of zero and round each product
+	// at the same point as the vector operations.
+	x, y, z := q.V[0], q.V[1], q.V[2]
+	dw := float32(0*q.W) - dot(w, q.V)
+	dx := (float32(0*x) + float32(w[0]*q.W)) + (float32(w[1]*z) - float32(w[2]*y))
+	dy := (float32(0*y) + float32(w[1]*q.W)) + (float32(w[2]*x) - float32(w[0]*z))
+	dz := (float32(0*z) + float32(w[2]*q.W)) + (float32(w[0]*y) - float32(w[1]*x))
+	q.W += float32(dw * h * 0.5)
+	half := h * 0.5
+	q.V[0] += float32(dx * half)
+	q.V[1] += float32(dy * half)
+	q.V[2] += float32(dz * half)
+	return normQuat(q)
 }
 
 // syncBodies turns p.refs into space.d.bodies, adds their shapes to
@@ -177,9 +189,7 @@ func (p *Plugin) syncBodies() {
 	if len(p.refs) == 0 && len(d.was) == 0 {
 		return
 	}
-	if len(sp.stirs) > 0 {
-		sp.stirTree.rebuild(sp.stirs)
-	}
+	stirTreeReady := false
 	gone := func(w *body) {
 		d.stir = append(d.stir, boundsOf(&w.sh))
 		d.changed = true
@@ -216,6 +226,11 @@ func (p *Plugin) syncBodies() {
 			b.asleep = false
 		}
 		if b.asleep && len(sp.stirs) > 0 {
+			// An awake world never queries the changed static bounds.
+			if !stirTreeReady {
+				sp.stirTree.rebuild(sp.stirs)
+				stirTreeReady = true
+			}
 			pad := vec3{ahead, ahead, ahead}
 			sp.cand = sp.stirTree.overlap(sp.stirs, sub(b.sh.lo, pad), add(b.sh.hi, pad), sp.cand[:0])
 			b.asleep = len(sp.cand) == 0

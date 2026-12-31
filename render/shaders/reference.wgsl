@@ -152,7 +152,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
     let stride=fields+group_count*3u+matte_words+select(0u,1u,tolerance>0.0 || budgeted);
     let spectra=rt_out[17];
     let polarized=(rt_out[16]&32u)!=0u;
-    let at=19u+(id.y*width+id.x)*stride;
+    let at=20u+(id.y*width+id.x)*stride;
     if budgeted && !probing {samples=rt_out[at];}
     let guide_base=at+base_fields;
     let area_base=guide_base+guide_words;
@@ -447,6 +447,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
 #ifdef REFERENCE_CONNECT
         var paired=0xffffffffu;
         var previous_n=vec3<f32>(0.0);
+        var paired_lamp=vec3<f32>(0.0);
+        var paired_shadow=vec2<f32>(0.0);
 #endif
         let table=rt_out[14];
         var before_deep=vec3<f32>(0.0);
@@ -478,6 +480,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
 #endif
             if deep_camera {deep_beta=beta;}
+            trace_blends=true;
             let flight=ref_transport(o,d,pixel,sample_id+1957u,medium);
             let h=flight.surface;
             if primary_count>0u && bounce==0u {rt_out[primary_base+s]=select(0u,h.inst+1u,h.hit);}
@@ -524,8 +527,24 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 continue;
             }
 #endif
+            var stop_at=select(RT_FAR,h.t,h.hit);
+            var hit:LampHit;
             if see_lamps {
-                let hit=path_lamp_hit(o,d,select(RT_FAR,h.t,h.hit),lamp_count);
+                hit=path_lamp_hit(o,d,stop_at,lamp_count);
+                if hit.index!=0xffffffffu {stop_at=hit.t;}
+            }
+#ifndef RAY_VOLUMES
+#ifndef REFERENCE_CONNECT
+            if (rt_out[19]!=0u || frame.ray_splats!=0u) && medium==0u {
+                let fx=ray_effects(o,d,stop_at,rt_out[19]);
+                let lit_fx=beta*ref_spectrum(fx.rgb,basis);
+                if bounce==0u {emissive+=lit_fx;}else{indirect+=lit_fx;}
+                beta*=1.0-fx.a;
+                if fx.a>=0.99999 {break;}
+            }
+#endif
+#endif
+            if see_lamps {
                 if hit.index!=0xffffffffu {
                     if through_caster>0u && ref_mapped(pairs,hit.index,through_caster-1u) {break;}
                     if medium!=0u {beta*=ref_absorption(medium,hit.t,basis,nm);}
@@ -833,30 +852,29 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         let local=diffuse*part.diffuse+part.specular;
                         if !any(local>vec3<f32>(0.0)) {continue;}
                         lamp=ref_spectrum(local,basis);
-#ifdef REFERENCE_CONNECT
-                        // The camera already accepted this hit. Only the blend
-                        // mode matters here, so avoid sampling its alpha again.
-                        if path==0u && k==partner && straight && g==0u && film.x<=0.0 &&
-                           (m.offsets.w==0u || ref_value(m.offsets.w)>=0.0) {
-                            let x=flight.leg.start;
-                            let lamp_pos=rt_lights[k].position_range.xyz;
-                            // Keep both visibility checks at one traversal site.
-                            var unblocked=true;
-                            for(var check=0u;check<2u;check++){
-                                if !ref_segment(select(lamp_pos,x,check==1u),pos) {unblocked=false;break;}
-                            }
-                            if unblocked {
-                                lamp*=ref_balance(h,x,previous_n,pos,lamp_pos,false);
-                            }
-                        }
-#endif
                         if openings || light_shadows(k) {
                             start=origin;
-                            var beam=rt_lights[k].position_range.xyz-route.pos;
-                            if scene || is_tube(rt_lights[k].direction_type.w) {
-                                stochastic=rt_lights[k].direction_type.w>=2.0 || rt_lights[k].color_shadow.w>0.0;
-                                beam=path_light_point(k,route.pos,ref_pair(q,dim+3u,sample_id+401u+k*13u,k))-route.pos;
+                            let shape=rt_lights[k].direction_type.w;
+                            var shadow_point=rt_lights[k].position_range.xyz;
+                            if scene || shape>=1.5 {
+                                stochastic=shape>=1.5 || rt_lights[k].color_shadow.w>0.0;
+                                shadow_point=path_light_point(k,route.pos,ref_pair(q,dim+3u,sample_id+401u+k*13u,k));
                             }
+#ifdef REFERENCE_CONNECT
+                            // Both estimators condition on the same shadow
+                            // sample. The tube outline depends on the hit.
+                            if path==0u && k==partner && straight {
+                                shadow_point=paired_lamp;
+                                if is_tube(shape) {shadow_point=tube_point(k,route.pos,paired_shadow);}
+                                if g==0u && film.x<=0.0 && (m.offsets.w==0u || ref_value(m.offsets.w)>=0.0) {
+                                    let x=flight.leg.start;
+                                    if ref_clear(k,x,pos,paired_lamp,shadow_point,false) {
+                                        lamp*=ref_balance(k,h,x,previous_n,pos,paired_lamp,false);
+                                    }
+                                }
+                            }
+#endif
+                            let beam=shadow_point-route.pos;
                             let extent=length(beam);
                             if extent>select(0.001,0.002,scene) {l=beam/extent;reach=extent-0.001;}
                         }
@@ -910,12 +928,18 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 if medium==0u && bounce+1u<limit && frame.ray_light_count>0u &&
                    frame.openings[0].tint.w==0.0 {
                     let k=min(u32(hash2(pixel,sample_id+8801u).x*f32(frame.ray_light_count)),frame.ray_light_count-1u);
-                    if rt_lights[k].direction_type.w<1.5 && light_shadows(k) {
+                    if light_shadows(k) {
                         paired=k;
                         previous_n=n;
                         var launch=ref_pair(q,dim+7u,sample_id+8821u,0u);
-                        if table!=0u {launch=hash2(pixel,sample_id+8821u);}
-                        let add=beta*ref_connect(k,o,n,launch,nm,basis)*source_spectrum(spectra,k+3u,nm);
+                        var point=ref_pair(q,dim+6u,sample_id+8731u,0u);
+                        if table!=0u {
+                            launch=hash2(pixel,sample_id+8821u);
+                            point=hash2(pixel,sample_id+8731u);
+                        }
+                        paired_lamp=ref_launch_point(k,o,point);
+                        paired_shadow=hash2(pixel,sample_id+8749u);
+                        let add=beta*ref_connect(k,o,n,paired_lamp,launch,paired_shadow,nm,basis)*source_spectrum(spectra,k+3u,nm);
                         indirect+=add;
                         if group_count>0u {ref_group(layer_base,k+2u,add);}
                     }

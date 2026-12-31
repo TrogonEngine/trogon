@@ -26,6 +26,11 @@ func (b *bridge) liveTools() []tool {
 		t.Description += "\n" + name + ": " + doc
 	}
 	add("visual", "Check a game frame for blank output. Set baseline to a label to compare, and record=true only to create a baseline in the local cache.")
+	add("scenario", "Run a continuous scenario from the current state, then release control. Pass scenario with steps [{action,ticks,expect}], optional repeat, checks, budget. Optional pictures maps step numbers to visual baseline labels. Explicit record creates references.")
+	props["scenario"] = map[string]any{"type": "object", "required": []string{"steps"}, "properties": map[string]any{
+		"steps":  map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []string{"action", "ticks"}, "properties": map[string]any{"action": map[string]any{"type": "string"}, "ticks": map[string]any{"type": "integer", "minimum": 1}, "expect": map[string]any{"type": "string"}}}},
+		"repeat": map[string]any{"type": "integer", "minimum": 1}, "checks": map[string]any{"type": "object"}, "budget": map[string]any{"type": "object"}, "mode": map[string]any{"type": "string"}, "scene": map[string]any{"type": "string"}}}
+	props["pictures"] = map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}
 	props["record"] = map[string]any{"type": "boolean"}
 	props["baseline"] = map[string]any{"type": "string"}
 	if b.eng.auto {

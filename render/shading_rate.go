@@ -286,6 +286,20 @@ func (r *Renderer) setRate(c *gfx.CommandList, b *batch, m *material) {
 	c.SetShadingRate(rate)
 }
 
+// Mixed passes alternate meshes with particles and screen-space draws.
+// Only issue state changes for an explicit material rate and restore
+// single-pixel shading immediately after the draw.
+func (r *Renderer) materialRate(c *gfx.CommandList, m *material, enable bool) {
+	if r.rates.dev == nil || m.rate == gfx.ShadingRate1x1 {
+		return
+	}
+	if enable {
+		c.SetShadingRate(m.rate)
+	} else {
+		c.SetShadingRate(gfx.ShadingRate1x1)
+	}
+}
+
 // cutsPixels reports whether the material's fragment shader discards.
 func (r *Renderer) cutsPixels(m *material, surface bool) bool {
 	if m.mask {

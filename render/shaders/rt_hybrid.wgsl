@@ -128,7 +128,12 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
     // bounce. Evaluate the same interference term only once.
     let coated=ray_f0(mix(vec3<f32>(0.04),albedo,metallic),-dot(hn,rd),film,0.0);
     var sparkle = vec3<f32>(0.0);
-    if (reuse && !flakes && frame.reservoir_bank != 0u && frame.ray_light_count > 8u) {
+#ifdef TROGON_SIMPLE_TRACE
+    let local_count = 0u;
+#else
+    let local_count = frame.ray_light_count;
+#endif
+    if (reuse && !flakes && frame.reservoir_bank != 0u && local_count > 8u) {
         light += sample_lights(cell, receiver, hit.inst, hp, hn, -rd);
     } else {
         if flakes {
@@ -136,7 +141,7 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
         }
         // The diffuse reservoir does not sample narrow specular peaks.
         // Walk the sun and local sources once for a flaked surface.
-        for (var i = select(1u,0u,flakes); i <= frame.ray_light_count; i++) {
+        for (var i = select(1u,0u,flakes); i <= local_count; i++) {
             var source = frame.sun_color.rgb*lit;
             var toward = to_sun;
             var angular = 0.0;

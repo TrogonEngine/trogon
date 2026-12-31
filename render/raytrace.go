@@ -412,8 +412,10 @@ type rtScene struct {
 	caps                                      [5]uint64 // the buffers' sizes
 	gen                                       uint64    // bumped when a buffer is replaced
 
-	pipe       gfx.PipelineID
+	pipe       tracePipeline
+	simple     bool // packet needs no local lighting, splats or particle cards
 	failed     bool
+	waiting    bool // the last frame used rasterization while a trace pipeline built
 	on         bool // this frame traces rays
 	warnedPose bool
 
@@ -686,6 +688,7 @@ func (r *Renderer) wantsFrameRays(p *gfx.FramePacket) bool {
 
 func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 	s := &r.rt
+	s.waiting = false
 	previous := s.sparse
 	s.sparse = false
 	s.visited = 0
@@ -711,12 +714,10 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 	if pending {
 		r.incomplete = true // a mesh's BVH is still being built
 	}
-	if s.pipe == 0 {
-		if err := r.buildRTPipeline(); err != nil {
-			s.failed, s.on = true, false
-			r.log.Error("render: ray tracing is off", "err", err)
-			return nil
-		}
+	s.simple = r.simpleTrace(p)
+	if previous && !s.delta.native && !s.pipe.ready(s.simple) {
+		// A sparse update would bypass the portable pipeline selection.
+		reuse = false
 	}
 	if s.dirty {
 		s.layoutStatic()
@@ -731,11 +732,22 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 	// Native traversal indexes the shader records directly in packet order.
 	// Only prepare portable tree data when it will actually be consumed.
 	var native gfx.RayQueryDevice
-	if r.cfg.HardwareRayQueries && len(p.Instances) != 0 {
+	// The first preview packet may arrive before mesh uploads. Start the
+	// requested hardware pipeline rather than compiling portable traversal
+	// for that transient empty packet. A persistently empty scene still
+	// uses portable tracing for particles and volumes.
+	if r.cfg.HardwareRayQueries && (len(p.Instances) != 0 || r.cfg.BackgroundRayPipelines && s.pipe.id == 0) {
 		var err error
 		native, err = s.native.device(r)
 		if err != nil {
 			return err
+		}
+		if s.native.pipe.pending != nil {
+			s.on, s.waiting, r.incomplete = false, true, true
+			return nil
+		}
+		if len(p.Instances) == 0 {
+			native = nil
 		}
 	}
 	scene := r.scenes.source
@@ -811,6 +823,22 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 			if err := r.collectRayGeometry(p, false); err != nil || !s.on {
 				return err
 			}
+		}
+	}
+	// A late native scene failure also comes through here. Build the
+	// portable pipeline only when this frame needs that traversal.
+	if !s.native.active && !s.pipe.ready(s.simple) {
+		if err := r.buildRTPipeline(); err != nil {
+			if errors.Is(err, gfx.ErrDeviceLost) {
+				return err
+			}
+			s.failed, s.on = true, false
+			r.log.Error("render: ray tracing is off", "err", err)
+			return nil
+		}
+		if s.pipe.pending != nil {
+			s.on, s.waiting, r.incomplete = false, true, true
+			return nil
 		}
 	}
 	if err := r.uploadBLAS(); err != nil {
@@ -1018,28 +1046,9 @@ func transformBoxCorners(m mgl32.Mat4, lo, hi mgl32.Vec3) (wlo, whi mgl32.Vec3) 
 	return
 }
 
-// buildRTPipeline compiles the trace's compute pipeline.
+// buildRTPipeline requests portable traversal.
 func (r *Renderer) buildRTPipeline() error {
-	if err := r.checkWorkgroup(rtShader, 8, 8); err != nil {
-		return err
-	}
-	text, _ := builtinFile("rt.wgsl")
-	src, err := expand("rt.wgsl", text, nil)
-	if err != nil {
-		return err
-	}
-	wgsl, err := preprocess(src.text, func(string) bool { return false })
-	if err != nil {
-		return err
-	}
-	sh, err := createBuiltinShader(r.dev, &gfx.ShaderDesc{Label: rtShader, WGSL: wgsl})
-	if err != nil {
-		return src.locate(err)
-	}
-	defer r.Defer(sh.Resource())
-	r.rt.pipe, err = r.dev.CreateComputePipeline(&gfx.ComputePipelineDesc{Label: rtShader, Shader: sh, Entry: "cs_trace",
-		BindGroupLayouts: []gfx.BindGroupLayoutID{r.lay.frame, r.lay.rtCompute}})
-	return err
+	return r.rt.pipe.request(r, 0)
 }
 
 func (s *rtScene) free(r *Renderer) {
@@ -1060,10 +1069,7 @@ func (s *rtScene) free(r *Renderer) {
 	r.Defer(s.coverage.tiles.layout.Resource())
 	s.coverage.tiles.unfollow(r)
 	s.alpha, s.coverage = nil, rayCoverage{}
-	if s.pipe != 0 {
-		r.Defer(s.pipe.Resource())
-		s.pipe = 0
-	}
+	s.pipe.free(r)
 }
 
 // rtTargets makes the view's ray-tracing results buffer and its groups.
@@ -1175,9 +1181,9 @@ func (p rtPass) Encode(ctx *gfx.PassContext) error {
 		if err != nil {
 			return fmt.Errorf("render: ray tracing: %w", err)
 		}
-		pipe := r.rt.pipe
+		pipe := r.rt.pipe.id
 		if r.rt.native.active {
-			pipe = r.rt.native.pipe
+			pipe = r.rt.native.pipe.id
 		}
 		volumes := len(r.plumes.drawn) > 0 && r.limits.MaxStorageBuffersPerShaderStage >= 10
 		if volumes {

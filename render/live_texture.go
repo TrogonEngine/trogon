@@ -382,5 +382,8 @@ func (r *Renderer) showView(v *gfx.View, t *viewTargets) error {
 	}
 	// The views that follow trace the picture they also draw.
 	c := &r.rt.coverage
+	if err := c.tiles.encodeFilms(r, c.buffer, c.tiles.refreshFilms(r)); err != nil {
+		return err
+	}
 	return c.tiles.encodeJobs(r, c.buffer, c.tiles.refresh(r))
 }

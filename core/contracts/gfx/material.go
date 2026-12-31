@@ -213,6 +213,11 @@ type MaterialDesc struct {
 	// NoCastShadows leaves the material's instances out of shadow maps:
 	// a lamp's bulb around its light, glass, decals.
 	NoCastShadows bool
+	// FixedShadowAlpha promises that the alpha inputs used for shadow
+	// coverage are immutable until this material is replaced. Transforms,
+	// instance opacity, skinning and wind still invalidate cached shadows.
+	// Leave false for changing textures and procedural coverage.
+	FixedShadowAlpha bool
 	// DoubleSided draws both windings with the authored normals. Thin
 	// foliage can share one triangle across both sides of the leaf.
 	DoubleSided bool

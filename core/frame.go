@@ -88,11 +88,13 @@ func (s AppState) String() string {
 // frameState is everything the frame loop keeps on the App. The zero
 // frameState is ready to use.
 type frameState struct {
-	observeTick func(time.Duration)
-	drive       TickDriver
-	clock       Clock
-	events      EventBus
-	input       Input
+	updateScratch, drawScratch scratchArena
+	drawing                    bool
+	observeTick                func(time.Duration)
+	drive                      TickDriver
+	clock                      Clock
+	events                     EventBus
+	input                      Input
 
 	pauseUnfocused bool
 	pauseOccluded  bool
@@ -375,12 +377,15 @@ func (a *App) FrameDraw() error {
 	if err := a.enterFrame("FrameDraw"); err != nil {
 		return err
 	}
+	a.frame.drawScratch.reset()
+	a.frame.drawing = true
 	var err error
 	if a.Rendering() {
 		if err = a.RunStage(Render); err == nil {
 			err = a.RunStage(PostRender)
 		}
 	}
+	a.frame.drawing = false
 	a.frame.busy.Store(false)
 	return err
 }
@@ -416,6 +421,8 @@ func (a *App) updateHalf(method string, dt time.Duration, step int) error {
 // runUpdate is the body of the update half.
 func (a *App) runUpdate(dt time.Duration) error {
 	f := &a.frame
+	f.updateScratch.reset()
+	f.drawScratch.reset()
 	f.updating = true
 	defer func() { f.updating = false }()
 	c := &f.clock

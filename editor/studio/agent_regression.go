@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/playtest/scenario"
 
 	"github.com/trogonengine/trogon/core/contracts/agent"
 )
@@ -27,11 +29,14 @@ type regression struct {
 }
 
 type CheckResult struct {
-	File   string       `json:"file"`
-	Passed bool         `json:"passed"`
-	Tick   uint64       `json:"tick"`
-	Reason string       `json:"reason,omitempty"`
-	Source *AgentSource `json:"source,omitempty"`
+	Step     int            `json:"step,omitempty"`
+	Cost     *scenario.Cost `json:"cost,omitempty"`
+	Unstable bool           `json:"unstable,omitempty"`
+	File     string         `json:"file"`
+	Passed   bool           `json:"passed"`
+	Tick     uint64         `json:"tick"`
+	Reason   string         `json:"reason,omitempty"`
+	Source   *AgentSource   `json:"source,omitempty"`
 }
 
 func (r *agentReplay) saveTest(root, scene string) (string, error) {
@@ -54,9 +59,33 @@ func (r *agentReplay) saveTest(root, scene string) (string, error) {
 			break
 		}
 	}
+	return saveRegression(root, test.Mode, test)
+}
+
+// SaveScenario writes only validated input data under tests/play. Never
+// serialize an agent report, an MCP request or the state of a live session.
+func (r *AgentReport) SaveScenario(root string) (string, error) {
+	if r.Test == nil || r.Error != "" || r.Live != nil || r.Scene == "" || (r.Mode != "3d" && r.Mode != "2d") {
+		return "", errors.New("a completed saved-scene scenario is required")
+	}
+	plan := scenario.Plan(*r.Test)
+	plan.Scene, plan.Mode, plan.Repeat = r.Scene, r.Mode, 1
+	if _, err := plan.Expand(); err != nil {
+		return "", err
+	}
+	if _, err := plan.Conditions(); err != nil {
+		return "", err
+	}
+	return saveRegression(root, r.Mode, plan)
+}
+
+func saveRegression(root, mode string, test any) (string, error) {
 	data, err := json.MarshalIndent(test, "", "  ")
 	if err != nil {
 		return "", err
+	}
+	if len(data) > scenario.MaxBytes {
+		return "", errors.New("regression exceeds 1 MiB")
 	}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
@@ -66,7 +95,7 @@ func (r *agentReplay) saveTest(root, scene string) (string, error) {
 	if err = dir.MkdirAll("tests/play", 0755); err != nil {
 		return "", err
 	}
-	name := fmt.Sprintf("tests/play/%s-%x.json", test.Mode, sha256.Sum256(data))
+	name := fmt.Sprintf("tests/play/%s-%x.json", mode, sha256.Sum256(data))
 	f, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if errors.Is(err, fs.ErrExist) {
 		return "", errors.New("this regression test already exists")
@@ -99,6 +128,7 @@ func runRegression(ctx context.Context, root string, test regression, out *Check
 	for _, step := range steps {
 		m := r.entries[step.entry]
 		out.Tick = m.To
+		out.Step = step.entry + 1
 		switch step.event {
 		case "fault", "failure", "fell":
 			out.Tick, out.Reason, out.Source = step.tick, step.event, step.source
@@ -120,6 +150,13 @@ func runRegression(ctx context.Context, root string, test regression, out *Check
 // RunRegressions executes saved tests for a single scene, against fresh
 // scene and controller files. A failed test is data for the caller.
 func RunRegressions(ctx context.Context, root, scene string) ([]CheckResult, error) {
+	return NewPlaySession(root, scene, "3d").Regressions(ctx)
+}
+
+// Regressions reads fresh scenes and controllers without touching the
+// client's pinned scene, interactive position or most recent report.
+func (s *PlaySession) Regressions(ctx context.Context) ([]CheckResult, error) {
+	root, scene := s.root, s.scene
 	out := []CheckResult{}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
@@ -144,20 +181,54 @@ func RunRegressions(ctx context.Context, root, scene string) ([]CheckResult, err
 		if err != nil {
 			return out, err
 		}
-		b, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
+		b, err := io.ReadAll(io.LimitReader(f, scenario.MaxBytes+1))
 		f.Close()
 		if err != nil {
 			return out, err
 		}
-		var test regression
-		if len(b) > 1<<20 || json.Unmarshal(b, &test) != nil || test.Scene == "" {
-			return out, fmt.Errorf("invalid regression test %s", file.Name())
-		}
-		if test.Scene != scene {
-			continue
+		var fields map[string]json.RawMessage
+		if len(b) > scenario.MaxBytes || jsonv2.Unmarshal(b, &fields) != nil || (fields["moves"] != nil) == (fields["steps"] != nil) {
+			return out, fmt.Errorf("invalid regression test %s: supply exactly one of steps or moves", file.Name())
 		}
 		result := CheckResult{File: file.Name()}
-		if err := runRegression(ctx, root, test, &result); err != nil {
+		if fields["steps"] != nil {
+			plan := scenario.Plan{Repeat: 1}
+			if err = jsonv2.Unmarshal(b, &plan, jsonv2.RejectUnknownMembers(true)); err != nil {
+				return out, fmt.Errorf("invalid regression test %s: %w", file.Name(), err)
+			}
+			if plan.Scene != "" && plan.Scene != scene {
+				continue
+			}
+			mode := plan.Mode
+			if mode == "" {
+				mode = s.mode
+			}
+			var report AgentReport
+			report, err = NewPlaySession(root, scene, mode).RunPlan(ctx, plan, false)
+			result.Tick, result.Cost = uint64(report.Ticks), report.Cost
+			result.Passed = err == nil && report.Failures == 0
+			result.Source = report.Source
+			for _, f := range report.Findings {
+				if f.Severity != "failure" {
+					continue
+				}
+				result.Tick, result.Step, result.Reason, result.Unstable, result.Source = uint64(f.Tick), f.Step, f.Detail, f.Unstable, f.Source
+				if result.Reason == "" {
+					result.Reason = string(f.Kind)
+				}
+				break
+			}
+		} else {
+			var test regression
+			if err = jsonv2.Unmarshal(b, &test, jsonv2.RejectUnknownMembers(true)); err != nil || test.Scene == "" {
+				return out, fmt.Errorf("invalid regression test %s", file.Name())
+			}
+			if test.Scene != scene {
+				continue
+			}
+			err = runRegression(ctx, root, test, &result)
+		}
+		if err != nil {
 			if ctx.Err() != nil {
 				return out, ctx.Err()
 			}
@@ -168,18 +239,18 @@ func RunRegressions(ctx context.Context, root, scene string) ([]CheckResult, err
 	return out, nil
 }
 
-func (s *PlaySession) Regressions(ctx context.Context) ([]CheckResult, error) {
-	return RunRegressions(ctx, s.root, s.scene)
-}
-
 func (e *studio) regressionRow() sheetRow {
 	return sheetRow{id: "regressions", label: "Run regression tests", icon: "refresh", note: "tests/play", do: e.checkTests}
 }
 
 func (e *studio) checkTests() {
 	root, scene := e.root, e.scene.Path
+	mode := "3d"
+	if e.flat {
+		mode = "2d"
+	}
 	e.agentJob(scene, "Running regression tests", e.openAgentPlaytest, func(ctx context.Context) func() {
-		checks, err := RunRegressions(ctx, root, scene)
+		checks, err := NewPlaySession(root, scene, mode).Regressions(ctx)
 		return func() {
 			s := &sheet{name: "agent-regressions", title: "Regression tests", note: scene, back: e.openAgentPlaytest}
 			s.foot = []popupItem{{action{label: "Back", key: "Esc"}, s.back}, {action{label: "Run again", icon: "refresh"}, e.checkTests}}
@@ -203,6 +274,9 @@ func (e *studio) checkTests() {
 					}
 				}
 				note := fmt.Sprintf(e.say("Tick %d"), c.Tick)
+				if c.Step > 0 {
+					note = fmt.Sprintf("%d    /    %s", c.Step, note)
+				}
 				if c.Source != nil {
 					note = fmt.Sprintf("%s    /    %s:%d", note, c.Source.File, c.Source.Line)
 				}

@@ -8,9 +8,8 @@ import (
 )
 
 // TestDispatchMatchesScalar compares each kernel's unsuffixed name with its
-// scalar reference. While the scalar tier is the only one they must agree
-// bit for bit. When a vector tier is added, this is the test to relax to a
-// tolerance and to turn into a fuzz target (blueprint §4.2).
+// scalar reference. Keep the SIMD implementations bit-exact, including
+// the tails on either side of a vector boundary.
 func TestDispatchMatchesScalar(t *testing.T) {
 	r := newRand(60)
 	for _, n := range batchLengths {
@@ -75,6 +74,7 @@ func TestKernelsDoNotAllocate(t *testing.T) {
 	planes := []vec.Plane{{X: 1, D: 3}, {X: -1, D: 3}, {Y: 1, D: 3}, {Y: -1, D: 3}, {Z: -1, D: 3}}
 	boxes := randAABBs(r, n, 6)
 	visible := make([]uint32, n)
+	spheres, mask := testSpheres(n), make([]byte, (n+7)/8)
 	ma, mb, mdst := randAffines(r, n), randAffines(r, n), make([]vec.Mat4, n)
 	ta, tb, tdst := randTransforms(r, n), randTransforms(r, n), newTransforms(n)
 	src, dst := randFloats(r, n, 1), make([]float32, n)
@@ -85,6 +85,10 @@ func TestKernelsDoNotAllocate(t *testing.T) {
 		name string
 		run  func()
 	}{
+		{"Blend", func() { vec.Blend(dst, src, dst, .8, .2) }},
+		{"BlendScalar", func() { vec.BlendScalar(dst, src, dst, .8, .2) }},
+		{"SphereMask", func() { vec.SphereMask(mask, planes, spheres) }},
+		{"SphereMaskScalar", func() { vec.SphereMaskScalar(mask, planes, spheres) }},
 		{"CullAABBs", func() { sink += vec.CullAABBs(visible, planes, boxes) }},
 		{"CullAABBsScalar", func() { sink += vec.CullAABBsScalar(visible, planes, boxes) }},
 		{"CullAABBsScalar, empty", func() { sink += vec.CullAABBsScalar(nil, planes, vec.AABBs{}) }},

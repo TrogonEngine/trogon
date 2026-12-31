@@ -190,7 +190,13 @@ func (g *player) draw(img *image.RGBA) error {
 			p.Instances[i].Transform[12] = shot.Door
 		}
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	// Cold Vulkan drivers may spend most of the first draw compiling
+	// pipelines. Keep the shorter bound for later camera changes.
+	limit := 20 * time.Second
+	if g.step == 1 {
+		limit = time.Minute
+	}
+	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
 		p.Frame++
 		if err := g.r.Render(p); err != nil {

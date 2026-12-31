@@ -396,7 +396,7 @@ func (s *displacements) instance(r *Renderer, p *gfx.FramePacket, in *gfx.Instan
 	if !ok && relief.height != 0 { // a texture drawn by the GPU
 		size = [2]uint32{1024, 1024}
 	}
-	if m.dynamic || m.submeshes[in.Submesh].Count > 3*displacedInput {
+	if (m.dynamic && m.deformation == nil) || m.submeshes[in.Submesh].Count > 3*displacedInput {
 		stats.Flat++
 		return nil
 	}
@@ -512,7 +512,7 @@ func (s *displacements) start(r *Renderer, key displacedKey, m *mesh) (*displace
 		r.log.Warn("render: a displaced mesh is drawn flat: it cannot be read back", "err", err)
 		return b, nil
 	}
-	if m.joints != 0 || m.morphs != nil {
+	if m.deformation != nil || m.joints != 0 || m.morphs != nil {
 		rest := &displacedRest{words: words, vertices: wordsOf(vertices), indices: wordsOf(indices)}
 		if m.morphs != nil {
 			delta := make([]byte, r.dev.Bytes(m.morphs.deltas.Resource())&^3)
@@ -850,45 +850,21 @@ func (d *displacedDraw) syncRays(r *Renderer, cpu bool) error {
 		d.raysDirty, d.cpuStale = false, true
 		return nil
 	}
-	points, triangles := d.base.mesh.size(d.levels)
-	stride := d.base.mesh.words * 4
-	vertices, indices := make([]byte, points*uint64(stride)), make([]byte, triangles*12)
-	reader := r.dev.(gfx.BufferReader)
 	start := time.Now()
-	if err := errors.Join(reader.ReadBuffer(m.vbuf, 0, vertices), reader.ReadBuffer(m.ibuf, 0, indices)); err != nil {
-		return fmt.Errorf("read displaced geometry: %w", err)
+	data, err := d.readMesh(r, m)
+	if err != nil {
+		return err
 	}
 	r.stats.Displacement.RayReadbackNS += time.Since(start).Nanoseconds()
 	r.stats.Displacement.RayBuilds++
-	data := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: wordsOf(indices)}
-	if m.extra {
-		data.Format = gfx.MeshPosNormalUVTangentUV1Color
-	}
-	data.Vertices = make([]float32, 0, int(points)*data.Format.Floats())
-	for len(vertices) > 0 {
-		v := vertices[:stride]
-		vertices = vertices[stride:]
-		end := meshVertexStride
-		if m.extra {
-			end += 8
-		}
-		for i := 0; i < end; i += 4 {
-			data.Vertices = append(data.Vertices, math.Float32frombits(binary.LittleEndian.Uint32(v[i:])))
-		}
-		if m.extra {
-			for i := end; i < stride; i += 2 {
-				data.Vertices = append(data.Vertices, float32(binary.LittleEndian.Uint16(v[i:]))/65535)
-			}
-		}
-	}
 	r.rt.native.removeMesh(r, d.mesh)
 	if r.rt.meshes == nil {
 		r.rt.meshes = make(map[gfx.MeshID]*rtMesh)
 	}
-	tree := (bvhJob{m: &data, hardware: r.cfg.HardwareRayQueries, live: d.pose != nil}).build(nil)
+	tree := (bvhJob{m: data, hardware: r.cfg.HardwareRayQueries, live: d.pose != nil}).build(nil)
 	if d.pose != nil {
 		r.Defer(c.table.Resource())
-		*c = displacedRefit{revision: c.revision + 1, refits: c.refits, builds: c.builds + 1, vertices: m.vbuf, words: uint32(stride / 4), levels: slices.Clone(d.levels), faces: slices.Clone(d.base.mesh.faces)}
+		*c = displacedRefit{revision: c.revision + 1, refits: c.refits, builds: c.builds + 1, vertices: m.vbuf, words: uint32(d.base.mesh.words), levels: slices.Clone(d.levels), faces: slices.Clone(d.base.mesh.faces)}
 		tree.cut = c
 	}
 	r.rt.meshes[d.mesh] = tree
@@ -969,4 +945,54 @@ func (s *displacements) free(r *Renderer) {
 	r.Defer(s.refitLayout.Resource())
 	r.Defer(s.layout.Resource())
 	*s = displacements{}
+}
+
+// DisplacedMesh reads back the last rendered cut of the given packet instance
+// in mesh coordinates. The returned snapshot owns its data. Use between
+// frames to build a collision proxy or export geometry. This synchronizes
+// with the GPU and the topology depends on the views used to render the frame.
+func (r *Renderer) DisplacedMesh(instance int) (*gfx.MeshData, error) {
+	for _, d := range r.displaced.draws {
+		if d.index == instance && d.raised {
+			if m, ok := r.meshes.Get(meshHandle(d.mesh)); ok {
+				return d.readMesh(r, m)
+			}
+		}
+	}
+	return nil, fmt.Errorf("render: instance %d has no displaced geometry", instance)
+}
+
+func (d *displacedDraw) readMesh(r *Renderer, m *mesh) (*gfx.MeshData, error) {
+	points, triangles := d.base.mesh.size(d.levels)
+	stride := d.base.mesh.words * 4
+	vertices, indices := make([]byte, points*uint64(stride)), make([]byte, triangles*12)
+	reader, ok := r.dev.(gfx.BufferReader)
+	if !ok {
+		return nil, fmt.Errorf("render: displacement readback unsupported")
+	}
+	if err := errors.Join(reader.ReadBuffer(m.vbuf, 0, vertices), reader.ReadBuffer(m.ibuf, 0, indices)); err != nil {
+		return nil, fmt.Errorf("read displaced geometry: %w", err)
+	}
+	data := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: wordsOf(indices)}
+	if m.extra {
+		data.Format = gfx.MeshPosNormalUVTangentUV1Color
+	}
+	data.Vertices = make([]float32, 0, int(points)*data.Format.Floats())
+	for len(vertices) > 0 {
+		v := vertices[:stride]
+		vertices = vertices[stride:]
+		end := meshVertexStride
+		if m.extra {
+			end += 8
+		}
+		for i := 0; i < end; i += 4 {
+			data.Vertices = append(data.Vertices, math.Float32frombits(binary.LittleEndian.Uint32(v[i:])))
+		}
+		if m.extra {
+			for i := end; i < stride; i += 2 {
+				data.Vertices = append(data.Vertices, float32(binary.LittleEndian.Uint16(v[i:]))/65535)
+			}
+		}
+	}
+	return &data, nil
 }

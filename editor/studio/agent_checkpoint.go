@@ -108,6 +108,7 @@ func (s *sim3D) checkpoint(restorePreview func() error) (func() error, error) {
 	// Both stores recreate handles. Force a full push on the next tick
 	// so every moving body is looked up again by its stable ID.
 	saved.moving, saved.seen = nil, playMark{}
+	saved.inputs = simInputs{}
 	saved.keys, saved.leap = 0, false
 	return func() error {
 		if err := restorePreview(); err != nil {

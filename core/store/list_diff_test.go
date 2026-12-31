@@ -20,6 +20,65 @@ import (
 // hashing and saving ask it about every type.
 type plainStore struct{ cw.Store }
 
+// A backend may list components without providing direct reads by row.
+type resolvedList struct {
+	cw.Store
+	cw.Lister
+	cw.Resolver
+}
+
+func TestListedCheckpointReuse(t *testing.T) {
+	s := store.NewStore(worldtest.NewTypes())
+	for _, n := range []int{7, 2, 5} {
+		e, err := s.Spawn(worldtest.ID(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n != 5 {
+			if _, err := s.Add(e, cw.TransformComponentID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		body, err := s.Add(e, worldtest.BodyComponentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body.(*worldtest.Body).Count = int32(n)
+	}
+	var state cw.StateCopy
+	for _, src := range []cw.Store{s, resolvedList{s, s, s}, plainStore{s}} {
+		for _, mask := range []core.ClassMask{core.SnapshotPersist, core.Runtime.Mask(), core.ScenePersist} {
+			// Mix field-backed components with whole transforms. The sign
+			// of zero is observable in memory even when the save bytes match.
+			e, _ := s.Lookup(worldtest.ID(7))
+			tr := s.Get(e, cw.TransformComponentID).(*cw.Transform)
+			tr.Position[0] = math.Float32frombits(1 << 31)
+			tr.Rotation.V[2] = 0.5
+			want := refSave(s, mask)
+			state.Take(src, mask)
+			*tr = cw.IdentityTransform()
+			for range 2 {
+				dst := store.NewStore(s.Types())
+				if err := state.Restore(dst); err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.Equal(refSave(dst, mask), want) {
+					t.Fatalf("%T mask %x changed restored fields", src, mask)
+				}
+				e, _ := dst.Lookup(worldtest.ID(7))
+				if mask.Has(core.Authored) {
+					pos := dst.Get(e, cw.TransformComponentID).(*cw.Transform).Position
+					if math.Float32bits(pos[0]) != 1<<31 {
+						t.Fatal("checkpoint lost signed zero")
+					}
+				} else if dst.Has(e, cw.TransformComponentID) {
+					t.Fatal("runtime-only capture retained a transform")
+				}
+			}
+		}
+	}
+}
+
 // refHash and refSave are hashing and saving written out with nothing but
 // the Store contract: every type of every entity, by Get.
 func refHash(s cw.Store) uint64 {

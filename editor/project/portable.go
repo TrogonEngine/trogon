@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/trogonengine/trogon/editor/preview/gotool"
 )
 
 //go:embed launcher.html
@@ -25,7 +27,7 @@ var webfs []byte
 func (b Build) portable(ctx context.Context, tmp string, files []string) error {
 	if b.Target.OS == "js" {
 		b.step("Packaging browser runtime", 0, 0)
-		cmd := exec.CommandContext(ctx, "go", "env", "GOROOT")
+		cmd := exec.CommandContext(ctx, gotool.Path(), "env", "GOROOT")
 		cmd.Dir = b.Program
 		output, err := cmd.Output()
 		if err != nil {
@@ -58,7 +60,7 @@ func (b Build) portable(ctx context.Context, tmp string, files []string) error {
 	} else if os.Getenv("ANDROID_HOME") == "" || os.Getenv("ANDROID_NDK_HOME") == "" {
 		return errors.New("set ANDROID_HOME and ANDROID_NDK_HOME to the installed SDK and NDK")
 	}
-	module := exec.CommandContext(ctx, "go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/platform")
+	module := exec.CommandContext(ctx, gotool.Path(), "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/platform")
 	module.Dir = b.Program
 	raw, err := module.Output()
 	if err != nil {
@@ -71,7 +73,21 @@ func (b Build) portable(ctx context.Context, tmp string, files []string) error {
 	output := filepath.Join(tmp, fileName(b.Name)+ext)
 	build := exec.CommandContext(ctx, "sh", filepath.Join(dir, "examples", b.Target.OS, script), ".", output)
 	build.Dir = b.Program
-	build.Env = append(build.Environ(), "ASSETS="+filepath.Join(tmp, "data"), "GOFLAGS=-tags=trogon_build_release")
+	flags := "-tags=trogon_build_release"
+	if pgo, err := gotool.PGO(b.PGO); err != nil {
+		return err
+	} else if pgo != "" {
+		// GOFLAGS splits on whitespace and supports whole-argument quotes.
+		switch {
+		case !strings.Contains(pgo, `"`):
+			flags += ` "` + pgo + `"`
+		case !strings.Contains(pgo, "'"):
+			flags += " '" + pgo + "'"
+		default:
+			return errors.New("mobile PGO path contains both kinds of quote")
+		}
+	}
+	build.Env = append(build.Environ(), "ASSETS="+filepath.Join(tmp, "data"), "GOFLAGS="+flags)
 	if b.Target.OS == "ios" {
 		sdk := "iphoneos"
 		if b.Target.ID == "ios-simulator" {

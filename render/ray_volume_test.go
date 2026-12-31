@@ -13,8 +13,9 @@ func TestVulkanVolumeTransport(t *testing.T) {
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("requires Vulkan")
 	}
+	native := os.Getenv("TROGON_VOLUME_NATIVE") == "1"
 	for _, ref := range []bool{false, true} {
-		s := causticStage(t, 64, 64, Config{HardwareRayQueries: os.Getenv("TROGON_VOLUME_NATIVE") == "1"})
+		s := causticStage(t, 64, 64, Config{HardwareRayQueries: native})
 		s.p.Sun = gfx.DirectionalLight{}
 		s.looksDown(1.5)
 		panel := matte(0)
@@ -31,14 +32,20 @@ func TestVulkanVolumeTransport(t *testing.T) {
 		look := func(volumes ...gfx.Volume) mgl32.Vec3 {
 			t.Helper()
 			s.p.Volumes = volumes
+			var color mgl32.Vec3
 			if ref {
 				f := captureCaustics(t, s, ReferenceSettings{Samples: 4, Bounces: 2, ResetHistory: true, Centred: true})
-				return f.Pixels[32*64+32].Beauty()
+				color = f.Pixels[32*64+32].Beauty()
+			} else {
+				s.p.Views[0].Lens.Cut = true
+				s.settle(1)
+				s.p.Views[0].Lens.Cut = false
+				color = around(s.settle(5), 32*64+32, 64, 2)
 			}
-			s.p.Views[0].Lens.Cut = true
-			s.settle(1)
-			s.p.Views[0].Lens.Cut = false
-			return around(s.settle(5), 32*64+32, 64, 2)
+			if got := s.r.HardwareRayQueriesActive(); got != native {
+				t.Fatalf("offline %t, %d volumes: native traversal %t, want %t", ref, len(volumes), got, native)
+			}
+			return color
 		}
 		center := float32(2.5)
 		if ref {

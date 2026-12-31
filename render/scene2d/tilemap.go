@@ -99,16 +99,17 @@ type tileLayer struct {
 
 // tileDraw is a shown layer of a map: one draw.
 type tileDraw struct {
-	cache   *tileCache
-	layer   int   // the map's
-	scene   int32 // the scene's
-	texture gfx.TextureID
-	group   gfx.BindGroupID
-	cam     Camera
-	x, y    float32 // the map's corner, world units
-	cell    float32 // a cell's side, world units
-	normal  gfx.TextureID
-	relief  [4]float32 // the light, height, shine and normal map of an instance
+	row, bottom int // row is one-based, zero draws the whole layer
+	cache       *tileCache
+	layer       int   // the map's
+	scene       int32 // the scene's
+	texture     gfx.TextureID
+	group       gfx.BindGroupID
+	cam         Camera
+	x, y        float32 // the map's corner, world units
+	cell        float32 // a cell's side, world units
+	normal      gfx.TextureID
+	relief      [4]float32 // the light, height, shine and normal map of an instance
 	// The instances in the view being drawn.
 	first, count int
 }
@@ -159,11 +160,29 @@ func (p *Pass) placeTiles(s *Scene) {
 			if l < len(tm.Layers) {
 				scene = tm.Layers[l]
 			}
-			p.draws = append(p.draws, tileDraw{cache: c, layer: l, scene: scene, texture: tm.Texture, group: group,
-				cam: s.Camera, x: tm.X, y: tm.Y, cell: cell, normal: tm.Normal, relief: relief})
+			d := tileDraw{cache: c, layer: l, scene: scene, texture: tm.Texture, group: group,
+				cam: s.Camera, x: tm.X, y: tm.Y, cell: cell, normal: tm.Normal, relief: relief}
+			if !s.SortY || m.Grid == map2d.Square {
+				p.draws = append(p.draws, d)
+				continue
+			}
+			_, ch := m.CellSize()
+			tl := &c.layers[l]
+			for row := range len(tl.start) - 1 {
+				if tl.start[row] == tl.start[row+1] {
+					continue
+				}
+				t := tl.cells[tl.start[row]]
+				y := m.Centre(map2d.Point{X: int(t.x), Y: int(t.y)})[1] - ch/2
+				d.row = row + 1
+				d.bottom = d.cam.snap(d.cam.OffsetY + d.y*d.cam.Scale - y*(d.cam.Scale*cell/m.Cell))
+				p.draws = append(p.draws, d)
+			}
 		}
 	}
-	slices.SortStableFunc(p.draws, func(a, b tileDraw) int { return cmp.Compare(a.scene, b.scene) })
+	slices.SortStableFunc(p.draws, func(a, b tileDraw) int {
+		return cmp.Or(cmp.Compare(a.scene, b.scene), cmp.Compare(min(a.row, 1), min(b.row, 1)), cmp.Compare(a.bottom, b.bottom))
+	})
 	for k, c := range p.tileCaches {
 		if !c.used {
 			delete(p.tileCaches, k)
@@ -356,7 +375,11 @@ func (p *Pass) rowInstances(d *tileDraw, ox, oy, w, h float32, n int) int {
 		th = tw * float32(s[1]) / float32(s[0])
 	}
 	tall := float32(cam.snap(th))
-	for back := range len(tl.start) - 1 {
+	lo, hi := 0, len(tl.start)-1
+	if d.row > 0 {
+		lo, hi = d.row-1, d.row
+	}
+	for back := lo; back < hi; back++ {
 		cells := tl.cells[tl.start[back]:tl.start[back+1]]
 		if len(cells) == 0 {
 			continue

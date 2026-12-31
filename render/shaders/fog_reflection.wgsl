@@ -51,6 +51,6 @@ fn fog_on_ray(origin:vec3<f32>,direction:vec3<f32>,reach:f32)->vec4<f32>{
     let alpha=1.0-exp(-tau.a);
     let g=frame.fog_ambient.w;
     let phase=(1.0-g*g)/pow(max(0.01,1.0+g*g+2.0*g*dot(direction,frame.sun_dir.xyz)),1.5);
-    let irradiance=frame.reflected_air.rgb+0.25*phase*frame.sun_color.rgb;
+    let irradiance=frame.reflected_air.rgb+0.25*phase*(frame.sun_color.rgb * direct_gain(frame.effect_masks.w, frame.light_extra.y));
     return vec4<f32>(tau.rgb*irradiance*(alpha/max(tau.a,1e-6)),alpha);
 }

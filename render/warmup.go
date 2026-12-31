@@ -65,8 +65,20 @@ func (r *Renderer) PrewarmFrame(p *gfx.FramePacket) error {
 	if err := r.Render(p); err != nil {
 		return err
 	}
+	return r.FinishPreparation()
+}
+
+// FinishPreparation drains the last loading submission before the
+// simulation starts. Never wait for the newest frame in a live loop.
+func (r *Renderer) FinishPreparation() error {
+	if r.closed {
+		return gfx.ErrClosed
+	}
 	if r.last != 0 {
-		return r.dev.Wait(r.last)
+		if err := r.dev.Wait(r.last); err != nil {
+			return err
+		}
+		r.inflight = r.inflight[:0]
 	}
 	return nil
 }

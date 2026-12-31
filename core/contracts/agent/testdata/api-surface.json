@@ -694,6 +694,7 @@
     },
     "PlayActivity": {
       "Agent": "string",
+      "Cost": "*agent.PlayCost",
       "Count": "int",
       "Edit": "*agent.PlayEditParams",
       "Ended": "string",
@@ -707,6 +708,10 @@
     },
     "PlayBackParams": {
       "mark": "string"
+    },
+    "PlayCost": {
+      "max_frame_ms": "float64,omitempty",
+      "peak_heap_bytes": "uint64,omitempty"
     },
     "PlayDoParams": {
       "film": "int,omitempty",
@@ -765,6 +770,7 @@
       "(Meta)": "embedded",
       "about": "string,omitempty",
       "actions": "[]agent.PlayAction,omitempty",
+      "cost": "agent.PlayCost,omitzero",
       "dropped": "string,omitempty",
       "ended": "string,omitempty",
       "events": "[]agent.PlayEvent,omitempty",
@@ -841,6 +847,7 @@
       "Mark": "func() (func() error, error)",
       "Overlay": "func() *image.RGBA",
       "Profile": "func(agent.PlayProfileParams) (interface {}, error)",
+      "SaveMark": "func(string) error",
       "See": "func() interface {}",
       "View": "agent.PlayView"
     },

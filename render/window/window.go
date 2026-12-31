@@ -193,6 +193,9 @@ type Stats struct {
 	FirstPresent, DeviceReady             time.Time
 	AppStart, ScreenPrepare, ScreenSubmit time.Duration
 	StartupScreen                         bool
+	// Preparation draws precede gameplay, including its presentation clock.
+	PreparationFrames uint64
+	PreparationTime   time.Duration
 	// LastDraw marks the end of that draw callback, including any FPS cap.
 	// LastPresent - LastDraw also includes the event loop before the next update.
 	LastDraw time.Time
@@ -201,7 +204,8 @@ type Stats struct {
 // Plugin provides [platform.CapWindow] and [gfx.CapSurface], and drives the
 // App's frames ([Plugin.Drive]).
 type Plugin struct {
-	pen stylus
+	prepareSurface func() (bool, error)
+	pen            stylus
 	core.BasePlugin
 	cfg Config
 	log *slog.Logger
@@ -322,6 +326,15 @@ func NewPlugin(cfg Config) *Plugin {
 	p.vsync.Store(!cfg.NoVSync)
 	p.SetMaxFPS(cfg.MaxFPS)
 	return p
+}
+
+// SetSurfacePreparation registers a loading draw before simulation starts.
+// Call it before Drive or during plugin initialization. It replaces the
+// static startup screen for continuous windows without frame generation.
+// Draw on the render thread without stepping gameplay and return true when
+// ready. The next update starts the simulation with a zero delta.
+func (p *Plugin) SetSurfacePreparation(draw func() (ready bool, err error)) {
+	p.prepareSurface = draw
 }
 
 // SetMaxFPS changes [Config.MaxFPS] from the next frame on. Zero or less
@@ -659,12 +672,14 @@ func backendOf(b gputypes.Backend) gfx.Backend {
 // with the software driver.
 func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 	var (
-		errMu    sync.Mutex
-		firstErr error
-		started  atomic.Bool
-		begun    atomic.Bool // the App started at some point in this run
-		last     time.Time
-		shown    time.Time // when the window first showed something
+		errMu        sync.Mutex
+		firstErr     error
+		started      atomic.Bool
+		preparing    atomic.Bool
+		prepareStart time.Time
+		begun        atomic.Bool // the App started at some point in this run
+		last         time.Time
+		shown        time.Time // when the window first showed something
 	)
 	fail := func(err error) {
 		errMu.Lock()
@@ -682,6 +697,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 	var skipDraw bool
 	var timed bool
 	useRAF := runtime.GOOS == "js" && !p.cfg.onDemand()
+	affinity := newFrameAffinity()
 
 	p.gp.OnSurfaceLost(func(err error) {
 		p.count(func(s *Stats) { s.SurfaceLosses++ })
@@ -736,6 +752,12 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		if !started.Load() {
 			return
 		}
+		if preparing.Load() {
+			if ctx.Err() != nil || app.QuitRequested() {
+				p.gp.Quit()
+			}
+			return
+		}
 		now := time.Now()
 		first := last.IsZero()
 		// gogpu presents after OnDraw returns. The blocking render loop
@@ -765,6 +787,8 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			limited, limit = fps, nil
 			if fps > 0 && !useRAF {
 				limit = core.NewFrameLimiter(time.Second / time.Duration(fps))
+			} else {
+				app.OnFrameSlack(0, 0)
 			}
 		}
 		if !shown.IsZero() {
@@ -772,7 +796,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 		limitBeforePresent = limit != nil && p.limitAtDraw(first)
 		if limit != nil && !limitBeforePresent {
-			interval.Limiter += waitForLimit(limit, pacing)
+			interval.Limiter += waitForLimit(app, limit, pacing)
 			now = time.Now()
 		}
 		if err := ctx.Err(); err != nil {
@@ -825,7 +849,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			pacing.RecordPacing(interval)
 			interval = perf.WindowTiming{}
 		}
-		if err := app.FrameUpdate(delta); err != nil {
+		if err := affinity.run(func() error { return app.FrameUpdate(delta) }); err != nil {
 			if timed {
 				_ = p.cfg.FrameTiming.Abort()
 				timed = false
@@ -861,7 +885,12 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			p.noteDraw(time.Now(), false)
 			return
 		}
-		defer func() { p.noteDraw(time.Now(), p.gotImage) }()
+		loading := false
+		defer func() {
+			if !loading {
+				p.noteDraw(time.Now(), p.gotImage)
+			}
+		}()
 		if !started.Load() {
 			errMu.Lock()
 			quitting := fallBack != nil
@@ -893,9 +922,43 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			source, _ := app.Resource[perf.Source]()
 			pacing, _ = source.(perf.PacingRecorder)
 			packets, _ = app.Resource[*gfx.Packets]()
-			p.drawStartup(dc)
+			if p.prepareSurface != nil && p.cfg.FrameTiming == nil && !p.cfg.onDemand() {
+				prepareStart = time.Now()
+				preparing.Store(true)
+			} else {
+				p.drawStartup(dc)
+			}
 			started.Store(true)
-			p.log.Info("window: started", "backend", dc.Backend(), "scale", dc.ScaleFactor())
+			if !preparing.Load() {
+				p.log.Info("window: started", "backend", dc.Backend(), "scale", dc.ScaleFactor())
+				return
+			}
+		}
+		if preparing.Load() {
+			loading = true
+			p.beginDraw(dc)
+			ready, err := p.prepareSurface()
+			p.dc = nil
+			// Loading draws run uncapped. Charge their final GPU wait to
+			// preparation instead of consuming the first interactive frames.
+			if ready && err == nil {
+				renderer, _ := app.Resource[gfx.Renderer]()
+				if loader, ok := renderer.(interface{ FinishPreparation() error }); ok {
+					err = loader.FinishPreparation()
+				}
+			}
+			p.count(func(s *Stats) {
+				if p.gotImage {
+					s.PreparationFrames++
+				}
+				s.PreparationTime = time.Since(prepareStart)
+			})
+			if err != nil {
+				fail(fmt.Errorf("window: prepare surface: %w", err))
+			} else if ready {
+				preparing.Store(false)
+				p.log.Info("window: started", "backend", dc.Backend(), "scale", dc.ScaleFactor())
+			}
 			return
 		}
 		if timed {
@@ -907,7 +970,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			}
 		}
 		p.beginDraw(dc)
-		err := app.FrameDraw()
+		err := affinity.run(app.FrameDraw)
 		if timed {
 			if err != nil || !p.gotImage {
 				err = errors.Join(err, p.cfg.FrameTiming.Abort())
@@ -927,7 +990,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 		p.dc = nil
 		if err == nil && limitBeforePresent {
-			interval.Limiter += waitForLimit(limit, pacing)
+			interval.Limiter += waitForLimit(app, limit, pacing)
 		}
 		w, h := dc.SurfaceSize()
 		p.count(func(s *Stats) {
@@ -994,7 +1057,8 @@ func (p *Plugin) ClipboardWrite(s string) error { return p.gp.ClipboardWrite(s) 
 
 // The limiter can run on either side of presentation. Charge the wait
 // to the next clock interval, and skip timestamp reads without a recorder.
-func waitForLimit(limit *core.FrameLimiter, pacing perf.PacingRecorder) time.Duration {
+func waitForLimit(app *core.App, limit *core.FrameLimiter, pacing perf.PacingRecorder) time.Duration {
+	app.OnFrameSlack(limit.Target(), limit.Slack())
 	if pacing == nil {
 		limit.Wait()
 		return 0

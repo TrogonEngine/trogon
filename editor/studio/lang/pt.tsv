@@ -1428,6 +1428,15 @@ Orbit	Orbitar
 Orbit speed	Velocidade da órbita
 Order	Ordem
 Order-independent transparency	Transparência sem depender da ordem
+Screen-space bounce (%)	Luz indireta na tela (%)
+Gather diffuse light from nearby visible surfaces. Start at 35 percent.	Capta a luz difusa de superfícies próximas visíveis. Comece com 35 por cento.
+Extra transparent layers	Camadas transparentes extras
+Double the layer limits for glass shadows, ordered transparency and pixel GI. Uses more GPU memory.	Dobra o limite de camadas nas sombras de vidro, na transparência ordenada e na iluminação global por pixel. Usa mais memória da GPU.
+Transparent shadows in player	Sombras transparentes no jogo
+Allow translucent surfaces to cast shadows at player launch. Extra layers enable textured glass shadows.	Ao iniciar o jogo, permite que superfícies translúcidas projetem sombras. As camadas extras permitem usar texturas nas sombras de vidro.
+Bake selected mesh lightmap	Gerar mapa de luz da malha selecionada
+Export rigid scene preview (Vulkan)	Exportar prévia das malhas rígidas da cena (Vulkan)
+Export selected mesh preview (Vulkan)	Exportar prévia da malha selecionada (Vulkan)
 Original	Original
 Orphans	Órfãos
 Other	Outros

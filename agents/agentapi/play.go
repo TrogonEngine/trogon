@@ -433,9 +433,17 @@ func (c *playCall) start() error {
 
 func (c *playCall) notifyStep(ended string) {
 	if c.observe != nil {
-		c.observe(agent.PlayActivity{Method: agent.MethodPlayDo, Session: c.s.id, Agent: c.s.agentID,
+		a := agent.PlayActivity{Method: agent.MethodPlayDo, Session: c.s.id, Agent: c.s.agentID,
 			Step: &c.steps[c.step], Index: c.step + 1, Count: len(c.steps),
-			Ended: ended, Picture: c.picture, Film: c.film})
+			Ended: ended, Picture: c.picture, Film: c.film}
+		if ended != "" {
+			a.Cost = new(agent.PlayCost)
+		}
+		c.observe(a)
+		if a.Cost != nil {
+			c.res.Cost.FrameMS = max(c.res.Cost.FrameMS, a.Cost.FrameMS)
+			c.res.Cost.HeapBytes = max(c.res.Cost.HeapBytes, a.Cost.HeapBytes)
+		}
 	}
 }
 
@@ -699,8 +707,13 @@ func (p *Plugin) playMark(ctx context.Context, c *conn, params json.RawMessage) 
 			return err
 		}
 		pc := &p.play
+		m.id = "m" + strconv.FormatUint(pc.nextMark+1, 10)
+		if g.SaveMark != nil {
+			if err := g.SaveMark(m.id); err != nil {
+				return errorf(core.CodeConflict, "cannot persist checkpoint: %v", err)
+			}
+		}
 		pc.nextMark++
-		m.id = "m" + strconv.FormatUint(pc.nextMark, 10)
 		res.Mark = m.id
 		pc.marks = append(pc.marks, m)
 		if len(pc.marks) > maxPlayMarks {

@@ -71,6 +71,7 @@ type pathPipelines struct {
 
 // pathTargets is a view's working memory and history.
 type pathTargets struct {
+	cardBytes  uint64
 	tiles      []pathTile
 	stride     uint64
 	surface    gfx.TextureID
@@ -139,6 +140,7 @@ func pathBytes(w, h uint32) uint64 { return pathStorage(w, h, pathPixelBytes) }
 func (r *Renderer) checkPath(t *viewTargets, stride uint64) error {
 	l := &r.limits
 	most := min(l.MaxBufferSize, l.MaxStorageBufferBindingSize)
+	most -= min(most, uint64(len(r.rt.particles.payload())))
 	switch n, _ := pathLayout(t.bw, t.bh, most, stride); {
 	case r.msaa():
 		return fmt.Errorf("%w: traced lighting needs a scene without multisampling", gfx.ErrUnsupported)
@@ -322,10 +324,11 @@ func (r *Renderer) preparePath(p *gfx.FramePacket, v *gfx.View, t *viewTargets, 
 	if err := r.path.lights.prepare(r, p); err != nil {
 		return err
 	}
-	if len(g.tiles) != 0 && (g.neural != want.Neural || g.stride != stride) {
+	if len(g.tiles) != 0 && (g.neural != want.Neural || g.stride != stride || g.cardBytes < uint64(len(r.rt.particles.payload()))) {
 		g.free(r)
 	}
 	if len(g.tiles) == 0 {
+		g.cardBytes = uint64(len(r.rt.particles.payload()))
 		g.stride = stride
 		g.neural = want.Neural
 		if err := r.pathTargets(t, fmt.Sprintf("view%d", i)); err != nil {
@@ -352,7 +355,7 @@ func (r *Renderer) pathTargets(t *viewTargets, label string) error {
 		Format: hdrFormat, Usage: gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
-	n, rows := pathLayout(t.bw, t.bh, min(r.limits.MaxBufferSize, r.limits.MaxStorageBufferBindingSize), g.stride)
+	n, rows := pathLayout(t.bw, t.bh, min(r.limits.MaxBufferSize, r.limits.MaxStorageBufferBindingSize)-g.cardBytes, g.stride)
 	g.tiles = make([]pathTile, n)
 	for i := range n {
 		g.tiles[i] = pathBand(i, n, rows, t.bh)
@@ -365,7 +368,7 @@ func (r *Renderer) pathTargets(t *viewTargets, label string) error {
 
 func (r *Renderer) newPathTile(t *viewTargets, g *pathTile, label string) error {
 	var err error
-	if g.buf, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".path", Size: pathStorage(t.bw, g.rows, t.path.stride),
+	if g.buf, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".path", Size: pathStorage(t.bw, g.rows, t.path.stride) + t.path.cardBytes,
 		Usage: gfx.BufferStorage | gfx.BufferCopyDst | gfx.BufferCopySrc, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
@@ -692,6 +695,11 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 		bounces = 3
 	}
 	flags := uint32(0)
+	cards := r.rt.particles.payload()
+	// High half is the word stride to the particle tree, or zero if absent.
+	if len(cards) > 0 {
+		flags |= uint32(g.stride/4) << 16
+	}
 	if g.mode == gfx.TracedFull {
 		flags |= pathFlagFull
 	}
@@ -794,6 +802,11 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 		putU32(b[:], t.w|min(tile.rows, max(tile.top, t.h)-tile.top)<<16)
 		putU32(b[4:], t.h|tile.top<<16)
 		putU32(b[8:], last.w|min(tile.rows, max(tile.top, last.h)-tile.top)<<16)
+		if len(cards) > 0 {
+			if err := r.dev.WriteBuffer(tile.buf, pathStorage(t.bw, tile.rows, g.stride), cards); err != nil {
+				return err
+			}
+		}
 		if err := r.dev.WriteBuffer(tile.buf, 0, b[:]); err != nil {
 			g.table = nil
 			return err

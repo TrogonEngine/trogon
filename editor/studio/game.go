@@ -21,6 +21,7 @@ type gameView struct {
 	heldCtrl, heldShift, clicked bool
 	limit                        uint64
 	dir, watch                   string
+	trainPGO, pgo, functions     string
 	host, stopping               *gamepreview.Host
 	frame                        *image.RGBA
 	version                      int
@@ -52,6 +53,7 @@ func (e *studio) startGame() {
 		return
 	}
 	cfg := gamepreview.Config{BuildLog: e.out.log.opener("Build"), GameLog: e.out.log.opener("Game"), Dir: e.game.dir, WatchDir: e.game.watch, Project: e.root, Scene: e.path, MaxMemoryBytes: e.game.limit}
+	cfg.TrainPGO, cfg.PGO, cfg.LiveFunctions = e.game.trainPGO, e.game.pgo, e.game.functions
 	if e.game.snapshot != nil {
 		if e.shared == nil || e.scene == nil {
 			e.fail(errors.New("Play needs a project and an active scene"))

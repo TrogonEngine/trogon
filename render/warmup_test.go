@@ -22,8 +22,14 @@ func TestPrewarmFrame(t *testing.T) {
 	if err := r.PrewarmFrame(p); err != nil {
 		t.Fatal(err)
 	}
-	if r.last == 0 || dev.Completed() < r.last {
+	if r.last == 0 || dev.Completed() < r.last || len(r.inflight) != 0 {
 		t.Fatal("returned before GPU completion")
+	}
+	if err := r.Render(p); err != nil || len(r.inflight) == 0 {
+		t.Fatalf("missing loading submission: %v", err)
+	}
+	if err := r.FinishPreparation(); err != nil || dev.Completed() < r.last || len(r.inflight) != 0 {
+		t.Fatalf("did not drain loading submissions: %v", err)
 	}
 }
 
