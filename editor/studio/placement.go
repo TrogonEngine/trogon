@@ -124,10 +124,56 @@ func (e *studio) previewPlacementInputs(name string, inputs placement.Inputs) er
 	if err := e.canUsePlacements(); err != nil {
 		return err
 	}
-	p, err := placement.InProjectWithInputs(context.Background(), e.root, name, inputs)
-	if err != nil {
-		return err
+	app, jobs := e.view.w.App(), e.buildJobs()
+	root, doc, rev, previous := e.root, e.scene.Document, e.scene.Document.Revision(), e.sheet
+	ctx, cancel := context.WithCancel(jobs.Context())
+	back := func() {
+		if previous != nil {
+			e.showSheet(previous)
+		} else {
+			e.placementTools()
+		}
 	}
+	busy := &sheet{name: "placement-running", title: "Preview " + name, note: "Building and running the Go tool", back: back, leavePreview: cancel,
+		foot: []popupItem{{action{icon: "stop", label: "Stop", key: "Esc"}, back}},
+	}
+	e.showSheet(busy)
+	if e.sheet != busy {
+		cancel()
+		return errors.New("close the current dialog first")
+	}
+	err := jobs.Go("placement", func(context.Context) error {
+		p, err := placement.InProjectWithInputs(ctx, root, name, inputs)
+		postUntil(ctx, app, func() {
+			if ctx.Err() != nil || e.sheet != busy {
+				return
+			}
+			if err == nil {
+				err = e.canUsePlacements()
+			}
+			if err == nil && (e.root != root || e.scene.Document != doc || doc.Revision() != rev) {
+				err = errors.New("scene changed. Preview the tool again")
+			}
+			if err == nil {
+				err = e.showPlacement(p)
+			}
+			if err != nil {
+				back()
+				if e.sheet != nil {
+					e.sheet.problem = sentence(err)
+				}
+			}
+		})
+		return nil
+	})
+	if err != nil {
+		back()
+	}
+	return err
+}
+
+func (e *studio) showPlacement(p *placement.Plan) error {
+	name := p.Name
 	objects, err := p.Entities(e.store())
 	if err != nil {
 		return err

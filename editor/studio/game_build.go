@@ -121,6 +121,15 @@ func (e *studio) showStartup() {
 	}
 }
 
+// Game builds and Go placement previews share the window's compiler tasks.
+func (e *studio) buildJobs() *core.TaskGroup {
+	b := &e.flow.build
+	if b.jobs == nil {
+		b.jobs = core.NewTaskGroup(e.view.w.App().Context(), "studio.build", nil)
+	}
+	return b.jobs
+}
+
 func (e *studio) startBuild() {
 	b := &e.flow.build
 	if b.running() || e.game.dir == "" {
@@ -134,15 +143,13 @@ func (e *studio) startBuild() {
 		return
 	}
 	app := e.view.w.App()
-	if b.jobs == nil {
-		b.jobs = core.NewTaskGroup(app.Context(), "studio.build", nil)
-	}
+	jobs := e.buildJobs()
 	name := filepath.Base(e.root)
 	if e.shared != nil && e.shared.Values.Name != "" {
 		name = e.shared.Values.Name
 	}
 	job := project.Build{PGO: e.game.pgo, Root: e.root, Program: e.game.dir, Name: name, Out: b.out, Target: project.Targets[b.target], Log: e.out.log.writer("Build")}
-	ctx, cancel := context.WithCancel(b.jobs.Context())
+	ctx, cancel := context.WithCancel(jobs.Context())
 	b.cancel, b.began, b.step, b.done, b.total, b.folder, b.failed = cancel, time.Now(), "Starting", 0, 0, "", nil
 	// Copying reports each file. Post what the eye can follow, and no more.
 	var last time.Time
@@ -157,10 +164,10 @@ func (e *studio) startBuild() {
 			e.painted = image.Point{}
 		})
 	}
-	err := b.jobs.Go("game", func(context.Context) error {
+	err := jobs.Go("game", func(context.Context) error {
 		folder, err := job.Run(ctx)
 		cancel()
-		postUntil(b.jobs.Context(), app, func() { e.built(folder, err) })
+		postUntil(jobs.Context(), app, func() { e.built(folder, err) })
 		return nil
 	})
 	if err != nil {
