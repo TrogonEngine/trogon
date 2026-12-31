@@ -417,7 +417,7 @@ Layer numbers start at 1, as in Studio. Each `index` uses the stack left by the 
 }
 ```
 
-To append a new layer, use `layers`. An invalid proposal leaves the draft unchanged and sharing stays open for a correction.
+To append a new layer, use `layers`. For new or replacement layers, set `mask` to a biome name to work only on that ground, or include `"exclude": true` to protect it. Planting layers accept `density` from 1 to 100 percent. An invalid proposal leaves the draft unchanged and sharing stays open for a correction.
 
 ```json
 {

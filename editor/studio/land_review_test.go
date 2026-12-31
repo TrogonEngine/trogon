@@ -99,13 +99,16 @@ func TestLandscapeReview(t *testing.T) {
 		"edits": json.RawMessage(`[
 			{"action":"move","index":2,"to":1},
 			{"action":"delete","index":1},
-			{"action":"replace","index":1,"layer":{"mode":"road","radius":4,"points":[{"x":0,"z":0,"height_cm":450}]}}
+			{"action":"replace","index":1,"layer":{"mode":"road","radius":4,"mask":"water","exclude":true,"points":[{"x":0,"z":0,"height_cm":450}]}}
 		]`),
 	})
 	logicCheck(t, err)
 	until(t, e, a, "terrain revisions", func() bool { return e.sheet.animate == nil || e.sheet.animate(time.Now()) })
 	for _, label := range []string{"Move layer 2 to 1 · river", "Delete layer 1 · river", "Replace layer 1 · road", "With · road"} {
 		toolRow(t, e, label)
+	}
+	if !strings.Contains(toolRow(t, e, "With · road").note, "Except water") {
+		t.Fatal("hidden mask")
 	}
 	check(-1.5)
 	choose("Preview proposal")

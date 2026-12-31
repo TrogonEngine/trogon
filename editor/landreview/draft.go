@@ -88,6 +88,9 @@ type layerInput struct {
 	Biome   string  `json:"biome"`
 	Asset   *string `json:"asset"`
 	Spacing int32   `json:"spacing"`
+	Mask    string  `json:"mask"`
+	Exclude bool    `json:"exclude"`
+	Density *int32  `json:"density"`
 	Points  []struct {
 		X        *int32 `json:"x"`
 		Z        *int32 `json:"z"`
@@ -96,7 +99,13 @@ type layerInput struct {
 }
 
 func (l layerInput) decode() (terrain.Layer, error) {
-	layer := terrain.Layer{Mode: l.Mode, Radius: l.Radius, Spacing: l.Spacing, Biome: l.Biome}
+	layer := terrain.Layer{Mode: l.Mode, Radius: l.Radius, Spacing: l.Spacing, Biome: l.Biome, Mask: l.Mask, Exclude: l.Exclude}
+	if l.Density != nil {
+		if *l.Density < 1 || *l.Density > 100 {
+			return terrain.Layer{}, errors.New("supply density from 1 to 100 percent")
+		}
+		layer.Density = *l.Density
+	}
 	if (l.Mode == "plant") != (l.Asset != nil) {
 		return terrain.Layer{}, errors.New("supply asset only for plant, using an empty string to clear sites")
 	}

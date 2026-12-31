@@ -43,12 +43,12 @@ func TestTerrainEdits(t *testing.T) {
 		{"action":"delete","index":3},
 		{"action":"disable","index":2},
 		{"action":"move","index":1,"to":2}
-	],"layers":[{"mode":"plant","asset":"","spacing":1,"radius":3,"points":[{"x":2,"z":0,"height_cm":0}]}]}`
+	],"layers":[{"mode":"plant","asset":"","spacing":1,"radius":3,"mask":"path","exclude":true,"density":65,"points":[{"x":2,"z":0,"height_cm":0}]}]}`
 	_, p, err := d.process([]byte(data))
 	if err != nil || len(p.Layers) != 3 || len(p.Changes) != 7 {
 		t.Fatal(p, err)
 	}
-	if !p.Layers[0].Disabled || p.Layers[0].Mode != "road" || p.Layers[1].Disabled || p.Layers[1].Points[0].HeightCM != 150 || p.Layers[2].Mode != "plant" {
+	if !p.Layers[0].Disabled || p.Layers[0].Mode != "road" || p.Layers[1].Disabled || p.Layers[1].Points[0].HeightCM != 150 || p.Layers[2].Mode != "plant" || p.Layers[2].Mask != "path" || !p.Layers[2].Exclude || p.Layers[2].Density != 65 {
 		t.Fatal(p.Layers)
 	}
 	if !p.Changes[1].After.Disabled || p.Changes[1].Before.Points[0].HeightCM != 50 || p.Changes[3].Before.Biome != "grass" || p.Changes[6].Index != 3 {

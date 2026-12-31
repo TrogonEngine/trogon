@@ -99,6 +99,12 @@ func (d *landscapePanel) reviewTerrain(s *sheet, p landreview.Proposal) {
 			}
 			note = fmt.Sprintf("%s · %d m spacing · %s", asset, l.Spacing, note)
 		}
+		if l.Mask != "" {
+			note += " · " + biomeMaskLabel(l)
+		}
+		if l.Density != 0 {
+			note += fmt.Sprintf(" · %d%%", l.Density)
+		}
 		if l.Disabled {
 			note = "Disabled · " + note
 		}
