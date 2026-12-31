@@ -13,9 +13,14 @@ import (
 // The terrain is analytic so the engine benchmark needs no game assets.
 func coastalOcean(t testing.TB, workers int) (*Ocean, OceanFrame) {
 	t.Helper()
+	return coastalTestScene(t, OceanConfig{Grid: 176, Radius: 180, Amplitude: .151, WindAngle: 1.2740903, Workers: workers})
+}
+
+func coastalTestScene(t testing.TB, cfg OceanConfig) (*Ocean, OceanFrame) {
+	t.Helper()
 	r, d := newRenderer(t, null.Config{}, Config{})
 	t.Cleanup(func() { closeAll(t, r, d) })
-	o, err := r.NewOcean(OceanConfig{Grid: 176, Radius: 180, Amplitude: .151, WindAngle: 1.2740903, Workers: workers})
+	o, err := r.NewOcean(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

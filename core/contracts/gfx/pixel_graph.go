@@ -14,6 +14,8 @@ import (
 // [MaterialOptics]; the thickness is in nanometres. The glints output, from
 // 0 to 1, says where [Glints] show.
 type SurfaceGraph struct {
+	// OceanCaustics applies Climate.Caustics to the sunlit parts below WaterLevel.
+	OceanCaustics       bool           `json:"ocean_caustics,omitempty"`
 	DirectionalLightmap bool           `json:"directional_lightmap,omitempty"`
 	Field               *SurfaceField  `json:"field,omitempty"`
 	UVScale             float32        `json:"uv_scale,omitempty"`
