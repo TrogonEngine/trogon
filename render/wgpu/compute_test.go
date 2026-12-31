@@ -79,16 +79,20 @@ func TestComputeDrivesIndirectDraw(t *testing.T) {
 	must(rp.Resource(), err)
 
 	l := &gfx.CommandList{}
-	l.BeginCompute()
-	l.SetPipeline(cp)
-	l.SetBindGroup(0, cg)
-	l.Dispatch(1, 1, 1)
-	l.EndPass()
-	l.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: tex, Clear: gfx.Color{R: 1, A: 1}}})
-	l.SetPipeline(rp)
-	l.SetBindGroup(0, rg)
-	l.DrawIndirect(args, 0)
-	l.EndPass()
+	// Alternate passes on one encoder. The second render pass must bind
+	// its pipeline and resources again after clearing the target to red.
+	for range 2 {
+		l.BeginCompute()
+		l.SetPipeline(cp)
+		l.SetBindGroup(0, cg)
+		l.Dispatch(1, 1, 1)
+		l.EndPass()
+		l.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: tex, Clear: gfx.Color{R: 1, A: 1}}})
+		l.SetPipeline(rp)
+		l.SetBindGroup(0, rg)
+		l.DrawIndirect(args, 0)
+		l.EndPass()
+	}
 	idx, err := d.Submit(l)
 	if err != nil {
 		t.Fatal(err)
