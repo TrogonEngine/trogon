@@ -1,13 +1,37 @@
 package meshshader
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"image"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
+
+// Check for edits to either side of the generated pair without requiring a
+// Vulkan SDK or reproducing a particular release of the shader compiler.
+func TestShaderFiles(t *testing.T) {
+	want, err := os.ReadFile("shaders.sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got strings.Builder
+	for _, name := range []string{"preview.mesh", "preview.frag", "mesh.spv", "frag.spv"} {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&got, "%x  %s\n", sha256.Sum256(data), name)
+	}
+	if got.String() != string(want) {
+		t.Fatal("mesh shaders changed: run go generate -tags trogon_meshshader ./render/meshshader on Linux")
+	}
+}
 
 func triangles(n int) *gfx.MeshData {
 	m := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangentUV1Color}

@@ -18,6 +18,11 @@ import (
 
 const available = true
 
+// Keep shader compilation under the same build constraint as the Vulkan helper.
+//go:generate glslc --target-env=vulkan1.3 -O preview.mesh -o mesh.spv
+//go:generate glslc --target-env=vulkan1.3 -O preview.frag -o frag.spv
+//go:generate sh -c "sha256sum preview.mesh preview.frag mesh.spv frag.spv > shaders.sha256"
+
 //go:embed mesh.spv
 var meshCode []byte
 

@@ -12,9 +12,6 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-//go:generate glslc --target-env=vulkan1.3 -O preview.mesh -o mesh.spv
-//go:generate glslc --target-env=vulkan1.3 -O preview.frag -o frag.spv
-
 // NativeBuild reports whether this executable includes the Vulkan backend.
 // Draw also checks the selected physical device at runtime.
 const NativeBuild = available
