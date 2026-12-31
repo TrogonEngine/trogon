@@ -221,6 +221,9 @@ func (g *game) resumeCheckpoint(a *core.App, scene *project.Saved) error {
 	if err := world.LoadWorld(st, m.data, core.SnapshotPersist); err != nil {
 		return errors.Join(fmt.Errorf("checkpoint: %w", err), a.DestroyWorld(w))
 	}
+	if err := scene.BindAnimations(w); err != nil {
+		return errors.Join(err, a.DestroyWorld(w))
+	}
 	g.world = w
 	g.walk.pitch, g.walk.set = m.Pitch, m.PitchSet
 	a.Clock().Restore(m.Tick)

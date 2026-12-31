@@ -63,11 +63,8 @@ func (s *Saved) Play(app *core.App) (*core.World, error) {
 	if err := world.LoadWorld(st, s.data, core.SnapshotPersist); err != nil {
 		return nil, errors.Join(err, app.DestroyWorld(w))
 	}
-	if len(s.animations) > 0 {
-		if !w.HasResource[*entity.Player]() {
-			return nil, errors.Join(errors.New("scene animations require animation/entity.Plugin"), app.DestroyWorld(w))
-		}
-		w.SetDerivedResource(s.animations.NewPlayer())
+	if err := s.BindAnimations(w); err != nil {
+		return nil, errors.Join(err, app.DestroyWorld(w))
 	}
 	if len(s.scripts) > 0 {
 		set, ok := w.Resource[*scripting.Bindings]()
@@ -80,4 +77,17 @@ func (s *Saved) Play(app *core.App) (*core.World, error) {
 		st.Propagate()
 	}
 	return w, nil
+}
+
+// BindAnimations installs a fresh player over the prepared clip library.
+// Restored component clocks are preserved when resuming a checkpoint.
+func (s *Saved) BindAnimations(w *core.World) error {
+	if len(s.animations) == 0 {
+		return nil
+	}
+	if !w.HasResource[*entity.Player]() {
+		return errors.New("scene animations require animation/entity.Plugin")
+	}
+	w.SetDerivedResource(s.animations.NewPlayer())
+	return nil
 }

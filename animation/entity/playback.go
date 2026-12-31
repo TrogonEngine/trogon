@@ -74,6 +74,14 @@ type Player struct {
 	pending world.CommandBuffer
 }
 
+// Fork shares the immutable tracks with a new world and drops scratch data.
+func (p *Player) Fork() *Player {
+	if p == nil {
+		return nil
+	}
+	return p.clips.NewPlayer()
+}
+
 func (lib Library) NewPlayer() *Player {
 	if len(lib) == 0 {
 		return nil
