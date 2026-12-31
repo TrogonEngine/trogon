@@ -138,9 +138,9 @@ func extraLocation(name string, morphed bool) uint32 {
 		return 13
 	}
 	if morphed {
-        return 14
-    }
-    return 15
+		return 14
+	}
+	return 15
 }
 
 // meshLayouts are a mesh program's two vertex layouts: the standard one,
