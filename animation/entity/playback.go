@@ -84,6 +84,7 @@ func (a *Animation) CheckTarget(st world.Store, h world.Entity) error {
 type Player struct {
 	clips   Library
 	pending world.CommandBuffer
+	events  []Event
 }
 
 // Fork shares the immutable tracks with a new world and drops scratch data.
@@ -107,6 +108,8 @@ func (p *Player) Step(st world.Store, rate int) error {
 	if p == nil {
 		return nil
 	}
+	events := p.events[:0]
+	p.events = nil
 	if rate <= 0 || uint64(rate) > 1<<32 {
 		return errors.New("invalid animation tick rate")
 	}
@@ -120,11 +123,15 @@ func (p *Player) Step(st world.Store, rate int) error {
 			return false
 		}
 		mode := Playback{Loop: link.Loop, PingPong: link.PingPong}
-		_, now, next, active := a.tick(link.Elapsed, uint64(rate), mode)
+		before, now, next, active := a.tick(link.Elapsed, uint64(rate), mode)
 		if !active {
 			return true
 		}
 		frame := a.frame(now, mode)
+		events, failure = a.crossed(events, st.ID(h), before, now, mode)
+		if failure != nil {
+			return false
+		}
 		ref := world.RefID(st.ID(h))
 		for _, ch := range a.channels {
 			if !st.Has(h, ch.component) {
@@ -144,5 +151,6 @@ func (p *Player) Step(st world.Store, rate int) error {
 			return fmt.Errorf("animation could not write %d fields", result.Missing)
 		}
 	}
+	p.events = events
 	return nil
 }
