@@ -91,7 +91,11 @@ func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
 				gap, point, best = w, t, d
 			}
 		}
-		if !sameVector(&p, &q) {
+		// On a horizontal face the Y terms in closestOnTriangle are zero.
+		// A vertical capsule projects to the same XZ point at both ends.
+		// The farther end cannot improve the distance, but an edge can.
+		vertical := floor && same(p[0], q[0]) && same(p[2], q[2])
+		if !vertical && !sameVector(&p, &q) {
 			try(q, closestOnTriangle(q, a, b, c))
 		}
 		try(closestSegments(p, q, a, b))
