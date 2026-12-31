@@ -146,6 +146,9 @@ func (d *clipDesk) rows(string) []sheetRow {
 		})
 	}
 	if i := d.currentKey(); i >= 0 {
+		if i+1 < len(t.Keys) && curveField(v.Kind()) {
+			add("Edit easing curve", "To next key", func() { d.editCurve(i) })
+		}
 		curr := t.Keys[i].Ease
 		if curr == "" {
 			curr = "linear"
