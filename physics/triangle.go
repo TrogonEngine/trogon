@@ -70,32 +70,45 @@ func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
 			return contact{dist: -(r + depth), normal: scale(n, side), point: x}
 		}
 	}
-	// Apart: the closest pair has an end of the segment or an edge of the
-	// triangle in it.
-	bs, bt := p, closestOnTriangle(p, a, b, c)
-	w := sub(bs, bt)
-	best := dot(w, w)
-	try := func(s, t vec3) {
-		w := sub(s, t)
-		if d := dot(w, w); d < best {
-			bs, bt, best = s, t, d
+	// Apart: try the endpoints and the three edges in order. Keep the
+	// separation vector that gave the best squared distance.
+	point := closestOnTriangle(p, a, b, c)
+	gap := sub(p, point)
+	best := dot(gap, gap)
+
+	// When all vertices share a coordinate, every finite point computed
+	// on the face or its edges has that coordinate too. If p is already
+	// the nearer end on that axis, its squared gap is a lower bound even
+	// after rounding. Matching it is enough since ties keep the first pair.
+	floor := a[1] == b[1] && a[1] == c[1] && pointsAway(p[1], q[1], a[1])
+	minimum := best == 0 || floor && best == float32(gap[1]*gap[1]) ||
+		a[0] == b[0] && a[0] == c[0] && best == float32(gap[0]*gap[0]) && pointsAway(p[0], q[0], a[0]) ||
+		a[2] == b[2] && a[2] == c[2] && best == float32(gap[2]*gap[2]) && pointsAway(p[2], q[2], a[2])
+	if !minimum {
+		try := func(s, t vec3) {
+			w := sub(s, t)
+			if d := dot(w, w); d < best {
+				gap, point, best = w, t, d
+			}
 		}
+		if !sameVector(&p, &q) {
+			try(q, closestOnTriangle(q, a, b, c))
+		}
+		try(closestSegments(p, q, a, b))
+		try(closestSegments(p, q, b, c))
+		try(closestSegments(p, q, c, a))
 	}
-	// A sphere has just one endpoint. Testing it again cannot improve best.
-	if !sameVector(&p, &q) {
-		try(q, closestOnTriangle(q, a, b, c))
+
+	// Same tiny-length rule and product order as normalize.
+	d := sqrt(best)
+	if d < 1e-12 {
+		return contact{dist: 0 - r, normal: scale(n, side), point: point}
 	}
-	s1, t1 := closestSegments(p, q, a, b)
-	try(s1, t1)
-	s1, t1 = closestSegments(p, q, b, c)
-	try(s1, t1)
-	s1, t1 = closestSegments(p, q, c, a)
-	try(s1, t1)
-	nn, d := normalize(sub(bs, bt))
-	if d == 0 {
-		nn = scale(n, side)
-	}
-	return contact{dist: d - r, normal: nn, point: bt}
+	return contact{dist: d - r, normal: scale(gap, 1/d), point: point}
+}
+
+func pointsAway(p, q, plane float32) bool {
+	return p > plane && q >= p || p < plane && q <= p
 }
 
 // rayTriangle returns where a ray from o along the unit direction d meets
