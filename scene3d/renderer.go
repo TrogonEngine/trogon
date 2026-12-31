@@ -125,6 +125,7 @@ type driver struct {
 	err         error
 	start, prev Vec2
 	moved       bool
+	pending     []pointerSample
 }
 
 func (*driver) ID() string { return "scene3d" }
@@ -132,30 +133,48 @@ func (*driver) Requires() []core.Capability {
 	return []core.Capability{gfx.CapRenderer, gfx.CapSurface}
 }
 
+type pointerSample struct {
+	pos                            Vec2
+	scroll                         float32
+	pressed, released, left, right bool
+}
+
+// Preserve clicks and scroll across catch-up ticks. Window state and all
+// presentation callbacks belong to the frame, outside simulation.
 func (d *driver) input(ctx *core.SystemCtx) {
 	in := ctx.MustResource[*core.InputSnapshot]()
 	x, y := in.Pointer()
-	pos := Vec2{x, y}
+	_, dy := in.Scroll()
 	left, right := platform.MouseLeft, platform.MouseRight
-	if in.Pressed(core.DeviceMouse, left) || in.Pressed(core.DeviceMouse, right) {
+	d.pending = append(d.pending, pointerSample{
+		pos: Vec2{x, y}, scroll: dy,
+		pressed:  in.Pressed(core.DeviceMouse, left) || in.Pressed(core.DeviceMouse, right),
+		released: in.Released(core.DeviceMouse, left),
+		left:     in.Down(core.DeviceMouse, left), right: in.Down(core.DeviceMouse, right),
+	})
+}
+
+func (d *driver) applyPointer(in pointerSample) {
+	pos := in.pos
+	if in.pressed {
 		d.start, d.prev, d.moved = pos, pos, false
 	}
 	delta := pos.Sub(d.prev)
 	d.prev = pos
 	d.moved = d.moved || pos.Sub(d.start).LenSqr() > 16
 	w, h := d.win.Size()
-	if in.Released(core.DeviceMouse, left) && !d.moved {
-		d.click(x, y, float32(w), float32(h))
+	if in.released && !d.moved {
+		d.click(pos[0], pos[1], float32(w), float32(h))
 	}
 	if c := d.orbit; c != nil && h > 0 {
-		if in.Down(core.DeviceMouse, left) {
+		if in.left {
 			c.Orbit(-delta[0]*.008, delta[1]*.008)
 		}
-		if in.Down(core.DeviceMouse, right) {
+		if in.right {
 			c.Pan(delta[0]/float32(h), delta[1]/float32(h))
 		}
-		if _, dy := in.Scroll(); dy != 0 {
-			c.Zoom(float32(math.Exp(-.12 * float64(dy))))
+		if in.scroll != 0 {
+			c.Zoom(float32(math.Exp(-.12 * float64(in.scroll))))
 		}
 	}
 }
@@ -171,6 +190,10 @@ func (d *driver) Build(app *core.App) error {
 				app.RequestQuit()
 				return
 			}
+			for _, in := range d.pending {
+				d.applyPointer(in)
+			}
+			d.pending = d.pending[:0]
 			dt := float32(ctx.Time().Delta.Seconds())
 			if d.update != nil {
 				d.update(dt)
