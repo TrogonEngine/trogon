@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"strings"
 	"testing"
@@ -11,12 +12,14 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/landreview"
-	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 func TestBridgeTerrain(t *testing.T) {
-	bank := terrain.Layer{Mode: "sculpt", Radius: 3, Points: []terrain.ControlPoint{{HeightCM: 100}}}
-	s, err := landreview.Open(landreview.Draft{Revision: "v3", Layers: []terrain.Layer{bank}})
+	var draft landreview.Draft
+	if err := json.Unmarshal([]byte(`{"revision":"v3","layers":[{"mode":"sculpt","radius":3,"points":[{"x":0,"z":0,"height_cm":100}]}]}`), &draft); err != nil {
+		t.Fatal(err)
+	}
+	s, err := landreview.Open(draft)
 	if err != nil {
 		t.Fatal(err)
 	}
