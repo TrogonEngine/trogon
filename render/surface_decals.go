@@ -348,7 +348,7 @@ func (b *batch) skip(n uint32) {
 
 // Split only batches containing a boundary between eligible and excluded
 // receivers. Shift both the instance and the indirect cull-job ranges.
-func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *mesh, lit gfx.PipelineKey) error {
+func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *mesh, lit gfx.PipelineKey, buffers *cameraBindings) error {
 	s := &r.decals.surface
 	receives := func(i uint32) bool {
 		return s.restricted == 0 || r.decals.filter.Receiver(ctx.ViewIndex, ctx.Packet.Instances[r.order[i]])
@@ -411,7 +411,7 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 			}
 			ctx.Cmds.SetBindGroup(2, group)
 			r.setRate(ctx.Cmds, &run, m)
-			r.drawBatch(run, msh, drawCulled)
+			r.drawCameraBatch(run, msh, drawCulled, m.customVertex, buffers)
 		} else {
 			r.stats.SkippedDraws++
 		}

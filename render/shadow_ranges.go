@@ -53,6 +53,7 @@ type shadowRanges struct {
 	cameraCount               int
 	resident                  [maxRangeModels]gfx.MeshID
 	supported, active, failed bool
+	counted                   bool
 }
 
 type cameraRange struct {
@@ -76,13 +77,17 @@ func (r *Renderer) drawCameraBatch(b batch, m *mesh, mode drawMode, customVertex
 			if entry.first != b.first {
 				continue
 			}
-			*bound = cameraBindings{}
 			c := &r.cmds
 			r.bindShape(b, m)
-			c.SetVertexBuffer(0, m.vbuf, 0)
-			c.SetVertexBuffer(1, r.instBuf, uint64(b.first)*instanceStride)
-			c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
-			c.MultiDrawIndexedIndirect(g.args, uint64(entry.span.First)*casterDrawBytes, entry.span.Count)
+			if m.shared.size != 0 {
+				bound.bind(r, m)
+			} else {
+				*bound = cameraBindings{}
+				c.SetVertexBuffer(0, m.vbuf, 0)
+				c.SetVertexBuffer(1, r.instBuf, uint64(b.first)*instanceStride)
+				c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
+			}
+			g.draw(c, 0, entry.span)
 			return
 		}
 	}
@@ -93,22 +98,39 @@ func (r *Renderer) drawCameraBatch(b batch, m *mesh, mode drawMode, customVertex
 		r.drawBatch(b, m, mode)
 		return
 	}
-	c := &r.cmds
 	r.bindShape(b, m)
-	if bound.vertices != m.vbuf {
-		c.SetVertexBuffer(0, m.vbuf, 0)
-		bound.vertices = m.vbuf
+	first, base := bound.bind(r, m)
+	span := batchRange(b, m)
+	r.cmds.DrawIndexed(span.Count+b.extraIndices, b.count, first+span.First, base, b.first)
+}
+
+func (bound *cameraBindings) bind(r *Renderer, m *mesh) (uint32, int32) {
+	c := &r.cmds
+	v, i, first, base := r.geometry(m)
+	if bound.vertices != v {
+		c.SetVertexBuffer(0, v, 0)
+		bound.vertices = v
 	}
 	if bound.instances != r.instBuf {
 		c.SetVertexBuffer(1, r.instBuf, 0)
 		bound.instances = r.instBuf
 	}
-	if bound.indices != m.ibuf {
-		c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
-		bound.indices = m.ibuf
+	if bound.indices != i {
+		c.SetIndexBuffer(i, gfx.IndexUint32, 0)
+		bound.indices = i
 	}
-	span := batchRange(b, m)
-	c.DrawIndexed(span.Count+b.extraIndices, b.count, span.First, 0, b.first)
+	return first, base
+}
+
+// The offset of a counted span addresses the count word. Its first
+// command starts four bytes later. Each model reserves an extra slot.
+func (g *shadowRanges) draw(c *gfx.CommandList, row uint32, span gfx.IndexRange) {
+	offset := uint64(row+span.First) * casterDrawBytes
+	if g.counted {
+		c.MultiDrawIndexedIndirectCount(g.args, offset, span.Count)
+	} else {
+		c.MultiDrawIndexedIndirect(g.args, offset, span.Count)
+	}
 }
 
 func (g *shadowRanges) free(r *Renderer) {
@@ -122,9 +144,10 @@ func (g *shadowRanges) free(r *Renderer) {
 
 // A dynamic prefix holds five planes per page and a model matrix and
 // parameters per mesh. The tail holds immutable pairs of local bounds.
-const rangeBoxesOffset = 16 + (maxRangeViews+maxRangeModels)*80
+const rangeModelBytes = 96 // matrix, range parameters, instance address
+const rangeBoxesOffset = 16 + maxRangeViews*80 + maxRangeModels*rangeModelBytes
 const rangeInputBytes = rangeBoxesOffset + 32*maxShadowRanges
-const rangeArgsBytes = maxRangeViews * maxShadowRanges * casterDrawBytes
+const rangeArgsBytes = maxRangeViews * (maxShadowRanges + maxRangeModels) * casterDrawBytes
 
 func (g *shadowRanges) init(r *Renderer) error {
 	desc := layoutShadowRangeCompute()
@@ -132,13 +155,17 @@ func (g *shadowRanges) init(r *Renderer) error {
 	if g.layout, err = r.dev.CreateBindGroupLayout(&desc); err != nil {
 		return err
 	}
-	if err = r.computePipelines("shadow_range_compute.wgsl", "trogon.shadow.ranges", []gfx.BindGroupLayoutID{g.layout}, map[string]*gfx.PipelineID{"cs_ranges": &g.pipe}); err != nil {
+	entry := "cs_ranges"
+	if g.counted {
+		entry = "cs_compact_ranges"
+	}
+	if err = r.computePipelines("shadow_range_compute.wgsl", "trogon.shadow.ranges", []gfx.BindGroupLayoutID{g.layout}, map[string]*gfx.PipelineID{entry: &g.pipe}); err != nil {
 		return err
 	}
 	if g.input, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "shadow.ranges", Size: rangeInputBytes, Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemInstance}); err != nil {
 		return err
 	}
-	if g.args, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "shadow.rangeDraws", Size: rangeArgsBytes, Usage: gfx.BufferStorage | gfx.BufferIndirect, Tag: gfx.MemInstance}); err != nil {
+	if g.args, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "shadow.rangeDraws", Size: rangeArgsBytes, Usage: gfx.BufferStorage | gfx.BufferIndirect | gfx.BufferCopySrc, Tag: gfx.MemInstance}); err != nil {
 		return err
 	}
 	b := shadowRangeComputeBindings{RangeInput: g.input, RangeArgs: g.args}
@@ -179,7 +206,11 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 	modelsOffset := 16 + (n+1)*80
 	var keys [maxRangeModels]gfx.MeshID
 	var sources [maxRangeModels]*mesh
-	models, count := 0, 0
+	// Counted draws compact visible neighbors into a single index range.
+	if g.group == 0 {
+		g.counted = r.packedShadows.enabled && r.limits.MaxComputeWorkgroupStorageSize >= (maxShadowRanges+64)*4
+	}
+	models, count, stride := 0, 0, 0
 	for i, b := range r.depthBatches {
 		if models == maxRangeModels {
 			break
@@ -198,18 +229,33 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 		if g.data == nil {
 			g.data = make([]byte, rangeInputBytes)
 		}
-		g.draws[i] = gfx.IndexRange{First: uint32(count), Count: uint32(len(m.ranges))}
+		g.draws[i] = gfx.IndexRange{First: uint32(stride), Count: uint32(len(m.ranges))}
 		if !b.shadowOnly && !mat.blend && b.job < 0 && !r.stereo.on && mat.opacity != impostorSuffix && r.batchInView(b, t) {
 			g.camera[g.cameraCount] = cameraRange{first: b.first, span: g.draws[i]}
 			g.cameraCount++
 		}
 		keys[models], sources[models] = b.mesh, m
-		dst := g.data[modelsOffset+models*80:]
+		dst := g.data[modelsOffset+models*rangeModelBytes:]
 		putFloats(dst, transform[:])
 		putF32(dst[64:], float32(count))
 		putF32(dst[68:], mat.margin)
+		// Keep integer addresses bit-exact, including slots above 2^24.
+		// The shared arena requires indirect firstInstance support.
+		putU32(dst[72:], m.shared.firstIndex)
+		putU32(dst[76:], m.sharedBase())
+		putU32(dst[80:], 0)
+		putU32(dst[84:], uint32(len(m.ranges)))
+		putU32(dst[88:], m.submeshes[0].Count)
+		putU32(dst[92:], uint32(stride))
+		if m.shared.size != 0 {
+			putU32(dst[80:], b.first)
+		}
 		models++
 		count += len(m.ranges)
+		stride += len(m.ranges)
+		if g.counted {
+			stride++
+		}
 	}
 	if count < 64 {
 		return
@@ -225,7 +271,7 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 			return
 		}
 	}
-	putF32(g.data, float32(count))
+	putF32(g.data, float32(stride))
 	putF32(g.data[4:], float32(rangeBoxesOffset/16))
 	putF32(g.data[8:], float32(modelsOffset/16))
 	putF32(g.data[12:], shadowRangeIndices)
@@ -237,7 +283,7 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 		}
 	}
 	for i, layer := range layers[:n] {
-		g.rows[layer] = uint32(i * count)
+		g.rows[layer] = uint32(i * stride)
 		writePlanes(i, t.shadowVP[layer])
 	}
 	if g.cameraCount != 0 {
@@ -245,7 +291,7 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 		// unjittered sphere frustum. Keep near-plane clipping in hardware.
 		writePlanes(n, r.frame.ViewProj)
 		for i := range g.cameraCount {
-			g.camera[i].span.First += uint32(n * count)
+			g.camera[i].span.First += uint32(n * stride)
 		}
 		n++
 	}
@@ -269,14 +315,18 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 		}
 		g.resident = keys
 	}
-	if err := r.dev.WriteBuffer(g.input, 0, g.data[:modelsOffset+models*80]); err != nil {
+	if err := r.dev.WriteBuffer(g.input, 0, g.data[:modelsOffset+models*rangeModelBytes]); err != nil {
 		return
 	}
 	c := ctx.Cmds
 	c.BeginCompute()
 	c.SetPipeline(g.pipe)
 	c.SetBindGroup(0, g.group)
-	c.Dispatch(uint32((count+63)/64), uint32(n), 1)
+	groups := (count + 63) / 64
+	if g.counted {
+		groups = models
+	}
+	c.Dispatch(uint32(groups), uint32(n), 1)
 	c.EndPass()
 	g.active = true
 }

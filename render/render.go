@@ -227,7 +227,8 @@ type Config struct {
 	VirtualSunShadows bool
 	// GPUShadowCulling compacts large caster batches on the GPU before each
 	// shadow layer. On Vulkan, virtual pages can also compact small rigid
-	// draws using a shared geometry buffer of up to 32 MiB. Enabling
+	// draws using up to 32 MiB for positions and another 32 MiB for shared
+	// vertices with full attributes, including camera draws. Enabling
 	// GPUShadowInvalidation uses the separate conditional page path.
 	GPUShadowCulling bool
 	// GPUShadowInvalidation lets compute decide which maps and pages to
@@ -345,6 +346,7 @@ type Config struct {
 
 type mesh struct {
 	packed      shadowMeshRange
+	shared      shadowMeshRange
 	ranges      []shadowBox
 	sheet       *sheetMapping
 	deformation *DeformationStream
@@ -1323,6 +1325,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 		return fmt.Errorf("%w: mesh %x", gfx.ErrInvalidHandle, uint64(id))
 	}
 	r.packedShadows.remove(m.packed)
+	r.packedShadows.full.remove(m.shared)
 	vb, ib, rays, shapes := m.vbuf, m.ibuf, m.rayVerts, m.morphs
 	m.deformation.free(r)
 	m.cloth.free(r)
