@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Lib is a loaded library. Its methods are not safe for concurrent use: one
@@ -34,7 +34,7 @@ func Open(path string) (*Lib, error) {
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("the path of the library is not absolute: %q", path)
 	}
-	handle, err := ffi.LoadLibrary(path)
+	handle, err := native.LoadLibrary(path)
 	if err != nil {
 		return nil, err
 	}
@@ -56,12 +56,12 @@ func Open(path string) (*Lib, error) {
 
 // Close unloads the library where the system can. Nothing may be called
 // afterwards.
-func (l *Lib) Close() error { return ffi.FreeLibrary(l.handle) }
+func (l *Lib) Close() error { return native.FreeLibrary(l.handle) }
 
 func (l *Lib) function(s signature) (*function, error) {
 	f := &function{signature: s}
 	var err error
-	if f.addr, err = ffi.GetSymbol(l.handle, s.symbol()); err != nil {
+	if f.addr, err = native.GetSymbol(l.handle, s.symbol()); err != nil {
 		return nil, err
 	}
 	var args []*types.TypeDescriptor
@@ -71,7 +71,7 @@ func (l *Lib) function(s signature) (*function, error) {
 	for _, c := range s.args {
 		args = append(args, descriptor(c))
 	}
-	return f, ffi.PrepareCallInterface(&f.cif, types.DefaultCall, descriptor([]rune(s.result)[0]), args)
+	return f, native.Prepare(&f.cif, types.DefaultCall, descriptor([]rune(s.result)[0]), args)
 }
 
 // descriptor describes an argument or result. Integers travel as 64 bits,
@@ -174,7 +174,7 @@ func (l *Lib) call(f *function, args []any) (v Value) {
 		pointers[i] = unsafe.Pointer(&words[i])
 	}
 	var out [2]uint64
-	if _, err := ffi.CallFunction(&f.cif, f.addr, unsafe.Pointer(&out), pointers); err != nil {
+	if _, err := native.Call(&f.cif, f.addr, unsafe.Pointer(&out), pointers); err != nil {
 		panic(fmt.Sprintf("steamlib: %s: %v", f.name, err))
 	}
 	v.word = out[0]
@@ -330,7 +330,7 @@ func (l *Lib) Receive(channel int, f func(from uint64, data []byte)) int {
 
 func (l *Lib) release(message uint64) {
 	f := l.calls["SteamAPI_SteamNetworkingMessage_t_Release"]
-	if _, err := ffi.CallFunction(&f.cif, f.addr, nil, []unsafe.Pointer{unsafe.Pointer(&message)}); err != nil {
+	if _, err := native.Call(&f.cif, f.addr, nil, []unsafe.Pointer{unsafe.Pointer(&message)}); err != nil {
 		panic(fmt.Sprintf("steamlib: %s: %v", f.name, err))
 	}
 }

@@ -14,9 +14,9 @@ func targetNote(t project.Target) string {
 	case "js":
 		return "Serve index.html over HTTPS or localhost"
 	case "android":
-		return "Android SDK, NDK and Java required"
+		return "Trogon Go, Android SDK and Java required"
 	case "ios":
-		return "Requires macOS and Xcode"
+		return "Requires Trogon Go, macOS and Xcode"
 	case "darwin":
 		return "macOS asks before opening an unsigned game"
 	}
