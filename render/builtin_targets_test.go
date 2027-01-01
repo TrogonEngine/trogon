@@ -99,7 +99,7 @@ func builtinTargetSources(t *testing.T) map[string]string {
 	}
 	src[shader] = "surface.field"
 	for _, file := range []string{
-		"cull.wgsl", "hzb.wgsl", "page_request.wgsl", "tile_feedback_compute.wgsl", "rt.wgsl", "effect_compute.wgsl",
+		"cull.wgsl", "hzb.wgsl", "page_compute.wgsl", "page_request.wgsl", "tile_feedback_compute.wgsl", "rt.wgsl", "effect_compute.wgsl",
 		"cluster_compute.wgsl", "light_rank_compute.wgsl", "reference.wgsl", "smoke_compute.wgsl", "neural_decode.wgsl",
 		"camera_lod.wgsl", "splat_sort_compute.wgsl", "camera_sort_compute.wgsl", "caster_compute.wgsl", "caster_layers_compute.wgsl",
 		"pose_compute.wgsl", "motion_snapshot_compute.wgsl", "pixel_gi.wgsl", "pixel_gi_filter.wgsl", "pixel_gi_carry_compute.wgsl", "caustics_trace.wgsl",
