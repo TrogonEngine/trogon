@@ -155,11 +155,19 @@ type Device struct {
 	heap       heapReport
 
 	// Render-thread state, used by Submit, Wait and ReadTexture.
-	cbs      []inflightCB
-	passDesc gw.RenderPassDescriptor
-	colorAtt [1]gw.RenderPassColorAttachment
-	depthAtt gw.RenderPassDepthStencilAttachment
-	state    stateCache
+	cbs     []inflightCB
+	records [2]recording
+	viewsMu sync.Mutex
+}
+
+// Each encoder has private pass descriptors, binding state and counters.
+type recording struct {
+	surface               bool
+	calls, skipped, draws uint64
+	passDesc              gw.RenderPassDescriptor
+	colorAtt              [1]gw.RenderPassColorAttachment
+	depthAtt              gw.RenderPassDepthStencilAttachment
+	state                 stateCache
 }
 
 var (
@@ -297,7 +305,6 @@ func open(cfg Config) (*Device, error) {
 	if d.caps.Backend == gfx.BackendVulkan || d.crossSPIRV {
 		d.shadersDisk.dir = shaderDirectory(d.caps, d.surfFmt)
 	}
-	d.passDesc.ColorAttachments = d.colorAtt[:]
 	return d, nil
 }
 
@@ -416,7 +423,6 @@ func Adopt(s gfx.Surface) (*Device, error) {
 	if d.caps.Backend == gfx.BackendVulkan || d.crossSPIRV {
 		d.shadersDisk.dir = shaderDirectory(d.caps, d.surfFmt)
 	}
-	d.passDesc.ColorAttachments = d.colorAtt[:]
 	return d, nil
 }
 
@@ -505,7 +511,7 @@ func (d *Device) rebuild(request func(*gw.DeviceDescriptor) (*gw.Device, error))
 	}
 	d.dev.Release()
 	d.dev, d.queue = dev, dev.Queue()
-	d.state.reset()
+	clear(d.records[:])
 	// A lost device cannot wait. That says nothing about its replacement.
 	if live.Total() != 0 {
 		return fmt.Errorf("%w: %s", gfx.ErrLeakedHandles, live)
@@ -657,6 +663,9 @@ func (d *Device) attachment(t *textureObj, layer, mip uint32) (*gw.TextureView, 
 	if t.atts == nil || layer >= t.layers || mip >= t.mips {
 		return nil, fmt.Errorf("wgpu: texture %q has no attachment layer %d mip %d", t.label, layer, mip)
 	}
+	// Parallel recorders may request the same lazily created view.
+	d.viewsMu.Lock()
+	defer d.viewsMu.Unlock()
 	i := layer*t.mips + mip
 	if v := t.atts[i]; v != nil {
 		return v, nil
