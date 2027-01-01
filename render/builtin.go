@@ -110,7 +110,8 @@ func batchRange(b batch, m *mesh) gfx.IndexRange {
 // and range: an instance whose sphere does not meet that sphere is left
 // out too, which the planes of a wide cone miss for large far instances.
 // reach is zero for the sun. skip is the channels the light is not in.
-func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu, glass bool, layer int) {
+// The result reports whether a direct draw spanned rejected instances.
+func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu, glass bool, layer int) (bridged bool) {
 	planes := casterPlanes(vp)
 	var mask []byte
 	clip := !r.shadowScissor && (r.cfg.VirtualShadows && reach[3] > 0 || r.cfg.VirtualSunShadows && reach[3] == 0)
@@ -209,6 +210,8 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 				if gap > limit || len(runs) == 0 {
 					runs = append(runs, casterRun{first: b.first + k})
 					gap = 0
+				} else if gap != 0 {
+					bridged = true
 				}
 				runs[len(runs)-1].count += gap + 1
 				submitted += gap + 1
@@ -298,6 +301,7 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 			c.DrawIndexed(span.Count+b.extraIndices, run.count, firstIndex+span.First, baseVertex, run.first)
 		}
 	}
+	return bridged
 }
 
 type casterFrustum [5]struct {
@@ -528,14 +532,14 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 		skipped := r.stats.SkippedDraws
 		glass := r.frame.GlassInfo[0] > 0 && (layer < t.cascades || layer >= sunPageStart && layer < moonStart) ||
 			r.frame.GlassInfo[1] > 0 && layer >= moonStart || t.shadowGlass[layer]
-		r.drawCasters(t.shadowVP[layer], t.shadowReach[layer], skip, gpu, glass, layer)
+		bridged := r.drawCasters(t.shadowVP[layer], t.shadowReach[layer], skip, gpu, glass, layer)
 		// The GPU tests only what moved. A page it keeps may still wait for
 		// its turn to follow the wind.
 		var due uint64
 		if conditional >= 0 {
 			due = entry.windDue
 		}
-		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, glass: t.shadowGlass[layer], uniform: uniform, windDue: due, valid: cache.enabled && skipped == r.stats.SkippedDraws}
+		*entry = shadowLayer{bridged: bridged, vp: sp.ViewProj, reach: sp.Reach, skip: skip, glass: t.shadowGlass[layer], uniform: uniform, windDue: due, valid: cache.enabled && skipped == r.stats.SkippedDraws}
 		open, atlas = tile, depth.Layer
 		if !open {
 			c.EndPass()

@@ -32,6 +32,7 @@ type shadowLayer struct {
 	windDue uint64
 	skip    uint8 // viewTargets.shadowSkip
 	glass   bool  // viewTargets.shadowGlass
+	bridged bool  // a direct draw included rejected instances
 }
 
 // holds reports whether the layer still has the shadows a view needs there.
@@ -116,7 +117,8 @@ func (s *shadowCache) updateLevels(r *Renderer, p *gfx.FramePacket) bool {
 			}
 			for _, i := range r.order[b.first : b.first+count] {
 				model := &p.Instances[i].Transform
-				box := casterBox(model, m)
+				box := changedCasterBox(model, m)
+				box.radius += mat.margin
 				for k := range box.half {
 					box.half[k] += mat.margin
 				}
@@ -245,6 +247,10 @@ func (s *shadowCache) prepare(r *Renderer, p *gfx.FramePacket) {
 					s.invalidate()
 					return
 				}
+				// A deformed pose can move the box center away from the
+				// sphere used to select this draw. Cover both positions.
+				sphere := r.spheres[i]
+				box.radius = sphere[3] + sphere.Vec3().Sub(box.center).Len()
 				if refresh {
 					s.poses = append(s.poses, box)
 				} else {

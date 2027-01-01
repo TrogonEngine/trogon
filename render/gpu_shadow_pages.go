@@ -13,6 +13,7 @@ const (
 	maxPageBoxes         = 2 * 8192
 	sunPageStart         = maxCascades + maxShadowPages
 	maxShadowProjections = moonStart + maxCascades
+	pageViewVectors      = 6  // five frustum planes and the light sphere
 	pageArgumentBytes    = 32 // one indirect clear and one indirect dispatch
 )
 
@@ -23,6 +24,7 @@ type gpuShadowPages struct {
 	input, args gfx.BufferID
 	data        []byte
 	projections [maxShadowProjections]mgl32.Mat4
+	reaches     [maxShadowProjections]mgl32.Vec4
 	commands    [maxShadowProjections]int // command index per layer, -1 for direct updates
 	valid       int
 	failed      bool
@@ -95,28 +97,30 @@ func (g *gpuShadowPages) ensure(r *Renderer, size int) error {
 }
 
 func (g *gpuShadowPages) upload(r *Renderer, t *viewTargets, layers []int, boxes []shadowBox) error {
-	header := mgl32.Vec4{float32(len(boxes)), float32(r.gpuCasters.active), float32(1 + 5*len(layers))}
+	header := mgl32.Vec4{float32(len(boxes)), float32(r.gpuCasters.active), float32(1 + pageViewVectors*len(layers))}
 	putFloats(g.data, header[:])
 	// Reuse plane records between frames. A light moving to a different
 	// slot or a buffer growth forces the affected records to be repacked.
 	planesDirty := false
 	for i, layer := range layers {
-		vp := t.shadowVP[layer]
-		if i < g.valid && g.projections[i] == vp {
+		vp, reach := t.shadowVP[layer], t.shadowReach[layer]
+		if i < g.valid && g.projections[i] == vp && g.reaches[i] == reach {
 			continue
 		}
 		planesDirty = true
-		g.projections[i] = vp
+		g.projections[i], g.reaches[i] = vp, reach
+		putFloats(g.data[(i+1)*pageViewVectors*16:], reach[:])
 		for k, p := range casterPlanes(vp) {
 			plane := p.normal.Vec4(p.offset)
-			putFloats(g.data[(1+5*i+k)*16:], plane[:])
+			putFloats(g.data[(1+pageViewVectors*i+k)*16:], plane[:])
 		}
 	}
 	g.valid = 0
-	start := (1 + 5*len(layers)) * 16
+	start := (1 + pageViewVectors*len(layers)) * 16
 	for i, b := range boxes {
 		dst := g.data[start+i*32:]
 		putFloats(dst, b.center[:])
+		putF32(dst[12:], b.radius)
 		putFloats(dst[16:], b.half[:])
 	}
 	if !planesDirty {
@@ -126,7 +130,7 @@ func (g *gpuShadowPages) upload(r *Renderer, t *viewTargets, layers []int, boxes
 	} else {
 		start = 0
 	}
-	end := (1+5*len(layers))*16 + len(boxes)*32
+	end := (1+pageViewVectors*len(layers))*16 + len(boxes)*32
 	if err := r.dev.WriteBuffer(g.input, uint64(start), g.data[start:end]); err != nil {
 		return err
 	}
@@ -182,12 +186,14 @@ func (r *Renderer) conditionalPages(ctx *gfx.PassContext, t *viewTargets) (gfx.P
 			layer = r.localShadowLayer(t, i-sun)
 		}
 		e := &s.layers[layer]
-		if e.holds(t, layer) {
+		// A previously bridged CPU draw can have written depth outside
+		// the light sphere. Refresh it once before enabling radial tests.
+		if e.holds(t, layer) && !e.bridged {
 			g.commands[layer] = len(layers)
 			layers = append(layers, layer)
 		}
 	}
-	size := (1+5*len(layers))*16 + len(s.changed)*32
+	size := (1+pageViewVectors*len(layers))*16 + len(s.changed)*32
 	if len(layers) == 0 || uint64(size) > r.cullLimit() || maxShadowProjections*pageArgumentBytes > r.cullLimit() || uint64(len(layers)) > r.limits.MaxComputeWorkgroupsPerDimension {
 		return 0, nil
 	}

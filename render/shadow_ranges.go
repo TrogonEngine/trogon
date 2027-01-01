@@ -32,7 +32,7 @@ func shadowRangeBounds(m *gfx.MeshData) []shadowBox {
 				lo[k], hi[k] = min(lo[k], x), max(hi[k], x)
 			}
 		}
-		box := shadowBox{lo.Add(hi).Mul(.5), hi.Sub(lo).Mul(.5)}
+		box := shadowBox{center: lo.Add(hi).Mul(.5), half: hi.Sub(lo).Mul(.5)}
 		if !box.valid() {
 			return nil
 		}

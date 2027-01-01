@@ -63,7 +63,7 @@ func (r *Renderer) rememberCaster(slot uint32, in *gfx.Instance, old *[instanceS
 		s.enabled = false
 		return
 	}
-	current := casterBox(model, m)
+	current := changedCasterBox(model, m)
 	var before shadowBox
 	if [12]float32(previous[:12]) == [12]float32(model[:12]) {
 		// Most moving props translate without changing their extents.
@@ -73,7 +73,7 @@ func (r *Renderer) rememberCaster(slot uint32, in *gfx.Instance, old *[instanceS
 			before.half[i] += 1e-5 * abs32(before.center[i])
 		}
 	} else {
-		before = casterBox(&previous, m)
+		before = changedCasterBox(&previous, m)
 	}
 	if !current.valid() || !before.valid() {
 		s.invalidate()
@@ -84,7 +84,25 @@ func (r *Renderer) rememberCaster(slot uint32, in *gfx.Instance, old *[instanceS
 	s.addChange(current)
 }
 
-type shadowBox struct{ center, half mgl32.Vec3 }
+type shadowBox struct {
+	center, half mgl32.Vec3
+	// A sphere enclosing the draw culling sphere, relative to center.
+	// Zero means that only the box is known.
+	radius float32
+}
+
+// Test the same radial limit as CPU and compute caster selection. A box
+// alone would reject a long, narrow mesh that its draw sphere admits.
+// Leave a rounding margin at the light boundary, including large origins.
+func (b *shadowBox) inReach(light mgl32.Vec4) bool {
+	if !(light[3] > 0 && b.radius > 0) {
+		return true
+	}
+	d := b.center.Sub(light.Vec3())
+	r := light[3] + b.radius
+	pad := 1e-5 * (1 + r + abs32(b.center[0]) + abs32(b.center[1]) + abs32(b.center[2]))
+	return !(d.Dot(d) > (r+pad)*(r+pad))
+}
 
 func affineShadow(m *mgl32.Mat4) bool {
 	return m[3] == 0 && m[7] == 0 && m[11] == 0 && m[15] == 1
@@ -109,6 +127,15 @@ func (s *shadowCache) addChange(b shadowBox) {
 // shear and rotation without overestimating a thin object's unscaled axes.
 func casterBox(model *mgl32.Mat4, m *mesh) shadowBox {
 	return transformShadowBox(model, m.center, m.half)
+}
+
+// Other users of casterBox only need the transformed extents. Compute
+// the selection radius only for changes going to the shadow cache.
+func changedCasterBox(model *mgl32.Mat4, m *mesh) shadowBox {
+	box := casterBox(model, m)
+	_, _, _, scale := instanceBounds(model, m.center)
+	box.radius = m.radius * scale
+	return box
 }
 
 func shadowCenter(m *mgl32.Mat4, c mgl32.Vec3) mgl32.Vec3 {
@@ -143,8 +170,8 @@ func (box *shadowBox) intersects(planes *casterFrustum) bool {
 
 // Check every resident projection, including those left by earlier views
 // that might be reused later. Use the cropped, padded projection for pages.
-// CPU draws can bridge short gaps between casters, so test the whole
-// shadow frustum even when a sphere lies outside the light's radial range.
+// A direct draw that bridged hidden instances may have written depth
+// outside the radial limit. Keep the full frustum test for that page.
 func (s *shadowCache) invalidateMoved() {
 	if len(s.changed) == 0 {
 		return
@@ -187,7 +214,7 @@ func (s *shadowCache) testChanged(layers []shadowLayer, boxes []shadowBox, wind 
 			continue
 		}
 		for _, bound := range boxes {
-			if bound.intersects(&planes) {
+			if bound.intersects(&planes) && (entry.bridged || bound.inReach(entry.reach)) {
 				if wind && i >= s.localBase && i < sunPageStart {
 					// All faces of a light share a phase, including page seams.
 					key := math.Float32bits(entry.reach[0])*31 + math.Float32bits(entry.reach[1])*17 + math.Float32bits(entry.reach[2])

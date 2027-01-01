@@ -89,3 +89,64 @@ func TestVirtualShadowClearFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestShadowCacheSpatialReach(t *testing.T) {
+	// Keep a wide cone. The cube is inside its frustum even past the
+	// light radius. A small movement there should leave the map intact.
+	for _, bridged := range []bool{false, true} {
+		r, d := newRenderer(t, null.Config{}, Config{ShadowSize: 128})
+		defer closeAll(t, r, d)
+		p := pagedSpotScene(t, r, 1)
+		p.Lights[0].Outer = 1
+		moving := 0
+		if bridged {
+			p.Instances = append(p.Instances, p.Instances[0], p.Instances[0])
+			moving = 1
+		}
+		check := func(x float32, redraw bool) {
+			t.Helper()
+			p.Instances[moving].Transform = mgl32.Translate3D(x, 0, -46)
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+			layer := &r.shadowCache.layers[r.cfg.Cascades]
+			planes := casterPlanes(layer.vp)
+			sphere := r.spheres[moving]
+			if !planes.inside(sphere) || (x >= 30) == reaches(sphere, layer.reach) {
+				t.Fatalf("unexpected coverage at x=%g, sphere %v, light %v", x, sphere, layer.reach)
+			}
+			if got := r.ShadowCacheStats(); got.Rendered+got.Reused != 1 || (got.Rendered == 1) != redraw {
+				t.Fatalf("bridged=%t x=%g, cache %+v, want redraw=%t", bridged, x, got, redraw)
+			}
+			if layer.bridged != (bridged && x >= 30) {
+				t.Fatalf("bridged=%t x=%g, recorded gap=%t", bridged, x, layer.bridged)
+			}
+		}
+		check(30, true)
+		check(31, bridged)
+		check(10, true) // Entering the light must draw the new footprint.
+		check(31, true) // Leaving it must remove the old footprint.
+		check(30, bridged)
+		check(30, false)
+	}
+}
+
+func TestShadowCacheSpatialReachBoundary(t *testing.T) {
+	light := mgl32.Vec4{0, 0, 0, 10}
+	b := shadowBox{center: mgl32.Vec3{12, 0, 0}, radius: 2}
+	if !b.inReach(light) {
+		t.Fatal("tangent sphere")
+	}
+	b.center[0] += 1e-5
+	if !b.inReach(light) {
+		t.Fatal("missing rounding tolerance")
+	}
+	b.center[0] = 13
+	if b.inReach(light) || !b.inReach(mgl32.Vec4{}) {
+		t.Fatal("expected only the directional light to reach")
+	}
+	b.radius = 0
+	if !b.inReach(light) {
+		t.Fatal("unknown culling radius must be conservative")
+	}
+}

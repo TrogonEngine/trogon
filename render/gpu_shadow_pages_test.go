@@ -382,3 +382,36 @@ func TestVulkanShadowPagesAcrossViews(t *testing.T) {
 		t.Fatal("multi-camera atlas differs from full redraw")
 	}
 }
+
+// The cube moves inside the projection but beyond the spot's radius.
+// Read back both indirect commands to distinguish a retained page from a
+// redundant clear followed by a dispatch that rejects every instance.
+func TestVulkanGPUShadowPageReach(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("set GOD3_GFX_BACKEND=vulkan")
+	}
+	s := newStage(t, 128, 128, Config{
+		GPUShadowCulling: true, GPUShadowInvalidation: true, GPUInstances: true,
+		AntiAliasing: AAOff, NoBackgroundPrewarm: true,
+	})
+	p := s.p
+	p.Sun.Shadows = false
+	p.Lights = []gfx.Light{{Type: gfx.LightSpot, Direction: mgl32.Vec3{0, 0, -1}, Outer: 1, Range: 50, Shadows: true, Intensity: 10, Color: mgl32.Vec3{1, 1, 1}}}
+	mesh := s.mesh(shapes.CubeMesh())
+	for range gpuCasterMinBatch {
+		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -10)})
+	}
+	draw := func(x float32) {
+		p.Frame++
+		p.Instances[0].Transform = mgl32.Translate3D(x, 0, -46)
+		s.draw()
+	}
+	draw(30)
+	for _, step := range []struct {
+		x     float32
+		dirty int
+	}{{31, 0}, {10, 1}, {31, 1}, {30, 0}} {
+		draw(step.x)
+		checkPageCommands(t, s.r, 1, step.dirty)
+	}
+}
