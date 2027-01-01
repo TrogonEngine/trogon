@@ -98,10 +98,10 @@ scratch
 git clone -q --no-checkout . "$tmp/src"
 git -C "$tmp/src" checkout -q --detach "$rev"
 cd "$tmp/src"
-export GOENV=off GOWORK=off GOFLAGS='' CGO_ENABLED=0 GOEXPERIMENT=''
+export GOENV=off GOWORK=off GOTOOLCHAIN=local GOFLAGS='' CGO_ENABLED=0 GOEXPERIMENT=''
 export GOOS=linux GOARCH=amd64 GOAMD64=v1
 [[ $(go env GOHOSTOS)/$(go env GOHOSTARCH) == linux/amd64 ]] || die "requires Linux amd64"
-[[ $(go env GOVERSION) == "$(awk '$1=="toolchain" {print $2}' go.mod)" ]] || die "use the Go toolchain in go.mod"
+[[ $(go env GOVERSION) == "$(cat TROGON_GO_VERSION)" ]] || die "use the Trogon Go compiler pinned in TROGON_GO_VERSION"
 out="$tmp/package"
 mkdir "$out"
 (cd tools/lint && go run ./cmd/sdkmatrix) > "$out/versions.json"

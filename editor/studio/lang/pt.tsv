@@ -3694,8 +3694,8 @@ Game program	Programa do jogo
 Choose a Go program before building.	Escolha o programa Go para compilar o jogo.
 64-bit desktop application	Aplicativo para computadores de 64 bits
 Serve index.html over HTTPS or localhost	Abra o index.html via HTTPS ou localhost.
-Android SDK, NDK and Java required	Requer o SDK e o NDK do Android, além do Java.
-Requires macOS and Xcode	Requer macOS e Xcode.
+Trogon Go, Android SDK and Java required	Requer Trogon Go, SDK do Android e Java.
+Requires Trogon Go, macOS and Xcode	Requer Trogon Go, macOS e Xcode.
 macOS asks before opening an unsigned game	O macOS pede confirmação para abrir um jogo sem assinatura.
 iOS (device)	iOS (dispositivo)
 iOS Simulator	Simulador de iOS

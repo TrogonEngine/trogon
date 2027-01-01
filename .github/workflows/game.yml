@@ -29,6 +29,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - name: Build the archives and installers
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -62,6 +64,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.13'

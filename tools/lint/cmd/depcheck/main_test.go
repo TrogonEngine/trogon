@@ -171,3 +171,41 @@ require github.com/trogonengine/ui v0.3.0 // indirect
 		})
 	}
 }
+
+func TestNativeMigration(t *testing.T) {
+	migration := []change{
+		{Path: org + "audio", Old: "v0.1.0", New: "v0.2.0-native.1"},
+		{Path: org + "gpu", Old: "v0.1.0", New: "v0.2.0-native.1"},
+		{Path: org + "platform", Old: "v0.56.0", New: "v0.57.0-native.1"},
+		{Path: org + "goffi", Old: "v0.6.9"},
+	}
+	if msg := verdict(groupNativeMigration(migration)); msg != "" {
+		t.Fatal(msg)
+	}
+	for i := range migration {
+		partial := append([]change(nil), migration[:i]...)
+		partial = append(partial, migration[i+1:]...)
+		if verdict(groupNativeMigration(partial)) == "" {
+			t.Errorf("accepted missing %s", migration[i].Path)
+		}
+	}
+	for name, edit := range map[string]func([]change){
+		"indirect":          func(c []change) { c[0].Indirect = true },
+		"other release":     func(c []change) { c[1].New = "v0.2.0-native.2" },
+		"downgrade":         func(c []change) { c[2].Old = "v0.58.0" },
+		"retained provider": func(c []change) { c[3].New = "v0.7.0" },
+		"new dependency":    func(c []change) { c[0].Old = "" },
+	} {
+		c := append([]change(nil), migration...)
+		edit(c)
+		if verdict(groupNativeMigration(c)) == "" {
+			t.Errorf("accepted %s", name)
+		}
+	}
+	for _, extra := range []string{"go", "toolchain", org + "ui", "example.com/module"} {
+		c := append(migration, change{Path: extra, Old: "v1.0.0", New: "v1.1.0"})
+		if verdict(groupNativeMigration(c)) == "" {
+			t.Errorf("accepted extra upgrade %s", extra)
+		}
+	}
+}

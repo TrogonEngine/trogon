@@ -76,7 +76,7 @@ func TestHeadlessNullBuildIsStatic(t *testing.T) {
 		t.Errorf("cmd/headless -tags %s links %q; it must be fully static", nullTag, libs)
 	}
 
-	// The default build loads the GPU driver through goffi, which links
+	// The default build loads the GPU driver through runtime/native, which links
 	// the C library dynamically: the check must see that, or it proves
 	// nothing about the null build.
 	libs, err = dynamicLinks(build("headless"))
@@ -84,7 +84,7 @@ func TestHeadlessNullBuildIsStatic(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(libs, func(s string) bool { return strings.HasPrefix(s, "libc.so") }) {
-		t.Errorf("the default cmd/headless build links %q; expected libc.so through goffi. "+
+		t.Errorf("the default cmd/headless build links %q; expected libc.so through runtime/native. "+
 			"If gogpu no longer links libc dynamically, this control needs a new witness", libs)
 	}
 }
@@ -103,6 +103,9 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 	if v := checkRuntimeLibraries(pkgs); len(v) != 0 {
 		t.Errorf("clean graph: unexpected violations %q", v)
 	}
+	if v := checkRuntimeLibraries([]depPackage{{ImportPath: "runtime/native", Standard: true}}); len(v) != 1 {
+		t.Errorf("runtime/native: violations = %q, want one", v)
+	}
 	for _, bad := range slices.Concat(graphicsForks, []string{"github.com/gogpu/wgpu", "github.com/go-webgpu/goffi", "github.com/trogonengine/goffi", "github.com/ebitengine/purego"}) {
 		v := checkRuntimeLibraries(append(slices.Clone(pkgs), depPackage{ImportPath: bad + "/x", Module: mod(bad)}))
 		if len(v) != 1 || !strings.Contains(v[0], bad) {
@@ -116,6 +119,10 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 func checkRuntimeLibraries(pkgs []depPackage) []string {
 	var out []string
 	for _, p := range pkgs {
+		if under(p.ImportPath, "runtime/native") {
+			out = append(out, p.ImportPath+" is a native runtime dependency")
+			continue
+		}
 		if p.Module == nil {
 			continue
 		}

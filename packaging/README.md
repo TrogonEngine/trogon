@@ -54,7 +54,7 @@ The files are unsigned, so Windows SmartScreen warns on first start. See [Deskto
 
 # Desktop game archives
 
-Run from the SDK checkout with Python 3.11 or newer and the Go toolchain pinned in [go.mod](../go.mod). Supply the directory of a Go main package. Choose an existing output directory and a new archive name.
+Run from the SDK checkout with Python 3.11 or newer and the [pinned Trogon Go compiler](../TROGON_GO_VERSION). Supply the directory of a Go main package. Choose an existing output directory and a new archive name.
 
 ```sh
 python3 packaging/desktop.py build cmd/window demo.zip --name trogon-demo --target linux-amd64 --profile release
@@ -195,7 +195,7 @@ Signing verifies the generated signature before writing `SHA256SUMS.sig`. Verifi
 
 # Linux SDK tools
 
-Build `assetbake` and `scenefmt` from a clean SDK checkout on Linux amd64. Use [the pinned Go toolchain](../go.mod), Git, Bash and GNU coreutils.
+Build `assetbake` and `scenefmt` from a clean SDK checkout on Linux amd64. Use the [pinned Trogon Go compiler](../TROGON_GO_VERSION), Git, Bash and GNU coreutils.
 
 ```sh
 store="$HOME/.local/share/trogon/tools"

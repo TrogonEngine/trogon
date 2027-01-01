@@ -345,8 +345,8 @@ Use **Build game** in the Studio menu with a trusted project containing a Go gam
 | Target | Requirements and output |
 | --- | --- |
 | Web | A program that builds for `GOOS=js GOARCH=wasm` without cgo. The directory contains `index.html`, `game.wasm`, the matching Go runtime, a manifest and a read-only asset mount. Serve it over HTTPS or localhost. The 3D starter needs WebGPU. |
-| Android | The platform module's debug APK script, POSIX shell, Java, Android SDK build tools, platform and NDK. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`. The launcher targets arm64 and Android API 29 or later. |
-| iOS Simulator | macOS, Xcode, the platform module's native launcher and an Apple silicon simulator. Produces an arm64 application bundle. |
+| Android | Trogon Go, the cgo-free platform launcher, POSIX shell, Java, Android SDK build tools and platform. Set `ANDROID_HOME`. The launcher targets arm64 and Android API 29 or later. |
+| iOS Simulator | Trogon Go, macOS, Xcode, the cgo-free platform launcher and an Apple silicon simulator. Produces an arm64 application bundle. |
 | iOS device | Also set `APP_ID`, `IDENTITY` and `PROFILE` for the device. The default ad hoc identity is for the simulator. |
 
 Mobile builds use the project's resolved `github.com/trogonengine/platform` module. Set `APP_ID` to a unique application ID before installing alongside other builds. Verify asset paths, touch, graphics and sound on the device. The browser mount supports reading files and directories. Use a separate persistence mechanism for browser saves. New starter games disable desktop mods by default on these targets.

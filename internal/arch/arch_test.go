@@ -61,9 +61,8 @@ var unsafeAllowlist = map[string]string{
 	steamLibrary:                      "passes memory to and from the Steam library, which has a C interface",
 }
 
-// ffiModules are the modules that call foreign code without cgo: goffi, the
-// FFI layer under gogpu, and purego, the one under oto.
-var ffiModules = []string{"github.com/trogonengine/goffi", "github.com/go-webgpu/goffi", "github.com/ebitengine/purego"}
+// ffiModules includes the fork's built-in native package and external FFI providers.
+var ffiModules = []string{"runtime/native", "github.com/trogonengine/goffi", "github.com/go-webgpu/goffi", "github.com/ebitengine/purego"}
 
 // ffiAllowlist names the packages that may import an FFI module, with the
 // reason. Only Tier 2 platform plugins (under plugins/) and the Steam library
@@ -263,6 +262,7 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 			`imports "unsafe"`},
 		{"unsafe in cmd", archPackage{Path: m("cmd/game"), Imports: []string{"unsafe"}},
 			`imports "unsafe"`},
+		{"runtime native off the allowlist", archPackage{Path: m("plugins/window"), Imports: []string{"runtime/native/types"}}, "may import an FFI module"},
 		{"forked FFI off the allowlist", archPackage{Path: m("plugins/window"), Imports: []string{"github.com/trogonengine/goffi/ffi"}}, "may import an FFI module"},
 		{"FFI module off the allowlist", archPackage{Path: m("plugins/window"), Imports: []string{"github.com/go-webgpu/goffi/ffi"}},
 			"may import an FFI module"},

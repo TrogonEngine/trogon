@@ -11,7 +11,9 @@
 //     go get moves them along; with no direct change, at most one indirect
 //     requirement may change;
 //   - a fork moves with the SDK when the new SDK requires that version of
-//     it, and dropping a requirement of ours is not an upgrade.
+//     it, and dropping a requirement of ours is not an upgrade;
+//   - the SDK's coordinated switch from GoFFI to the first native audio,
+//     GPU and platform releases counts as one direct upgrade.
 //
 // Usage, anywhere in the repository:
 //
@@ -83,7 +85,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, c := range changes {
 		fmt.Fprintln(stdout, c)
 	}
-	if msg := verdict(changes); msg != "" {
+	checked := changes
+	if *name == "go.mod" && modfile.ModulePath([]byte(baseData)) == sdkPath && modfile.ModulePath([]byte(headData)) == sdkPath {
+		checked = groupNativeMigration(changes)
+	}
+	if msg := verdict(checked); msg != "" {
 		fmt.Fprintln(stdout, "FAIL:", msg)
 		return 1
 	}
@@ -223,6 +229,36 @@ func cachedSDK(version string) []byte {
 		return nil
 	}
 	return data
+}
+
+// groupNativeMigration counts the SDK's native ABI transition once. Linking
+// the old provider and runtime/native together would register competing
+// startup hooks. Require all three direct upgrades and removal of GoFFI.
+// Retain the platform change as the charge for the group, so any additional
+// direct upgrade still fails the ordinary rule.
+func groupNativeMigration(changes []change) []change {
+	targets := map[string]string{
+		org + "audio":    "v0.2.0-native.1",
+		org + "gpu":      "v0.2.0-native.1",
+		org + "platform": "v0.57.0-native.1",
+		org + "goffi":    "",
+	}
+	for _, c := range changes {
+		want, ok := targets[c.Path]
+		if !ok {
+			continue
+		}
+		if c.Indirect || !semver.IsValid(c.Old) || c.New != want || (want != "" && semver.Compare(want, c.Old) <= 0) {
+			return changes
+		}
+		delete(targets, c.Path)
+	}
+	if len(targets) != 0 {
+		return changes
+	}
+	return slices.DeleteFunc(slices.Clone(changes), func(c change) bool {
+		return c.Path == org+"gpu" || c.Path == org+"audio"
+	})
 }
 
 // verdict returns why changes break the one-upgrade rule, or "".

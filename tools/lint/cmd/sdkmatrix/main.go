@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"go/version"
 	"io"
 	"os"
 	"path/filepath"
@@ -51,7 +52,7 @@ func main() {
 
 func run(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("sdkmatrix", flag.ContinueOnError)
-	root := fs.String("root", "../..", "SDK directory containing VERSION and go.mod")
+	root := fs.String("root", "../..", "SDK directory containing VERSION, TROGON_GO_VERSION and go.mod")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -70,7 +71,18 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m := matrix{SDK: sdk, Go: f.Go.Version, Toolchain: f.Toolchain.Name, Modules: []pin{}, Replacements: []replacement{}}
+	// The go.mod toolchain is the bootstrap. Provenance must identify the
+	// exact compiler that produced the native binaries.
+	data, err = os.ReadFile(filepath.Join(*root, "TROGON_GO_VERSION"))
+	if err != nil {
+		return err
+	}
+	compiler := strings.TrimSpace(string(data))
+	base, fork, ok := strings.Cut(compiler, "-trogon")
+	if !ok || fork == "" || strings.Trim(fork, "0123456789") != "" || !version.IsValid(base) || version.Compare(base, f.Toolchain.Name) < 0 {
+		return fmt.Errorf("invalid Trogon Go compiler %q for bootstrap %s", compiler, f.Toolchain.Name)
+	}
+	m := matrix{SDK: sdk, Go: f.Go.Version, Toolchain: compiler, Modules: []pin{}, Replacements: []replacement{}}
 	for _, r := range f.Require {
 		if strings.HasPrefix(r.Mod.Path, org) {
 			m.Modules = append(m.Modules, pin{r.Mod.Path, r.Mod.Version, r.Indirect})

@@ -32,6 +32,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - uses: ./.github/actions/version
       - run: python3 -B -m unittest discover -s .github/actions/release
       - run: python3 -B -m unittest discover -s .github/actions/bot-ci
@@ -54,6 +56,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - run: bash tools/check.sh -target ${{ matrix.target }} cross-build
 
   test:
@@ -72,6 +76,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - run: bash tools/check.sh -short ${{ matrix.group }}
 
   # Render's main package alone takes longer than all others together.
@@ -91,6 +97,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - run: bash tools/check.sh -short -shard ${{ matrix.shard }}/4 test-render
 
   test-sdk:
@@ -106,6 +114,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - run: bash tools/check.sh -short test-sdk
       - name: Verify SDK command bundles in temporary directories
         run: bash packaging/test-sdk-tools.sh
@@ -124,6 +134,8 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - name: Build Trogon Go from pinned source
+        uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - name: Replay 1,200 ticks and reconnect under packet loss on native arm64
         run: |
           test "$(go env GOHOSTARCH)" = arm64

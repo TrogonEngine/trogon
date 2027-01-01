@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -57,10 +58,14 @@ func (b Build) portable(ctx context.Context, tmp string, files []string) error {
 			return errors.New("iOS builds need macOS and Xcode")
 		}
 		ext, script = ".app", "build-app.sh"
-	} else if os.Getenv("ANDROID_HOME") == "" || os.Getenv("ANDROID_NDK_HOME") == "" {
-		return errors.New("set ANDROID_HOME and ANDROID_NDK_HOME to the installed SDK and NDK")
+	} else if os.Getenv("ANDROID_HOME") == "" {
+		return errors.New("set ANDROID_HOME to the installed Android SDK")
 	}
-	module := exec.CommandContext(ctx, gotool.Path(), "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/platform")
+	tool, err := exec.LookPath(gotool.Path())
+	if err != nil {
+		return fmt.Errorf("locating Go for mobile build: %w", err)
+	}
+	module := exec.CommandContext(ctx, tool, "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/platform")
 	module.Dir = b.Program
 	raw, err := module.Output()
 	if err != nil {
@@ -70,8 +75,22 @@ func (b Build) portable(ctx context.Context, tmp string, files []string) error {
 	if !filepath.IsAbs(dir) {
 		return errors.New("the platform module must be downloaded before export")
 	}
+	// A pinned platform module can contain a legacy script which explicitly
+	// enables cgo, overriding the parent process. Require the launcher to
+	// declare support for the native build before invoking it.
+	launcherPath := filepath.Join(dir, "examples", b.Target.OS, script)
+	source, err := os.ReadFile(launcherPath)
+	if err != nil {
+		return err
+	}
+	if !bytes.Contains(source, []byte("# trogon-mobile-nocgo-v1")) {
+		return fmt.Errorf("update the game's platform module for cgo-free %s export: %s", b.Target.OS, launcherPath)
+	}
 	output := filepath.Join(tmp, fileName(b.Name)+ext)
-	build := exec.CommandContext(ctx, "sh", filepath.Join(dir, "examples", b.Target.OS, script), ".", output)
+	if b.Log != nil {
+		fmt.Fprintf(b.Log, "Mobile export using %s with platform module %s\n", tool, dir)
+	}
+	build := exec.CommandContext(ctx, "sh", launcherPath, ".", output)
 	build.Dir = b.Program
 	flags := "-tags=trogon_build_release"
 	if pgo, err := gotool.PGO(b.PGO); err != nil {
@@ -87,7 +106,9 @@ func (b Build) portable(ctx context.Context, tmp string, files []string) error {
 			return errors.New("mobile PGO path contains both kinds of quote")
 		}
 	}
-	build.Env = append(build.Environ(), "ASSETS="+filepath.Join(tmp, "data"), "GOFLAGS="+flags)
+	// Use the selected tool consistently, including for nested commands.
+	build.Env = append(build.Environ(), "CGO_ENABLED=0", "ASSETS="+filepath.Join(tmp, "data"), "GOFLAGS="+flags,
+		"TROGON_GO="+tool, "PATH="+filepath.Dir(tool)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if b.Target.OS == "ios" {
 		sdk := "iphoneos"
 		if b.Target.ID == "ios-simulator" {
