@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"slices"
 	"testing"
@@ -44,13 +45,20 @@ func TestShadowRangeBounds(t *testing.T) {
 	}
 }
 
-func TestVulkanShadowRanges(t *testing.T) {
+func TestVulkanShadowRanges(t *testing.T)   { testVulkanShadowRanges(t, false) }
+func TestVulkanSharedGeometry(t *testing.T) { testVulkanShadowRanges(t, true) }
+
+func testVulkanShadowRanges(t *testing.T, shared bool) {
+	t.Helper()
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("set GOD3_GFX_BACKEND=vulkan")
 	}
-	s := newStage(t, 128, 128, Config{VirtualShadows: true, AntiAliasing: AAOff, NoShadowCache: true, NoBackgroundPrewarm: true})
+	s := newStage(t, 128, 128, Config{VirtualShadows: true, GPUShadowCulling: shared, AntiAliasing: AAOff, NoShadowCache: true, NoBackgroundPrewarm: true})
 	if !s.r.shadowRanges.supported || !s.r.shadowScissor {
 		t.Skip("requires Vulkan indirect multi-draw and pass scissor")
+	}
+	if shared && !s.r.packedShadows.enabled {
+		t.Skip("requires indirect firstInstance and counted draws")
 	}
 	p := s.p
 	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
@@ -58,6 +66,25 @@ func TestVulkanShadowRanges(t *testing.T) {
 	floor := s.mesh(shapes.CubeMesh())
 	caster := s.mesh(rangeTestMesh(64, false))
 	swapped := s.mesh(rangeTestMesh(64, true))
+	// Use the same handles for the reference with separate mesh buffers.
+	ids := []gfx.MeshID{floor, caster, swapped}
+	saved := make([]shadowMeshRange, len(ids))
+	for i, id := range ids {
+		m, _ := s.r.meshes.Get(meshHandle(id))
+		saved[i] = m.shared
+		if shared && (m.shared.size == 0 || i > 0 && m.sharedBase() == 0) {
+			t.Fatal("shared path inactive")
+		}
+	}
+	useShared := func(on bool) {
+		for i, id := range ids {
+			m, _ := s.r.meshes.Get(meshHandle(id))
+			m.shared = shadowMeshRange{}
+			if on {
+				m.shared = saved[i]
+			}
+		}
+	}
 	p.Instances = []gfx.Instance{
 		{Mesh: floor, Color: white, Transform: mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(3, .1, 3))},
 		{Mesh: caster, Color: white, Transform: mgl32.Translate3D(0, 6, 0).Mul4(mgl32.Scale3D(.13, .13, .13))},
@@ -83,7 +110,9 @@ func TestVulkanShadowRanges(t *testing.T) {
 		}
 		s.r.shadowRanges.supported, s.r.shadowScissor = false, false
 		p.Frame++
+		useShared(false)
 		want := s.draw().Pix
+		useShared(true)
 		if !bytes.Equal(got, want) {
 			t.Fatalf("step %d: indirect shadows differ from full mesh", i)
 		}
@@ -105,11 +134,134 @@ func TestVulkanShadowRanges(t *testing.T) {
 		if !g.active || g.cameraCount != 1 || g.camera[0].span.Count != 65 || g.camera[0].span.First < 65 {
 			t.Fatalf("step %d: missing camera commands, count=%d first=%+v", i, g.cameraCount, g.camera[0])
 		}
+		if shared {
+			if !g.counted {
+				t.Fatal("missing counted draw path")
+			}
+			// In both cases exactly one contiguous range survives. Verify
+			// the GPU count, index span and addresses alongside the pixels.
+			var raw [24]byte
+			if err := s.r.dev.(gfx.BufferReader).ReadBuffer(g.args, uint64(g.camera[0].span.First)*casterDrawBytes, raw[:]); err != nil {
+				t.Fatal(err)
+			}
+			var gotArgs [6]uint32
+			for j := range gotArgs {
+				gotArgs[j] = binary.LittleEndian.Uint32(raw[4*j:])
+			}
+			m, _ := s.r.meshes.Get(meshHandle(id))
+			const full = 64 * shadowRangeIndices
+			first, count := uint32(full), m.submeshes[0].Count-full
+			if i == 1 {
+				first, count = 0, full
+			}
+			wantArgs := [6]uint32{1, count, 1, m.shared.firstIndex + first, m.sharedBase(), g.camera[0].first}
+			if gotArgs != wantArgs {
+				t.Fatalf("step %d: commands %v, want %v", i, gotArgs, wantArgs)
+			}
+		}
 		s.r.shadowRanges.supported = false
 		p.Frame++
+		useShared(false)
 		want := s.draw().Pix
+		useShared(true)
 		if g.active || !bytes.Equal(got, want) {
 			t.Fatalf("step %d: camera range image differs from direct draws", i)
+		}
+	}
+}
+
+// Exercise the whole 1,024-block limit. The second projection rejects
+// everything. An empty row must erase a previous nonzero count.
+func TestVulkanRangeCompaction(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("set GOD3_GFX_BACKEND=vulkan")
+	}
+	s := newStage(t, 64, 64, Config{VirtualShadows: true, GPUShadowCulling: true, NoBackgroundPrewarm: true})
+	r, g := s.r, &s.r.shadowRanges
+	if !r.packedShadows.enabled || !g.supported || r.limits.MaxComputeWorkgroupStorageSize < (maxShadowRanges+64)*4 {
+		t.Skip("requires counted range support")
+	}
+	g.counted = true
+	if err := g.init(r); err != nil {
+		t.Fatal(err)
+	}
+	const stride = maxShadowRanges + 1
+	const model = 16 + 2*80
+	const firstIndex = 221
+	const firstVertex = 303
+	const firstInstance = 1<<24 + 9
+	const tail = 21
+	const indices = (maxShadowRanges-1)*shadowRangeIndices + tail
+	in := make([]byte, rangeInputBytes)
+	putF32(in, stride)
+	putF32(in[4:], rangeBoxesOffset/16)
+	putF32(in[8:], model/16)
+	putF32(in[12:], shadowRangeIndices)
+	// The first plane of each row tests x>=0. Other planes accept every box.
+	for row := range 2 {
+		putF32(in[16+80*row:], 1)
+	}
+	matrix := mgl32.Ident4()
+	putFloats(in[model:], matrix[:])
+	putU32(in[model+72:], firstIndex)
+	putU32(in[model+76:], firstVertex)
+	putU32(in[model+80:], firstInstance)
+	putU32(in[model+84:], maxShadowRanges)
+	putU32(in[model+88:], indices)
+	var c gfx.CommandList
+	c.BeginCompute()
+	c.SetPipeline(g.pipe)
+	c.SetBindGroup(0, g.group)
+	c.Dispatch(1, 2, 1)
+	c.EndPass()
+	for pass := range 3 {
+		if pass != 0 {
+			putF32(in[16+80+12:], -2)
+		}
+		want := []uint32{0}
+		for i := range maxShadowRanges {
+			x := float32(-1)
+			if pass == 0 || pass == 1 && (i%2 == 1 || i >= 59 && i < 513) {
+				x = 1
+			}
+			putF32(in[rangeBoxesOffset+i*32:], x)
+			if x < 0 {
+				continue
+			}
+			count := uint32(shadowRangeIndices)
+			if i == maxShadowRanges-1 {
+				count = tail
+			}
+			first := uint32(firstIndex + i*shadowRangeIndices)
+			n := len(want)
+			if n > 1 && want[n-5]+want[n-3] == first {
+				want[n-5] += count
+				continue
+			}
+			want = append(want, count, 1, first, firstVertex, firstInstance)
+			want[0]++
+		}
+		if err := r.dev.WriteBuffer(g.input, 0, in); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.dev.Submit(&c); err != nil {
+			t.Fatal(err)
+		}
+		data := make([]byte, 2*stride*casterDrawBytes)
+		if err := r.dev.(gfx.BufferReader).ReadBuffer(g.args, 0, data); err != nil {
+			t.Fatal(err)
+		}
+		for i, word := range want {
+			if got := binary.LittleEndian.Uint32(data[4*i:]); got != word {
+				t.Fatalf("pass %d word %d: got %d want %d", pass, i, got, word)
+			}
+		}
+		var expected uint32
+		if pass == 0 {
+			expected = 1
+		}
+		if count := binary.LittleEndian.Uint32(data[stride*casterDrawBytes:]); count != expected {
+			t.Fatalf("pass %d second view count %d", pass, count)
 		}
 	}
 }

@@ -169,7 +169,8 @@ func TestWindowRequestsRendererFeatures(t *testing.T) {
 		gputypes.Features(gputypes.FeatureTextureCompressionASTC) |
 		gputypes.Features(gputypes.FeatureFloat32Filterable) |
 		gputypes.Features(gputypes.FeatureIndirectFirstInstance) |
-		gputypes.Features(gputypes.FeatureMultiDrawIndirect) | gpupolicy.NativeFeatures | optionalRayQueries
+		gputypes.Features(gputypes.FeatureMultiDrawIndirect) |
+		gputypes.Features(gputypes.FeatureMultiDrawIndirectCount) | gpupolicy.NativeFeatures | optionalRayQueries
 	if got := NewPlugin(Config{}).gc.OptionalFeatures; got != want {
 		t.Fatalf("window request = %#x, want %#x", got, want)
 	}

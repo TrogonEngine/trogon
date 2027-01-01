@@ -1,6 +1,7 @@
 package wgpu
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -9,6 +10,21 @@ import (
 // A compute pass writes a draw's arguments and its colour; the render pass
 // draws indirectly from them: the GPU decides what is drawn.
 func TestComputeDrivesIndirectDraw(t *testing.T) {
+	// Reopen both kinds of pass on one encoder. The second draw must
+	// rebind its pipeline and resources after clearing the target to red.
+	testComputeDrivesIndirectDraw(t, 2, 1)
+}
+
+func TestVulkanParallelIndirectDraw(t *testing.T) {
+	if testBackend() != gfx.BackendVulkan || runtime.GOMAXPROCS(0) < 2 {
+		t.Skip("requires Vulkan and at least two processors")
+	}
+	// Force the producer and consumer into separate command buffers. Repeated
+	// pipeline bindings pad the command list without adding GPU work.
+	testComputeDrivesIndirectDraw(t, 1, 1024)
+}
+
+func testComputeDrivesIndirectDraw(t *testing.T, rounds, bindings int) {
 	d := openTest(t)
 	defer func() {
 		if err := d.Close(); err != nil {
@@ -79,16 +95,25 @@ func TestComputeDrivesIndirectDraw(t *testing.T) {
 	must(rp.Resource(), err)
 
 	l := &gfx.CommandList{}
-	l.BeginCompute()
-	l.SetPipeline(cp)
-	l.SetBindGroup(0, cg)
-	l.Dispatch(1, 1, 1)
-	l.EndPass()
-	l.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: tex, Clear: gfx.Color{R: 1, A: 1}}})
-	l.SetPipeline(rp)
-	l.SetBindGroup(0, rg)
-	l.DrawIndirect(args, 0)
-	l.EndPass()
+	for range rounds {
+		l.BeginCompute()
+		for range bindings {
+			l.SetPipeline(cp)
+		}
+		l.SetBindGroup(0, cg)
+		l.Dispatch(1, 1, 1)
+		l.EndPass()
+		l.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: tex, Clear: gfx.Color{R: 1, A: 1}}})
+		for range bindings {
+			l.SetPipeline(rp)
+		}
+		l.SetBindGroup(0, rg)
+		l.DrawIndirect(args, 0)
+		l.EndPass()
+	}
+	if bindings > 1 && d.splitPasses(l, nil) != bindings+4 {
+		t.Fatal("compute and indirect draw must use different encoders")
+	}
 	idx, err := d.Submit(l)
 	if err != nil {
 		t.Fatal(err)

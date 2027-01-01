@@ -37,7 +37,8 @@ func (r *Renderer) SetPassProfiler(observe func(PassSample)) {
 // SetSubmissionProbe installs a synchronous frame-thread observer for host
 // timing. The phase names are "throttle" before checking the in-flight limit,
 // "encode" after that check, "submit" before submitting the command list and
-// "submitted" on return. A skipped or failed frame may omit later phases.
+// "submitted" on return. Vulkan can defer the in-flight wait to the submit
+// phase so encoding overlaps GPU work. Skipped or failed frames may omit phases.
 // The observer must not call back into the renderer. Set it between frames.
 // A nil observer disables the probe. No GPU timestamps or waits are requested.
 func (r *Renderer) SetSubmissionProbe(observe func(frame uint64, phase string)) {
@@ -69,7 +70,7 @@ func (p *passTimer) record(r *Renderer, name string, view int, observe bool) {
 	sample.measure(r, p.before)
 	for _, cmd := range r.cmds.Cmds[p.first:] {
 		switch cmd.Op {
-		case gfx.OpDraw, gfx.OpDrawIndexed, gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect:
+		case gfx.OpDraw, gfx.OpDrawIndexed, gfx.OpDrawIndirect, gfx.OpDrawIndexedIndirect, gfx.OpDrawIndexedIndirectCount:
 			sample.Draws++
 		case gfx.OpDispatch, gfx.OpDispatchIndirect:
 			sample.Dispatches++
@@ -118,7 +119,12 @@ func (r *Renderer) ProfileFrame(p *gfx.FramePacket) ([]PassSample, error) {
 	return f.samples, f.readErr
 }
 
-func (r *Renderer) submitFrame() (gfx.SubmissionIndex, error) {
+func (r *Renderer) submitFrame(waitOnSubmit bool) (gfx.SubmissionIndex, error) {
+	if waitOnSubmit {
+		if err := r.throttle(); err != nil {
+			return 0, err
+		}
+	}
 	f := r.captureProfile
 	if f != nil && f.live != nil {
 		return f.live.submit(r)
