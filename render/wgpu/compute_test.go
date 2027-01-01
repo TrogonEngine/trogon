@@ -10,7 +10,9 @@ import (
 // A compute pass writes a draw's arguments and its colour; the render pass
 // draws indirectly from them: the GPU decides what is drawn.
 func TestComputeDrivesIndirectDraw(t *testing.T) {
-	testComputeDrivesIndirectDraw(t, 1)
+	// Reopen both kinds of pass on one encoder. The second draw must
+	// rebind its pipeline and resources after clearing the target to red.
+	testComputeDrivesIndirectDraw(t, 2, 1)
 }
 
 func TestVulkanParallelIndirectDraw(t *testing.T) {
@@ -19,10 +21,10 @@ func TestVulkanParallelIndirectDraw(t *testing.T) {
 	}
 	// Force the producer and consumer into separate command buffers. Repeated
 	// pipeline bindings pad the command list without adding GPU work.
-	testComputeDrivesIndirectDraw(t, 1024)
+	testComputeDrivesIndirectDraw(t, 1, 1024)
 }
 
-func testComputeDrivesIndirectDraw(t *testing.T, bindings int) {
+func testComputeDrivesIndirectDraw(t *testing.T, rounds, bindings int) {
 	d := openTest(t)
 	defer func() {
 		if err := d.Close(); err != nil {
@@ -93,20 +95,22 @@ func testComputeDrivesIndirectDraw(t *testing.T, bindings int) {
 	must(rp.Resource(), err)
 
 	l := &gfx.CommandList{}
-	l.BeginCompute()
-	for range bindings {
-		l.SetPipeline(cp)
+	for range rounds {
+		l.BeginCompute()
+		for range bindings {
+			l.SetPipeline(cp)
+		}
+		l.SetBindGroup(0, cg)
+		l.Dispatch(1, 1, 1)
+		l.EndPass()
+		l.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: tex, Clear: gfx.Color{R: 1, A: 1}}})
+		for range bindings {
+			l.SetPipeline(rp)
+		}
+		l.SetBindGroup(0, rg)
+		l.DrawIndirect(args, 0)
+		l.EndPass()
 	}
-	l.SetBindGroup(0, cg)
-	l.Dispatch(1, 1, 1)
-	l.EndPass()
-	l.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: tex, Clear: gfx.Color{R: 1, A: 1}}})
-	for range bindings {
-		l.SetPipeline(rp)
-	}
-	l.SetBindGroup(0, rg)
-	l.DrawIndirect(args, 0)
-	l.EndPass()
 	if bindings > 1 && d.splitPasses(l, nil) != bindings+4 {
 		t.Fatal("compute and indirect draw must use different encoders")
 	}

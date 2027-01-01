@@ -28,6 +28,14 @@ type stateCache struct {
 
 func (s *stateCache) reset() { *s = stateCache{} }
 
+// Native GPU modules can lend one render and one compute pass per encoder.
+// The replay loop ends each pass before opening the next and never stores
+// a pass handle in the device or the command list.
+type reusablePasses interface {
+	BeginReusableRenderPass(*gw.RenderPassDescriptor) (*gw.RenderPassEncoder, error)
+	BeginReusableComputePass(*gw.ComputePassDescriptor) (*gw.ComputePassEncoder, error)
+}
+
 // Submit implements [gfx.Device]. Resource arenas stay locked from handle
 // resolution through the single, ordered queue submission.
 func (d *Device) Submit(l *gfx.CommandList) (gfx.SubmissionIndex, error) {
@@ -166,6 +174,10 @@ func (rec *recording) encode(d *Device, l *gfx.CommandList, queries passQueries,
 	if err != nil {
 		return nil, fmt.Errorf("wgpu: command encoder: %w", err)
 	}
+	var reuse reusablePasses
+	if reuseNativePasses {
+		reuse, _ = any(enc).(reusablePasses)
+	}
 	var surface bool
 	var pass *gw.RenderPassEncoder
 	var extent gfx.ScissorRect
@@ -280,7 +292,12 @@ func (rec *recording) encode(d *Device, l *gfx.CommandList, queries passQueries,
 			if queries != nil {
 				desc = queries.compute()
 			}
-			if cpass, err = enc.BeginComputePass(desc); err != nil {
+			if reuse != nil {
+				cpass, err = reuse.BeginReusableComputePass(desc)
+			} else {
+				cpass, err = enc.BeginComputePass(desc)
+			}
+			if err != nil {
 				cpass = nil
 				return fail(i, err)
 			}
@@ -296,7 +313,11 @@ func (rec *recording) encode(d *Device, l *gfx.CommandList, queries passQueries,
 			if queries != nil {
 				queries.beginRender(&rec.passDesc)
 			}
-			pass, err = enc.BeginRenderPass(&rec.passDesc)
+			if reuse != nil {
+				pass, err = reuse.BeginReusableRenderPass(&rec.passDesc)
+			} else {
+				pass, err = enc.BeginRenderPass(&rec.passDesc)
+			}
 			if queries != nil {
 				queries.endRender(&rec.passDesc)
 			}
