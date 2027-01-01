@@ -157,6 +157,7 @@ type Device struct {
 	// Render-thread state, used by Submit, Wait and ReadTexture.
 	cbs     []inflightCB
 	records [2]recording
+	worker  passWorker
 	viewsMu sync.Mutex
 }
 
@@ -1186,6 +1187,10 @@ func (d *Device) Close() error {
 	d.closed = true
 	d.mu.Unlock()
 
+	if d.worker.jobs != nil {
+		close(d.worker.jobs)
+		<-d.worker.done
+	}
 	waitErr := d.dev.WaitIdle()
 	for _, c := range d.cbs {
 		d.dev.FreeCommandBuffer(c.cb)

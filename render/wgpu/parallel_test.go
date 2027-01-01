@@ -70,9 +70,23 @@ func TestVulkanOrderedSubmission(t *testing.T) {
 		t.Skip("requires Vulkan and at least two processors")
 	}
 	d := openTest(t)
+	if d.worker.jobs != nil {
+		t.Fatal("device started a recorder before the first large submission")
+	}
 	defer func() {
+		done := d.worker.done
 		if err := d.Close(); err != nil {
 			t.Error(err)
+		}
+		if done != nil {
+			select {
+			case _, open := <-done:
+				if open {
+					t.Error("unconsumed recording result after device shutdown")
+				}
+			default:
+				t.Error("recorder still running after device shutdown")
+			}
 		}
 	}()
 	tex, err := d.CreateTexture(&gfx.TextureDesc{Label: "shared attachment", Width: 8, Height: 8, MipLevels: 2, Format: gfx.FormatRGBA8Unorm, Usage: gfx.TextureRenderTarget | gfx.TextureCopySrc})
@@ -96,6 +110,9 @@ func TestVulkanOrderedSubmission(t *testing.T) {
 	if d.splitPasses(&l, nil) == 0 {
 		t.Fatal("missing split")
 	}
+	// A single recorder remains bound to its OS thread across submissions.
+	// Device.Close must join it before releasing the graphics device.
+	var jobs chan recordRequest
 	// A failed side must discard all siblings. The diagnostic keeps the global index.
 	for _, bad := range []int{1, len(l.Cmds) - 2} {
 		orig := l.Cmds[bad]
@@ -103,6 +120,10 @@ func TestVulkanOrderedSubmission(t *testing.T) {
 		if idx, err := d.Submit(&l); err == nil || idx != 0 || !strings.Contains(err.Error(), fmt.Sprintf("command %d ", bad)) {
 			t.Fatalf("bad command %d: got %d, %v", bad, idx, err)
 		}
+		if d.worker.jobs == nil || jobs != nil && jobs != d.worker.jobs {
+			t.Fatal("prefix recorder missing or replaced after a failed submission")
+		}
+		jobs = d.worker.jobs
 		l.Cmds[bad] = orig
 		if len(d.cbs) != 0 {
 			t.Fatal("failed submission left buffers in flight")
@@ -112,6 +133,9 @@ func TestVulkanOrderedSubmission(t *testing.T) {
 	idx, err := d.Submit(&l)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if jobs != d.worker.jobs {
+		t.Fatal("successful submission replaced the prefix recorder")
 	}
 	if len(d.cbs) != 2 {
 		t.Fatalf("got %d buffers, want 2", len(d.cbs))

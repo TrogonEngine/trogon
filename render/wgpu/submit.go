@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"runtime"
-	"sync"
 	"time"
 
 	"github.com/gogpu/gputypes"
@@ -125,19 +124,41 @@ func (d *Device) splitPasses(l *gfx.CommandList, queries passQueries) int {
 	return split
 }
 
-func (d *Device) recordPair(l *gfx.CommandList, split int) ([2]*gw.CommandBuffer, error) {
-	var wg sync.WaitGroup
-	var first *gw.CommandBuffer
-	var firstErr error
-	wg.Go(func() {
-		first, firstErr = d.records[0].encode(d, l, nil, 0, split)
-	})
-	last, err := d.records[1].encode(d, l, nil, split, len(l.Cmds))
-	wg.Wait()
-	if firstErr != nil {
-		err = firstErr
+type recordRequest struct {
+	list *gfx.CommandList
+	cut  int
+}
+type recordedPrefix struct {
+	buffer *gw.CommandBuffer
+	err    error
+}
+type passWorker struct {
+	jobs chan recordRequest
+	done chan recordedPrefix
+}
+
+func (d *Device) recordPrefix() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	for job := range d.worker.jobs {
+		cb, err := d.records[0].encode(d, job.list, nil, 0, job.cut)
+		d.worker.done <- recordedPrefix{cb, err}
 	}
-	return [2]*gw.CommandBuffer{first, last}, err
+	close(d.worker.done)
+}
+
+func (d *Device) recordPair(l *gfx.CommandList, split int) ([2]*gw.CommandBuffer, error) {
+	if d.worker.jobs == nil {
+		d.worker = passWorker{make(chan recordRequest, 1), make(chan recordedPrefix, 1)}
+		go d.recordPrefix()
+	}
+	d.worker.jobs <- recordRequest{l, split}
+	last, err := d.records[1].encode(d, l, nil, split, len(l.Cmds))
+	first := <-d.worker.done
+	if first.err != nil {
+		err = first.err
+	}
+	return [2]*gw.CommandBuffer{first.buffer, last}, err
 }
 
 func (rec *recording) encode(d *Device, l *gfx.CommandList, queries passQueries, lo, hi int) (*gw.CommandBuffer, error) {
