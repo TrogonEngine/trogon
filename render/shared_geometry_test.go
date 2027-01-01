@@ -83,3 +83,47 @@ func TestSharedGeometryFallback(t *testing.T) {
 		t.Fatal("failed transfer consumed capacity")
 	}
 }
+
+type geometryBudgetDevice struct {
+	gfx.Device
+	sizes       []uint64
+	rejectLarge bool
+}
+
+func (d *geometryBudgetDevice) CreateBuffer(desc *gfx.BufferDesc) (gfx.BufferID, error) {
+	d.sizes = append(d.sizes, desc.Size)
+	if d.rejectLarge && desc.Size > shadowPackBytes {
+		return 0, errors.New("allocation too large")
+	}
+	return 1, nil
+}
+
+func TestSharedGeometryBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		room, limit uint64
+		reject      bool
+		want        []uint64
+	}{
+		{"tight", shadowPackBytes - 1, largeArenaBytes, false, nil},
+		{"compact", shadowPackBytes, largeArenaBytes, false, []uint64{shadowPackBytes}},
+		{"device limit", 4 * largeArenaBytes, shadowPackBytes, false, []uint64{shadowPackBytes}},
+		{"large", 4 * largeArenaBytes, largeArenaBytes, false, []uint64{largeArenaBytes}},
+		{"retry", 4 * largeArenaBytes, largeArenaBytes, true, []uint64{largeArenaBytes, shadowPackBytes}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dev := &geometryBudgetDevice{Device: null.New(null.Config{}), rejectLarge: tc.reject}
+			defer dev.Close()
+			r := &Renderer{dev: dev, cfg: Config{VRAMBudget: tc.room}}
+			r.limits.MaxBufferSize = tc.limit
+			var a meshArena
+			ok := a.init(r, "test", sharedUnit)
+			if ok != (len(tc.want) > 0) || !slices.Equal(dev.sizes, tc.want) {
+				t.Fatalf("created %v, attempts %v, want %v", ok, dev.sizes, tc.want)
+			}
+			if ok && (len(a.free) != 1 || a.free[0].size != uint32(tc.want[len(tc.want)-1])/sharedUnit) {
+				t.Fatalf("free ranges %+v", a.free)
+			}
+		})
+	}
+}

@@ -227,8 +227,8 @@ type Config struct {
 	VirtualSunShadows bool
 	// GPUShadowCulling compacts large caster batches on the GPU before each
 	// shadow layer. On Vulkan, virtual pages can also compact small rigid
-	// draws using up to 32 MiB for positions and another 32 MiB for shared
-	// vertices with full attributes, including camera draws. Enabling
+	// draws using two 32 or 64 MiB buffers, subject to VRAM headroom.
+	// Camera draws reuse the buffer with full vertex attributes. Enabling
 	// GPUShadowInvalidation uses the separate conditional page path.
 	GPUShadowCulling bool
 	// GPUShadowInvalidation lets compute decide which maps and pages to

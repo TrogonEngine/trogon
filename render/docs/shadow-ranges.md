@@ -48,12 +48,15 @@ The renderer retains each mesh's original buffers for readback, custom
 shaders and passes with their own indirect addressing. With virtual pages,
 GPU shadow culling, hardware scissoring, counted multi-draw and indirect
 first instance support, two independent allocations can reduce rebindings.
-Each is created on demand, subject to available streaming headroom.
+Each is created on demand. The base allocation is 32 MiB. A device that
+supports 64 MiB buffers can use 64 MiB for an allocation when at least
+256 MiB of streaming headroom remains. If the larger request fails the
+renderer retries at 32 MiB. Neither allocation grows during rendering.
 
-* A 32 MiB buffer stores positions and indices for rigid shadow casters.
+* The first buffer stores positions and indices for rigid shadow casters.
   The compact payload limit is 2 MiB per mesh. Meshes with per-block
   bounds skip this copy.
-* A second 32 MiB buffer stores full vertices and indices for payloads
+* The second buffer stores full vertices and indices for payloads
   up to 16 MiB. Each allocation starts at a multiple of 192 bytes, so
   both 48-byte and 64-byte layouts can select a signed base vertex.
   Depth, opaque, surface decal and shadow draws can reuse the bindings.

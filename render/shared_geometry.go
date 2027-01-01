@@ -10,8 +10,9 @@ import (
 // select a vertex by its signed base index without rebinding the buffer.
 // Keep the original buffers for readback, custom shaders and other passes.
 const (
-	sharedUnit    = 4 * meshVertexStride
-	fullMeshLimit = shadowPackBytes / 2
+	sharedUnit      = 4 * meshVertexStride
+	fullMeshLimit   = 16 << 20
+	largeArenaBytes = 2 * shadowPackBytes
 )
 
 type meshArena struct {
@@ -24,16 +25,31 @@ func (s *meshArena) init(r *Renderer, label string, unit uint32) bool {
 	if s.geometry != 0 {
 		return true
 	}
-	if s.failed || r.StreamingHeadroom() < shadowPackBytes {
+	if s.failed {
 		return false
 	}
-	id, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: label, Size: shadowPackBytes, Usage: gfx.BufferVertex | gfx.BufferIndex | gfx.BufferCopyDst, Tag: gfx.MemMesh})
+	room := r.StreamingHeadroom()
+	if room < shadowPackBytes {
+		return false
+	}
+	// Keep at least three quarters of the reported room available to
+	// textures and targets when growing beyond the compact budget.
+	size := uint64(shadowPackBytes)
+	if r.limits.MaxBufferSize >= largeArenaBytes && room >= 4*largeArenaBytes {
+		size = largeArenaBytes
+	}
+	desc := gfx.BufferDesc{Label: label, Size: size, Usage: gfx.BufferVertex | gfx.BufferIndex | gfx.BufferCopyDst, Tag: gfx.MemMesh}
+	id, err := r.dev.CreateBuffer(&desc)
+	if err != nil && desc.Size > shadowPackBytes {
+		desc.Size = shadowPackBytes
+		id, err = r.dev.CreateBuffer(&desc)
+	}
 	if err != nil {
 		s.failed = true
 		return false
 	}
 	s.geometry = id
-	s.free = []shadowMeshRange{{size: shadowPackBytes / unit}}
+	s.free = []shadowMeshRange{{size: uint32(desc.Size) / unit}}
 	return true
 }
 
