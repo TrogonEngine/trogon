@@ -74,8 +74,9 @@ type casterBinding struct {
 // selection is needed again for another page of the same view.
 type preparedCaster struct {
 	casterBinding
-	mesh  *mesh
-	glass bool
+	mesh         *mesh
+	glass        bool
+	customVertex bool
 }
 
 type casterStream struct {

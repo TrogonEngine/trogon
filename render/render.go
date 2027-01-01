@@ -227,7 +227,8 @@ type Config struct {
 	VirtualSunShadows bool
 	// GPUShadowCulling compacts large caster batches on the GPU before each
 	// shadow layer. On Vulkan, virtual pages can also compact small rigid
-	// draws using a shared geometry buffer of up to 32 MiB. Enabling
+	// draws using two 32 or 64 MiB buffers, subject to VRAM headroom.
+	// Camera draws reuse the buffer with full vertex attributes. Enabling
 	// GPUShadowInvalidation uses the separate conditional page path.
 	GPUShadowCulling bool
 	// GPUShadowInvalidation lets compute decide which maps and pages to
@@ -345,6 +346,7 @@ type Config struct {
 
 type mesh struct {
 	packed      shadowMeshRange
+	shared      shadowMeshRange
 	ranges      []shadowBox
 	sheet       *sheetMapping
 	deformation *DeformationStream
@@ -1323,6 +1325,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 		return fmt.Errorf("%w: mesh %x", gfx.ErrInvalidHandle, uint64(id))
 	}
 	r.packedShadows.remove(m.packed)
+	r.packedShadows.full.remove(m.shared)
 	vb, ib, rays, shapes := m.vbuf, m.ibuf, m.rayVerts, m.morphs
 	m.deformation.free(r)
 	m.cloth.free(r)
@@ -1488,8 +1491,15 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if probe != nil {
 		probe(p.Frame, "throttle")
 	}
-	if err := r.throttle(); err != nil {
-		return err
+	// Vulkan stages uploads in queue order. While the oldest frame
+	// finishes, build the next command list without submitting it.
+	// A one-frame limit explicitly requests serial execution.
+	waitOnSubmit := r.cfg.FramesInFlight > 1 && len(r.inflight) >= r.cfg.FramesInFlight &&
+		r.dev.Caps().Backend == gfx.BackendVulkan
+	if !waitOnSubmit {
+		if err := r.throttle(); err != nil {
+			return err
+		}
 	}
 	if probe != nil {
 		probe(p.Frame, "encode")
@@ -1874,7 +1884,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if probe != nil {
 		probe(p.Frame, "submit")
 	}
-	idx, err := r.submitFrame()
+	idx, err := r.submitFrame(waitOnSubmit)
 	if probe != nil {
 		probe(p.Frame, "submitted")
 	}

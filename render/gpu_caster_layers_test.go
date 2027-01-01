@@ -94,6 +94,22 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 			}
 		}
 	}
+	// Full layouts retain independent material state. Include a visible
+	// instance in each list and compare against the per-layer path.
+	if counted {
+		for _, desc := range []gfx.MaterialDesc{
+			{Wind: gfx.WindBend{Sway: .12}, Params: gfx.MaterialParams{BaseColor: white, Roughness: 1}},
+			{Alpha: gfx.AlphaMask, Params: gfx.MaterialParams{BaseColor: white, AlphaCutoff: .5, Roughness: 1}},
+		} {
+			mat, err := s.r.CreateMaterial(&desc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 4 {
+				p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(shapes.CubeMesh()), Material: mat, Color: white, Transform: mgl32.Translate3D(500, 6, 0)})
+			}
+		}
+	}
 	largeStart := len(p.Instances)
 	mesh := s.mesh(shapes.CubeMesh())
 	for range gpuCasterMinBatch {
@@ -108,7 +124,9 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 		if counted {
 			// Exercise a small caster in the last group independently of the
 			// first one. Missing the tail must differ from the serial image.
-			p.Instances[largeStart-1].Transform = mgl32.Translate3D(-x, 6, -.4).Mul4(mgl32.Scale3D(.24, .12, .22))
+			p.Instances[largeStart-1].Transform = mgl32.Translate3D(x, 6, -.4).Mul4(mgl32.Scale3D(.14, .12, .18))
+			p.Instances[largeStart-5].Transform = mgl32.Translate3D(-x, 6, 0).Mul4(mgl32.Scale3D(.1, .15, .1))
+			p.Instances[largeStart-9].Transform = mgl32.Translate3D(-x, 6, -.4).Mul4(mgl32.Scale3D(.24, .12, .22))
 			p.Instances[largeStart].Transform = mgl32.Translate3D(-x, 6, .4).Mul4(mgl32.Scale3D(.25, .2, .15))
 		}
 		s.r.gpuCasters.layers.failed = false
@@ -121,7 +139,7 @@ func testVulkanCasterLayers(t *testing.T, counted bool) {
 			if len(s.r.packedShadows.large) != 1 || s.r.packedShadows.large[0].baseVertex == 0 {
 				t.Fatalf("large batch missing from packed geometry: %v", s.r.packedShadows.large)
 			}
-			if st := s.r.GPUShadowStats(); st.PackedCandidates != 811 || st.PackedGroups != 4 {
+			if st := s.r.GPUShadowStats(); st.PackedCandidates != 819 || st.PackedGroups != 6 || len(s.r.packedShadows.bindings) != 2 {
 				t.Fatalf("counted path inactive: %+v", st)
 			}
 		}

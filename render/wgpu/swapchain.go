@@ -9,10 +9,14 @@ import (
 // window's Vulkan acquire semaphore. Uploads, readbacks and offscreen
 // previews can all submit between acquisition and the first window pass.
 func (d *Device) submitBuffer(cb *gw.CommandBuffer, surface bool) (uint64, error) {
+	return d.submitBuffers(surface, cb)
+}
+
+func (d *Device) submitBuffers(surface bool, cb ...*gw.CommandBuffer) (uint64, error) {
 	if d.adopted && d.caps.Backend == gfx.BackendVulkan && !surface {
-		return submitOffscreen(d.queue, cb)
+		return submitOffscreen(d.queue, cb...)
 	}
-	return d.queue.Submit(cb)
+	return d.queue.Submit(cb...)
 }
 
 // GPU submissions run serially on the render thread. Suppression is scoped
@@ -20,10 +24,10 @@ func (d *Device) submitBuffer(cb *gw.CommandBuffer, surface bool) (uint64, error
 func submitOffscreen(q interface {
 	SetSwapchainSuppressed(bool)
 	Submit(...*gw.CommandBuffer) (uint64, error)
-}, cb *gw.CommandBuffer) (uint64, error) {
+}, cb ...*gw.CommandBuffer) (uint64, error) {
 	q.SetSwapchainSuppressed(true)
 	defer q.SetSwapchainSuppressed(false)
-	return q.Submit(cb)
+	return q.Submit(cb...)
 }
 
 func (d *Device) usesSurface(c gfx.ColorAttachment) bool {
