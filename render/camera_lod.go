@@ -119,6 +119,13 @@ func (g *cameraLevels) reserve(r *Renderer, p *gfx.FramePacket) bool {
 }
 
 func (s *residentInstances) lodEligible(r *Renderer, p *gfx.FramePacket, m *mesh, mat *material) bool {
+	// When a caster uses camera-selected GPU levels, a moving view must
+	// invalidate every cached shadow page. In adaptive mode keep per-caster
+	// level changes visible to the page cache. Visibility stays on the GPU.
+	if s.shadowLights && !mat.noCast && !r.cfg.GPUInstances && r.cfg.GPUShadowCulling &&
+		!r.cfg.GPUShadowInvalidation && !r.cfg.NoShadowCache && (r.cfg.VirtualShadows || r.cfg.VirtualSunShadows) {
+		return false
+	}
 	if !s.allowLOD || len(m.levels) < 2 || m.dynamic || mat.blend || !mat.rigid {
 		return false
 	}
