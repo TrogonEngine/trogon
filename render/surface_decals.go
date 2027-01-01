@@ -357,15 +357,14 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 		selected := receives(b.first)
 		run := b
 		if s.restricted != 0 {
+			// Compacted draws cannot be sliced. Per-instance LOD
+			// commands can advance alongside the receiver runs.
+			if run.cameraSlot&cameraLODFlag == 0 {
+				run.cameraSlot = 0
+			}
 			run.count = 1
 			for run.count < b.count && receives(b.first+run.count) == selected {
 				run.count++
-			}
-			// A complete run can use the GPU's compacted draw. Splitting it
-			// invalidates the compacted slot for both this prefix and all
-			// remaining runs. LOD commands address original slots individually.
-			if run.count < b.count && b.cameraSlot&cameraLODFlag == 0 {
-				run.cameraSlot, b.cameraSlot = 0, 0
 			}
 		}
 		// draws returns the key of the run's pipeline with a variant of lit.

@@ -527,8 +527,8 @@ func TestSurfaceDecalProbe(t *testing.T) {
 	}
 }
 
-// A compacted camera draw owns a complete batch. A filter that agrees
-// across the batch can keep it. Neither half of a split can reuse it.
+// Filtered receivers need original instance order even if all agree.
+// Depth may still use the compacted camera command in every case.
 func TestSurfaceDecalCameraCompaction(t *testing.T) {
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("set GOD3_GFX_BACKEND=vulkan")
@@ -580,11 +580,11 @@ func TestSurfaceDecalCameraCompaction(t *testing.T) {
 	yes, accepted := draw(DecalFilter{Receiver: func(int, gfx.Instance) bool { return true }})
 	no, excluded := draw(DecalFilter{Receiver: func(int, gfx.Instance) bool { return false }})
 	mixed, split := draw(DecalFilter{Receiver: func(_ int, i gfx.Instance) bool { return i.MotionID == 0 }})
-	if full == 0 || accepted != full || excluded != full || split != full-1 {
+	if full == 0 || accepted != full-1 || excluded != full-1 || split != full-1 {
 		t.Fatalf("camera draws unfiltered %d, accepted %d, excluded %d, split %d", full, accepted, excluded, split)
 	}
 	if !bytes.Equal(yes.Pix, ref.Pix) || yes.NRGBAAt(36, 24) == no.NRGBAAt(36, 24) ||
 		mixed.NRGBAAt(12, 24) != yes.NRGBAAt(12, 24) || mixed.NRGBAAt(36, 24) != no.NRGBAAt(36, 24) {
-		t.Fatal("filtered compacted draw changed receiver pixels")
+		t.Fatal("filtered draw changed receiver pixels")
 	}
 }
