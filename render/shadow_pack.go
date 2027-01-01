@@ -13,7 +13,7 @@ import (
 const (
 	shadowPositionStride = 3 * 4
 	shadowPackBytes      = 32 << 20
-	shadowPackLimit      = 512 << 10
+	shadowPackLimit      = 2 << 20
 	packedLanes          = 256
 	packedExtraBlocks    = 4096
 )
@@ -24,10 +24,16 @@ type shadowMeshRange struct {
 }
 
 type shadowPack struct {
+	byMaterial map[sharedShadowKey]int
+	lists      []sharedShadowList
+	bindings   []casterBinding
+	meshArena
+	full      meshArena
 	enabled   bool
-	geometry  gfx.BufferID
-	free      []shadowMeshRange
-	remaining []int
+	remaining []shadowRemainder
+	cpuCount  int
+	cpuBounds []float32
+	cpuMask   []byte
 	pipe      gfx.PipelineID
 	positions []byte
 	records   []gpuCasterBlock
@@ -36,20 +42,7 @@ type shadowPack struct {
 }
 
 func (s *shadowPack) init(r *Renderer) bool {
-	if s.geometry != 0 {
-		return true
-	}
-	if r.StreamingHeadroom() < shadowPackBytes {
-		return false
-	}
-	id, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: "shadow.packed.mesh", Size: shadowPackBytes, Usage: gfx.BufferIndex | gfx.BufferVertex | gfx.BufferCopyDst, Tag: gfx.MemMesh})
-	if err != nil {
-		s.enabled = false
-		return false
-	}
-	s.geometry = id
-	s.free = []shadowMeshRange{{size: shadowPackBytes / shadowPositionStride}}
-	return true
+	return s.meshArena.init(r, "shadow.packed.mesh", shadowPositionStride)
 }
 
 // Additional uploads are restricted to synchronous mesh publication. Keep
@@ -63,64 +56,36 @@ func (s *shadowPack) add(r *Renderer, u *MeshUpload, m *mesh) {
 		stride = extraStride
 	}
 	v, i := u.vertices, u.indices
-	if len(v) == 0 || len(v)%stride != 0 || len(i) == 0 {
+	if len(v) == 0 || len(v)%stride != 0 || len(i) == 0 || len(i)%4 != 0 {
 		return
 	}
-	n := len(v) / stride * shadowPositionStride
-	if n > shadowPackLimit || len(i) > shadowPackLimit-n || !s.init(r) {
-		return
+	// Favor the compact path under a tight memory budget. Large meshes with
+	// per-range culling only need the full layout.
+	if len(m.ranges) == 0 {
+		m.packed = s.addPositions(r, v, i, stride)
 	}
-	size := uint32((n + len(i) + shadowPositionStride - 1) / shadowPositionStride)
-	for j, f := range s.free {
-		if size > f.size {
-			continue
-		}
-		// Both rigid layouts start with three float32 position components.
-		// Copy their bits once at publication, with no unpacking per frame.
-		s.positions = slices.Grow(s.positions[:0], n)[:n]
-		for at := 0; at < n; at += shadowPositionStride {
-			copy(s.positions[at:at+shadowPositionStride], v[:shadowPositionStride])
-			v = v[stride:]
-		}
-		offset := uint64(f.start) * shadowPositionStride
-		if r.dev.WriteBuffer(s.geometry, offset, s.positions) != nil || r.dev.WriteBuffer(s.geometry, offset+uint64(n), i) != nil {
-			return
-		}
-		m.packed = shadowMeshRange{start: f.start, size: size, firstIndex: uint32(offset+uint64(n)) / 4}
-		f.start += size
-		f.size -= size
-		if f.size == 0 {
-			s.free = slices.Delete(s.free, j, j+1)
-		} else {
-			s.free[j] = f
-		}
-		return
+	if len(v) <= fullMeshLimit && len(i) <= fullMeshLimit-len(v) && s.full.init(r, "mesh.shared", sharedUnit) {
+		m.shared = s.full.upload(r, v, i, sharedUnit)
 	}
 }
 
-// Ordered queue writes to a reclaimed range follow all previous submissions,
-// just like updates of the shared instance buffer.
-func (s *shadowPack) remove(f shadowMeshRange) {
-	if f.size == 0 {
-		return
+func (s *shadowPack) addPositions(r *Renderer, v, i []byte, stride int) shadowMeshRange {
+	n := len(v) / stride * shadowPositionStride
+	if n > shadowPackLimit || len(i) > shadowPackLimit-n || !s.init(r) {
+		return shadowMeshRange{}
 	}
-	f.firstIndex = 0
-	j := 0
-	for j < len(s.free) && s.free[j].start < f.start {
-		j++
+	s.positions = slices.Grow(s.positions[:0], n)[:n]
+	for at := 0; at < n; at += shadowPositionStride {
+		copy(s.positions[at:at+shadowPositionStride], v[:shadowPositionStride])
+		v = v[stride:]
 	}
-	if j < len(s.free) && f.start+f.size == s.free[j].start {
-		f.size += s.free[j].size
-		s.free = slices.Delete(s.free, j, j+1)
-	}
-	if j > 0 && s.free[j-1].start+s.free[j-1].size == f.start {
-		s.free[j-1].size += f.size
-		return
-	}
-	s.free = slices.Insert(s.free, j, f)
+	return s.meshArena.upload(r, s.positions, i, shadowPositionStride)
 }
 
 func (s *shadowPack) close(r *Renderer) {
+	if s.full.geometry != 0 {
+		r.Defer(s.full.geometry.Resource())
+	}
 	if s.geometry != 0 {
 		r.Defer(s.geometry.Resource())
 	}
@@ -155,16 +120,27 @@ func (s *shadowPack) prepare(r *Renderer) uint32 {
 	}
 	s.pipe = pipe
 	s.remaining = s.remaining[:0]
+	s.cpuCount, s.cpuBounds = 0, s.cpuBounds[:0]
 	s.records = s.records[:0]
 	s.large = s.large[:0]
+	clear(s.byMaterial)
+	s.lists = s.lists[:0]
 	for i, b := range r.depthBatches {
-		if b.cameraSlot != 0 || b.fading || b.morphed || b.count == 0 || (r.shadowRanges.active && r.shadowRanges.draws[i].Count != 0) {
-			s.remaining = append(s.remaining, i)
+		// Camera compaction has its own buffer. Only per-instance LOD changes
+		// the geometry that this independent shadow job must draw.
+		if b.cameraSlot&cameraLODFlag != 0 || b.fading || b.morphed || b.count == 0 || (r.shadowRanges.active && r.shadowRanges.draws[i].Count != 0) {
+			s.keep(i, b)
 			continue
 		}
 		mat, m, ok := r.batchObjects(b)
-		if !ok || mat.noCast || mat.margin != 0 || mat.glass != nil || m.packed.size == 0 || mat.casterKey(false) != shadowKey(false) {
-			s.remaining = append(s.remaining, i)
+		if !ok || mat.noCast {
+			continue
+		}
+		if s.collect(i, b, mat, m) {
+			continue
+		}
+		if mat.margin != 0 || mat.glass != nil || m.packed.size == 0 || mat.casterKey(false) != shadowKey(false) {
+			s.keep(i, b)
 			continue
 		}
 		index := batchRange(b, m)
@@ -174,19 +150,13 @@ func (s *shadowPack) prepare(r *Renderer) uint32 {
 			continue
 		}
 		if b.count >= casterLanes {
-			s.remaining = append(s.remaining, i)
+			s.keep(i, b)
 			continue
 		}
 		if int(b.count) > room-len(s.records) {
 			return 0
 		}
-		for slot := b.first; slot < b.first+b.count; slot++ {
-			bound := r.spheres[r.order[slot]]
-			s.records = append(s.records, gpuCasterBlock{
-				Span: [4]uint32{math.Float32bits(bound[0]), math.Float32bits(bound[1]), math.Float32bits(bound[2]), math.Float32bits(bound[3])},
-				Draw: [4]uint32{index.Count + b.extraIndices, first, m.packed.start, slot},
-			})
-		}
+		s.appendRecords(r, b, index.Count+b.extraIndices, first, m.packed.start)
 	}
 	n := uint32(len(s.records))
 	groups := (n + packedLanes - 1) / packedLanes
@@ -202,7 +172,18 @@ func (s *shadowPack) prepare(r *Renderer) uint32 {
 	}
 	// Reserve a private copy of the large jobs. Per-layer fallbacks
 	// still use the original mesh buffers and their unmodified ranges.
-	return size + stream.active
+	s.materialLists(r, uint32(room)-stream.active)
+	return uint32(len(s.headers)+len(s.records)) + stream.active
+}
+
+func (s *shadowPack) appendRecords(r *Renderer, b batch, count, first, base uint32) {
+	for slot := b.first; slot < b.first+b.count; slot++ {
+		bound := r.spheres[r.order[slot]]
+		s.records = append(s.records, gpuCasterBlock{
+			Span: [4]uint32{math.Float32bits(bound[0]), math.Float32bits(bound[1]), math.Float32bits(bound[2]), math.Float32bits(bound[3])},
+			Draw: [4]uint32{count, first, base, slot},
+		})
+	}
 }
 
 func (s *shadowPack) upload(r *Renderer) error {
@@ -244,11 +225,23 @@ func (s *shadowPack) draw(r *Renderer, layer int) {
 	c.SetVertexBuffer(0, s.geometry, 0)
 	c.SetIndexBuffer(s.geometry, gfx.IndexUint32, 0)
 	c.SetVertexBuffer(1, r.instBuf, 0)
-	for _, h := range s.headers {
+	regular := len(s.headers) - len(s.bindings)
+	for _, h := range s.headers[:regular] {
 		c.MultiDrawIndexedIndirectCount(g.args, uint64(row+h.Span[2])*casterDrawBytes, h.Span[1])
 	}
 	if len(s.large) != 0 {
 		c.SetVertexBuffer(1, g.out, 0)
 		c.MultiDrawIndexedIndirect(g.args, uint64(row+g.extra)*casterDrawBytes, uint32(len(s.large)))
+	}
+	if len(s.bindings) > 0 {
+		c.SetVertexBuffer(0, s.full.geometry, 0)
+		c.SetIndexBuffer(s.full.geometry, gfx.IndexUint32, 0)
+		c.SetVertexBuffer(1, r.instBuf, 0)
+		for i, b := range s.bindings {
+			h := s.headers[regular+i]
+			c.SetPipeline(b.pipe)
+			c.SetBindGroup(2, b.group)
+			c.MultiDrawIndexedIndirectCount(g.args, uint64(row+h.Span[2])*casterDrawBytes, h.Span[1])
+		}
 	}
 }

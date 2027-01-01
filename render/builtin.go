@@ -112,7 +112,7 @@ func batchRange(b batch, m *mesh) gfx.IndexRange {
 // reach is zero for the sun. skip is the channels the light is not in.
 func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu, glass bool, layer int) {
 	planes := casterPlanes(vp)
-	mask := r.casterMask(&planes, gpu)
+	var mask []byte
 	clip := !r.shadowScissor && (r.cfg.VirtualShadows && reach[3] > 0 || r.cfg.VirtualSunShadows && reach[3] == 0)
 	var bindings []preparedCaster
 	if layer >= 0 { // Probe captures run outside shadowPass.Encode.
@@ -127,11 +127,14 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 	if packed {
 		r.packedShadows.draw(r, layer)
 		count = len(r.packedShadows.remaining)
+		mask = r.packedShadows.directMask(r, &planes)
+	} else {
+		mask = r.casterMask(&planes, gpu)
 	}
 	for j := 0; j < count; j++ {
 		bi := j
 		if packed {
-			bi = r.packedShadows.remaining[j]
+			bi = r.packedShadows.remaining[j].batch
 		}
 		b := r.depthBatches[bi]
 		var prepared preparedCaster
@@ -154,6 +157,7 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 				continue
 			}
 			prepared.mesh, prepared.group = msh, m.group
+			prepared.customVertex = m.customVertex
 			// The solid built-in vertex shader only needs wind and grass
 			// displacement. With neither, share one neutral material.
 			if key.Shader == shadowShader && m.margin == 0 {
@@ -178,11 +182,15 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 				limit = 0 // an instance in a gap may be one to leave out
 			}
 
+			maskFirst := b.first
+			if packed {
+				maskFirst = r.packedShadows.remaining[j].maskFirst
+			}
 			for k := uint32(0); k < b.count; k++ {
 				slot := b.first + k
-				if mask != nil && mask[slot/8]&(1<<(slot%8)) == 0 {
+				if pos := maskFirst + k; mask != nil && mask[pos/8]&(1<<(pos%8)) == 0 {
 					// Preserve gap merging even across an entirely rejected group.
-					if slot%8 == 0 && mask[slot/8] == 0 && b.count-k >= 8 {
+					if pos%8 == 0 && mask[pos/8] == 0 && b.count-k >= 8 {
 						k += 7
 						gap += 8
 					} else {
@@ -220,16 +228,29 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 			bound = binding
 		}
 		r.bindShape(b, msh)
-		if vertices != msh.vbuf {
-			c.SetVertexBuffer(0, msh.vbuf, 0)
-			vertices = msh.vbuf
+		vb, ib, firstIndex, baseVertex := r.geometry(msh)
+		// Resident LOD and compacted streams own their argument layout.
+		if prepared.customVertex || indirect || b.cameraSlot&cameraLODFlag != 0 {
+			vb, ib, firstIndex, baseVertex = msh.vbuf, msh.ibuf, 0, 0
+		}
+		if vertices != vb {
+			c.SetVertexBuffer(0, vb, 0)
+			vertices = vb
 		}
 		if g := &r.shadowRanges; g.active && layer >= 0 && g.draws[bi].Count > 0 {
-			instances, indices = 0, 0
 			span := g.draws[bi]
-			c.SetVertexBuffer(1, r.instBuf, uint64(b.first)*instanceStride)
-			c.SetIndexBuffer(msh.ibuf, gfx.IndexUint32, 0)
-			c.MultiDrawIndexedIndirect(g.args, uint64(g.rows[layer]+span.First)*casterDrawBytes, span.Count)
+			if msh.shared.size == 0 {
+				c.SetVertexBuffer(1, r.instBuf, uint64(b.first)*instanceStride)
+				instances = 0
+			} else if instances != r.instBuf {
+				c.SetVertexBuffer(1, r.instBuf, 0)
+				instances = r.instBuf
+			}
+			if indices != ib {
+				c.SetIndexBuffer(ib, gfx.IndexUint32, 0)
+				indices = ib
+			}
+			g.draw(c, g.rows[layer], span)
 			continue
 		}
 		if indirect {
@@ -251,9 +272,14 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 		}
 		if len(runs) > 1 {
 			if first, ok := r.compactCasters(submitted); ok {
-				instances, indices = 0, 0
-				b.first, b.count = first, submitted
-				r.drawRange(b, msh, r.casters.buf)
+				instances = 0
+				c.SetVertexBuffer(1, r.casters.buf, uint64(first)*instanceStride)
+				if indices != ib {
+					c.SetIndexBuffer(ib, gfx.IndexUint32, 0)
+					indices = ib
+				}
+				span := batchRange(b, msh)
+				c.DrawIndexed(span.Count+b.extraIndices, submitted, firstIndex+span.First, baseVertex, 0)
 				continue
 			}
 		}
@@ -263,13 +289,13 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 			c.SetVertexBuffer(1, r.instBuf, 0)
 			instances = r.instBuf
 		}
-		if indices != msh.ibuf {
-			c.SetIndexBuffer(msh.ibuf, gfx.IndexUint32, 0)
-			indices = msh.ibuf
+		if indices != ib {
+			c.SetIndexBuffer(ib, gfx.IndexUint32, 0)
+			indices = ib
 		}
 		span := batchRange(b, msh)
 		for _, run := range runs {
-			c.DrawIndexed(span.Count+b.extraIndices, run.count, span.First, 0, run.first)
+			c.DrawIndexed(span.Count+b.extraIndices, run.count, firstIndex+span.First, baseVertex, run.first)
 		}
 	}
 }
@@ -754,10 +780,9 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 			}
 		}
 		if r.decals.surface.count > 0 && r.decals.surface.receives(m) {
-			if err := r.drawSurface(ctx, b, m, msh, lit); err != nil {
+			if err := r.drawSurface(ctx, b, m, msh, lit, &buffers); err != nil {
 				return err
 			}
-			buffers = cameraBindings{}
 			bound = 0
 			continue
 		}

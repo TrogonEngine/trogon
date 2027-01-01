@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"image"
 	"math"
 	"os"
 	"testing"
@@ -523,5 +524,67 @@ func TestSurfaceDecalProbe(t *testing.T) {
 	t.Logf("before %d, painted %d, excluded %d", before, after, excluded)
 	if int(after) < int(before)+60 || excluded != before {
 		t.Fatal("the capture has the wrong decals")
+	}
+}
+
+// Filtered receivers need original instance order even if all agree.
+// Depth may still use the compacted camera command in every case.
+func TestSurfaceDecalCameraCompaction(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("set GOD3_GFX_BACKEND=vulkan")
+	}
+	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff, GPUInstances: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.28, -1, .1}, Color: white.Vec3()}
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 10, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.45, 1, .1)
+	material := func(c mgl32.Vec4) gfx.MaterialID {
+		id, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: c, Roughness: 1}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	floor := gfx.Instance{Mesh: s.mesh(solid()), Material: material(white), Color: white,
+		Transform: mgl32.Translate3D(-2, -1, -2).Mul4(mgl32.Scale3D(2, 1, 4))}
+	s.p.Instances = make([]gfx.Instance, gpuCasterMinBatch+1)
+	for i := range s.p.Instances {
+		s.p.Instances[i] = floor
+		s.p.Instances[i].Transform[12] = 100
+	}
+	s.p.Instances[0] = floor
+	last := &s.p.Instances[len(s.p.Instances)-1]
+	last.Transform[12], last.MotionID = 0, 1
+	if err := s.r.SetSurfaceDecals(func(gfx.Decal) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	s.p.Decals = []gfx.Decal{{Transform: mgl32.HomogRotate3DX(-math.Pi / 2).Mul4(mgl32.Scale3D(5, 5, .2)), Color: white, Material: material(mgl32.Vec4{1, 0, 0, 1})}}
+	draw := func(filter DecalFilter) (*image.NRGBA, int) {
+		t.Helper()
+		if err := s.r.SetDecalFilter(filter); err != nil {
+			t.Fatal(err)
+		}
+		frame := s.draw()
+		if s.r.GPUInstanceStats().Candidates != uint32(len(s.p.Instances)) {
+			t.Fatal("camera compaction inactive")
+		}
+		n := 0
+		for _, c := range s.r.cmds.Cmds {
+			if c.Op == gfx.OpDrawIndexedIndirect && c.ID == uint64(s.r.resident.stream.args) {
+				n++
+			}
+		}
+		return frame, n
+	}
+	ref, full := draw(DecalFilter{})
+	yes, accepted := draw(DecalFilter{Receiver: func(int, gfx.Instance) bool { return true }})
+	no, excluded := draw(DecalFilter{Receiver: func(int, gfx.Instance) bool { return false }})
+	mixed, split := draw(DecalFilter{Receiver: func(_ int, i gfx.Instance) bool { return i.MotionID == 0 }})
+	if full == 0 || accepted != full-1 || excluded != full-1 || split != full-1 {
+		t.Fatalf("camera draws unfiltered %d, accepted %d, excluded %d, split %d", full, accepted, excluded, split)
+	}
+	if !bytes.Equal(yes.Pix, ref.Pix) || yes.NRGBAAt(36, 24) == no.NRGBAAt(36, 24) ||
+		mixed.NRGBAAt(12, 24) != yes.NRGBAAt(12, 24) || mixed.NRGBAAt(36, 24) != no.NRGBAAt(36, 24) {
+		t.Fatal("filtered draw changed receiver pixels")
 	}
 }

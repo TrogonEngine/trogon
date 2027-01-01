@@ -3,6 +3,8 @@ package window
 import (
 	"testing"
 	"time"
+
+	"github.com/trogonengine/trogon/core"
 )
 
 func TestMaxFPSAtRunTime(t *testing.T) {
@@ -84,5 +86,26 @@ func TestBrowserFrameResumeAndRateChange(t *testing.T) {
 	}
 	if !b.ready(now, 60) || !b.ready(now, 0) || !b.ready(now, 30) {
 		t.Fatal("new rate inherited an old deadline")
+	}
+}
+
+func TestDrawLimiterProbe(t *testing.T) {
+	p := NewPlugin(Config{})
+	limit := core.NewFrameLimiter(0)
+	app := core.NewApp()
+	calls := 0
+	p.SetDrawLimiterProbe(func(start, end time.Time) {
+		if start.IsZero() || end.Before(start) {
+			t.Fatalf("invalid limiter span %v to %v", start, end)
+		}
+		calls++
+	})
+	if d := waitForLimit(app, limit, nil, p.drawLimiterProbe); d != 0 || calls != 1 {
+		t.Fatalf("empty limiter wait: duration %v, observations %d", d, calls)
+	}
+	p.SetDrawLimiterProbe(nil)
+	waitForLimit(app, limit, nil, p.drawLimiterProbe)
+	if calls != 1 {
+		t.Fatal("observer survived removal")
 	}
 }

@@ -204,8 +204,9 @@ type Stats struct {
 // Plugin provides [platform.CapWindow] and [gfx.CapSurface], and drives the
 // App's frames ([Plugin.Drive]).
 type Plugin struct {
-	prepareSurface func() (bool, error)
-	pen            stylus
+	prepareSurface   func() (bool, error)
+	drawLimiterProbe func(start, end time.Time)
+	pen              stylus
 	core.BasePlugin
 	cfg Config
 	log *slog.Logger
@@ -335,6 +336,13 @@ func NewPlugin(cfg Config) *Plugin {
 // ready. The next update starts the simulation with a zero delta.
 func (p *Plugin) SetSurfacePreparation(draw func() (ready bool, err error)) {
 	p.prepareSurface = draw
+}
+
+// SetDrawLimiterProbe observes the time inside the frame limiter before
+// presentation, including any scheduling delays. Install it before Drive.
+// A nil callback disables observation. It never runs for update-side pacing.
+func (p *Plugin) SetDrawLimiterProbe(observer func(start, end time.Time)) {
+	p.drawLimiterProbe = observer
 }
 
 // SetMaxFPS changes [Config.MaxFPS] from the next frame on. Zero or less
@@ -796,7 +804,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 		limitBeforePresent = limit != nil && p.limitAtDraw(first)
 		if limit != nil && !limitBeforePresent {
-			interval.Limiter += waitForLimit(app, limit, pacing)
+			interval.Limiter += waitForLimit(app, limit, pacing, nil)
 			now = time.Now()
 		}
 		if err := ctx.Err(); err != nil {
@@ -990,7 +998,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 		p.dc = nil
 		if err == nil && limitBeforePresent {
-			interval.Limiter += waitForLimit(app, limit, pacing)
+			interval.Limiter += waitForLimit(app, limit, pacing, p.drawLimiterProbe)
 		}
 		w, h := dc.SurfaceSize()
 		p.count(func(s *Stats) {
@@ -1057,18 +1065,22 @@ func (p *Plugin) ClipboardWrite(s string) error { return p.gp.ClipboardWrite(s) 
 
 // The limiter can run on either side of presentation. Charge the wait
 // to the next clock interval, and skip timestamp reads without a recorder.
-func waitForLimit(app *core.App, limit *core.FrameLimiter, pacing perf.PacingRecorder) time.Duration {
+func waitForLimit(app *core.App, limit *core.FrameLimiter, pacing perf.PacingRecorder, probe func(time.Time, time.Time)) time.Duration {
 	app.OnFrameSlack(limit.Target(), limit.Slack())
-	if pacing == nil {
+	if pacing == nil && probe == nil {
 		limit.Wait()
 		return 0
 	}
 	before, start := limit.Waits(), time.Now()
 	limit.Wait()
+	end := time.Now()
+	if probe != nil {
+		probe(start, end)
+	}
 	if limit.Waits() == before {
 		return 0
 	}
-	return time.Since(start)
+	return end.Sub(start)
 }
 
 func (c Config) onDemand() bool { return c.NeedsDraw != nil || c.RedrawOnChange }

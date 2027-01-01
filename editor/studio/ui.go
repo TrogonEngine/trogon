@@ -397,7 +397,7 @@ func (e *studio) target() target {
 }
 
 // paintAt draws the overlay of a window of size logical points into out
-// pixels, in a new layer or as the GPU UI's next frame. It also lays out the
+// pixels, in the CPU layer or as the GPU UI's next frame. It also lays out the
 // buttons. The 3D viewport stays transparent.
 func (e *studio) paintAt(size, out image.Point) {
 	if g := e.componentGesture(); g != nil && (size != g.size || out != g.out || !e.fieldCurrent(g)) {
@@ -413,6 +413,12 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.lastOutput = out
 	if e.gpu != nil {
 		e.gpu.size, e.gpu.ops, e.gpu.top = out, e.gpu.ops[:0], 0
+	} else if e.layer != nil && e.layer.Rect.Size() == out {
+		// The viewport and any closed popups must become transparent again.
+		// DrawOverlayRegion caches by image identity, so repainting in place
+		// also needs to invalidate the entire cached texture.
+		clear(e.layer.Pix)
+		e.changed = e.layer.Rect
 	} else {
 		e.layer = image.NewRGBA(image.Rectangle{Max: out})
 	}

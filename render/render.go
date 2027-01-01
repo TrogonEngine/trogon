@@ -227,7 +227,8 @@ type Config struct {
 	VirtualSunShadows bool
 	// GPUShadowCulling compacts large caster batches on the GPU before each
 	// shadow layer. On Vulkan, virtual pages can also compact small rigid
-	// draws using a shared geometry buffer of up to 32 MiB. Enabling
+	// draws using two 32 or 64 MiB buffers, subject to VRAM headroom.
+	// Camera draws reuse the buffer with full vertex attributes. Enabling
 	// GPUShadowInvalidation uses the separate conditional page path.
 	GPUShadowCulling bool
 	// GPUShadowInvalidation lets compute decide which maps and pages to
@@ -345,6 +346,7 @@ type Config struct {
 
 type mesh struct {
 	packed      shadowMeshRange
+	shared      shadowMeshRange
 	ranges      []shadowBox
 	sheet       *sheetMapping
 	deformation *DeformationStream
@@ -1323,6 +1325,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 		return fmt.Errorf("%w: mesh %x", gfx.ErrInvalidHandle, uint64(id))
 	}
 	r.packedShadows.remove(m.packed)
+	r.packedShadows.full.remove(m.shared)
 	vb, ib, rays, shapes := m.vbuf, m.ibuf, m.rayVerts, m.morphs
 	m.deformation.free(r)
 	m.cloth.free(r)
@@ -1488,8 +1491,15 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if probe != nil {
 		probe(p.Frame, "throttle")
 	}
-	if err := r.throttle(); err != nil {
-		return err
+	// Vulkan stages uploads in queue order. While the oldest frame
+	// finishes, build the next command list without submitting it.
+	// A one-frame limit explicitly requests serial execution.
+	waitOnSubmit := r.cfg.FramesInFlight > 1 && len(r.inflight) >= r.cfg.FramesInFlight &&
+		r.dev.Caps().Backend == gfx.BackendVulkan
+	if !waitOnSubmit {
+		if err := r.throttle(); err != nil {
+			return err
+		}
 	}
 	if probe != nil {
 		probe(p.Frame, "encode")
@@ -1874,7 +1884,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if probe != nil {
 		probe(p.Frame, "submit")
 	}
-	idx, err := r.submitFrame()
+	idx, err := r.submitFrame(waitOnSubmit)
 	if probe != nil {
 		probe(p.Frame, "submitted")
 	}
@@ -2242,14 +2252,13 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 			uploads.add(offset, offset+instanceStride)
 		}
 		if j == batchEnd {
-			// Counting sort leaves each group's exclusive end in rank. A
+			// The sort records the exclusive end of each group. A
 			// single group skips sorting and covers the whole instance list.
 			batchEnd = len(r.order)
 			if layout.active {
 				batchEnd = layout.ends[len(r.batches)]
 			} else if len(r.draws.groups) > 1 {
-				group := uint32(r.draws.keys[len(r.batches)].tail)
-				batchEnd = int(r.draws.rank[group])
+				batchEnd = r.draws.groupEnd(len(r.batches))
 			}
 			r.batches = append(r.batches, batch{shadowOnly: split && r.shadowOnly[i], mesh: in.Mesh, material: in.Material, submesh: in.Submesh, lod: r.instLOD[i],
 				mirrored: r.mirror[i], morphed: shape != 0, first: uint32(j), count: uint32(batchEnd - j), job: -1})
@@ -2362,9 +2371,7 @@ type drawGroups struct {
 	lookup map[groupKey]int32 // meshes with more than chainLimit groups
 	next   []int32            // the next group of the same mesh, or -1
 	of     []int32            // the group of each added instance
-	rank   []int32            // group number -> count, then start, then exclusive end
-	keys   []groupKey         // the groups, then in sorted order
-	sorted []int32            // scratch for the placed instances
+	groupOrder
 }
 
 func (d *drawGroups) reset() {
@@ -2434,42 +2441,6 @@ func (d *drawGroups) repeat(n int) {
 	for i := k; i < len(d.of); i++ {
 		d.of[i] = g
 	}
-}
-
-// sort reorders order, which holds the instances added in increasing
-// packet index, by group and then packet index: a stable counting sort
-// on the groups' sorted ranks.
-func (d *drawGroups) sort(order []int32) {
-	ng := len(d.groups)
-	if ng < 2 {
-		return
-	}
-	d.keys = slices.Grow(d.keys[:0], ng)
-	for g, k := range d.groups {
-		k.tail |= uint64(g)
-		d.keys = append(d.keys, k)
-	}
-	slices.SortFunc(d.keys, compareGroupKeys)
-	// rank[g] becomes the first place of group g in the sorted order.
-	d.rank = slices.Grow(d.rank[:0], ng)[:ng]
-	clear(d.rank)
-	for _, g := range d.of {
-		d.rank[g]++
-	}
-	at := int32(0)
-	for _, k := range d.keys {
-		g := uint32(k.tail)
-		n := d.rank[g]
-		d.rank[g] = at
-		at += n
-	}
-	d.sorted = slices.Grow(d.sorted[:0], len(order))[:len(order)]
-	for j, i := range order {
-		g := d.of[j]
-		d.sorted[d.rank[g]] = i
-		d.rank[g]++
-	}
-	copy(order, d.sorted)
 }
 
 // probeFor returns 1 + the index of the first placed probe whose box holds

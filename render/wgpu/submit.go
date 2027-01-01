@@ -3,6 +3,7 @@ package wgpu
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/gogpu/gputypes"
@@ -35,9 +36,8 @@ type reusablePasses interface {
 	BeginReusableComputePass(*gw.ComputePassDescriptor) (*gw.ComputePassEncoder, error)
 }
 
-// Submit implements [gfx.Device]. It translates l into one command buffer
-// and submits it. Handles are resolved under the device lock, which is held
-// for the whole translation.
+// Submit implements [gfx.Device]. Resource arenas stay locked from handle
+// resolution through the single, ordered queue submission.
 func (d *Device) Submit(l *gfx.CommandList) (gfx.SubmissionIndex, error) {
 	return d.submit(l, nil)
 }
@@ -60,9 +60,119 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 	if d.closed {
 		return 0, gfx.ErrClosed
 	}
+	var buffers [2]*gw.CommandBuffer
+	n := 1
+	var err error
+	if split := d.splitPasses(l, queries); split != 0 {
+		n = 2
+		buffers, err = d.recordPair(l, split)
+	} else {
+		buffers[0], err = d.records[0].encode(d, l, queries, 0, len(l.Cmds))
+	}
+
+	// The GPU queue inserts resource transitions between buffers in argument
+	// order. One submit owns the acquire semaphore and one completion index
+	// retires both buffers, independent of which encoder finished first.
+	var idx uint64
+	if err == nil {
+		idx, err = d.submitBuffers(d.records[n-1].surface, buffers[:n]...)
+		if err != nil {
+			err = fmt.Errorf("wgpu: submit: %w", err)
+		}
+	}
+	if err != nil {
+		// Finished but unsubmitted buffers still own references and encoders.
+		for _, cb := range buffers[:n] {
+			if cb != nil {
+				cb.Release()
+			}
+		}
+		return 0, err
+	}
+	for i, cb := range buffers[:n] {
+		d.cbs = append(d.cbs, inflightCB{cb, gfx.SubmissionIndex(idx)})
+		d.stats.DriverCalls += d.records[i].calls
+		d.stats.Skipped += d.records[i].skipped
+		d.stats.Draws += d.records[i].draws
+	}
+	d.stats.Submits++
+	d.stats.Commands += uint64(len(l.Cmds))
+	return gfx.SubmissionIndex(idx), nil
+}
+
+// splitPasses keeps each pass intact. A single long pass, native callbacks,
+// timestamp queries and small lists use the original serial path. Keep
+// every use of the borrowed surface together on the submitting goroutine.
+func (d *Device) splitPasses(l *gfx.CommandList, queries passQueries) int {
+	const minCommands = 2048
+	if len(l.Cmds) < minCommands || d.caps.Backend != gfx.BackendVulkan ||
+		queries != nil || len(l.NativePasses) != 0 || runtime.GOMAXPROCS(0) < 2 {
+		return 0
+	}
+	// Aim for half of the commands, allowing an uneven division for large
+	// passes. Leave at least a quarter of the list to each encoder.
+	mid, margin := len(l.Cmds)/2, len(l.Cmds)/4
+	split := 0
+	for i := 0; i < len(l.Cmds)-margin; i++ {
+		c := &l.Cmds[i]
+		if c.Op == gfx.OpBeginPass && uint64(c.Index) < uint64(len(l.Passes)) && d.usesSurface(l.Passes[c.Index].Color) {
+			break
+		}
+		if c.Op != gfx.OpEndPass || i+1 < margin {
+			continue
+		}
+		if i+1 >= mid {
+			if split == 0 || i+1-mid < mid-split {
+				return i + 1
+			}
+			break
+		}
+		split = i + 1
+	}
+	return split
+}
+
+type recordRequest struct {
+	list *gfx.CommandList
+	cut  int
+}
+type recordedPrefix struct {
+	buffer *gw.CommandBuffer
+	err    error
+}
+type passWorker struct {
+	jobs chan recordRequest
+	done chan recordedPrefix
+}
+
+func (d *Device) recordPrefix() {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	for job := range d.worker.jobs {
+		cb, err := d.records[0].encode(d, job.list, nil, 0, job.cut)
+		d.worker.done <- recordedPrefix{cb, err}
+	}
+	close(d.worker.done)
+}
+
+func (d *Device) recordPair(l *gfx.CommandList, split int) ([2]*gw.CommandBuffer, error) {
+	if d.worker.jobs == nil {
+		d.worker = passWorker{make(chan recordRequest, 1), make(chan recordedPrefix, 1)}
+		go d.recordPrefix()
+	}
+	d.worker.jobs <- recordRequest{l, split}
+	last, err := d.records[1].encode(d, l, nil, split, len(l.Cmds))
+	first := <-d.worker.done
+	if first.err != nil {
+		err = first.err
+	}
+	return [2]*gw.CommandBuffer{first.buffer, last}, err
+}
+
+func (rec *recording) encode(d *Device, l *gfx.CommandList, queries passQueries, lo, hi int) (*gw.CommandBuffer, error) {
 	enc, err := d.dev.CreateCommandEncoder(nil)
 	if err != nil {
-		return 0, fmt.Errorf("wgpu: command encoder: %w", err)
+		return nil, fmt.Errorf("wgpu: command encoder: %w", err)
 	}
 	var reuse reusablePasses
 	if reuseNativePasses {
@@ -72,7 +182,7 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 	var pass *gw.RenderPassEncoder
 	var extent gfx.ScissorRect
 	var cpass *gw.ComputePassEncoder
-	fail := func(i int, err error) (gfx.SubmissionIndex, error) {
+	fail := func(i int, err error) (*gw.CommandBuffer, error) {
 		if pass != nil {
 			_ = pass.End()
 		}
@@ -80,11 +190,11 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 			_ = cpass.End()
 		}
 		enc.DiscardEncoding()
-		return 0, fmt.Errorf("wgpu: command %d (%s): %w", i, l.Cmds[i].Op, err)
+		return nil, fmt.Errorf("wgpu: command %d (%s): %w", i, l.Cmds[i].Op, err)
 	}
 	calls, skipped, draws := uint64(0), uint64(0), uint64(0)
-	st := &d.state
-	for i := range l.Cmds {
+	st := &rec.state
+	for i := lo; i < hi; i++ {
 		c := &l.Cmds[i]
 		if c.Op == gfx.OpNativeCompute {
 			if pass != nil || cpass != nil || uint64(c.Index) >= uint64(len(l.NativePasses)) {
@@ -197,19 +307,19 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 				return fail(i, fmt.Errorf("pass index %d out of range", c.Index))
 			}
 			surface = surface || d.usesSurface(l.Passes[c.Index].Color)
-			if err := d.fillPassDesc(&l.Passes[c.Index], &extent); err != nil {
+			if err := rec.fillPassDesc(d, &l.Passes[c.Index], &extent); err != nil {
 				return fail(i, err)
 			}
 			if queries != nil {
-				queries.beginRender(&d.passDesc)
+				queries.beginRender(&rec.passDesc)
 			}
 			if reuse != nil {
-				pass, err = reuse.BeginReusableRenderPass(&d.passDesc)
+				pass, err = reuse.BeginReusableRenderPass(&rec.passDesc)
 			} else {
-				pass, err = enc.BeginRenderPass(&d.passDesc)
+				pass, err = enc.BeginRenderPass(&rec.passDesc)
 			}
 			if queries != nil {
-				queries.endRender(&d.passDesc)
+				queries.endRender(&rec.passDesc)
 			}
 			if err != nil {
 				pass = nil
@@ -357,32 +467,23 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 	if cpass != nil {
 		_ = cpass.End()
 		enc.DiscardEncoding()
-		return 0, fmt.Errorf("wgpu: command list ends inside a compute pass")
+		return nil, fmt.Errorf("wgpu: command list ends inside a compute pass")
 	}
 	if pass != nil {
 		_ = pass.End()
 		enc.DiscardEncoding()
-		return 0, fmt.Errorf("wgpu: command list ends inside a pass")
+		return nil, fmt.Errorf("wgpu: command list ends inside a pass")
 	}
 	if queries != nil {
 		queries.resolve(enc)
 	}
 	cb, err := enc.Finish()
 	if err != nil {
-		return 0, fmt.Errorf("wgpu: finish: %w", err)
+		return nil, fmt.Errorf("wgpu: finish: %w", err)
 	}
-	idx, err := d.submitBuffer(cb, surface)
-	if err != nil {
-		d.dev.FreeCommandBuffer(cb)
-		return 0, fmt.Errorf("wgpu: submit: %w", err)
-	}
-	d.cbs = append(d.cbs, inflightCB{cb, gfx.SubmissionIndex(idx)})
-	d.stats.Submits++
-	d.stats.Commands += uint64(len(l.Cmds))
-	d.stats.DriverCalls += calls
-	d.stats.Skipped += skipped
-	d.stats.Draws += draws
-	return gfx.SubmissionIndex(idx), nil
+	rec.surface = surface
+	rec.calls, rec.skipped, rec.draws = calls, skipped, draws
+	return cb, nil
 }
 
 // SupportsPassScissor implements gfx.ScissorDevice.
@@ -390,17 +491,17 @@ func (d *Device) SupportsPassScissor() bool { return d.caps.Backend == gfx.Backe
 
 // fillPassDesc writes p into the reused pass descriptor. A pass with no
 // colour target is depth-only.
-func (d *Device) fillPassDesc(p *gfx.RenderPassDesc, extent *gfx.ScissorRect) error {
+func (rec *recording) fillPassDesc(d *Device, p *gfx.RenderPassDesc, extent *gfx.ScissorRect) error {
 	extent.Width, extent.Height = ^uint32(0), ^uint32(0)
-	d.passDesc.Label = p.Label
-	d.passDesc.ColorAttachments = d.colorAtt[:0]
-	d.passDesc.ShadingRate = nil
+	rec.passDesc.Label = p.Label
+	rec.passDesc.ColorAttachments = rec.colorAtt[:0]
+	rec.passDesc.ShadingRate = nil
 	if p.ShadingRate != 0 {
 		rates, ok := d.textures.Get(core.Handle[textureObj](p.ShadingRate))
 		if !ok {
 			return d.invalid(p.ShadingRate.Resource())
 		}
-		d.passDesc.ShadingRate = rates.view
+		rec.passDesc.ShadingRate = rates.view
 	}
 	if (p.Width == 0) != (p.Height == 0) {
 		return fmt.Errorf("wgpu: pass %q has a drawn area of %dx%d", p.Label, p.Width, p.Height)
@@ -442,7 +543,7 @@ func (d *Device) fillPassDesc(p *gfx.RenderPassDesc, extent *gfx.ScissorRect) er
 			load = gputypes.LoadOpLoad
 		}
 		c := p.Color.Clear
-		d.colorAtt[0] = gw.RenderPassColorAttachment{View: view, LoadOp: load, StoreOp: gputypes.StoreOpStore,
+		rec.colorAtt[0] = gw.RenderPassColorAttachment{View: view, LoadOp: load, StoreOp: gputypes.StoreOpStore,
 			ClearValue: gputypes.Color{R: c.R, G: c.G, B: c.B, A: c.A}}
 		if p.Color.Resolve != 0 {
 			dst, ok := d.textures.Get(core.Handle[textureObj](p.Color.Resolve))
@@ -452,15 +553,15 @@ func (d *Device) fillPassDesc(p *gfx.RenderPassDesc, extent *gfx.ScissorRect) er
 			if ct.samples < 2 || dst.samples > 1 || ct.format != dst.format || ct.w != dst.w || ct.h != dst.h {
 				return fmt.Errorf("wgpu: incompatible resolve from %q to %q", ct.label, dst.label)
 			}
-			if d.colorAtt[0].ResolveTarget, err = d.attachment(dst, 0, 0); err != nil {
+			if rec.colorAtt[0].ResolveTarget, err = d.attachment(dst, 0, 0); err != nil {
 				return err
 			}
 		}
-		d.passDesc.ColorAttachments = d.colorAtt[:1]
+		rec.passDesc.ColorAttachments = rec.colorAtt[:1]
 	} else if !p.HasDepth {
 		return fmt.Errorf("wgpu: pass %q has no colour and no depth target", p.Label)
 	}
-	d.passDesc.DepthStencilAttachment = nil
+	rec.passDesc.DepthStencilAttachment = nil
 	if p.HasDepth {
 		dt, ok := d.textures.Get(core.Handle[textureObj](p.Depth.Target))
 		if !ok {
@@ -480,9 +581,9 @@ func (d *Device) fillPassDesc(p *gfx.RenderPassDesc, extent *gfx.ScissorRect) er
 		if p.Depth.Load == gfx.LoadKeep {
 			dl = gputypes.LoadOpLoad
 		}
-		d.depthAtt = gw.RenderPassDepthStencilAttachment{View: view, DepthLoadOp: dl,
+		rec.depthAtt = gw.RenderPassDepthStencilAttachment{View: view, DepthLoadOp: dl,
 			DepthStoreOp: gputypes.StoreOpStore, DepthClearValue: p.Depth.Clear}
-		d.passDesc.DepthStencilAttachment = &d.depthAtt
+		rec.passDesc.DepthStencilAttachment = &rec.depthAtt
 	}
 	return nil
 }

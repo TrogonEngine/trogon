@@ -46,7 +46,9 @@ func TestMapPass(t *testing.T) {
 	s := a.s
 	out := image.Pt(251, 161)
 	s.paintAt(a.size, out)
-	want := s.layer
+	// The next paint reuses the CPU layer. Snapshot the reference first.
+	want := image.NewRGBA(s.layer.Rect)
+	copy(want.Pix, s.layer.Pix)
 	if err := s.mapLayer.open(r, gfx.FormatRGBA8Unorm); err != nil {
 		t.Fatal(err)
 	}
