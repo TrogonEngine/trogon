@@ -31,7 +31,7 @@ const sdkVersion = "v0.1.0-alpha.1"
 func fixture(t *testing.T, version, mod string) string {
 	t.Helper()
 	root := t.TempDir()
-	for name, data := range map[string]string{"VERSION": version, "go.mod": mod} {
+	for name, data := range map[string]string{"VERSION": version, "go.mod": mod, "TROGON_GO_VERSION": "go1.27.5-trogon13\n"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +48,7 @@ func TestMatrix(t *testing.T) {
 	if err := json.Unmarshal(output.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.SDK != sdkVersion || got.Go != "1.27" || got.Toolchain != "go1.27.1" {
+	if got.SDK != sdkVersion || got.Go != "1.27" || got.Toolchain != "go1.27.5-trogon13" {
 		t.Fatalf("invalid SDK identity: %+v", got)
 	}
 	want := []pin{
@@ -81,6 +81,18 @@ func TestInvalid(t *testing.T) {
 		}
 		if err := run([]string{"-root", fixture(t, sdkVersion, mod)}, io.Discard); err == nil {
 			t.Errorf("accepted %q -> %q", edit.from, edit.to)
+		}
+	}
+}
+
+func TestRejectWrongCompiler(t *testing.T) {
+	root := fixture(t, sdkVersion, sdkMod)
+	for _, pin := range []string{"", "go1.27.1", "go1.26.5-trogon13", "go1.27.5-trogon", "go1.27.5-trogondev"} {
+		if err := os.WriteFile(filepath.Join(root, "TROGON_GO_VERSION"), []byte(pin), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := run([]string{"-root", root}, io.Discard); err == nil {
+			t.Errorf("accepted compiler %q", pin)
 		}
 	}
 }
