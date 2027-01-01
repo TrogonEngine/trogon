@@ -1491,8 +1491,15 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if probe != nil {
 		probe(p.Frame, "throttle")
 	}
-	if err := r.throttle(); err != nil {
-		return err
+	// Vulkan stages uploads in queue order. While the oldest frame
+	// finishes, build the next command list without submitting it.
+	// A one-frame limit explicitly requests serial execution.
+	waitOnSubmit := r.cfg.FramesInFlight > 1 && len(r.inflight) >= r.cfg.FramesInFlight &&
+		r.dev.Caps().Backend == gfx.BackendVulkan
+	if !waitOnSubmit {
+		if err := r.throttle(); err != nil {
+			return err
+		}
 	}
 	if probe != nil {
 		probe(p.Frame, "encode")
@@ -1877,7 +1884,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if probe != nil {
 		probe(p.Frame, "submit")
 	}
-	idx, err := r.submitFrame()
+	idx, err := r.submitFrame(waitOnSubmit)
 	if probe != nil {
 		probe(p.Frame, "submitted")
 	}
