@@ -581,3 +581,101 @@ func TestResidentCameraLODProbePatch(t *testing.T) {
 	}
 	matchSceneRepack(t, r, s)
 }
+
+// A GPU-selected caster range can change on a camera move without a CPU
+// batch change. Keep the choice local to casters whose pages can be reused.
+func TestAdaptiveShadowLODEligibility(t *testing.T) {
+	base := Config{AdaptiveInstances: true, VirtualShadows: true, GPUShadowCulling: true}
+	for _, tc := range []struct {
+		name    string
+		change  func(*Config)
+		wantGPU bool
+	}{
+		{"cached local pages", nil, false},
+		{"cached sun pages", func(c *Config) { c.VirtualShadows, c.VirtualSunShadows = false, true }, false},
+		{"explicit GPU levels", func(c *Config) { c.GPUInstances = true }, true},
+		{"uncached", func(c *Config) { c.NoShadowCache = true }, true},
+		{"GPU page invalidation", func(c *Config) { c.GPUShadowInvalidation = true }, true},
+		{"ordinary shadows", func(c *Config) { c.VirtualShadows = false }, true},
+		{"camera only", func(c *Config) { c.GPUShadowCulling = false }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &Renderer{cfg: base}
+			if tc.change != nil {
+				tc.change(&r.cfg)
+			}
+			m := &mesh{levels: make([]meshLevel, 2)}
+			mat := &material{rigid: true}
+			s := residentInstances{allowLOD: true, shadowLights: true}
+			if got := s.lodEligible(r, nil, m, mat); got != tc.wantGPU {
+				t.Fatalf("caster GPU levels = %v, want %v", got, tc.wantGPU)
+			}
+			mat.noCast = true
+			if !s.lodEligible(r, nil, m, mat) {
+				t.Fatal("non-caster lost GPU levels")
+			}
+			s.shadowLights, mat.noCast = false, false
+			if !s.lodEligible(r, nil, m, mat) {
+				t.Fatal("unshadowed view lost GPU levels")
+			}
+		})
+	}
+}
+
+// Keep a shadow caster above the camera. Its offscreen shadow must survive
+// camera motion and move between two disjoint local lights.
+func TestVulkanAdaptiveShadowLOD(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("set GOD3_GFX_BACKEND=vulkan")
+	}
+	run := func(adaptive bool) [][]byte {
+		s := newStage(t, 128, 128, Config{VirtualShadows: true, AdaptiveInstances: adaptive,
+			GPUShadowCulling: true, AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+		p := s.p
+		white := mgl32.Vec4{1, 1, 1, 1}
+		cube := s.mesh(shapes.CubeMesh())
+		caster := s.mesh(cameraLodMesh())
+		p.Instances = []gfx.Instance{
+			{Mesh: cube, Color: white, Transform: mgl32.Translate3D(0, -.1, 0).Mul4(mgl32.Scale3D(3, .1, 3))},
+			{Mesh: caster, Color: white, Transform: mgl32.Translate3D(-1.45, 6, 0).Mul4(mgl32.Scale3D(.13, .13, .13))},
+		}
+		// Include the floor in the batch limit. One extra instance would
+		// select the serial shadow fallback before testing page reuse.
+		for range casterBatchLimit - 1 {
+			p.Instances = append(p.Instances, gfx.Instance{Mesh: cube, Color: white, Transform: mgl32.Translate3D(500, 6, 0)})
+		}
+		for _, x := range []float32{-1.45, 1.45} {
+			p.Lights = append(p.Lights, gfx.Light{Type: gfx.LightSpot, Position: mgl32.Vec3{x, 8, 0},
+				Direction: mgl32.Vec3{0, -1, 0}, Outer: .19, Color: white.Vec3(), Intensity: 80, Range: 16, Shadows: true, Radius: -1})
+		}
+		var images [][]byte
+		for i, x := range []float32{0, .01, .01, 0} {
+			p.Frame++
+			p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{x, 5, 0}, mgl32.Vec3{x, 0, 0}, mgl32.Vec3{0, 0, -1})
+			if i == 2 {
+				p.Instances[1].Transform[12] = 1.45
+			}
+			images = append(images, bytes.Clone(s.draw().Pix))
+			if adaptive && s.r.GPUInstanceStats().Dispatches == 0 {
+				t.Fatal("camera visibility disabled")
+			}
+			st := s.r.ShadowCacheStats()
+			if (i == 1 || i == 3) && (st.Rendered != 0 || st.Reused == 0) {
+				t.Fatalf("camera move %d invalidated pages: %+v", i, st)
+			}
+			if i == 2 && (st.Rendered == 0 || s.r.GPUShadowStats().Dispatches != 1) {
+				t.Fatalf("moving caster: %+v %+v", st, s.r.GPUShadowStats())
+			}
+		}
+		return images
+	}
+	want, got := run(false), run(true)
+	if bytes.Equal(want[1], want[2]) {
+		t.Fatal("reference shadow did not move")
+	}
+	for i := range want {
+		if !bytes.Equal(want[i], got[i]) {
+			t.Fatalf("adaptive shadows differ on frame %d", i)
+		}
+	}
+}
