@@ -207,7 +207,7 @@ func (b *Bench) Compare(ctx context.Context, current *Graph, p *Proposal) (*Comp
 
 // evaluate runs every cell of g's region for one seed on fresh cells.
 func (b *Bench) evaluate(ctx context.Context, plan *procedural.Plan, g *Graph, seed uint64) (*run, error) {
-	cells, err := plan.Cells(seed, g.Cell, g.Region.layout())
+	cells, err := plan.Cells(seed, g.Cell, g.Region.Bounds())
 	if err != nil {
 		return nil, err
 	}

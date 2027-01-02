@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 )
 
 // Limits on a proposal.
@@ -31,9 +32,9 @@ type Edit struct {
 
 // Set gives a constant node a new value of the same type.
 type Set struct {
-	Node   string `json:"node"`
-	Scalar *int64 `json:"scalar,omitzero"`
-	Bounds *Box   `json:"bounds,omitzero"`
+	Node   string         `json:"node"`
+	Scalar *int64         `json:"scalar,omitzero"`
+	Bounds *graphfile.Box `json:"bounds,omitzero"`
 }
 
 // Connect feeds Pin of the op node Node from the node From.
@@ -101,9 +102,9 @@ func Propose(e Edit, current *Graph) (*Proposal, error) {
 		case (s.Scalar == nil) == (s.Bounds == nil):
 			return nil, reject(Malformed, "give exactly one of scalar and bounds", s.Node)
 		case (s.Scalar != nil) != (n.Scalar != nil):
-			return nil, reject(Malformed, fmt.Sprintf("value type differs from the constant's %s", n.value().Type), s.Node)
+			return nil, reject(Malformed, fmt.Sprintf("value type differs from the constant's %s", n.Value().Type), s.Node)
 		}
-		was := n.valueString()
+		was := valueString(n)
 		if s.Scalar != nil {
 			v := *s.Scalar
 			n.Scalar = &v
@@ -111,7 +112,7 @@ func Propose(e Edit, current *Graph) (*Proposal, error) {
 			b := *s.Bounds
 			n.Bounds = &b
 		}
-		if now := n.valueString(); now != was {
+		if now := valueString(n); now != was {
 			changes = append(changes, fmt.Sprintf("set %s: %s -> %s", n.ID, was, now))
 		}
 	}
