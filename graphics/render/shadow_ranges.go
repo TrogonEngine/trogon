@@ -48,11 +48,13 @@ type shadowRanges struct {
 	input, args               gfx.BufferID
 	data                      []byte
 	draws                     []gfx.IndexRange
+	boxes                     []shadowBox
 	rows                      [maxShadowProjections]uint32
 	camera                    [maxRangeModels]cameraRange
 	cameraCount               int
 	resident                  [maxRangeModels]gfx.MeshID
 	supported, active, failed bool
+	direct                    bool
 	counted                   bool
 }
 
@@ -173,12 +175,30 @@ func (g *shadowRanges) init(r *Renderer) error {
 	return err
 }
 
+// Keep the entire interval between the first and last visible blocks.
+// Internal gaps cost triangles but never add draws or change index order.
+func trimShadowSpan(boxes []shadowBox, planes *casterFrustum, span gfx.IndexRange) gfx.IndexRange {
+	first, end := 0, len(boxes)
+	for first < end && !boxes[first].intersects(planes) {
+		first++
+	}
+	if first == end {
+		return gfx.IndexRange{}
+	}
+	for end > first+1 && !boxes[end-1].intersects(planes) {
+		end--
+	}
+	offset := uint32(first * shadowRangeIndices)
+	return gfx.IndexRange{First: span.First + offset, Count: min(span.Count, uint32(end*shadowRangeIndices)) - offset}
+}
+
 func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets) {
 	g.active = false
 	g.cameraCount = 0
+	g.boxes = g.boxes[:0]
 	// One buffer for this submission. Other views, probes and GPU
 	// conditional pages continue to use their regular caster path.
-	if !g.supported || g.failed || len(ctx.Packet.Views) != 1 || r.cfg.NoInstanceCulling {
+	if (!g.supported && !g.direct) || g.failed || len(ctx.Packet.Views) != 1 || r.cfg.NoInstanceCulling {
 		return
 	}
 	var n int
@@ -198,7 +218,7 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 	for k := range t.moon.cascades {
 		add(moonStart + k)
 	}
-	if n < 6 {
+	if n == 0 || (!g.direct && n < 6) {
 		return
 	}
 	g.draws = slices.Grow(g.draws[:0], len(r.depthBatches))[:len(r.depthBatches)]
@@ -224,6 +244,19 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 		}
 		transform := &ctx.Packet.Instances[r.order[b.first]].Transform
 		if _, _, rigid := r.RigidBounds(b.mesh); !rigid || !affineShadow(transform) {
+			continue
+		}
+		if g.direct {
+			// One CPU transform per block, reused across every shadow page.
+			// Leave displaced geometry and combined submeshes untouched.
+			if mat.margin != 0 || b.extraIndices != 0 {
+				continue
+			}
+			g.draws[i] = gfx.IndexRange{First: uint32(count), Count: uint32(len(m.ranges))}
+			for _, local := range m.ranges {
+				g.boxes = append(g.boxes, transformShadowBox(transform, local.center, local.half))
+			}
+			count += len(m.ranges)
 			continue
 		}
 		if g.data == nil {
@@ -257,7 +290,7 @@ func (g *shadowRanges) prepare(r *Renderer, ctx *gfx.PassContext, t *viewTargets
 			stride++
 		}
 	}
-	if count < 64 {
+	if g.direct || count < 64 {
 		return
 	}
 	if g.group == 0 {

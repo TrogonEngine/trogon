@@ -697,6 +697,8 @@ func New(dev gfx.Device, cfg Config) (*Renderer, error) {
 	r.packedShadows.enabled = (cfg.VirtualShadows || cfg.VirtualSunShadows) && !cfg.GPUShadowInvalidation && r.shadowScissor &&
 		r.gpuCasterSupported(instanceStride) && r.limits.MaxUniformBufferBindingSize >= gpuCasterLayersSize &&
 		caps.Features.Has(gfx.FeatureMultiDrawIndirect|gfx.FeatureMultiDrawIndirectCount|gfx.FeatureIndirectFirstInstance) && caps.Limits.MaxBufferSize >= shadowPackBytes && r.supportsCasterBatch()
+	r.shadowRanges.direct = (cfg.VirtualShadows || cfg.VirtualSunShadows) && !cfg.NoInstanceCulling &&
+		!cfg.GPUShadowInvalidation && caps.Backend == gfx.BackendVulkan && !caps.Features.Has(gfx.FeatureMultiDrawIndirect)
 	r.shadowRanges.supported = cfg.VirtualShadows && !cfg.NoInstanceCulling && !cfg.GPUShadowInvalidation &&
 		caps.Backend == gfx.BackendVulkan && caps.Features.Has(gfx.FeatureMultiDrawIndirect) &&
 		r.limits.MaxStorageBuffersPerShaderStage >= 2 && r.cullLimit() >= rangeArgsBytes &&
@@ -1221,7 +1223,7 @@ func (u *MeshUpload) publish(staticGeometry bool, rays *gfx.MeshData) (gfx.MeshI
 		}
 	}
 	msh.dynamic = !staticGeometry
-	if staticGeometry && r.shadowRanges.supported && len(m.Indices) >= 3*16000 && len(m.Indices) <= maxShadowRanges*shadowRangeIndices && len(m.Submeshes) == 0 && len(msh.levels) == 0 && msh.morphs == nil && msh.joints == 0 {
+	if staticGeometry && (r.shadowRanges.supported || r.shadowRanges.direct) && len(m.Indices) >= 3*16000 && len(m.Indices) <= maxShadowRanges*shadowRangeIndices && len(m.Submeshes) == 0 && len(msh.levels) == 0 && msh.morphs == nil && msh.joints == 0 {
 		msh.ranges = shadowRangeBounds(m)
 	}
 	if msh.extra {
