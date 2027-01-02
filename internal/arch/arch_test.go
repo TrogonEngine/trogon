@@ -434,8 +434,8 @@ func checkArchitecture(pkgs []archPackage) []string {
 						"; contracts/ may import only the standard library, core/, contracts/ and "+mathglPath)
 				}
 			case under(rel, "plugins"):
-				// Host callbacks, driver examples and the mixer adapter use the public device API.
-				if imp == audioDrivers && (rel == "plugins/audio/gogpu" || rel == "plugins/audio/drivers/host" || under(rel, "plugins/audio/drivers/examples")) {
+				// Host callbacks and the mixer adapter use the public device API.
+				if imp == audioDrivers && (rel == "plugins/audio/gogpu" || rel == "plugins/audio/drivers/host") {
 					continue
 				}
 				// A package's external tests (package x_test) import x itself,
