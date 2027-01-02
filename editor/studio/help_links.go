@@ -10,11 +10,11 @@ import (
 	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
-// manualSite holds the docs of every repository. It is built from their
-// Markdown files: docs/a_b.md of this one becomes editor/a-b/ there.
+// manualSite publishes editor/GUIDE.md at getting-started/ and
+// editor/docs/a_b.md at a-b/.
 const manualSite = "https://trogonengine.github.io/docs/editor/"
 
-// A manualPage is a file of docs/ without .md, and the anchor of a heading.
+// A manualPage names a published page and the anchor of a heading.
 type manualPage struct{ file, heading string }
 
 func (m manualPage) address() string {
