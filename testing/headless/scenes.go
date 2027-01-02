@@ -438,6 +438,8 @@ func textureScene(r *render.Renderer, w, h uint32, rgba8 bool) (*gfx.FramePacket
 	}
 	bumpy, err := r.CreateMaterial(&gfx.MaterialDesc{Label: "bumpy", Params: gfx.MaterialParams{
 		BaseColor: mgl32.Vec4{0.8, 0.8, 0.8, 1}, Roughness: 0.5},
+		// An explicit BC5 decode loses the format hint used to reconstruct Z.
+		NormalXY: rgba8,
 		Textures: gfx.MaterialTextures{Normal: normal, Occlusion: occl}})
 	if err != nil {
 		return nil, err
