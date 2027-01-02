@@ -4,8 +4,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/trogonengine/trogon/plugin"
-	"github.com/trogonengine/trogon/plugin/trail"
+	"github.com/trogonengine/trogon/content/plugin"
+	"github.com/trogonengine/trogon/content/plugin/trail"
 )
 
 // Edit this value and save to rebuild this worker during play.

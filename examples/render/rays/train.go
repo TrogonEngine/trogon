@@ -16,11 +16,11 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/weather"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/pathdenoise"
-	"github.com/trogonengine/trogon/render/shapes"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/lighting/pathdenoise"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
 )
 
 // The network for LightTracing.Neural is trained on random rooms, never on

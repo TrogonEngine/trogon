@@ -25,17 +25,17 @@ async function run() {
   }
   const layers = process.argv[4]
   if(layers) {
-    files.set('/ferris.poses',join(__dirname,'../../scene3d/testdata/ferris.poses'))
-    files.set('/ferris.json',join(__dirname,'../../scene3d/testdata/ferris.json'))
-    files.set('/octopus.poses',join(__dirname,'../../scene3d/testdata/octopus.poses'))
-    files.set('/pinwheels.poses',join(__dirname,'../../scene3d/testdata/pinwheels.poses'))
-    files.set('/kettle.poses',join(__dirname,'../../scene3d/testdata/kettle.poses'))
-    files.set('/lanterns.poses',join(__dirname,'../../scene3d/testdata/lanterns.poses'))
-    files.set('/ray.poses',join(__dirname,'../../scene3d/testdata/ray.poses'))
-    files.set('/flight.poses',join(__dirname,'../../scene3d/testdata/flight.poses'))
-    files.set('/bloom.poses',join(__dirname,'../../scene3d/testdata/bloom.poses'))
-    files.set('/koi.fbx',join(__dirname,'../../scene3d/testdata/koi.fbx'))
-    files.set('/koi.json',join(__dirname,'../../scene3d/testdata/koi.json'))
+    files.set('/ferris.poses',join(__dirname,'../../graphics/scene3d/testdata/ferris.poses'))
+    files.set('/ferris.json',join(__dirname,'../../graphics/scene3d/testdata/ferris.json'))
+    files.set('/octopus.poses',join(__dirname,'../../graphics/scene3d/testdata/octopus.poses'))
+    files.set('/pinwheels.poses',join(__dirname,'../../graphics/scene3d/testdata/pinwheels.poses'))
+    files.set('/kettle.poses',join(__dirname,'../../graphics/scene3d/testdata/kettle.poses'))
+    files.set('/lanterns.poses',join(__dirname,'../../graphics/scene3d/testdata/lanterns.poses'))
+    files.set('/ray.poses',join(__dirname,'../../graphics/scene3d/testdata/ray.poses'))
+    files.set('/flight.poses',join(__dirname,'../../graphics/scene3d/testdata/flight.poses'))
+    files.set('/bloom.poses',join(__dirname,'../../graphics/scene3d/testdata/bloom.poses'))
+    files.set('/koi.fbx',join(__dirname,'../../graphics/scene3d/testdata/koi.fbx'))
+    files.set('/koi.json',join(__dirname,'../../graphics/scene3d/testdata/koi.json'))
     for (const name of ['ferris.glb','ferris-pose.glb','octopus.glb','octopus-pose.glb','pinwheels.glb','pinwheels-pose.glb','kettle.glb','kettle-pose.glb','lanterns.glb','lanterns-pose.glb','ray.glb','ray-pose.glb','flight.glb','flight-pose.glb','vessel.glb','bloom.glb','koi.glb','cube.ply','cloud.ply','aurora.glb','aurora.gltf','avif.gltf','avif.glb','wave.gltf','wave.glb','wave-pose.glb']) {
       files.set('/'+name,exported.replace(/-robot\.glb$/, '-'+name))
     }

@@ -6,9 +6,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/shapes"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
 )
 
 // The assets of the tree.

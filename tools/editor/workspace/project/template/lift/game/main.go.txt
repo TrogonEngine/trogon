@@ -1,0 +1,6 @@
+// Run the scene with the same entity scripts used in Studio Play.
+package main
+
+import "github.com/trogonengine/trogon/tools/editor/starter"
+
+func main() { starter.Main(projectComponents()...) }

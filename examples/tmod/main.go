@@ -9,10 +9,10 @@ import (
 	"os"
 	"uuid"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/mods/scripting"
+	"github.com/trogonengine/trogon/content/mods/scripting"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
 )
 
 //go:embed lift.tmod

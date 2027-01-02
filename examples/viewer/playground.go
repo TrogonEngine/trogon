@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/scene3d"
-	typeset "github.com/trogonengine/trogon/text/shape"
+	"github.com/trogonengine/trogon/graphics/scene3d"
+	typeset "github.com/trogonengine/trogon/presentation/text/shape"
 )
 
 const maxStudyBytes = 12 << 20

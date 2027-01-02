@@ -9,7 +9,7 @@ Evidence levels:
 - **Builds.** Cross-compiled with `CGO_ENABLED=0`, never run.
 - **Upstream.** Checked on the GoGPU code that a TrogonEngine fork carries, not on a Trogon build.
 
-Several CI rows come from the [platform](https://github.com/TrogonEngine/platform), [GPU](https://github.com/TrogonEngine/gpu) and [shader](https://github.com/TrogonEngine/shader) repositories. The driver test results below came from the [former audio CI][audio-ci]. The SDK now builds the [drivers](../../mixer/drivers) with the mixer.
+Several CI rows come from the [platform](https://github.com/TrogonEngine/platform), [GPU](https://github.com/TrogonEngine/gpu) and [shader](https://github.com/TrogonEngine/shader) repositories. The driver test results below came from the [former audio CI][audio-ci]. The SDK now builds the [drivers](../../audio/drivers) with the mixer.
 
 ## Summary
 

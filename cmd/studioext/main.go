@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/trogonengine/trogon/editor/studioext"
+	"github.com/trogonengine/trogon/tools/editor/studioext"
 )
 
 const usage = "use studioext new DIR MODULE, test DIR, or install OUTPUT (DIR | github.com/OWNER/REPO@VERSION)..."

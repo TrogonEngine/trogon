@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"syscall/js"
 
-	"github.com/trogonengine/trogon/scene3d"
+	"github.com/trogonengine/trogon/graphics/scene3d"
 )
 
 // Only update frame data while users edit live parameters. The selected

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"unicode/utf8"
 
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/editor/merge"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/tools/editor/workspace/merge"
 )
 
 // emptyBase stands in for a missing common ancestor: git passes an empty

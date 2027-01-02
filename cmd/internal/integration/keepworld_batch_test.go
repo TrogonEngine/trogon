@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 // TestAgentReparentLinkedKeepWorld: one batch reparents entities that hang on

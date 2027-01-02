@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/trogon/playtest"
+	"github.com/trogonengine/trogon/testing/playtest"
 )
 
 // In a level # is rock, S the start and E the exit.

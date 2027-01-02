@@ -1,4 +1,4 @@
-#include "../../../plugin/cpp/trogon.hpp"
+#include "../../../content/plugin/cpp/trogon.hpp"
 #include <unordered_map>
 
 // Steer a crowd toward a goal. The process keeps the level and one distance

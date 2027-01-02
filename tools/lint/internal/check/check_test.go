@@ -3,7 +3,7 @@ package check
 import "testing"
 
 func TestProjectModules(t *testing.T) {
-	for _, mod := range []string{"trogon", "waterworks", "trogon/core", "trogon/render", "trogon/worlds"} {
+	for _, mod := range []string{"trogon", "waterworks", "trogon/foundation/core", "trogon/graphics/render", "trogon/environment/worlds"} {
 		root := Org + mod
 		for _, path := range []string{root, root + "/internal/test"} {
 			if !InProject(path, "") {
@@ -25,36 +25,36 @@ func TestProjectModules(t *testing.T) {
 
 func TestPluginBoundaries(t *testing.T) {
 	for pkg, want := range map[string]bool{
-		"trogon/text/fonts":                false,
-		"trogon/text/fonts/sub":            true,
-		"trogon/text/fontsx":               true,
-		"trogon/core/store":                true,
-		"trogon/core/store/internal/chunk": true,
-		"trogon/core/stores":               false,
-		"trogon/core/contracts/world":      false,
-		"trogon/core/tools/schemagen":      false,
-		"trogon/agents/agentapi":           true,
-		"trogon/agents/proposal":           false,
-		"trogon/editor/ui":                 true,
-		"trogon/editor/ui/widgets":         true,
-		"trogon/editor/document":           false,
-		"trogon/editor/cmd/editor":         false,
-		"trogon/playtest/experiment":       false,
-		"trogon/assets/bake":               true,
-		"trogon/navigation":                true,
-		"trogon/physics":                   true,
-		"trogon/animation":                 true,
-		"trogon/render":                    true,
-		"trogon/render/testscene":          false,
-		"trogon/render/shapes":             false,
-		"trogon/render/film":               false,
-		"trogon/mixer/audio3d":             false,
-		"trogon/render/window":             true,
-		"trogon/render/scenerender":        true,
-		"trogon/render/window.test":        false,
-		"trogon/render/tools/gpugen":       false,
-		"trogon/render/cmd/demo":           false,
-		"trogon/mixer/gogpu":               true, "trogon/diagnostics": true, "trogon/text/shape": true, "trogon/effects": true, "trogon/effects2": false, "trogon/plugins/audio": true,
+		"trogon/presentation/text/fonts":              false,
+		"trogon/presentation/text/fonts/sub":          true,
+		"trogon/presentation/text/fontsx":             true,
+		"trogon/foundation/core/store":                true,
+		"trogon/foundation/core/store/internal/chunk": true,
+		"trogon/foundation/core/stores":               false,
+		"trogon/foundation/core/contracts/world":      false,
+		"trogon/foundation/core/tools/schemagen":      false,
+		"trogon/tools/agents/agentapi":                true,
+		"trogon/tools/agents/proposal":                false,
+		"trogon/tools/editor/ui":                      true,
+		"trogon/tools/editor/ui/widgets":              true,
+		"trogon/tools/editor/workspace/document":      false,
+		"trogon/tools/editor/cmd/editor":              false,
+		"trogon/testing/playtest/experiment":          false,
+		"trogon/content/assets/bake":                  true,
+		"trogon/simulation/navigation":                true,
+		"trogon/simulation/physics":                   true,
+		"trogon/actors/animation":                     true,
+		"trogon/graphics/render":                      true,
+		"trogon/graphics/render/testscene":            false,
+		"trogon/graphics/render/scene/shapes":         false,
+		"trogon/graphics/render/media/film":           false,
+		"trogon/audio/audio3d":                        false,
+		"trogon/graphics/render/window":               true,
+		"trogon/graphics/render/scene/scenerender":    true,
+		"trogon/graphics/render/window.test":          false,
+		"trogon/graphics/render/tools/gpugen":         false,
+		"trogon/graphics/render/cmd/demo":             false,
+		"trogon/audio/mixer/gogpu":                    true, "trogon/foundation/diagnostics": true, "trogon/presentation/text/shape": true, "trogon/graphics/effects": true, "trogon/effects2": false, "trogon/plugins/audio": true,
 		"waterworks/game/session": false,
 	} {
 		if got := InProject(Org+pkg, "plugins"); got != want {

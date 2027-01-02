@@ -6,9 +6,9 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/weather"
-	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
+	"github.com/trogonengine/trogon/graphics/render"
 )
 
 // seas makes the eight swells of an ordinary ocean and a sea raised by wind.

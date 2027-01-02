@@ -25,11 +25,11 @@ type floor struct {
 
 // Keep independent floors so a missing library cannot be hidden by the other.
 var contextFloors = map[string]floor{
-	"ui/windows/amd64/":            {58, 2043},
-	"ui/linux/amd64/":              {58, 2043},
-	"ui/darwin/arm64/":             {58, 2043},
-	"mixer/drivers/windows/amd64/": {1, 14},
-	"mixer/drivers/linux/amd64/":   {1, 14},
+	"presentation/ui/windows/amd64/": {58, 2043},
+	"presentation/ui/linux/amd64/":   {58, 2043},
+	"presentation/ui/darwin/arm64/":  {58, 2043},
+	"audio/drivers/windows/amd64/":   {1, 14},
+	"audio/drivers/linux/amd64/":     {1, 14},
 }
 
 func floorFor(c config) (floor, error) {
@@ -67,7 +67,7 @@ type config struct {
 func main() {
 	var c config
 	var tags string
-	flag.StringVar(&c.folder, "folder", "ui", "SDK folder (ui or mixer/drivers)")
+	flag.StringVar(&c.folder, "folder", "presentation/ui", "SDK folder (presentation/ui or audio/drivers)")
 	flag.StringVar(&c.root, "root", "", "module root (default: nearest parent go.mod for github.com/trogonengine/trogon)")
 	flag.StringVar(&c.out, "out", "", "output file (default: stdout)")
 	flag.StringVar(&c.goos, "goos", "windows", "GOOS of the context")
@@ -76,7 +76,7 @@ func main() {
 	flag.IntVar(&c.minPackages, "min-packages", 0, "override the context's minimum public-package count (both min flags required)")
 	flag.IntVar(&c.minIdentifiers, "min-identifiers", 0, "override the context's minimum exported-identifier count")
 	flag.Parse()
-	if c.folder != "ui" && c.folder != "mixer/drivers" {
+	if c.folder != "presentation/ui" && c.folder != "audio/drivers" {
 		fatal("unknown SDK folder %q", c.folder)
 	}
 

@@ -20,7 +20,7 @@ Use `-target desktop` or another project profile name with `assetbake pak` to se
 Pass `-entry` for each map or asset that the game loads directly. Paths are case-sensitive and relative to the asset root. Omit the flag to package the whole tree.
 
 ```sh
-go run ./cmd/assetbake pak -root ./assets -out level.pak -cache ./cache -entry maps/start.scene -entry ui/menu.png -json
+go run ./cmd/assetbake pak -root ./content/assets -out level.pak -cache ./cache -entry maps/start.scene -entry ui/menu.png -json
 ```
 
 Preflight still checks the entire tree. The baker then follows known references from the selected entries through linked scenes, prefabs, materials and textures. It includes all generated outputs from each selected source, so a mesh reference can bring in the rest of its glTF model. Duplicate entries and cycles in the reference graph do not add extra copies. The JSON report lists selected source paths in `sources`. An unknown entry or a missing referenced output stops publication.
@@ -41,7 +41,7 @@ Save a profile such as `desktop.json` outside the asset tree.
 ```
 
 ```sh
-go run ./cmd/assetbake pak -root ./assets -out game.pak -cache ./cache -profile desktop.json -json
+go run ./cmd/assetbake pak -root ./content/assets -out game.pak -cache ./cache -profile desktop.json -json
 go run ./cmd/assetbake -bus music -profile desktop.json ./music/*.wav
 ```
 
@@ -49,7 +49,7 @@ The first command emits a JSON report with publication status and diagnostics. E
 
 The second command emits one JSON object per file. It reports integrated LUFS, target, difference in LU and status. Out-of-tolerance or unmeasurable inputs fail the command. Supported buses are music, voice, sfx and ui. To check a single target without a profile, use `-target-lufs -21 -tolerance-lu 1`. Run the pack and loudness commands as separate CI checks.
 
-To choose or check a clip without hearing it, run `go run ./cmd/assetbake scan door.wav`. It prints the length, level, silence, clipping, onsets, a coarse spectrum and, when the hits are regular, a tempo. [Check sound without hearing it](../../mixer/GUIDE.md#check-sound-without-hearing-it) explains the fields.
+To choose or check a clip without hearing it, run `go run ./cmd/assetbake scan door.wav`. It prints the length, level, silence, clipping, onsets, a coarse spectrum and, when the hits are regular, a tempo. [Check sound without hearing it](../../audio/mixer/GUIDE.md#check-sound-without-hearing-it) explains the fields.
 
 ## Shipping scenes
 

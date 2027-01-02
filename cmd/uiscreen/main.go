@@ -2,7 +2,7 @@
 // that uses package screen.
 //
 //	uiscreen edit settings.screen          open the visual editor; creates the file if it is missing
-//	uiscreen check [-json] ui/...          report mistakes and what does not fit
+//	uiscreen check [-json] presentation/ui/...          report mistakes and what does not fit
 //	uiscreen draw -o out.png menu.screen   draw a screen as a picture
 //	uiscreen fmt ui/*.screen               format files in place
 //	uiscreen docs                          print the reference of the format
@@ -35,14 +35,14 @@ import (
 
 	_ "github.com/trogonengine/canvas/gpu" // draws on the GPU
 
-	"github.com/trogonengine/trogon/ui/app"
-	"github.com/trogonengine/trogon/ui/desktop"
-	"github.com/trogonengine/trogon/ui/geometry"
-	"github.com/trogonengine/trogon/ui/screen"
-	"github.com/trogonengine/trogon/ui/screen/designer"
-	"github.com/trogonengine/trogon/ui/screen/game"
-	"github.com/trogonengine/trogon/ui/theme/material3"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/app"
+	"github.com/trogonengine/trogon/presentation/ui/desktop"
+	"github.com/trogonengine/trogon/presentation/ui/geometry"
+	"github.com/trogonengine/trogon/presentation/ui/screen"
+	"github.com/trogonengine/trogon/presentation/ui/screen/designer"
+	"github.com/trogonengine/trogon/presentation/ui/screen/game"
+	"github.com/trogonengine/trogon/presentation/ui/theme/material3"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 func main() {

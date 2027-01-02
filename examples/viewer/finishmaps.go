@@ -6,7 +6,7 @@ import (
 	"math"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/trogon/scene3d"
+	"github.com/trogonengine/trogon/graphics/scene3d"
 )
 
 // Periodic enamel ribs, interference bands, spun metal, frosted glass

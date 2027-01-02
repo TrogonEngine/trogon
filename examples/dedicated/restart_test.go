@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/netcode/directory"
-	"github.com/trogonengine/trogon/netcode/lobby"
-	"github.com/trogonengine/trogon/netcode/online"
-	"github.com/trogonengine/trogon/netcode/rollback"
-	"github.com/trogonengine/trogon/netcode/server"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/network/netcode/online"
+	"github.com/trogonengine/trogon/network/netcode/rollback"
+	"github.com/trogonengine/trogon/network/netcode/server"
+	"github.com/trogonengine/trogon/network/netcode/services/directory"
+	"github.com/trogonengine/trogon/network/netcode/services/lobby"
 )
 
 // A waiting room becomes a dedicated match. Stop both ends and reconnect

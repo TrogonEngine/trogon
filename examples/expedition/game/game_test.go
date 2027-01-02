@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/trogon/navigation"
-	"github.com/trogonengine/trogon/plugin/trail"
+	"github.com/trogonengine/trogon/content/plugin/trail"
+	"github.com/trogonengine/trogon/simulation/navigation"
 )
 
 func TestCourier(t *testing.T) {

@@ -1,12 +1,12 @@
 package main
 
 import (
-	"github.com/trogonengine/trogon/ui/geometry"
-	"github.com/trogonengine/trogon/ui/glass"
-	"github.com/trogonengine/trogon/ui/primitives"
-	"github.com/trogonengine/trogon/ui/screen"
-	"github.com/trogonengine/trogon/ui/screen/game"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/glass"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/primitives"
+	"github.com/trogonengine/trogon/presentation/ui/geometry"
+	"github.com/trogonengine/trogon/presentation/ui/screen"
+	"github.com/trogonengine/trogon/presentation/ui/screen/game"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 // visor is the style of this game. The file ui/night.style starts from it and

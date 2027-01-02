@@ -16,13 +16,13 @@
 // It never creates a file: it calls bake.Check, not bake.Open.
 //
 // The asset root of a project is its assets/ directory (blueprint §11).
-// With no arguments assetcheck checks ./assets when it exists, so it
+// With no arguments assetcheck checks ./content/assets when it exists, so it
 // passes on a tree that has none yet; named roots must exist. With -git
 // it also checks every other path git tracks (and untracked, unignored
 // ones) for case and NFC collisions, since a repository that holds both
 // "Rock.png" and "rock.png" cannot be checked out on Windows or macOS.
 //
-//	go run ./tools/assetcheck              # ./assets, if any
+//	go run ./tools/assetcheck              # ./content/assets, if any
 //	go run ./tools/assetcheck -git         # and every path in the repository
 //	go run ./tools/assetcheck game/assets  # a named root
 //
@@ -44,7 +44,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/content/assets/bake"
 	"github.com/trogonengine/trogon/internal/assetcheck"
 )
 

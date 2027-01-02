@@ -5,14 +5,14 @@ import (
 	"testing/fstest"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/core/contracts/audio"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/perf"
-	"github.com/trogonengine/trogon/diagnostics"
-	"github.com/trogonengine/trogon/effects"
-	"github.com/trogonengine/trogon/mixer"
-	"github.com/trogonengine/trogon/text"
-	"github.com/trogonengine/trogon/text/shape"
+	"github.com/trogonengine/trogon/audio/mixer"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/perf"
+	"github.com/trogonengine/trogon/foundation/diagnostics"
+	"github.com/trogonengine/trogon/graphics/effects"
+	"github.com/trogonengine/trogon/presentation/text"
+	"github.com/trogonengine/trogon/presentation/text/shape"
 )
 
 // Check the actual versions selected by Go together in one headless host.

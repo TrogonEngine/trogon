@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/virtualtexture"
-	"github.com/trogonengine/trogon/worlds/terrain"
+	"github.com/trogonengine/trogon/environment/worlds/terrain"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render/resources/virtualtexture"
 )
 
 func TestBlendProjection(t *testing.T) {

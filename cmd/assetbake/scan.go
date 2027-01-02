@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio/audioscan"
 	"github.com/trogonengine/trogon/internal/audiofile"
 )
 

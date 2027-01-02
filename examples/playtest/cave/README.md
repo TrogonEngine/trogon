@@ -1,6 +1,6 @@
 # Cave: a level that plays itself
 
-A small platform level, seen from the side, for the [Explorer](../../../playtest/explore.go). `Broken` has a hole in the floor, a pit too deep to climb out of and a treasure room without a door. `Mended` has none of these faults.
+A small platform level, seen from the side, for the [Explorer](../../../testing/playtest/explore.go). `Broken` has a hole in the floor, a pit too deep to climb out of and a treasure room without a door. `Mended` has none of these faults.
 
 Run this command from the repository root.
 

@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/trogonengine/trogon/plugin"
+	"github.com/trogonengine/trogon/content/plugin"
 )
 
 const (

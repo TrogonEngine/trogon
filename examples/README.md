@@ -6,7 +6,7 @@ Browse the [UI gallery](ui/README.md), [mixer examples](mixer/README.md), [playt
 
 ## Run a demo
 
-Run `go run ./examples/viewer` for an interactive radio or pass a GLB path as the first argument. The [scene3d guide](../scene3d/README.md) covers the browser gallery, camera controls, picking and model export.
+Run `go run ./examples/viewer` for an interactive radio or pass a GLB path as the first argument. The [scene3d guide](../graphics/scene3d/README.md) covers the browser gallery, camera controls, picking and model export.
 
 With Go 1.27.1, render a frame on the CPU or open a desktop window.
 
@@ -61,7 +61,7 @@ To see a hundred people on the roads of the same world, one of whom stops and sp
 go run ./cmd/window -crowd
 ```
 
-For a full game, clone [Waterworks](https://trogonengine.github.io/docs/waterworks/) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
+For a full game, fly through the rainforest in [Trogon Flight](https://github.com/TrogonEngine/canopy-flight) or explore the market and beach in [Harbor](https://github.com/TrogonEngine/harbor).
 
 ### Walk together
 

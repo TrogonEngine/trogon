@@ -4,9 +4,9 @@ import (
 	"math"
 	"uuid"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/audio"
-	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 // Sounds is a gameplay plugin that plays a sound where a platform arrives. It

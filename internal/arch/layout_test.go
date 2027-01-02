@@ -18,12 +18,25 @@ func TestFolderLayout(t *testing.T) {
 	seen := map[string]bool{}
 	err = walkModuleGoFiles(".", func(name string) error {
 		name = filepath.ToSlash(name)
-		root, rel, ok := strings.Cut(name, "/")
+		area, rest, ok := strings.Cut(name, "/")
 		if !ok {
 			return nil
 		}
+		switch area {
+		case "cmd", "examples", "internal":
+			return nil
+		}
+		subsystem, rel, ok := strings.Cut(rest, "/")
+		if !ok {
+			t.Errorf("%s: put source in an area/subsystem folder", name)
+			return nil
+		}
+		root := area + "/" + subsystem
+		// Studio and agents share tools/ with standalone utilities. Exempt
+		// only the utilities so new subsystems still need a boundary and docs.
 		switch root {
-		case "cmd", "examples", "tools", "internal":
+		case "tools/apigolden", "tools/assetcheck", "tools/canary", "tools/fakeim",
+			"tools/macapp", "tools/scenefmt", "tools/sdkverify", "tools/upstream", "tools/winmanifest":
 			return nil
 		}
 		if !seen[root] {
@@ -40,9 +53,9 @@ func TestFolderLayout(t *testing.T) {
 		// Studio's embedded examples, the release fixture and commands that
 		// use local internals or tool paths are described in the folder guide.
 		switch {
-		case strings.HasPrefix(name, "core/tools/schemagen/example/"),
-			strings.HasPrefix(name, "editor/examples/"), strings.HasPrefix(name, "playtest/example/lamps/"),
-			strings.HasPrefix(name, "agents/cmd/mcp-bridge/"), strings.HasPrefix(name, "editor/cmd/"), strings.HasPrefix(name, "render/cmd/qualify/"):
+		case strings.HasPrefix(name, "foundation/core/tools/schemagen/example/"),
+			strings.HasPrefix(name, "tools/editor/examples/"), strings.HasPrefix(name, "testing/playtest/example/lamps/"),
+			strings.HasPrefix(name, "tools/agents/cmd/mcp-bridge/"), strings.HasPrefix(name, "tools/editor/cmd/"), strings.HasPrefix(name, "graphics/render/cmd/qualify/"):
 			return nil
 		}
 		for _, part := range strings.Split(rel, "/") {
@@ -50,7 +63,7 @@ func TestFolderLayout(t *testing.T) {
 			case "cmd":
 				t.Errorf("%s: put standalone commands in the SDK cmd folder", name)
 			case "example", "examples":
-				t.Errorf("%s: put standalone demos in examples/%s", name, root)
+				t.Errorf("%s: put standalone demos in examples/%s", name, subsystem)
 			}
 		}
 		return nil

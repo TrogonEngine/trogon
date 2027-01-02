@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/netcode/directory"
-	"github.com/trogonengine/trogon/netcode/server"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/network/netcode/server"
+	"github.com/trogonengine/trogon/network/netcode/services/directory"
 )
 
 func TestListingFlags(t *testing.T) {

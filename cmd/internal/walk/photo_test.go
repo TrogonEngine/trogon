@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/photo"
-	"github.com/trogonengine/trogon/render/wgpu"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/physics"
+	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/graphics/render/backend/null"
+	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
+	"github.com/trogonengine/trogon/graphics/render/media/photo"
 )
 
 // TestPhotoMode visits the photo mode of a whole game, with its physics. With

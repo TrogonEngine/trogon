@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/editor/merge"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/tools/editor/workspace/merge"
 )
 
 // The two entities of testdata/good/room.scene and edits of each.

@@ -61,10 +61,10 @@ bad() { echo "FAILED: $*"; fail=1; }
 agentapi=(-tags agentapi)
 
 module=github.com/trogonengine/trogon
-folders='agents|ai|animation|assets|characters|core|diagnostics|effects|mixer|mods|navigation|physics|playtest|procedural|text|ui|worlds'
+folders='tools/agents|simulation/ai|actors/animation|content/assets|actors/characters|foundation/core|foundation/diagnostics|graphics/effects|audio/mixer|content/mods|simulation/navigation|simulation/physics|testing/playtest|environment/procedural|presentation/text|presentation/ui|environment/worlds|audio/audio3d|audio/drivers'
 # These folders never ran the project lints in their own repositories and
 # still have findings. Take a folder off the list once it is clean.
-unlinted='animation|assets|cmd/assetlink|editor|examples/render|navigation|physics|render'
+unlinted='actors/animation|content/assets|cmd/assetlink|tools/editor|examples/render|simulation/navigation|simulation/physics|graphics/render'
 go list ./... > "$tmp/packages" || { echo "FAILED: go list" >&2; exit 1; }
 # packages PATTERN: the packages below the folders PATTERN names.
 packages() { grep -E "^$module/($1)(/|\$)" "$tmp/packages"; }
@@ -91,7 +91,7 @@ static() {
 
 	step god3lint
 	local lint="$tmp/god3lint" linted
-	mapfile -t linted < <(grep -vE "^$module/($unlinted)(/|\$)" "$tmp/packages"; packages render/film)
+	mapfile -t linted < <(grep -vE "^$module/($unlinted)(/|\$)" "$tmp/packages"; packages graphics/render/media/film)
 	if (cd tools/lint && export GOWORK=off GOFLAGS= && go build -o "$lint" ./cmd/god3lint && go test ./...); then
 		go vet -vettool="$lint" "${linted[@]}" || bad god3lint
 		go vet -vettool="$lint" "${agentapi[@]}" "${linted[@]}" || bad "god3lint -tags agentapi"
@@ -133,13 +133,13 @@ static() {
 	# lay them out differently. The editor's own tests check those.
 	step scenefmt
 	local scenes
-	mapfile -d '' scenes < <(git ls-files -z -co --exclude-standard -- '*.scene' '*.prefab' ':(exclude,glob)**/testdata/**' ':(exclude)editor/project/template' ':(exclude)editor/examples')
-	scenes+=(editor/examples/minimal/scenes/marker.scene)
+	mapfile -d '' scenes < <(git ls-files -z -co --exclude-standard -- '*.scene' '*.prefab' ':(exclude,glob)**/testdata/**' ':(exclude)tools/editor/workspace/project/template' ':(exclude)tools/editor/examples')
+	scenes+=(tools/editor/examples/minimal/scenes/marker.scene)
 	go run ./cmd/scenefmt -check "${scenes[@]}" || bad scenefmt
 
 	# Check the demo's sidecars and all repository paths for collisions.
 	step assetcheck
-	go run ./tools/assetcheck -git editor/examples/minimal/scenes || bad assetcheck
+	go run ./tools/assetcheck -git tools/editor/examples/minimal/scenes || bad assetcheck
 }
 
 cross-build() {
@@ -160,7 +160,7 @@ test() {
 
 test-editor() {
 	step test-editor
-	CGO_ENABLED=0 go test "${flags[@]}" ./editor/... || bad test-editor
+	CGO_ENABLED=0 go test "${flags[@]}" ./tools/editor/... || bad test-editor
 }
 
 # Keep the DXIL variants distributed across every shard, with a separate
@@ -177,7 +177,7 @@ render_part() {
 render_run() {
 	local part=$1 names=$2
 	shift 2
-	(cd render && "$tmp/render.test" "${flags[@]/#-/-test.}" -test.run "^($names)\$" "$@" > "$tmp/render.$part.log" 2>&1)
+	(cd graphics/render && "$tmp/render.test" "${flags[@]/#-/-test.}" -test.run "^($names)\$" "$@" > "$tmp/render.$part.log" 2>&1)
 	local status=$?
 	[ $status = 0 ] || cat "$tmp/render.$part.log"
 	echo "render part $part: $(tail -n 1 "$tmp/render.$part.log")"
@@ -187,14 +187,14 @@ render_run() {
 test-render() {
 	step "test-render ${shard:-all}"
 	local pkgs i pids=()
-	if ! CGO_ENABLED=0 go test -c -o "$tmp/render.test" ./render ||
-		! (cd render && "$tmp/render.test" -test.list .) > "$tmp/render.list"; then
+	if ! CGO_ENABLED=0 go test -c -o "$tmp/render.test" ./graphics/render ||
+		! (cd graphics/render && "$tmp/render.test" -test.list .) > "$tmp/render.list"; then
 		bad "test-render build"
 		return
 	fi
 	# The first part also takes the other packages, which are quick.
 	if [ -z "$shard" ] || [ "${shard%/*}" = 1 ]; then
-		mapfile -t pkgs < <(packages render | grep -vx "$module/render")
+		mapfile -t pkgs < <(packages graphics/render | grep -vx "$module/graphics/render")
 		CGO_ENABLED=0 go test "${flags[@]}" "${pkgs[@]}" || bad "test-render packages"
 	fi
 	if [ -n "$shard" ]; then
@@ -211,19 +211,19 @@ test-render() {
 agenttests() {
 	local cgo=$1
 	shift
-	CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" "${flags[@]}" ./agents/... &&
-		CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" "${flags[@]}" -run '^TestAgent' ./cmd/internal/integration ./headless
+	CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" "${flags[@]}" ./tools/agents/... &&
+		CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" "${flags[@]}" -run '^TestAgent' ./cmd/internal/integration ./testing/headless
 }
 
 test-sdk() {
 	step minimal-project
-	CGO_ENABLED=0 go run ./editor/examples/minimal -project editor/examples/minimal || bad "minimal project"
+	CGO_ENABLED=0 go run ./tools/editor/examples/minimal -project tools/editor/examples/minimal || bad "minimal project"
 	CGO_ENABLED=0 go run -tags nullbackend ./cmd/headless -backend null -out "$tmp/cubes.png" || bad "headless nullbackend"
 
 	# The static group tests the root package and internal/arch.
 	step test-sdk
 	local pkgs
-	mapfile -t pkgs < <(grep -vE "^$module(/($folders|editor|render|internal/arch)(/.*)?)?\$" "$tmp/packages")
+	mapfile -t pkgs < <(grep -vE "^$module(/($folders|tools/editor|graphics/render|internal/arch)(/.*)?)?\$" "$tmp/packages")
 	CGO_ENABLED=0 go test "${flags[@]}" "${pkgs[@]}" || bad test-sdk
 
 	step test-agentapi

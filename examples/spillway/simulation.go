@@ -10,16 +10,16 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
-	physicsplugin "github.com/trogonengine/trogon/physics"
-	"github.com/trogonengine/trogon/physics/rigid"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/shapes"
-	"github.com/trogonengine/trogon/render/surfaces"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/physics"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
+	"github.com/trogonengine/trogon/graphics/render/scene/surfaces"
+	physicsplugin "github.com/trogonengine/trogon/simulation/physics"
+	"github.com/trogonengine/trogon/simulation/physics/rigid"
 )
 
 type vec = mgl32.Vec3

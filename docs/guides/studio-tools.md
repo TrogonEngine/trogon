@@ -9,7 +9,7 @@ Use Go 1.27.1 from the engine checkout. Studio runs `.tmod` tools directly. The 
 ```sh
 mkdir -p ../bin
 (cd tools/author && GOWORK=off go build -o ../../../bin/trogon-author .)
-GOWORK=off CGO_ENABLED=0 go build -o ../bin/trogon-studio ./editor/cmd/studio
+GOWORK=off CGO_ENABLED=0 go build -o ../bin/trogon-studio ./tools/editor/cmd/studio
 PATH="$PWD/../bin:$PATH" ../bin/trogon-studio
 ```
 
@@ -22,7 +22,7 @@ PATH="$PWD/../bin:$PATH" ../bin/trogon-studio
 
 Baking covers the two points plus 10 m horizontally. The maximum span between the points is 96 m on X and Z, and 32 m on Y. The preview ignores triggers, dynamic and kinematic bodies. It accepts boxes, spheres, capsules and loaded triangle colliders. A mesh collider with more than 300,000 indices exceeds the preview limit.
 
-The read-only agent method [world.navigation](../../agents/docs/agent-api.md) uses the same baker for primitive colliders. Pass an optional entity UUID in `ignore` to test an open door. Coordinates and dimensions use metres.
+The read-only agent method [world.navigation](../../tools/agents/docs/agent-api.md) uses the same baker for primitive colliders. Pass an optional entity UUID in `ignore` to test an open door. Coordinates and dimensions use metres.
 
 ```json
 {"world":"edit:room","start":[-4,0,0],"goal":[4,0,0],"radius":0.4,"height":1.8}
@@ -49,7 +49,7 @@ The agent starts from a private copy of the saved scene, including expanded pref
 
 Each sequence of `inputs` starts at spawn. Hold each input for its listed number of ticks. A plus sign combines buttons. The finding's `tick` is the length of that sequence. A missed goal records seeds and budget instead. An `unstable` result means the replay differed. For a script fault, `source` gives the project file and available one-based line and column. Select **Run again** after a fix to repeat the search.
 
-Local runs use Studio's built-in movement, collision primitives, gameplay graphs and linked `.tmod` scripts. They work offline. They do not render frames, load external terrain or collision assets, or run a custom Go game program. For game-specific rules and actions, use the [running game adapter](../../agents/GUIDE.md#connect-an-agent).
+Local runs use Studio's built-in movement, collision primitives, gameplay graphs and linked `.tmod` scripts. They work offline. They do not render frames, load external terrain or collision assets, or run a custom Go game program. For game-specific rules and actions, use the [running game adapter](../../tools/agents/GUIDE.md#connect-an-agent).
 
 ### Run a continuous scenario
 
@@ -123,8 +123,8 @@ For a development build, put Studio and its bridge in the same directory. From t
 
 ```sh
 mkdir -p ../bin
-GOWORK=off CGO_ENABLED=0 go build -tags agentapi -o ../bin/trogon-studio ./editor/cmd/studio
-GOWORK=off CGO_ENABLED=0 go build -o ../bin/mcp-bridge ./agents/cmd/mcp-bridge
+GOWORK=off CGO_ENABLED=0 go build -tags agentapi -o ../bin/trogon-studio ./tools/editor/cmd/studio
+GOWORK=off CGO_ENABLED=0 go build -o ../bin/mcp-bridge ./tools/agents/cmd/mcp-bridge
 ```
 
 1. During ordinary scene Play, click **MCP → Share this Play session** beside the pause control. Play continues at its current position. To wait for the agent at spawn, use **Play → Agent playtest → Live runtime → Start paused and share**.
@@ -204,7 +204,7 @@ Run `trogon-studio -project /path/to/game -scene scenes/main.scene -regressions`
 
 ##### Standalone games
 
-A project using `starter.Main` can offer its actual window, controls and scene state. The starter supports pictures and film when rendering. Its live checkpoints follow scene transitions and restore built-in menu navigation, focused controls, the HUD and visual preferences. Custom widget internals and text input are excluded. Here the game itself runs the neutral tick on every restore, including the start of each plan and the final return. Standalone marks last while the game is shared. The `/report` field is specific to Studio. From the game project, run `go run -tags agentapi ./game -agent "$HOME/.cache/trogon-dev"`. Games implementing [the attach plugin](../../agents/GUIDE.md#let-an-agent-play-your-game) can use the same bridge. For a game already running with `-agent`, use its existing directory. Choose one client command.
+A project using `starter.Main` can offer its actual window, controls and scene state. The starter supports pictures and film when rendering. Its live checkpoints follow scene transitions and restore built-in menu navigation, focused controls, the HUD and visual preferences. Custom widget internals and text input are excluded. Here the game itself runs the neutral tick on every restore, including the start of each plan and the final return. Standalone marks last while the game is shared. The `/report` field is specific to Studio. From the game project, run `go run -tags agentapi ./game -agent "$HOME/.cache/trogon-dev"`. Games implementing [the attach plugin](../../tools/agents/GUIDE.md#let-an-agent-play-your-game) can use the same bridge. For a game already running with `-agent`, use its existing directory. Choose one client command.
 
 ```sh
 codex mcp add trogon-live -- /path/to/mcp-bridge -attach auto -client codex
@@ -252,7 +252,7 @@ Try asking “Inspect the level, test the first gap, adjust the jump timing base
 
 Each `trogon_step` call replays the accepted inputs against the same scene snapshot. Interactive play allows 64 steps and 3,600 ticks at 60 Hz before reset. A failed expectation, simulation error, fall or goal ends an interactive attempt. A failed expectation describes the requested test. A missed goal during general exploration remains a review item. See `observations` for each completed step and `findings` for replay details.
 
-To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../agents/GUIDE.md#connect-an-agent).
+To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../tools/agents/GUIDE.md#connect-an-agent).
 
 ### Profile scene objects
 
@@ -279,13 +279,13 @@ Use `{"group_by":"asset","sort":"ram"}` to list full resource sizes, IDs and own
 
 The byte count covers component slots, interned payloads and reachable asset storage. It excludes runtime tables, caches, allocator overhead and opaque data such as map contents. Check `partial_assets` and `unloaded_assets` for coverage. A resource with `partial: true` only includes measurable storage. A resource with `missing: true` has no measured data. `gpu_upload_bytes` is the source payload for mesh and mip uploads. RSS and device memory have separate scopes. A headless replay usually has no resident asset registry or GPU counters. `logic_ns` and `script_ns` are elapsed totals over `timed_ticks`. Missing call counts mean the corresponding handler was not observed.
 
-In shared Play, `studio_process` gives current heap usage, object count, garbage collection cycles and, on Linux, RSS. The renderer may provide `device_vram_bytes` and `device_vram_budget_bytes`. The timing window starts immediately after `sample_after_tick` and can end before the current `tick`. Completed captures report `sample_seconds` and, when available, `sample_render` counts for frames, draws and instances. Linux also reports `sample_cpu_percent` for intervals of at least 100 ms. One fully busy core is 100%. These measurements include the whole Studio process. Use the [Studio profiler](../../editor/GUIDE.md#performance-profiler) to compare open scenes.
+In shared Play, `studio_process` gives current heap usage, object count, garbage collection cycles and, on Linux, RSS. The renderer may provide `device_vram_bytes` and `device_vram_budget_bytes`. The timing window starts immediately after `sample_after_tick` and can end before the current `tick`. Completed captures report `sample_seconds` and, when available, `sample_render` counts for frames, draws and instances. Linux also reports `sample_cpu_percent` for intervals of at least 100 ms. One fully busy core is 100%. These measurements include the whole Studio process. Use the [Studio profiler](../../tools/editor/GUIDE.md#performance-profiler) to compare open scenes.
 
 ### Diagnose the running engine
 
 In a shared 3D preview or standalone game, call `{"op":"profile","limit":1}` after a frame has rendered. The optional `ray_tracing` field reports the renderer's frame number, the current `hardware_requested` preference and the last frame's `traversal`. The value `hardware` means native ray queries ran, `compute` means the portable shader traced the rays, and `off` means neither path was active. Portable compute can run on the GPU. If you change graphics settings, wait for `ray_tracing.frame` to advance before comparing results. Saved scenes and renderers without this information omit the field.
 
-In a shared standalone game built with `editor/starter`, request `{"op":"history"}` to read `diagnosis` or `{"op":"profile","sort":"ram"}` to include referenced byte counts for the active world. The standalone scope is `standalone_game`. It also accepts asset grouping, object details, queries and pagination. A scene change or checkpoint restore starts a fresh analysis window and discards the previous timing sample.
+In a shared standalone game built with `tools/editor/starter`, request `{"op":"history"}` to read `diagnosis` or `{"op":"profile","sort":"ram"}` to include referenced byte counts for the active world. The standalone scope is `standalone_game`. It also accepts asset grouping, object details, queries and pagination. A scene change or checkpoint restore starts a fresh analysis window and discards the previous timing sample.
 
 For a standalone recording, call `{"op":"profile","sample_ticks":60}` once, then poll `{"op":"profile","sort":"logic"}`. Wait for `remaining_ticks` to reach zero or disappear. A second start while a sample is running is rejected. Nothing advances while the clock is paused. Use the object's ID in a detail query for its current components and the most recent timings.
 
@@ -325,9 +325,9 @@ An enclosing system includes its handlers, so adding both totals double counts.
 
 System sorting supports `total`, `p95`, `p99`, `peak` (maximum per-frame total) and `worst` (time in the host's slowest frame). Use `peak_call_ns` for the longest individual call. Studio and starter profiling use exact process counters by default. If `diagnosis.exact_allocs` is absent, the frame allocation counters are approximate. Frame sorting supports `latest`, `work`, `period` and `alloc`. Query by system, plugin or stage. Frame queries match the leading system and frame number. The window moves between reads, so compare `diagnosis.first_frame` and `last_frame` when paginating. Omit sample, object and baseline parameters. Pinned scene replay has no host timeline.
 
-Studio includes the editor's engine diagnosis by default. Use `-diagnose=false` to turn off the in-memory recorder. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GUIDE.md#diagnose-a-scene-inside-a-running-game).
+Studio includes the editor's engine diagnosis by default. Use `-diagnose=false` to turn off the in-memory recorder. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../foundation/diagnostics/GUIDE.md#diagnose-a-scene-inside-a-running-game).
 
-If `diagnosis.drop_frames` is positive, compare `largest_drop.frame` with `largest_drop.previous_frame`. Check `drop_signal` and `signal_frames` for recurring patterns. A single `largest_drop.signal` can differ from the pattern behind `next_check`. The slowest frame in the full history can be unrelated. See [simulation time loss](../../diagnostics/GUIDE.md#investigate-simulation-time-loss) for the interval definitions.
+If `diagnosis.drop_frames` is positive, compare `largest_drop.frame` with `largest_drop.previous_frame`. Check `drop_signal` and `signal_frames` for recurring patterns. A single `largest_drop.signal` can differ from the pattern behind `next_check`. The slowest frame in the full history can be unrelated. See [simulation time loss](../../foundation/diagnostics/GUIDE.md#investigate-simulation-time-loss) for the interval definitions.
 
 ### Inspect game startup
 
@@ -398,7 +398,7 @@ Choose **Save brush preset** to keep the current settings in your personal Studi
 
 Use **Terrain profiles → Save current profile** to reuse those distances in another project. Choose a saved profile to preview it. It leaves your seed, roads, collision layer and strokes intact. Profiles and strokes share the draft undo history. **Apply to scene** records them together.
 
-Road and river brushes change the ground and its collision. Existing generated routes keep their paths. See [Landscape layers](../../worlds/docs/edits.md#landscape-layers) for limits and game configuration.
+Road and river brushes change the ground and its collision. Existing generated routes keep their paths. See [Landscape layers](../../environment/worlds/docs/edits.md#landscape-layers) for limits and game configuration.
 
 #### Review a terrain proposal with an MCP client
 
@@ -515,7 +515,7 @@ Keep the clip and all its target components available when the scene loads. Auto
 
 Custom games using `project.ReadSaved` can register `entity.Plugin{}` alongside `gameplay.Plugin{}` before their game rules. The starter already includes both.
 
-For manual playback without a scene link, import `github.com/trogonengine/trogon/animation/entity`. Read and bind the clip once, then submit it before each simulation step with the absolute elapsed time.
+For manual playback without a scene link, import `github.com/trogonengine/trogon/actors/animation/entity`. Read and bind the clip once, then submit it before each simulation step with the absolute elapsed time.
 
 ```go
 clip, err := entity.Read(files, "animations/travel.clip")
@@ -542,7 +542,7 @@ Select the title and set **Layer parameter** to `headline`. Go to the frame wher
 
 Choose **Publish for game** and enter `intro`. Studio writes `motion/intro.motion` into the project. Keep image layers in folders included in the game, such as `assets/`. **Open game composition** loads a published file by name. To update an existing file, open it before editing. **Ctrl+S** saves the private working copy in `.author/`.
 
-Use the [motion package](../../motion) in your Go game. Load once from a project filesystem and make a player for each instance.
+Use the [motion package](../../presentation/motion) in your Go game. Load once from a project filesystem and make a player for each instance.
 
 ```go
 clip, err := motion.Load(files, "motion/intro.motion")
@@ -578,7 +578,7 @@ In Character view, choose an imported channel in **Body keys** and press **V** f
 
 ### Move an object during Play
 
-Choose **New project → Scripted lift** and press **F5**. The platform carries two crates one metre up and back. Select **Lift** in the hierarchy to find `scripts/lift.tmod` in the Inspector. The [scene](../../editor/project/template/lift/scenes/main.scene) and [controller](../../editor/project/template/lift/scripts/lift.tmod) work in Studio Play and in the included Go program.
+Choose **New project → Scripted lift** and press **F5**. The platform carries two crates one metre up and back. Select **Lift** in the hierarchy to find `scripts/lift.tmod` in the Inspector. The [scene](../../tools/editor/workspace/project/template/lift/scenes/main.scene) and [controller](../../tools/editor/workspace/project/template/lift/scripts/lift.tmod) work in Studio Play and in the included Go program.
 
 To add motion to your own scene, select one or more objects and choose **Add component → Entity script (.tmod)**. The same command appears under **Ctrl+Shift+P**. Choose **Create and attach** to start with a lift, or select a file from `scripts/`. The local position belongs to the selected entity. A child inherits movement from its parent, so attach the controller to the parent to move a whole assembly.
 
@@ -590,7 +590,7 @@ During the built-in Play preview, select one scripted object, click its filename
 
 Before building the game, Studio checks the staged copies of saved scenes with a `.scene.meta` file. It resolves prefab instances and their overrides and compiles each linked script once. A missing controller, an invalid script or a scripted object without a transform stops the build. Unlinked drafts can stay in `scripts/`. The check runs no handlers, so use Play to test initialization and movement.
 
-For the Go preview or an exported game, save the scene and start the game again. The included `game/` program uses `starter.Main()`. Choose that folder in **Project settings → Maps & startup** when building the sample. A custom Go host can use the [script plugin](../../mods/scripting/README.md#move-an-entity). The player loads scripts referenced by the scene when it opens.
+For the Go preview or an exported game, save the scene and start the game again. The included `game/` program uses `starter.Main()`. Choose that folder in **Project settings → Maps & startup** when building the sample. A custom Go host can use the [script plugin](../../content/mods/scripting/README.md#move-an-entity). The player loads scripts referenced by the scene when it opens.
 
 ### Record and replay placements
 
@@ -612,7 +612,7 @@ package main
 import (
     "fmt"
 
-    "github.com/trogonengine/trogon/editor/placement/tool"
+    "github.com/trogonengine/trogon/tools/editor/design/placement/tool"
 )
 
 func main() {
@@ -671,7 +671,7 @@ Studio calls `move` once per selected root in pick order. Selected descendants f
 | `index`, `count` | One-based index and total number of roots, read-only |
 | `firstX`, `firstY`, `firstZ` | First root's original position, read-only |
 
-Studio excludes `tools/*.tmod` from game exports. Keep [gameplay scripts](../../mods/scripting/README.md) elsewhere, for example in `scripts/` or beside a mod's `mod.json`. See the [five tools](../../editor/examples/distribute/tools) and the [Go command example](../../editor/examples/distribute/README.md).
+Studio excludes `tools/*.tmod` from game exports. Keep [gameplay scripts](../../content/mods/scripting/README.md) elsewhere, for example in `scripts/` or beside a mod's `mod.json`. See the [five tools](../../tools/editor/examples/distribute/tools) and the [Go command example](../../tools/editor/examples/distribute/README.md).
 
 ### Import media
 
@@ -736,7 +736,7 @@ Each hit identifies the original frame instance and a triangle within its ray ge
 
 ## Runtime surfaces and devices
 
-[Projection](../../render/virtualtexture/projection.go) stores sRGB and the highest covered world Y in an XZ square. Submit triangles with a shading callback. Use `p.Read` as a virtual texture source with `Tile * Pages` equal to the projection resolution. Pass `p.Sample` to [terrain.BlendProjected](../../worlds/terrain/layers.go) to blend a prop near that surface. The [integration test](../../projected_surface_test.go) shows a writer and a receiver. This implementation rasterizes on the CPU. Rebuild resident pages and resample affected props after changing writers.
+[Projection](../../graphics/render/resources/virtualtexture/projection.go) stores sRGB and the highest covered world Y in an XZ square. Submit triangles with a shading callback. Use `p.Read` as a virtual texture source with `Tile * Pages` equal to the projection resolution. Pass `p.Sample` to [terrain.BlendProjected](../../environment/worlds/terrain/layers.go) to blend a prop near that surface. The [integration test](../../projected_surface_test.go) shows a writer and a receiver. This implementation rasterizes on the CPU. Rebuild resident pages and resample affected props after changing writers.
 
 `window.Plugin.Pen()` returns the latest stylus pressure, position, tilt, twist and button state where the backend supplies pen events. `window.Power()` reads Windows system power, macOS pmset or Linux/Android power supply files where accessible. Check `Known` and treat percentage −1 as unavailable. Poll outside the frame loop.
 

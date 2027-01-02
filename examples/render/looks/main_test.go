@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/graphics/render/window"
 )
 
 func TestHDRPresentation(t *testing.T) {

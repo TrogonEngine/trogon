@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/netcode/online"
-	"github.com/trogonengine/trogon/netcode/rollback"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/network/netcode/online"
+	"github.com/trogonengine/trogon/network/netcode/rollback"
 )
 
 const lastTick = 480

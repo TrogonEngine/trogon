@@ -3,7 +3,7 @@
   "title": "Trogon Studio",
   "maintainer": "TrogonEngine <trogonengine@users.noreply.github.com>",
   "icon": "packaging/icon.png",
-  "package": "editor/cmd/studio",
+  "package": "tools/editor/cmd/studio",
   "check": [
     "-version"
   ]

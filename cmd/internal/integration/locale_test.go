@@ -4,8 +4,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/trogon/text"
-	"github.com/trogonengine/trogon/ui/i18n"
+	"github.com/trogonengine/trogon/presentation/text"
+	"github.com/trogonengine/trogon/presentation/ui/i18n"
 )
 
 // The same quantity should read the same way in a world label and a menu.

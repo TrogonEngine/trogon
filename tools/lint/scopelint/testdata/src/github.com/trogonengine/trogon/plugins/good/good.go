@@ -1,8 +1,8 @@
 package good
 
 import (
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 // Plugin borrows a world's store while its system runs.

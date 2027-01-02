@@ -1,6 +1,6 @@
 # Trogon · Authoring tools
 
-[Roadmap and issue drafts](roadmap.md) · [Who owns what](../guides/repositories.md) · [Worlds example](https://github.com/TrogonEngine/trogon/tree/main/worlds)
+[Roadmap and issue drafts](roadmap.md) · [Who owns what](../guides/repositories.md) · [Worlds example](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds)
 
 **Trogon Studio** is the editor. Its code remains in `editor`. **Trogon Physics**, **Trogon Render** and **Trogon Agents** are the `physics`, `render` and `agents` folders.
 
@@ -10,10 +10,10 @@ The proposed integration demonstration is a village crossed by a road. The creat
 
 | Folder | Runnable example at the repository root |
 | --- | --- |
-| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk ./procedural` evaluates a graph with negative coordinates |
-| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./cmd/worlds -seed 42` generates a terrain with a reserved passage |
-| [Game UI](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) | `go run ./editor/examples/screen-play` shows the screens of a small project as a game does |
-| [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./examples/dialogue` evaluates an expression and a viseme at different instants |
+| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/environment/procedural) | `go test -run ExampleGraph_Walk ./environment/procedural` evaluates a graph with negative coordinates |
+| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds) | `go run ./cmd/worlds -seed 42` generates a terrain with a reserved passage |
+| [Game UI](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) | `go run ./tools/editor/examples/screen-play` shows the screens of a small project as a game does |
+| [Characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) | `go run ./examples/dialogue` evaluates an expression and a viseme at different instants |
 
 The village is an integration goal. Visual editing, importing character models and generating complete worlds remain on the roadmap.
 
@@ -21,7 +21,7 @@ The village is an integration goal. Visual editing, importing character models a
 
 In Procedural, each node transforms data. Worlds connects these nodes to generate terrain, distribute objects and reserve paths. Another project will be able to use the same mechanism to distribute objects in interiors or vary the vegetation in an area drawn by hand.
 
-In the [prototype](https://github.com/TrogonEngine/trogon/blob/main/procedural/graph.go), each node has a stable name, ordered inputs and a function. The compiler validates the entire graph, rejects cycles and missing references and runs only what feeds the chosen outputs. A random sample depends on the seed, the node, the global coordinates and the channel. Changing the order in which cells are visited preserves the result. Renaming the identifier of a random node changes its sequence.
+In the [prototype](https://github.com/TrogonEngine/trogon/blob/main/environment/procedural/graph.go), each node has a stable name, ordered inputs and a function. The compiler validates the entire graph, rejects cycles and missing references and runs only what feeds the chosen outputs. A random sample depends on the seed, the node, the global coordinates and the channel. Changing the order in which cells are visited preserves the result. Renaming the identifier of a random node changes its sequence.
 
 | Stage | What the creator will be able to do | How to verify |
 | --- | --- | --- |

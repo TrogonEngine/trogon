@@ -21,7 +21,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/effects"
+	"github.com/trogonengine/trogon/graphics/effects"
 )
 
 func main() {

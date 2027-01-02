@@ -4,9 +4,9 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
 )
 
 // playsDir is where an agent saves its runs, seen from the engine's folder.

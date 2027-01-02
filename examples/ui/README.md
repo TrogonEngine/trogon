@@ -1,6 +1,6 @@
 # UI examples
 
-Run these commands from the SDK root with Trogon Go. The [UI guide](../../ui/GUIDE.md) introduces the widget tree and the offscreen renderer.
+Run these commands from the SDK root with Trogon Go. The [UI guide](../../presentation/ui/GUIDE.md) introduces the widget tree and the offscreen renderer.
 
 | Command | What to try |
 | --- | --- |

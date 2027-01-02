@@ -15,14 +15,14 @@ import (
 const (
 	Org    = "github.com/trogonengine/"
 	Engine = Org + "trogon/"
-	Core   = Engine + "core"
+	Core   = Engine + "foundation/core"
 )
 
-// folders are the engine folders with a layout of their own: a rule for
-// "cmd" covers editor/cmd as well as cmd.
-var folders = []string{
-	"agents", "animation", "assets", "characters", "core", "diagnostics", "editor", "effects",
-	"mixer", "mods", "navigation", "physics", "playtest", "procedural", "render", "text", "ui", "worlds",
+// Only trim an SDK area followed by a subsystem. Commands and standalone
+// examples keep their root-relative paths.
+var areas = []string{
+	"actors", "audio", "content", "environment", "foundation",
+	"graphics", "network", "presentation", "simulation", "testing", "tools",
 }
 
 // InProject checks first-party import paths by whole module and directory
@@ -35,8 +35,8 @@ func InProject(path, dir string) bool {
 	if mod != "trogon" && mod != "waterworks" {
 		return false
 	}
-	if folder, rest, _ := strings.Cut(rel, "/"); mod == "trogon" && slices.Contains(folders, folder) {
-		mod, rel = folder, rest
+	if area, rest, _ := strings.Cut(rel, "/"); mod == "trogon" && slices.Contains(areas, area) {
+		mod, rel, _ = strings.Cut(rest, "/")
 	}
 	if dir == "" || Under(rel, dir) {
 		return true
@@ -47,16 +47,16 @@ func InProject(path, dir string) bool {
 	// Plugin rules follow the implementation, including helpers below
 	// the plugin root. The SDK reference scene, generators and commands
 	// stay outside this category when hosted alongside a plugin.
-	// The embedded typefaces moved from SDK assets/fonts to text/fonts.
+	// The embedded typefaces moved from SDK assets/fonts to presentation/text/fonts.
 	// They are assets, not a plugin, and still belong to the project.
 	if mod == "text" && rel == "fonts" {
 		return false
 	}
-	if mod == "render" && (Under(rel, "testscene") || Under(rel, "shapes") || Under(rel, "film")) || mod == "mixer" && Under(rel, "audio3d") {
+	if mod == "render" && (Under(rel, "testscene") || Under(rel, "scene/shapes") || Under(rel, "media/film")) {
 		return false
 	}
 	switch mod {
-	case "assets", "render", "physics", "animation", "navigation", "mixer", "diagnostics", "effects", "text":
+	case "drivers", "assets", "render", "physics", "animation", "navigation", "mixer", "diagnostics", "effects", "text":
 		return !Under(rel, "tools") && !Under(rel, "cmd")
 	case "core":
 		return Under(rel, "store")

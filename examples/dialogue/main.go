@@ -6,7 +6,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/actors/characters"
 )
 
 func main() {

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/content/assets/bake"
 )
 
 type audioRule struct {

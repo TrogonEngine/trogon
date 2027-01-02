@@ -4,9 +4,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
-	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
 )
 
 // TestPacketPointerFree walks the frame packet's types. The packet itself

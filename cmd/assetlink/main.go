@@ -18,8 +18,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/trogonengine/trogon/assets"
-	"github.com/trogonengine/trogon/assets/link"
+	"github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/content/assets/link"
 )
 
 func main() {

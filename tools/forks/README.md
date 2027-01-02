@@ -8,7 +8,7 @@
 | [shader](https://github.com/TrogonEngine/shader) | [gogpu/naga](https://github.com/gogpu/naga) |
 | [goffi](https://github.com/TrogonEngine/goffi) | [go-webgpu/goffi](https://github.com/go-webgpu/goffi) |
 
-The SDK includes [UI](../../ui) and [audio drivers](../../mixer/drivers) as source. Their original MIT notices stay with the code.
+The SDK includes [UI](../../presentation/ui) and [audio drivers](../../audio/drivers) as source. Their original MIT notices stay with the code.
 
 Use the `github.com/trogonengine/...` path for every import of a fork.
 For example, import `github.com/trogonengine/gpu` throughout your application.

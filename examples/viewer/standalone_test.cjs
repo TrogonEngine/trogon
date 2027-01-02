@@ -14,7 +14,7 @@ async function test(dir,browserName){
   const browser=await engine.launch(options)
   const scratch=mkdtempSync(join(tmpdir(),'trogon-standalone-'))
   try{
-    const data=join(__dirname,'../../scene3d/testdata')
+    const data=join(__dirname,'../../graphics/scene3d/testdata')
     const model=(name,...files)=>{
       const output=join(scratch,name+'.html')
       execFileSync(process.execPath,[join(__dirname,'standalone.cjs'),dir,output,...files],{stdio:'pipe'})

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
-	"github.com/trogonengine/trogon/playtest"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio/audioscan"
+	"github.com/trogonengine/trogon/testing/playtest"
 )
 
 // An agent starts the game's host, listens to a scenario and measures a file
@@ -32,7 +32,7 @@ func TestAgentListens(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- host([]string{"-agent-lite", "-agent-socket", socket, "-token-file", tokens, "-agent-asset-root", "../../mixer/testdata", "-scenarios", "testdata/scenarios"})
+		done <- host([]string{"-agent-lite", "-agent-socket", socket, "-token-file", tokens, "-agent-asset-root", "../../audio/mixer/testdata", "-scenarios", "testdata/scenarios"})
 	}()
 	var conn net.Conn
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {

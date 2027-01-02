@@ -13,9 +13,9 @@ import (
 	"math"
 	"os"
 
-	"github.com/trogonengine/trogon/assets/bake"
-	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
-	audio "github.com/trogonengine/trogon/mixer"
+	audio "github.com/trogonengine/trogon/audio/mixer"
+	"github.com/trogonengine/trogon/content/assets/bake"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio/audioscan"
 )
 
 func main() {

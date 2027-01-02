@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/editor/studioext"
+	"github.com/trogonengine/trogon/tools/editor/studioext"
 )
 
 func TestBrokenPluginSignalsRecovery(t *testing.T) {
@@ -22,7 +22,7 @@ func TestBrokenPluginSignalsRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	const code = `package workspace
-import "github.com/trogonengine/trogon/core"
+import "github.com/trogonengine/trogon/foundation/core"
 func New() core.Plugin { panic("constructor failed") }`
 	if err := os.WriteFile(filepath.Join(src, "plugin.go"), []byte(code), 0600); err != nil {
 		t.Fatal(err)

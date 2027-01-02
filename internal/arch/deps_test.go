@@ -96,8 +96,8 @@ func TestDependencyGraph(t *testing.T) {
 // The RGBA painters used to have their own standard-library-only module.
 // Keep that property for programs that use the themes without a window.
 func TestStyleDependencies(t *testing.T) {
-	const style = modulePath + "/ui/style"
-	for _, p := range listDeps(t, "linux/amd64", false, nil, "./ui/style/...", "./ui/style/studio", "./ui/style/game") {
+	const style = modulePath + "/presentation/ui/style"
+	for _, p := range listDeps(t, "linux/amd64", false, nil, "./presentation/ui/style/...", "./presentation/ui/style/studio", "./presentation/ui/style/game") {
 		if p.Standard {
 			continue
 		}
@@ -204,7 +204,7 @@ func checkDenylist(pkgs []depPackage) []string {
 // mainPackages returns the import paths of the main packages under cmd/.
 func mainPackages(t *testing.T) []string {
 	t.Helper()
-	out := goCommand(t, nil, "list", "-f", `{{if eq .Name "main"}}{{.ImportPath}}{{end}}`, "./cmd/...", "./agents/cmd/...", "./editor/cmd/...")
+	out := goCommand(t, nil, "list", "-f", `{{if eq .Name "main"}}{{.ImportPath}}{{end}}`, "./cmd/...", "./tools/agents/cmd/...", "./tools/editor/cmd/...")
 	return strings.Fields(string(out))
 }
 

@@ -6,17 +6,17 @@ import (
 	"log/slog"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mods/actors"
-	"github.com/trogonengine/trogon/mods/encounters"
-	"github.com/trogonengine/trogon/mods/placements"
-	"github.com/trogonengine/trogon/mods/poses"
-	"github.com/trogonengine/trogon/mods/quests"
-	"github.com/trogonengine/trogon/mods/records"
-	"github.com/trogonengine/trogon/mods/rigs"
-	"github.com/trogonengine/trogon/mods/skills"
-	"github.com/trogonengine/trogon/mods/timers"
-	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/content/mods/gameplay/actors"
+	"github.com/trogonengine/trogon/content/mods/gameplay/encounters"
+	"github.com/trogonengine/trogon/content/mods/gameplay/placements"
+	"github.com/trogonengine/trogon/content/mods/gameplay/poses"
+	"github.com/trogonengine/trogon/content/mods/gameplay/quests"
+	"github.com/trogonengine/trogon/content/mods/gameplay/rigs"
+	"github.com/trogonengine/trogon/content/mods/gameplay/skills"
+	"github.com/trogonengine/trogon/content/mods/gameplay/timers"
+	"github.com/trogonengine/trogon/content/mods/records"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	nav "github.com/trogonengine/trogon/simulation/navigation"
 )
 
 // Both floors use the same grid coordinates. Walking, door access, NPC

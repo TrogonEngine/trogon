@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/actors/characters/presence"
+	"github.com/trogonengine/trogon/audio/mixer"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/speech"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/audio"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mixer"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 // Sound is the plugin that lets the speaker be heard. The simulation does
