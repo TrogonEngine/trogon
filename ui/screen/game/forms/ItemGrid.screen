@@ -1,0 +1,13 @@
+// An inventory. Each item has name, icon, count and use: ItemGrid { items: player.items }
+Column {
+    property items
+    property columns: 5
+
+    List {
+        items: items
+        columns: columns
+        gap: 8
+
+        Slot { name: item.name; icon: item.icon; count: item.count; action: item.use }
+    }
+}

@@ -54,8 +54,6 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/trogonengine/audio v0.2.0-native.1 h1:9TxrK4MZGl3LfsD+Hoojw05dlqlglbY18yepjG7AeJE=
-github.com/trogonengine/audio v0.2.0-native.1/go.mod h1:t3gNCael+mhle/Vgw7vJVxjKR0rdmKcFWP1OX4l7wBQ=
 github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4 h1:J2TdOcB1S3DLX9C+6tdT35MVmNoxi1dCj8yJpbNws7Q=
 github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4/go.mod h1:OQXWmv6GOM8EhVq7pcKvUsBi0cP0QEa5lft1uta/W60=
 github.com/trogonengine/gpu v0.2.0-native.1 h1:RSLchGpemcUwNOkoZ27TVhqfqDo0s7fVQvjjC757/Nk=
@@ -64,10 +62,6 @@ github.com/trogonengine/platform v0.57.0-native.1 h1:sUSWCyi1A4KO0x7PZIf4qE7rF3l
 github.com/trogonengine/platform v0.57.0-native.1/go.mod h1:NP2n3HwKi9ntNuCVjreVQxeMHqf17NHgaLU1GJ4kDiE=
 github.com/trogonengine/shader v0.22.9-0.20261224184219-0667a3184d7b h1:2hhdOa8GRY6CtR4MIGpm4L1O6QlIVMN4LcyA6DySk1g=
 github.com/trogonengine/shader v0.22.9-0.20261224184219-0667a3184d7b/go.mod h1:tR5IY0cqL53eEB949soepbo3reE009/Xd/W7OEhY2cY=
-github.com/trogonengine/ui v0.0.0-20261224181037-f2d3c7070044 h1:VCy2G3TehnN6f7Ydc3m4ho+2laxVn/YDFL/ZHW2qlcI=
-github.com/trogonengine/ui v0.0.0-20261224181037-f2d3c7070044/go.mod h1:dHshumeBhFSvKHwar6O+NsNfBgu3XXWhhOON208go5k=
-github.com/trogonengine/ui/style v0.0.0-20261224003109-4bb281aba238 h1:hMxhemev+/VTF/2wbCJWVWAEF3rEmiGqZfP5EjyNpqo=
-github.com/trogonengine/ui/style v0.0.0-20261224003109-4bb281aba238/go.mod h1:Y0ue5lzP9bgqUcEvoUmNkAx6lVu8QDb2H1xopCExMTE=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=

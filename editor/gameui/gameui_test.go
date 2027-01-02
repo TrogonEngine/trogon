@@ -8,7 +8,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 func file(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }

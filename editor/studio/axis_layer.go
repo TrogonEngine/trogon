@@ -7,7 +7,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 	"golang.org/x/image/vector"
 )
 

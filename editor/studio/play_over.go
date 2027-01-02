@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/project"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // overScreens are the screens that stand over a scene in Play, as the player

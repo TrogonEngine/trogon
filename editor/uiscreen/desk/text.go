@@ -4,13 +4,13 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/trogonengine/ui/core/textfield"
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/primitives"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/state"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/core/textfield"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/primitives"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/state"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // edit is a field on top of a widget: for its text, or for its name.

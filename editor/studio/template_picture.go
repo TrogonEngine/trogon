@@ -3,7 +3,7 @@ package studio
 import (
 	"image"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Small illustrations of the starter scenes, not snapshots of the user's

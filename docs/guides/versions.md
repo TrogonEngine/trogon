@@ -13,7 +13,7 @@ This prints the SDK version, the Go toolchain and the fork versions as JSON. The
 Update one fork per pull request. `tools/check.sh` compares go.mod with main and refuses more.
 
 ```sh
-GOWORK=off go get github.com/trogonengine/ui@<version>
+GOWORK=off go get github.com/trogonengine/canvas@<version>
 GOWORK=off go mod tidy
 GOWORK=off bash tools/check.sh -short
 ```

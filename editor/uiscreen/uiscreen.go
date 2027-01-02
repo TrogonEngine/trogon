@@ -12,8 +12,8 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/document"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
 )
 
 // Session is a screen being edited.

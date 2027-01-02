@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/audio"
 	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/mixer"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // An assetSound is a sound file of the panel that plays. A worker decodes it

@@ -1,0 +1,36 @@
+// The HUD of the dive. Save a change while the game runs, and it shows.
+//
+// Every child with an id is a part that the player can move, resize and hide.
+SafeArea {
+    Hud {
+        Visor {
+            id: air
+            label: "AIR"
+            value: dive.air
+            path: "M62 294 C18 215 18 85 62 6"
+            anchor: left
+            y: -40
+        }
+        Visor {
+            id: power
+            label: "PWR"
+            value: dive.power
+            path: "M8 294 C52 215 52 85 8 6"
+            anchor: right
+            y: -40
+        }
+
+        Compass { id: compass; heading: dive.heading; anchor: top }
+        Depth { id: depth; anchor: bottomLeft }
+        Sonar {
+            id: sonar
+            contacts: dive.contacts
+            heading: dive.heading
+            anchor: bottomRight
+            width: 170
+            height: 170
+        }
+
+        Prompt { id: prompt; key: "E"; text: "Open the hatch"; anchor: bottom; visible: dive.near }
+    }
+}

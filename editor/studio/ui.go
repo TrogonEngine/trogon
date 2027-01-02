@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/editor/layout"
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 const keyPlay = platform.KeyF1 + 4

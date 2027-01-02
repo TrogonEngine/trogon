@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/trogonengine/audio"
+	"github.com/trogonengine/trogon/mixer/drivers"
 
 	a "github.com/trogonengine/trogon/core/contracts/audio"
 )

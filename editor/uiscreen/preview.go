@@ -12,8 +12,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/state"
 )
 
 const maxPreviewBytes = 64 << 10

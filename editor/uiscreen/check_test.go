@@ -8,8 +8,8 @@ import (
 	"testing/fstest"
 
 	"github.com/trogonengine/trogon/editor/document"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
 )
 
 func TestLocales(t *testing.T) {

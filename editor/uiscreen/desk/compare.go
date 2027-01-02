@@ -5,11 +5,11 @@ import (
 	"image"
 	"math"
 
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // shapes are the previews of Compare sizes. The size menu has them too, so

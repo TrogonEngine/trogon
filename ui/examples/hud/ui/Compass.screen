@@ -1,0 +1,46 @@
+// A card that turns under a fixed mark. All of it is made of paths, so any
+// vector program can draw another one: copy the attribute d of its SVG.
+Stack {
+    property heading
+    width: 132
+    height: 132
+
+    Shape {
+        // a circle
+        path: "M100 4 A96 96 0 0 1 100 196 A96 96 0 0 1 100 4 Z"
+        viewBox: [200, 200]
+        width: 132
+        color: halo
+    }
+    Shape {
+        // three long marks and eight short ones
+        path: "M186 100 H166 M100 186 V166 M14 100 H34 M143 25.5 L138 34.2 M174.5 57 L165.8 62 M174.5 143 L165.8 138 M143 174.5 L138 165.8 M57 174.5 L62 165.8 M25.5 143 L34.2 138 M25.5 57 L34.2 62 M57 25.5 L62 34.2"
+        viewBox: [200, 200]
+        width: 132
+        line: 4
+        color: onSurface
+        turn: dive.card
+    }
+    Shape {
+        // the letter N
+        path: "M92 40 V20 L108 40 V20"
+        viewBox: [200, 200]
+        width: 132
+        line: 4
+        color: primary
+        turn: dive.card
+    }
+    Shape {
+        path: "M100 2 L110 -14 H90 Z M91 0 H109 L100 18 Z"
+        viewBox: [200, 200]
+        width: 132
+        color: primary
+    }
+    Text {
+        text: heading
+        decimals: 0
+        format: "{}°"
+        size: 22
+        anchor: center
+    }
+}

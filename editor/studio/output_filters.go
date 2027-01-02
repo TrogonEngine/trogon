@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The two tabs keep their queries and filters independently.

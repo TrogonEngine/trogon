@@ -18,7 +18,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A spot is the place under the pointer: where its ray meets the first

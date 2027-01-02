@@ -6,12 +6,12 @@ import (
 	"image/color"
 	"image/draw"
 
-	"github.com/trogonengine/ui/offscreen"
-	"github.com/trogonengine/ui/primitives"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/offscreen"
+	"github.com/trogonengine/trogon/ui/primitives"
+	"github.com/trogonengine/trogon/ui/widget"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
-	"github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // EditorOverlay leaves the viewport transparent. The caller retains this

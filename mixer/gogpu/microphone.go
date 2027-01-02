@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/trogonengine/audio"
+	"github.com/trogonengine/trogon/mixer/drivers"
 )
 
 // ErrNoMicrophone means that this system cannot record yet. Linux can,

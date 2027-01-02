@@ -1,0 +1,39 @@
+package collapsible
+
+import (
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/widget"
+)
+
+// headerTextWidget is an internal widget that represents the header title
+// text as a proper widget in the Children() tree. This enables dirty.Collector
+// to track header title changes independently — when TitleSignal updates,
+// this widget gets dirty via signal binding, and the collector reports its
+// bounds as a dirty region for the cyan overlay.
+//
+// The widget does NOT draw itself — the Painter.PaintHeader handles all
+// header rendering (background, arrow, text). This widget exists solely
+// for dirty tracking and screen origin stamping.
+//
+// It is also the button a screen reader reads and presses to expand or
+// collapse the section.
+type headerTextWidget struct {
+	widget.WidgetBase
+	owner *Widget
+}
+
+func newHeaderTextWidget(owner *Widget) *headerTextWidget {
+	w := &headerTextWidget{owner: owner}
+	w.SetVisible(true)
+	w.SetEnabled(true)
+	return w
+}
+
+func (w *headerTextWidget) Layout(_ widget.Context, c geometry.Constraints) geometry.Size {
+	return c.Constrain(geometry.Sz(0, 0))
+}
+
+func (w *headerTextWidget) Draw(_ widget.Context, _ widget.Canvas) {}
+
+func (w *headerTextWidget) Event(_ widget.Context, _ event.Event) bool { return false }

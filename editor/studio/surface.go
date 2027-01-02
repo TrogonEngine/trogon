@@ -7,10 +7,10 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/editor/ui"
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/style"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/style"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // target is what the painter draws on, in pixels: the CPU layer (raster), or

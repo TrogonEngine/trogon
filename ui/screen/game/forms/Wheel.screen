@@ -1,0 +1,10 @@
+// A menu in a circle. Each item has name, icon, count and use: Wheel { items: player.items; anchor: center }
+List {
+    property items
+    items: items
+    direction: circle
+    circleRadius: 150
+    gap: 8
+
+    Slot { name: item.name; icon: item.icon; count: item.count; action: item.use }
+}

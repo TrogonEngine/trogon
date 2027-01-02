@@ -272,7 +272,7 @@ For temporal upscaling and optional frame generation on Linux amd64, see
 
 [worldui](worldui) shows screens on panels in the 3D scene, such as a
 terminal on a wall. Pass `Panel.Show` a picture, such as that of
-`offscreen.Window` in [ui](https://github.com/TrogonEngine/ui), and a function
+`offscreen.Window` in [ui](../ui), and a function
 that names the control at a point of it. The pass draws
 panels texel for texel after tone mapping and hides pixels behind scene
 depth. `Pass.Pick` casts the pointer's pixel onto the panels and hit-tests
@@ -298,7 +298,7 @@ To draw distant objects as pictures, see [impostors](docs/impostors.md).
 [screenui](screenui) draws the screens of a game over its frame, with panes of
 glass that blur and bend what is behind them. It takes pictures, uniforms and
 a shader, so it depends on no UI library. The package comment has the code for
-`github.com/trogonengine/ui`.
+`github.com/trogonengine/trogon/ui`.
 
 Run `go test -count=1 -v ./screenui` for the software check, or set
 `GOD3_GFX_BACKEND=vulkan` for the GPU.

@@ -13,8 +13,8 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
 	"github.com/trogonengine/trogon/text/shape"
-	"github.com/trogonengine/ui/style"
-	"github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style"
+	"github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The docks share the existing pixel grid with the viewport. Keep their

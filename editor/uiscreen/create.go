@@ -8,8 +8,8 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
 )
 
 // Create writes a new screen that starts as the designer starts one. It

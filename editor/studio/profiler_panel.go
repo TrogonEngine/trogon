@@ -13,7 +13,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/perf"
 	"github.com/trogonengine/trogon/diagnostics/sceneprofile"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 type usageColumnSpec struct{ key, label string }

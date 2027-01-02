@@ -1,0 +1,8 @@
+{
+  "base": "visor",
+  "title": "Night dive",
+  "ink": "#ffd9d2",
+  "focus": "#ff5a3c",
+  "low": "#ffd23f",
+  "ground": "#1a0503"
+}

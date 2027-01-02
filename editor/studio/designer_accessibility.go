@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/ui/a11y"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/a11y"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // Screen controls belong to the embedded window. Tree paths identify

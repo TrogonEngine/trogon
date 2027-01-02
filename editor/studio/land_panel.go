@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 	"github.com/trogonengine/trogon/worlds/terrain"
-	theme "github.com/trogonengine/ui/style/studio"
 )
 
 type landscapePanel struct {

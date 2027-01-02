@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // askPart names a reusable part, which gets a file of its own beside the

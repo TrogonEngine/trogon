@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A tip says what a control does. Give a button its text in button.tip, or

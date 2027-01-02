@@ -14,7 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/textmatch"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 const keyFind = platform.KeyF // with Ctrl

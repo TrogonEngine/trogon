@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/trogonengine/trogon/editor/browser"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // assetThumb is the preview of one file: the last picture drawn, and the

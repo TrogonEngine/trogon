@@ -2,13 +2,13 @@
 
 | Fork | Upstream |
 | --- | --- |
-| [audio](https://github.com/TrogonEngine/audio) | [gogpu/audio](https://github.com/gogpu/audio) |
 | [canvas](https://github.com/TrogonEngine/canvas) | [gogpu/gg](https://github.com/gogpu/gg) |
-| [ui](https://github.com/TrogonEngine/ui) | [gogpu/ui](https://github.com/gogpu/ui) |
 | [platform](https://github.com/TrogonEngine/platform) | [gogpu/gogpu](https://github.com/gogpu/gogpu) |
 | [gpu](https://github.com/TrogonEngine/gpu) | [gogpu/wgpu](https://github.com/gogpu/wgpu) |
 | [shader](https://github.com/TrogonEngine/shader) | [gogpu/naga](https://github.com/gogpu/naga) |
 | [goffi](https://github.com/TrogonEngine/goffi) | [go-webgpu/goffi](https://github.com/go-webgpu/goffi) |
+
+The SDK includes [UI](../../ui) and [audio drivers](../../mixer/drivers) as source. Their original MIT notices stay with the code.
 
 Use the `github.com/trogonengine/...` path for every import of a fork.
 For example, import `github.com/trogonengine/gpu` throughout your application.

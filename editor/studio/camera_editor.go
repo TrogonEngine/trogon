@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/shapes"
 	"github.com/trogonengine/trogon/render/surfaces"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 type cameraLayer struct {

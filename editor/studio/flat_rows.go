@@ -7,8 +7,8 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 	"github.com/trogonengine/trogon/worlds/terrain"
-	theme "github.com/trogonengine/ui/style/studio"
 )
 
 // The 2D inspector shows its values as the 3D one does: numbers that are

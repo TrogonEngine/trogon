@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/trogon/characters"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/character"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The pose editor samples an isolated audition without starting the audio

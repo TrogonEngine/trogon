@@ -14,8 +14,8 @@ import (
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/uiscreen"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
 )
 
 // The UI Design and Character views edit one file each. The files here open

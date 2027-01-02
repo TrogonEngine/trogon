@@ -61,7 +61,7 @@ bad() { echo "FAILED: $*"; fail=1; }
 agentapi=(-tags agentapi)
 
 module=github.com/trogonengine/trogon
-folders='agents|ai|animation|assets|characters|core|diagnostics|effects|mixer|mods|navigation|physics|playtest|procedural|text|worlds'
+folders='agents|ai|animation|assets|characters|core|diagnostics|effects|mixer|mods|navigation|physics|playtest|procedural|text|ui|worlds'
 # These folders never ran the project lints in their own repositories and
 # still have findings. Take a folder off the list once it is clean.
 unlinted='animation|assets|cmd/assetlink|editor|examples/render|navigation|physics|render'

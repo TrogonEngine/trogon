@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
 )
 
 // Scenario keeps the state and input sequence independent of the current

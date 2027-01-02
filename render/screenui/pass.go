@@ -3,7 +3,7 @@
 //
 // It knows no UI library. A [Layer] has a picture and the uniforms of its
 // panes, and [Register] takes the shader that draws one. With
-// github.com/trogonengine/ui that is glass.Shader, and the layers are those of
+// github.com/trogonengine/trogon/ui that is glass.Shader, and the layers are those of
 // game.UI:
 //
 //	pass, err := screenui.Register(renderer, glass.Shader)

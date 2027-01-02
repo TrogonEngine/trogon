@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core/gameplay/code"
 	"github.com/trogonengine/trogon/core/gameplay/scenario"
 	"github.com/trogonengine/trogon/core/store"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A standalone store lets a long test yield between frames. Closing the

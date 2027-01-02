@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The folders of the project at the left of the assets panel. A narrow panel

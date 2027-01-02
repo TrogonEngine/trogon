@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Editor manipulation settings never become inputs to a running copy.

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	projectcfg "github.com/trogonengine/trogon/editor/project"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // The names in a glTF are percent-encoded: they lead to the file, and a move

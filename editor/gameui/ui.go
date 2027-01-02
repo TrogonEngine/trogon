@@ -9,8 +9,8 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
 )
 
 // Config says what screens belong to and what their buttons do.

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core/contracts/perf"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 func durationText(d time.Duration) string { return usageTime(int64(d)) }

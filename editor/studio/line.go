@@ -7,7 +7,7 @@ import (
 	"unicode"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A lineEdit is one line of text being typed. It starts with its text

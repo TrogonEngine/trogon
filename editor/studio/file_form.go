@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 const fileFormHeight = 342

@@ -1,0 +1,13 @@
+// What somebody says: Subtitles { speaker: talk.name; text: talk.text }
+Column {
+    property speaker: ""
+    property text
+    maxWidth: 720
+    padding: [20, 12]
+    gap: 2
+    align: center
+    style: plate
+
+    Text { text: speaker; style: label; color: success }
+    Text { text: text; size: 20; align: center }
+}

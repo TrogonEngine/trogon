@@ -22,7 +22,7 @@ const (
 // "cmd" covers editor/cmd as well as cmd.
 var folders = []string{
 	"agents", "animation", "assets", "characters", "core", "diagnostics", "editor", "effects",
-	"mixer", "mods", "navigation", "physics", "playtest", "procedural", "render", "text", "worlds",
+	"mixer", "mods", "navigation", "physics", "playtest", "procedural", "render", "text", "ui", "worlds",
 }
 
 // InProject checks first-party import paths by whole module and directory

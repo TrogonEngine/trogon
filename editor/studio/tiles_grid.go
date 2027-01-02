@@ -7,7 +7,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/editor/tilemap"
 	"github.com/trogonengine/trogon/render/scene2d"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 var gridLabels = [...]string{map2d.Square: "Squares", map2d.Isometric: "Isometric", map2d.Hexagonal: "Hexagons"}

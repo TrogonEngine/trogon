@@ -3,12 +3,12 @@ package desk
 import (
 	"fmt"
 
-	"github.com/trogonengine/ui/core/button"
-	"github.com/trogonengine/ui/core/popover"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/primitives"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/core/button"
+	"github.com/trogonengine/trogon/ui/core/popover"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/primitives"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // PickKind is what a list of choices is about.

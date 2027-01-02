@@ -6,7 +6,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/editor/tilemap"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // terrainPanel chooses between painting one tile and a terrain, whose edges

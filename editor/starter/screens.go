@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/window"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // The screens of the project stand over the scene. The startup screen of the

@@ -21,9 +21,9 @@ import (
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/editor/uiscreen/desk"
-	"github.com/trogonengine/ui/screen"
-	theme "github.com/trogonengine/ui/style/studio"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/screen"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // The lists that UI Design offers beside a property: pictures of the project,

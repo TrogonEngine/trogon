@@ -1,0 +1,11 @@
+// What the player has at hand. Each item has name, icon, count and use: Hotbar { id: bar; items: player.hand; anchor: bottom }
+// In a Hud, the player can make a column or a circle of it.
+List {
+    property items
+    property direction: horizontal
+    items: items
+    direction: direction
+    gap: 8
+
+    Slot { name: item.name; icon: item.icon; count: item.count; action: item.use }
+}

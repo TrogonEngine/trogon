@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/trogon/ui/geometry"
 )
 
 func exampleStudio(t *testing.T) *studio {

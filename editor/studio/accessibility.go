@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // AccessibilitySnapshot describes the visible Studio window and its

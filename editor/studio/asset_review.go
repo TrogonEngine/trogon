@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/editor/browser"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Keep project paths and names out of the translation table, even when

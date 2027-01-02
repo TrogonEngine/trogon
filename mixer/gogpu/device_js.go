@@ -5,7 +5,7 @@ package gogpu
 import (
 	"syscall/js"
 
-	"github.com/trogonengine/audio"
+	"github.com/trogonengine/trogon/mixer/drivers"
 )
 
 // New selects the Web Audio driver without opening a device. It starts after

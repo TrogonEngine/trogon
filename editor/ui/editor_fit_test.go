@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 func TestFitText(t *testing.T) {

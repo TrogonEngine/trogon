@@ -1,0 +1,19 @@
+// A value that runs out, such as health: Meter { label: "Health"; value: player.health }
+// In a Hud, the player can make a circle, an arc or a column of it.
+Row {
+    property label
+    property value
+    property shape: bar
+    property low: 0 // up to this value it has the color error
+    property color: onSurface
+    gap: 10
+    align: center
+
+    Gauge { value: value; shape: shape; low: low; color: color; length: 200; diameter: 56; thickness: 10 }
+    Text {
+        text: label
+        style: label
+        Outline { width: 1.5; color: halo }
+        Shadow { y: 1; blur: 4; color: background }
+    }
+}

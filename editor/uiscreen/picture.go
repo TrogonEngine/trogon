@@ -7,10 +7,10 @@ import (
 	"path"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/offscreen"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/offscreen"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
 )
 
 // Picture draws the screen file name of files as a game window of width by

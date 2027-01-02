@@ -1,0 +1,57 @@
+// How the game looks, for its options menu: StyleMenu { id: style }
+Column {
+    property title: "Style"
+    property blur: "Blur"
+    property refraction: "Refraction"
+    property dispersion: "Color fringes"
+    property tint: "Tint"
+    property solid: "Solid panels"
+    property reset: "Reset"
+    property done: "Back"
+    style: panel
+    anchor: center
+    align: stretch
+    gap: 16
+
+    Text { text: title; style: title }
+    Row {
+        gap: 32
+        Radio { id: styles; items: styles; selected: style; columns: 2 }
+        Column {
+            visible: style.glass
+            width: 320
+            gap: 14
+            align: stretch
+            Row {
+                gap: 12
+                align: center
+                Text { text: blur; width: 112 }
+                Slider { id: blur; value: glass.blur; min: 0; max: 2; step: 0.1; width: fill }
+            }
+            Row {
+                gap: 12
+                align: center
+                Text { text: refraction; width: 112 }
+                Slider { id: refraction; value: glass.refraction; min: 0; max: 2; step: 0.1; width: fill }
+            }
+            Row {
+                gap: 12
+                align: center
+                Text { text: dispersion; width: 112 }
+                Slider { id: dispersion; value: glass.dispersion; min: 0; max: 2; step: 0.1; width: fill }
+            }
+            Row {
+                gap: 12
+                align: center
+                Text { text: tint; width: 112 }
+                Slider { id: tint; value: glass.tint; min: 0; max: 2; step: 0.1; width: fill }
+            }
+            Checkbox { id: solid; text: solid; checked: glass.solid }
+        }
+    }
+    Row {
+        gap: 8
+        Button { id: reset; text: reset; action: glass.reset; variant: tonal; width: fill; visible: style.glass }
+        Button { id: done; text: done; action: back; variant: tonal; width: fill }
+    }
+}

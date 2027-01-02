@@ -16,9 +16,9 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // ThemeFile has the colours and text styles of a project, at its root.

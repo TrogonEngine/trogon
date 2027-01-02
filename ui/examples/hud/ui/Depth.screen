@@ -1,0 +1,14 @@
+// Plain widgets work too: text, rows, and a plate of the style.
+Column {
+    style: plate
+    padding: [18, 12]
+    gap: 2
+
+    Text { text: "DEPTH"; style: label; color: primary }
+    Row {
+        gap: 6
+        align: end
+        Text { text: dive.depth; decimals: 1; size: 34; style: title }
+        Text { text: "m"; style: label }
+    }
+}

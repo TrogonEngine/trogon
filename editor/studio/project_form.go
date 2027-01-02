@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 const (

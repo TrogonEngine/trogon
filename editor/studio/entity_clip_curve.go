@@ -6,7 +6,7 @@ import (
 
 	"github.com/trogonengine/trogon/animation/entity"
 	"github.com/trogonengine/trogon/core"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 func curveField(k core.ValueKind) bool {

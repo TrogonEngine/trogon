@@ -7,7 +7,7 @@ import (
 	"math"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
-	"github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Each agent keeps one colour. The first is the studio's accent.

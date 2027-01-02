@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	ubutton "github.com/trogonengine/ui/core/button"
-	"github.com/trogonengine/ui/core/gauge"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/state"
+	ubutton "github.com/trogonengine/trogon/ui/core/button"
+	"github.com/trogonengine/trogon/ui/core/gauge"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/state"
 )
 
 func hudStudio(t *testing.T) layoutAuthor {

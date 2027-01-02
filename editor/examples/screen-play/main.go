@@ -13,9 +13,9 @@ import (
 
 	"github.com/trogonengine/trogon/editor/studio"
 	"github.com/trogonengine/trogon/editor/uiscreen"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
-	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/state"
 )
 
 const hudPath = "screens/hud.screen"

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A popup is the menu under the pointer. While it is open every other

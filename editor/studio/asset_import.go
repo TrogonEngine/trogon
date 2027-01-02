@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/editor/browser"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // An importField is one setting that the importer of a file reads from the

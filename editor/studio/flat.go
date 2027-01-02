@@ -20,8 +20,8 @@ import (
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/tilemap"
 	"github.com/trogonengine/trogon/render/scene2d"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 	"github.com/trogonengine/trogon/worlds/terrain"
-	theme "github.com/trogonengine/ui/style/studio"
 )
 
 // The 2D view shows the scene's XY plane from the side, through a

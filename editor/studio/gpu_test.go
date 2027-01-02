@@ -20,8 +20,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/render/window"
-	"github.com/trogonengine/ui/offscreen"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/offscreen"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // view is Studio showing one of its views.

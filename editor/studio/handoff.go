@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // Resume contains transient UI state only. The normal project session records

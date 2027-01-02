@@ -12,11 +12,11 @@ import (
 	_ "github.com/trogonengine/canvas/gpu" // the accelerator desktop.Renderer draws with
 	wgpu "github.com/trogonengine/gpu"
 	"github.com/trogonengine/trogon/render/window"
-	"github.com/trogonengine/ui/app"
-	"github.com/trogonengine/ui/desktop"
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/app"
+	"github.com/trogonengine/trogon/ui/desktop"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // accel is the GPU accelerator that the import of gg/gpu registers. gg has

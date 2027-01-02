@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/procgraph"
 	"github.com/trogonengine/trogon/procedural"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // graphWidth is the width of the graph panel between the viewport and the

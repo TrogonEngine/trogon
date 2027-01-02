@@ -5,9 +5,9 @@ import (
 	"image/draw"
 	"strings"
 
-	"github.com/trogonengine/ui/offscreen"
-	"github.com/trogonengine/ui/primitives"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/offscreen"
+	"github.com/trogonengine/trogon/ui/primitives"
+	"github.com/trogonengine/trogon/ui/widget"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
 )

@@ -14,7 +14,7 @@
 // # Allowlist
 //
 // allow.txt, embedded in the analyzer, names the functions whose go
-// statements are accepted, each with a reason. It is empty today.
+// statements are accepted, each with a reason.
 package tasklint
 
 import (

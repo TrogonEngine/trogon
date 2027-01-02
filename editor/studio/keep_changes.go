@@ -16,7 +16,7 @@ import (
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/inspector"
 	"github.com/trogonengine/trogon/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // playChange is one difference between the scene and its running copy.

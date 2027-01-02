@@ -5,6 +5,7 @@ go 1.27.0
 toolchain go1.27.1
 
 require (
+	github.com/coregx/signals v0.1.1
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-gl/mathgl v1.2.0
 	github.com/go-text/typesetting v0.3.5
@@ -18,13 +19,10 @@ require (
 	github.com/pion/stun/v4 v4.0.1
 	github.com/pion/turn/v5 v5.1.4
 	github.com/qmuntal/gltf v0.29.0
-	github.com/trogonengine/audio v0.2.0-native.1
 	github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4
 	github.com/trogonengine/gpu v0.2.0-native.1
 	github.com/trogonengine/platform v0.57.0-native.1
 	github.com/trogonengine/shader v0.22.9-0.20261224184219-0667a3184d7b
-	github.com/trogonengine/ui v0.0.0-20261224181037-f2d3c7070044
-	github.com/trogonengine/ui/style v0.0.0-20261224003109-4bb281aba238
 	golang.org/x/image v0.45.0
 	golang.org/x/mod v0.38.0
 	golang.org/x/sys v0.47.0
@@ -33,7 +31,6 @@ require (
 )
 
 require (
-	github.com/coregx/signals v0.1.1 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

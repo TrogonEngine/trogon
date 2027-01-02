@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A refusalNote says near the pointer why an action did not work. The status line

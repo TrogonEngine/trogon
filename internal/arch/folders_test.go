@@ -28,10 +28,10 @@ var folderImports = map[string][]string{
 	"characters":  {"animation", "core", "physics"},
 	"core":        {},
 	"diagnostics": {"core"},
-	"editor": {"animation", "assets", "characters", "core", "diagnostics", "effects", "mixer", "mods", "motion", "navigation", "physics", "playtest", "procedural", "render", "text", "worlds",
-		orgPath + "canvas", orgPath + "gpu", orgPath + "trogon/agents/attach", orgPath + "trogon/agents/mcpstdio", orgPath + "ui"},
+	"editor": {"animation", "assets", "characters", "core", "diagnostics", "effects", "mixer", "mods", "motion", "navigation", "physics", "playtest", "procedural", "render", "text", "ui", "worlds",
+		orgPath + "canvas", orgPath + "gpu", orgPath + "trogon/agents/attach", orgPath + "trogon/agents/mcpstdio"},
 	"effects":    {"core"},
-	"mixer":      {"core", orgPath + "audio"},
+	"mixer":      {"core"},
 	"mods":       {"core", "navigation"},
 	"motion":     {"core"},
 	"navigation": {"core"},
@@ -41,6 +41,7 @@ var folderImports = map[string][]string{
 	"procedural": {},
 	"render":     {"core", orgPath + "gpu", orgPath + "platform", orgPath + "shader"},
 	"text":       {"core", orgPath + "canvas"},
+	"ui":         {"text/fonts", orgPath + "canvas", orgPath + "gpu", orgPath + "platform"},
 	"worlds":     {"core", "physics", "playtest", "procedural"},
 }
 
@@ -137,7 +138,12 @@ func TestFolderImportRules(t *testing.T) {
 		{"motion", modulePath + "/render", false},
 		{"render", modulePath + "/motion", false},
 		{"mixer", modulePath + "/mixer/audio3d/binaural", true},
-		{"mixer", orgPath + "audio", true},
+		{"mixer", modulePath + "/mixer/drivers", true},
+		{"mixer", orgPath + "audio", false},
+		{"editor", modulePath + "/ui/widget", true},
+		{"editor", orgPath + "ui/widget", false},
+		{"ui", modulePath + "/editor", false},
+		{"ui", modulePath + "/core", false},
 		{"playtest", orgPath + "waterworks/game", false},
 	} {
 		if _, got := folderImport(tt.folder, tt.path); got != tt.want {

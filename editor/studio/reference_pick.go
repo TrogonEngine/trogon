@@ -19,7 +19,7 @@ import (
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/shapes"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // pointing waits for a click that says what a value of the inspector becomes:

@@ -6,7 +6,7 @@ import (
 	"math"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Preview lighting is a view setting. It never writes into the preset or

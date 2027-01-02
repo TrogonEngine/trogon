@@ -20,7 +20,7 @@ import (
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/editor/character"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // Byte ranges refer to the original quoted token. Replacing only that
