@@ -637,17 +637,9 @@ func (e *Editor) edit(merge string, fn func(f *screen.File, n *screen.Node) *scr
 // Setting the same property again is undone together.
 func (e *Editor) Set(prop string, v screen.Value) error {
 	return e.edit("set "+prop, func(_ *screen.File, n *screen.Node) *screen.Node {
-		e.put(n, prop, v)
+		e.SetProperty(n, prop, v)
 		return n
 	})
-}
-
-func set(n *screen.Node, prop string, v screen.Value) {
-	if v.Kind == screen.NoValue {
-		n.Unset(prop)
-	} else {
-		n.Set(prop, v)
-	}
 }
 
 // Delete removes the selected widget, and selects the one that was next to
@@ -728,7 +720,7 @@ func (e *Editor) Add(text string) error {
 	return e.Change("", func(f *screen.File) *screen.Node {
 		parent, index := e.place(f, effect)
 		if parent == nil { // such as a screen that is a single Text
-			parent, index = wrap(f, "Column"), 1
+			parent, index = f.WrapRoot("Column"), 1
 		}
 		added := withoutIDs(x.Root)
 		// The id can stay if no other widget has it.
@@ -775,34 +767,16 @@ func (e *Editor) takes(n *screen.Node, effect bool) bool {
 	return (t.Children == screen.ManyChildren || t.Children == screen.OneChild && len(n.Kids()) == 0)
 }
 
-// wrap puts the outermost widget into a new one.
-func wrap(f *screen.File, container string) *screen.Node {
-	c := &screen.Node{Type: container}
-	// Declarations stay outermost.
-	var keep []*screen.Item
-	for _, it := range f.Root.Items {
-		if it.Property {
-			c.Items = append(c.Items, it)
-		} else {
-			keep = append(keep, it)
-		}
-	}
-	f.Root.Items = keep
-	c.Insert(0, f.Root)
-	f.Root = c
-	return c
-}
-
 // Wrap puts the selected widget into a new container, such as a "Row".
 func (e *Editor) Wrap(container string) error {
 	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
 		parent, i := f.Parent(n)
 		if parent == nil {
-			return wrap(f, container)
+			return f.WrapRoot(container)
 		}
 		c := &screen.Node{Type: container}
 		for _, p := range append([]string{"anchor", "x", "y"}, linkNames...) { // the place is the container's now
-			set(c, p, n.Get(p))
+			c.Set(p, n.Get(p))
 			n.Unset(p)
 		}
 		parent.Insert(i, c)

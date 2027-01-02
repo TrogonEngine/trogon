@@ -25,4 +25,4 @@ Omit `-no-window` for pictures on a desktop. Studio starter projects often use `
 
 ## Expose a custom game
 
-Use `cmd/newgame/template/game/agents.go` and `cmd/newgame/template/main.go`. Provide `*agent.Playable` from `core/contracts/agent` with the game's action map, player-visible `See` data including meaningful zeros, and events. Include all private simulation state in optional checkpoint hooks. Register `agents/attach.New` with the chosen directory and optional `Plays`. Test both tagged development and untagged shipping builds. Consult `agents/GETTING_STARTED.md` and `editor/starter/README.md` for checkpoint lifetimes.
+Use `cmd/newgame/template/game/agents.go` and `cmd/newgame/template/main.go`. Provide `*agent.Playable` from `core/contracts/agent` with the game's action map, player-visible `See` data including meaningful zeros, and events. Include all private simulation state in optional checkpoint hooks. Register `agents/attach.New` with the chosen directory and optional `Plays`. Test both tagged development and untagged shipping builds. Consult `agents/GUIDE.md` and `editor/starter/README.md` for checkpoint lifetimes.

@@ -1,6 +1,6 @@
 # Editing and copying records
 
-These examples use the [starter game](../AUTHORING.md) with Courier installed.
+These examples use the [starter game](../GUIDE.md) with Courier installed.
 Give the new mod this manifest in `mod.json`.
 
 ```json

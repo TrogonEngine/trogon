@@ -437,10 +437,10 @@ func (d *Desk) nudge(e *event.KeyEvent) {
 				y = -y
 			}
 			if x != 0 {
-				d.put(n, "x", screen.NumberValue(d.value(n, "x").Num()+float64(x)))
+				d.ed.SetProperty(n, "x", screen.NumberValue(d.ed.PropertyValue(n, "x").Num()+float64(x)))
 			}
 			if y != 0 {
-				d.put(n, "y", screen.NumberValue(d.value(n, "y").Num()+float64(y)))
+				d.ed.SetProperty(n, "y", screen.NumberValue(d.ed.PropertyValue(n, "y").Num()+float64(y)))
 			}
 		}
 		return all

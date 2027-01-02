@@ -145,11 +145,11 @@ func (i *inspector) refresh() {
 		i.build(nodes, groups, hidden)
 	}
 	for _, r := range i.fields {
-		v := i.d.value(nodes[0], r.prop.Name)
+		v := i.d.ed.PropertyValue(nodes[0], r.prop.Name)
 		mixed, some := false, false
 		for _, n := range nodes {
-			mixed = mixed || i.d.value(n, r.prop.Name).String() != v.String()
-			some = some || i.d.block(n, r.prop.Name) != nil
+			mixed = mixed || i.d.ed.PropertyValue(n, r.prop.Name).String() != v.String()
+			some = some || i.d.ed.PropertyBlock(n, r.prop.Name) != nil
 		}
 		r.show(v, mixed, some)
 	}
@@ -191,7 +191,7 @@ func (i *inspector) groups(nodes []*screen.Node) (shown []group, hidden int) {
 		all := g.props
 		if !i.more {
 			g.props = slices.DeleteFunc(slices.Clone(all), func(p screen.Prop) bool {
-				return !d.isUsual(n, p.Name) && !slices.ContainsFunc(nodes, func(n *screen.Node) bool { return d.value(n, p.Name).Kind != screen.NoValue })
+				return !d.isUsual(n, p.Name) && !slices.ContainsFunc(nodes, func(n *screen.Node) bool { return d.ed.PropertyValue(n, p.Name).Kind != screen.NoValue })
 			})
 		} else {
 			for _, p := range all {
@@ -230,7 +230,7 @@ func (d *Desk) isUsual(n *screen.Node, prop string) bool {
 
 // applies reports whether a property means something where a widget stands.
 func (d *Desk) applies(n *screen.Node, prop string) bool {
-	if d.value(n, prop).Kind != screen.NoValue {
+	if d.ed.PropertyValue(n, prop).Kind != screen.NoValue {
 		return true
 	}
 	parent, _ := d.ed.File().Parent(n)
@@ -239,9 +239,9 @@ func (d *Desk) applies(n *screen.Node, prop string) bool {
 	case "anchor":
 		return placed
 	case "x", "y":
-		return placed && (parent != nil || d.value(n, "anchor").Kind != screen.NoValue)
+		return placed && (parent != nil || d.ed.PropertyValue(n, "anchor").Kind != screen.NoValue)
 	case "weight":
-		return d.value(n, "width").Text == "fill" || d.value(n, "height").Text == "fill"
+		return d.ed.PropertyValue(n, "width").Text == "fill" || d.ed.PropertyValue(n, "height").Text == "fill"
 	}
 	return true
 }
@@ -254,7 +254,7 @@ func (d *Desk) links(n *screen.Node) []screen.Prop {
 	}
 	siblings := []string{}
 	for _, kid := range parent.Kids() {
-		if id := d.value(kid, "id").Text; kid != n && id != "" {
+		if id := d.ed.PropertyValue(kid, "id").Text; kid != n && id != "" {
 			siblings = append(siblings, id)
 		}
 	}

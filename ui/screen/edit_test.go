@@ -162,3 +162,15 @@ func TestMoveLosesNothing(t *testing.T) {
 		t.Error("want no node")
 	}
 }
+
+func TestWrapRootKeepsDeclarations(t *testing.T) {
+	f, err := Parse("a.screen", "Text { property title; text: title }")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := f.Root
+	root := f.WrapRoot("Column")
+	if f.Root != root || root.Type != "Column" || len(root.Items) != 2 || !root.Items[0].Property || root.Items[1].Child != old || len(old.Items) != 1 || old.Get("text").Text != "title" {
+		t.Fatalf("unexpected wrapped tree: %v", root)
+	}
+}

@@ -1,6 +1,6 @@
 # Where to take a Trogon issue
 
-Start with the [feature queue](docs/plans/roadmap.md) or [repository map](docs/guides/repositories.md). For an unexplained failure in a game, open the issue in that game first. If a small standalone example reproduces it, link the example in the responsible module. If you are unsure, use [SDK triage](https://github.com/TrogonEngine/trogon/issues/new).
+Start with the [folder guide](docs/guides/conventions.md), [feature queue](docs/plans/roadmap.md) or [repository map](docs/guides/repositories.md). For an unexplained failure in a game, open the issue in that game first. If a small standalone example reproduces it, link the example in the responsible module. If you are unsure, use [SDK triage](https://github.com/TrogonEngine/trogon/issues/new).
 
 ## Triage a report
 

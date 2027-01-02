@@ -44,7 +44,7 @@ func TestMoveItemScopeAndBindings(t *testing.T) {
 	if err := e.MoveItem(1, 0); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.Selected(); e.choices(n)[0].Text != "D" || e.value(n, "selected").Text != "1" || n.Get("selected").Text != "0" || n.Get("items").List[0].Text != "A" {
+	if n := e.Selected(); e.choices(n)[0].Text != "D" || e.PropertyValue(n, "selected").Text != "1" || n.Get("selected").Text != "0" || n.Get("items").List[0].Text != "A" {
 		t.Error(e.Text())
 	}
 	for _, src := range []string{`ListView { items: model.items }`, `Dropdown { items:["One"] }`} {

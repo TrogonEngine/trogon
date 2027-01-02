@@ -25,7 +25,7 @@ Point at a row in **Structure** to hide a widget or lock it while you edit. A hi
 
 ## Lists for game screens
 
-[Open the example project](getting-started.md#open-the-example-project) and press **U**. The [Expedition screen](../examples/minimal/screens/lists.screen) has a **Destination** list and a **Supplies** grid.
+[Open the example project](../GUIDE.md#open-the-example-project) and press **U**. The [Expedition screen](../examples/minimal/screens/lists.screen) has a **Destination** list and a **Supplies** grid.
 
 Select **places** or **supplies** in **Structure** to see its properties in the inspector. You can also click a widget on the canvas. With nothing selected, the inspector lists **Named widgets**, the canvas size, widget count and root.
 
@@ -174,7 +174,7 @@ Column {
 }
 ```
 
-Run the [installed editor](getting-started.md#install-studio-with-automatic-updates) from the project root, then press **U**.
+Run the [installed editor](../GUIDE.md#install-studio-with-automatic-updates) from the project root, then press **U**.
 
 ```sh
 studio -project . -screen ui/settings.screen
@@ -222,7 +222,7 @@ Press **Ctrl+S** before switching tabs. Each screen opens with a fresh undo hist
 | Duplicate or delete | **Ctrl+D** or **Del** |
 | Copy, cut or paste | **Ctrl+C**, **Ctrl+X** or **Ctrl+V** |
 | Zoom | **Ctrl+wheel** |
-| Try the controls on a copy | **F5** by default. Enable **Save before Play** in [Settings](getting-started.md#settings) to save first. |
+| Try the controls on a copy | **F5** by default. Enable **Save before Play** in [Settings](../GUIDE.md#settings) to save first. |
 | Undo, redo or save all open views | **Ctrl+Z**, **Ctrl+Y** or **Ctrl+S** |
 | Next or previous screen | **Ctrl+Tab** or **Ctrl+Shift+Tab** |
 | Next language | **Ctrl+L** |
@@ -248,7 +248,7 @@ The line below the canvas reports file errors and widgets that do not fit. Studi
 - **Edit translations.** Double-click a translated text, or press **Edit text in de.json** in the inspector. A label names the language file that takes the text: the one of the language that shows, or `en.json` for the test translation. **Enter** writes it to that file at once, and every screen with the same key shows it. If the file does not have the key yet, it is added. Everything else in the file stays as it is. Keep placeholders such as `{name}`: Studio refuses a text without them. Texts with plural forms are changed in the file itself.
 - **Undo translations.** **Ctrl+Z** and **Ctrl+Y** also cover these edits, in order with those of the screen. The undo steps end when you open another screen, and the language file keeps its text. If another program has changed the same text, its version stays.
 - **Check sizes.** Save with **Ctrl+S** in UI Design. Studio checks the preview size plus 16:9, 21:9 and 4:3 in every language. The status line names the first widget that does not fit.
-- **Recover edits.** After a pause in input, Studio records edits in `.engine/journal`. Session restore replays unsaved edits by default. If restore is off, [reopen with `-recover`](getting-started.md#recover).
+- **Recover edits.** After a pause in input, Studio records edits in `.engine/journal`. Session restore replays unsaved edits by default. If restore is off, [reopen with `-recover`](../GUIDE.md#recover).
 - **Resolve a disk change.** The first **Ctrl+S** warns if another editor changed the file. Check the other version before pressing **Ctrl+S** again to replace it. Autosave never confirms replacement.
 
 ### Use screens in a game
@@ -257,7 +257,7 @@ Keep reusable forms as `.screen` files in the same folder. Changes appear in the
 
 The [uiscreen package](../uiscreen) opens, checks and journals screens without a window. Its `Picture` function renders a file at the requested game window size. Agent hosts use it for `viewport.capture` with a `screen`.
 
-For the complete widget and property reference, run `go run ./ui/cmd/uiscreen docs` from the SDK root.
+For the complete widget and property reference, run `go run ./cmd/uiscreen docs` from the SDK root.
 
 ### Package the HUD with external assets
 

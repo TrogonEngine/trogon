@@ -19,6 +19,7 @@ import (
 	"github.com/trogonengine/trogon/editor/map2d"
 	"github.com/trogonengine/trogon/editor/procgraph"
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
@@ -112,7 +113,7 @@ func (g *graphPanel) read(root string) (*procgraph.File, error) {
 	}
 	g.problem = ""
 	g.issue = procgraph.Check(g.file)
-	if !slices.ContainsFunc(g.file.Nodes, func(n procgraph.Node) bool { return n.ID == g.node }) {
+	if !slices.ContainsFunc(g.file.Nodes, func(n graphfile.Node) bool { return n.ID == g.node }) {
 		g.node = ""
 		if len(g.file.Nodes) > 0 {
 			g.node = g.file.Nodes[0].ID
@@ -309,7 +310,7 @@ func (e *studio) pickNode(step int) {
 		return
 	}
 	n := len(g.file.Nodes)
-	i := slices.IndexFunc(g.file.Nodes, func(x procgraph.Node) bool { return x.ID == g.node })
+	i := slices.IndexFunc(g.file.Nodes, func(x graphfile.Node) bool { return x.ID == g.node })
 	g.node = g.file.Nodes[((i+step)%n+n)%n].ID
 	e.status = "Branch    /    " + g.node + "    /    R re-runs it"
 }
@@ -532,7 +533,7 @@ func (e *studio) paintGraph(p painter, dock image.Rectangle) {
 	}
 	top += 34
 	nrows := max(1, (bottom-top)/rowH)
-	sel := max(0, slices.IndexFunc(g.file.Nodes, func(n procgraph.Node) bool { return n.ID == g.node }))
+	sel := max(0, slices.IndexFunc(g.file.Nodes, func(n graphfile.Node) bool { return n.ID == g.node }))
 	start := sel / nrows * nrows
 	for i := start; i < min(len(g.file.Nodes), start+nrows); i++ {
 		n := g.file.Nodes[i]
@@ -555,7 +556,7 @@ func (e *studio) paintGraph(p painter, dock image.Rectangle) {
 	p.scroll(dock.Max.X, top, bottom, start, nrows, len(g.file.Nodes))
 }
 
-func procgraphType(n procgraph.Node) string {
+func procgraphType(n graphfile.Node) string {
 	switch {
 	case n.Scalar != nil:
 		return fmt.Sprintf("scalar %d", *n.Scalar)

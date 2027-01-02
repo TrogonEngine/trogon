@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 )
 
 func grove(t *testing.T) *File {
@@ -84,8 +85,8 @@ func TestCheckFirstInvalidEdge(t *testing.T) {
 		name: "cycle",
 		edit: func(f *File) {
 			f.Nodes = append(f.Nodes,
-				Node{ID: "loop", Op: "thin", Inputs: []string{"back", "keep"}},
-				Node{ID: "back", Op: "thin", Inputs: []string{"loop", "keep"}})
+				graphfile.Node{ID: "loop", Op: "thin", Inputs: []string{"back", "keep"}},
+				graphfile.Node{ID: "back", Op: "thin", Inputs: []string{"loop", "keep"}})
 		},
 		want:  Issue{From: "back", To: "loop", Pin: "points", Want: procedural.Points, Got: procedural.Points, Reason: "closes a cycle"},
 		agree: "cycle: loop -> back -> loop",
@@ -131,7 +132,7 @@ func TestDownstream(t *testing.T) {
 	}
 }
 
-func cellsOf(f *File, b Box) map[procedural.Cell]bool {
+func cellsOf(f *File, b graphfile.Box) map[procedural.Cell]bool {
 	out := map[procedural.Cell]bool{}
 	for x := floorDiv(b.Min[0], f.Cell); x <= floorDiv(b.Max[0]-1, f.Cell); x++ {
 		for z := floorDiv(b.Min[2], f.Cell); z <= floorDiv(b.Max[2]-1, f.Cell); z++ {
@@ -165,7 +166,7 @@ func TestRerunBranch(t *testing.T) {
 
 	old := *f.node("clearing").Bounds
 	moved := grove(t)
-	*moved.node("clearing").Bounds = Box{Min: [3]int32{1, 0, 1}, Max: [3]int32{7, 1, 7}}
+	*moved.node("clearing").Bounds = graphfile.Box{Min: [3]int32{1, 0, 1}, Max: [3]int32{7, 1, 7}}
 	*moved.node("stones").Scalar = 4 // edited too, but in another branch
 	r, err = g.Rerun(ctx, moved, "clearing")
 	if err != nil {

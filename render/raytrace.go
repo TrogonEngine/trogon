@@ -638,8 +638,8 @@ func (r *Renderer) rtEnsure(k int, dst *gfx.BufferID, label string, size uint64)
 		capacity = min(capacity*2, limit)
 	}
 	// The combined plan can choose exact allocation under memory pressure.
-	if k < 2 && s.poses.budget.planned[k] >= size {
-		capacity = min(capacity, s.poses.budget.planned[k])
+	if k < 2 && s.poses.budget.Planned[k] >= size {
+		capacity = min(capacity, s.poses.budget.Planned[k])
 	}
 	create := r.dev.CreateBuffer
 	usage := gfx.BufferStorage | gfx.BufferCopyDst

@@ -147,7 +147,7 @@ err = x.Suite().Run(ctx, "testdata/findings", names, func(c playtest.Case, _ *pl
 
 A case fails while the problem is there and passes once it is solved. For `NoWayOut` it searches for a way out from the end of the replay, and for `Unreached` it explores again with the same seeds and ticks. A change to the level or to the controls can lead the inputs elsewhere, and the case then passes without proof, so explore the level again after large changes.
 
-The [cave example](example/cave/README.md) has a broken and a mended level with tests for all of this.
+The [cave example](../examples/playtest/cave/README.md) has a broken and a mended level with tests for all of this.
 
 ## Packages and examples
 
@@ -156,7 +156,7 @@ The [cave example](example/cave/README.md) has a broken and a mended level with 
 | [`playtest`](suite.go) | Scenario suites, injected faults and reports |
 | [`experiment`](experiment) | Sweeps a parameter in both directions, checks every step's state hash and compares terminal observations |
 | [`Explorer`](explore.go) | Plays a level by itself to find falls, traps, crashes and places out of reach |
-| [`example/cave`](example/cave) | A platform level with three faults for the explorer to find |
+| [`examples/playtest/cave`](../examples/playtest/cave) | A platform level with three faults for the explorer to find |
 | [`example/lamps`](example/lamps) | A small second project with its own scenarios |
 | [Waterworks adapter](https://github.com/TrogonEngine/waterworks/tree/main/cmd/internal/playtest) | The same suite on a full game |
 

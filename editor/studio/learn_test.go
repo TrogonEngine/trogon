@@ -383,7 +383,11 @@ func TestKeyPresetsWork(t *testing.T) {
 // anchors are the headings of a Markdown file as the docs site names them.
 func anchors(t *testing.T, file string) map[string]bool {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("../docs", file+".md"))
+	path := filepath.Join("../docs", file+".md")
+	if file == "getting-started" {
+		path = "../GUIDE.md"
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +415,7 @@ func TestHelpPagesExist(t *testing.T) {
 	}
 	for title, m := range pages {
 		if !anchors(t, m.file)[m.heading] {
-			t.Errorf("%s: docs/%s.md has no heading #%s", title, m.file, m.heading)
+			t.Errorf("%s: manual page %s has no heading #%s", title, m.file, m.heading)
 		}
 	}
 	if got := manualPages["Inputs"].address(); got != "https://trogonengine.github.io/docs/editor/animation-graph/#author-a-machine" {

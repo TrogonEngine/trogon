@@ -12,6 +12,24 @@ import (
 // something after the file was read again.
 type Path []int
 
+// WrapRoot puts the current root inside a container. Property declarations
+// describe the whole file and stay on the new root.
+func (f *File) WrapRoot(container string) *Node {
+	outer := &Node{Type: container}
+	var keep []*Item
+	for _, it := range f.Root.Items {
+		if it.Property {
+			outer.Items = append(outer.Items, it)
+		} else {
+			keep = append(keep, it)
+		}
+	}
+	f.Root.Items = keep
+	outer.Insert(0, f.Root)
+	f.Root = outer
+	return outer
+}
+
 // Kids returns the widgets inside a node.
 func (n *Node) Kids() []*Node {
 	var kids []*Node
@@ -42,7 +60,12 @@ func (n *Node) Get(name string) Value {
 }
 
 // Set changes a property, or adds it after the others. An id comes first.
+// A NoValue removes the property and preserves preceding comments.
 func (n *Node) Set(name string, v Value) {
+	if v.Kind == NoValue {
+		n.Unset(name)
+		return
+	}
 	if it := n.item(name); it != nil {
 		it.Value = v
 		return
@@ -56,6 +79,15 @@ func (n *Node) Set(name string, v Value) {
 		}
 	}
 	n.Items = slices.Insert(n.Items, at, &Item{Name: name, Value: v})
+}
+
+// SetWhen edits a property in one of the node's conditional blocks.
+// Removing the last value also removes the block unless it carries comments.
+func (n *Node) SetWhen(w *When, name string, v Value) {
+	w.Values.Set(name, v)
+	if len(w.Values.Items) == 0 && len(w.Values.End) == 0 {
+		n.Items = slices.DeleteFunc(n.Items, func(it *Item) bool { return it.When == w && len(it.Before) == 0 })
+	}
 }
 
 // Unset removes a property. Comments above it stay.

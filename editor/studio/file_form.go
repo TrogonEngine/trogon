@@ -5,6 +5,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/project"
 	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
@@ -24,7 +25,7 @@ func (f *fileNameForm) destination(text string) (string, string) {
 	var err error
 	switch f.kind {
 	case "move":
-		name, err = moveTarget(f.original, text)
+		name, err = browser.MoveTarget(f.original, text)
 	case "":
 		name, err = project.SceneName(strings.TrimSpace(text), f.folder)
 	default:

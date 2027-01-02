@@ -1,6 +1,6 @@
 # What is new in Studio
 
-These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists every release. [Set up Studio](getting-started.md) shows how to use them.
+These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists every release. [Set up Studio](../GUIDE.md) shows how to use them.
 
 ## Added
 
@@ -163,7 +163,7 @@ These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists ev
 
 ## Changed
 
-- The command is now `cmd/studio` instead of `cmd/editor`. An installed Studio cannot update itself over this change: [install it again](getting-started.md#install-studio-with-automatic-updates) once
+- The command is now `cmd/studio` instead of `cmd/editor`. An installed Studio cannot update itself over this change: [install it again](../GUIDE.md#install-studio-with-automatic-updates) once
 - The move handles show as soon as something is selected, and **R** rotates
 - **F** frames the selected object at its size
 - The inspector's Fields button is called Details

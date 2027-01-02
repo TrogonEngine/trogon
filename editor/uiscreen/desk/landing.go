@@ -68,9 +68,9 @@ func (d *Desk) across(n *screen.Node) (across, rows bool) {
 	case "AutoGrid", "Grid", "Wrap":
 		return true, true
 	case "Row":
-		return d.value(n, "direction").Text != "vertical", d.value(n, "wrap").Text == "true"
+		return d.ed.PropertyValue(n, "direction").Text != "vertical", d.ed.PropertyValue(n, "wrap").Text == "true"
 	}
-	return d.value(n, "direction").Text == "horizontal", false
+	return d.ed.PropertyValue(n, "direction").Text == "horizontal", false
 }
 
 // land finds the container at a point that takes a widget. Near the edge of a
@@ -220,7 +220,7 @@ func (d *Desk) textsIn(want func(screen.Path) bool) []words {
 	var all []words
 	var walk func(n *screen.Node, p screen.Path)
 	walk = func(n *screen.Node, p screen.Path) {
-		if s := d.textOf(n); s != "" && want(p) && !d.isEffect(n) && d.value(n, "visible").Text != "false" {
+		if s := d.textOf(n); s != "" && want(p) && !d.isEffect(n) && d.ed.PropertyValue(n, "visible").Text != "false" {
 			if r := d.ed.Rect(n); !r.IsEmpty() {
 				all = append(all, words{r, d.caption(n)})
 			}

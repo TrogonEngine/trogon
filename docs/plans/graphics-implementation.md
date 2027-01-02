@@ -334,7 +334,7 @@ The still comparison reuses the same particle state and disables temporal anti-a
 
 The initial unit-spacing pass gave 0.1042 on the direct 512-photon case. The narrower footprint and gradient limit brought this down to 0.1008. On both GPUs all nine cases left the raw beauty pixels unchanged and kept total red energy within 0.01%. The measured region is the 14×16 centre of the 128×128 test scene.
 
-**[Second scatter in smoke](../../render/docs/volumes.md#a-second-scatter-inside-smoke).** On both GPUs a lamp outside the centre ray's range contributed 0.08112 green excess through scattering, 0.02028 with half green albedo, zero behind a moving wall and 0.08112 when clear. Turning off the lamp removed the signal. With a separate emissive volume, halving albedo changed the result from 0.09656 to 0.03171. The default approximation gave 0.10620 and 0.05310. Only fire and local lamps receive the optional extra event, along six grid directions inside each volume.
+**[Second scatter in smoke](../../render/docs/volumes.md#scattering-across-smoke-volumes).** On both GPUs a lamp outside the centre ray's range contributed 0.08112 green excess through scattering, 0.02028 with half green albedo, zero behind a moving wall and 0.08112 when clear. Turning off the lamp removed the signal. With a separate emissive volume, halving albedo changed the result from 0.09656 to 0.03171. The default approximation gave 0.10620 and 0.05310. Only fire and local lamps receive the optional extra event, along six grid directions inside each volume.
 
 ## Local qualification results
 

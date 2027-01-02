@@ -21,4 +21,4 @@ Add `-board` to print what the guard knows at each change. The player follows a 
 - [simulation.go](simulation.go) builds the walls, steps the senses, trees and bodies, and saves and loads them.
 - [simulation_test.go](simulation_test.go) checks the story, compares the hash of every tick with and without saves in between, and measures 1,000 guards.
 
-Read the [guide](../ai/GUIDE.md) first.
+Read the [guide](../../ai/GUIDE.md) first.

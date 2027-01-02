@@ -8,7 +8,7 @@ Try the review workflow from this checkout with Go 1.27 or later. The tests use 
 CGO_ENABLED=0 go test ./review
 ```
 
-[Connect an agent](GETTING_STARTED.md#connect-an-agent) · [Review proposals](https://trogonengine.github.io/docs/agents/review/) · [Agent API](https://trogonengine.github.io/docs/agents/agent-api/)
+[Connect an agent](GUIDE.md#connect-an-agent) · [Review proposals](https://trogonengine.github.io/docs/agents/review/) · [Agent API](https://trogonengine.github.io/docs/agents/agent-api/)
 
 ## Agent skills
 

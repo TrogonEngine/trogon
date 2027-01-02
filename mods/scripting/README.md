@@ -136,4 +136,4 @@ To schedule updates yourself, call `script.Attach(&position)` with a
 
 The compiler checks unused helpers too. Recursive calls, loops, imports,
 native code, file access and networking are unavailable. For action targets
-and save integration, see the [mod author guide](../AUTHORING.md).
+and save integration, see the [mod author guide](../GUIDE.md).

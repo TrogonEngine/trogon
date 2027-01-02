@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 )
 
 // Instance is one generated placement. Key is stable across runs: the
@@ -174,13 +175,13 @@ func (g *Generator) Instances() []Instance {
 func shape(f *File, output string) string {
 	c := *f
 	c.Outputs = []string{output}
-	c.Nodes = make([]Node, len(f.Nodes))
+	c.Nodes = make([]graphfile.Node, len(f.Nodes))
 	for i, n := range f.Nodes {
 		if n.Scalar != nil {
 			n.Scalar = new(int64)
 		}
 		if n.Bounds != nil {
-			n.Bounds = &Box{}
+			n.Bounds = &graphfile.Box{}
 		}
 		c.Nodes[i] = n
 	}
@@ -193,7 +194,7 @@ func constants(f *File, output string) map[string]procedural.Value {
 	out := map[string]procedural.Value{}
 	for id := range f.reach(output, false) {
 		if n := f.node(id); n != nil && n.Op == "" {
-			out[id] = n.value()
+			out[id] = n.Value()
 		}
 	}
 	return out
@@ -204,7 +205,7 @@ func (g *Generator) build(ctx context.Context, f *File, output string, old *bran
 	if err != nil {
 		return nil, Change{}, err
 	}
-	cells, err := plan.Cells(g.seed, f.Cell, f.Region.layout())
+	cells, err := plan.Cells(g.seed, f.Cell, f.Region.Bounds())
 	if err != nil {
 		return nil, Change{}, err
 	}

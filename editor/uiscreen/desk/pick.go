@@ -52,7 +52,7 @@ func (s style) pickButton(d *Desk, p screen.Prop, kind PickKind) widget.Widget {
 	b = button.New(button.Text(fmt.Sprintf("%s: %s", pickTips[kind], nameOf(p.Name))), button.PainterOpt(arrowPainter{s}), button.OnClick(func() {
 		var now string
 		if n := d.ed.Selected(); n != nil {
-			now = d.value(n, p.Name).Text
+			now = d.ed.PropertyValue(n, p.Name).Text
 		}
 		d.cfg.Pick(Pick{Kind: kind, Prop: p.Name, Value: now, Set: func(value string) error { return d.Set(p.Name, pickValue(kind, value)) }}, below(b))
 	}))

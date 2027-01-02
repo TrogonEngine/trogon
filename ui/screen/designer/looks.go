@@ -172,7 +172,7 @@ func (e *Editor) setOption(merge, name string, v screen.Value) error {
 		if o, def, ok := e.option(n, name); ok && e.sameValue(o, v, def) {
 			v = screen.Value{}
 		}
-		set(n, name, v)
+		n.Set(name, v)
 	})
 }
 

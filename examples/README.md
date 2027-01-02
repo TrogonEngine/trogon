@@ -2,7 +2,7 @@
 
 Render a scene, replay a terrain tour or connect two players. For a new project, follow [Make a game](https://trogonengine.github.io/docs/trogon/getting-started/).
 
-Each folder here is a program of its own. The small ones in [render](render) each show one group of graphics features. Run them from the root of the repository, for example `go run ./examples/render/water -out captures`.
+Browse the [UI gallery](ui/README.md), [mixer examples](mixer/README.md), [playtest level](playtest/cave/README.md) and [rendering demos](render). Run them from the root of the repository, for example `go run ./examples/render/water -out captures`.
 
 ## Run a demo
 

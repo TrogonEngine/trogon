@@ -35,7 +35,7 @@ func TestScope(t *testing.T) {
 
 	// At a small size, what shows is what changes.
 	e.SetSize(geometry.Sz(480, 640))
-	if got := e.value(e.Selected(), "gap").Num(); got != 8 {
+	if got := e.PropertyValue(e.Selected(), "gap").Num(); got != 8 {
 		t.Errorf("the gap shows as %v", got)
 	}
 	must(t, e.Set("gap", number(9)))
@@ -91,7 +91,7 @@ func TestScope_Sizes(t *testing.T) {
 		must(t, e.SetScope(when))
 		e.Select(e.File().Root)
 		must(t, e.Set("padding", number(5)))
-		if got := e.value(e.Selected(), "padding").Num(); got != 5 || !strings.Contains(e.Text(), "when "+when+" {") {
+		if got := e.PropertyValue(e.Selected(), "padding").Num(); got != 5 || !strings.Contains(e.Text(), "when "+when+" {") {
 			t.Errorf("%s shows %v in\n%s", when, got, e.Text())
 		}
 		e.Undo()

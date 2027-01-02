@@ -2,7 +2,7 @@
 
 Build a mod manager into a game or run gameplay handlers in a headless simulation. It does not depend on the renderer or the asset plugin. Use Go 1.27.1.
 
-[Author a data mod, patch another mod, or integrate the developer APIs](AUTHORING.md).
+[Author a data mod, patch another mod, or integrate the developer APIs](GUIDE.md).
 
 | Package | Responsibility |
 | --- | --- |
@@ -62,7 +62,7 @@ no decoder is rejected as a unit.
   reads the mods, and the keys pressed meanwhile count afterwards.
   Provide the same options to the CLI via `options.Command(os.Stdout, args...)`,
   where args starts with `list`, `install`, `verify`, `enable`, `disable`, `order`,
-  `reset`, `profile`, `schema`, `records`, `refs`, `conflicts` or `fingerprint`. See [authoring](AUTHORING.md)
+  `reset`, `profile`, `schema`, `records`, `refs`, `conflicts` or `fingerprint`. See [authoring](GUIDE.md)
   for `enable-tree`, `patch`, `lock`, `check`, `sync`, `bundle` and `unpack`.
 - **Fixed content.** Set `assets.Config.DisableMods` and omit the explicit mod
   and menu plugins. For multiplayer and replays set
@@ -121,7 +121,7 @@ Place that pack beside other mods or name it `assets.pak` in a mod folder.
 
 Up to 1,024 installed mods can be active, including up to 128 open packs
 and 1,048,576 combined pack entries. A manifest can use 64 KiB. Preferences
-and profiles each have 256 KiB. The record limits are in [Authoring](AUTHORING.md).
+and profiles each have 256 KiB. The record limits are in [Authoring](GUIDE.md).
 
 ## Expose gameplay rules
 

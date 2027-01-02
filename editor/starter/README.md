@@ -2,7 +2,7 @@
 
 Games launched with `starter.Main` can save the latest explicit `play.mark` and start a new process from it. By default the starter reads and writes no checkpoint files. Studio Play uses its own preview session.
 
-Build the game with `-tags agentapi` for recording. Choose a new file in a private directory and attach a [play client](../../agents/GETTING_STARTED.md). For example, run these commands from a generated project.
+Build the game with `-tags agentapi` for recording. Choose a new file in a private directory and attach a [play client](../../agents/GUIDE.md). For example, run these commands from a generated project.
 
 ```sh
 saves=$(mktemp -d)

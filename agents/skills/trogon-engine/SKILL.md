@@ -33,7 +33,7 @@ unset GOWORK
 
 The module flag sets Go imports. For a named game update the window and error titles in `main.go`, the name and title in `release.json`, and matching instructions and binary paths in `README.md` and `.gitignore`.
 
-The starter embeds `scenes/level.scene`, runs rules in `game/` and draws them through `main.go`, `look.go` and `view.go`. It looks for an entity named `Player` and names starting with `Beacon`. Adapt the objective, inputs, scene, presentation and route tests together. Run the game with `"$GO" -C "$GAME" run .` on a desktop. For a Studio-first project, inspect `editor/docs/getting-started.md` and the chosen template's actual main package. For a simulation library, begin at `trogon.go` and `trogon_test.go`.
+The starter embeds `scenes/level.scene`, runs rules in `game/` and draws them through `main.go`, `look.go` and `view.go`. It looks for an entity named `Player` and names starting with `Beacon`. Adapt the objective, inputs, scene, presentation and route tests together. Run the game with `"$GO" -C "$GAME" run .` on a desktop. For a Studio-first project, inspect `editor/GUIDE.md` and the chosen template's actual main package. For a simulation library, begin at `trogon.go` and `trogon_test.go`.
 
 Use `-pinned` only for a project intended to use published modules. Resolve and test those dependencies with `GOWORK=off` in the game. Review manifest changes. Local SDK features can precede the published version.
 
@@ -53,11 +53,11 @@ Follow `next_offset` with `--offset` and the same query. Confirm the returned `g
 
 | Goal | Local starting point | Related skill when available |
 | --- | --- | --- |
-| Game systems, physics, AI, worlds, saves, mods | `core/GETTING_STARTED.md`, `cmd/newgame/template/game` | `$trogon-gameplay` |
+| Game systems, physics, AI, worlds, saves, mods | `core/GUIDE.md`, `cmd/newgame/template/game` | `$trogon-gameplay` |
 | 2D or 3D graphics, effects, cameras | `examples/render/`, `scene3d/README.md` | `$trogon-rendering` |
-| Import, packs, characters, animation, audio | `assets/GUIDE.md`, `mixer/GETTING_STARTED.md` | `$trogon-assets` |
+| Import, packs, characters, animation, audio | `assets/GUIDE.md`, `mixer/GUIDE.md` | `$trogon-assets` |
 | Scene, graph and HUD authoring | `editor/docs/` | `$trogon-studio` |
-| Inspect, play or edit via MCP | `agents/GETTING_STARTED.md` | `$trogon-agents` |
+| Inspect, play or edit via MCP | `agents/GUIDE.md` | `$trogon-agents` |
 | Replays, regressions and profiling | `docs/guides/studio-tools.md`, `diagnostics/` | `$trogon-playtest` |
 | Online play and servers | `docs/guides/multiplayer.md` | `$trogon-multiplayer` |
 | Game builds and exports | `packaging/README.md` | `$trogon-release` |

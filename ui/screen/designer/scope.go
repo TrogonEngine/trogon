@@ -123,9 +123,9 @@ func sizeFor(w *screen.When, now geometry.Size) (geometry.Size, bool) {
 	return geometry.Size{}, false
 }
 
-// block returns the when block that gives a property at the size of the canvas,
+// PropertyBlock returns the when block that gives a property at the size of the canvas,
 // or nil if it is not from one.
-func (e *Editor) block(n *screen.Node, prop string) *screen.When {
+func (e *Editor) PropertyBlock(n *screen.Node, prop string) *screen.When {
 	for _, it := range slices.Backward(n.Items) {
 		if it.When != nil && it.When.Holds(e.size) && it.When.Values.Get(prop).Kind != screen.NoValue {
 			return it.When
@@ -134,29 +134,30 @@ func (e *Editor) block(n *screen.Node, prop string) *screen.When {
 	return nil
 }
 
-// value returns what a property of a node is at the size of the canvas.
-func (e *Editor) value(n *screen.Node, prop string) screen.Value {
-	if w := e.block(n, prop); w != nil {
+// PropertyValue returns what a property of a node is at the size of the canvas.
+func (e *Editor) PropertyValue(n *screen.Node, prop string) screen.Value {
+	if w := e.PropertyBlock(n, prop); w != nil {
 		return w.Values.Get(prop)
 	}
 	return n.Get(prop)
 }
 
-// put sets a property of a node for the sizes that changes are for. An empty
-// value removes it.
-func (e *Editor) put(n *screen.Node, prop string, v screen.Value) {
+// SetProperty applies the current editing scope to a node. Call it inside
+// Editor.Change to group edits to several widgets into one undo step.
+// An empty value removes the property.
+func (e *Editor) SetProperty(n *screen.Node, prop string, v screen.Value) {
 	if e.scope == "" || prop == "id" {
-		if w := e.block(n, prop); w != nil {
-			e.putIn(n, w, prop, v)
+		if w := e.PropertyBlock(n, prop); w != nil {
+			n.SetWhen(w, prop, v)
 		} else {
-			set(n, prop, v)
+			n.Set(prop, v)
 		}
 		return
 	}
 	last := -1
 	for i, it := range n.Items {
 		if it.When != nil && condition(it.When) == e.scope {
-			e.putIn(n, it.When, prop, v)
+			n.SetWhen(it.When, prop, v)
 			return
 		}
 		if it.Child == nil {
@@ -170,14 +171,6 @@ func (e *Editor) put(n *screen.Node, prop string, v screen.Value) {
 	it.When.Values.OneLine = true
 	it.When.Values.Set(prop, v)
 	n.Items = slices.Insert(n.Items, last+1, it)
-}
-
-// putIn sets a property in a when block, and removes a block without any.
-func (e *Editor) putIn(n *screen.Node, w *screen.When, prop string, v screen.Value) {
-	set(w.Values, prop, v)
-	if len(w.Values.Items) == 0 && len(w.Values.End) == 0 {
-		n.Items = slices.DeleteFunc(n.Items, func(it *screen.Item) bool { return it.When == w && len(it.Before) == 0 })
-	}
 }
 
 // allSizes is the choice without a condition.

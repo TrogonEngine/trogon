@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/procgraph"
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 )
 
 type grove struct {
@@ -42,7 +43,7 @@ func readGrove(t *testing.T) *procgraph.File {
 	return f
 }
 
-func nodeOf(f *procgraph.File, id string) *procgraph.Node {
+func nodeOf(f *procgraph.File, id string) *graphfile.Node {
 	for i := range f.Nodes {
 		if f.Nodes[i].ID == id {
 			return &f.Nodes[i]
@@ -178,7 +179,7 @@ func TestGraphFirstInvalidEdge(t *testing.T) {
 // moveClearing moves the forest's clearing, which the rocks never use, and
 // also changes the rocks' spacing, which only a rocks re-run applies.
 func moveClearing(f *procgraph.File) {
-	*nodeOf(f, "clearing").Bounds = procgraph.Box{Min: [3]int32{1, 0, 1}, Max: [3]int32{7, 1, 7}}
+	*nodeOf(f, "clearing").Bounds = graphfile.Box{Min: [3]int32{1, 0, 1}, Max: [3]int32{7, 1, 7}}
 	*nodeOf(f, "stones").Scalar = 4
 }
 

@@ -1,6 +1,6 @@
 # Working with the engine folders
 
-The engine is one Go module, `github.com/trogonengine/trogon`. Each part of it is a folder with its own guide, such as [core](../../core), [render](../../render) and [editor](../../editor). See the [ownership map](repositories.md), [feature queue](../plans/roadmap.md) and [issue guide](../../CONTRIBUTING.md) before planning a larger change.
+The engine is one Go module, `github.com/trogonengine/trogon`. Each part of it is a folder with its own guide, such as [core](../../core), [render](../../render) and [editor](../../editor). See the [folder guide](conventions.md), [ownership map](repositories.md), [feature queue](../plans/roadmap.md) and [issue guide](../../CONTRIBUTING.md) before planning a larger change.
 
 ## Choose what to test
 
@@ -27,7 +27,7 @@ A folder may import only what [TestFolderImports](../../internal/arch/folders_te
 
 Studio imports `motion` to edit and export compositions. Motion depends on Core and sends textures through the graphics contracts. Only the renderer's `motion_surface_test.go` integration test loads a composition directly to check the resulting pixels.
 
-No engine folder may import the SDK root, `cmd/` or the root `internal/`.
+The headless host composes a game using the SDK root. Its explicit entry covers only that package. Headless and the process plugin may use the specific root helpers listed in the table. The other subsystems keep these dependencies out of production code. Test-only imports are listed by file. Engine packages cannot import commands.
 
 ## Check a game against a change
 
@@ -62,7 +62,7 @@ From the SDK root, run the checks for the libraries and their consumers together
 
 ```sh
 go test -short ./ui/... ./mixer/... ./editor/ui ./editor/uiscreen/... ./editor/studio
-go run ./ui/cmd/uiscreen docs
+go run ./cmd/uiscreen docs
 ```
 
 ## Old import paths

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 )
 
 // Issue is the first problem [Check] finds. For an edge, From is the node
@@ -38,7 +39,7 @@ func (i *Issue) Error() string {
 type scope struct {
 	f      *File
 	prefix string
-	nodes  []Node
+	nodes  []graphfile.Node
 	params map[string]procedural.Type
 }
 
@@ -49,8 +50,8 @@ func (s *scope) path(id string) string {
 	return s.prefix + "/" + id
 }
 
-func (s *scope) find(id string) *Node {
-	i := slices.IndexFunc(s.nodes, func(n Node) bool { return n.ID == id })
+func (s *scope) find(id string) *graphfile.Node {
+	i := slices.IndexFunc(s.nodes, func(n graphfile.Node) bool { return n.ID == id })
 	if i < 0 {
 		return nil
 	}
@@ -75,7 +76,7 @@ func (f *File) body(s *Subgraph) *scope {
 
 // pins returns the inputs of an op or subgraph, or false for neither.
 func (f *File) pins(name string) ([]procedural.Pin, bool) {
-	if o, ok := op(name); ok {
+	if o, ok := graphfile.Builtin(name); ok {
 		return o.In, true
 	}
 	s := f.subgraph(name)
@@ -100,9 +101,9 @@ func (s *scope) out(id string, stack []string) procedural.Type {
 		return 0
 	}
 	if n.Op == "" {
-		return n.value().Type
+		return n.Value().Type
 	}
-	if o, ok := op(n.Op); ok {
+	if o, ok := graphfile.Builtin(n.Op); ok {
 		return o.Out
 	}
 	sub := s.f.subgraph(n.Op)
@@ -142,9 +143,9 @@ func (s *scope) check() *Issue {
 		switch _, param := s.params[n.ID]; {
 		case n.ID == "" || strings.Contains(n.ID, "/"):
 			return problem("invalid ID")
-		case param || slices.ContainsFunc(s.nodes[:i], func(m Node) bool { return m.ID == n.ID }):
+		case param || slices.ContainsFunc(s.nodes[:i], func(m graphfile.Node) bool { return m.ID == n.ID }):
 			return problem("duplicate ID")
-		case n.Op == "" && (len(n.Inputs) > 0 || n.value().Type == 0):
+		case n.Op == "" && (len(n.Inputs) > 0 || n.Value().Type == 0):
 			return problem("a constant needs scalar or bounds, and no inputs")
 		case n.Op != "" && (n.Scalar != nil || n.Bounds != nil):
 			return problem("a call cannot also hold a constant")
@@ -187,7 +188,7 @@ func (s *scope) check() *Issue {
 // procedural compiler or the cell grid refuses.
 func Check(f *File) *Issue {
 	for i, s := range f.Subgraphs {
-		switch _, builtin := op(s.Name); {
+		switch _, builtin := graphfile.Builtin(s.Name); {
 		case s.Name == "" || strings.Contains(s.Name, "/"):
 			return &Issue{To: s.Name, Reason: "invalid subgraph name"}
 		case builtin || slices.ContainsFunc(f.Subgraphs[:i], func(t Subgraph) bool { return t.Name == s.Name }):
@@ -225,7 +226,7 @@ func Check(f *File) *Issue {
 	}
 	plan, err := procedural.CompileLayout(f.layout(f.Outputs))
 	if err == nil {
-		_, err = plan.Cells(0, f.Cell, f.Region.layout())
+		_, err = plan.Cells(0, f.Cell, f.Region.Bounds())
 	}
 	if err != nil {
 		return &Issue{Reason: err.Error()}

@@ -24,28 +24,11 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 )
 
 // Component is the opaque scene component that attaches a graph.
 const Component = "procedural.graph"
-
-// Box spans whole graph units. Min is inclusive and Max exclusive.
-type Box struct {
-	Min [3]int32 `json:"min"`
-	Max [3]int32 `json:"max"`
-}
-
-func (b Box) layout() procedural.Box { return procedural.Box{Min: b.Min, Max: b.Max} }
-
-// Node is a call of an op or a subgraph, or a constant when Op is empty.
-// A constant sets exactly one of Scalar and Bounds.
-type Node struct {
-	ID     string   `json:"id"`
-	Op     string   `json:"op,omitempty"`
-	Inputs []string `json:"inputs,omitempty"`
-	Scalar *int64   `json:"scalar,omitempty"`
-	Bounds *Box     `json:"bounds,omitempty"`
-}
 
 // Pin is a typed subgraph input: scalar, bounds, points or instances.
 type Pin struct {
@@ -55,10 +38,10 @@ type Pin struct {
 
 // Subgraph is a reusable group of nodes called like an op.
 type Subgraph struct {
-	Name   string `json:"name"`
-	In     []Pin  `json:"in"`
-	Nodes  []Node `json:"nodes"`
-	Output string `json:"output"`
+	Name   string           `json:"name"`
+	In     []Pin            `json:"in"`
+	Nodes  []graphfile.Node `json:"nodes"`
+	Output string           `json:"output"`
 }
 
 // File is a .procgraph source. The ops are scatter, thin and exclude from
@@ -66,13 +49,13 @@ type Subgraph struct {
 // Each output must give points or instances. Generation covers Region in
 // square cells of Cell units, and one unit is Unit metres (default 1).
 type File struct {
-	SchemaVersion int        `json:"schema_version"`
-	Unit          float32    `json:"unit,omitzero"`
-	Cell          int32      `json:"cell"`
-	Region        Box        `json:"region"`
-	Subgraphs     []Subgraph `json:"subgraphs,omitempty"`
-	Nodes         []Node     `json:"nodes"`
-	Outputs       []string   `json:"outputs"`
+	SchemaVersion int              `json:"schema_version"`
+	Unit          float32          `json:"unit,omitzero"`
+	Cell          int32            `json:"cell"`
+	Region        graphfile.Box    `json:"region"`
+	Subgraphs     []Subgraph       `json:"subgraphs,omitempty"`
+	Nodes         []graphfile.Node `json:"nodes"`
+	Outputs       []string         `json:"outputs"`
 }
 
 // Parse reads a .procgraph file. Unknown members are errors.
@@ -115,59 +98,13 @@ func typeOf(name string) procedural.Type {
 	return 0
 }
 
-const placePrefix = "place:"
-
-// op returns a built-in op by name.
-func op(name string) (procedural.Op, bool) {
-	for _, o := range []procedural.Op{procedural.Scatter, procedural.Thin, procedural.Exclude} {
-		if o.Name == name {
-			return o, true
-		}
-	}
-	if asset, ok := strings.CutPrefix(name, placePrefix); ok && asset != "" {
-		return procedural.Place(name, asset), true
-	}
-	return procedural.Op{}, false
-}
-
-func (n Node) value() procedural.Value {
-	switch {
-	case n.Scalar != nil && n.Bounds == nil:
-		return procedural.Value{Type: procedural.Scalar, Scalar: *n.Scalar}
-	case n.Bounds != nil && n.Scalar == nil:
-		return procedural.Value{Type: procedural.Bounds, Box: n.Bounds.layout()}
-	}
-	return procedural.Value{}
-}
-
-func calls(nodes []Node) []procedural.Call {
-	out := make([]procedural.Call, len(nodes))
-	for i, n := range nodes {
-		out[i] = procedural.Call{ID: n.ID, Op: n.Op, Inputs: n.Inputs}
-		if n.Op == "" {
-			out[i].Value = n.value()
-		}
-	}
-	return out
-}
-
 // layout converts f into a procedural layout with the given outputs. Only
 // the built-in ops that f names are included.
 func (f *File) layout(outputs []string) procedural.Layout {
-	l := procedural.Layout{Nodes: calls(f.Nodes), Outputs: outputs}
-	var names []string
-	use := func(nodes []Node) {
-		for _, n := range nodes {
-			if o, ok := op(n.Op); ok && !slices.Contains(names, o.Name) {
-				names = append(names, o.Name)
-				l.Ops = append(l.Ops, o)
-			}
-		}
-	}
-	use(f.Nodes)
+	l := procedural.Layout{Outputs: outputs}
+	l.Nodes = graphfile.Calls(&l, f.Nodes)
 	for _, s := range f.Subgraphs {
-		use(s.Nodes)
-		sub := procedural.Subgraph{Name: s.Name, Nodes: calls(s.Nodes), Output: s.Output}
+		sub := procedural.Subgraph{Name: s.Name, Nodes: graphfile.Calls(&l, s.Nodes), Output: s.Output}
 		for _, p := range s.In {
 			sub.In = append(sub.In, procedural.Pin{Name: p.Name, Type: typeOf(p.Type)})
 		}
@@ -177,8 +114,8 @@ func (f *File) layout(outputs []string) procedural.Layout {
 }
 
 // node returns the top-level node with the given ID.
-func (f *File) node(id string) *Node {
-	i := slices.IndexFunc(f.Nodes, func(n Node) bool { return n.ID == id })
+func (f *File) node(id string) *graphfile.Node {
+	i := slices.IndexFunc(f.Nodes, func(n graphfile.Node) bool { return n.ID == id })
 	if i < 0 {
 		return nil
 	}

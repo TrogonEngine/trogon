@@ -84,7 +84,7 @@ func (d *Desk) ShowMenu(p geometry.Point) {
 			label = "Edit text"
 		}
 		items = append(items, Command{Label: label, Icon: "text", Key: "Enter", Do: d.EditText})
-		if d.value(n, "textKey").Kind != screen.NoValue {
+		if d.ed.PropertyValue(n, "textKey").Kind != screen.NoValue {
 			items = append(items, d.fixText(n, d.textOf(n)))
 		}
 	}

@@ -18,31 +18,6 @@ var linkNames = []string{"xTarget", "yTarget", "xAlign", "yAlign"}
 // y say, and not one after the other.
 func freeIn(container string) bool { return container == "Stack" || container == "Relative" }
 
-func condition(w *screen.When) string {
-	all := make([]string, len(w.Tests))
-	for i, t := range w.Tests {
-		all[i] = t.String()
-	}
-	return strings.Join(all, " and ")
-}
-
-func (d *Desk) block(n *screen.Node, prop string) *screen.When {
-	for _, it := range slices.Backward(n.Items) {
-		if it.When != nil && it.When.Holds(d.ed.Size()) && it.When.Values.Get(prop).Kind != screen.NoValue {
-			return it.When
-		}
-	}
-	return nil
-}
-
-// value is what a property is at the size of the canvas.
-func (d *Desk) value(n *screen.Node, prop string) screen.Value {
-	if w := d.block(n, prop); w != nil {
-		return w.Values.Get(prop)
-	}
-	return n.Get(prop)
-}
-
 // ownItem is the entry of a property outside of when blocks, or nil.
 func ownItem(n *screen.Node, prop string) *screen.Item {
 	for _, it := range n.Items {
@@ -51,52 +26,6 @@ func ownItem(n *screen.Node, prop string) *screen.Item {
 		}
 	}
 	return nil
-}
-
-func set(n *screen.Node, prop string, v screen.Value) {
-	if v.Kind == screen.NoValue {
-		n.Unset(prop)
-	} else {
-		n.Set(prop, v)
-	}
-}
-
-// put sets a property for the sizes that "Changes for" says.
-func (d *Desk) put(n *screen.Node, prop string, v screen.Value) {
-	scope := d.ed.Scope()
-	if scope == "" || prop == "id" {
-		if w := d.block(n, prop); w != nil {
-			putIn(n, w, prop, v)
-		} else {
-			set(n, prop, v)
-		}
-		return
-	}
-	last := -1
-	for i, it := range n.Items {
-		if it.When != nil && condition(it.When) == scope {
-			putIn(n, it.When, prop, v)
-			return
-		}
-		if it.Child == nil {
-			last = i
-		}
-	}
-	f, err := screen.Parse("", "Box {\n    when "+scope+" {}\n}\n")
-	if err != nil || len(f.Root.Items) != 1 || v.Kind == screen.NoValue {
-		return
-	}
-	it := f.Root.Items[0]
-	it.When.Values.OneLine = true
-	it.When.Values.Set(prop, v)
-	n.Items = slices.Insert(n.Items, last+1, it)
-}
-
-func putIn(n *screen.Node, w *screen.When, prop string, v screen.Value) {
-	set(w.Values, prop, v)
-	if len(w.Values.Items) == 0 && len(w.Values.End) == 0 {
-		n.Items = slices.DeleteFunc(n.Items, func(it *screen.Item) bool { return it.When == w && len(it.Before) == 0 })
-	}
 }
 
 func (d *Desk) typeOf(n *screen.Node) *screen.Type {
@@ -131,24 +60,6 @@ func (d *Desk) place(f *screen.File) (parent *screen.Node, index int) {
 		index++
 	}
 	return parent, index
-}
-
-// wrapRoot puts the outermost widget into a Column. What the file declares
-// stays outermost.
-func wrapRoot(f *screen.File, container string) *screen.Node {
-	c := &screen.Node{Type: container}
-	var keep []*screen.Item
-	for _, it := range f.Root.Items {
-		if it.Property {
-			c.Items = append(c.Items, it)
-		} else {
-			keep = append(keep, it)
-		}
-	}
-	f.Root.Items = keep
-	c.Insert(0, f.Root)
-	f.Root = c
-	return c
 }
 
 var idName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -241,7 +152,7 @@ func short(s string) string {
 
 // textOf is the text that a widget shows, or "".
 func (d *Desk) textOf(n *screen.Node) string {
-	if v := d.value(n, "textKey"); v.Text != "" {
+	if v := d.ed.PropertyValue(n, "textKey"); v.Text != "" {
 		if tr := d.ed.Options().Data.Text; tr != nil {
 			if s, ok := tr(v.Text); ok {
 				return s
@@ -249,7 +160,7 @@ func (d *Desk) textOf(n *screen.Node) string {
 		}
 		return v.Text
 	}
-	return d.value(n, "text").Text
+	return d.ed.PropertyValue(n, "text").Text
 }
 
 // anchorSide is the side a free widget is held to: -1 left or top, 0 the
@@ -257,7 +168,7 @@ func (d *Desk) textOf(n *screen.Node) string {
 func (d *Desk) anchorSide(f *screen.File, n *screen.Node) (x, y int) {
 	x, y = -1, -1
 	if d.isFree(f, n) {
-		a := d.value(n, "anchor").Text
+		a := d.ed.PropertyValue(n, "anchor").Text
 		switch {
 		case a == "right" || strings.HasSuffix(a, "Right"):
 			x = 1
@@ -271,10 +182,10 @@ func (d *Desk) anchorSide(f *screen.File, n *screen.Node) (x, y int) {
 			y = 0
 		}
 	}
-	if d.value(n, "xTarget").Kind != screen.NoValue {
+	if d.ed.PropertyValue(n, "xTarget").Kind != screen.NoValue {
 		x = -1
 	}
-	if d.value(n, "yTarget").Kind != screen.NoValue {
+	if d.ed.PropertyValue(n, "yTarget").Kind != screen.NoValue {
 		y = -1
 	}
 	return x, y
@@ -284,7 +195,7 @@ func (d *Desk) anchorSide(f *screen.File, n *screen.Node) (x, y int) {
 func (d *Desk) isFree(f *screen.File, n *screen.Node) bool {
 	parent, _ := f.Parent(n)
 	if parent == nil {
-		return d.value(n, "anchor").Kind != screen.NoValue
+		return d.ed.PropertyValue(n, "anchor").Kind != screen.NoValue
 	}
 	return freeIn(parent.Type)
 }

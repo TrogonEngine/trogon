@@ -336,7 +336,7 @@ func liveScene(t *testing.T, g *Graph) *procedural.Cells {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cells, err := plan.Cells(7, g.Cell, g.Region.layout())
+	cells, err := plan.Cells(7, g.Cell, g.Region.Bounds())
 	if err != nil {
 		t.Fatal(err)
 	}

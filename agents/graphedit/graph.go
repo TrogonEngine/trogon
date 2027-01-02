@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/procedural/graphfile"
 )
 
 // Limits on a graph file.
@@ -31,36 +32,14 @@ const (
 	maxName       = 64
 )
 
-// Box spans whole graph units. Min is inclusive and Max exclusive.
-type Box struct {
-	Min [3]int32 `json:"min"`
-	Max [3]int32 `json:"max"`
-}
-
-func (b Box) layout() procedural.Box { return procedural.Box{Min: b.Min, Max: b.Max} }
-
-func (b Box) String() string {
-	return fmt.Sprintf("%d,%d,%d..%d,%d,%d", b.Min[0], b.Min[1], b.Min[2], b.Max[0], b.Max[1], b.Max[2])
-}
-
-// Node is a call of an op, or a constant when Op is empty. A constant sets
-// exactly one of Scalar and Bounds and is a parameter a proposal may set.
-type Node struct {
-	ID     string   `json:"id"`
-	Op     string   `json:"op,omitempty"`
-	Inputs []string `json:"inputs,omitempty"`
-	Scalar *int64   `json:"scalar,omitzero"`
-	Bounds *Box     `json:"bounds,omitzero"`
-}
-
 // Graph is a procedural layout. Every output gives points or instances.
 // Generation covers Region in square cells of Cell units.
 type Graph struct {
-	SchemaVersion int      `json:"schema_version"`
-	Cell          int32    `json:"cell"`
-	Region        Box      `json:"region"`
-	Nodes         []Node   `json:"nodes"`
-	Outputs       []string `json:"outputs"`
+	SchemaVersion int              `json:"schema_version"`
+	Cell          int32            `json:"cell"`
+	Region        graphfile.Box    `json:"region"`
+	Nodes         []graphfile.Node `json:"nodes"`
+	Outputs       []string         `json:"outputs"`
 }
 
 // Range bounds a scalar parameter, inclusive.
@@ -80,26 +59,19 @@ func ParamRange(op, pin string) (Range, bool) {
 	return r, ok
 }
 
-const placePrefix = "place:"
-
 func opKind(name string) string {
-	if strings.HasPrefix(name, placePrefix) {
+	if strings.HasPrefix(name, graphfile.PlacePrefix) {
 		return "place"
 	}
 	return name
 }
 
-// op returns a built-in op by name.
+// Proposals restrict placement assets to a single printable name.
 func op(name string) (procedural.Op, bool) {
-	for _, o := range []procedural.Op{procedural.Scatter, procedural.Thin, procedural.Exclude} {
-		if o.Name == name {
-			return o, true
-		}
+	if asset, ok := strings.CutPrefix(name, graphfile.PlacePrefix); ok && !validName(asset) {
+		return procedural.Op{}, false
 	}
-	if asset, ok := strings.CutPrefix(name, placePrefix); ok && validName(asset) {
-		return procedural.Place(name, asset), true
-	}
-	return procedural.Op{}, false
+	return graphfile.Builtin(name)
 }
 
 // validName accepts one line of printable text without "/" of up to 64
@@ -168,25 +140,15 @@ func (g *Graph) clone() *Graph {
 	return &c
 }
 
-func (g *Graph) node(id string) *Node {
-	i := slices.IndexFunc(g.Nodes, func(n Node) bool { return n.ID == id })
+func (g *Graph) node(id string) *graphfile.Node {
+	i := slices.IndexFunc(g.Nodes, func(n graphfile.Node) bool { return n.ID == id })
 	if i < 0 {
 		return nil
 	}
 	return &g.Nodes[i]
 }
 
-func (n Node) value() procedural.Value {
-	switch {
-	case n.Scalar != nil && n.Bounds == nil:
-		return procedural.Value{Type: procedural.Scalar, Scalar: *n.Scalar}
-	case n.Bounds != nil && n.Scalar == nil:
-		return procedural.Value{Type: procedural.Bounds, Box: n.Bounds.layout()}
-	}
-	return procedural.Value{}
-}
-
-func (n Node) valueString() string {
+func valueString(n *graphfile.Node) string {
 	if n.Scalar != nil {
 		return fmt.Sprint(*n.Scalar)
 	}
@@ -199,17 +161,7 @@ func (n Node) valueString() string {
 // layout converts g for the procedural compiler.
 func (g *Graph) layout() procedural.Layout {
 	l := procedural.Layout{Outputs: slices.Clone(g.Outputs)}
-	var names []string
-	for _, n := range g.Nodes {
-		c := procedural.Call{ID: n.ID, Op: n.Op, Inputs: slices.Clone(n.Inputs)}
-		if n.Op == "" {
-			c.Value = n.value()
-		} else if o, ok := op(n.Op); ok && !slices.Contains(names, o.Name) {
-			names = append(names, o.Name)
-			l.Ops = append(l.Ops, o)
-		}
-		l.Nodes = append(l.Nodes, c)
-	}
+	l.Nodes = graphfile.Calls(&l, g.Nodes)
 	return l
 }
 
@@ -266,9 +218,9 @@ func (g *Graph) Check() *Rejection {
 		switch {
 		case !validName(n.ID):
 			return reject(Malformed, fmt.Sprintf("invalid node ID %q", n.ID))
-		case slices.ContainsFunc(g.Nodes[:i], func(m Node) bool { return m.ID == n.ID }):
+		case slices.ContainsFunc(g.Nodes[:i], func(m graphfile.Node) bool { return m.ID == n.ID }):
 			return reject(Malformed, "duplicate node ID", n.ID)
-		case n.Op == "" && (len(n.Inputs) > 0 || n.value().Type == 0):
+		case n.Op == "" && (len(n.Inputs) > 0 || n.Value().Type == 0):
 			return reject(Malformed, "a constant needs a scalar or bounds and no inputs", n.ID)
 		case n.Op != "" && (n.Scalar != nil || n.Bounds != nil):
 			return reject(Malformed, "a call cannot also hold a constant", n.ID)
@@ -295,13 +247,13 @@ func (g *Graph) Check() *Rejection {
 	if r := g.checkRanges(); r != nil {
 		return r
 	}
-	if _, err := plan.Cells(0, g.Cell, g.Region.layout()); err != nil {
+	if _, err := plan.Cells(0, g.Cell, g.Region.Bounds()); err != nil {
 		return reject(InvalidGraph, err.Error(), compilerNodes(err.Error())...)
 	}
 	return nil
 }
 
-func nonEmpty(b Box) bool {
+func nonEmpty(b graphfile.Box) bool {
 	return b.Min[0] < b.Max[0] && b.Min[1] < b.Max[1] && b.Min[2] < b.Max[2]
 }
 

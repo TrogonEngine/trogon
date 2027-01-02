@@ -49,7 +49,7 @@ The first command emits a JSON report with publication status and diagnostics. E
 
 The second command emits one JSON object per file. It reports integrated LUFS, target, difference in LU and status. Out-of-tolerance or unmeasurable inputs fail the command. Supported buses are music, voice, sfx and ui. To check a single target without a profile, use `-target-lufs -21 -tolerance-lu 1`. Run the pack and loudness commands as separate CI checks.
 
-To choose or check a clip without hearing it, run `go run ./cmd/assetbake scan door.wav`. It prints the length, level, silence, clipping, onsets, a coarse spectrum and, when the hits are regular, a tempo. [Check sound without hearing it](../../mixer/GETTING_STARTED.md#check-sound-without-hearing-it) explains the fields.
+To choose or check a clip without hearing it, run `go run ./cmd/assetbake scan door.wav`. It prints the length, level, silence, clipping, onsets, a coarse spectrum and, when the hits are regular, a tempo. [Check sound without hearing it](../../mixer/GUIDE.md#check-sound-without-hearing-it) explains the fields.
 
 ## Shipping scenes
 

@@ -6,7 +6,7 @@ Follow the example that matches the project's renderer. Keep gameplay collision 
 
 Use `render/surfaces` to generate reusable maps and meshes. `gfx.MaterialDesc` supplies parameters, textures and the optional `Surface` graph to `Renderer.CreateMaterial`. Use sRGB for color, linear data for height, roughness, metallic and normals. Check UV layout and tangent handedness. Parallax needs UVs and excludes triplanar projection. Start with a plain lit material, then enable one feature at a time. See `render/docs/materials.md` and `editor/docs/material-graph.md` for coverage, supported nodes and variants. Release materials before their textures when the last frame using them is done.
 
-For authored images, lights and materials distinguish asset GUIDs from renderer handles. For large scenes consult `render/OBJECTS.md`. Use `StaticBatch` for fixed areas, keep moving objects in ordinary instances, and append each area only once. Check culled instance counts, triangles, shadows, residency and frame time. For streaming see `render/geometrypages/README.md` and `render/virtualtexture/README.md`.
+For authored images, lights and materials distinguish asset GUIDs from renderer handles. For large scenes consult `render/docs/objects.md`. Use `StaticBatch` for fixed areas, keep moving objects in ordinary instances, and append each area only once. Check culled instance counts, triangles, shadows, residency and frame time. For streaming see `render/geometrypages/README.md` and `render/virtualtexture/README.md`.
 
 ## Light and motion
 

@@ -264,8 +264,8 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 			}
 		}
 		for _, r := range rows {
-			r.show(ed.value(n, r.prop.Name))
-			r.mark(ed.block(n, r.prop.Name) != nil)
+			r.show(ed.PropertyValue(n, r.prop.Name))
+			r.mark(ed.PropertyBlock(n, r.prop.Name) != nil)
 		}
 	}))
 	return primitives.VBox(topPart, primitives.Expanded(content)).CrossAlign(primitives.CrossAxisStretch)
@@ -304,7 +304,7 @@ func (e *Editor) inspectorGroups(n *screen.Node) (string, [][]screen.Prop) {
 // applies reports whether a property means something for a node, so that the
 // inspector offers only those and what is set anyway.
 func (e *Editor) applies(n *screen.Node, prop string) bool {
-	if e.value(n, prop).Kind != screen.NoValue {
+	if e.PropertyValue(n, prop).Kind != screen.NoValue {
 		return true
 	}
 	parent, _ := e.file.Parent(n)
@@ -313,9 +313,9 @@ func (e *Editor) applies(n *screen.Node, prop string) bool {
 	case "anchor":
 		return placed
 	case "x", "y":
-		return placed && (parent != nil || e.value(n, "anchor").Kind != screen.NoValue)
+		return placed && (parent != nil || e.PropertyValue(n, "anchor").Kind != screen.NoValue)
 	case "weight":
-		return e.value(n, "width").Text == "fill" || e.value(n, "height").Text == "fill"
+		return e.PropertyValue(n, "width").Text == "fill" || e.PropertyValue(n, "height").Text == "fill"
 	}
 	return true
 }

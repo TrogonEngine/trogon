@@ -49,7 +49,7 @@ The agent starts from a private copy of the saved scene, including expanded pref
 
 Each sequence of `inputs` starts at spawn. Hold each input for its listed number of ticks. A plus sign combines buttons. The finding's `tick` is the length of that sequence. A missed goal records seeds and budget instead. An `unstable` result means the replay differed. For a script fault, `source` gives the project file and available one-based line and column. Select **Run again** after a fix to repeat the search.
 
-Local runs use Studio's built-in movement, collision primitives, gameplay graphs and linked `.tmod` scripts. They work offline. They do not render frames, load external terrain or collision assets, or run a custom Go game program. For game-specific rules and actions, use the [running game adapter](../../agents/GETTING_STARTED.md#connect-an-agent).
+Local runs use Studio's built-in movement, collision primitives, gameplay graphs and linked `.tmod` scripts. They work offline. They do not render frames, load external terrain or collision assets, or run a custom Go game program. For game-specific rules and actions, use the [running game adapter](../../agents/GUIDE.md#connect-an-agent).
 
 ### Run a continuous scenario
 
@@ -204,7 +204,7 @@ Run `trogon-studio -project /path/to/game -scene scenes/main.scene -regressions`
 
 ##### Standalone games
 
-A project using `starter.Main` can offer its actual window, controls and scene state. The starter supports pictures and film when rendering. Its live checkpoints follow scene transitions and restore built-in menu navigation, focused controls, the HUD and visual preferences. Custom widget internals and text input are excluded. Here the game itself runs the neutral tick on every restore, including the start of each plan and the final return. Standalone marks last while the game is shared. The `/report` field is specific to Studio. From the game project, run `go run -tags agentapi ./game -agent "$HOME/.cache/trogon-dev"`. Games implementing [the attach plugin](../../agents/GETTING_STARTED.md#let-an-agent-play-your-game) can use the same bridge. For a game already running with `-agent`, use its existing directory. Choose one client command.
+A project using `starter.Main` can offer its actual window, controls and scene state. The starter supports pictures and film when rendering. Its live checkpoints follow scene transitions and restore built-in menu navigation, focused controls, the HUD and visual preferences. Custom widget internals and text input are excluded. Here the game itself runs the neutral tick on every restore, including the start of each plan and the final return. Standalone marks last while the game is shared. The `/report` field is specific to Studio. From the game project, run `go run -tags agentapi ./game -agent "$HOME/.cache/trogon-dev"`. Games implementing [the attach plugin](../../agents/GUIDE.md#let-an-agent-play-your-game) can use the same bridge. For a game already running with `-agent`, use its existing directory. Choose one client command.
 
 ```sh
 codex mcp add trogon-live -- /path/to/mcp-bridge -attach auto -client codex
@@ -252,7 +252,7 @@ Try asking “Inspect the level, test the first gap, adjust the jump timing base
 
 Each `trogon_step` call replays the accepted inputs against the same scene snapshot. Interactive play allows 64 steps and 3,600 ticks at 60 Hz before reset. A failed expectation, simulation error, fall or goal ends an interactive attempt. A failed expectation describes the requested test. A missed goal during general exploration remains a review item. See `observations` for each completed step and `findings` for replay details.
 
-To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../agents/GETTING_STARTED.md#connect-an-agent).
+To see the published result, use **Play → Agent playtest → Open MCP report** on the game host under the same OS account, with the same scene and view. **Run again** uses the current saved scene. Only publication writes the report to disk. The project stays unchanged. For an existing running Go game with custom controls, see [the engine socket bridge](../../agents/GUIDE.md#connect-an-agent).
 
 ### Profile scene objects
 
@@ -279,7 +279,7 @@ Use `{"group_by":"asset","sort":"ram"}` to list full resource sizes, IDs and own
 
 The byte count covers component slots, interned payloads and reachable asset storage. It excludes runtime tables, caches, allocator overhead and opaque data such as map contents. Check `partial_assets` and `unloaded_assets` for coverage. A resource with `partial: true` only includes measurable storage. A resource with `missing: true` has no measured data. `gpu_upload_bytes` is the source payload for mesh and mip uploads. RSS and device memory have separate scopes. A headless replay usually has no resident asset registry or GPU counters. `logic_ns` and `script_ns` are elapsed totals over `timed_ticks`. Missing call counts mean the corresponding handler was not observed.
 
-In shared Play, `studio_process` gives current heap usage, object count, garbage collection cycles and, on Linux, RSS. The renderer may provide `device_vram_bytes` and `device_vram_budget_bytes`. The timing window starts immediately after `sample_after_tick` and can end before the current `tick`. Completed captures report `sample_seconds` and, when available, `sample_render` counts for frames, draws and instances. Linux also reports `sample_cpu_percent` for intervals of at least 100 ms. One fully busy core is 100%. These measurements include the whole Studio process. Use the [Studio profiler](../../editor/docs/getting-started.md#performance-profiler) to compare open scenes.
+In shared Play, `studio_process` gives current heap usage, object count, garbage collection cycles and, on Linux, RSS. The renderer may provide `device_vram_bytes` and `device_vram_budget_bytes`. The timing window starts immediately after `sample_after_tick` and can end before the current `tick`. Completed captures report `sample_seconds` and, when available, `sample_render` counts for frames, draws and instances. Linux also reports `sample_cpu_percent` for intervals of at least 100 ms. One fully busy core is 100%. These measurements include the whole Studio process. Use the [Studio profiler](../../editor/GUIDE.md#performance-profiler) to compare open scenes.
 
 ### Diagnose the running engine
 
@@ -325,9 +325,9 @@ An enclosing system includes its handlers, so adding both totals double counts.
 
 System sorting supports `total`, `p95`, `p99`, `peak` (maximum per-frame total) and `worst` (time in the host's slowest frame). Use `peak_call_ns` for the longest individual call. Studio and starter profiling use exact process counters by default. If `diagnosis.exact_allocs` is absent, the frame allocation counters are approximate. Frame sorting supports `latest`, `work`, `period` and `alloc`. Query by system, plugin or stage. Frame queries match the leading system and frame number. The window moves between reads, so compare `diagnosis.first_frame` and `last_frame` when paginating. Omit sample, object and baseline parameters. Pinned scene replay has no host timeline.
 
-Studio includes the editor's engine diagnosis by default. Use `-diagnose=false` to turn off the in-memory recorder. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game).
+Studio includes the editor's engine diagnosis by default. Use `-diagnose=false` to turn off the in-memory recorder. Compare `over_budget_frames`, `frames`, `worst_frame_stage`, `worst_work_ns` and `next_check`. Frame data covers the host's recent history. Object memory describes the scene at the time of the request. A large object in that snapshot may be unrelated to an earlier spike. For standalone local diagnosis without an MCP connection, see [engine diagnostics](../../diagnostics/GUIDE.md#diagnose-a-scene-inside-a-running-game).
 
-If `diagnosis.drop_frames` is positive, compare `largest_drop.frame` with `largest_drop.previous_frame`. Check `drop_signal` and `signal_frames` for recurring patterns. A single `largest_drop.signal` can differ from the pattern behind `next_check`. The slowest frame in the full history can be unrelated. See [simulation time loss](../../diagnostics/GETTING_STARTED.md#investigate-simulation-time-loss) for the interval definitions.
+If `diagnosis.drop_frames` is positive, compare `largest_drop.frame` with `largest_drop.previous_frame`. Check `drop_signal` and `signal_frames` for recurring patterns. A single `largest_drop.signal` can differ from the pattern behind `next_check`. The slowest frame in the full history can be unrelated. See [simulation time loss](../../diagnostics/GUIDE.md#investigate-simulation-time-loss) for the interval definitions.
 
 ### Inspect game startup
 

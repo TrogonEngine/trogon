@@ -2,7 +2,7 @@
 
 Studio and game screens use this toolkit for layout, widgets, input and GPU rendering. The [style packages](style) also draw controls onto RGBA images with the Go standard library.
 
-[Quick start](QUICKSTART.md) · [Screen files](docs/SCREENS.md) · [Widget gallery](examples/gallery)
+[Quick start](GUIDE.md) · [Screen files](docs/SCREENS.md) · [Widget gallery](../examples/ui/gallery)
 
 Import packages under `github.com/trogonengine/trogon/ui`. For native desktop builds use [Trogon Go](https://github.com/TrogonEngine/trogon-go/tree/trogon/trogon) with the [SDK toolchain version](../TROGON_GO_VERSION).
 

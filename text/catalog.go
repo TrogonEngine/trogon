@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -16,6 +15,8 @@ import (
 	"golang.org/x/text/feature/plural"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
+
+	"github.com/trogonengine/trogon/text/locale"
 )
 
 // FirstRunLocale resolves POSIX locale precedence against the available
@@ -154,15 +155,7 @@ func read(files fs.FS, path string) (map[string]forms, error) {
 }
 
 func category(tag language.Tag, n int) string {
-	// Use decimal digits so the most negative int is representable too.
-	digits := strconv.AppendInt(nil, int64(n), 10)
-	if digits[0] == '-' {
-		digits = digits[1:]
-	}
-	for i := range digits {
-		digits[i] -= '0'
-	}
-	form := plural.Cardinal.MatchDigits(tag, digits, len(digits), 0)
+	form := locale.Cardinal(tag, n)
 	return [...]string{plural.Other: "other", plural.Zero: "zero", plural.One: "one", plural.Two: "two", plural.Few: "few", plural.Many: "many"}[form]
 }
 

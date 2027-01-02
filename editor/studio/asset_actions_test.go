@@ -314,15 +314,6 @@ func TestAssetsDuringScan(t *testing.T) {
 	}
 }
 
-func TestImportPaths(t *testing.T) {
-	sep := string(filepath.ListSeparator)
-	got := importPaths("file:///tmp/a%20b.png\n /tmp/c.gltf" + sep + "/tmp/d.png \n\n")
-	want := []string{filepath.FromSlash("/tmp/a b.png"), "/tmp/c.gltf", "/tmp/d.png"}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatal(got)
-	}
-}
-
 // TestDropImport: files dropped on the window open the asset panel and
 // are imported once its scan is done.
 func TestDropImport(t *testing.T) {
