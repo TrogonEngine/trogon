@@ -42,7 +42,7 @@ func (l *log) wait(t *testing.T, want string) {
 // changes its main.go.
 func gameModule(t *testing.T) (dir string, source func(body string)) {
 	t.Helper()
-	text, err := os.ReadFile(filepath.Join("..", "..", "hot", "hot.go"))
+	text, err := os.ReadFile(filepath.Join("..", "..", "ui", "hot", "hot.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

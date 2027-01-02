@@ -368,7 +368,7 @@ Stack {
 
 `value`, `turn` and `color` follow the program. A path that cannot be read is a mistake with its line. In Go, `primitives.DrawShape` draws the same.
 
-[examples/hud](../examples/hud) has a whole HUD of such files, with a widget and a style in Go.
+[examples/ui/hud](../../examples/ui/hud) has a whole HUD of such files, with a widget and a style in Go.
 
 ## Widgets that the program draws
 
@@ -425,7 +425,7 @@ To draw the `Gauge`s and `Crosshair`s of all screens in the style of the program
 | Go code, such as a `Type` with `Draw` or `Style.Custom` | `uiscreen run` builds the program, and the new one goes on where the old one was |
 
 ```
-go run github.com/trogonengine/trogon/ui/cmd/uiscreen run ./mygame -level 3
+go run github.com/trogonengine/trogon/cmd/uiscreen run ./mygame -level 3
 ```
 
 It does so when a file that the program is built from is saved: Go files, and others in it with `//go:embed`, such as shaders. Those of other modules count too if they are folders of yours, as `go.work` and `replace` name them, so a change in the engine also shows. If the code does not build, the mistakes show in the terminal and the old program goes on. Flags for the build go into the environment, such as `GOFLAGS=-tags=dev`.
@@ -447,17 +447,17 @@ again.Frame() // after each frame
 
 `saved` is a type of yours that `encoding/json` can write. A program that cannot run twice at a time, such as one that locks its saved games, sets `Alone`, and the window closes before the new one opens. Without the package, the program is stopped and started from the beginning.
 
-The new program has a window of its own, and the desktop decides where it is. Call `Load` once before you open the window too, for its size and to leave the keyboard to your editor: `Config.NoFocus` of `platform` and of `render/window` do that on Windows, macOS and X11. A Wayland desktop gives the keyboard to each new window, so start the tool with `env -u WAYLAND_DISPLAY uiscreen run ./mygame` there, and the game is an X11 one. [examples/hud](../examples/hud/main.go) keeps its size, its style, its HUD and the open menu.
+The new program has a window of its own, and the desktop decides where it is. Call `Load` once before you open the window too, for its size and to leave the keyboard to your editor: `Config.NoFocus` of `platform` and of `render/window` do that on Windows, macOS and X11. A Wayland desktop gives the keyboard to each new window, so start the tool with `env -u WAYLAND_DISPLAY uiscreen run ./mygame` there, and the game is an X11 one. [examples/ui/hud](../../examples/ui/hud/main.go) keeps its size, its style, its HUD and the open menu.
 
 In an engine, call `Frame` in a system of each frame once the window has shown one, and give `App.RequestQuit` as `Quit`.
 
 ## Editing
 
 ```sh
-go run ./ui/cmd/uiscreen edit settings.screen      # visual editor
-go run ./ui/cmd/uiscreen check -json ui/           # mistakes, and what does not fit
-go run ./ui/cmd/uiscreen draw -o out.png settings.screen
-go run ./ui/cmd/uiscreen docs                      # every widget and property
+go run ./cmd/uiscreen edit settings.screen      # visual editor
+go run ./cmd/uiscreen check -json ui/           # mistakes, and what does not fit
+go run ./cmd/uiscreen draw -o out.png settings.screen
+go run ./cmd/uiscreen docs                      # every widget and property
 ```
 
 Package `screen/designer` is that editor as a widget, for other programs. It keeps comments and the order of properties.

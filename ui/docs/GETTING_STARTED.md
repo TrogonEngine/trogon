@@ -188,7 +188,7 @@ tf := textfield.New(
 
 ## Theming
 
-The [gallery](../examples/gallery/) compares Material Design 3, DevTools, Fluent and Cupertino. Choose a theme and pass its painters to the widgets you use.
+The [gallery](../../examples/ui/gallery/) compares Material Design 3, DevTools, Fluent and Cupertino. Choose a theme and pass its painters to the widgets you use.
 
 ### DevTools
 
@@ -392,26 +392,26 @@ The whole interface changes, not only the texts, as a page does when a browser z
 - `offscreen.Window` gets the scale of the display in `Resize`, and ignores the system's text size unless an option turns it on. Its `SetScale` works as in any window.
 - A widget that allocates textures of its own gets the pixels of a unit from `ctx.Scale()`.
 
-From the repository root, try `go run ./ui/examples/gallery -scale 1.5`.
+From the repository root, try `go run ./examples/ui/gallery -scale 1.5`.
 
 ---
 
 ## Examples
 
-The `examples/` directory contains working applications:
+The `examples/ui/` directory contains working applications:
 
 | Example | Description |
 |---------|-------------|
-| `examples/hello/` | Widget demo with checkboxes, radio buttons, ListView |
-| `examples/signals/` | Reactive state management patterns |
-| `examples/hud/` | A HUD of your own for a game: shapes in files, a widget and a style in Go |
-| `examples/taskmanager/` | Full task manager with charts, tables, animations |
-| `examples/gallery/` | Compare widget styles across four design systems |
+| `examples/ui/hello/` | Widget demo with checkboxes, radio buttons, ListView |
+| `examples/ui/signals/` | Reactive state management patterns |
+| `examples/ui/hud/` | A HUD of your own for a game: shapes in files, a widget and a style in Go |
+| `examples/ui/taskmanager/` | Full task manager with charts, tables, animations |
+| `examples/ui/gallery/` | Compare widget styles across four design systems |
 
 Run the gallery from the repository root.
 
 ```bash
-cd examples/gallery
+cd examples/ui/gallery
 go run .
 ```
 

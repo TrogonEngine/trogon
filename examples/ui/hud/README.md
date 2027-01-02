@@ -3,7 +3,7 @@
 A diver's HUD and its menus, made from scratch. Run it from the root of the repository:
 
 ```
-go run ./ui/cmd/uiscreen run ./ui/examples/hud
+go run ./cmd/uiscreen run ./examples/ui/hud
 ```
 
 Then change a file and save it. Esc opens the menu, with the styles and the parts of the HUD to move.

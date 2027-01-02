@@ -257,7 +257,7 @@ Keep reusable forms as `.screen` files in the same folder. Changes appear in the
 
 The [uiscreen package](../uiscreen) opens, checks and journals screens without a window. Its `Picture` function renders a file at the requested game window size. Agent hosts use it for `viewport.capture` with a `screen`.
 
-For the complete widget and property reference, run `go run ./ui/cmd/uiscreen docs` from the SDK root.
+For the complete widget and property reference, run `go run ./cmd/uiscreen docs` from the SDK root.
 
 ### Package the HUD with external assets
 

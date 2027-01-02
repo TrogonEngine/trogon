@@ -186,13 +186,13 @@ Widget state change
 
 ```bash
 # Cyan flash on dirty widget regions (ui level)
-GOGPU_DEBUG_DIRTY=overlay go run ./ui/examples/gallery/
+GOGPU_DEBUG_DIRTY=overlay go run ./examples/ui/gallery/
 
 # Green flash on damage regions + diagnostic logging (GPU level)
-GOGPU_DEBUG_DAMAGE=overlay go run ./ui/examples/gallery/
+GOGPU_DEBUG_DAMAGE=overlay go run ./examples/ui/gallery/
 
 # Disable damage-aware blit (force full render every frame)
-GOGPU_DAMAGE_BLIT=0 go run ./ui/examples/gallery/
+GOGPU_DAMAGE_BLIT=0 go run ./examples/ui/gallery/
 ```
 
 `GOGPU_DEBUG_DAMAGE=overlay` prints per-frame diagnostic log:

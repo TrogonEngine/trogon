@@ -108,7 +108,7 @@ func TestSaveDoesNotOverwriteOthers(t *testing.T) {
 
 // The files in the guide are right, with the forms for games.
 func TestGuide(t *testing.T) {
-	guide, err := os.ReadFile("../../docs/SCREENS.md")
+	guide, err := os.ReadFile("../../ui/docs/SCREENS.md")
 	if err != nil {
 		t.Fatal(err)
 	}

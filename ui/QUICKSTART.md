@@ -14,10 +14,10 @@ The [first application](docs/GETTING_STARTED.md) shows how to wire a window, wid
 
 ## Try it
 
-The [gallery](examples/gallery/) compares the Material 3, DevTools, Fluent and Cupertino themes. Start from the [hello example](examples/hello/) or the [docking demo](examples/ide/).
+The [gallery](../examples/ui/gallery/) compares the Material 3, DevTools, Fluent and Cupertino themes. Start from the [hello example](../examples/ui/hello/) or the [docking demo](../examples/ui/ide/).
 
 ```sh
-go run ./ui/examples/gallery
+go run ./examples/ui/gallery
 ```
 
 ## Screen files
@@ -25,7 +25,7 @@ go run ./ui/examples/gallery
 [Screen files](docs/SCREENS.md) describe a layout in text. Open one in the visual editor and save it to reload the preview.
 
 ```sh
-go run ./ui/cmd/uiscreen edit menu.screen
+go run ./cmd/uiscreen edit menu.screen
 ```
 
 ## Without a window

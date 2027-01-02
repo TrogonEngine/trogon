@@ -62,7 +62,7 @@ From the SDK root, run the checks for the libraries and their consumers together
 
 ```sh
 go test -short ./ui/... ./mixer/... ./editor/ui ./editor/uiscreen/... ./editor/studio
-go run ./ui/cmd/uiscreen docs
+go run ./cmd/uiscreen docs
 ```
 
 ## Old import paths

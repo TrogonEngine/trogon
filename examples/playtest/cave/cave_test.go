@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/playtest"
-	"github.com/trogonengine/trogon/playtest/example/cave"
+	"github.com/trogonengine/trogon/examples/playtest/cave"
 )
 
 var keep = flag.Bool("keep", false, "write the findings of the broken level to testdata/findings")

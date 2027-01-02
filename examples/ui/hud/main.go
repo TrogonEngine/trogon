@@ -11,7 +11,7 @@
 //
 // Run it from the root of the repository, and change any of these files:
 //
-//	go run ./ui/cmd/uiscreen run ./ui/examples/hud
+//	go run ./cmd/uiscreen run ./examples/ui/hud
 //
 // Esc opens the menu. See README.md for how to make your own.
 package main
@@ -41,7 +41,7 @@ import (
 var embedded embed.FS
 
 func main() {
-	folder := flag.String("ui", "ui/examples/hud/ui", "folder with the screens; without it the program has its own")
+	folder := flag.String("ui", "examples/ui/hud/ui", "folder with the screens; without it the program has its own")
 	picture := flag.String("picture", "", "write a PNG instead of opening a window")
 	flag.Parse()
 	if err := run(*folder, *picture); err != nil {

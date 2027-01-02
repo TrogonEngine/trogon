@@ -15,10 +15,10 @@ Import `audio "github.com/trogonengine/trogon/mixer/drivers"` to use the device 
 ## Play a sound
 
 ```sh
-go run ./mixer/drivers/examples/play_wav
+go run ./examples/mixer/play_wav
 ```
 
-It plays a [440 Hz tone](examples/play_wav/main.go). In your program, open `audio.NewContext()`, keep it open while playing and close it when done.
+It plays a [440 Hz tone](../../examples/mixer/play_wav/main.go). In your program, open `audio.NewContext()`, keep it open while playing and close it when done.
 
 - `ctx.PlayWAV(data)` converts mono or stereo WAV to the output rate and layout.
 - `ctx.NewPlayer(reader).Play()` expects PCM that already matches both.

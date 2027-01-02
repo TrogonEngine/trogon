@@ -4,7 +4,7 @@
 //
 // Run:
 //
-//	go run ./examples/mozart
+//	go run ./examples/mixer/mozart
 package main
 
 import (
