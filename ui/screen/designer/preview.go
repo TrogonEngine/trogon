@@ -76,7 +76,7 @@ func (p *previews) begin(text *screen.Node, word string) {
 	like := &screen.Node{Type: "Text", OneLine: true}
 	if text != nil && text.Type == "Text" {
 		for _, name := range []string{"style", "font", "bold", "italic", "color"} {
-			set(like, name, text.Get(name))
+			like.Set(name, text.Get(name))
 		}
 	}
 	if like.Get("bold").Kind == screen.NoValue && like.Get("style").Kind == screen.NoValue {

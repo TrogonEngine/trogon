@@ -139,7 +139,7 @@ func (d *Desk) Hidden(p screen.Path) bool {
 		return false
 	}
 	n := f.At(p)
-	return n != nil && isFalse(d.value(n, "visible"))
+	return n != nil && isFalse(d.ed.PropertyValue(n, "visible"))
 }
 
 // The eye keeps what a hidden widget was shown by in the comment behind
@@ -219,9 +219,9 @@ func (d *Desk) show(n *screen.Node) {
 	if added && back {
 		n.Unset("visible")
 	}
-	for isFalse(d.value(n, "visible")) {
-		if w := d.block(n, "visible"); w != nil {
-			putIn(n, w, "visible", screen.Value{})
+	for isFalse(d.ed.PropertyValue(n, "visible")) {
+		if w := d.ed.PropertyBlock(n, "visible"); w != nil {
+			n.SetWhen(w, "visible", screen.Value{})
 		} else {
 			n.Unset("visible")
 		}

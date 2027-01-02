@@ -294,10 +294,10 @@ func (c *Canvas) handles(n *screen.Node) []handle {
 // 0 the middle, 1 the right or the bottom.
 func (c *Canvas) anchor(n *screen.Node) (x, y int) {
 	x, y = c.parentAnchor(n)
-	if c.ed.value(n, "xTarget").Kind != screen.NoValue {
+	if c.ed.PropertyValue(n, "xTarget").Kind != screen.NoValue {
 		x = -1
 	}
-	if c.ed.value(n, "yTarget").Kind != screen.NoValue {
+	if c.ed.PropertyValue(n, "yTarget").Kind != screen.NoValue {
 		y = -1
 	}
 	return x, y
@@ -307,7 +307,7 @@ func (c *Canvas) parentAnchor(n *screen.Node) (x, y int) {
 	if !c.free(n) {
 		return -1, -1
 	}
-	switch c.ed.value(n, "anchor").Text {
+	switch c.ed.PropertyValue(n, "anchor").Text {
 	case "top":
 		return 0, -1
 	case "topRight":
@@ -339,7 +339,7 @@ func anchors(container string) bool { return freeContainer(container) || contain
 func (c *Canvas) free(n *screen.Node) bool {
 	parent, _ := c.ed.File().Parent(n)
 	if parent == nil {
-		return c.ed.value(n, "anchor").Kind != screen.NoValue
+		return c.ed.PropertyValue(n, "anchor").Kind != screen.NoValue
 	}
 	return freeContainer(parent.Type)
 }
@@ -480,7 +480,7 @@ func (c *Canvas) press(e *event.MouseEvent) {
 	path, _ := c.ed.File().PathOf(n)
 	c.drag = &drag{
 		handle: h, node: path, from: c.toScreen(e.Position), rect: c.ed.Rect(n), merge: fmt.Sprint("drag ", drags),
-		x: float32(c.ed.value(n, "x").Num()), y: float32(c.ed.value(n, "y").Num()), global: e.Position.Sub(e.GlobalPosition),
+		x: float32(c.ed.PropertyValue(n, "x").Num()), y: float32(c.ed.PropertyValue(n, "y").Num()), global: e.Position.Sub(e.GlobalPosition),
 	}
 	if !ok && !e.Modifiers().IsShift() {
 		l := c.ed.choiceLayout(n)
@@ -531,10 +531,10 @@ func (c *Canvas) move(p geometry.Point) {
 		w, h := size(d.handle.x, ax, d.rect.Width()-margin.Horizontal(), by.X), size(d.handle.y, ay, d.rect.Height()-margin.Vertical(), by.Y)
 		c.set(d, func(n *screen.Node) {
 			if d.handle.x != 0 {
-				c.ed.put(n, "width", screen.NumberValue(float64(w)))
+				c.ed.SetProperty(n, "width", screen.NumberValue(float64(w)))
 			}
 			if d.handle.y != 0 {
-				c.ed.put(n, "height", screen.NumberValue(float64(h)))
+				c.ed.SetProperty(n, "height", screen.NumberValue(float64(h)))
 			}
 		})
 		return
@@ -552,8 +552,8 @@ func (c *Canvas) move(p geometry.Point) {
 		}
 		x, y := place(ax, d.x, by.X), place(ay, d.y, by.Y)
 		c.set(d, func(n *screen.Node) {
-			c.ed.put(n, "x", screen.NumberValue(float64(x)))
-			c.ed.put(n, "y", screen.NumberValue(float64(y)))
+			c.ed.SetProperty(n, "x", screen.NumberValue(float64(x)))
+			c.ed.SetProperty(n, "y", screen.NumberValue(float64(y)))
 		})
 		return
 	}
@@ -652,8 +652,8 @@ func (c *Canvas) drop(d *drag) error {
 		f.Move(n, f.At(to), d.index)
 		clearLinks(n)
 		n.Unset("anchor")
-		c.ed.put(n, "x", screen.NumberValue(float64(x)))
-		c.ed.put(n, "y", screen.NumberValue(float64(y)))
+		c.ed.SetProperty(n, "x", screen.NumberValue(float64(x)))
+		c.ed.SetProperty(n, "y", screen.NumberValue(float64(y)))
 		return n
 	})
 }
@@ -738,10 +738,10 @@ func (c *Canvas) nudge(by geometry.Point, far bool) {
 	}
 	_ = c.ed.edit("nudge", func(_ *screen.File, n *screen.Node) *screen.Node {
 		if by.X != 0 {
-			c.ed.put(n, "x", screen.NumberValue(c.ed.value(n, "x").Num()+float64(k*by.X)))
+			c.ed.SetProperty(n, "x", screen.NumberValue(c.ed.PropertyValue(n, "x").Num()+float64(k*by.X)))
 		}
 		if by.Y != 0 {
-			c.ed.put(n, "y", screen.NumberValue(c.ed.value(n, "y").Num()+float64(k*by.Y)))
+			c.ed.SetProperty(n, "y", screen.NumberValue(c.ed.PropertyValue(n, "y").Num()+float64(k*by.Y)))
 		}
 		return n
 	})

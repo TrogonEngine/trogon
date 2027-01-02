@@ -67,8 +67,8 @@ func (d *Desk) beginMove(g *gesture) bool {
 		m := f.At(p)
 		g.paths = append(g.paths, p)
 		g.rects = append(g.rects, d.ed.Rect(m))
-		g.x = append(g.x, float32(d.value(m, "x").Num()))
-		g.y = append(g.y, float32(d.value(m, "y").Num()))
+		g.x = append(g.x, float32(d.ed.PropertyValue(m, "x").Num()))
+		g.y = append(g.y, float32(d.ed.PropertyValue(m, "y").Num()))
 	}
 	main := g.node
 	for _, p := range d.Paths() {
@@ -195,8 +195,8 @@ func (d *Desk) slide(g *gesture, by geometry.Point, loose bool) {
 			if ay == 1 {
 				y = -y
 			}
-			d.put(n, "x", screen.NumberValue(float64(g.x[i]+x)))
-			d.put(n, "y", screen.NumberValue(float64(g.y[i]+y)))
+			d.ed.SetProperty(n, "x", screen.NumberValue(float64(g.x[i]+x)))
+			d.ed.SetProperty(n, "y", screen.NumberValue(float64(g.y[i]+y)))
 		}
 		return all
 	}) != nil {

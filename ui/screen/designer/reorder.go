@@ -16,7 +16,7 @@ func (e *Editor) choices(n *screen.Node) []screen.Value {
 	}
 	switch n.Type {
 	case typeDropdown, "Radio", "GridView", "ListView":
-		return e.value(n, "items").List
+		return e.PropertyValue(n, "items").List
 	}
 	return nil
 }
@@ -34,18 +34,18 @@ func (e *Editor) MoveItem(from, to int) error {
 	return e.edit("", func(_ *screen.File, n *screen.Node) *screen.Node {
 		// When only the labels have an override, keep the matching selection
 		// and icons there too, without changing them for other sizes.
-		block := e.block(n, "items")
+		block := e.PropertyBlock(n, "items")
 		write := func(name string, v screen.Value) {
-			if e.scope == "" && block != nil && e.block(n, name) == nil {
-				e.putIn(n, block, name, v)
+			if e.scope == "" && block != nil && e.PropertyBlock(n, name) == nil {
+				n.SetWhen(block, name, v)
 			} else {
-				e.put(n, name, v)
+				e.SetProperty(n, name, v)
 			}
 		}
-		items := e.value(n, "items")
+		items := e.PropertyValue(n, "items")
 		moveChoice(items.List, from, to)
 		write("items", items)
-		if icons := e.value(n, "icons"); n.Type == "GridView" && len(icons.List) > min(from, to) {
+		if icons := e.PropertyValue(n, "icons"); n.Type == "GridView" && len(icons.List) > min(from, to) {
 			// Missing trailing icons mean empty slots.
 			for len(icons.List) <= max(from, to) {
 				icons.List = append(icons.List, screen.StringValue(""))
@@ -53,7 +53,7 @@ func (e *Editor) MoveItem(from, to int) error {
 			moveChoice(icons.List, from, to)
 			write("icons", icons)
 		}
-		if v := e.value(n, "selected"); v.Kind == screen.Number {
+		if v := e.PropertyValue(n, "selected"); v.Kind == screen.Number {
 			i := int(v.Num())
 			switch {
 			case i == from:

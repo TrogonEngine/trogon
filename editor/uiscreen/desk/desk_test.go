@@ -752,3 +752,38 @@ func TestIdle(t *testing.T) {
 		t.Error("the previews keep drawing")
 	}
 }
+
+// A single edit through Studio and through the standalone designer should
+// produce identical files. Undo must also restore the conditional comments.
+func TestScopedEditMatchesDesigner(t *testing.T) {
+	const src = `Column {
+    gap: 20
+    // Compact screens
+    when width < 600 { gap: 5 }
+    Text { text: "Hello" }
+}
+`
+	b := setup(t, src)
+	standalone := designer.NewEditor("ui/test.screen", src, screen.Options{Files: fstest.MapFS{}, Look: game.Look()})
+	for _, ed := range []*designer.Editor{b.ed, standalone} {
+		if err := ed.SetScope("width < 600"); err != nil {
+			t.Fatal(err)
+		}
+		ed.Select(ed.File().Root)
+	}
+	b.Select(screen.Path{})
+	before := b.ed.Text()
+	if err := b.Set("gap", screen.Value{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := standalone.Set("gap", screen.Value{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.ed.Text(); got != standalone.Text() || !strings.Contains(got, "// Compact screens") || strings.Contains(got, "gap: 5") || !strings.Contains(got, "gap: 20") {
+		t.Fatalf("Studio:\n%s\ndesigner:\n%s", got, standalone.Text())
+	}
+	b.Undo()
+	if got := b.ed.Text(); got != before {
+		t.Fatalf("undo: %s", got)
+	}
+}

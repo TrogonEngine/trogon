@@ -134,7 +134,7 @@ func asList(file, text string) (string, error) {
 	if err != nil || f.Root.Type == "Effects" { //nolint:goconst // the name of a type
 		return text, err
 	}
-	wrap(f, "Effects")
+	f.WrapRoot("Effects")
 	return screen.Format(f), nil
 }
 

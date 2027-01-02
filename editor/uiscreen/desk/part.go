@@ -96,7 +96,7 @@ func (d *Desk) part(name string) (text string, use *screen.Node, err error) {
 	var root *screen.Node
 	if len(nodes) == 1 {
 		root = first.Clone()
-		set(use, "id", root.Get("id"))
+		use.Set("id", root.Get("id"))
 		movePlace(root, use, placeProps)
 		root.Unset("id")
 	} else {
@@ -106,8 +106,8 @@ func (d *Desk) part(name string) (text string, use *screen.Node, err error) {
 			if parent.Type == "Row" || parent.Type == "Wrap" {
 				root.Type = parent.Type
 			}
-			set(root, "gap", parent.Get("gap"))
-			set(root, "align", parent.Get("align"))
+			root.Set("gap", parent.Get("gap"))
+			root.Set("align", parent.Get("align"))
 		}
 		free := parent != nil && freeIn(parent.Type)
 		if free {

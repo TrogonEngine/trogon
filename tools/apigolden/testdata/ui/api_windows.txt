@@ -6796,6 +6796,7 @@ method (*File) Move(n *Node, to *Node, index int) bool
 method (*File) Parent(n *Node) (parent *Node, index int)
 method (*File) PathOf(n *Node) (p Path, ok bool)
 method (*File) Remove(n *Node) bool
+method (*File) WrapRoot(container string) *Node
 
 func Format(f *File) string
 
@@ -6916,6 +6917,7 @@ method (*Node) Get(name string) Value
 method (*Node) Insert(index int, child *Node)
 method (*Node) Kids() []*Node
 method (*Node) Set(name string, v Value)
+method (*Node) SetWhen(w *When, name string, v Value)
 method (*Node) String() string
 method (*Node) Unset(name string)
 method (*Node) Walk(fn func(*Node) bool) bool
@@ -7147,6 +7149,8 @@ method (*Editor) Picture(scale float32) *image.RGBA
 method (*Editor) PictureAt(scale float32, now time.Time) (img *image.RGBA, animated bool)
 method (*Editor) PixelRatio() float32
 method (*Editor) Problems() []Problem
+method (*Editor) PropertyBlock(n *github.com/trogonengine/trogon/ui/screen.Node, prop string) *github.com/trogonengine/trogon/ui/screen.When
+method (*Editor) PropertyValue(n *github.com/trogonengine/trogon/ui/screen.Node, prop string) github.com/trogonengine/trogon/ui/screen.Value
 method (*Editor) Props(n *github.com/trogonengine/trogon/ui/screen.Node) (own []github.com/trogonengine/trogon/ui/screen.Prop, common []github.com/trogonengine/trogon/ui/screen.Prop)
 method (*Editor) Rect(n *github.com/trogonengine/trogon/ui/screen.Node) github.com/trogonengine/trogon/ui/geometry.Rect
 method (*Editor) Redo()
@@ -7166,6 +7170,7 @@ method (*Editor) Set(prop string, v github.com/trogonengine/trogon/ui/screen.Val
 method (*Editor) SetDevice(d Device)
 method (*Editor) SetDisplayScale(scale float32)
 method (*Editor) SetLook(name string) error
+method (*Editor) SetProperty(n *github.com/trogonengine/trogon/ui/screen.Node, prop string, v github.com/trogonengine/trogon/ui/screen.Value)
 method (*Editor) SetScope(when string) error
 method (*Editor) SetSize(s github.com/trogonengine/trogon/ui/geometry.Size)
 method (*Editor) SetText(text string)

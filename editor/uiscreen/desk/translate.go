@@ -192,9 +192,9 @@ func (d *Desk) fixText(n *screen.Node, shown string) Command {
 	return Command{Label: "Use a fixed text here instead", Icon: "text", Do: func() {
 		if d.edit("", func(_ *screen.File, all []*screen.Node) []*screen.Node {
 			for _, p := range []string{"textKey", "format", "decimals"} {
-				d.put(all[0], p, screen.Value{})
+				d.ed.SetProperty(all[0], p, screen.Value{})
 			}
-			d.put(all[0], "text", screen.StringValue(shown))
+			d.ed.SetProperty(all[0], "text", screen.StringValue(shown))
 			return all
 		}) == nil {
 			d.EditText()
@@ -206,7 +206,7 @@ func (d *Desk) fixText(n *screen.Node, shown string) Command {
 // widget without one.
 func (d *Desk) translated(n *screen.Node) string {
 	file := d.catalogue()
-	if file == "" || !d.typeable(n) || d.value(n, "textKey").Kind != screen.String {
+	if file == "" || !d.typeable(n) || d.ed.PropertyValue(n, "textKey").Kind != screen.String {
 		return ""
 	}
 	return "Edit text in " + path.Base(file)

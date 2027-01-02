@@ -49,17 +49,17 @@ func (d *Desk) EditText() {
 		d.ed.Say("This widget has no text to edit here.")
 		return
 	}
-	if v := d.value(n, "textKey"); v.Kind != screen.NoValue {
+	if v := d.ed.PropertyValue(n, "textKey"); v.Kind != screen.NoValue {
 		d.editTranslation(n, v.Text)
 		return
 	}
-	if v := d.value(n, "text"); v.Kind == screen.Name {
+	if v := d.ed.PropertyValue(n, "text"); v.Kind == screen.Name {
 		d.elsewhere(n, "This text comes from the game", "The game gives this text: "+v.Text+".")
 		return
 	}
 	p := d.main
-	d.stage.open(n, d.value(n, "text").Text, "Text", func(s string) error {
-		return d.editAt(p, "", func(_ *screen.File, n *screen.Node) { d.put(n, "text", screen.StringValue(s)) })
+	d.stage.open(n, d.ed.PropertyValue(n, "text").Text, "Text", func(s string) error {
+		return d.editAt(p, "", func(_ *screen.File, n *screen.Node) { d.ed.SetProperty(n, "text", screen.StringValue(s)) })
 	})
 }
 
@@ -70,7 +70,7 @@ func (d *Desk) elsewhere(n *screen.Node, title, say string) {
 		return
 	}
 	shown := "Text"
-	if d.value(n, "textKey").Kind != screen.NoValue {
+	if d.ed.PropertyValue(n, "textKey").Kind != screen.NoValue {
 		shown = d.textOf(n)
 	}
 	r := d.stage.shown(d.ed.Rect(n))

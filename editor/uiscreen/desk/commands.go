@@ -21,7 +21,7 @@ func (d *Desk) Set(prop string, v screen.Value) error {
 	main := d.main
 	return d.edit(merge, func(f *screen.File, all []*screen.Node) []*screen.Node {
 		for _, n := range all {
-			d.put(n, prop, v)
+			d.ed.SetProperty(n, prop, v)
 		}
 		return first(f.At(main), all)
 	})
@@ -36,7 +36,7 @@ func first(n *screen.Node, all []*screen.Node) []*screen.Node {
 func (d *Desk) rename(p screen.Path, merge string, v screen.Value) error {
 	return d.editAt(p, merge, func(f *screen.File, n *screen.Node) {
 		was := n.Get("id").Text
-		set(n, "id", v)
+		n.Set("id", v)
 		if was != "" && v.Text != "" {
 			relink(f.Root, map[string]string{was: v.Text})
 		}
@@ -244,7 +244,7 @@ func (d *Desk) insert(all []*screen.Node, at *landing, what string) error {
 			parent, index = d.place(f)
 		}
 		if parent == nil { // such as a screen that is a single Text
-			parent, index = wrapRoot(f, "Column"), 1
+			parent, index = f.WrapRoot("Column"), 1
 		}
 		var added []*screen.Node
 		for i, n := range all {
@@ -359,7 +359,7 @@ func (d *Desk) findRoom(merge string) {
 	for i, p := range paths {
 		n := f.At(p)
 		parent, _ := f.Parent(n)
-		if parent == nil || d.value(n, "anchor").Kind != screen.NoValue || d.value(n, "x").Kind != screen.NoValue {
+		if parent == nil || d.ed.PropertyValue(n, "anchor").Kind != screen.NoValue || d.ed.PropertyValue(n, "x").Kind != screen.NoValue {
 			continue
 		}
 		in, r := d.ed.Rect(parent), d.ed.Rect(n)

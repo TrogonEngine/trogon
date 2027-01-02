@@ -27,7 +27,7 @@ func (e *Editor) linkProps(n *screen.Node) []screen.Prop {
 	}
 	names := []string{}
 	for _, kid := range parent.Kids() {
-		if id := e.value(kid, "id").Text; kid != n && id != "" {
+		if id := e.PropertyValue(kid, "id").Text; kid != n && id != "" {
 			names = append(names, id)
 		}
 	}
