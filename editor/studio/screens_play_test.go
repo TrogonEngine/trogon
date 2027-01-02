@@ -16,8 +16,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/uiscreen/desk"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 const menuScreen = `Stack {

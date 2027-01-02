@@ -2,7 +2,7 @@
 
 package gogpu
 
-import "github.com/trogonengine/audio"
+import "github.com/trogonengine/trogon/mixer/drivers"
 
 // New selects the native CoreAudio driver without opening a device.
 func New() *Device {

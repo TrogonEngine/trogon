@@ -11,8 +11,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/material"
-	"github.com/trogonengine/ui/style"
-	theme "github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A stored colour is linear, may be brighter than white, and may have an

@@ -1,0 +1,20 @@
+// The menu for Esc. Each file here is also an action: open.style opens
+// style.screen.
+Stack {
+    style: scrim
+
+    Column {
+        style: panel
+        anchor: center
+        align: stretch
+        width: 300
+        gap: 10
+
+        Text { text: "Paused"; style: title }
+        Spacer { height: 6 }
+        Button { id: resume; text: "Resume"; action: game.resume }
+        Button { id: style; text: "Style"; action: open.style; variant: tonal }
+        Button { id: hud; text: "Arrange the HUD"; action: open.layout; variant: tonal }
+        Button { id: quit; text: "Quit"; action: game.quit; variant: tonal }
+    }
+}

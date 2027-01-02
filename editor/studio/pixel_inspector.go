@@ -11,7 +11,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 var displays = []string{"Lighting", "Albedo", "Roughness", "Normals", "Depth", "Motion", "Overdraw", "GI probes", "Shadows", "Residency"}

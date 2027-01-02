@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/editor/internal/framepipe"
 	"github.com/trogonengine/trogon/editor/internal/gamepreview"
 	"github.com/trogonengine/trogon/editor/preview/control"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 const workerMiB = 1 << 20

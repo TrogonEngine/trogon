@@ -9,7 +9,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // AccessibleObject represents an authored scene or canvas object. An empty

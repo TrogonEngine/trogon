@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
-	"github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Outlined strokes remain readable against bright and dark geometry.

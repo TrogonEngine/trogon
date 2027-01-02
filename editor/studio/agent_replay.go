@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/playtest"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Replay is a read-only snapshot. An agent can continue playing while a

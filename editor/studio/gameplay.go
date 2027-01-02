@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/editor/document"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 type logicPanel struct {

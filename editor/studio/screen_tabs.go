@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/world"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 const screenTabsHeight = 42

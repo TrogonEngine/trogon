@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/editor/gameui"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // The project's own colours and text styles, see gameui.Theme. A change goes

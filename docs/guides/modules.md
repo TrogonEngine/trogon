@@ -4,7 +4,7 @@ The engine is one Go module, `github.com/trogonengine/trogon`. Each part of it i
 
 ## Choose what to test
 
-Use Go 1.27.1. While you work, test the folder you change and those that use it.
+Use the [Trogon Go version](../../TROGON_GO_VERSION) selected by this SDK. While you work, test the folder you change and those that use it.
 
 ```sh
 export GOWORK=off CGO_ENABLED=0
@@ -50,36 +50,37 @@ A game compiles only the packages it imports. The terrain plugin of Worlds and t
 | `github.com/trogonengine/trogon/worlds` | `New(DefaultConfig())`, then `Terrain.Walk` |
 | `github.com/trogonengine/trogon/worlds/terrain` | `terrain.NewPlugin(terrain.DefaultConfig())` in a Core app |
 | `github.com/trogonengine/trogon/mods/runtime` | `NewPlugin` for headless or graphical games. The optional `mods/menu` package adds the F1 overlay. |
-| `github.com/trogonengine/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |
+| `github.com/trogonengine/trogon/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |
 | `github.com/trogonengine/trogon/characters` | `Assemble`, then `Character.Compile` and `Clip.Sample` |
 | `github.com/trogonengine/trogon/characters/presence` | Configure rigs, parts and presets, then call `presence.NewPlugin(cfg)` |
 
-### Shared Studio styles
+### UI and audio
 
-The [style module](https://github.com/TrogonEngine/ui/tree/main/style) inside the UI fork draws Studio's styles onto an RGBA target. It has its own import path and no desktop toolkit dependency. To edit styles next to the engine, start in the parent directory of the checkout and include the nested style module explicitly.
+The [toolkit](../../ui), its [styles](../../ui/style) and the [audio drivers](../../mixer/drivers) ship in the SDK module. A game can import just the RGBA styling packages without compiling desktop widgets or native drivers. The audio driver package is named `audio`. Use the [mixer](../../mixer) for game voices, buses and spatial audio.
+
+From the SDK root, run the checks for the libraries and their consumers together.
 
 ```sh
-git clone https://github.com/TrogonEngine/ui.git
-unset GOWORK
-go work init ./trogon ./ui/style
-CGO_ENABLED=0 go -C trogon test ../ui/style/... ./editor/ui
+go test -short ./ui/... ./mixer/... ./editor/ui ./editor/uiscreen/... ./editor/studio
+go run ./ui/cmd/uiscreen docs
 ```
 
 ## Old import paths
 
-The folders were modules of their own until December 2026. Put `trogon/` in front of the old module name and keep the rest of the path.
+Use the following imports when updating a game. Keep any suffix after the package name.
 
 | Before | Now |
 | --- | --- |
 | `github.com/trogonengine/core` | `github.com/trogonengine/trogon/core` |
 | `github.com/trogonengine/render/window` | `github.com/trogonengine/trogon/render/window` |
-| `github.com/trogonengine/ui` and the other forks | unchanged |
+| `github.com/trogonengine/ui` (including `/style`) | `github.com/trogonengine/trogon/ui` (including `/style`) |
+| `github.com/trogonengine/audio` | `github.com/trogonengine/trogon/mixer/drivers` |
 
 Then replace the old requirements in `go.mod` with `github.com/trogonengine/trogon` and run `go mod tidy`. The scene format is unchanged.
 
 ## Fork dependencies
 
-The [SDK](../../go.mod) uses seven [TrogonEngine forks](repositories.md#seven-upstream-forks)
+The [SDK](../../go.mod) uses four [graphics forks](repositories.md#upstream-forks)
 under their own `github.com/trogonengine/...` module paths. Use these imports
 throughout your application. For example, keep GPU types on
 `github.com/trogonengine/gpu`. An import of `github.com/gogpu/wgpu` creates

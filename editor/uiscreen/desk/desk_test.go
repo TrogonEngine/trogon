@@ -7,15 +7,15 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trogonengine/ui/core/button"
-	"github.com/trogonengine/ui/core/textfield"
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/offscreen"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
-	"github.com/trogonengine/ui/screen/game"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/core/button"
+	"github.com/trogonengine/trogon/ui/core/textfield"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/offscreen"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 const harbor = `// Notes that stay.

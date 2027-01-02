@@ -17,8 +17,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/character"
 	"github.com/trogonengine/trogon/editor/document"
-	"github.com/trogonengine/ui/style"
-	theme "github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The character view (C) assembles a digital human from a .character

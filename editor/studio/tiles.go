@@ -21,7 +21,7 @@ import (
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/tilemap"
 	"github.com/trogonengine/trogon/render/scene2d"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Tile painting in the 2D view. Selecting an entity with a tile map

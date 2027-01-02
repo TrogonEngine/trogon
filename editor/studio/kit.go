@@ -9,8 +9,8 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/text/shape"
-	"github.com/trogonengine/ui/style"
-	theme "github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // painter draws Studio's controls. Callers work in the window's logical

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 func TestPicture(t *testing.T) {

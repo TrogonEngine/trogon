@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core/gameplay"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The graph occupies the viewport only. Leave the normal hierarchy and

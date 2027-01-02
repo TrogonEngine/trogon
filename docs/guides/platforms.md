@@ -9,7 +9,7 @@ Evidence levels:
 - **Builds.** Cross-compiled with `CGO_ENABLED=0`, never run.
 - **Upstream.** Checked on the GoGPU code that a TrogonEngine fork carries, not on a Trogon build.
 
-Several CI rows come from the forks ([platform](https://github.com/TrogonEngine/platform), [gpu](https://github.com/TrogonEngine/gpu), [shader](https://github.com/TrogonEngine/shader), [audio](https://github.com/TrogonEngine/audio), [goffi](https://github.com/TrogonEngine/goffi)). They test the library, not the engine or a game.
+Several CI rows come from the [platform](https://github.com/TrogonEngine/platform), [GPU](https://github.com/TrogonEngine/gpu) and [shader](https://github.com/TrogonEngine/shader) repositories. The driver test results below came from the [former audio CI][audio-ci]. The SDK now builds the [drivers](../../mixer/drivers) with the mixer.
 
 ## Summary
 
@@ -69,9 +69,9 @@ On X11, key labels do not follow a keyboard layout switch ([reproduction][u19]).
 
 Speaker output, device unplugging and audible quality are untested on every platform.
 
-## FFI
+## Native calls
 
-[goffi][goffi-ci] runs its tests natively on Linux, Windows and macOS on amd64 and arm64, with and without cgo, plus FreeBSD and NetBSD. It is the foreign-function layer under the GPU, window and audio backends. Passing there shows only that the calling convention works on that target.
+The GPU, window and audio backends use `runtime/native` from [Trogon Go](https://github.com/TrogonEngine/trogon-go/blob/trogon/trogon/NATIVE.md). Native call tests cover the calling convention. Device playback and presentation require separate checks.
 
 ## Adding evidence
 
@@ -89,8 +89,7 @@ Record the date, OS and version, architecture, GPU, driver, window system and th
 [text]: https://github.com/TrogonEngine/waterworks/blob/main/docs/text-rendering.md
 [audio-soak]: https://github.com/TrogonEngine/waterworks/blob/main/docs/audio-soak.md
 [gpu-ci]: https://github.com/TrogonEngine/gpu/blob/main/.github/workflows/ci.yml
-[audio-ci]: https://github.com/TrogonEngine/audio/blob/main/.github/workflows/ci.yml
-[goffi-ci]: https://github.com/TrogonEngine/goffi/blob/main/.github/workflows/ci.yml
+[audio-ci]: https://github.com/TrogonEngine/audio/blob/e3334985e4ae67464d58f8c1a75c4d09bfc0050d/.github/workflows/ci.yml
 [win-transparency]: https://github.com/TrogonEngine/platform/blob/main/docs/windows-transparency.md
 [metal-leak]: ../upstream/1-metal-blockptr-leak.md
 [metal-limits]: ../upstream/2-metal-default-limits.md

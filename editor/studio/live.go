@@ -16,8 +16,8 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/editor/extension"
-	"github.com/trogonengine/ui/style"
-	theme "github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 //go:embed live.json

@@ -9,8 +9,8 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	uibutton "github.com/trogonengine/ui/core/button"
-	"github.com/trogonengine/ui/screen"
+	uibutton "github.com/trogonengine/trogon/ui/core/button"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 const translated = `Stack {

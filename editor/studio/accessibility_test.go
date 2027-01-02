@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 func accessSnapshot(t *testing.T, e *studio) AccessibilitySnapshot {

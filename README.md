@@ -46,9 +46,10 @@ Before 1.0, APIs and file formats can change between releases. Check the [versio
 | Folders | What is there |
 | --- | --- |
 | [core](core), [mods](mods), [plugin](plugin) | The game loop, worlds, scripts, mods and plugins in other programs |
-| [render](render), [effects](effects), [text](text) | Drawing, films, particles and text. Menus and HUDs come from [screen files](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) |
+| [render](render), [effects](effects), [text](text) | Drawing, films, particles and text |
+| [ui](ui) | Widgets, themes and [screen files](ui/docs/SCREENS.md) for Studio and games |
 | [physics](physics), [navigation](navigation), [animation](animation), [posegraph](posegraph), [characters](characters), [ai](ai) | What moves and how it decides |
-| [mixer](mixer) | Sound, and placing it in 3D |
+| [mixer](mixer), [audio drivers](mixer/drivers) | Playback, recording, mixing and spatial audio |
 | [assets](assets), [procedural](procedural), [worlds](worlds) | Importing files and generating content |
 | [netcode](netcode), [steam](steam) | Playing together and on Steam |
 | [editor](editor), [agents](agents), [playtest](playtest), [diagnostics](diagnostics) | Studio, AI agents, replayed tests and measurements |
@@ -59,3 +60,5 @@ Before 1.0, APIs and file formats can change between releases. Check the [versio
 ## License
 
 [GNU General Public License, version 3](LICENSE). A game that you give to others with engine code in it must come with its source under the same license.
+
+The [UI toolkit](ui/LICENSE), [styles](ui/style/LICENSE) and [audio drivers](mixer/drivers/LICENSE) retain their MIT notices.

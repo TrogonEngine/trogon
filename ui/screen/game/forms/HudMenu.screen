@@ -1,0 +1,135 @@
+// What the player can change about the HUD, for the options menu of a game: HudMenu { id: hud }
+Column {
+    property title: "HUD"
+    property arrange: "Move and resize parts"
+    property size: "Size"
+    property opacity: "Opacity"
+    property top: "Top"
+    property bottom: "Bottom"
+    property left: "Left"
+    property right: "Right"
+    property circle: "Circle"
+    property undo: "Undo"
+    property reset: "Reset"
+    property done: "Back"
+    style: panel
+    anchor: center
+    align: stretch
+    gap: 16
+
+    Text { text: title; style: title }
+    Row {
+        gap: 8
+        Stack {
+            width: 84
+            height: 80
+            Button { id: top; text: ""; action: hud.layout.top; variant: tonal; width: fill; height: fill }
+            Stack {
+                anchor: top
+                y: 10
+                width: 64
+                height: 36
+                background: background
+                radius: 4
+                padding: 4
+                Row { anchor: topLeft; width: 18; height: 4; background: onSurface }
+                Row { anchor: top; width: 10; height: 4; background: onSurface }
+                Row { anchor: topRight; width: 14; height: 8; background: onSurface }
+            }
+            Text { text: top; style: small; anchor: bottom; y: 10 }
+        }
+        Stack {
+            width: 84
+            height: 80
+            Button { id: bottom; text: ""; action: hud.layout.bottom; variant: tonal; width: fill; height: fill }
+            Stack {
+                anchor: top
+                y: 10
+                width: 64
+                height: 36
+                background: background
+                radius: 4
+                padding: 4
+                Row { anchor: bottomLeft; width: 18; height: 4; background: onSurface }
+                Row { anchor: bottom; width: 10; height: 4; background: onSurface }
+                Row { anchor: bottomRight; width: 14; height: 8; background: onSurface }
+            }
+            Text { text: bottom; style: small; anchor: bottom; y: 10 }
+        }
+        Stack {
+            width: 84
+            height: 80
+            Button { id: left; text: ""; action: hud.layout.left; variant: tonal; width: fill; height: fill }
+            Stack {
+                anchor: top
+                y: 10
+                width: 64
+                height: 36
+                background: background
+                radius: 4
+                padding: 4
+                Row { anchor: topLeft; width: 12; height: 4; background: onSurface }
+                Row { anchor: left; width: 22; height: 4; background: onSurface }
+                Row { anchor: bottomLeft; width: 18; height: 8; background: onSurface }
+            }
+            Text { text: left; style: small; anchor: bottom; y: 10 }
+        }
+        Stack {
+            width: 84
+            height: 80
+            Button { id: right; text: ""; action: hud.layout.right; variant: tonal; width: fill; height: fill }
+            Stack {
+                anchor: top
+                y: 10
+                width: 64
+                height: 36
+                background: background
+                radius: 4
+                padding: 4
+                Row { anchor: topRight; width: 12; height: 4; background: onSurface }
+                Row { anchor: right; width: 22; height: 4; background: onSurface }
+                Row { anchor: bottomRight; width: 14; height: 8; background: onSurface }
+            }
+            Text { text: right; style: small; anchor: bottom; y: 10 }
+        }
+        Stack {
+            width: 84
+            height: 80
+            Button { id: circle; text: ""; action: hud.layout.circle; variant: tonal; width: fill; height: fill }
+            Stack {
+                anchor: top
+                y: 10
+                width: 64
+                height: 36
+                background: background
+                radius: 4
+                padding: 4
+                Row { anchor: bottomLeft; width: 12; height: 12; radius: 6; border: 2; borderColor: onSurface }
+                Row { anchor: top; width: 10; height: 4; background: onSurface }
+                Row { anchor: bottomRight; width: 12; height: 12; radius: 6; border: 2; borderColor: onSurface }
+            }
+            Text { text: circle; style: small; anchor: bottom; y: 10 }
+        }
+    }
+    Row {
+        gap: 12
+        align: center
+        Text { text: size; width: 72 }
+        Slider { id: size; value: hud.scale; min: 0.5; max: 2; step: 0.1; width: fill }
+        Text { text: hud.scale; format: "{}×"; decimals: 1; width: 40; align: right }
+    }
+    Row {
+        gap: 12
+        align: center
+        Text { text: opacity; width: 72 }
+        Slider { id: opacity; value: hud.opacity; min: 0.1; max: 1; step: 0.1; width: fill }
+        Text { text: hud.opacity; decimals: 1; width: 40; align: right }
+    }
+    Button { id: arrange; text: arrange; action: hud.edit }
+    Row {
+        gap: 8
+        Button { id: undo; text: undo; action: hud.undo; variant: tonal; width: fill }
+        Button { id: reset; text: reset; action: hud.reset; variant: tonal; width: fill }
+        Button { id: done; text: done; action: back; variant: tonal; width: fill }
+    }
+}

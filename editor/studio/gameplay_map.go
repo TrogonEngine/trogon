@@ -7,7 +7,7 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core/gameplay"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Show one channel at a time. An entity can appear on both sides but

@@ -6,7 +6,7 @@ import (
 	"image/draw"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
-	"github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Small line drawings on a shared 20-unit grid. Rasterize each mask once,

@@ -5,14 +5,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/ui/core/treeview"
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/primitives"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
-	"github.com/trogonengine/ui/theme/material3"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/core/treeview"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/primitives"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/theme/material3"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // A locked widget has this word first in the comment behind it. The program

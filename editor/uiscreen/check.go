@@ -9,9 +9,9 @@ import (
 	"testing/fstest"
 
 	"github.com/trogonengine/trogon/text"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
 )
 
 // LocaleDir is where a project keeps its catalogues.

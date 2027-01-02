@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/ui/core/gridview"
-	"github.com/trogonengine/ui/core/treeview"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/core/gridview"
+	"github.com/trogonengine/trogon/ui/core/treeview"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
 )
 
 func demoDesigner(t *testing.T) layoutAuthor {

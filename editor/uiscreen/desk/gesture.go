@@ -4,8 +4,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 type gestureKind uint8

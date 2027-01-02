@@ -14,12 +14,12 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/trogon/editor/project"
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
-	theme "github.com/trogonengine/ui/style/studio"
-	"github.com/trogonengine/ui/theme/material3"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/theme/material3"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // Play in the UI Design view. The screen works as in a game made in Studio:

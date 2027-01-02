@@ -7,7 +7,7 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/map2d"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 func (e *studio) paintMovement(p painter, dock image.Rectangle, y int, id uuid.UUID) {

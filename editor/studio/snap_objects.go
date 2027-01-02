@@ -4,7 +4,7 @@ import (
 	"image"
 	"uuid"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Corners within this many points of each other join.

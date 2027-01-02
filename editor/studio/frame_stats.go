@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/render"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // frameStats measures the frames that the view draws anyway. It asks for

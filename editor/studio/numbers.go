@@ -15,7 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/inspector"
 	"github.com/trogonengine/trogon/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A number is a value beside a - and a + that can also be typed: a click on

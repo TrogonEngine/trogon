@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // A reusable part is a screen file beside this one, which stands in screens

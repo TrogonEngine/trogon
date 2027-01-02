@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/editor/document"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // historySteps is how many steps the undo history shows each way.

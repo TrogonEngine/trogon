@@ -1,0 +1,22 @@
+// A gauge with the form of a path, such as the edge of a visor. It fills from
+// the beginning of the path.
+Column {
+    property label
+    property value
+    property path
+    gap: 6
+    align: center
+
+    Stack {
+        width: 70
+        height: 300
+
+        Shape { path: path; viewBox: [70, 300]; line: 10; color: halo }
+        Shape { path: path; viewBox: [70, 300]; line: 5; color: primary; value: value; low: 0.25 }
+    }
+    Text {
+        text: label
+        style: label
+        Outline { width: 1.5; color: halo }
+    }
+}

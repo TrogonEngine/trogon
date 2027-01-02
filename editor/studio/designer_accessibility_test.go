@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/ui/core/textfield"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/core/textfield"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 func accessibleDesigner(t *testing.T, source string) (layoutAuthor, *AccessibilitySnapshot) {

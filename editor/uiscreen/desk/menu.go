@@ -1,8 +1,8 @@
 package desk
 
 import (
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // Over reports whether a point of the window is on the canvas.

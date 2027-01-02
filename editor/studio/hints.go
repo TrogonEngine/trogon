@@ -4,7 +4,7 @@ import (
 	"image"
 	"strings"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // An empty place says what belongs there and what to do next.

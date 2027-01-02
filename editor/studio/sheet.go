@@ -9,8 +9,8 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/ui/event"
-	theme "github.com/trogonengine/ui/style/studio"
+	"github.com/trogonengine/trogon/ui/event"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A sheet is a list in front of any view: the commands, the shortcuts, the

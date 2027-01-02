@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/ui/core/gridview"
-	"github.com/trogonengine/ui/core/listview"
-	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/trogon/ui/core/gridview"
+	"github.com/trogonengine/trogon/ui/core/listview"
+	"github.com/trogonengine/trogon/ui/geometry"
 )
 
 func TestDesignGameLists(t *testing.T) {

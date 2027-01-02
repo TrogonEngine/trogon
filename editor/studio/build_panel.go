@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/trogonengine/trogon/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 func targetNote(t project.Target) string {

@@ -70,7 +70,7 @@ For **ListView** or **GridView**, set the following properties in the inspector.
 
 Press **F5** and choose a destination and a supply. A check and mint highlight indicate the selection. Amber indicates focus. Use the arrow keys or **End** to reach another choice. Press **Esc** to return to the design with its original selections.
 
-To connect game data, enter bindings such as `{bag.names}` and `{bag.index}` in the inspector. Provide a string slice or a signal of strings for the labels and a writable integer signal for the index. Selecting a different item triggers `onChange`. See the [binding example](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md#lists-and-grids).
+To connect game data, enter bindings such as `{bag.names}` and `{bag.index}` in the inspector. Provide a string slice or a signal of strings for the labels and a writable integer signal for the index. Selecting a different item triggers `onChange`. See the [binding example](../../ui/docs/SCREENS.md#lists-and-grids).
 
 ### Try game data without running the game
 
@@ -120,7 +120,7 @@ Save any edits, then open **trail.screen** in the example project. The [Field gu
 
 The resolution sets device pixels. **Auto DPI** follows your monitor. At 200%, 1280 × 720 pixels give the layout 640 × 360 points. Studio reevaluates `when` rules at that size. The inspector shows the result in points. **Fit** and zoom only change how you view the canvas.
 
-Press **F5** to scroll through the cards at the selected scale. Switching tabs keeps the preview device for this session. In a game, pass the window to [game.Options.Display](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md#display-scale) to follow the monitor's scale.
+Press **F5** to scroll through the cards at the selected scale. Switching tabs keeps the preview device for this session. In a game, pass the window to [game.Options.Display](../../ui/docs/SCREENS.md#display-scale) to follow the monitor's scale.
 
 ### Choose a layout
 
@@ -257,7 +257,7 @@ Keep reusable forms as `.screen` files in the same folder. Changes appear in the
 
 The [uiscreen package](../uiscreen) opens, checks and journals screens without a window. Its `Picture` function renders a file at the requested game window size. Agent hosts use it for `viewport.capture` with a `screen`.
 
-For the complete widget and property reference, run `go run ./cmd/uiscreen docs` from the root of a [Trogon UI](https://github.com/TrogonEngine/ui) checkout.
+For the complete widget and property reference, run `go run ./ui/cmd/uiscreen docs` from the SDK root.
 
 ### Package the HUD with external assets
 

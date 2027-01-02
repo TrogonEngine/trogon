@@ -20,7 +20,7 @@ import (
 	"github.com/trogonengine/trogon/editor/character"
 	"github.com/trogonengine/trogon/editor/internal/filestamp"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // Binding identifies a single consumer field. A zero GUID denotes a path.

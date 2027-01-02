@@ -9,7 +9,7 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/editor/document"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // none reports that no object is selected. The scene may be empty, or the

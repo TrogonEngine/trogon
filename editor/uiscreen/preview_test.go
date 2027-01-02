@@ -5,9 +5,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/game"
-	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/game"
+	"github.com/trogonengine/trogon/ui/state"
 )
 
 func TestPreviewInputs(t *testing.T) {

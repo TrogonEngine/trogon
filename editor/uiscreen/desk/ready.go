@@ -1,7 +1,7 @@
 package desk
 
 import (
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 const readyGroup = "Ready-made menus"

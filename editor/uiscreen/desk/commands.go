@@ -4,8 +4,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // Set gives a property of all selected widgets a value. Setting the same one

@@ -3,9 +3,9 @@ package desk
 import (
 	"math"
 
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
 )
 
 // A landing is where a dragged widget would go. Paths and indexes are those

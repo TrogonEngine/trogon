@@ -5,10 +5,10 @@ import (
 	"image/color"
 	"math"
 
-	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/geometry"
-	"github.com/trogonengine/ui/primitives"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/event"
+	"github.com/trogonengine/trogon/ui/geometry"
+	"github.com/trogonengine/trogon/ui/primitives"
+	"github.com/trogonengine/trogon/ui/widget"
 
 	"github.com/trogonengine/trogon/core/contracts/ui"
 )

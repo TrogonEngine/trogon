@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/audio"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/browser"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The panel lies under the view, between the hierarchy and the inspector. In

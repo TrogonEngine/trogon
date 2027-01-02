@@ -9,7 +9,7 @@ import (
 	anim "github.com/trogonengine/trogon/animation"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/character"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 const machineFooter = 154

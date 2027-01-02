@@ -7,7 +7,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/gameplay/code"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // The graph is a view of the lines in the scene. An inline conditional

@@ -13,7 +13,7 @@ import (
 	"github.com/trogonengine/trogon/core/gameplay"
 	"github.com/trogonengine/trogon/core/gameplay/code"
 	"github.com/trogonengine/trogon/core/gameplay/scenario"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Keep a single disposable world. Forward seeks resume it, backward seeks

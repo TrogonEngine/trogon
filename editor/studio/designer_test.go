@@ -17,11 +17,11 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/store"
 	"github.com/trogonengine/trogon/editor/document"
-	"github.com/trogonengine/ui/core/checkbox"
-	"github.com/trogonengine/ui/core/textfield"
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/core/checkbox"
+	"github.com/trogonengine/trogon/ui/core/textfield"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // layoutAuthor edits a screen through Studio's input, as a person does.

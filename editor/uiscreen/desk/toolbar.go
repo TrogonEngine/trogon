@@ -3,11 +3,11 @@ package desk
 import (
 	"slices"
 
-	"github.com/trogonengine/ui/core/button"
-	"github.com/trogonengine/ui/core/popover"
-	"github.com/trogonengine/ui/primitives"
-	"github.com/trogonengine/ui/screen/designer"
-	"github.com/trogonengine/ui/widget"
+	"github.com/trogonengine/trogon/ui/core/button"
+	"github.com/trogonengine/trogon/ui/core/popover"
+	"github.com/trogonengine/trogon/ui/primitives"
+	"github.com/trogonengine/trogon/ui/screen/designer"
+	"github.com/trogonengine/trogon/ui/widget"
 )
 
 // box is what the parts of the stock designer have in common.

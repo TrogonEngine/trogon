@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/trogon/ui/screen"
+	"github.com/trogonengine/trogon/ui/state"
 )
 
 func TestProjectRoot(t *testing.T) {

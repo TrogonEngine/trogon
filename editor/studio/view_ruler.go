@@ -6,7 +6,7 @@ import (
 	"image"
 
 	"github.com/go-gl/mathgl/mgl32"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // A ruler measures between two points of the 3D view. It changes nothing.

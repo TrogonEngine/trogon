@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // Keep the search, filter and selection while a command is being edited.

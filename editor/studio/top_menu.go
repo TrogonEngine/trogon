@@ -3,7 +3,7 @@ package studio
 import (
 	"image"
 
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // paintFileButtons draws the icons beside the name of the open file, from x1

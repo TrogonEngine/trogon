@@ -3,7 +3,7 @@ package desk
 import (
 	"strings"
 
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // show returns a value as the inspector has it: a text without quotes, and

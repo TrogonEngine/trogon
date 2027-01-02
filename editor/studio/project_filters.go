@@ -11,7 +11,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/trogon/core"
-	theme "github.com/trogonengine/ui/style/studio"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 )
 
 // These lists live next to personal preferences. No project or plugin

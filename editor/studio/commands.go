@@ -9,7 +9,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/render/meshshader"
-	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/trogon/ui/event"
 )
 
 // One table names every command of Studio. The command search, the list of

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/trogon/ui/screen"
 )
 
 // This file reads and writes properties of nodes like the stock designer:

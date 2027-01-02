@@ -12,8 +12,8 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/layout"
+	theme "github.com/trogonengine/trogon/ui/style/studio"
 	"github.com/trogonengine/trogon/worlds"
-	theme "github.com/trogonengine/ui/style/studio"
 )
 
 // Layout keys: Ctrl+R lays the scene's layout out again with the next

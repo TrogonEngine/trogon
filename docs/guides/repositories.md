@@ -1,6 +1,6 @@
 # Who owns what
 
-The engine is one repository and one Go module. Games, the documentation site and seven forks have their own. Keep game rules in a game, shared behavior in the engine folder that owns it and integration tests where a regression is visible. [Working with the engine folders](modules.md) has the build instructions and import paths.
+The engine is one repository and one Go module. Games, the documentation site and the graphics forks have their own. Keep game rules in a game, shared behavior in the engine folder that owns it and integration tests where a regression is visible. [Working with the engine folders](modules.md) has the build instructions and import paths.
 
 ## Product names and code locations
 
@@ -10,7 +10,7 @@ The product name identifies what developers use. The code location identifies wh
 | --- | --- | --- |
 | Trogon Procedural | Execute reusable generation graphs | [procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) |
 | Trogon Worlds | Generate terrain and placement data | [worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) |
-| Trogon Game UI | Lay out screens and route player input | [ui/screen](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) |
+| Trogon Game UI | Lay out screens and route player input | [ui/screen](../../ui/docs/SCREENS.md) |
 | Trogon Characters | Assemble characters and play facial tracks | [characters](https://github.com/TrogonEngine/trogon/tree/main/characters) |
 | Trogon Studio | Edit scenes and projects | [editor](https://github.com/TrogonEngine/trogon/tree/main/editor) |
 | Trogon Mods | Manage game extensions and run bounded gameplay scripts | [mods](https://github.com/TrogonEngine/trogon/tree/main/mods) |
@@ -33,7 +33,8 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [navigation](https://github.com/TrogonEngine/trogon/tree/main/navigation) | Grid baking, regional connectivity, pathfinding and invalidation | Patrol objectives belong to gameplay |
 | [ai](https://github.com/TrogonEngine/trogon/tree/main/ai) | Behaviour trees, sight, hearing and the walking actions of agents | Routes and crowds live in navigation. What an enemy does belongs to its game |
 | [animation](https://github.com/TrogonEngine/trogon/tree/main/animation) | Pose sampling, clips and blending | Import in assets, GPU joint buffers in render |
-| [mixer](https://github.com/TrogonEngine/trogon/tree/main/mixer) | Voices, buses, streaming and playback adapters | Device drivers live in audio |
+| [ui](../../ui) | Widgets, styles, screen layouts, input and offscreen rendering | Studio panels and project actions live in editor |
+| [mixer](https://github.com/TrogonEngine/trogon/tree/main/mixer) | Voices, buses, streaming and playback adapters | Device drivers live in [mixer/drivers](../../mixer/drivers) |
 | [diagnostics](https://github.com/TrogonEngine/trogon/tree/main/diagnostics) | Frame metrics, watchdogs and crash reports | Metric contracts live in core |
 | [effects](https://github.com/TrogonEngine/trogon/tree/main/effects) | Deterministic particle emitters | Billboard rendering lives in render |
 | [text](https://github.com/TrogonEngine/trogon/tree/main/text) | Localization, shaping and bundled fonts | Widgets belong in Game UI or Studio |
@@ -47,7 +48,7 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the engine folder that owns the code, with a reproducer |
 | [docs](https://github.com/TrogonEngine/docs) | The [engine guide](https://trogonengine.github.io/docs/guide/), site generator, navigation and search | Edit a page next to the code it describes and [preview the site](https://github.com/TrogonEngine/docs#build-and-preview) |
 
-### Seven upstream forks
+### Upstream forks
 
 Issues are disabled on these forks. Track the impact here or in the game. Link a minimal reproducer, upstream thread, carried revision, exit condition and verification after removing the patch. Check the [upstream ledger](../upstream/README.md) first.
 
@@ -57,9 +58,8 @@ Issues are disabled on these forks. Track the impact here or in the game. Link a
 | [gpu](https://github.com/TrogonEngine/gpu) | Backend submission, bindings and validation in render. Check the [Metal CI PR](https://github.com/TrogonEngine/gpu/pull/1) |
 | [shader](https://github.com/TrogonEngine/shader) | Minimized shader translation failure in render |
 | [canvas](https://github.com/TrogonEngine/canvas) | 2D drawing and glyph output reproduced without a window |
-| [goffi](https://github.com/TrogonEngine/goffi) | A platform call reproduced independently of the host |
-| [ui](https://github.com/TrogonEngine/ui) | Desktop widgets and the separate [style module](https://github.com/TrogonEngine/ui/tree/main/style) for Studio and games |
-| [audio](https://github.com/TrogonEngine/audio) | Stream format, backend and device lifecycle in mixer |
+
+Native library calls use [Trogon Go](https://github.com/TrogonEngine/trogon-go/tree/trogon/trogon).
 
 For moving-source processing, see [Doppler in Audio3D](https://github.com/TrogonEngine/trogon/blob/main/mixer/audio3d/doppler.md).
 

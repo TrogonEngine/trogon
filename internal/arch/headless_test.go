@@ -106,6 +106,11 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 	if v := checkRuntimeLibraries([]depPackage{{ImportPath: "runtime/native", Standard: true}}); len(v) != 1 {
 		t.Errorf("runtime/native: violations = %q, want one", v)
 	}
+	for _, pkg := range []string{modulePath + "/ui/widget", modulePath + "/mixer/drivers/host"} {
+		if v := checkRuntimeLibraries([]depPackage{{ImportPath: pkg, Module: mod(modulePath)}}); len(v) != 1 {
+			t.Errorf("%s: violations = %q, want one", pkg, v)
+		}
+	}
 	for _, bad := range slices.Concat(graphicsForks, []string{"github.com/gogpu/wgpu", "github.com/go-webgpu/goffi", "github.com/trogonengine/goffi", "github.com/ebitengine/purego"}) {
 		v := checkRuntimeLibraries(append(slices.Clone(pkgs), depPackage{ImportPath: bad + "/x", Module: mod(bad)}))
 		if len(v) != 1 || !strings.Contains(v[0], bad) {
@@ -119,7 +124,7 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 func checkRuntimeLibraries(pkgs []depPackage) []string {
 	var out []string
 	for _, p := range pkgs {
-		if under(p.ImportPath, "runtime/native") {
+		if under(p.ImportPath, "runtime/native") || under(p.ImportPath, modulePath+"/ui") || under(p.ImportPath, modulePath+"/mixer/drivers") {
 			out = append(out, p.ImportPath+" is a native runtime dependency")
 			continue
 		}

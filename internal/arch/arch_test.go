@@ -11,9 +11,8 @@ package arch_test
 //   - no package in the module imports "C";
 //   - only the packages on unsafeAllowlist import "unsafe", and only the
 //     Tier 2 plugins on ffiAllowlist import an FFI module (ffiModules);
-//   - no package outside cmd/ declares an init function: plugins are listed
-//     explicitly in each cmd/ composition root, so import order can never
-//     change behaviour.
+//   - an init function outside cmd/ needs a file-specific entry in
+//     initAllowlist. Engine plugins are listed in the composition root.
 //
 // The rules cover every Go file, test files included, under every build
 // configuration: `go list` classifies the files for the host, and the files it
@@ -47,6 +46,8 @@ const (
 	modulePath   = "github.com/trogonengine/trogon"
 	mathglPath   = "github.com/go-gl/mathgl"
 	cgoPseudoPkg = "C"
+	audioDrivers = modulePath + "/plugins/audio/drivers"
+	nativeAudio  = audioDrivers + "/internal/"
 )
 
 // unsafeAllowlist names the packages that may import "unsafe", with the
@@ -54,11 +55,16 @@ const (
 // buffer casts); a package joins the list when it first needs unsafe, in a
 // reviewed change.
 var unsafeAllowlist = map[string]string{
-	modulePath + "/plugins/render":    "borrows read-only bytes for GPU uploads and checking unchanged light records",
-	modulePath + "/plugins/window":    "wraps texture views and command encoders in gpucontext handles",
-	modulePath + "/editor/studio":     "wraps the viewport texture in a gpucontext handle",
-	modulePath + "/plugins/particles": "compares the identity of a storm's flow and height functions to keep its weather cache",
-	steamLibrary:                      "passes memory to and from the Steam library, which has a C interface",
+	nativeAudio + "pulse":              "exchanges buffers and session data with PulseAudio",
+	nativeAudio + "aaudio":             "passes audio buffers and callback handles to AAudio",
+	nativeAudio + "coreaudio":          "passes audio queue buffers to Core Audio",
+	nativeAudio + "wasapi":             "calls WASAPI COM methods",
+	modulePath + "/ui/internal/render": "identifies backing storage for the font and icon caches",
+	modulePath + "/plugins/render":     "borrows read-only bytes for GPU uploads and checking unchanged light records",
+	modulePath + "/plugins/window":     "wraps texture views and command encoders in gpucontext handles",
+	modulePath + "/editor/studio":      "wraps the viewport texture in a gpucontext handle",
+	modulePath + "/plugins/particles":  "compares the identity of a storm's flow and height functions to keep its weather cache",
+	steamLibrary:                       "passes memory to and from the Steam library, which has a C interface",
 }
 
 // ffiModules includes the fork's built-in native package and external FFI providers.
@@ -68,15 +74,29 @@ var ffiModules = []string{"runtime/native", "github.com/trogonengine/goffi", "gi
 // reason. Only Tier 2 platform plugins (under plugins/) and the Steam library
 // may be listed: gogpu and wgpu do it for the window and render plugins.
 var ffiAllowlist = map[string]string{
-	steamLibrary: "calls the Steam library, which only games on Steam load",
+	nativeAudio + "pulse":     "calls libpulse",
+	nativeAudio + "aaudio":    "calls the Android audio service",
+	nativeAudio + "coreaudio": "calls Audio Queue Services",
+	steamLibrary:              "calls the Steam library, which only games on Steam load",
 }
 
 // steamLibrary holds all foreign calls of the optional Steam integration.
 const steamLibrary = modulePath + "/steam/internal/steamlib"
 
 // initAllowlist names the files outside cmd/ that may declare an init
-// function, with the reason. None of them registers anything.
+// function. UI defaults are local to the toolkit and never load engine plugins.
 var initAllowlist = map[string]string{
+	modulePath + "/ui/logger.go":                    "sets the default silent logger",
+	modulePath + "/ui/app/scene_recorder.go":        "connects widget scene recording to the canvas implementation",
+	modulePath + "/ui/desktop/sound.go":             "connects widget sound events to the platform player",
+	modulePath + "/ui/glass/backdrop.go":            "builds the colour conversion tables",
+	modulePath + "/ui/icon/registry.go":             "populates the built-in icon set",
+	modulePath + "/ui/internal/dirty/collector.go":  "reads the collector debug option",
+	modulePath + "/ui/layout/flex.go":               "registers the flex layout",
+	modulePath + "/ui/layout/grid.go":               "registers the grid layout",
+	modulePath + "/ui/layout/stack.go":              "registers the stack layout",
+	modulePath + "/ui/textfx/looks/looks.go":        "sorts the built-in looks by name",
+	modulePath + "/ui/theme/registry.go":            "registers light and dark themes",
 	modulePath + "/editor/starter/starter.go":       "locks the main thread for the window before main starts",
 	modulePath + "/examples/render/scene2d/main.go": "locks the main thread for the window before main starts",
 	modulePath + "/editor/studio/commands.go":       "fills the command table, whose commands refer back to it",
@@ -210,6 +230,8 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"core imports contracts", archPackage{Path: m("core/vec"), Imports: []string{m("contracts")}},
 			"core/ may import only the standard library"},
 		{"core prefix is a path element", archPackage{Path: m("coreutil"), Imports: []string{"example.com/x"}}, ""},
+		{"game imports toolkit", archPackage{Path: m("game/menu"), Imports: []string{m("ui/widget")}}, "game/ may not import gogpu"},
+		{"game imports audio drivers", archPackage{Path: m("game/audio"), Imports: []string{audioDrivers}}, "game/ may not import gogpu"},
 		{"game imports forked UI", archPackage{Path: m("game/ui"), Imports: []string{"github.com/trogonengine/ui/widget"}}, "game/ may not import gogpu"},
 		{"game imports UI", archPackage{Path: m("game/ui"), Imports: []string{"github.com/gogpu/ui/widget"}}, "game/ may not import gogpu"},
 		{"contracts imports UI", archPackage{Path: m("contracts/ui"), Imports: []string{"github.com/gogpu/ui"}}, "contracts/ may import only"},
@@ -402,7 +424,7 @@ func checkArchitecture(pkgs []archPackage) []string {
 					out = append(out, p.Path+": imports "+imp+"; gameplay may import only core, contracts, mathgl and its own packages")
 				}
 			case under(rel, "game"):
-				if under(imp, "github.com/gogpu") || slices.ContainsFunc(graphicsForks, func(m string) bool { return under(imp, m) }) {
+				if under(imp, modulePath+"/ui") || under(imp, audioDrivers) || under(imp, "github.com/gogpu") || slices.ContainsFunc(graphicsForks, func(m string) bool { return under(imp, m) }) {
 					out = append(out, p.Path+": imports "+imp+"; game/ may not import gogpu directly")
 				}
 			case under(rel, "contracts"):
@@ -412,6 +434,10 @@ func checkArchitecture(pkgs []archPackage) []string {
 						"; contracts/ may import only the standard library, core/, contracts/ and "+mathglPath)
 				}
 			case under(rel, "plugins"):
+				// Host callbacks, driver examples and the mixer adapter use the public device API.
+				if imp == audioDrivers && (rel == "plugins/audio/gogpu" || rel == "plugins/audio/drivers/host" || under(rel, "plugins/audio/drivers/examples")) {
+					continue
+				}
 				// A package's external tests (package x_test) import x itself,
 				// which counts as its own subtree.
 				// Studio measures shaped text. The retarget helper works on
@@ -485,6 +511,12 @@ type listedPackage struct {
 // and files excluded by build tags always follow the regular plugin rules.
 func integrationTestImport(pkg, imp string, external bool) bool {
 	switch pkg {
+	// These tests construct GPU handles or inspect private cache state.
+	// Production files still need an explicit unsafeAllowlist entry.
+	case modulePath + "/ui/app", modulePath + "/ui/compositor", modulePath + "/ui/core/gpuview",
+		modulePath + "/ui/desktop", modulePath + "/ui/internal/gputest", modulePath + "/ui/internal/rastercache",
+		modulePath + "/ui/internal/rastertest", modulePath + "/ui/primitives":
+		return imp == "unsafe"
 	case "github.com/trogonengine/trogon/assets/link":
 		return external && imp == "github.com/trogonengine/trogon/assets/bake"
 	case "github.com/trogonengine/trogon/animation/entity", "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/core/gameplay", "github.com/trogonengine/trogon/core/gameplay/scenario":
@@ -511,6 +543,7 @@ func TestIntegrationTestImports(t *testing.T) {
 		pkg, imp       string
 		external, want bool
 	}{
+		{"ui/desktop", "editor", true, false},
 		{"assets/link", "assets/bake", true, true},
 		{"assets/link", "assets/bake", false, false},
 		{"animation/entity", "core/store", true, true},
