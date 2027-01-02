@@ -1,8 +1,8 @@
-# Trogon
+# Trogon Engine
 
-![Trogon above the Waterworks](docs/brand/trogon-banner.png)
+![A trogon watches a red train cross the river below the Waterworks dam at sunset.](docs/brand/trogon-waterworks.webp)
 
-Build 2D and 3D games in Go. One Go module holds the engine, Studio, command-line tools, demos and integration tests.
+Build 2D and 3D games in Go. Start with a single frame, explore a playable demo or edit a scene in Trogon Studio. The engine, editor and command-line tools share one Go module.
 
 [SDK folders](docs/guides/conventions.md) · [Engine guide](https://trogonengine.github.io/docs/guide/) · [Module directory](https://trogonengine.github.io/docs/modules/) · [Release notes](https://trogonengine.github.io/docs/changelogs/trogon/)
 
