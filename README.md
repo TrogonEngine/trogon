@@ -1,10 +1,15 @@
-# Trogon
+# Trogon Engine
 
-![Trogon above the Waterworks](docs/brand/trogon-banner.png)
+![A trogon perches above Harbor Bay as a sailboat passes the lighthouse.](docs/brand/trogon-harbor.webp)
 
-Build 2D and 3D games in Go. One Go module holds the engine, Studio, command-line tools, demos and integration tests.
+Build 2D and 3D games in Go. The engine, Trogon Studio and the command-line tools share one Go module.
 
 [SDK folders](docs/guides/conventions.md) · [Engine guide](https://trogonengine.github.io/docs/guide/) · [Module directory](https://trogonengine.github.io/docs/modules/) · [Release notes](https://trogonengine.github.io/docs/changelogs/trogon/)
+
+## Play the demos
+
+- **[Trogon Flight](https://github.com/TrogonEngine/canopy-flight)** · Fly through the Serra do Mar rainforest. Change the weather as you glide over the canopy or watch thousands of birds turn together at sunset.
+- **[Harbor](https://github.com/TrogonEngine/harbor)** · Walk from the beach to the waterfront market. Stop at the café, fruit stall and florist to see the rain clear over the quay.
 
 ## Render your first frame
 
@@ -18,25 +23,11 @@ CGO_ENABLED=0 go run ./cmd/headless -backend software -width 320 -height 180 -ou
 
 Open `cubes.png` and [compare it with the reference image](https://trogonengine.github.io/docs/tutorials/headless/#check-the-image). On a desktop, run `CGO_ENABLED=0 go run ./cmd/window` to explore the scene.
 
-## Faultlight cave
-
-[![Sunlight moves across fractured limestone as the camera glides into Faultlight cave](docs/media/faultlight.gif)](docs/media/faultlight.mp4?raw=true)
-
-[Download the five-second flythrough (720p MP4)](docs/media/faultlight.mp4?raw=true). We built the cave with [Poly Haven](https://polyhaven.com/models/nature) rock scans and verified the GLB with [Trogon’s asset baker](content/assets/GUIDE.md#gltf-support). Blender Cycles rendered the preview.
-
 ## Choose your next step
 
-- [Build a 3D scene in Go](graphics/scene3d/README.md) or open a GLB on desktop and in the browser with the [viewer](examples/viewer).
-- [Use the Studio authoring tools and Web and mobile exports](docs/guides/studio-tools.md).
 - [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
-- [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).
-- [Run the SDK demos](examples/README.md) for terrain, crowds and multiplayer.
-- [Play Lantern](examples/lantern/README.md), a small complete 2D game with menus, six levels, sound and saves.
-- [Play Pine Crossing](examples/expedition/README.md) in Studio and change its two workers while it runs.
-- [Break the gate in Spillway](examples/spillway/README.md) to see a storm, a flood, floating debris and GPU fire in the local engine workspace.
-- [Glide over Dunes](examples/dunes/README.md) to follow gusts across sweeping sand ridges and through shafts of sunlight.
-- [Follow a guard](examples/guard/README.md) that hears, sees, chases and searches, driven by a behaviour tree in a JSON file.
-- [Look at MaterialX materials](examples/materialx/README.md) from your own files before they go into a game.
+- [Build a 3D scene in Go](graphics/scene3d/README.md) or [edit one in Studio](https://trogonengine.github.io/docs/tutorials/studio/).
+- [Export your game for the web or mobile](docs/guides/studio-tools.md).
 - [Work on the engine](https://trogonengine.github.io/docs/trogon/modules/) and read the [contribution guide](CONTRIBUTING.md).
 
 Before 1.0, APIs and file formats can change between releases. Check the [version policy](https://trogonengine.github.io/docs/trogon/versions/) before upgrading.

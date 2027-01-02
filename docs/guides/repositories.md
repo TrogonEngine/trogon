@@ -18,7 +18,7 @@ The product name identifies what developers use. The code location identifies wh
 | Trogon Render | Render scenes | [render](https://github.com/TrogonEngine/trogon/tree/main/graphics/render) |
 | Trogon Agents | Connect assistants to projects | [agents](https://github.com/TrogonEngine/trogon/tree/main/tools/agents) |
 
-Waterworks remains a playable example. Its scenarios exercise the engine from a consumer project.
+The two featured demos are [Trogon Flight](https://github.com/TrogonEngine/canopy-flight) and [Harbor](https://github.com/TrogonEngine/harbor). Waterworks remains a source-level integration test.
 
 ## Current ownership
 
@@ -45,7 +45,7 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [procedural](https://github.com/TrogonEngine/trogon/tree/main/environment/procedural) | Seeded fields, layout graphs, points, instances and incremental evaluation by cell | Terrain rules belong in Worlds |
 | [worlds](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds) | Terrain generation and streaming, roads, interiors and the terrain plugin | Shared graph evaluation lives in Procedural |
 | [characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) | Part compatibility, character presets and facial animation tracks | Mesh import belongs in assets, skeletal playback in animation and shading in render |
-| [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the engine folder that owns the code, with a reproducer |
+| [waterworks](https://github.com/TrogonEngine/waterworks) | Integration tests, project editor, test content, player actions and regression scenarios | General fixes move to the engine folder that owns the code, with a reproducer |
 | [docs](https://github.com/TrogonEngine/docs) | The [engine guide](https://trogonengine.github.io/docs/guide/), site generator, navigation and search | Edit a page next to the code it describes and [preview the site](https://github.com/TrogonEngine/docs#build-and-preview) |
 
 ### Upstream forks
