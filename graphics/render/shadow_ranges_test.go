@@ -45,16 +45,44 @@ func TestShadowRangeBounds(t *testing.T) {
 	}
 }
 
-func TestVulkanShadowRanges(t *testing.T)   { testVulkanShadowRanges(t, false) }
-func TestVulkanSharedGeometry(t *testing.T) { testVulkanShadowRanges(t, true) }
+func TestTrimShadowSpan(t *testing.T) {
+	const step = shadowRangeIndices
+	span := gfx.IndexRange{First: 12, Count: 4*step + 3}
+	planes := casterPlanes(mgl32.Ident4())
+	out := shadowBox{center: mgl32.Vec3{4, 0, 0}}
+	edge := shadowBox{center: mgl32.Vec3{2, 0, 0}, half: mgl32.Vec3{1, 0, 0}}
+	// Keep casters in front of the near plane for depth clamping.
+	near := shadowBox{center: mgl32.Vec3{0, 0, 2}}
+	for _, tc := range []struct {
+		name  string
+		boxes [5]shadowBox
+		want  gfx.IndexRange
+	}{
+		{"outside", [5]shadowBox{out, out, out, out, out}, gfx.IndexRange{}},
+		{"short final block", [5]shadowBox{out, out, out, out, edge}, gfx.IndexRange{First: 12 + 4*step, Count: 3}},
+		{"interior gap", [5]shadowBox{out, near, out, edge, out}, gfx.IndexRange{First: 12 + step, Count: 3 * step}},
+		{"both ends visible", [5]shadowBox{edge, out, out, out, near}, span},
+	} {
+		if got := trimShadowSpan(tc.boxes[:], &planes, span); got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
 
-func testVulkanShadowRanges(t *testing.T, shared bool) {
+func TestVulkanShadowRanges(t *testing.T)   { testVulkanShadowRanges(t, false, false) }
+func TestVulkanSharedGeometry(t *testing.T) { testVulkanShadowRanges(t, true, false) }
+
+func TestVulkanDirectShadowRanges(t *testing.T) { testVulkanShadowRanges(t, false, true) }
+
+func testVulkanShadowRanges(t *testing.T, shared, direct bool) {
 	t.Helper()
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("set GOD3_GFX_BACKEND=vulkan")
 	}
 	s := newStage(t, 128, 128, Config{VirtualShadows: true, GPUShadowCulling: shared, AntiAliasing: AAOff, NoShadowCache: true, NoBackgroundPrewarm: true})
-	if !s.r.shadowRanges.supported || !s.r.shadowScissor {
+	if direct {
+		s.r.shadowRanges.direct, s.r.shadowRanges.supported = true, false
+	} else if !s.r.shadowRanges.supported || !s.r.shadowScissor {
 		t.Skip("requires Vulkan indirect multi-draw and pass scissor")
 	}
 	if shared && !s.r.packedShadows.enabled {
@@ -102,24 +130,33 @@ func testVulkanShadowRanges(t *testing.T, shared bool) {
 			p.Instances[1].Mesh = swapped
 		}
 		p.Instances[1].Transform[12] = x
-		s.r.shadowRanges.supported, s.r.shadowScissor = true, true
+		s.r.shadowRanges.supported, s.r.shadowRanges.direct = !direct, direct
+		s.r.shadowScissor = true
 		p.Frame++
 		got := slices.Clone(s.draw().Pix)
-		if !s.r.shadowRanges.active {
+		if direct {
+			if s.r.shadowRanges.active || len(s.r.shadowRanges.boxes) != 65 {
+				t.Fatalf("expected direct shadow bounds, got %d", len(s.r.shadowRanges.boxes))
+			}
+		} else if !s.r.shadowRanges.active {
 			t.Fatal("expected an indirect range dispatch")
 		}
+		s.r.shadowRanges.direct = false
 		s.r.shadowRanges.supported, s.r.shadowScissor = false, false
 		p.Frame++
 		useShared(false)
 		want := s.draw().Pix
 		useShared(true)
 		if !bytes.Equal(got, want) {
-			t.Fatalf("step %d: indirect shadows differ from full mesh", i)
+			t.Fatalf("step %d: shadows differ from full mesh", i)
 		}
 		if bytes.Equal(previous, got) {
 			t.Fatalf("step %d: moving the caster did not affect the floor", i)
 		}
 		previous = got
+	}
+	if direct {
+		return // The direct path leaves camera draws unchanged.
 	}
 	// Bring the mesh below the camera. The visible geometry switches
 	// between a partial final block and the full blocks. Check the camera

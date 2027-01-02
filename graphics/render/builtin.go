@@ -220,6 +220,14 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 				continue
 			}
 		}
+		span := batchRange(b, msh)
+		if g := &r.shadowRanges; layer >= 0 && len(g.boxes) != 0 && g.draws[bi].Count != 0 {
+			row := g.draws[bi]
+			span = trimShadowSpan(g.boxes[row.First:row.First+row.Count], &planes, span)
+			if span.Count == 0 {
+				continue
+			}
+		}
 		if binding.pipe != bound.pipe {
 			c.SetPipeline(binding.pipe)
 		}
@@ -278,7 +286,6 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 					c.SetIndexBuffer(ib, gfx.IndexUint32, 0)
 					indices = ib
 				}
-				span := batchRange(b, msh)
 				c.DrawIndexed(span.Count+b.extraIndices, submitted, firstIndex+span.First, baseVertex, 0)
 				continue
 			}
@@ -293,7 +300,6 @@ func (r *Renderer) drawCasters(vp mgl32.Mat4, reach mgl32.Vec4, skip uint8, gpu,
 			c.SetIndexBuffer(ib, gfx.IndexUint32, 0)
 			indices = ib
 		}
-		span := batchRange(b, msh)
 		for _, run := range runs {
 			c.DrawIndexed(span.Count+b.extraIndices, run.count, firstIndex+span.First, baseVertex, run.first)
 		}
