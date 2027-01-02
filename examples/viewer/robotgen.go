@@ -12,7 +12,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
-	s "github.com/trogonengine/trogon/scene3d"
+	s "github.com/trogonengine/trogon/graphics/scene3d"
 )
 
 type v = s.Vec3

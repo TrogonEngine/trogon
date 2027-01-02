@@ -7,10 +7,10 @@ import (
 	"math"
 	"time"
 
-	"github.com/trogonengine/trogon/ui/event"
-	"github.com/trogonengine/trogon/ui/geometry"
-	"github.com/trogonengine/trogon/ui/screen/game"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/geometry"
+	"github.com/trogonengine/trogon/presentation/ui/input/event"
+	"github.com/trogonengine/trogon/presentation/ui/screen/game"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 // view shows the game in the window. An engine has a renderer instead, and

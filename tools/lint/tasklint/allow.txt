@@ -8,17 +8,17 @@
 github.com/trogonengine/trogon/plugins/allowed Watcher.start testdata entry: proves the allowlist works
 
 # Device lifetimes belong to the opened stream, including use outside an engine App.
-github.com/trogonengine/trogon/mixer/drivers PulseDriver.Start Pump the device stream until the driver stops.
-github.com/trogonengine/trogon/mixer/drivers openRecorder Capture samples for the lifetime of the recorder.
-github.com/trogonengine/trogon/mixer/drivers/internal/aaudio Driver.Start Feed the Android output stream.
-github.com/trogonengine/trogon/mixer/drivers/internal/coreaudio Driver.Start Refill Apple audio queue buffers for the active session.
-github.com/trogonengine/trogon/mixer/drivers/internal/plan9audio Driver.Start Write the Plan 9 device until shutdown.
-github.com/trogonengine/trogon/mixer/drivers/internal/wasapi worker.open Run COM operations on the device worker's locked thread.
+github.com/trogonengine/trogon/audio/drivers PulseDriver.Start Pump the device stream until the driver stops.
+github.com/trogonengine/trogon/audio/drivers openRecorder Capture samples for the lifetime of the recorder.
+github.com/trogonengine/trogon/audio/drivers/internal/aaudio Driver.Start Feed the Android output stream.
+github.com/trogonengine/trogon/audio/drivers/internal/coreaudio Driver.Start Refill Apple audio queue buffers for the active session.
+github.com/trogonengine/trogon/audio/drivers/internal/plan9audio Driver.Start Write the Plan 9 device until shutdown.
+github.com/trogonengine/trogon/audio/drivers/internal/wasapi worker.open Run COM operations on the device worker's locked thread.
 
 # Standalone UI programs can run without an engine App.
-github.com/trogonengine/trogon/ui/app newAnimPumperWithInterval Wake the window while animations are active.
-github.com/trogonengine/trogon/ui/screen watch Watch the screen source for the lifetime of its view.
-github.com/trogonengine/trogon/ui/hot Start Read hot-reload requests from the parent process.
+github.com/trogonengine/trogon/presentation/ui/app newAnimPumperWithInterval Wake the window while animations are active.
+github.com/trogonengine/trogon/presentation/ui/screen watch Watch the screen source for the lifetime of its view.
+github.com/trogonengine/trogon/presentation/ui/hot Start Read hot-reload requests from the parent process.
 github.com/trogonengine/trogon/cmd/uiscreen runner.start Build a replacement program while the current one runs.
 github.com/trogonengine/trogon/cmd/uiscreen runner.launch Monitor the child process and exchange state over its local socket.
 github.com/trogonengine/trogon/examples/ui/modular-compositor main Demonstrate independent window updates.

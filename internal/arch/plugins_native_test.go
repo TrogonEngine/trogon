@@ -5,8 +5,8 @@ package arch_test
 import (
 	"testing"
 
-	"github.com/trogonengine/trogon/core/contracts/audio"
-	"github.com/trogonengine/trogon/mixer/gogpu"
+	"github.com/trogonengine/trogon/audio/mixer/gogpu"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
 )
 
 // Check the selected backend's lifecycle interface without opening a device.

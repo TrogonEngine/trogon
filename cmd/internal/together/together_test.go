@@ -10,20 +10,20 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	assetsplugin "github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/cmd/internal/together"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/exact/exacttest"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/netcode/online"
-	"github.com/trogonengine/trogon/netcode/rollback"
-	physicsplugin "github.com/trogonengine/trogon/physics"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/worlds/terrain"
+	assetsplugin "github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/environment/worlds/terrain"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/exact/exacttest"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/null"
+	"github.com/trogonengine/trogon/graphics/render/scene/scenerender"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/network/netcode/online"
+	"github.com/trogonengine/trogon/network/netcode/rollback"
+	physicsplugin "github.com/trogonengine/trogon/simulation/physics"
 )
 
 const frame = time.Second / 60

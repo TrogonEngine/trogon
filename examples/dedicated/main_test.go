@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/netcode/online"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/network/netcode/online"
 )
 
 // TestServerProcess runs this test binary as the server, plays against it

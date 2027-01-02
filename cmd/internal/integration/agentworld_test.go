@@ -15,12 +15,12 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/trogon/agents/agentapi"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/tools/agents/agentapi"
 )
 
 const token = "token-integration-0000"

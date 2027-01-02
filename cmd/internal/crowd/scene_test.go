@@ -6,12 +6,12 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/characters"
-	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/actors/characters"
+	"github.com/trogonengine/trogon/actors/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	nav "github.com/trogonengine/trogon/simulation/navigation"
 )
 
 // In the close-up the speaker stands still in front of the camera, with the

@@ -7,7 +7,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio/audioscan"
 )
 
 func TestScan(t *testing.T) {

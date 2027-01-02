@@ -28,8 +28,8 @@ type iterGate struct{ Test, Bench string }
 // iteratorGates lists every exported iterator of the module, keyed as
 // "<package dir>.<Func>" or "<package dir>.<Type>.<Method>".
 var iteratorGates = map[string]iterGate{
-	"core.Arena.All":            {"TestArenaAllAllocs", "BenchmarkArenaAll"},
-	"mods/records.Catalog.Walk": {"TestWalkAllocs", "BenchmarkWalk"},
+	"core.Arena.All":                    {"TestArenaAllAllocs", "BenchmarkArenaAll"},
+	"content/mods/records.Catalog.Walk": {"TestWalkAllocs", "BenchmarkWalk"},
 }
 
 func TestIteratorsAreGated(t *testing.T) {

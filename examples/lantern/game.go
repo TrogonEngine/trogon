@@ -7,10 +7,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/foundation/core/saves"
 )
 
 // controls: keys are USB HID usage IDs, and the buttons of a controller count

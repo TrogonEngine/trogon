@@ -99,7 +99,7 @@ def check(path, context, rings):
 
 if __name__ == "__main__":
     out = Path(sys.argv[1]).resolve()
-    source = Path(__file__).resolve().parents[2] / "scene3d/testdata/orrery.usdz"
+    source = Path(__file__).resolve().parents[2] / "graphics/scene3d/testdata/orrery.usdz"
     rings = source_corners(Usd.Stage.Open(str(source)))
     validators = UsdValidation.ValidationRegistry().GetOrLoadAllValidators()
     context = UsdValidation.ValidationContext(validators)

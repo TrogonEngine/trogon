@@ -7,12 +7,12 @@ import (
 	"fmt"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mods/encounters"
-	"github.com/trogonengine/trogon/mods/poses"
-	"github.com/trogonengine/trogon/mods/quests"
-	"github.com/trogonengine/trogon/mods/skills"
-	"github.com/trogonengine/trogon/mods/timers"
+	"github.com/trogonengine/trogon/content/mods/gameplay/encounters"
+	"github.com/trogonengine/trogon/content/mods/gameplay/poses"
+	"github.com/trogonengine/trogon/content/mods/gameplay/quests"
+	"github.com/trogonengine/trogon/content/mods/gameplay/skills"
+	"github.com/trogonengine/trogon/content/mods/gameplay/timers"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 const maxModSave = 48 << 20

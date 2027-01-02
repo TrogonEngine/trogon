@@ -4,11 +4,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio/audioscan"
 )
 
 func TestDecodeOgg(t *testing.T) {
-	data, err := os.ReadFile("../../mixer/testdata/tone.ogg")
+	data, err := os.ReadFile("../../audio/mixer/testdata/tone.ogg")
 	if err != nil {
 		t.Fatal(err)
 	}

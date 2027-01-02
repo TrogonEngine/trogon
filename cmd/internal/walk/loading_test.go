@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/loading"
-	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/wgpu"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render/backend/null"
+	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
+	"github.com/trogonengine/trogon/graphics/render/loading"
 )
 
 // TestLoadingScreen loads a whole game behind a loading screen. When it ends,

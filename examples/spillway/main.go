@@ -13,9 +13,9 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/wgpu"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
 )
 
 func writeNew(path string, data []byte) error {

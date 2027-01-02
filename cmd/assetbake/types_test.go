@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/trogon/assets/bake"
-	"github.com/trogonengine/trogon/assets/pak"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/assets"
-	cw "github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/physics"
-	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/content/assets/bake"
+	"github.com/trogonengine/trogon/content/assets/pak"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
+	cw "github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/graphics/render/scene/scenerender"
+	"github.com/trogonengine/trogon/simulation/physics"
 )
 
 type componentHost struct{ core.BasePlugin }
@@ -123,7 +123,7 @@ func TestPakBlobs(t *testing.T) {
 		data := []byte("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n")
 		if name == "smoke.vdb" {
 			var err error
-			if data, err = os.ReadFile("../../assets/bake/vdb/testdata/float_0003.vdb"); err != nil {
+			if data, err = os.ReadFile("../../content/assets/bake/vdb/testdata/float_0003.vdb"); err != nil {
 				t.Fatal(err)
 			}
 		}

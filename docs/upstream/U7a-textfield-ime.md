@@ -1,6 +1,6 @@
 # IME composition in textfield (U7a, local carry)
 
-TrogonEngine/ui carries this change (7583fa3). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../guides/modules.md#fork-dependencies).
+TrogonEngine/ui carries this change (7583fa3). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./presentation/ui` checkout in `go.work` takes precedence. See [fork dependencies](../guides/modules.md#fork-dependencies).
 
 ## Problem
 
@@ -20,7 +20,7 @@ gogpu/ui ignored the IME contract: `app/event_bridge.go` wired only key presses,
 
 ## Notes
 
-- The Trogon editor and game do not host `ui/app` or `textfield`. The editor composes through `core.InputCompose` (see [U7b](U7b-text-input-v3.md)).
+- The Trogon editor and game do not host `presentation/ui/app` or `textfield`. The editor composes through `core.InputCompose` (see [U7b](U7b-text-input-v3.md)).
 - Once a text field has been focused, IME is disabled while a widget that does not implement `IMEClient` has focus. Inside ui only `textfield` takes text.
 - Clicking inside the field during a composition moves the preedit with the caret instead of committing it. `Window.Close` does not disable IME. Theme painters draw a neutral grey underline until they implement `PaintComposition`.
 - The add-block session's undo and commit code in `textfield` is used unchanged. Commits go through `notifyChange`, which records one undo step.

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/ui/event"
-	"github.com/trogonengine/trogon/ui/screen/game"
+	"github.com/trogonengine/trogon/presentation/ui/input/event"
+	"github.com/trogonengine/trogon/presentation/ui/screen/game"
 )
 
 func start(t *testing.T) (*view, *game.UI) {

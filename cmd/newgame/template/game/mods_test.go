@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mods/manager"
-	"github.com/trogonengine/trogon/mods/placements"
-	modruntime "github.com/trogonengine/trogon/mods/runtime"
+	"github.com/trogonengine/trogon/content/mods/gameplay/placements"
+	"github.com/trogonengine/trogon/content/mods/manager"
+	modruntime "github.com/trogonengine/trogon/content/mods/runtime"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 // Play the same key presses with and without the example. Only the sprint

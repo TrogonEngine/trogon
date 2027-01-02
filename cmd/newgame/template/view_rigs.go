@@ -7,11 +7,11 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mods/placements"
-	"github.com/trogonengine/trogon/mods/rigs"
+	"github.com/trogonengine/trogon/content/mods/gameplay/placements"
+	"github.com/trogonengine/trogon/content/mods/gameplay/rigs"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 // Attachments and the body share one pose, sampled once per fixed tick.

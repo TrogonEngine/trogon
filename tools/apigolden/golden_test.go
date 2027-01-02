@@ -135,18 +135,18 @@ func TestLibraryBoundary(t *testing.T) {
 		folder, path string
 		want         bool
 	}{
-		{"ui", "ui", true},
-		{"ui", "ui/style/studio", true},
-		{"ui", "ui/internal/render", false},
-		{"ui", "ui/cmd/tool", false},
-		{"ui", "cmd/uiscreen", false},
-		{"ui", "ui/examples/demo", false},
-		{"ui", "examples/ui/gallery", false},
-		{"ui", "ui2", false},
-		{"ui", "mixer/drivers", false},
-		{"mixer/drivers", "mixer/drivers/host", true},
-		{"mixer/drivers", "mixer/drivers/internal/pulse", false},
-		{"mixer/drivers", "mixer/gogpu", false},
+		{"presentation/ui", "presentation/ui", true},
+		{"presentation/ui", "presentation/ui/style/studio", true},
+		{"presentation/ui", "presentation/ui/internal/render", false},
+		{"presentation/ui", "presentation/ui/cmd/tool", false},
+		{"presentation/ui", "cmd/uiscreen", false},
+		{"presentation/ui", "presentation/ui/examples/demo", false},
+		{"presentation/ui", "examples/ui/gallery", false},
+		{"presentation/ui", "ui2", false},
+		{"presentation/ui", "audio/drivers", false},
+		{"audio/drivers", "audio/drivers/host", true},
+		{"audio/drivers", "audio/drivers/internal/pulse", false},
+		{"audio/drivers", "audio/mixer/gogpu", false},
 	} {
 		if (config{folder: tt.folder}).include(modulePath+"/"+tt.path) != tt.want {
 			t.Errorf("folder %s, package %s: want %t", tt.folder, tt.path, tt.want)

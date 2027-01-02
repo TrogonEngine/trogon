@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/trogon/ai/act"
-	"github.com/trogonengine/trogon/core/exact/exacttest"
+	"github.com/trogonengine/trogon/foundation/core/exact/exacttest"
+	"github.com/trogonengine/trogon/simulation/ai/act"
 )
 
 func newSim(t testing.TB, guards int, seed uint64) *Sim {

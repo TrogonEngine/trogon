@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugin"
+	"github.com/trogonengine/trogon/content/plugin"
+	"github.com/trogonengine/trogon/foundation/core"
 )
 
 // Checkpoint is what this game saves. The plugin stores opaque bytes.

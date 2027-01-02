@@ -44,7 +44,9 @@ var runtimeLibraryModules = slices.Concat([]string{"github.com/gogpu", "github.c
 func TestHeadlessNullGraph(t *testing.T) {
 	for _, target := range crossTargets {
 		pkgs := listDeps(t, target, false, []string{"-tags=" + nullTag}, headlessPkg)
-		if !slices.ContainsFunc(pkgs, func(p depPackage) bool { return p.ImportPath == "github.com/trogonengine/trogon/render/null" }) {
+		if !slices.ContainsFunc(pkgs, func(p depPackage) bool {
+			return p.ImportPath == "github.com/trogonengine/trogon/graphics/render/backend/null"
+		}) {
 			t.Fatalf("%s: the null build of cmd/headless does not include plugins/render/null", target)
 		}
 		for _, v := range checkRuntimeLibraries(pkgs) {
@@ -96,7 +98,7 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 	}
 	pkgs := []depPackage{
 		{ImportPath: "fmt", Standard: true},
-		{ImportPath: "github.com/trogonengine/trogon/render/null", Module: mod(modulePath)},
+		{ImportPath: "github.com/trogonengine/trogon/graphics/render/backend/null", Module: mod(modulePath)},
 		{ImportPath: "github.com/go-gl/mathgl/mgl32", Module: mod("github.com/go-gl/mathgl")},
 		{ImportPath: "golang.org/x/sys/unix", Module: mod("golang.org/x/sys")},
 	}
@@ -106,7 +108,7 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 	if v := checkRuntimeLibraries([]depPackage{{ImportPath: "runtime/native", Standard: true}}); len(v) != 1 {
 		t.Errorf("runtime/native: violations = %q, want one", v)
 	}
-	for _, pkg := range []string{modulePath + "/ui/widget", modulePath + "/mixer/drivers/host"} {
+	for _, pkg := range []string{modulePath + "/presentation/ui/widget", modulePath + "/audio/drivers/host"} {
 		if v := checkRuntimeLibraries([]depPackage{{ImportPath: pkg, Module: mod(modulePath)}}); len(v) != 1 {
 			t.Errorf("%s: violations = %q, want one", pkg, v)
 		}
@@ -124,7 +126,7 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 func checkRuntimeLibraries(pkgs []depPackage) []string {
 	var out []string
 	for _, p := range pkgs {
-		if under(p.ImportPath, "runtime/native") || under(p.ImportPath, modulePath+"/ui") || under(p.ImportPath, modulePath+"/mixer/drivers") {
+		if under(p.ImportPath, "runtime/native") || under(p.ImportPath, modulePath+"/presentation/ui") || under(p.ImportPath, modulePath+"/audio/drivers") {
 			out = append(out, p.ImportPath+" is a native runtime dependency")
 			continue
 		}

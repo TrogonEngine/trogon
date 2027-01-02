@@ -5,14 +5,14 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/mods/manager"
-	"github.com/trogonengine/trogon/mods/placements"
-	"github.com/trogonengine/trogon/mods/records"
-	"github.com/trogonengine/trogon/mods/rigs"
-	"github.com/trogonengine/trogon/render/shapes"
+	"github.com/trogonengine/trogon/content/mods/gameplay/placements"
+	"github.com/trogonengine/trogon/content/mods/gameplay/rigs"
+	"github.com/trogonengine/trogon/content/mods/manager"
+	"github.com/trogonengine/trogon/content/mods/records"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
 )
 
 func TestPlayerSocket(t *testing.T) {

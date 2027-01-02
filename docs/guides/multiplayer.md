@@ -11,7 +11,7 @@ Two apps run at 60 ticks per simulated second. Their link takes 50 ms each way a
 
 ## Choose who simulates
 
-| | Everyone, `netcode/rollback` | The server alone, `netcode/replicate` |
+| | Everyone, `network/netcode/rollback` | The server alone, `network/netcode/replicate` |
 | --- | --- | --- |
 | Suits | Small matches: fighting, racing, co-op | Large worlds and many players |
 | Travels | The commands of all players | What changed near each player |
@@ -23,7 +23,7 @@ The rest of this guide is about the first, except for [the next section](#let-th
 
 ## Let the server own the world
 
-[`replicate`](../../netcode/replicate/doc.go) copies part of a server's world to each player. The [example](../../netcode/replicate/example_test.go) is a complete program with a server, a player and a lossy link.
+[`replicate`](../../network/netcode/replicate/doc.go) copies part of a server's world to each player. The [example](../../network/netcode/replicate/example_test.go) is a complete program with a server, a player and a lossy link.
 
 ```go
 // On both sides, with the same list:
@@ -76,7 +76,7 @@ One send of 5,000 moving entities to 64 players who see about 100 each takes 2.3
 
 ### Let the engine run the server
 
-`server.RunWorld` is the loop above for a dedicated server: no window, GPU, audio or player at the machine. It brings players in and out, passes voices on, saves the world and can list the game in a [directory](../../netcode/directory/README.md).
+`server.RunWorld` is the loop above for a dedicated server: no window, GPU, audio or player at the machine. It brings players in and out, passes voices on, saves the world and can list the game in a [directory](../../network/netcode/services/directory/README.md).
 
 ```go
 err := server.RunWorld(ctx, server.WorldConfig{
@@ -104,10 +104,10 @@ The lobby works with `rollback` only.
 
 ## Let the players talk
 
-[`voice`](../../netcode/voice/codec.go) carries speech beside the game on the same session.
+[`voice`](../../network/netcode/services/voice/codec.go) carries speech beside the game on the same session.
 
 ```go
-// The player who speaks. gogpu is mixer/gogpu.
+// The player who speaks. gogpu is audio/mixer/gogpu.
 microphone, err := gogpu.OpenMicrophone(voice.Rate, "")
 
 // In each frame, with a buffer for a tenth of a second or more:
@@ -138,7 +138,7 @@ clip := &audio.Clip{Stream: talker} // a sound like any other, also with a place
 
 ## Let players join from a browser
 
-A browser cannot send UDP. [`websocket`](../../netcode/websocket/doc.go) carries the same sessions over WebSocket, so players in a browser and others meet on one server.
+A browser cannot send UDP. [`websocket`](../../network/netcode/transport/websocket/doc.go) carries the same sessions over WebSocket, so players in a browser and others meet on one server.
 
 ```go
 // The server. RunWorld and Run both take a Transport.
@@ -185,16 +185,16 @@ This check ran on Linux amd64 with QEMU 10.2.2 emulating arm64. Physical arm64 h
 
 | Import | Responsibility |
 | --- | --- |
-| `github.com/trogonengine/trogon/netcode` | Authenticated connections, encrypted packets, UDP and seeded in-memory links |
-| `github.com/trogonengine/trogon/netcode/rollback` | Commands, prediction, checkpoints, replay and state hashes |
-| `github.com/trogonengine/trogon/netcode/online` | Host and guests, catch-up, reconnection and the app tick driver |
-| `github.com/trogonengine/trogon/netcode/lobby` | Open rooms, matchmaking, ready votes and slot assignment |
-| `github.com/trogonengine/trogon/netcode/replicate` | A world that the server owns, and the part of it that each player sees |
-| `github.com/trogonengine/trogon/netcode/voice` | Speech of the players: coding, silence, late and lost pieces |
-| `github.com/trogonengine/trogon/netcode/directory` | Browse running games by match, region and free slots over HTTP |
-| `github.com/trogonengine/trogon/netcode/websocket` | Sessions over WebSocket, for players in a browser |
-| `github.com/trogonengine/trogon/netcode/server` | A dedicated server: no window, GPU, audio or local player |
-| `github.com/trogonengine/trogon/netcode/traverse` | Address discovery, hole punching and a relay through your own introducer |
+| `github.com/trogonengine/trogon/network/netcode` | Authenticated connections, encrypted packets, UDP and seeded in-memory links |
+| `github.com/trogonengine/trogon/network/netcode/rollback` | Commands, prediction, checkpoints, replay and state hashes |
+| `github.com/trogonengine/trogon/network/netcode/online` | Host and guests, catch-up, reconnection and the app tick driver |
+| `github.com/trogonengine/trogon/network/netcode/services/lobby` | Open rooms, matchmaking, ready votes and slot assignment |
+| `github.com/trogonengine/trogon/network/netcode/replicate` | A world that the server owns, and the part of it that each player sees |
+| `github.com/trogonengine/trogon/network/netcode/services/voice` | Speech of the players: coding, silence, late and lost pieces |
+| `github.com/trogonengine/trogon/network/netcode/services/directory` | Browse running games by match, region and free slots over HTTP |
+| `github.com/trogonengine/trogon/network/netcode/transport/websocket` | Sessions over WebSocket, for players in a browser |
+| `github.com/trogonengine/trogon/network/netcode/server` | A dedicated server: no window, GPU, audio or local player |
+| `github.com/trogonengine/trogon/network/netcode/transport/traverse` | Address discovery, hole punching and a relay through your own introducer |
 
 To try the local SDK before publishing, start at the SDK root and run the example in a temporary Go workspace.
 
@@ -222,7 +222,7 @@ cp examples/multiplayer/*.go "$tmp"
 5. Pass the session, endpoint and roster to `online.New`. Install `Game.Driver` with `App.SetTickDriver`. Supply monotonic elapsed time and a function that samples local input. The driver polls and flushes the endpoint. Keep driving ticks during a disconnection so the guest can retry.
 6. Compare confirmed hashes from `OnHash`. A session hashes every `rollback.Config.HashEvery` ticks, 60 by default, so a difference shows up to that many ticks late. Use `errors.As` with `*online.DivergedError` to identify the first mismatched hash checked. If `errors.Is(err, online.ErrOtherGame)`, the host started a different game. Create a fresh world and session. Close the endpoint and the UDP socket when finished.
 
-To reach players behind NATs, see [Cross NATs](#cross-nats). For transport limits and the security model see [the package documentation](../../netcode/doc.go).
+To reach players behind NATs, see [Cross NATs](#cross-nats). For transport limits and the security model see [the package documentation](../../network/netcode/doc.go).
 
 ## Bound host memory and support late joins
 
@@ -237,7 +237,7 @@ A guest within the window receives only the missing commands. To allow longer ga
 - `world.AppendWorld` writes -0 as +0, and the state hash treats the two as equal. A guest that joins this way can hold +0 where the host holds -0. Don't let the simulation tell them apart, for example with `atan2` of a stored velocity: add 0 to the value first.
 - Choose a window large enough for the snapshot and backlog to arrive on the slowest supported link. A peer that falls behind the ring during transfer must reconnect.
 
-Run `go test -count=1 -v -run 'History|Snapshot|PendingWelcome' ./netcode/online` to check memory retention, late join, reconnection and failed restores.
+Run `go test -count=1 -v -run 'History|Snapshot|PendingWelcome' ./network/netcode/online` to check memory retention, late join, reconnection and failed restores.
 
 ## Check a match before play
 
@@ -258,7 +258,7 @@ Keep callbacks short and independent of simulation state. A successful snapshot 
 
 ## Find a game
 
-Use the [in-memory lobby directory](../../netcode/lobby/README.md) in a host process to group players by region, player limits and `online.Match`. `List` returns open rooms and `Join` checks the selected room again under the same lock used for admission. For automatic matchmaking, call `FindOrCreate` with the authenticated player's public key. It selects the fullest eligible room, breaking ties by creation order.
+Use the [in-memory lobby directory](../../network/netcode/services/lobby/README.md) in a host process to group players by region, player limits and `online.Match`. `List` returns open rooms and `Join` checks the selected room again under the same lock used for admission. For automatic matchmaking, call `FindOrCreate` with the authenticated player's public key. It selects the fullest eligible room, breaking ties by creation order.
 
 After everyone calls `SetReady`, the first member can call `Start` to take the roster. A dedicated server takes slot zero. Give `roster.Keys[1:]` to `server.Config.Players` and set `online.Config.Match` to `roster.Match`. For a player host, pass a zero server key to `Start`. In either case, players use the complete `roster.Keys` in `online.Config`.
 
@@ -285,11 +285,11 @@ CGO_ENABLED=0 go build ./examples/dedicated
 CGO_ENABLED=0 go test -count=1 -v ./examples/dedicated
 ```
 
-The binary is static and links no graphics or audio library. By default a restart creates a new game and returning players get `online.ErrOtherGame`. See [server snapshots](../../netcode/server/README.md) to resume a saved match with the same roster.
+The binary is static and links no graphics or audio library. By default a restart creates a new game and returning players get `online.ErrOtherGame`. See [server snapshots](../../network/netcode/server/README.md) to resume a saved match with the same roster.
 
 ### Browse running games
 
-The dedicated example can publish a [read-only directory](../../netcode/directory/README.md). Try a local game with these commands in separate terminals.
+The dedicated example can publish a [read-only directory](../../network/netcode/services/directory/README.md). Try a local game with these commands in separate terminals.
 
 ```sh
 ./dedicated -players players.txt -key server.key -listen 127.0.0.1:7777 -directory 127.0.0.1:8080 -name Tally -region local
@@ -323,13 +323,13 @@ s, err := rollback.New(rollback.Config{App: app, World: w, Players: len(keys), L
 With the endpoint's `Timeout` at 2 s, a crashed host is replaced after about 3.8 s (median; 90th percentile 4.5 s at 100 ms and 5% loss, 6 s at 15% loss). A host that closes its endpoint saves the timeout: the dedicated server's shutdown hands over in about a second. Meanwhile guests predict up to `MaxAhead` and then wait.
 
 ```sh
-CGO_ENABLED=0 go test -count=1 -v -run 'Host|Quorum|Partition|HandOver|MigrationSeeds' ./netcode/online
-CGO_ENABLED=0 go test -count=1 -v ./netcode/server
+CGO_ENABLED=0 go test -count=1 -v -run 'Host|Quorum|Partition|HandOver|MigrationSeeds' ./network/netcode/online
+CGO_ENABLED=0 go test -count=1 -v ./network/netcode/server
 ```
 
 ## Cross NATs
 
-Package `traverse` lets players behind home routers reach each other through an introducer you run. The introducer uses its own protocol. For standard STUN and TURN, see [relay](../../netcode/relay/README.md). The introducer can share the dedicated server's socket (`server.Config.Transport`, or `-introducer-secret` in the example), or run on its own.
+Package `traverse` lets players behind home routers reach each other through an introducer you run. The introducer uses its own protocol. For standard STUN and TURN, see [relay](../../network/netcode/transport/relay/README.md). The introducer can share the dedicated server's socket (`server.Config.Transport`, or `-introducer-secret` in the example), or run on its own.
 
 1. The operator keeps a secret of 16 bytes or more and issues a `traverse.Token` for a room, for instance with each invitation (`traverse.IssueToken`, or `dedicated -introducer-secret secret.key -issue-token lobby`). A room name has at most 16 bytes.
 2. Each player wraps its socket: `traverse.NewClient(udp, traverse.ClientConfig{Server: introducer, Token: token, Key: myKey})` and gives the client to `netcode.NewEndpoint` as its transport.
@@ -341,19 +341,19 @@ The server checks that a registration comes from its address with a cookie. Its 
 The tests use `traverse.NAT`, an in-memory NAT. It drops unsolicited datagrams and maps each host to one port (cone) or each destination to another (symmetric). Two cone NATs punch through. A symmetric NAT falls back to the relay. In the end-to-end test, a host and two guests play behind NATs, one of them over the relay, with matching state hashes.
 
 ```sh
-CGO_ENABLED=0 go test -count=1 -v ./netcode/traverse
+CGO_ENABLED=0 go test -count=1 -v ./network/netcode/transport/traverse
 ```
 
 ### Multiple hosts and network checks
 
-Use [lobby.Cluster](../../netcode/lobby/README.md#distribute-queues) for
+Use [lobby.Cluster](../../network/netcode/services/lobby/README.md#distribute-queues) for
 matchmaking and a room browser across independent hosts. For shared seats
-and recovery after a game server restart, use [a SQL pool](../../netcode/lobby/README.md#keep-rooms-available-across-server-restarts).
+and recovery after a game server restart, use [a SQL pool](../../network/netcode/services/lobby/README.md#keep-rooms-available-across-server-restarts).
 If a server commits `Start` and loses the reply, another server can call
 `RecoverStart` with the original arguments within ten minutes. Save the
 roster once per pool and room ID before calling `ConfirmStart`.
 The server browser still lists
-running games separately. The [relay checks](../../netcode/relay/README.md)
+running games separately. The [relay checks](../../network/netcode/transport/relay/README.md)
 exercise UDP, STUN and TURN on IPv4 and IPv6 with a local server. The optional live test accepts deployment endpoints.
 
 ### Not done yet

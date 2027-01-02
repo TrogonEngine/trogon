@@ -2,8 +2,8 @@ package integration_test
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/contracts/physics"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 	"slices"
 	"strings"
 	"testing"

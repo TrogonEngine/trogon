@@ -4,9 +4,9 @@ import (
 	"math"
 	"time"
 
-	"github.com/trogonengine/trogon/ui/geometry"
-	"github.com/trogonengine/trogon/ui/screen"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/geometry"
+	"github.com/trogonengine/trogon/presentation/ui/screen"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 // sonar is a widget that files cannot describe: it draws a list of things, and

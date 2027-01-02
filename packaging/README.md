@@ -149,7 +149,7 @@ On macOS the application keeps the binary in `Contents/MacOS` and assets in `Con
 
 ### Upload a game to Steam
 
-For a game that keeps art in external packs on Steam, implement the player under the `trogon_build_steam` tag and exclude the corresponding `go:embed` declarations from that build. Pass the prepared packs to the desktop builder. Each pack should cover one level or feature and use stable asset IDs. Trogon's [pak writer](../assets/pak/pak.go) orders entries by GUID and preserves the GPU texture data.
+For a game that keeps art in external packs on Steam, implement the player under the `trogon_build_steam` tag and exclude the corresponding `go:embed` declarations from that build. Pass the prepared packs to the desktop builder. Each pack should cover one level or feature and use stable asset IDs. Trogon's [pak writer](../content/assets/pak/pak.go) orders entries by GUID and preserves the GPU texture data.
 
 ```sh
 python3 -B packaging/desktop.py build ../mygame mygame-linux.zip --name mygame --target linux-amd64 --profile steam --assets ../packs
@@ -158,7 +158,7 @@ python3 -B packaging/desktop.py build ../mygame mygame-windows.zip --name mygame
 
 `steam.py` verifies and unpacks the ZIPs locally. SteamPipe receives the player and individual files under `assets/`. Keep the packs directly readable so [SteamPipe](https://partner.steamgames.com/doc/sdk/uploading) can compress downloads and reconstruct the files during installation. The player can open them beside the executable on every launch.
 
-For a game using [the Steam package](../steam/README.md), supply the library from your own Steamworks SDK. The library belongs to Valve, so keep it out of the repository and out of public archives. For a game that uses Steam only for distribution, replace `--sdk ../steamworks/sdk` with `--no-steam-api`.
+For a game using [the Steam package](../network/steam/README.md), supply the library from your own Steamworks SDK. The library belongs to Valve, so keep it out of the repository and out of public archives. For a game that uses Steam only for distribution, replace `--sdk ../steamworks/sdk` with `--no-steam-api`.
 
 ```sh
 python3 -B packaging/steam.py mygame-linux.zip mygame-windows.zip upload \

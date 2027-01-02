@@ -25,9 +25,9 @@ Under a nested `kwin_wayland --virtual --no-lockscreen` whose input method is `t
 
 - `core`: `InputCompose` with `ComposeBegin`, `ComposeRune`, `ComposeEnd`, `ComposeCancel` and `ComposeDelete` codes, plus `ComposeEvents` and `Composition`. The composition is recorded and replayed like any other input. The committed text follows as `InputText`.
 - `core/contracts/platform.TextInput` is the optional window interface: `SetTextInput`, `SetTextInputArea` (framebuffer pixels), `SetTextInputSurrounding` and `CancelComposition`.
-- `render/window` binds the gogpu IME events to core input and implements `TextInput` with the App's `IMEController`.
+- `graphics/render/window` binds the gogpu IME events to core input and implements `TextInput` with the App's `IMEController`.
 - `waterworks/cmd/editor` (`ime.go`) composes into inspector fields and the hierarchy filter. The preedit is underlined and the field is unchanged until the commit. A delete followed by a commit is one undo step. The caret area is converted from overlay layer pixels to framebuffer pixels.
-- `text/shape` falls back to an installed CJK font (fontconfig, or `TROGON_CJK_FONT`) for Han, kana and Hangul. Collections (`.ttc`) are skipped.
+- `presentation/text/shape` falls back to an installed CJK font (fontconfig, or `TROGON_CJK_FONT`) for Han, kana and Hangul. Collections (`.ttc`) are skipped.
 
 ## Upstream steps
 

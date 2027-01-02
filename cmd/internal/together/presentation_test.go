@@ -4,10 +4,10 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/cmd/internal/together"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/trogontest"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/testing/trogontest"
 )
 
 // A late walk replaces three predicted ticks of standing still. Physics

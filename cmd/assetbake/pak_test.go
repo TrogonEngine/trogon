@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/trogon/assets/bake"
-	"github.com/trogonengine/trogon/assets/bake/glbtest"
-	"github.com/trogonengine/trogon/assets/pak"
-	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/content/assets/bake"
+	"github.com/trogonengine/trogon/content/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/content/assets/pak"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
 )
 
 func writePakTree(t *testing.T, root string) {

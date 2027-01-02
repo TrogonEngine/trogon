@@ -9,15 +9,15 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/assets/bake"
-	"github.com/trogonengine/trogon/assets/bake/ktx2"
-	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/effects"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/scene2d"
-	"github.com/trogonengine/trogon/render/shapes"
-	"github.com/trogonengine/trogon/render/wgpu"
+	"github.com/trogonengine/trogon/content/assets/bake"
+	"github.com/trogonengine/trogon/content/assets/bake/ktx2"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/effects"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
+	"github.com/trogonengine/trogon/graphics/render/scene/scene2d"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
 )
 
 func graphicsDevice(t *testing.T, cfg render.Config) *render.Renderer {

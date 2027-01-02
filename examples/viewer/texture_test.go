@@ -9,7 +9,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/trogonengine/trogon/scene3d"
+	"github.com/trogonengine/trogon/graphics/scene3d"
 )
 
 func TestStudyTextures(t *testing.T) {

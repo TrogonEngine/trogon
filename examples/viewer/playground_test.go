@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/trogonengine/trogon/scene3d"
+	"github.com/trogonengine/trogon/graphics/scene3d"
 )
 
 func TestPipRoundTrip(t *testing.T) {

@@ -3,9 +3,9 @@
 package trogon
 
 import (
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/physics"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/simulation/physics"
 )
 
 // NewSimulation creates an unstarted app with a world store and physics.

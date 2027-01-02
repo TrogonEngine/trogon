@@ -7,11 +7,11 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/actors/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/trogontest"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render/backend/null"
+	"github.com/trogonengine/trogon/testing/trogontest"
 )
 
 // Follow the same walker away and back. A small view reaches the pose

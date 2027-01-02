@@ -11,7 +11,7 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"github.com/trogonengine/trogon/examples/lantern/rules"
-	"github.com/trogonengine/trogon/text/fonts"
+	"github.com/trogonengine/trogon/presentation/text/fonts"
 )
 
 // panel paints the menus and what is left of the oil. It paints again only

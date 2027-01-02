@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/foundation/core"
 )
 
 func TestPrepare(t *testing.T) {

@@ -1,6 +1,6 @@
 # Working with the engine folders
 
-The engine is one Go module, `github.com/trogonengine/trogon`. Each part of it is a folder with its own guide, such as [core](../../core), [render](../../render) and [editor](../../editor). See the [folder guide](conventions.md), [ownership map](repositories.md), [feature queue](../plans/roadmap.md) and [issue guide](../../CONTRIBUTING.md) before planning a larger change.
+The engine is one Go module, `github.com/trogonengine/trogon`. Each part of it is a folder with its own guide, such as [core](../../foundation/core), [render](../../graphics/render) and [editor](../../tools/editor). See the [folder guide](conventions.md), [ownership map](repositories.md), [feature queue](../plans/roadmap.md) and [issue guide](../../CONTRIBUTING.md) before planning a larger change.
 
 ## Choose what to test
 
@@ -8,7 +8,7 @@ Use the [Trogon Go version](../../TROGON_GO_VERSION) selected by this SDK. While
 
 ```sh
 export GOWORK=off CGO_ENABLED=0
-go test -short ./procedural/... ./worlds/...
+go test -short ./environment/procedural/... ./environment/worlds/...
 ```
 
 Before a pull request, run the same groups as CI. Without a group name the script runs all of them.
@@ -46,22 +46,22 @@ A game compiles only the packages it imports. The terrain plugin of Worlds and t
 
 | Go import | Entry point |
 | --- | --- |
-| `github.com/trogonengine/trogon/procedural` | `Compile` and `Graph.Walk` for fields, `CompileLayout` and `Plan.Run` for placements |
-| `github.com/trogonengine/trogon/worlds` | `New(DefaultConfig())`, then `Terrain.Walk` |
-| `github.com/trogonengine/trogon/worlds/terrain` | `terrain.NewPlugin(terrain.DefaultConfig())` in a Core app |
-| `github.com/trogonengine/trogon/mods/runtime` | `NewPlugin` for headless or graphical games. The optional `mods/menu` package adds the F1 overlay. |
-| `github.com/trogonengine/trogon/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |
-| `github.com/trogonengine/trogon/characters` | `Assemble`, then `Character.Compile` and `Clip.Sample` |
-| `github.com/trogonengine/trogon/characters/presence` | Configure rigs, parts and presets, then call `presence.NewPlugin(cfg)` |
+| `github.com/trogonengine/trogon/environment/procedural` | `Compile` and `Graph.Walk` for fields, `CompileLayout` and `Plan.Run` for placements |
+| `github.com/trogonengine/trogon/environment/worlds` | `New(DefaultConfig())`, then `Terrain.Walk` |
+| `github.com/trogonengine/trogon/environment/worlds/terrain` | `terrain.NewPlugin(terrain.DefaultConfig())` in a Core app |
+| `github.com/trogonengine/trogon/content/mods/runtime` | `NewPlugin` for headless or graphical games. The optional `content/mods/menu` package adds the F1 overlay. |
+| `github.com/trogonengine/trogon/presentation/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |
+| `github.com/trogonengine/trogon/actors/characters` | `Assemble`, then `Character.Compile` and `Clip.Sample` |
+| `github.com/trogonengine/trogon/actors/characters/presence` | Configure rigs, parts and presets, then call `presence.NewPlugin(cfg)` |
 
 ### UI and audio
 
-The [toolkit](../../ui), its [styles](../../ui/style) and the [audio drivers](../../mixer/drivers) ship in the SDK module. A game can import just the RGBA styling packages without compiling desktop widgets or native drivers. The audio driver package is named `audio`. Use the [mixer](../../mixer) for game voices, buses and spatial audio.
+The [toolkit](../../presentation/ui), its [styles](../../presentation/ui/style) and the [audio drivers](../../audio/drivers) ship in the SDK module. A game can import just the RGBA styling packages without compiling desktop widgets or native drivers. The audio driver package is named `audio`. Use the [mixer](../../audio/mixer) for game voices, buses and spatial audio.
 
 From the SDK root, run the checks for the libraries and their consumers together.
 
 ```sh
-go test -short ./ui/... ./mixer/... ./editor/ui ./editor/uiscreen/... ./editor/studio
+go test -short ./presentation/ui/... ./audio/mixer/... ./tools/editor/ui ./tools/editor/design/uiscreen/... ./tools/editor/studio
 go run ./cmd/uiscreen docs
 ```
 
@@ -71,10 +71,10 @@ Use the following imports when updating a game. Keep any suffix after the packag
 
 | Before | Now |
 | --- | --- |
-| `github.com/trogonengine/core` | `github.com/trogonengine/trogon/core` |
-| `github.com/trogonengine/render/window` | `github.com/trogonengine/trogon/render/window` |
-| `github.com/trogonengine/ui` (including `/style`) | `github.com/trogonengine/trogon/ui` (including `/style`) |
-| `github.com/trogonengine/audio` | `github.com/trogonengine/trogon/mixer/drivers` |
+| `github.com/trogonengine/core` | `github.com/trogonengine/trogon/foundation/core` |
+| `github.com/trogonengine/render/window` | `github.com/trogonengine/trogon/graphics/render/window` |
+| `github.com/trogonengine/ui` (including `/style`) | `github.com/trogonengine/trogon/presentation/ui` (including `/style`) |
+| `github.com/trogonengine/audio` | `github.com/trogonengine/trogon/audio/drivers` |
 
 Then replace the old requirements in `go.mod` with `github.com/trogonengine/trogon` and run `go mod tidy`. The scene format is unchanged.
 
@@ -93,4 +93,4 @@ the import path. Keep local paths out of published manifests.
 
 To take a new version of a fork, see [versions and releases](versions.md#update-a-fork).
 
-The core package uses only the standard library. The plain playtest runner needs only the standard library. The [game adapter](https://github.com/TrogonEngine/waterworks/tree/main/cmd/internal/playtest) supplies gameplay parsing and simulation. The [proposal package](https://github.com/TrogonEngine/trogon/tree/main/agents/proposal) runs independently of the optional tagged agent server.
+The core package uses only the standard library. The plain playtest runner needs only the standard library. The [game adapter](https://github.com/TrogonEngine/waterworks/tree/main/cmd/internal/playtest) supplies gameplay parsing and simulation. The [proposal package](https://github.com/TrogonEngine/trogon/tree/main/tools/agents/proposal) runs independently of the optional tagged agent server.

@@ -590,7 +590,7 @@ async function run(){
       return {refused,cancelled,closed,state:xr.state}
     })
     assert.deepEqual(result.recovery,{refused:true,cancelled:true,closed:true,state:'idle'})
-    await page.setInputFiles('#file',join(__dirname,'../../scene3d/testdata/orrery.usdz'))
+    await page.setInputFiles('#file',join(__dirname,'../../graphics/scene3d/testdata/orrery.usdz'))
     await page.waitForFunction(()=>document.querySelector('#imported').textContent==='orrery.usdz')
     await page.evaluate(async()=>{
       await xr.start('immersive-vr',{pointers:false})

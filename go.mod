@@ -48,9 +48,9 @@ require (
 )
 
 tool (
-	github.com/trogonengine/trogon/agents/cmd/mcp-bridge
-	github.com/trogonengine/trogon/editor/cmd/studio
-	github.com/trogonengine/trogon/editor/examples/minimal
+	github.com/trogonengine/trogon/tools/agents/cmd/mcp-bridge
+	github.com/trogonengine/trogon/tools/editor/cmd/studio
+	github.com/trogonengine/trogon/tools/editor/examples/minimal
 )
 
 exclude github.com/go-webgpu/goffi v0.6.9

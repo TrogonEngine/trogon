@@ -1,4 +1,4 @@
-#include "../../../plugin/cpp/trogon.hpp"
+#include "../../../content/plugin/cpp/trogon.hpp"
 #include <sqlite3.h>
 
 // Keep save slots in SQLite. A game built without cgo cannot link SQLite,

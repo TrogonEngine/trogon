@@ -3,8 +3,8 @@ package main
 import (
 	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 	"testing"
 )
 

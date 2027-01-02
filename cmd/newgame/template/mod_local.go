@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/trogonengine/trogon/mods/manager"
+import "github.com/trogonengine/trogon/content/mods/manager"
 
 const extraCommands = ""
 

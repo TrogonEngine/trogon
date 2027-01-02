@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/trogon/core"
-	nav "github.com/trogonengine/trogon/navigation"
-	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/environment/worlds"
+	"github.com/trogonengine/trogon/foundation/core"
+	nav "github.com/trogonengine/trogon/simulation/navigation"
 )
 
 func TestRetryDestination(t *testing.T) {

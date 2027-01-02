@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/network/netcode"
 )
 
 // A guest learns from its invitation what it needs, and a damaged one is

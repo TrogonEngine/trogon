@@ -22,11 +22,11 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 
 [![Sunlight moves across fractured limestone as the camera glides into Faultlight cave](docs/media/faultlight.gif)](docs/media/faultlight.mp4?raw=true)
 
-[Download the five-second flythrough (720p MP4)](docs/media/faultlight.mp4?raw=true). We built the cave with [Poly Haven](https://polyhaven.com/models/nature) rock scans and verified the GLB with [Trogon’s asset baker](assets/GUIDE.md#gltf-support). Blender Cycles rendered the preview.
+[Download the five-second flythrough (720p MP4)](docs/media/faultlight.mp4?raw=true). We built the cave with [Poly Haven](https://polyhaven.com/models/nature) rock scans and verified the GLB with [Trogon’s asset baker](content/assets/GUIDE.md#gltf-support). Blender Cycles rendered the preview.
 
 ## Choose your next step
 
-- [Build a 3D scene in Go](scene3d/README.md) or open a GLB on desktop and in the browser with the [viewer](examples/viewer).
+- [Build a 3D scene in Go](graphics/scene3d/README.md) or open a GLB on desktop and in the browser with the [viewer](examples/viewer).
 - [Use the Studio authoring tools and Web and mobile exports](docs/guides/studio-tools.md).
 - [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
 - [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).
@@ -43,22 +43,26 @@ Before 1.0, APIs and file formats can change between releases. Check the [versio
 
 ## Find your way
 
-| Folders | What is there |
-| --- | --- |
-| [core](core), [mods](mods), [plugin](plugin) | The game loop, worlds, scripts, mods and plugins in other programs |
-| [render](render), [effects](effects), [text](text) | Drawing, films, particles and text |
-| [ui](ui) | Widgets, themes and [screen files](ui/docs/SCREENS.md) for Studio and games |
-| [physics](physics), [navigation](navigation), [animation](animation), [posegraph](posegraph), [characters](characters), [ai](ai) | What moves and how it decides |
-| [mixer](mixer), [audio drivers](mixer/drivers) | Playback, recording, mixing and spatial audio |
-| [assets](assets), [procedural](procedural), [worlds](worlds) | Importing files and generating content |
-| [netcode](netcode), [steam](steam) | Playing together and on Steam |
-| [editor](editor), [agents](agents), [playtest](playtest), [diagnostics](diagnostics) | Studio, AI agents, replayed tests and measurements |
-| [cmd](cmd), [examples](examples/README.md) | Command-line tools and programs to run and read |
-| [headless](headless), [trogontest](trogontest), [internal](internal), [tools](tools), [packaging](packaging) | Support for tests, checks and releases |
-| [docs](docs) | [Guides](docs/guides), [plans](docs/plans) and design records |
+The [folder guide](docs/guides/conventions.md) explains how to choose a package. Each area is a directory in this checkout.
+
+| Area | Packages | Responsibilities |
+| --- | --- | --- |
+| `foundation/` | [core](foundation/core), [diagnostics](foundation/diagnostics) | Runtime, world storage, shared contracts and diagnostics |
+| `content/` | [assets](content/assets), [mods](content/mods), [plugin](content/plugin) | Asset import, data mods and extension hosts |
+| `simulation/` | [ai](simulation/ai), [navigation](simulation/navigation), [physics](simulation/physics) | Decisions, pathfinding and physics |
+| `actors/` | [animation](actors/animation), [characters](actors/characters), [posegraph](actors/posegraph) | Animation, character assembly and shared poses |
+| `environment/` | [procedural](environment/procedural), [worlds](environment/worlds) | Procedural graphs, world generation and terrain |
+| `graphics/` | [effects](graphics/effects), [render](graphics/render), [scene3d](graphics/scene3d) | Effects, rendering and interactive scenes |
+| `presentation/` | [motion](presentation/motion), [text](presentation/text), [ui](presentation/ui) | Motion graphics, typography, widgets and screen files |
+| `audio/` | [mixer](audio/mixer), [audio3d](audio/audio3d), [drivers](audio/drivers) | Mixing, spatial sound and device I/O |
+| `network/` | [netcode](network/netcode), [steam](network/steam) | Network sessions and Steam services |
+| `tools/` | [agents](tools/agents), [editor](tools/editor) | Automation, agent tools and Studio |
+| `testing/` | [headless](testing/headless), [playtest](testing/playtest), [trogontest](testing/trogontest) | Headless execution, scenarios and Go test helpers |
+
+Run [commands](cmd) and [examples](examples/README.md) from the SDK root. See [tools](tools) for checks, [packaging](packaging) for releases and [docs](docs) for guides and design records.
 
 ## License
 
 [GNU General Public License, version 3](LICENSE). A game that you give to others with engine code in it must come with its source under the same license.
 
-The [UI toolkit](ui/LICENSE), [styles](ui/style/LICENSE) and [audio drivers](mixer/drivers/LICENSE) retain their MIT notices.
+The [UI toolkit](presentation/ui/LICENSE), [styles](presentation/ui/style/LICENSE) and [audio drivers](audio/drivers/LICENSE) retain their MIT notices.

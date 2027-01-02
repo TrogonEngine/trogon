@@ -8,11 +8,11 @@ import (
 	"slices"
 	"testing"
 
-	packs "github.com/trogonengine/trogon/assets"
-	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/mods/manager"
-	"github.com/trogonengine/trogon/mods/records"
-	"github.com/trogonengine/trogon/mods/rigs"
+	packs "github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/content/mods/gameplay/rigs"
+	"github.com/trogonengine/trogon/content/mods/manager"
+	"github.com/trogonengine/trogon/content/mods/records"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
 )
 
 func TestRiverkin(t *testing.T) {

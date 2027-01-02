@@ -6,14 +6,14 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trogonengine/trogon/agents/graphedit"
-	"github.com/trogonengine/trogon/editor/procgraph"
-	"github.com/trogonengine/trogon/procedural"
-	"github.com/trogonengine/trogon/procedural/graphfile"
+	"github.com/trogonengine/trogon/environment/procedural"
+	"github.com/trogonengine/trogon/environment/procedural/graphfile"
+	"github.com/trogonengine/trogon/tools/agents/graphedit"
+	"github.com/trogonengine/trogon/tools/editor/design/procgraph"
 )
 
 func TestGraphProposalMatchesStudio(t *testing.T) {
-	src, err := os.ReadFile("../../../agents/graphedit/testdata/grove.json")
+	src, err := os.ReadFile("../../../tools/agents/graphedit/testdata/grove.json")
 	if err != nil {
 		t.Fatal(err)
 	}

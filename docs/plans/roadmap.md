@@ -10,7 +10,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 **New authoring tracks** · [Studio settings](#studio-settings) · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
 
-[Authoring tools design](authoring.md) · [Run the Worlds terrain example](https://github.com/TrogonEngine/trogon/tree/main/worlds). The four modules run independently of the editor. The items below describe further work.
+[Authoring tools design](authoring.md) · [Run the Worlds terrain example](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds). The four modules run independently of the editor. The items below describe further work.
 
 ## Now · M3 · Prove the first three rooms
 
@@ -37,7 +37,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 ## Studio settings
 
-The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/trogon/tree/main/editor/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). The [workspace checks](settings-roadmap.md#workspace-verification) cover renderer configuration reports and optional provider management.
+The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/trogon/tree/main/tools/editor/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). The [workspace checks](settings-roadmap.md#workspace-verification) cover renderer configuration reports and optional provider management.
 
 | Track | First owner | Scope | Depends on |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ Every peer runs the same simulation and sends only its commands. This needs the 
 | M10-04 | `netcode` | **Join, leave and come back.** A late peer receives the commands it lacks and catches up. Peers that drift apart say so, with the first tick that differs. | M10-03 |
 | M10-05 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** | M8-06, M10-04 |
 
-**So far.** M10-02 to M10-04 are in the public SDK packages `netcode`, `netcode/rollback` and `netcode/online`. The [two-player example](../../examples/README.md#walk-together) runs them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
+**So far.** M10-02 to M10-04 are in the public SDK packages `netcode`, `network/netcode/rollback` and `network/netcode/online`. The [two-player example](../../examples/README.md#walk-together) runs them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
 
 For M10-01, the [native arm64 run](https://github.com/TrogonEngine/trogon/actions/runs/49857152483/job/153631837781) and the amd64 run on 2026-12-16 matched the checked-in recording for all 1,200 ticks. The same three reconnect scenarios ended with matching hashes at tick 4,496 on both architectures. Each machine simulated both peers. A live session between two different architectures remains a separate check.
 
@@ -158,7 +158,7 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 ## Trogon Procedural
 
-[Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) evaluates seeded scalar graphs. Next steps include typed spatial data and incremental evaluation.
+[Procedural](https://github.com/TrogonEngine/trogon/tree/main/environment/procedural) evaluates seeded scalar graphs. Next steps include typed spatial data and incremental evaluation.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |
@@ -169,7 +169,7 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 ## Trogon Worlds
 
-[Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) turns a graph into terrain and placement samples. The next goal is a playable layout.
+[Worlds](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds) turns a graph into terrain and placement samples. The next goal is a playable layout.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |
@@ -180,7 +180,7 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 ## Trogon Game UI
 
-Menus and HUDs are [screen files](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md), which the [game package](https://github.com/TrogonEngine/ui/tree/main/screen/game) of the UI fork lays out, draws and connects to input. The [Studio screen designer](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/screens.md) previews local data and actions. World-space acceptance checks remain separate work.
+Menus and HUDs are [screen files](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md), which the [game package](https://github.com/TrogonEngine/ui/tree/main/screen/game) of the UI fork lays out, draws and connects to input. The [Studio screen designer](https://github.com/TrogonEngine/trogon/blob/main/tools/editor/docs/screens.md) previews local data and actions. World-space acceptance checks remain separate work.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |
@@ -191,7 +191,7 @@ Menus and HUDs are [screen files](https://github.com/TrogonEngine/ui/blob/main/d
 
 ## Trogon Characters
 
-[Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) supports presets, compatible part assembly and timed facial weights. The [Studio character preview](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/character-preview.md) supports portraits, saved expressions and individual bone lengths. See M9 for crowd rendering and the remaining visual checks.
+[Characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) supports presets, compatible part assembly and timed facial weights. The [Studio character preview](https://github.com/TrogonEngine/trogon/blob/main/tools/editor/docs/character-preview.md) supports portraits, saved expressions and individual bone lengths. See M9 for crowd rendering and the remaining visual checks.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |

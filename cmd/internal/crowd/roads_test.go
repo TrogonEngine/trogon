@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	nav "github.com/trogonengine/trogon/navigation"
+	nav "github.com/trogonengine/trogon/simulation/navigation"
 )
 
 // Seed 326 sends the first walker to the near landmark eight times in a
