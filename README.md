@@ -1,6 +1,6 @@
 # Trogon Engine
 
-![A trogon flies over Harbor’s waterfront market as sunlight breaks through the rain.](docs/brand/trogon-harbor.webp)
+![A trogon perches above Harbor Bay as a sailboat passes the lighthouse.](docs/brand/trogon-harbor.webp)
 
 Build 2D and 3D games in Go. The engine, Trogon Studio and the command-line tools share one Go module.
 

@@ -1,6 +1,6 @@
 # Trogon artwork
 
-![A trogon flies above the market, lighthouse and beach in Harbor.](trogon-harbor.webp)
+![A trogon on a branch overlooking a sailboat and the lighthouse in Harbor.](trogon-harbor.webp)
 
 - [Icon](trogon-icon.svg) · [PNG](trogon-icon.png) · [Windows](trogon.ico)
 - [Avatar](trogon-avatar.svg) · [PNG](trogon-avatar.png) with padding for circular crops
