@@ -40,14 +40,14 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/render/camera"
-	"github.com/trogonengine/trogon/render/shapes"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/physics"
+	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/graphics/render/scene/camera"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
+	"github.com/trogonengine/trogon/graphics/render/testscene"
 )
 
 // WorldName is the play world the game creates and runs in.

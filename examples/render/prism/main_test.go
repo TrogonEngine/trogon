@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/graphics/render"
 )
 
 func TestDrawView(t *testing.T) {

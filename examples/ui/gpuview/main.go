@@ -27,13 +27,13 @@ import (
 
 	"github.com/gogpu/gpucontext"
 	gogpu "github.com/trogonengine/platform"
-	"github.com/trogonengine/trogon/ui/app"
-	"github.com/trogonengine/trogon/ui/core/button"
-	"github.com/trogonengine/trogon/ui/core/gpuview"
-	"github.com/trogonengine/trogon/ui/desktop"
-	"github.com/trogonengine/trogon/ui/primitives"
-	"github.com/trogonengine/trogon/ui/theme/material3"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/app"
+	"github.com/trogonengine/trogon/presentation/ui/core/button"
+	"github.com/trogonengine/trogon/presentation/ui/core/gpuview"
+	"github.com/trogonengine/trogon/presentation/ui/desktop"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/primitives"
+	"github.com/trogonengine/trogon/presentation/ui/theme/material3"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 func main() {

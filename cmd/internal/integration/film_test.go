@@ -8,17 +8,17 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	assetsplugin "github.com/trogonengine/trogon/assets"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/photo"
-	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/video"
+	assetsplugin "github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/null"
+	"github.com/trogonengine/trogon/graphics/render/media/photo"
+	"github.com/trogonengine/trogon/graphics/render/media/video"
+	"github.com/trogonengine/trogon/graphics/render/scene/scenerender"
 )
 
 // longFilm is a dark film of a hundred seconds.

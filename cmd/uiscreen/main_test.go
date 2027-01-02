@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/trogon/ui/screen"
-	"github.com/trogonengine/trogon/ui/screen/designer"
+	"github.com/trogonengine/trogon/presentation/ui/screen"
+	"github.com/trogonengine/trogon/presentation/ui/screen/designer"
 )
 
 func write(t *testing.T, dir, name, text string) string {
@@ -108,7 +108,7 @@ func TestSaveDoesNotOverwriteOthers(t *testing.T) {
 
 // The files in the guide are right, with the forms for games.
 func TestGuide(t *testing.T) {
-	guide, err := os.ReadFile("../../ui/docs/SCREENS.md")
+	guide, err := os.ReadFile("../../presentation/ui/docs/SCREENS.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,13 +13,13 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/trogon/agents/agentapi"
-	assetsplugin "github.com/trogonengine/trogon/assets"
-	"github.com/trogonengine/trogon/assets/bake"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/core/store"
+	"github.com/trogonengine/trogon/authoring/agents/agentapi"
+	assetsplugin "github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/content/assets/bake"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
+	"github.com/trogonengine/trogon/foundation/core/store"
 )
 
 var (

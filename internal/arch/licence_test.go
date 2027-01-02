@@ -55,9 +55,9 @@ func TestLicences(t *testing.T) {
 	// after moving the code into the SDK. A second copy in the dependency
 	// graph would mean a consumer still imports a standalone fork.
 	for origin, dir := range map[string]string{
-		orgPath + "audio":    "mixer/drivers",
-		orgPath + "ui":       "ui",
-		orgPath + "ui/style": "ui/style",
+		orgPath + "audio":    "audio/drivers",
+		orgPath + "ui":       "presentation/ui",
+		orgPath + "ui/style": "presentation/ui/style",
 	} {
 		if _, ok := dirs[origin]; ok {
 			t.Fatalf("%s is already bundled in %s", origin, dir)

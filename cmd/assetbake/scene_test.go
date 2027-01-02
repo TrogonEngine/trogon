@@ -15,13 +15,13 @@ import (
 	"strings"
 	"testing"
 
-	runtimeassets "github.com/trogonengine/trogon/assets"
-	"github.com/trogonengine/trogon/assets/bake"
-	"github.com/trogonengine/trogon/assets/bake/glbtest"
-	"github.com/trogonengine/trogon/assets/pak"
-	"github.com/trogonengine/trogon/core/contracts/assets"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/store"
+	runtimeassets "github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/content/assets/bake"
+	"github.com/trogonengine/trogon/content/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/content/assets/pak"
+	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/store"
 )
 
 func TestScenePackage(t *testing.T) {

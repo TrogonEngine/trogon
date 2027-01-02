@@ -6,18 +6,18 @@ import (
 	"testing"
 	"time"
 
-	assetsplugin "github.com/trogonengine/trogon/assets"
-	"github.com/trogonengine/trogon/characters"
-	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/actors/characters"
+	"github.com/trogonengine/trogon/actors/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/audio"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/null"
-	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/worlds/terrain"
+	assetsplugin "github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/environment/worlds/terrain"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/null"
+	"github.com/trogonengine/trogon/graphics/render/scene/scenerender"
 )
 
 // tape is a sound card that the test turns by hand. It starts and ends in

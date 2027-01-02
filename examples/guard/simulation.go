@@ -14,15 +14,15 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/ai/act"
-	"github.com/trogonengine/trogon/ai/behave"
-	"github.com/trogonengine/trogon/ai/sense"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
-	nav "github.com/trogonengine/trogon/navigation"
-	physicsplugin "github.com/trogonengine/trogon/physics"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/physics"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/simulation/ai/act"
+	"github.com/trogonengine/trogon/simulation/ai/behave"
+	"github.com/trogonengine/trogon/simulation/ai/sense"
+	nav "github.com/trogonengine/trogon/simulation/navigation"
+	physicsplugin "github.com/trogonengine/trogon/simulation/physics"
 )
 
 const (

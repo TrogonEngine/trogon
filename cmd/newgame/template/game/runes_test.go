@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mods/manager"
-	modruntime "github.com/trogonengine/trogon/mods/runtime"
+	"github.com/trogonengine/trogon/content/mods/manager"
+	modruntime "github.com/trogonengine/trogon/content/mods/runtime"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 func runesOptions(t *testing.T) manager.Options {

@@ -1,10 +1,10 @@
 package game
 
-import "github.com/trogonengine/trogon/core"
+import "github.com/trogonengine/trogon/foundation/core"
 
 // controls binds the keys and the buttons of a controller. The codes of keys
 // are USB HID usage IDs and those of buttons count by position; both have
-// names in core/contracts/platform. A settings screen can change them: see
+// names in foundation/core/contracts/platform. A settings screen can change them: see
 // "Remap controls" in the guide of core.
 const controls = `{
   "move_axes": [0, 1],

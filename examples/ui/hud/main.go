@@ -29,12 +29,12 @@ import (
 
 	gogpu "github.com/trogonengine/platform"
 
-	"github.com/trogonengine/trogon/ui/app"
-	"github.com/trogonengine/trogon/ui/desktop"
-	"github.com/trogonengine/trogon/ui/glass"
-	"github.com/trogonengine/trogon/ui/hot"
-	"github.com/trogonengine/trogon/ui/screen"
-	"github.com/trogonengine/trogon/ui/screen/game"
+	"github.com/trogonengine/trogon/presentation/ui/app"
+	"github.com/trogonengine/trogon/presentation/ui/desktop"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/glass"
+	"github.com/trogonengine/trogon/presentation/ui/hot"
+	"github.com/trogonengine/trogon/presentation/ui/screen"
+	"github.com/trogonengine/trogon/presentation/ui/screen/game"
 )
 
 //go:embed ui

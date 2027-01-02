@@ -10,15 +10,15 @@ import (
 	"os"
 	"uuid"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/audio"
-	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/headless"
-	"github.com/trogonengine/trogon/mixer"
-	"github.com/trogonengine/trogon/playtest"
-	"github.com/trogonengine/trogon/render/shapes"
+	"github.com/trogonengine/trogon/audio/mixer"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio/audioscan"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
+	"github.com/trogonengine/trogon/testing/headless"
+	"github.com/trogonengine/trogon/testing/playtest"
 )
 
 // Scenario is one run of the example without a window or a sound card.

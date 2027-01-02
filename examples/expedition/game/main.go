@@ -11,12 +11,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/editor/preview"
-	"github.com/trogonengine/trogon/navigation"
-	"github.com/trogonengine/trogon/plugin"
-	"github.com/trogonengine/trogon/plugin/trail"
+	"github.com/trogonengine/trogon/authoring/editor/preview"
+	"github.com/trogonengine/trogon/content/plugin"
+	"github.com/trogonengine/trogon/content/plugin/trail"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/simulation/navigation"
 )
 
 func worker(name string, op uint32, rss uint64) *plugin.Live {

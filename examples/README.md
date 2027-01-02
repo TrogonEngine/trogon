@@ -6,7 +6,7 @@ Browse the [UI gallery](ui/README.md), [mixer examples](mixer/README.md), [playt
 
 ## Run a demo
 
-Run `go run ./examples/viewer` for an interactive radio or pass a GLB path as the first argument. The [scene3d guide](../scene3d/README.md) covers the browser gallery, camera controls, picking and model export.
+Run `go run ./examples/viewer` for an interactive radio or pass a GLB path as the first argument. The [scene3d guide](../graphics/scene3d/README.md) covers the browser gallery, camera controls, picking and model export.
 
 With Go 1.27.1, render a frame on the CPU or open a desktop window.
 

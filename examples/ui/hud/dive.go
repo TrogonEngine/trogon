@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/trogonengine/trogon/ui/screen"
-	"github.com/trogonengine/trogon/ui/state"
+	"github.com/trogonengine/trogon/presentation/ui/screen"
+	"github.com/trogonengine/trogon/presentation/ui/state"
 )
 
 // dive is the game: some numbers that change. The screens know them by the

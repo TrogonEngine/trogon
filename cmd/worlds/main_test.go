@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/environment/worlds"
 )
 
 func TestPreviewAndJSON(t *testing.T) {

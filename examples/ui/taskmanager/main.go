@@ -27,15 +27,15 @@ import (
 	_ "github.com/trogonengine/canvas/gpu" // enable GPU SDF acceleration
 
 	gogpu "github.com/trogonengine/platform"
-	"github.com/trogonengine/trogon/ui/app"
-	"github.com/trogonengine/trogon/ui/core/collapsible"
-	"github.com/trogonengine/trogon/ui/core/linechart"
-	"github.com/trogonengine/trogon/ui/core/progressbar"
-	"github.com/trogonengine/trogon/ui/desktop"
-	"github.com/trogonengine/trogon/ui/primitives"
-	"github.com/trogonengine/trogon/ui/state"
-	"github.com/trogonengine/trogon/ui/theme"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/app"
+	"github.com/trogonengine/trogon/presentation/ui/core/collapsible"
+	"github.com/trogonengine/trogon/presentation/ui/core/linechart"
+	"github.com/trogonengine/trogon/presentation/ui/core/progressbar"
+	"github.com/trogonengine/trogon/presentation/ui/desktop"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/primitives"
+	"github.com/trogonengine/trogon/presentation/ui/state"
+	"github.com/trogonengine/trogon/presentation/ui/theme"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 // --- Color palette (dark theme, inspired by Windows Task Manager) ---

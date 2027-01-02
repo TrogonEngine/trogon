@@ -29,13 +29,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/store"
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/netcode/online"
-	"github.com/trogonengine/trogon/netcode/rollback"
-	"github.com/trogonengine/trogon/netcode/server"
-	"github.com/trogonengine/trogon/netcode/traverse"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/network/netcode/online"
+	"github.com/trogonengine/trogon/network/netcode/rollback"
+	"github.com/trogonengine/trogon/network/netcode/server"
+	"github.com/trogonengine/trogon/network/netcode/transport/traverse"
 )
 
 // Protocol and Match name the game. Clients must use the same.

@@ -37,7 +37,7 @@ were processed. Profiling adds two counters per goroutine and work on each
 heap allocation. Measure release performance with profiling disabled, too.
 
 For CPU training and replacing individual gameplay functions during Play,
-see [Go previews in Studio](../../editor/docs/live-go.md).
+see [Go previews in Studio](../../authoring/editor/docs/live-go.md).
 
 ## What the engine reuses
 
@@ -233,17 +233,17 @@ advances 120 ticks, so use its `ms/tick` metric for individual ticks.
 For a quick exploratory run from the module root use
 
 ```sh
-go test -tags nullbackend -pgo=off ./core/contracts/world ./core/store ./physics/... ./worlds/life
-go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkPropagate' -benchmem -count=3 ./core/store
-go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkMovingParents|BenchmarkFlushChurn|BenchmarkGameTick|BenchmarkRebuild10k|BenchmarkReparentSubtree10k|BenchmarkReorderSubtrees10k)$' -benchtime=500x -benchmem ./core/store
-go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkSimPush$' -benchmem ./editor/studio
-go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkBakerManyOutputs$' -benchmem -count=3 ./assets/bake
-go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkPlayerTick|BenchmarkCharacterCrowd|BenchmarkColliderTick|BenchmarkOverlapBox|BenchmarkOverlapCapsule|BenchmarkBodies)$' -benchmem -count=3 ./physics
-go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkActiveChurn$' -benchtime=300x -benchmem ./physics
-go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkBlendProjected$' -benchmem ./worlds/terrain
-go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkPropFrame|BenchmarkPrepareForest)$' -benchmem ./render
-go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkIdleTownFrame|BenchmarkPartialTownFrame|BenchmarkUnloadedResidents|BenchmarkResidentFrame|BenchmarkDenseColliders|BenchmarkResidentSecond|BenchmarkResidentMixed)$' -benchmem -count=3 ./worlds/life
-go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkReusedLighting|BenchmarkRenderIfChangedIdle)$' -benchmem -count=3 ./render
+go test -tags nullbackend -pgo=off ./foundation/core/contracts/world ./foundation/core/store ./simulation/physics/... ./environment/worlds/life
+go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkPropagate' -benchmem -count=3 ./foundation/core/store
+go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkMovingParents|BenchmarkFlushChurn|BenchmarkGameTick|BenchmarkRebuild10k|BenchmarkReparentSubtree10k|BenchmarkReorderSubtrees10k)$' -benchtime=500x -benchmem ./foundation/core/store
+go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkSimPush$' -benchmem ./authoring/editor/studio
+go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkBakerManyOutputs$' -benchmem -count=3 ./content/assets/bake
+go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkPlayerTick|BenchmarkCharacterCrowd|BenchmarkColliderTick|BenchmarkOverlapBox|BenchmarkOverlapCapsule|BenchmarkBodies)$' -benchmem -count=3 ./simulation/physics
+go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkActiveChurn$' -benchtime=300x -benchmem ./simulation/physics
+go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkBlendProjected$' -benchmem ./environment/worlds/terrain
+go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkPropFrame|BenchmarkPrepareForest)$' -benchmem ./graphics/render
+go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkIdleTownFrame|BenchmarkPartialTownFrame|BenchmarkUnloadedResidents|BenchmarkResidentFrame|BenchmarkDenseColliders|BenchmarkResidentSecond|BenchmarkResidentMixed)$' -benchmem -count=3 ./environment/worlds/life
+go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkReusedLighting|BenchmarkRenderIfChangedIdle)$' -benchmem -count=3 ./graphics/render
 ```
 
 `PropagateRoots` moves 0, 64 or all 4,096 roots per pass.

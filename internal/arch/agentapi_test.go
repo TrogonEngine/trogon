@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	agentapiPkg = "github.com/trogonengine/trogon/agents/agentapi"
+	agentapiPkg = "github.com/trogonengine/trogon/authoring/agents/agentapi"
 	agentapiTag = "agentapi"
 )
 

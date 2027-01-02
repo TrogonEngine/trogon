@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/trogonengine/trogon/diagnostics"
+	"github.com/trogonengine/trogon/foundation/diagnostics"
 )
 
 func gameReports() *diagnostics.Plugin {

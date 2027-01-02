@@ -8,9 +8,9 @@ import (
 	"errors"
 	"io"
 
-	"github.com/trogonengine/trogon/assets/bake"
-	"github.com/trogonengine/trogon/core/contracts/audio"
-	"github.com/trogonengine/trogon/mixer"
+	"github.com/trogonengine/trogon/audio/mixer"
+	"github.com/trogonengine/trogon/content/assets/bake"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
 )
 
 // MaxBytes is the largest file, and MaxSamples the longest sound, that a tool

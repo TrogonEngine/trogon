@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/weather"
-	"github.com/trogonengine/trogon/render/video"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
+	"github.com/trogonengine/trogon/graphics/render/media/video"
 )
 
 // filmLight is the side of the picture that the screen's light sends out.

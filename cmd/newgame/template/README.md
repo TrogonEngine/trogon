@@ -11,7 +11,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mygame .   # one file to gi
 - `game/` holds the rules. It never sees the window, so a test plays the same game.
 - `game/controls.go` binds the keys and the buttons. **E**, **F**, **Q** and **Shift** are the bottom, left and top face buttons and the right trigger.
 - `look.go` has the materials, the sun, the sky and the ground.
-- `scenes/level.scene` is the level. Edit it in Studio, from a checkout of [Trogon](https://github.com/TrogonEngine/trogon): `go run ./editor/cmd/studio -project /path/to/this/project -scene scenes/level.scene`.
+- `scenes/level.scene` is the level. Edit it in Studio, from a checkout of [Trogon](https://github.com/TrogonEngine/trogon): `go run ./authoring/editor/cmd/studio -project /path/to/this/project -scene scenes/level.scene`.
 - `view.go` and `main.go` draw it.
 
 `go.mod` records the SDK version and those of its dependencies.
@@ -39,8 +39,8 @@ player's folder. Without `-save`, progress lasts for one session.
 [game/slot.go](game/slot.go) says what a save holds and names the player's
 folder after the module path. Choose that name before the first release and
 raise `Schema` whenever the contents change. The starter saves no picture: pass
-one in `saves.Meta`. The [guide](https://github.com/TrogonEngine/trogon/blob/main/core/saves/README.md)
-explains slots for a menu, and [cloud saves and achievements](https://github.com/TrogonEngine/trogon/blob/main/core/online/README.md)
+one in `saves.Meta`. The [guide](https://github.com/TrogonEngine/trogon/blob/main/foundation/core/saves/README.md)
+explains slots for a menu, and [cloud saves and achievements](https://github.com/TrogonEngine/trogon/blob/main/foundation/core/online/README.md)
 come on top.
 
 ## Let an agent play
@@ -51,7 +51,7 @@ go run -tags agentapi . -agent /tmp/mygame -no-window   # the rules alone, at fu
 ```
 
 Any MCP client can then look, play and go back to a mark. The
-[guide](https://github.com/TrogonEngine/trogon/blob/main/agents/GUIDE.md#let-an-agent-play-your-game)
+[guide](https://github.com/TrogonEngine/trogon/blob/main/authoring/agents/GUIDE.md#let-an-agent-play-your-game)
 shows how to connect it. [game/agents.go](game/agents.go) says what the agent
 sees: keep it to what your player can see. The agent can save
 a good run in `game/testdata/plays`, and `go test ./game` then plays it again
@@ -84,7 +84,7 @@ go run ./cmd/cubeplayer
 ```
 
 On Windows build `mygame.exe` and use `.\mygame.exe` in PowerShell.
-For `go run .`, pass `-mods-dir ./mods` since Go runs a temporary binary.
+For `go run .`, pass `-mods-dir ./content/mods` since Go runs a temporary binary.
 A writable custom directory also works when the executable folder is read-only.
 
 **F1** opens and closes the manager. Click a row and its action or use

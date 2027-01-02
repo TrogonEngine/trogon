@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/characters/appearance"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/actors/characters/appearance"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render"
 )
 
 // A rectangular softbox crosses the cornea and the waterline. Compare

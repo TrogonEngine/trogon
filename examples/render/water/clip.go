@@ -8,8 +8,8 @@ import (
 	"os"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/weather"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
 )
 
 var clipFile = flag.String("clip", "", "a gfx.VolumeClip for scene 04-volumes, such as a baked .vdb; a fireball by default")

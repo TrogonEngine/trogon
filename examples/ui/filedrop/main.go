@@ -27,15 +27,15 @@ import (
 	_ "github.com/trogonengine/canvas/gpu" // enable GPU SDF acceleration
 
 	gogpu "github.com/trogonengine/platform"
-	"github.com/trogonengine/trogon/ui/app"
-	"github.com/trogonengine/trogon/ui/core/button"
-	"github.com/trogonengine/trogon/ui/desktop"
-	"github.com/trogonengine/trogon/ui/dnd"
-	"github.com/trogonengine/trogon/ui/geometry"
-	"github.com/trogonengine/trogon/ui/primitives"
-	"github.com/trogonengine/trogon/ui/state"
-	"github.com/trogonengine/trogon/ui/theme/material3"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/app"
+	"github.com/trogonengine/trogon/presentation/ui/core/button"
+	"github.com/trogonengine/trogon/presentation/ui/desktop"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/primitives"
+	"github.com/trogonengine/trogon/presentation/ui/geometry"
+	"github.com/trogonengine/trogon/presentation/ui/input/dnd"
+	"github.com/trogonengine/trogon/presentation/ui/state"
+	"github.com/trogonengine/trogon/presentation/ui/theme/material3"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 func main() {

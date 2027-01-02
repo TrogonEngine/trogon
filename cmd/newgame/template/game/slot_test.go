@@ -10,13 +10,13 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/agents/plays"
+	"github.com/trogonengine/trogon/authoring/agents/plays"
 	"github.com/trogonengine/trogon/cmd/newgame/template/scenes"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/saves"
-	"github.com/trogonengine/trogon/mods/manager"
-	modruntime "github.com/trogonengine/trogon/mods/runtime"
+	"github.com/trogonengine/trogon/content/mods/manager"
+	modruntime "github.com/trogonengine/trogon/content/mods/runtime"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/foundation/core/saves"
 )
 
 // simulation returns the game without a window, with its saves in dir.

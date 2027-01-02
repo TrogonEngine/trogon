@@ -3,9 +3,9 @@
 package main
 
 import (
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/weather"
-	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
+	"github.com/trogonengine/trogon/graphics/render"
 )
 
 // basin is the inside of a stone trough that stands on the ground.

@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/navigation"
-	"github.com/trogonengine/trogon/plugin"
+	"github.com/trogonengine/trogon/content/plugin"
+	"github.com/trogonengine/trogon/simulation/navigation"
 )
 
 const (

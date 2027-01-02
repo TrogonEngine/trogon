@@ -5,7 +5,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/graphics/render"
 )
 
 // AntiAliasing binds the scene filter applied before HUD composition.

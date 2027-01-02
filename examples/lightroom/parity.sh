@@ -16,7 +16,7 @@ python3 -B packaging/desktop.py verify "$out/game.zip"
 unzip -q "$out/game.zip" -d "$out/unpacked"
 cmp "$out/assets/room.pak" "$out/unpacked/assets/room.pak"
 (cd "$out/unpacked" && ./game -capture ../release)
-TROGON_LIGHTROOM_CAPTURE="$out" go test -count=1 -run '^TestLightRoomPreview$' -v ./editor/internal/gamepreview
+TROGON_LIGHTROOM_CAPTURE="$out" go test -count=1 -run '^TestLightRoomPreview$' -v ./authoring/editor/internal/gamepreview
 cd "$out"
 for name in frame-{00..03}.png; do
  cmp "sdk/$name" "studio/$name"

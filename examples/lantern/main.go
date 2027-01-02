@@ -14,13 +14,13 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/trogonengine/trogon/agents/attach"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/saves"
+	"github.com/trogonengine/trogon/authoring/agents/attach"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/wgpu"
-	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/saves"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
+	"github.com/trogonengine/trogon/graphics/render/window"
 )
 
 func main() {

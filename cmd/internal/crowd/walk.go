@@ -4,9 +4,9 @@ import (
 	"math"
 
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/exact"
-	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/exact"
+	nav "github.com/trogonengine/trogon/simulation/navigation"
 )
 
 // Walker is the body of somebody who walks: what its pose follows from, on

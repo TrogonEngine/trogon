@@ -1,4 +1,4 @@
-#[path = "../../../plugin/rust/trogon.rs"]
+#[path = "../../../content/plugin/rust/trogon.rs"]
 mod trogon;
 
 use std::collections::HashMap;

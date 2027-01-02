@@ -11,9 +11,9 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/netcode/directory"
-	"github.com/trogonengine/trogon/netcode/server"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/network/netcode/server"
+	"github.com/trogonengine/trogon/network/netcode/services/directory"
 )
 
 type listingFlags struct {

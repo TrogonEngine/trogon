@@ -1,8 +1,8 @@
 package session
 
 import (
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 type Session struct {

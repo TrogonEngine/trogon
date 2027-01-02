@@ -5,7 +5,7 @@ import (
 	"image/color"
 	"math"
 
-	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
 )
 
 // The pictures, in the order of the sheet.

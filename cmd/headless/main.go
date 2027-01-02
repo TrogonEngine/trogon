@@ -21,8 +21,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/headless"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/testing/headless"
 )
 
 func main() {

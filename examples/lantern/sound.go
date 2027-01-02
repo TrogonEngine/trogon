@@ -3,10 +3,10 @@ package main
 import (
 	"math"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/audio/mixer"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
-	"github.com/trogonengine/trogon/mixer"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio"
 )
 
 const rate = 48000

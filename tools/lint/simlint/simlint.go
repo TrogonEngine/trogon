@@ -30,11 +30,11 @@
 //   - channel operations: send, receive, select, range over a channel,
 //     close, and len or cap of a channel;
 //   - the simd package (an import in a marked package, any use in a
-//     FixedUpdate system) and the vector tier of core/vec: an exported
-//     function of core/vec whose name does not end in "Scalar";
+//     FixedUpdate system) and the vector tier of foundation/core/vec: an exported
+//     function of foundation/core/vec whose name does not end in "Scalar";
 //   - reads of render or UI state: anything from plugins/render, plugins/ui,
 //     plugins/window or editor (an import in a marked package, any use in a
-//     FixedUpdate system), except render/camera, whose arithmetic is the
+//     FixedUpdate system), except graphics/render/scene/camera, whose arithmetic is the
 //     same on every processor; anything from contracts/gfx or contracts/ui
 //     except components of the world (a type T with a constant TComponentID,
 //     such as gfx.SceneLight) and the interpolation state simulation-driven
@@ -92,15 +92,15 @@ const (
 var presentationPkgs = []string{
 	gfxPkg,
 	corePkg + "/contracts/ui",
-	check.Engine + "render",
-	check.Engine + "editor",
-	check.Engine + "agents/proposal",
-	check.Engine + "playtest/experiment",
+	check.Engine + "graphics/render",
+	check.Engine + "authoring/editor",
+	check.Engine + "authoring/agents/proposal",
+	check.Engine + "testing/playtest/experiment",
 }
 
 // cameraPkg lies among the presentation packages, but it is made for
 // simulations that move their camera.
-const cameraPkg = check.Engine + "render/camera"
+const cameraPkg = check.Engine + "graphics/render/scene/camera"
 
 const gfxPkg = corePkg + "/contracts/gfx"
 

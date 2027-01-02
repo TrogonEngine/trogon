@@ -10,7 +10,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/trogonengine/trogon/editor/placement"
+	"github.com/trogonengine/trogon/authoring/editor/design/placement"
 )
 
 func run(args []string, out io.Writer) error {

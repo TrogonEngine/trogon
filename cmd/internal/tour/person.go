@@ -7,17 +7,17 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/exact"
-	nav "github.com/trogonengine/trogon/navigation"
-	"github.com/trogonengine/trogon/procedural"
-	"github.com/trogonengine/trogon/render/shapes"
-	"github.com/trogonengine/trogon/render/testscene"
-	"github.com/trogonengine/trogon/worlds"
-	"github.com/trogonengine/trogon/worlds/terrain"
+	"github.com/trogonengine/trogon/environment/procedural"
+	"github.com/trogonengine/trogon/environment/worlds"
+	"github.com/trogonengine/trogon/environment/worlds/terrain"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/physics"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/exact"
+	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
+	"github.com/trogonengine/trogon/graphics/render/testscene"
+	nav "github.com/trogonengine/trogon/simulation/navigation"
 )
 
 const (

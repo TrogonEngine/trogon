@@ -5,10 +5,10 @@ import (
 	"log/slog"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/mods/encounters"
-	"github.com/trogonengine/trogon/mods/quests"
-	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/content/mods/gameplay/encounters"
+	"github.com/trogonengine/trogon/content/mods/gameplay/quests"
+	"github.com/trogonengine/trogon/content/mods/records"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 const maxCasts = 16

@@ -21,13 +21,13 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/scene2d"
-	"github.com/trogonengine/trogon/render/wgpu"
-	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
+	"github.com/trogonengine/trogon/graphics/render/scene/scene2d"
+	"github.com/trogonengine/trogon/graphics/render/window"
 )
 
 // gogpu runs its loop on the main OS thread; macOS requires it.

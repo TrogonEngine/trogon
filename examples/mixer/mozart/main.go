@@ -12,7 +12,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/trogonengine/trogon/mixer/drivers"
+	"github.com/trogonengine/trogon/audio/drivers"
 )
 
 const (

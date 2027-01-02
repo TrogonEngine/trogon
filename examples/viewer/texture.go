@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/trogon/scene3d"
+	"github.com/trogonengine/trogon/graphics/scene3d"
 )
 
 type textureSpec struct {

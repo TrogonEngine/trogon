@@ -51,28 +51,28 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/assets"
-	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/actors/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/cmd/internal/walk"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/store"
-	diag "github.com/trogonengine/trogon/diagnostics"
+	"github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/environment/worlds"
+	"github.com/trogonengine/trogon/environment/worlds/terrain"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/store"
+	diag "github.com/trogonengine/trogon/foundation/diagnostics"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
+	"github.com/trogonengine/trogon/graphics/render/scene/scenerender"
+	"github.com/trogonengine/trogon/graphics/render/touchpad"
+	"github.com/trogonengine/trogon/graphics/render/window"
 	"github.com/trogonengine/trogon/internal/renderflags"
-	"github.com/trogonengine/trogon/physics"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/render/touchpad"
-	"github.com/trogonengine/trogon/render/wgpu"
-	"github.com/trogonengine/trogon/render/window"
-	"github.com/trogonengine/trogon/worlds"
-	"github.com/trogonengine/trogon/worlds/terrain"
+	"github.com/trogonengine/trogon/simulation/physics"
 )
 
-// soundLatency is the 100 ms that mixer/gogpu opens the device with, less
+// soundLatency is the 100 ms that audio/mixer/gogpu opens the device with, less
 // about two frames until a picture is on the screen. Recorded from the window
 // and a virtual device, the lips came about 40 ms after the sound; a real
 // device and a screen have delays of their own, which nobody has measured.

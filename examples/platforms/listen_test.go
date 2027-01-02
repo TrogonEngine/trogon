@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
-	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/foundation/core/contracts/audio/audioscan"
+	"github.com/trogonengine/trogon/graphics/render/testscene"
 )
 
 const arrivals = "testdata/scenarios/arrivals.json"

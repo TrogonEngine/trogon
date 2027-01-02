@@ -18,17 +18,17 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/cmd/internal/tour"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/core/exact"
-	"github.com/trogonengine/trogon/netcode"
-	"github.com/trogonengine/trogon/netcode/online"
-	"github.com/trogonengine/trogon/netcode/rollback"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/scenerender"
-	"github.com/trogonengine/trogon/worlds/terrain"
+	"github.com/trogonengine/trogon/environment/worlds/terrain"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/foundation/core/contracts/physics"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core/exact"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/scene/scenerender"
+	"github.com/trogonengine/trogon/network/netcode"
+	"github.com/trogonengine/trogon/network/netcode/online"
+	"github.com/trogonengine/trogon/network/netcode/rollback"
 )
 
 // WorldName is the play world the game creates and runs in.

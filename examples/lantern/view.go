@@ -7,13 +7,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
-	"github.com/trogonengine/trogon/render"
-	"github.com/trogonengine/trogon/render/scene2d"
-	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render"
+	"github.com/trogonengine/trogon/graphics/render/scene/scene2d"
+	"github.com/trogonengine/trogon/graphics/render/window"
 )
 
 // rowsShown is how much of a level is in view from top to bottom, in cells.

@@ -10,9 +10,9 @@ if [ "${WEBGPU:-0}" = 1 ]; then
     "$go_bin" build -trimpath -ldflags="-s -w" -tags=scene3d_webgpu -o "$out/webgpu.wasm" ./examples/viewer
     gzip -9 -n -c "$out/webgpu.wasm" > "$out/webgpu.wasm.gz"
 fi
-cp "$("$go_bin" env GOROOT)/lib/wasm/wasm_exec.js" examples/viewer/index.html scene3d/webxr.js examples/viewer/gallery.js examples/viewer/trogon.d.ts examples/viewer/TrogonViewer.tsx "$out/"
+cp "$("$go_bin" env GOROOT)/lib/wasm/wasm_exec.js" examples/viewer/index.html graphics/scene3d/webxr.js examples/viewer/gallery.js examples/viewer/trogon.d.ts examples/viewer/TrogonViewer.tsx "$out/"
 gzip -9 -n -c "$out/viewer.wasm" >"$out/viewer.wasm.gz"
-cat text/fonts/OFL.txt assets/bake/codecs/README.md assets/bake/codecs/LICENSE-Apache-2.0 assets/bake/codecs/LICENSE-meshoptimizer.md assets/bake/codecs/LICENSE-avif assets/bake/codecs/LICENSE-ufbx assets/bake/codecs/LICENSE-wasi >"$out/decoder-notices.txt"
+cat presentation/text/fonts/OFL.txt content/assets/bake/codecs/README.md content/assets/bake/codecs/LICENSE-Apache-2.0 content/assets/bake/codecs/LICENSE-meshoptimizer.md content/assets/bake/codecs/LICENSE-avif content/assets/bake/codecs/LICENSE-ufbx content/assets/bake/codecs/LICENSE-wasi >"$out/decoder-notices.txt"
 wc -c "$out/viewer.wasm" "$out/viewer.wasm.gz"
 # Keep the static site and a self-contained copy for opening from disk.
 {

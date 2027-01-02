@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
 )
 
 // leg holds keys for a number of ticks.

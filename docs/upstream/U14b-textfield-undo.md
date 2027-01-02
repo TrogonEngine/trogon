@@ -1,6 +1,6 @@
 # Undo inside a focused text field (U14b, local carry)
 
-TrogonEngine/ui carries this change (18c8d5e). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../guides/modules.md#fork-dependencies).
+TrogonEngine/ui carries this change (18c8d5e). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./presentation/ui` checkout in `go.work` takes precedence. See [fork dependencies](../guides/modules.md#fork-dependencies).
 
 ## Problem
 

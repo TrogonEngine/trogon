@@ -33,10 +33,10 @@ import (
 	gg "github.com/trogonengine/canvas"
 	"github.com/trogonengine/canvas/integration/ggcanvas"
 	gogpu "github.com/trogonengine/platform"
-	"github.com/trogonengine/trogon/ui/offscreen"
-	"github.com/trogonengine/trogon/ui/primitives"
-	"github.com/trogonengine/trogon/ui/theme/material3"
-	"github.com/trogonengine/trogon/ui/widget"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/primitives"
+	"github.com/trogonengine/trogon/presentation/ui/offscreen"
+	"github.com/trogonengine/trogon/presentation/ui/theme/material3"
+	"github.com/trogonengine/trogon/presentation/ui/widget"
 )
 
 // Frame carries a rendered module image to the compositor.
@@ -332,6 +332,6 @@ func notificationModule(ctx context.Context, out chan<- Frame) {
 // so modules can run on headless machines or containers.
 //
 // See also:
-//   - github.com/trogonengine/trogon/ui/offscreen — headless widget rendering
-//   - github.com/trogonengine/trogon/ui/theme/material3 — M3 theme for styled modules
+//   - github.com/trogonengine/trogon/presentation/ui/offscreen — headless widget rendering
+//   - github.com/trogonengine/trogon/presentation/ui/theme/material3 — M3 theme for styled modules
 //   - GitHub issue #75 — Magic Mirror modular compositor request

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/trogon/ui/hot"
+	"github.com/trogonengine/trogon/presentation/ui/hot"
 )
 
 const (

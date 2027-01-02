@@ -37,13 +37,13 @@ jobs:
       - name: Build Trogon Go from pinned source
         uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
       - name: Replay scenarios and enforce simulation time and heap budgets
-        run: go test -count=1 -v -tags=agentapi -run '^Test(AgentRegression.*|AgentPlaytest(Scenario|MCP|Command)|LiveScenario.*|FrameComparison|AttachBeforeGameStarts|StandaloneCheckpoint.*)$' ./editor/cmd/studio ./editor/studio ./agents/cmd/mcp-bridge ./editor/starter
+        run: go test -count=1 -v -tags=agentapi -run '^Test(AgentRegression.*|AgentPlaytest(Scenario|MCP|Command)|LiveScenario.*|FrameComparison|AttachBeforeGameStarts|StandaloneCheckpoint.*)$' ./authoring/editor/cmd/studio ./authoring/editor/studio ./authoring/agents/cmd/mcp-bridge ./authoring/editor/starter
       - name: Check input validation and frame transport
-        run: go test -count=1 ./playtest/scenario ./agents/plays ./editor/internal/framepipe
+        run: go test -count=1 ./testing/playtest/scenario ./authoring/agents/plays ./authoring/editor/internal/framepipe
       - name: Check live step measurements and agent contracts
-        run: go test -count=1 -tags=agentapi -run '^Test(ApplyGravity|StepCostsExcludeStartupAndOtherActions|PlayCostPerRequest|APIReferenceCurrent|APISurface)$' ./editor/map2d ./editor/internal/runtimeplay ./agents/agentapi ./core/contracts/agent
+        run: go test -count=1 -tags=agentapi -run '^Test(ApplyGravity|StepCostsExcludeStartupAndOtherActions|PlayCostPerRequest|APIReferenceCurrent|APISurface)$' ./authoring/editor/design/map2d ./authoring/editor/internal/runtimeplay ./authoring/agents/agentapi ./foundation/core/contracts/agent
       - name: Rebuild the preview and recover missing Go packages
-        run: go test -count=1 -v -run '^Test(PreviewStateHandoff|NeverResolvedLocalImports|ResolveMissingUsesExactLocalPaths|WorkerRecoversNeverResolvedHelper|LiveEmbeddedAssets)$' ./editor/internal/gamepreview
+        run: go test -count=1 -v -run '^Test(PreviewStateHandoff|NeverResolvedLocalImports|ResolveMissingUsesExactLocalPaths|WorkerRecoversNeverResolvedHelper|LiveEmbeddedAssets)$' ./authoring/editor/internal/gamepreview
 
   graphics:
     if: github.event_name == 'workflow_dispatch' && inputs.gpu != 'none' && github.ref_name == github.event.repository.default_branch

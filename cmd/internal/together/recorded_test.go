@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/cmd/internal/together"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/contracts/world"
-	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/foundation/core/contracts/world"
+	"github.com/trogonengine/trogon/network/netcode"
 )
 
 var update = flag.Bool("update", false, "record testdata/session.bin again, after a change that is meant to change the simulation")

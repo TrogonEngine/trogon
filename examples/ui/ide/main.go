@@ -18,17 +18,17 @@ import (
 
 	"github.com/gogpu/gpucontext"
 	gogpu "github.com/trogonengine/platform"
-	"github.com/trogonengine/trogon/ui/app"
-	"github.com/trogonengine/trogon/ui/core/splitview"
-	"github.com/trogonengine/trogon/ui/core/stripe"
-	"github.com/trogonengine/trogon/ui/core/tabview"
-	"github.com/trogonengine/trogon/ui/core/titlebar"
-	"github.com/trogonengine/trogon/ui/core/toolbar"
-	"github.com/trogonengine/trogon/ui/core/treeview"
-	"github.com/trogonengine/trogon/ui/desktop"
-	"github.com/trogonengine/trogon/ui/icon"
-	"github.com/trogonengine/trogon/ui/primitives"
-	"github.com/trogonengine/trogon/ui/theme/devtools"
+	"github.com/trogonengine/trogon/presentation/ui/app"
+	"github.com/trogonengine/trogon/presentation/ui/core/splitview"
+	"github.com/trogonengine/trogon/presentation/ui/core/stripe"
+	"github.com/trogonengine/trogon/presentation/ui/core/tabview"
+	"github.com/trogonengine/trogon/presentation/ui/core/titlebar"
+	"github.com/trogonengine/trogon/presentation/ui/core/toolbar"
+	"github.com/trogonengine/trogon/presentation/ui/core/treeview"
+	"github.com/trogonengine/trogon/presentation/ui/desktop"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/icon"
+	"github.com/trogonengine/trogon/presentation/ui/drawing/primitives"
+	"github.com/trogonengine/trogon/presentation/ui/theme/devtools"
 )
 
 func main() {
@@ -330,7 +330,7 @@ func buildEditorTabs(cs devtools.ColorScheme, p devtools.Painters) *tabview.Widg
 		codeLine(cs, ""),
 		codeLine(cs, "require ("),
 		codeLineSecondary(cs, "    github.com/trogonengine/canvas v0.37.4"),
-		codeLineSecondary(cs, "    github.com/trogonengine/trogon/ui v0.1.3"),
+		codeLineSecondary(cs, "    github.com/trogonengine/trogon/presentation/ui v0.1.3"),
 		codeLine(cs, ")"),
 	).Padding(12).Gap(2).Background(cs.Background)
 

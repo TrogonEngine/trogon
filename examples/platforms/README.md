@@ -27,7 +27,7 @@ To check the sound without a sound card, run a [scenario](testdata/scenarios/arr
 go run ./examples/platforms -listen examples/platforms/testdata/scenarios/arrivals.json
 ```
 
-[Sounds](sound.go) plays a clip at each arrival and [listen.go](listen.go) records it. The scenario allows six voices, too few for the eight sounds at tick 90. The report shows which arrivals lost their voice, which were masked, and a chime that is heard 418 ms late because it had to wait for a free voice. Agents get the same report from [`audio.listen`](../../agents/GUIDE.md#check-the-sound-of-a-game).
+[Sounds](sound.go) plays a clip at each arrival and [listen.go](listen.go) records it. The scenario allows six voices, too few for the eight sounds at tick 90. The report shows which arrivals lost their voice, which were masked, and a chime that is heard 418 ms late because it had to wait for a free voice. Agents get the same report from [`audio.listen`](../../authoring/agents/GUIDE.md#check-the-sound-of-a-game).
 
 What to copy into a game:
 

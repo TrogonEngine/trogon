@@ -4,7 +4,7 @@ On Linux, start Studio from the root of this repository and press F5. The first 
 
 ```sh
 export CGO_ENABLED=0 TROGON_EXPEDITION="$PWD/examples/expedition"
-go run ./editor/cmd/studio -project editor/examples/minimal -preview examples/expedition/game -preview-memory 2147483648
+go run ./authoring/editor/cmd/studio -project authoring/editor/examples/minimal -preview examples/expedition/game -preview-memory 2147483648
 ```
 
 Studio watches the files in this folder. Save a change while the game runs to see it. Undo your experiments with `git restore examples/expedition`.
@@ -17,4 +17,4 @@ Click an open tile to dispatch the courier. Space pauses travel, N generates ano
 
 The game holds the last accepted board, position and route. A forest replacement must produce valid tiles and a complete route using the active scout. A scout replacement must return a legal route on the current board. A failed build or rejected reply leaves the active worker in place. If the scout exits, the courier can still finish its route. New routes require a healthy scout. If the forest exits, the current map remains playable.
 
-[The service contracts](../../plugin/trail/trail.go) use ordinary Go process plugins. The game calls them between frames on demand. A slow worker can delay a request until its timeout. Use trusted sources only. The launcher requires Linux with procfs and prlimit for the configured limits.
+[The service contracts](../../content/plugin/trail/trail.go) use ordinary Go process plugins. The game calls them between frames on demand. A slow worker can delay a request until its timeout. Use trusted sources only. The launcher requires Linux with procfs and prlimit for the configured limits.
