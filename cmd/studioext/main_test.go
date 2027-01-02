@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/authoring/agents/attach"
-	"github.com/trogonengine/trogon/authoring/editor/studioext"
+	"github.com/trogonengine/trogon/tools/agents/attach"
+	"github.com/trogonengine/trogon/tools/editor/studioext"
 )
 
 func TestExtensionDistribution(t *testing.T) {

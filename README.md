@@ -56,7 +56,7 @@ The [folder guide](docs/guides/conventions.md) explains how to choose a package.
 | `presentation/` | [motion](presentation/motion), [text](presentation/text), [ui](presentation/ui) | Motion graphics, typography, widgets and screen files |
 | `audio/` | [mixer](audio/mixer), [audio3d](audio/audio3d), [drivers](audio/drivers) | Mixing, spatial sound and device I/O |
 | `network/` | [netcode](network/netcode), [steam](network/steam) | Network sessions and Steam services |
-| `authoring/` | [agents](authoring/agents), [editor](authoring/editor) | Automation, agent tools and Studio |
+| `tools/` | [agents](tools/agents), [editor](tools/editor) | Automation, agent tools and Studio |
 | `testing/` | [headless](testing/headless), [playtest](testing/playtest), [trogontest](testing/trogontest) | Headless execution, scenarios and Go test helpers |
 
 Run [commands](cmd) and [examples](examples/README.md) from the SDK root. See [tools](tools) for checks, [packaging](packaging) for releases and [docs](docs) for guides and design records.

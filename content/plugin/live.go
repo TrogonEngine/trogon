@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview/control"
-	"github.com/trogonengine/trogon/authoring/editor/preview/gotool"
 	"github.com/trogonengine/trogon/content/assets"
 	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/tools/editor/preview/control"
+	"github.com/trogonengine/trogon/tools/editor/preview/gotool"
 )
 
 // LiveStatus describes the last build. Generation counts accepted replacements.

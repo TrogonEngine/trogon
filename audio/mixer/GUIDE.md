@@ -62,7 +62,7 @@ Voices, ticks and clips come from the mixer and are exact. Masking is an estimat
 
 Two runs give the same report when the game is deterministic and its clips are in memory. Streams load in the background, so a report with streams says that runs can differ. Recording does not change the mix.
 
-`audioscan.ScanClip` measures a single clip with the same code. The [platforms example](../../examples/platforms/README.md) shows a whole game, and [agents](../../authoring/agents/GUIDE.md#check-the-sound-of-a-game) can ask for the same report.
+`audioscan.ScanClip` measures a single clip with the same code. The [platforms example](../../examples/platforms/README.md) shows a whole game, and [agents](../../tools/agents/GUIDE.md#check-the-sound-of-a-game) can ask for the same report.
 
 ## Test
 

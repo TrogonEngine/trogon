@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/authoring/agents/plays"
 	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
 	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/tools/agents/plays"
 )
 
 // TestPlays plays the runs that an agent saved. If the rules changed on

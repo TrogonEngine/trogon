@@ -61,10 +61,10 @@ bad() { echo "FAILED: $*"; fail=1; }
 agentapi=(-tags agentapi)
 
 module=github.com/trogonengine/trogon
-folders='authoring/agents|simulation/ai|actors/animation|content/assets|actors/characters|foundation/core|foundation/diagnostics|graphics/effects|audio/mixer|content/mods|simulation/navigation|simulation/physics|testing/playtest|environment/procedural|presentation/text|presentation/ui|environment/worlds|audio/audio3d|audio/drivers'
+folders='tools/agents|simulation/ai|actors/animation|content/assets|actors/characters|foundation/core|foundation/diagnostics|graphics/effects|audio/mixer|content/mods|simulation/navigation|simulation/physics|testing/playtest|environment/procedural|presentation/text|presentation/ui|environment/worlds|audio/audio3d|audio/drivers'
 # These folders never ran the project lints in their own repositories and
 # still have findings. Take a folder off the list once it is clean.
-unlinted='actors/animation|content/assets|cmd/assetlink|authoring/editor|examples/render|simulation/navigation|simulation/physics|graphics/render'
+unlinted='actors/animation|content/assets|cmd/assetlink|tools/editor|examples/render|simulation/navigation|simulation/physics|graphics/render'
 go list ./... > "$tmp/packages" || { echo "FAILED: go list" >&2; exit 1; }
 # packages PATTERN: the packages below the folders PATTERN names.
 packages() { grep -E "^$module/($1)(/|\$)" "$tmp/packages"; }
@@ -133,13 +133,13 @@ static() {
 	# lay them out differently. The editor's own tests check those.
 	step scenefmt
 	local scenes
-	mapfile -d '' scenes < <(git ls-files -z -co --exclude-standard -- '*.scene' '*.prefab' ':(exclude,glob)**/testdata/**' ':(exclude)authoring/editor/workspace/project/template' ':(exclude)authoring/editor/examples')
-	scenes+=(authoring/editor/examples/minimal/scenes/marker.scene)
+	mapfile -d '' scenes < <(git ls-files -z -co --exclude-standard -- '*.scene' '*.prefab' ':(exclude,glob)**/testdata/**' ':(exclude)tools/editor/workspace/project/template' ':(exclude)tools/editor/examples')
+	scenes+=(tools/editor/examples/minimal/scenes/marker.scene)
 	go run ./cmd/scenefmt -check "${scenes[@]}" || bad scenefmt
 
 	# Check the demo's sidecars and all repository paths for collisions.
 	step assetcheck
-	go run ./tools/assetcheck -git authoring/editor/examples/minimal/scenes || bad assetcheck
+	go run ./tools/assetcheck -git tools/editor/examples/minimal/scenes || bad assetcheck
 }
 
 cross-build() {
@@ -160,7 +160,7 @@ test() {
 
 test-editor() {
 	step test-editor
-	CGO_ENABLED=0 go test "${flags[@]}" ./authoring/editor/... || bad test-editor
+	CGO_ENABLED=0 go test "${flags[@]}" ./tools/editor/... || bad test-editor
 }
 
 # Keep the DXIL variants distributed across every shard, with a separate
@@ -211,19 +211,19 @@ test-render() {
 agenttests() {
 	local cgo=$1
 	shift
-	CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" "${flags[@]}" ./authoring/agents/... &&
+	CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" "${flags[@]}" ./tools/agents/... &&
 		CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" "${flags[@]}" -run '^TestAgent' ./cmd/internal/integration ./testing/headless
 }
 
 test-sdk() {
 	step minimal-project
-	CGO_ENABLED=0 go run ./authoring/editor/examples/minimal -project authoring/editor/examples/minimal || bad "minimal project"
+	CGO_ENABLED=0 go run ./tools/editor/examples/minimal -project tools/editor/examples/minimal || bad "minimal project"
 	CGO_ENABLED=0 go run -tags nullbackend ./cmd/headless -backend null -out "$tmp/cubes.png" || bad "headless nullbackend"
 
 	# The static group tests the root package and internal/arch.
 	step test-sdk
 	local pkgs
-	mapfile -t pkgs < <(grep -vE "^$module(/($folders|authoring/editor|graphics/render|internal/arch)(/.*)?)?\$" "$tmp/packages")
+	mapfile -t pkgs < <(grep -vE "^$module(/($folders|tools/editor|graphics/render|internal/arch)(/.*)?)?\$" "$tmp/packages")
 	CGO_ENABLED=0 go test "${flags[@]}" "${pkgs[@]}" || bad test-sdk
 
 	step test-agentapi

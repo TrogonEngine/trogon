@@ -204,7 +204,7 @@ func checkDenylist(pkgs []depPackage) []string {
 // mainPackages returns the import paths of the main packages under cmd/.
 func mainPackages(t *testing.T) []string {
 	t.Helper()
-	out := goCommand(t, nil, "list", "-f", `{{if eq .Name "main"}}{{.ImportPath}}{{end}}`, "./cmd/...", "./authoring/agents/cmd/...", "./authoring/editor/cmd/...")
+	out := goCommand(t, nil, "list", "-f", `{{if eq .Name "main"}}{{.ImportPath}}{{end}}`, "./cmd/...", "./tools/agents/cmd/...", "./tools/editor/cmd/...")
 	return strings.Fields(string(out))
 }
 

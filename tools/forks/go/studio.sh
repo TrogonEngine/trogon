@@ -22,9 +22,9 @@ cd "$repo"
 "$compiler" build -o "$dest/calibrate" "$here/testdata/calibrate.go"
 "$dest/calibrate" > "$dest/measurements.json"
 flags=(-tags=agentapi,trogonheap)
-"$compiler" test "${flags[@]}" -short ./foundation/diagnostics/sceneprofile ./authoring/editor/internal/runtimeplay
-"$compiler" test "${flags[@]}" -short -run 'TestObjectProfiler|TestProfileByteCounters' ./authoring/editor/studio
+"$compiler" test "${flags[@]}" -short ./foundation/diagnostics/sceneprofile ./tools/editor/internal/runtimeplay
+"$compiler" test "${flags[@]}" -short -run 'TestObjectProfiler|TestProfileByteCounters' ./tools/editor/studio
 "$compiler" build "${flags[@]}" -o "$dest/trogon-player" "$here/testdata/player.go"
-"$compiler" build "${flags[@]}" -o "$dest/mcp-bridge" ./authoring/agents/cmd/mcp-bridge
-"$compiler" build "${flags[@]}" -o "$dest/trogon-studio" ./authoring/editor/cmd/studio
+"$compiler" build "${flags[@]}" -o "$dest/mcp-bridge" ./tools/agents/cmd/mcp-bridge
+"$compiler" build "${flags[@]}" -o "$dest/trogon-studio" ./tools/editor/cmd/studio
 printf 'Studio, player, MCP bridge and calibration results in %s\n' "$dest"

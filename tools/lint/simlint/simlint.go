@@ -93,8 +93,8 @@ var presentationPkgs = []string{
 	gfxPkg,
 	corePkg + "/contracts/ui",
 	check.Engine + "graphics/render",
-	check.Engine + "authoring/editor",
-	check.Engine + "authoring/agents/proposal",
+	check.Engine + "tools/editor",
+	check.Engine + "tools/agents/proposal",
 	check.Engine + "testing/playtest/experiment",
 }
 

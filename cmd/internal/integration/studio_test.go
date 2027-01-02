@@ -3,8 +3,8 @@ package integration_test
 import (
 	"testing"
 
-	editorui "github.com/trogonengine/trogon/authoring/editor/ui"
 	"github.com/trogonengine/trogon/foundation/core/contracts/ui"
+	editorui "github.com/trogonengine/trogon/tools/editor/ui"
 )
 
 // TestStudioAction checks the installed editor against SDK hit geometry.

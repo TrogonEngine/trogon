@@ -99,7 +99,7 @@ Scene snapshots report decimal MB alongside byte counts. One byte equals 0.00000
 
 To compare two points in one scene, keep `before := sceneprofile.Capture(store, registry).Baseline()`. Later, call `now := sceneprofile.Capture(store, registry)` and `changes := now.Compare(before)` before sorting or filtering. Sum `ExclusiveChange` across all current rows, subtract `changes.RemovedRAM` and add `changes.SharedChange` to obtain the scene delta. Each object's `RAMChange` describes its own full references. Discard the baseline when reloading or rewinding. It retains IDs and counts only.
 
-Games built with `authoring/editor/starter` accept `-diagnose` to log changes and save hitch reports locally. The built-in provider uses the project's FPS cap or 60 FPS and warns above 512 MiB of live Go heap. Sharing with `-agent` alone exposes in-memory diagnostics without enabling file reports. A custom statistics provider keeps its own settings.
+Games built with `tools/editor/starter` accept `-diagnose` to log changes and save hitch reports locally. The built-in provider uses the project's FPS cap or 60 FPS and warns above 512 MiB of live Go heap. Sharing with `-agent` alone exposes in-memory diagnostics without enabling file reports. A custom statistics provider keeps its own settings.
 
 In a standalone window, `-diagnose` logs **Game startup** after the first image. Timing starts before reading project settings. `window_setup` covers opening the window and obtaining a usable graphics device. `app_start` includes plugin initialization and loading the initial scene. An opaque menu can appear before simulation. Transparent menus and HUDs wait for the normal composite. The largest stage and a suggested check describe the first image only.
 

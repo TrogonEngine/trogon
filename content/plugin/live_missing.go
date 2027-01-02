@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview/gotool"
+	"github.com/trogonengine/trogon/tools/editor/preview/gotool"
 )
 
 type inputStamp struct {

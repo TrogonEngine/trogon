@@ -17,8 +17,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview/gotool"
 	"github.com/trogonengine/trogon/content/plugin"
+	"github.com/trogonengine/trogon/tools/editor/preview/gotool"
 )
 
 type sourceFile struct {

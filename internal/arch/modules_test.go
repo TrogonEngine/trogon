@@ -21,8 +21,8 @@ var components = []string{
 	"github.com/trogonengine/trogon/content/assets",
 	"github.com/trogonengine/trogon/graphics/render",
 	"github.com/trogonengine/trogon/testing/playtest",
-	"github.com/trogonengine/trogon/authoring/editor",
-	"github.com/trogonengine/trogon/authoring/agents",
+	"github.com/trogonengine/trogon/tools/editor",
+	"github.com/trogonengine/trogon/tools/agents",
 }
 
 func architecturePath(p string) string {
@@ -34,8 +34,8 @@ func architecturePath(p string) string {
 		}
 	}
 	for _, entry := range []struct{ prefix, layer string }{
-		{"github.com/trogonengine/trogon/authoring/editor/examples/minimal", "examples/minimal"},
-		{"github.com/trogonengine/trogon/authoring/agents/cmd/mcp-bridge", "cmd/mcp-bridge"},
+		{"github.com/trogonengine/trogon/tools/editor/examples/minimal", "examples/minimal"},
+		{"github.com/trogonengine/trogon/tools/agents/cmd/mcp-bridge", "cmd/mcp-bridge"},
 		{"github.com/trogonengine/trogon/foundation/core/tools/schemagen", "tools/schemagen"},
 		{"github.com/trogonengine/trogon/graphics/render/tools/gpugen", "tools/gpugen"},
 		{"github.com/trogonengine/trogon/testing/playtest/experiment", "editor/experiment"},
@@ -48,8 +48,8 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/trogon/graphics/render/media/film", "film"},
 		// Films are decoded without the renderer; scenes and tools both use them.
 		{"github.com/trogonengine/trogon/graphics/render/media/video", "video"},
-		{"github.com/trogonengine/trogon/authoring/agents/proposal", "editor/proposal"},
-		{"github.com/trogonengine/trogon/authoring/agents/agentapi", "plugins/agentapi"},
+		{"github.com/trogonengine/trogon/tools/agents/proposal", "editor/proposal"},
+		{"github.com/trogonengine/trogon/tools/agents/agentapi", "plugins/agentapi"},
 		{"github.com/trogonengine/trogon/foundation/core/contracts", "contracts"},
 		// The graph runtime sits above the kernel and consumes its contracts.
 		{"github.com/trogonengine/trogon/foundation/core/gameplay", "game/gameplay"},
@@ -57,12 +57,12 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/trogon/foundation/core/store", "plugins/world"},
 		{"github.com/trogonengine/trogon/simulation/navigation", "plugins/nav"},
 		{"github.com/trogonengine/trogon/actors/animation", "plugins/anim"},
-		{"github.com/trogonengine/trogon/authoring/editor/ui", "plugins/ui"},
+		{"github.com/trogonengine/trogon/tools/editor/ui", "plugins/ui"},
 		{"github.com/trogonengine/trogon/simulation/physics", "plugins/physics"},
 		{"github.com/trogonengine/trogon/content/assets", "plugins/assets"},
 		{"github.com/trogonengine/trogon/graphics/render", "plugins/render"},
-		{"github.com/trogonengine/trogon/authoring/editor/cmd", "cmd/studio"},
-		{"github.com/trogonengine/trogon/authoring/editor", "editor"},
+		{"github.com/trogonengine/trogon/tools/editor/cmd", "cmd/studio"},
+		{"github.com/trogonengine/trogon/tools/editor", "editor"},
 		{"github.com/trogonengine/trogon/foundation/core", "core"},
 		{"github.com/trogonengine/trogon/audio/drivers", "plugins/audio/drivers"},
 		{"github.com/trogonengine/trogon/audio/mixer", "plugins/audio"},
@@ -71,7 +71,7 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/trogon/presentation/text/fonts", "assets/fonts"},
 		{"github.com/trogonengine/trogon/presentation/text", "plugins/text"},
 
-		{"github.com/trogonengine/trogon/authoring/agents", "cmd/agents"},
+		{"github.com/trogonengine/trogon/tools/agents", "cmd/agents"},
 		{"github.com/trogonengine/trogon/testing/playtest", "editor/playtest"},
 	} {
 		if under(p, entry.prefix) {

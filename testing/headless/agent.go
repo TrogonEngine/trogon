@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/authoring/agents/agentapi"
 	"github.com/trogonengine/trogon/content/assets"
 	"github.com/trogonengine/trogon/foundation/core"
 	contractassets "github.com/trogonengine/trogon/foundation/core/contracts/assets"
@@ -41,6 +40,7 @@ import (
 	"github.com/trogonengine/trogon/graphics/render/scene/scenerender"
 	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
 	"github.com/trogonengine/trogon/simulation/physics"
+	"github.com/trogonengine/trogon/tools/agents/agentapi"
 )
 
 // agentFlags are the agent API host's flags.

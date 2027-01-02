@@ -37,7 +37,7 @@ were processed. Profiling adds two counters per goroutine and work on each
 heap allocation. Measure release performance with profiling disabled, too.
 
 For CPU training and replacing individual gameplay functions during Play,
-see [Go previews in Studio](../../authoring/editor/docs/live-go.md).
+see [Go previews in Studio](../../tools/editor/docs/live-go.md).
 
 ## What the engine reuses
 
@@ -236,7 +236,7 @@ For a quick exploratory run from the module root use
 go test -tags nullbackend -pgo=off ./foundation/core/contracts/world ./foundation/core/store ./simulation/physics/... ./environment/worlds/life
 go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkPropagate' -benchmem -count=3 ./foundation/core/store
 go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkMovingParents|BenchmarkFlushChurn|BenchmarkGameTick|BenchmarkRebuild10k|BenchmarkReparentSubtree10k|BenchmarkReorderSubtrees10k)$' -benchtime=500x -benchmem ./foundation/core/store
-go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkSimPush$' -benchmem ./authoring/editor/studio
+go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkSimPush$' -benchmem ./tools/editor/studio
 go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkBakerManyOutputs$' -benchmem -count=3 ./content/assets/bake
 go test -tags nullbackend -pgo=off -run '^$' -bench '^(BenchmarkPlayerTick|BenchmarkCharacterCrowd|BenchmarkColliderTick|BenchmarkOverlapBox|BenchmarkOverlapCapsule|BenchmarkBodies)$' -benchmem -count=3 ./simulation/physics
 go test -tags nullbackend -pgo=off -run '^$' -bench '^BenchmarkActiveChurn$' -benchtime=300x -benchmem ./simulation/physics

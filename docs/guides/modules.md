@@ -1,6 +1,6 @@
 # Working with the engine folders
 
-The engine is one Go module, `github.com/trogonengine/trogon`. Each part of it is a folder with its own guide, such as [core](../../foundation/core), [render](../../graphics/render) and [editor](../../authoring/editor). See the [folder guide](conventions.md), [ownership map](repositories.md), [feature queue](../plans/roadmap.md) and [issue guide](../../CONTRIBUTING.md) before planning a larger change.
+The engine is one Go module, `github.com/trogonengine/trogon`. Each part of it is a folder with its own guide, such as [core](../../foundation/core), [render](../../graphics/render) and [editor](../../tools/editor). See the [folder guide](conventions.md), [ownership map](repositories.md), [feature queue](../plans/roadmap.md) and [issue guide](../../CONTRIBUTING.md) before planning a larger change.
 
 ## Choose what to test
 
@@ -61,7 +61,7 @@ The [toolkit](../../presentation/ui), its [styles](../../presentation/ui/style) 
 From the SDK root, run the checks for the libraries and their consumers together.
 
 ```sh
-go test -short ./presentation/ui/... ./audio/mixer/... ./authoring/editor/ui ./authoring/editor/design/uiscreen/... ./authoring/editor/studio
+go test -short ./presentation/ui/... ./audio/mixer/... ./tools/editor/ui ./tools/editor/design/uiscreen/... ./tools/editor/studio
 go run ./cmd/uiscreen docs
 ```
 
@@ -93,4 +93,4 @@ the import path. Keep local paths out of published manifests.
 
 To take a new version of a fork, see [versions and releases](versions.md#update-a-fork).
 
-The core package uses only the standard library. The plain playtest runner needs only the standard library. The [game adapter](https://github.com/TrogonEngine/waterworks/tree/main/cmd/internal/playtest) supplies gameplay parsing and simulation. The [proposal package](https://github.com/TrogonEngine/trogon/tree/main/authoring/agents/proposal) runs independently of the optional tagged agent server.
+The core package uses only the standard library. The plain playtest runner needs only the standard library. The [game adapter](https://github.com/TrogonEngine/waterworks/tree/main/cmd/internal/playtest) supplies gameplay parsing and simulation. The [proposal package](https://github.com/TrogonEngine/trogon/tree/main/tools/agents/proposal) runs independently of the optional tagged agent server.

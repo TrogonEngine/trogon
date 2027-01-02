@@ -33,8 +33,8 @@ A. The table gives each reference a scene without changing the field kinds the e
 - **What would settle it:** a move between rooms that keeps every reference resolvable, through undo, journal replay, save and merge.
 - **Collected (2026-12-12, uncommitted in this tree):**
   - `contracts/world` `TestSceneLinks` and `TestRefIndexLinks`: canonical round trip, invalid links, bare references, resolving through a link, stale-link detection and `RelinkScene`.
-  - `authoring/editor/workspace/document` `TestMoveLinks`: a move qualifies the moved entity's outside targets, links the room it left to its new room, and drops a link that became local. The rooms return to their original bytes on undo and come back on redo, journal replay, save and reopen.
-  - `authoring/editor/workspace/merge` `TestLinksMerge`: links merge per entity, a concurrent change is a conflict, and a link that became local is dropped.
+  - `tools/editor/workspace/document` `TestMoveLinks`: a move qualifies the moved entity's outside targets, links the room it left to its new room, and drops a link that became local. The rooms return to their original bytes on undo and come back on redo, journal replay, save and reopen.
+  - `tools/editor/workspace/merge` `TestLinksMerge`: links merge per entity, a concurrent change is a conflict, and a link that became local is dropped.
   - `cmd/scenefmt` `TestLinks`: `-check` fails a link to a scene among the files that does not hold the entity.
   - The waterworks scenarios, re-recorded, keep their ticks and state hashes. Recordings made before the game components were registered are refused for their old schema hash and are not converted.
 
@@ -42,7 +42,7 @@ A. The table gives each reference a scene without changing the field kinds the e
 
 - `world.SceneVersion` stays 1. Existing scene and prefab files are unchanged: a file without cross-scene references has no `links`.
 - `Scene.Links`, `Document.Links`, `EntityTargets`, `QualifyLinks`, `RelinkScene`, `RefIndex.Resolve`, `RefIndex.Links` and `RefIndex.StaleLinks` are in `contracts/world`. `Expand` and remint keep links.
-- `authoring/editor/workspace/document` writes links on snapshot from the room's links and from the hints carried by paste, move and merge records. `MoveTo` sets links on both rooms.
+- `tools/editor/workspace/document` writes links on snapshot from the room's links and from the hints carried by paste, move and merge records. `MoveTo` sets links on both rooms.
 - Other scenes that refer to a moved entity keep their old link until the host relinks them: `RelinkScene` for a closed file (`RefIndex.StaleLinks` lists them), and `Document.Relink(index)` for an open one, which marks it dirty without an undo step (`TestRelinkOpenReferrer`). The waterworks editor relinks closed scenes on Save All.
 - `scenefmt -check` verifies links across the files it is given.
 

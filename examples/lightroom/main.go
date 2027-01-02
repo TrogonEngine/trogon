@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/authoring/editor/preview"
 	"github.com/trogonengine/trogon/content/assets/pak"
 	"github.com/trogonengine/trogon/foundation/core"
 	"github.com/trogonengine/trogon/foundation/core/contracts/assets"
@@ -24,6 +23,7 @@ import (
 	"github.com/trogonengine/trogon/graphics/render"
 	"github.com/trogonengine/trogon/graphics/render/backend/wgpu"
 	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
+	"github.com/trogonengine/trogon/tools/editor/preview"
 )
 
 var roomID = assets.GUID{15: 1}

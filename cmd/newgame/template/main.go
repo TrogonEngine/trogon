@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon"
-	"github.com/trogonengine/trogon/authoring/agents/attach"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
 	"github.com/trogonengine/trogon/content/assets"
 	"github.com/trogonengine/trogon/content/mods/manager"
@@ -29,6 +28,7 @@ import (
 	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
 	"github.com/trogonengine/trogon/graphics/render/window"
 	"github.com/trogonengine/trogon/simulation/physics"
+	"github.com/trogonengine/trogon/tools/agents/attach"
 )
 
 func init() { runtime.LockOSThread() } // the window belongs to the main thread

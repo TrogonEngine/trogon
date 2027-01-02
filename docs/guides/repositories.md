@@ -12,11 +12,11 @@ The product name identifies what developers use. The code location identifies wh
 | Trogon Worlds | Generate terrain and placement data | [worlds](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds) |
 | Trogon Game UI | Lay out screens and route player input | [presentation/ui/screen](../../presentation/ui/docs/SCREENS.md) |
 | Trogon Characters | Assemble characters and play facial tracks | [characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) |
-| Trogon Studio | Edit scenes and projects | [editor](https://github.com/TrogonEngine/trogon/tree/main/authoring/editor) |
+| Trogon Studio | Edit scenes and projects | [editor](https://github.com/TrogonEngine/trogon/tree/main/tools/editor) |
 | Trogon Mods | Manage game extensions and run bounded gameplay scripts | [mods](https://github.com/TrogonEngine/trogon/tree/main/content/mods) |
 | Trogon Physics | Simulate movement and collisions | [physics](https://github.com/TrogonEngine/trogon/tree/main/simulation/physics) |
 | Trogon Render | Render scenes | [render](https://github.com/TrogonEngine/trogon/tree/main/graphics/render) |
-| Trogon Agents | Connect assistants to projects | [agents](https://github.com/TrogonEngine/trogon/tree/main/authoring/agents) |
+| Trogon Agents | Connect assistants to projects | [agents](https://github.com/TrogonEngine/trogon/tree/main/tools/agents) |
 
 Waterworks remains a playable example. Its scenarios exercise the engine from a consumer project.
 
@@ -39,9 +39,9 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [effects](https://github.com/TrogonEngine/trogon/tree/main/graphics/effects) | Deterministic particle emitters | Billboard rendering lives in render |
 | [text](https://github.com/TrogonEngine/trogon/tree/main/presentation/text) | Localization, shaping and bundled fonts | Widgets belong in Game UI or Studio |
 | [audio3d](https://github.com/TrogonEngine/trogon/tree/main/audio/audio3d) | Device-independent spatial processing, surround and binaural sound | Playback and device recovery use the audio backend |
-| [editor](https://github.com/TrogonEngine/trogon/tree/main/authoring/editor) | Generic authoring, document recovery, inspectors, browser, reusable UI and minimal project | Reference-game level tools live in Waterworks |
+| [editor](https://github.com/TrogonEngine/trogon/tree/main/tools/editor) | Generic authoring, document recovery, inspectors, browser, reusable UI and minimal project | Reference-game level tools live in Waterworks |
 | [playtest](https://github.com/TrogonEngine/trogon/tree/main/testing/playtest) | Deterministic reports, sweeps, comparisons and fault checks | Project actions and assertions stay in their adapter |
-| [agents](https://github.com/TrogonEngine/trogon/tree/main/authoring/agents) | Provider adapters, proposals, optional agent API and MCP bridge | User approval and edit previews live in the host editor |
+| [agents](https://github.com/TrogonEngine/trogon/tree/main/tools/agents) | Provider adapters, proposals, optional agent API and MCP bridge | User approval and edit previews live in the host editor |
 | [procedural](https://github.com/TrogonEngine/trogon/tree/main/environment/procedural) | Seeded fields, layout graphs, points, instances and incremental evaluation by cell | Terrain rules belong in Worlds |
 | [worlds](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds) | Terrain generation and streaming, roads, interiors and the terrain plugin | Shared graph evaluation lives in Procedural |
 | [characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) | Part compatibility, character presets and facial animation tracks | Mesh import belongs in assets, skeletal playback in animation and shading in render |

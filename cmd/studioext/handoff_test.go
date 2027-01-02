@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/authoring/editor/studioext"
+	"github.com/trogonengine/trogon/tools/editor/studioext"
 )
 
 func TestBrokenPluginSignalsRecovery(t *testing.T) {

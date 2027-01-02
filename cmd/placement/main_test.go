@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/trogonengine/trogon/authoring/editor/design/placement"
 	"github.com/trogonengine/trogon/foundation/core/contracts/agent"
+	"github.com/trogonengine/trogon/tools/editor/design/placement"
 )
 
 func TestCLI(t *testing.T) {

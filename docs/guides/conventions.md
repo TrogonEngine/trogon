@@ -13,7 +13,7 @@ Choose a folder by the work it owns. Every subsystem lives in a physical area di
 | `presentation/` Screens and typography | [ui](../../presentation/ui/README.md), [text](../../presentation/text/README.md), [motion](../../presentation/motion/README.md) | Text owns [plural rules](../../presentation/text/locale) and shaping. UI owns widgets and screen files. Motion plays title cards and overlays. |
 | `audio/` Audio | [mixer](../../audio/mixer/README.md), [audio3d](../../audio/audio3d/README.md), [drivers](../../audio/drivers/README.md) | Spatial processing and device drivers have separate packages so offline mixing works independently. |
 | `network/` Networking and services | [netcode](../../network/netcode/README.md), [steam](../../network/steam/README.md) | Games can run network sessions without Steam. |
-| `authoring/` Studio and automation | [editor](../../authoring/editor/README.md), [agents](../../authoring/agents/README.md) | Studio owns project state, undo and approval UI. Agents own proposals and tool adapters. |
+| `tools/` Studio and automation | [editor](../../tools/editor/README.md), [agents](../../tools/agents/README.md) | Studio owns project state, undo and approval UI. Agents own proposals and tool adapters. |
 | `testing/` Tests and unattended runs | [playtest](../../testing/playtest/README.md), [headless](../../testing/headless/README.md), [trogontest](../../testing/trogontest/README.md) | Choose a scenario runner, an offscreen game host or helpers for Go tests. |
 
 ## Inside a subsystem
@@ -31,7 +31,7 @@ The subsystem root owns its public package, overview and guide. Keep the files o
 For example, import the camera from `github.com/trogonengine/trogon/graphics/render/scene/camera`. From the repository root, run the editor or test the whole graphics area with these commands.
 
 ```sh
-go run ./authoring/editor/cmd/studio -project authoring/editor/examples/minimal
+go run ./tools/editor/cmd/studio -project tools/editor/examples/minimal
 go test -short ./graphics/...
 ```
 
@@ -51,7 +51,7 @@ Run general commands from `cmd/<name>` and put new standalone demos in `examples
 go run ./cmd/uiscreen run ./examples/ui/hud
 ```
 
-Studio owns its [commands](../../authoring/editor/cmd) and [embedded projects](../../authoring/editor/examples/examples.go). The [MCP bridge](../../authoring/agents/cmd/mcp-bridge) needs agent internals. The [qualification tool](../../graphics/render/cmd/qualify) belongs to the renderer. The [schema generator fixture](../../foundation/core/tools/schemagen/example) tests generated code. The [lamps project](../../testing/playtest/example/lamps) is a release verification fixture. Keep these paths stable. Data-only examples shipped with a format can stay beside it.
+Studio owns its [commands](../../tools/editor/cmd) and [embedded projects](../../tools/editor/examples/examples.go). The [MCP bridge](../../tools/agents/cmd/mcp-bridge) needs agent internals. The [qualification tool](../../graphics/render/cmd/qualify) belongs to the renderer. The [schema generator fixture](../../foundation/core/tools/schemagen/example) tests generated code. The [lamps project](../../testing/playtest/example/lamps) is a release verification fixture. Keep these paths stable. Data-only examples shipped with a format can stay beside it.
 
 ## Files shared across platforms
 

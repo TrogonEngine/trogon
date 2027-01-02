@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview/gotool"
+	"github.com/trogonengine/trogon/tools/editor/preview/gotool"
 )
 
 // Include each local package reached by the selected rule once. Files of a

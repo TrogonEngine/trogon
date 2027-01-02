@@ -265,7 +265,7 @@ Run the Vulkan commands once per device, selecting its ICD with `VK_DRIVER_FILES
   [RegisterVertexMaterial](../../graphics/render/vertex_material.go) shares a WGSL deformation with visibility passes. `TestOutlineDeformedBanner` on RTX and Intel reproduced a CPU-deformed mesh with 246 ring pixels and zero ID or ring mismatches. [Usage and raster limits](../../graphics/render/docs/outlines-and-debug-lines.md).
 
 - [x] **G63 · Texture transforms in Studio’s character preview**
-  [Studio atlas coordinates](../../authoring/editor/studio/character_mesh_texture.go) use the same KHR_texture_transform parser and math as the importer. `TestMeshTextureTransform` checks selection of UV1, 90-degree rotation, non-uniform scaling and offset in the submitted GPU vertex data and software texels. It also covers detail maps without a base map. Studio mesh texture and asset GLTF tests passed. No interactive session was required.
+  [Studio atlas coordinates](../../tools/editor/studio/character_mesh_texture.go) use the same KHR_texture_transform parser and math as the importer. `TestMeshTextureTransform` checks selection of UV1, 90-degree rotation, non-uniform scaling and offset in the submitted GPU vertex data and software texels. It also covers detail maps without a base map. Studio mesh texture and asset GLTF tests passed. No interactive session was required.
 
 ## Cinema, color and compositing
 

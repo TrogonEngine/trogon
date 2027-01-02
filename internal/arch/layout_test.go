@@ -23,7 +23,7 @@ func TestFolderLayout(t *testing.T) {
 			return nil
 		}
 		switch area {
-		case "cmd", "examples", "tools", "internal":
+		case "cmd", "examples", "internal":
 			return nil
 		}
 		subsystem, rel, ok := strings.Cut(rest, "/")
@@ -32,6 +32,13 @@ func TestFolderLayout(t *testing.T) {
 			return nil
 		}
 		root := area + "/" + subsystem
+		// Studio and agents share tools/ with standalone utilities. Exempt
+		// only the utilities so new subsystems still need a boundary and docs.
+		switch root {
+		case "tools/apigolden", "tools/assetcheck", "tools/canary", "tools/fakeim",
+			"tools/macapp", "tools/scenefmt", "tools/sdkverify", "tools/upstream", "tools/winmanifest":
+			return nil
+		}
 		if !seen[root] {
 			seen[root] = true
 			if _, ok := folderImports[root]; !ok {
@@ -47,8 +54,8 @@ func TestFolderLayout(t *testing.T) {
 		// use local internals or tool paths are described in the folder guide.
 		switch {
 		case strings.HasPrefix(name, "foundation/core/tools/schemagen/example/"),
-			strings.HasPrefix(name, "authoring/editor/examples/"), strings.HasPrefix(name, "testing/playtest/example/lamps/"),
-			strings.HasPrefix(name, "authoring/agents/cmd/mcp-bridge/"), strings.HasPrefix(name, "authoring/editor/cmd/"), strings.HasPrefix(name, "graphics/render/cmd/qualify/"):
+			strings.HasPrefix(name, "tools/editor/examples/"), strings.HasPrefix(name, "testing/playtest/example/lamps/"),
+			strings.HasPrefix(name, "tools/agents/cmd/mcp-bridge/"), strings.HasPrefix(name, "tools/editor/cmd/"), strings.HasPrefix(name, "graphics/render/cmd/qualify/"):
 			return nil
 		}
 		for _, part := range strings.Split(rel, "/") {

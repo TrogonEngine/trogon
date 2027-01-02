@@ -41,7 +41,7 @@ go run -tags agentapi ./examples/lantern -agent /tmp/lantern              # in t
 go run -tags agentapi ./examples/lantern -agent /tmp/lantern -no-window   # the rules alone, at full speed
 ```
 
-Then [connect your agent](../../authoring/agents/GUIDE.md#let-an-agent-play-your-game). It starts like a new player and leaves your own progress alone. [agents.go](agents.go) tells it only what the screen shows, so it has to find the shades like you do. An agent played the two runs in [testdata/plays](testdata/plays), and each test run plays them again.
+Then [connect your agent](../../tools/agents/GUIDE.md#let-an-agent-play-your-game). It starts like a new player and leaves your own progress alone. [agents.go](agents.go) tells it only what the screen shows, so it has to find the shades like you do. An agent played the two runs in [testdata/plays](testdata/plays), and each test run plays them again.
 
 ## Tests
 

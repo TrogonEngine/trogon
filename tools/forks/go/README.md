@@ -74,6 +74,6 @@ this measurement.
 Run the same scene scan with both builds to compare profiler overhead.
 
 ```sh
-go test ./authoring/editor/internal/runtimeplay -run '^$' -bench '^BenchmarkProfile$' -benchmem
-../forks/trogon-go/trogon/go test -tags=trogonheap ./authoring/editor/internal/runtimeplay -run '^$' -bench '^BenchmarkProfile$' -benchmem
+go test ./tools/editor/internal/runtimeplay -run '^$' -bench '^BenchmarkProfile$' -benchmem
+../forks/trogon-go/trogon/go test -tags=trogonheap ./tools/editor/internal/runtimeplay -run '^$' -bench '^BenchmarkProfile$' -benchmem
 ```

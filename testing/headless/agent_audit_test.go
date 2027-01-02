@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/authoring/agents/agentapi"
+	"github.com/trogonengine/trogon/tools/agents/agentapi"
 )
 
 func TestOpenAudit(t *testing.T) {

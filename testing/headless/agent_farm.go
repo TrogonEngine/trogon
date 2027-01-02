@@ -2,7 +2,7 @@
 
 package headless
 
-import "github.com/trogonengine/trogon/authoring/agents/agentapi"
+import "github.com/trogonengine/trogon/tools/agents/agentapi"
 
 // farm is the agent host's sim.farm backend, or nil when the project
 // runs none.

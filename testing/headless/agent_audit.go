@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/trogonengine/trogon/authoring/agents/agentapi"
+	"github.com/trogonengine/trogon/tools/agents/agentapi"
 )
 
 // openAudit opens the agent API's audit log: a directory (named with a

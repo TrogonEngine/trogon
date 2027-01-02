@@ -37,7 +37,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 ## Studio settings
 
-The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/trogon/tree/main/authoring/editor/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). The [workspace checks](settings-roadmap.md#workspace-verification) cover renderer configuration reports and optional provider management.
+The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/trogon/tree/main/tools/editor/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). The [workspace checks](settings-roadmap.md#workspace-verification) cover renderer configuration reports and optional provider management.
 
 | Track | First owner | Scope | Depends on |
 | --- | --- | --- | --- |
@@ -180,7 +180,7 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 ## Trogon Game UI
 
-Menus and HUDs are [screen files](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md), which the [game package](https://github.com/TrogonEngine/ui/tree/main/screen/game) of the UI fork lays out, draws and connects to input. The [Studio screen designer](https://github.com/TrogonEngine/trogon/blob/main/authoring/editor/docs/screens.md) previews local data and actions. World-space acceptance checks remain separate work.
+Menus and HUDs are [screen files](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md), which the [game package](https://github.com/TrogonEngine/ui/tree/main/screen/game) of the UI fork lays out, draws and connects to input. The [Studio screen designer](https://github.com/TrogonEngine/trogon/blob/main/tools/editor/docs/screens.md) previews local data and actions. World-space acceptance checks remain separate work.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |
@@ -191,7 +191,7 @@ Menus and HUDs are [screen files](https://github.com/TrogonEngine/ui/blob/main/d
 
 ## Trogon Characters
 
-[Characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) supports presets, compatible part assembly and timed facial weights. The [Studio character preview](https://github.com/TrogonEngine/trogon/blob/main/authoring/editor/docs/character-preview.md) supports portraits, saved expressions and individual bone lengths. See M9 for crowd rendering and the remaining visual checks.
+[Characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) supports presets, compatible part assembly and timed facial weights. The [Studio character preview](https://github.com/TrogonEngine/trogon/blob/main/tools/editor/docs/character-preview.md) supports portraits, saved expressions and individual bone lengths. See M9 for crowd rendering and the remaining visual checks.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |

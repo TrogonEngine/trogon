@@ -69,7 +69,7 @@ In the first four paired walks with combined culling, page reuse rose from nearl
 ### 5. Recover GPU headroom and finish the shared path
 
 - Profile opaque lighting, shadow projection, depth prepass, reflections and tonemapping on the new path. Prioritize hidden work, overdraw and redundant loads or stores. Use conservative hierarchical depth rejection only after testing disocclusion and cuts. Keep the existing lighting equations, shadow filters, temporal history and reflection resolution.
-- Integrate through [Studio](../../authoring/editor/studio), Harbor, Canopy Flight and [Waterworks](https://trogonengine.github.io/docs/waterworks/). Retain editor picking, thumbnails, docking, previews, capture and readback. Keep WGSL as the shader source and compile through the existing SPIR-V path. Preserve WebGPU/browser, Metal, DX12, software and headless coverage.
+- Integrate through [Studio](../../tools/editor/studio), Harbor, Canopy Flight and [Waterworks](https://trogonengine.github.io/docs/waterworks/). Retain editor picking, thumbnails, docking, previews, capture and readback. Keep WGSL as the shader source and compile through the existing SPIR-V path. Preserve WebGPU/browser, Metal, DX12, software and headless coverage.
 - Use a single [Go fork](https://github.com/TrogonEngine/trogon-go) for all builds with cgo disabled. Reprofile after migrating the draw loops. Use compiler improvements for measured upload, extraction or simulation work that remains on the CPU. Keep GC, scheduler priority and production worker count unchanged during comparisons.
 
 ## Promotion and rollback

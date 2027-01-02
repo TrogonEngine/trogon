@@ -543,7 +543,7 @@ func TestIntegrationTestImports(t *testing.T) {
 		pkg, imp       string
 		external, want bool
 	}{
-		{"presentation/ui/desktop", "authoring/editor", true, false},
+		{"presentation/ui/desktop", "tools/editor", true, false},
 		{"content/assets/link", "content/assets/bake", true, true},
 		{"content/assets/link", "content/assets/bake", false, false},
 		{"actors/animation/entity", "foundation/core/store", true, true},

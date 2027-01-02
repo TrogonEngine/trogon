@@ -77,7 +77,7 @@ References · [Virtual Shadow Maps](https://dev.epicgames.com/documentation/unre
 
 Reference · [Substrate materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-substrate-materials-in-unreal-engine)
 
-- [x] Bring the [material graph](https://github.com/TrogonEngine/trogon/blob/main/authoring/editor/docs/material-graph.md) into Studio with live engine shading, reusable functions, material instances and parameter overrides.
+- [x] Bring the [material graph](https://github.com/TrogonEngine/trogon/blob/main/tools/editor/docs/material-graph.md) into Studio with live engine shading, reusable functions, material instances and parameter overrides.
 - [x] Support layered coatings, wetness, anisotropic metal, cloth sheen and physically based skin scattering.
 - [x] Refract visible scene geometry through glass and water using thickness, absorption and surface normals.
 - [x] Handle overlapping glass, hair and smoke with a bounded order-independent transparency technique.
@@ -157,4 +157,4 @@ Run the [native qualification tests](https://github.com/TrogonEngine/trogon/tree
 
 Keep the [packed room](../../examples/lightroom/README.md) and its four camera states in the suite. Compare Studio, the SDK and packaged playback on the same device. Separate regressions cover glass and smoke, GI leakage, temporal trails, idle rendering and the red ball in a mirror.
 
-See the [camera guide](https://github.com/TrogonEngine/trogon/blob/main/graphics/render/docs/post-processing.md), [SDK sequencing and EXR export](../../graphics/render/media/film/README.md) and [Studio pixel inspector](https://github.com/TrogonEngine/trogon/blob/main/authoring/editor/docs/gpu-passes.md).
+See the [camera guide](https://github.com/TrogonEngine/trogon/blob/main/graphics/render/docs/post-processing.md), [SDK sequencing and EXR export](../../graphics/render/media/film/README.md) and [Studio pixel inspector](https://github.com/TrogonEngine/trogon/blob/main/tools/editor/docs/gpu-passes.md).

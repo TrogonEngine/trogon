@@ -4,7 +4,7 @@ On Linux, start Studio from the root of this repository and press F5. The first 
 
 ```sh
 export CGO_ENABLED=0 TROGON_EXPEDITION="$PWD/examples/expedition"
-go run ./authoring/editor/cmd/studio -project authoring/editor/examples/minimal -preview examples/expedition/game -preview-memory 2147483648
+go run ./tools/editor/cmd/studio -project tools/editor/examples/minimal -preview examples/expedition/game -preview-memory 2147483648
 ```
 
 Studio watches the files in this folder. Save a change while the game runs to see it. Undo your experiments with `git restore examples/expedition`.

@@ -23,7 +23,7 @@ func TestInScope(t *testing.T) {
 		"github.com/trogonengine/trogon/foundation/core/tools/schemagen": true,
 		"github.com/trogonengine/trogon/foundation/core/contracts/world": true,
 		"github.com/trogonengine/trogon/foundation/core/script":          false,
-		"github.com/trogonengine/trogon/authoring/agents/proposal":       true,
+		"github.com/trogonengine/trogon/tools/agents/proposal":           true,
 		"github.com/trogonengine/trogon/testing/playtest/experiment":     true,
 		"github.com/trogonengine/waterworks/game/session":                true,
 		"github.com/trogonengine/waterworks/cmd/game":                    true,

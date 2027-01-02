@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview/control"
 	"github.com/trogonengine/trogon/content/plugin"
 	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/tools/editor/preview/control"
 )
 
 // Function is a single gameplay step. Call Step from one simulation thread.

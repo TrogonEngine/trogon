@@ -2,7 +2,7 @@
 
 package headless
 
-import "github.com/trogonengine/trogon/authoring/agents/agentapi"
+import "github.com/trogonengine/trogon/tools/agents/agentapi"
 
 // scenarios is the agent host's test.run and test.save backend, or nil
 // when the project runs none.

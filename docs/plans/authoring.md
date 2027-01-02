@@ -12,7 +12,7 @@ The proposed integration demonstration is a village crossed by a road. The creat
 | --- | --- |
 | [Procedural](https://github.com/TrogonEngine/trogon/tree/main/environment/procedural) | `go test -run ExampleGraph_Walk ./environment/procedural` evaluates a graph with negative coordinates |
 | [Worlds](https://github.com/TrogonEngine/trogon/tree/main/environment/worlds) | `go run ./cmd/worlds -seed 42` generates a terrain with a reserved passage |
-| [Game UI](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) | `go run ./authoring/editor/examples/screen-play` shows the screens of a small project as a game does |
+| [Game UI](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md) | `go run ./tools/editor/examples/screen-play` shows the screens of a small project as a game does |
 | [Characters](https://github.com/TrogonEngine/trogon/tree/main/actors/characters) | `go run ./examples/dialogue` evaluates an expression and a viseme at different instants |
 
 The village is an integration goal. Visual editing, importing character models and generating complete worlds remain on the roadmap.

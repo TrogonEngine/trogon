@@ -11,12 +11,12 @@ import (
 	"log"
 	"math"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview"
 	"github.com/trogonengine/trogon/content/plugin/livego"
 	"github.com/trogonengine/trogon/examples/livego/rules"
 	"github.com/trogonengine/trogon/examples/livego/state"
 	"github.com/trogonengine/trogon/foundation/core"
 	"github.com/trogonengine/trogon/foundation/core/contracts/platform"
+	"github.com/trogonengine/trogon/tools/editor/preview"
 )
 
 func main() {

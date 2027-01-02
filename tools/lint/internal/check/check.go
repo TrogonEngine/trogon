@@ -21,8 +21,8 @@ const (
 // Only trim an SDK area followed by a subsystem. Commands and standalone
 // examples keep their root-relative paths.
 var areas = []string{
-	"actors", "audio", "authoring", "content", "environment", "foundation",
-	"graphics", "network", "presentation", "simulation", "testing",
+	"actors", "audio", "content", "environment", "foundation",
+	"graphics", "network", "presentation", "simulation", "testing", "tools",
 }
 
 // InProject checks first-party import paths by whole module and directory

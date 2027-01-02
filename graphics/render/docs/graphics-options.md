@@ -8,7 +8,7 @@ The editor uses the visible rigid meshes, their constant tints, point lights, th
 
 `staticlight.Unwrap` puts each triangle in its own padded cell. It duplicates shared vertices and replaces UV1. The source mesh stays intact. Meshlets and simplified levels need rebuilding after unwrapping. The atlas needs at least four pixels per cell on each axis and has a maximum side of 4096. Use smaller source meshes or split large receivers. Moving a baked receiver invalidates its lighting.
 
-The `authoring/editor/design/staticlight` package combines the asset baker and the renderer's lightmap API. Load the bundle on the render thread using a standard PBR material with free emissive and occlusion texture slots.
+The `tools/editor/design/staticlight` package combines the asset baker and the renderer's lightmap API. Load the bundle on the render thread using a standard PBR material with free emissive and occlusion texture slots.
 
 ```go
 bundle, err := staticlight.Read(file)
@@ -104,7 +104,7 @@ On Linux, build the standalone Vulkan helper from the engine checkout. The Go ap
 ```sh
 mkdir -p bin
 cc -std=c11 -O2 graphics/render/pipeline/meshshader/tools/native.c graphics/render/pipeline/meshshader/tools/preview.c -o bin/trogon-meshshader -lvulkan
-../forks/trogon-go/trogon/go build -tags trogon_meshshader -o bin/studio ./authoring/editor/cmd/studio
+../forks/trogon-go/trogon/go build -tags trogon_meshshader -o bin/studio ./tools/editor/cmd/studio
 ```
 
 Keep `trogon-meshshader` beside the executable or on PATH. Set `TROGON_MESHSHADER_HELPER` to an absolute path to override lookup. Each scene starts one process. Its device and uploads survive between frames. Calling `Close` releases them. A failed exchange or a 30-second timeout closes the helper. To include both Vulkan and GStreamer in the development build, run `TROGON_NATIVE_TOOLS=1 ../forks/trogon-go/trogon/dev-build`.

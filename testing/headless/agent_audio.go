@@ -3,8 +3,8 @@
 package headless
 
 import (
-	"github.com/trogonengine/trogon/authoring/agents/agentapi"
 	"github.com/trogonengine/trogon/internal/audiofile"
+	"github.com/trogonengine/trogon/tools/agents/agentapi"
 )
 
 // sound is the agent host's audio.listen and audio.clip backend. Any host can

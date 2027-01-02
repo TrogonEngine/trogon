@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview/gotool"
 	"github.com/trogonengine/trogon/foundation/core"
+	"github.com/trogonengine/trogon/tools/editor/preview/gotool"
 )
 
 func TestLiveHelperHiddenEmbeds(t *testing.T) {

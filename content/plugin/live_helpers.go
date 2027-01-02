@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/trogon/authoring/editor/preview/gotool"
 	"github.com/trogonengine/trogon/content/assets"
+	"github.com/trogonengine/trogon/tools/editor/preview/gotool"
 )
 
 type helperWatch struct {
