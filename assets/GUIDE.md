@@ -107,7 +107,7 @@ The asset plugin automatically reads optional `mods/*.pak` files beside the
 game executable. A standalone `NewRegistry` uses only its configured source.
 For gameplay scripts or headless games, register the mod runtime plugin with
 a game-defined event API. It provides `runtime.CapMods`. The asset plugin
-shares this manager. See [Mod support](MODS.md) for packaging, load order,
+shares this manager. See [Mod support](docs/mods.md) for packaging, load order,
 scripting, the F1 menu and recovery.
 
 ## What it imports
@@ -295,18 +295,18 @@ To see a document, run `go run ./examples/materialx file.mtlx` in the SDK.
 
 ## USD in the scene viewer
 
-The [scene3d loader](../scene3d/README.md#usd-import-and-export) reads
+The [scene3d loader](../scene3d/GUIDE.md#usd-import-and-export) reads
 text and binary USD layers and USDZ packages directly. Open the root
 layer together with its images and referenced layers. Save the current
 pose as USDZ for bundled textures or USDA for editable text. Use GLB
 to keep transform and vertex animation. Meshes default to Catmull–Clark
 subdivision as specified by USD. For polygon models, author
-`subdivisionScheme = "none"`. The [subdivision options](../scene3d/README.md#subdivision-surfaces)
+`subdivisionScheme = "none"`. The [subdivision options](../scene3d/GUIDE.md#subdivision-surfaces)
 control refinement for Go applications. Project import in `assets/link` uses Blender.
 
 ## FBX in the scene viewer
 
-The [scene3d loader](../scene3d/README.md#fbx-import) reads binary and ASCII
+The [scene3d loader](../scene3d/GUIDE.md#fbx-import) reads binary and ASCII
 FBX at runtime. Its [embedded decoder](bake/codecs/README.md) converts the
 mesh, skin, clips and material data in memory. It needs Node.js for native
 viewing and a Web Worker in the browser. The separate project import

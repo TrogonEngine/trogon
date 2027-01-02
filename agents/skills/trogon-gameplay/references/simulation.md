@@ -5,7 +5,7 @@ Use SDK-relative paths. Run examples from the module root.
 ## Bodies and controllers
 
 - Choose `physics/flat` for 2D spaces, contacts and characters. For authored platform levels inspect `editor/map2d` and `editor/docs/2d.md`. Test collision sides, one-way surfaces, jump/landing, triggers and a blocked exit.
-- Use `physics/rigid` for 3D bodies, `physics/GETTING_STARTED.md` for controller and terrain integration and `physics/example_ground_test.go` for a reproducible slope. World units are metres, seconds and kilograms. Use layers and masks appropriate to the query, including whether triggers count.
+- Use `physics/rigid` for 3D bodies, `physics/GUIDE.md` for controller and terrain integration and `physics/example_ground_test.go` for a reproducible slope. World units are metres, seconds and kilograms. Use layers and masks appropriate to the query, including whether triggers count.
 - Read root body state and apply forces before stepping. Consume contact events afterward. For a vehicle keep wheel state across ticks. For cloth keep pins and prior positions across bounded substeps. Use `physics/marine` for hull forces. Sample all bodies before stepping a shared ripple grid. See `physics/README.md` and `physics/example_dock_test.go`.
 - Test a path with the same geometry used by the simulation. A drawn floor alone supplies no collision. Keep visual interpolation out of the authoritative pose.
 

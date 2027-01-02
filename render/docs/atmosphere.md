@@ -2,7 +2,7 @@
 
 ## Outdoor atmosphere
 
-For the air of a real planet, painted clouds, fog volumes, lightning, rainbows and aurora, see [physical sky and weather](docs/sky.md).
+For the air of a real planet, painted clouds, fog volumes, lightning, rainbows and aurora, see [physical sky and weather](sky.md).
 
 The renderer draws the sky, applies aerial perspective at opaque depth, and integrates mist and cloud scattering before tone mapping. A scene can use the built-in profile with ordinary materials. It needs no sky mesh or game shader. All effects are opt-in.
 
@@ -113,7 +113,7 @@ Use metres for displacements, metres per second for velocities and a gust amount
 
 Bend uses the square of local Y clamped to 0–1, so model the trunk with its base at zero and its top at one. Sway moves a separate crown with its trunk. Flutter uses UV.y, from zero at the attachment to one at the tip. Set the material fields before creation. All default to zero. Use the shared `world_position` and `clip_position` helpers in custom materials. Raster colour, depth, picking and shadow maps evaluate the same offsets. The renderer expands rigid bounds and skips meshlet culling for bending meshes. Ray-traced geometry and collision remain in their rest pose.
 
-For cutout foliage call `render.PreserveAlphaCoverage(texture, cutoff)` on the RGBA8 mip chain before uploading it. This adjusts the lower-resolution alpha values in place so that leaves neither vanish nor swell at distance. Use the same threshold in the masked material. To retain distance levels under shadow lighting, see [shadow-casting cells](OBJECTS.md#streamed-cells-and-distant-detail).
+For cutout foliage call `render.PreserveAlphaCoverage(texture, cutoff)` on the RGBA8 mip chain before uploading it. This adjusts the lower-resolution alpha values in place so that leaves neither vanish nor swell at distance. Use the same threshold in the masked material. To retain distance levels under shadow lighting, see [shadow-casting cells](objects.md#streamed-cells-and-distant-detail).
 
 Custom material programs can include `foliage.wgsl` after `screen_shadows.wgsl`. Pass the normalised world normal and pixel position to `canopy_visibility(world, normal, pixel)`. The returned pair holds ambient visibility and sunlight visibility with contact shadows. The sun filter blends across cascades and fades at the shadow limit. Pass this pair to `foliage_light(normal, toEye, visibility, ambient, transmission)` for two-sided leaf lighting. Add `foliage_sheen(normal, toEye, visibility)` for a sky reflection and a broad sunlight highlight on waxy leaves.
 

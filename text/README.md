@@ -2,7 +2,7 @@
 
 Translate messages, lay out mixed-direction text and keep the caret on grapheme boundaries.
 
-[Lay out a label](GETTING_STARTED.md#lay-out-a-label) · [Translate messages](GETTING_STARTED.md#translate) · [Fonts](https://trogonengine.github.io/docs/text/fonts/)
+[Lay out a label](GUIDE.md#lay-out-a-label) · [Translate messages](GUIDE.md#translate) · [Fonts](https://trogonengine.github.io/docs/text/fonts/)
 
 ## Install
 

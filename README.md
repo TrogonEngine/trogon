@@ -4,7 +4,7 @@
 
 Build 2D and 3D games in Go. One Go module holds the engine, Studio, command-line tools, demos and integration tests.
 
-[Engine guide](https://trogonengine.github.io/docs/guide/) · [Module directory](https://trogonengine.github.io/docs/modules/) · [Release notes](https://trogonengine.github.io/docs/changelogs/trogon/)
+[SDK folders](docs/guides/conventions.md) · [Engine guide](https://trogonengine.github.io/docs/guide/) · [Module directory](https://trogonengine.github.io/docs/modules/) · [Release notes](https://trogonengine.github.io/docs/changelogs/trogon/)
 
 ## Render your first frame
 

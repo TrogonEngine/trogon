@@ -10,7 +10,7 @@ For many actors sharing a rig, `posegraph.Compile` takes a table budget. Advance
 
 ## Mix and test
 
-- Create `mixer.New(format, voiceLimit)`. Send `core/contracts/audio` commands from one producer, then render from a single audio callback. Route voices to the intended buses. For spatial audio align listener and source poses, ticks and velocities. Check `mixer/audio3d/README.md` for output modes and `mixer/EFFECTS.md` for processing.
+- Create `mixer.New(format, voiceLimit)`. Send `core/contracts/audio` commands from one producer, then render from a single audio callback. Route voices to the intended buses. For spatial audio align listener and source poses, ticks and velocities. Check `mixer/audio3d/README.md` for output modes and `mixer/docs/effects.md` for processing.
 - For an existing clip use `go run ./cmd/assetbake scan mixer/testdata/tone.ogg` as the command pattern. Use `-bus` and the project's profile for loudness checks. Keep source clipping and silence separate from runtime masking.
 - Test exact playback with `mixer/null`. For game events use `mixer.NewRecorder` as output, label clips and entities, call `Event` and `EndTick`, then inspect `Recording().Report`. Run `go run ./examples/platforms -listen examples/platforms/testdata/scenarios/arrivals.json`. Compare onset delay, masking, voice limits and missing events. An offline report excludes device latency. For browser sound, test after a real user gesture.
-- Use `mixer/GETTING_STARTED.md` and `examples/platforms/listen.go` to wire a project scenario. A host can offer `audio.listen` through `headless.Options.ListenScenario`.
+- Use `mixer/GUIDE.md` and `examples/platforms/listen.go` to wire a project scenario. A host can offer `audio.listen` through `headless.Options.ListenScenario`.

@@ -27,10 +27,10 @@ It opens a window with sprites over a 3D scene. Drag a tile with the left button
 | [`render`](.) | The renderer: passes, shadows, materials, lighting and anti-aliasing |
 | [`scenerender`](scenerender) | Draws a world from the world store and the asset registry |
 | [`window`](window) | The engine's window, which drives the app's frames |
-| [`window/vibration`](window/vibration) | Controller vibration. See [Core's guide](../core/GETTING_STARTED.md#vibrate-the-controller) |
+| [`window/vibration`](window/vibration) | Controller vibration. See [Core's guide](../core/GUIDE.md#vibrate-the-controller) |
 | [`camera`](camera) | [Cameras](docs/cameras.md) that follow a character, stop at walls, blend and shake |
 | [`loading`](loading) | A [loading screen](docs/loading-screen.md) that holds the game until its scene is whole |
-| [`touchpad`](touchpad) | Sticks and buttons on a [touch screen](../core/GETTING_STARTED.md#use-a-touch-screen) |
+| [`touchpad`](touchpad) | Sticks and buttons on a [touch screen](../core/GUIDE.md#use-a-touch-screen) |
 | [`photo`](photo) | Screenshots and a [photo mode](docs/photo-mode.md) |
 | [`wgpu`](wgpu) | The GPU backend, without cgo |
 | [`null`](null) | The backend that draws nothing, for servers and tests |
@@ -221,12 +221,12 @@ On 4× MSAA targets, built-in lit materials estimate leaf coverage at each
 sample and divide the samples between detail levels. This can reduce visible
 grain during transitions. It adds fragment work and may shade more edges.
 Single-sample targets keep the ordinary alpha test and pixel fades.
-See [custom shader integration](OBJECTS.md#sample-coverage).
+See [custom shader integration](docs/objects.md#sample-coverage).
 
 For mist behind leaves, enable `Config.SampleAtmosphere` as well. With
-native 4× MSAA the tone mapper separates [fog at silhouettes](ATMOSPHERE.md#fog-at-silhouettes)
+native 4× MSAA the tone mapper separates [fog at silhouettes](docs/atmosphere.md#fog-at-silhouettes)
 using the scene colour and depth samples. This also works with half-resolution fog.
-Enable [temporal atmosphere filtering](ATMOSPHERE.md#filtering-moving-mist)
+Enable [temporal atmosphere filtering](docs/atmosphere.md#filtering-moving-mist)
 to reduce grain in the half-resolution fog and cloud pass. It keeps separate
 history per view and works with any scene AA mode.
 

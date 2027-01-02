@@ -28,4 +28,4 @@ Use `editor/examples/minimal/screens/hud.screen` as a syntax reference. A `.scre
 
 ## Visual editors
 
-For terrain and placement follow `editor/docs/getting-started.md` and `layout.md`. For materials, inspect `editor/docs/material-graph.md`. Edit the selected variant or the master deliberately, check the active UVs and preview the real mesh. For skeletal animation and character presets, read `editor/docs/animation-graph.md`, `clip-edit.md` or `character-studio.md` as needed. Scrub contacts and transitions, then check them at runtime speed.
+For terrain and placement follow `editor/GUIDE.md` and `layout.md`. For materials, inspect `editor/docs/material-graph.md`. Edit the selected variant or the master deliberately, check the active UVs and preview the real mesh. For skeletal animation and character presets, read `editor/docs/animation-graph.md`, `clip-edit.md` or `character-studio.md` as needed. Scrub contacts and transitions, then check them at runtime speed.

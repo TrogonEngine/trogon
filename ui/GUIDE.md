@@ -10,7 +10,7 @@ In an existing project, update the SDK once for the toolkit, styles and drivers.
 go get github.com/trogonengine/trogon@main
 ```
 
-The [first application](docs/GETTING_STARTED.md) shows how to wire a window, widgets and theme together.
+The [first application](docs/widgets.md) shows how to wire a window, widgets and theme together.
 
 ## Try it
 

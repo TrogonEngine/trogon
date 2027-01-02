@@ -15,7 +15,7 @@ TROGON_GO="$GO" "$GO" -C "$SDK" run ./editor/cmd/studio -project "$GAME" -scene 
 
 Use project-relative file flags. Replace the scene with the requested level. Omit `-scene` for configured startup, use comma-separated scene paths for several tabs, `-screen` for UI, `-character` for a preset and `-profile` for a named configuration. Inspect effective settings without a window via `-project "$GAME" -config-report`. `-asset-links` shows consumers, orphans and broken links.
 
-Built-in Play runs a copy. The configured Go program under **Maps & startup** or an explicit `-preview` runs custom code. Use only trusted projects for code execution. A saved-scene playtest exercises built-in logic. Verify custom Go behavior through the game. Check `editor/docs/project-settings.md` for shared settings, `editor/docs/live-go.md` for reload and `editor/docs/getting-started.md` for the current editor commands.
+Built-in Play runs a copy. The configured Go program under **Maps & startup** or an explicit `-preview` runs custom code. Use only trusted projects for code execution. A saved-scene playtest exercises built-in logic. Verify custom Go behavior through the game. Check `editor/docs/project-settings.md` for shared settings, `editor/docs/live-go.md` for reload and `editor/GUIDE.md` for the current editor commands.
 
 ## Edit the right source
 

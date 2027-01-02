@@ -78,7 +78,7 @@ Two walkers, a ball and two wheels, with three materials that fill the picture, 
 
 ## Grass that bends away
 
-Plants part around legs, wheels and rolling stones, swing back when they are free, and stay low for a while where somebody walked. This comes on top of the [wind](../ATMOSPHERE.md).
+Plants part around legs, wheels and rolling stones, swing back when they are free, and stay low for a while where somebody walked. This comes on top of the [wind](atmosphere.md).
 
 ```go
 grass := gfx.MaterialDesc{Wind: gfx.WindBend{Bend: .2, Flutter: .02, Push: 4}, DoubleSided: true}

@@ -37,7 +37,7 @@ For device playback, use `mixer.Output` with `gogpu.New()` from the `gogpu` subp
 
 Spatial sounds follow the Doppler shift of their motion and the listener's. Give `Pose.Velocity` in metres per second, or leave it zero and the mixer derives it from the `Pose.Position` of successive `Move` and `Listener` commands and their `Tick`. A derived speed over 100 m/s counts as a jump, such as a respawn, and gives no shift; a sound whose moves stop is still again after twice their last interval, or up to a quarter of a second later if no other command with a `Tick` follows. Pitch glides to each new ratio over 30 ms. `Sound.NoDoppler` keeps a sound's pitch, and a `SetDoppler` command sets the global `Factor` (0 to 4, 0 turns it off) and the `TickRate` of the commands (60 by default).
 
-[Bus effects and room reverb](EFFECTS.md)
+[Bus effects and room reverb](docs/effects.md)
 
 ## Check sound without hearing it
 
@@ -62,7 +62,7 @@ Voices, ticks and clips come from the mixer and are exact. Masking is an estimat
 
 Two runs give the same report when the game is deterministic and its clips are in memory. Streams load in the background, so a report with streams says that runs can differ. Recording does not change the mix.
 
-`audioscan.ScanClip` measures a single clip with the same code. The [platforms example](../examples/platforms/README.md) shows a whole game, and [agents](../agents/GETTING_STARTED.md#check-the-sound-of-a-game) can ask for the same report.
+`audioscan.ScanClip` measures a single clip with the same code. The [platforms example](../examples/platforms/README.md) shows a whole game, and [agents](../agents/GUIDE.md#check-the-sound-of-a-game) can ask for the same report.
 
 ## Test
 

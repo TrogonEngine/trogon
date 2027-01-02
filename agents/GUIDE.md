@@ -211,7 +211,7 @@ Through the bridge, call `tools/call` with one of these requests.
 {"name":"audio","arguments":{"op":"clip","path":"tone.ogg"}}
 ```
 
-[The mixer guide](../mixer/GETTING_STARTED.md#check-sound-without-hearing-it) explains the fields and their limits.
+[The mixer guide](../mixer/GUIDE.md#check-sound-without-hearing-it) explains the fields and their limits.
 
 ## See which files changed, and roll them back
 

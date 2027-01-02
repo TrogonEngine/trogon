@@ -23,7 +23,7 @@ Run `go run ./cmd/studio -project character/testdata -scene level.scene -charact
 - Tab or Up/Down selects a slot. `[` and `]` try the previous or next library part for it, and clicking a part in the list tries that one. Del empties an optional slot. Each swap is one undo step. A morph weight that only the old part had is dropped in the same step and named in the status line. A refused part leaves the preset unchanged and shows the diagnostic. The next press moves past it.
 - M selects a morph and −/+ (or the inspector's buttons) changes its value by 0.05, one undo step each.
 - L selects a dialogue line and Play (F5 by default) auditions it. The audition runs like Play: a `project.Preview` steps it once per tick under recover. A failure ends it, and Ctrl commands wait for Stop. It holds its own copy of the preset and the assembled character. Space pauses, Left/Right step one authored frame and Home restarts. The panel shows the audio cursor, frame, active viseme, eye and head angles and the body joints. The figure shows parts as coloured blocks, and its eyes, lids, brows, mouth and head follow the sample.
-- Ctrl+S saves the preset and edits in other open views. [Autosave](getting-started.md#settings) includes the preset even after you leave the character view. If the preset changed on disk, Studio stops the save and preserves both versions. Ctrl+Z/Y undo and redo its edits.
+- Ctrl+S saves the preset and edits in other open views. [Autosave](../GUIDE.md#settings) includes the preset even after you leave the character view. If the preset changed on disk, Studio stops the save and preserves both versions. Ctrl+Z/Y undo and redo its edits.
 
 ## Review a reimport
 

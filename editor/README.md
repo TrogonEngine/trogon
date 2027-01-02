@@ -18,4 +18,4 @@ In **Checks**, click the ruler to inspect a tick between assertions. You can als
 
 [Watch characters move](docs/character-studio.md) in the Character Studio. The [sample cast](examples/cast/README.md) has six people with walks, idles and spoken lines.
 
-[Preview your first scene](https://trogonengine.github.io/docs/tutorials/studio/) · [Design a game screen](https://trogonengine.github.io/docs/editor/screens/) · [Open your project](docs/getting-started.md#open-your-project)
+[Preview your first scene](https://trogonengine.github.io/docs/tutorials/studio/) · [Design a game screen](https://trogonengine.github.io/docs/editor/screens/) · [Open your project](GUIDE.md#open-your-project)

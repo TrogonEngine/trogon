@@ -30,7 +30,7 @@ Compile a tree once and share it. `*dog` is what your actions get as `t.Game`; u
 
 | Use | For |
 | --- | --- |
-| [Gameplay graphs](../core/GETTING_STARTED.md#build-gameplay-in-go) | Doors, lifts, lamps and switches: a few rules on one entity that react to signals. They are scene data that Studio edits, and need no Go code |
+| [Gameplay graphs](../core/GUIDE.md#build-gameplay-in-go) | Doors, lifts, lamps and switches: a few rules on one entity that react to signals. They are scene data that Studio edits, and need no Go code |
 | Behaviour trees | Agents that choose between several things to do, take time over them and get interrupted |
 | [Scripts](../core/script) | A fixed series of events, such as a tutorial or a cutscene |
 

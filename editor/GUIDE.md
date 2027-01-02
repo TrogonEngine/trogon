@@ -2,11 +2,11 @@
 
 Use Studio to edit 3D scenes, 2D maps, game screens and character presets. **Play** runs a copy so you can try changes without changing the original.
 
-[Documentation](https://trogonengine.github.io/docs/editor/) · [All modules](https://trogonengine.github.io/docs/modules/) · [What is new](whats-new.md) · [Changelog](https://trogonengine.github.io/docs/changelogs/editor/)
+[Documentation](https://trogonengine.github.io/docs/editor/) · [All modules](https://trogonengine.github.io/docs/modules/) · [What is new](docs/whats-new.md) · [Changelog](https://trogonengine.github.io/docs/changelogs/editor/)
 
 ## Open the example project
 
-You need a desktop and Go 1.27 or later. Run these commands in a shell to open the [minimal project](../examples/minimal) from source.
+You need a desktop and Go 1.27 or later. Run these commands in a shell to open the [minimal project](examples/minimal) from source.
 
 ```sh
 git clone https://github.com/TrogonEngine/trogon.git
@@ -22,8 +22,8 @@ CGO_ENABLED=0 go run ./cmd/studio -project examples/minimal
 
 | What do you want to do? | Where to go |
 | --- | --- |
-| Build a menu or HUD | [Lists and grids](screens.md#lists-for-game-screens) · [Layout and DPI](screens.md#auto-layout-and-dpi) · [Margin and padding](screens.md#relative-layout-and-spacing) |
-| Build a level | [2D maps](2d.md) · [Terrain](#terrain) · [Generated rooms](layout.md) · [Blender models](#models-from-blender) |
+| Build a menu or HUD | [Lists and grids](docs/screens.md#lists-for-game-screens) · [Layout and DPI](docs/screens.md#auto-layout-and-dpi) · [Margin and padding](docs/screens.md#relative-layout-and-spacing) |
+| Build a level | [2D maps](docs/2d.md) · [Terrain](#terrain) · [Generated rooms](docs/layout.md) · [Blender models](#models-from-blender) |
 | Edit a character | [Open the character example](#characters) |
 | Configure Studio | [Install and update](#install-studio-with-automatic-updates) · [Personal settings](#settings) · [Project settings](#project-settings) |
 | Get changes back | [Undo and save](#save-your-work) · [Recover a session](#recover) |
@@ -45,9 +45,9 @@ Choose **Build game** at the foot of the Studio menu. Pick the system and a fold
 The game program takes part in this:
 
 - Put scenarios in `.json` files in a folder named `scenarios`. What is in them is up to your game.
-- With `-listen <file>`, the program runs that scenario with a [mixer.Recorder](../../mixer/GETTING_STARTED.md) and prints the report as JSON.
+- With `-listen <file>`, the program runs that scenario with a [mixer.Recorder](../mixer/GUIDE.md) and prints the report as JSON.
 
-The [platforms example](../../examples/platforms/listen.go) does both.
+The [platforms example](../examples/platforms/listen.go) does both.
 
 ## Open your project
 
@@ -81,8 +81,8 @@ studio -project /path/to/project -scene scenes/a.scene,scenes/b.scene -screen ui
 | --- | --- |
 | `-project` | Choose the project directory. Without it, Studio opens the start page. With `-scene`, it uses `examples/minimal` under your working directory. |
 | `-scene` | Open one or more scenes. Separate paths with commas. |
-| `-screen` | Open a [screen](screens.md). The fallback is `screens/hud.screen`. A missing file is created on save. Use `-screen=""` to disable UI Design. |
-| `-character` | Open a [character preset](characters.md). Use `-character=""` to disable the Character view. |
+| `-screen` | Open a [screen](docs/screens.md). The fallback is `screens/hud.screen`. A missing file is created on save. Use `-screen=""` to disable UI Design. |
+| `-character` | Open a [character preset](docs/characters.md). Use `-character=""` to disable the Character view. |
 | `-profile` | Open and edit an existing named setup. Omit this flag to use the default setup. |
 | `-recover` | Request the saved session and replay unsaved edits from the project journals. |
 
@@ -261,7 +261,7 @@ A value that points to an object, a mesh or a material has a pointer button. Cli
 
 Try **New project → Scripted lift**. Press **F5** to see the lift and its cargo move. In your own project, select an object and choose **Add component → Entity script (.tmod) → Create and attach**. Save the scene to keep the link to the new file in `scripts/`.
 
-During Studio Play, select one object and click its script in the Inspector. **Reload this instance** applies a source edit to that object and keeps matching variables. Start Play again to pick up edits on every object. See the [script guide](../../docs/guides/studio-tools.md#move-an-object-during-play) for the Go preview, exports and the separate transform tools.
+During Studio Play, select one object and click its script in the Inspector. **Reload this instance** applies a source edit to that object and keeps matching variables. Start Play again to pick up edits on every object. See the [script guide](../docs/guides/studio-tools.md#move-an-object-during-play) for the Go preview, exports and the separate transform tools.
 
 ### Write a component
 
@@ -305,29 +305,29 @@ Save the scene, stop Play and open the arrow beside **Play → Agent playtest**.
 
 Select a finding to see the inputs from spawn and whether replay reproduced it. **Open script** takes you to the controller for a script error. Fix it, save and choose **Run again**. The new result replaces the previous playtest entry for this scene in **Problems**. **Copy report** puts JSON on the clipboard. When the agent reaches a 2D goal, click **Goal reached** to see the route.
 
-The agent runs Studio physics, graphs and linked entity scripts. A scene without a player gets an idle test. See [Agent playtest](../../docs/guides/studio-tools.md#agent-playtest) for coverage limits, severity and command-line use.
+The agent runs Studio physics, graphs and linked entity scripts. A scene without a player gets an idle test. See [Agent playtest](../docs/guides/studio-tools.md#agent-playtest) for coverage limits, severity and command-line use.
 
-To share the game you're playing, click **MCP → Share this Play session** beside Pause in a development build. Choose **OpenAI Codex** or **Claude Code**, copy the setup command into your terminal and reopen the client. Ask the agent to inspect the game using `play` with `op: look`, play using `do` and return control with `release`. **Stop sharing** disconnects the clients while keeping the game open. See [Live runtime](../../docs/guides/studio-tools.md#live-runtime) for standalone games and build instructions.
+To share the game you're playing, click **MCP → Share this Play session** beside Pause in a development build. Choose **OpenAI Codex** or **Claude Code**, copy the setup command into your terminal and reopen the client. Ask the agent to inspect the game using `play` with `op: look`, play using `do` and return control with `release`. **Stop sharing** disconnects the clients while keeping the game open. See [Live runtime](../docs/guides/studio-tools.md#live-runtime) for standalone games and build instructions.
 
 Ask the agent to capture the game view with `{"op":"look","picture":true}` or add `"film":6` to a move for a frame every six ticks. Studio leaves the editor panels out of these images. Open **MCP → Live playtest report** to review recent inputs, falls and script failures. After stopping Play, find the report in **Play → Agent playtest**. Use **Copy report** to keep the JSON before sharing again or closing Studio.
 
-Ask the agent to save a checkpoint with `mark`, retry a move with `back` or compare routes with `try`. Studio restores the same tick after testing the alternatives. [Checkpoint examples](../../docs/guides/studio-tools.md#checkpoints-and-alternate-routes)
+Ask the agent to save a checkpoint with `mark`, retry a move with `back` or compare routes with `try`. Studio restores the same tick after testing the alternatives. [Checkpoint examples](../docs/guides/studio-tools.md#checkpoints-and-alternate-routes)
 
 To see each action, open **MCP → Agent step history**. Search for an action, outcome or tick. Select a step to check how far the player moved or why a command ended early. After stopping Play, open **Play → Agent playtest → Agent step history**. **Sessions** switches between runs and individual plans. Studio keeps up to eight sessions for this scene in its local cache.
 
-Choose **Replay** to review the recorded game view. Drag the time bar or select **Next issue** to jump to a failure. Choose **Keep pictures** if you want the images available after restarting Studio. For runs recorded from the first tick, stop Play and use **Compare run** to repeat the moves on a private copy of the saved scene. [Replay controls and limits](../../docs/guides/studio-tools.md#replay-and-compare)
+Choose **Replay** to review the recorded game view. Drag the time bar or select **Next issue** to jump to a failure. Choose **Keep pictures** if you want the images available after restarting Studio. For runs recorded from the first tick, stop Play and use **Compare run** to repeat the moves on a private copy of the saved scene. [Replay controls and limits](../docs/guides/studio-tools.md#replay-and-compare)
 
 Use **Live runtime → Client permissions** before sharing and **MCP → Client activity** to see who is connected. Use **Agent playtest → Standalone game activity** for a separate starter game. Eligible checkpoints survive a restart under **Agent playtest → Saved checkpoints**.
 
-To turn a complete recording into a regression test, stop Play and choose **Replay → Save test**. Keep **Run regression tests** open while fixing the script to see the new result after saving. [Regression tests and command-line use](../../docs/guides/studio-tools.md#regression-tests)
+To turn a complete recording into a regression test, stop Play and choose **Replay → Save test**. Keep **Run regression tests** open while fixing the script to see the new result after saving. [Regression tests and command-line use](../docs/guides/studio-tools.md#regression-tests)
 
 For a separate test, save your scene, switch to the matching 2D or 3D view and open **Agent playtest**. Under **External MCP access**, choose your client beside **Saved scene** and copy the setup command. Run the command in your terminal. The client starts a headless simulation of that saved scene. Studio never launches either client.
 
-Ask the agent to call `trogon_inspect`, try moves and call `trogon_publish`. Reopen **Agent playtest → Open MCP report** for the same scene and view. Use **Run again** to replay the test against your latest saved changes. [See available tools and remote setup](../../docs/guides/studio-tools.md#external-mcp-access).
+Ask the agent to call `trogon_inspect`, try moves and call `trogon_publish`. Reopen **Agent playtest → Open MCP report** for the same scene and view. Use **Run again** to replay the test against your latest saved changes. [See available tools and remote setup](../docs/guides/studio-tools.md#external-mcp-access).
 
 #### Problems and log
 
-Press **Ctrl+Shift+M** to inspect [entity script errors](../../docs/guides/studio-tools.md#move-an-object-during-play). Select a row to find the object or click **Open script in editor** to open its `.tmod` file. In edit mode, saving a correction clears the error automatically. During Play, use **Reload this instance** in the Inspector to resume a paused script.
+Press **Ctrl+Shift+M** to inspect [entity script errors](../docs/guides/studio-tools.md#move-an-object-during-play). Select a row to find the object or click **Open script in editor** to open its `.tmod` file. In edit mode, saving a correction clears the error automatically. During Play, use **Reload this instance** in the Inspector to resume a paused script.
 
 The two buttons at the left of the status bar open a panel below the view. **Problems** lists missing assets, references to objects that are gone, rules that do not work, assets that did not convert, and errors of the Go build or a crash of the game. Click a row to select the object, open the asset or open the Go file. A row goes away when its cause is fixed. Errors that happened, such as a failed save, have a button to dismiss them. Only the scene in front is checked. **Log** keeps the last 5000 lines. It follows new lines until you scroll up. In a small window, the graph panel hides while this panel is open.
 
@@ -345,7 +345,7 @@ The arrow beside Play has **Play from this view**. The first player starts where
 
 Open **Studio menu → Performance profiler** in a 2D or 3D scene, or choose it from the 3D **View** menu. The first column names the object. The list starts with the most referenced data. Click a heading to sort, then click it again to reverse the order. Search by name, ID, component or asset. Select a row to see the breakdown and choose **Show in scene** to select the object. Entities outside the current view and objects without a transform still contribute to memory totals. Selection is disabled for those rows.
 
-The table uses decimal MB with up to six decimal places. One byte appears as 0.000001 MB. The [Trogon Go build](../../tools/forks/go/README.md) also offers **Go blocks** to rank objects by the full allocation slots they reach. **Overview** counts each slot once. A pooled component can share a slot with other objects. See **Studio RSS** for process residency.
+The table uses decimal MB with up to six decimal places. One byte appears as 0.000001 MB. The [Trogon Go build](../tools/forks/go/README.md) also offers **Go blocks** to rank objects by the full allocation slots they reach. **Overview** counts each slot once. A pooled component can share a slot with other objects. See **Studio RSS** for process residency.
 
 **New sample** takes a snapshot and starts a one-second timing window. Repeat it to see **Δ data** for the same scene. The object breakdown compares referenced and exclusive bytes separately. **Overview** shows how much data is shared across the scene, how much is exclusive and how much belongs to new or removed objects. Choose **Resources** to see individual asset sizes and owner counts.
 
@@ -353,13 +353,13 @@ Let Play run during the sample to measure graph and script time per simulation t
 
 **Resources** lists each referenced asset once. Sort by data, upload source size or the number of objects that use it. Select an asset to filter the object list by its ID, including indirect references through materials. You can still search within that list. Use the × beside the asset name to clear the filter. An object's detail shows the full sizes of its shared and exclusive data separately.
 
-Studio includes **Engine diagnosis** in **Overview** and the JSON snapshot by default. Launch with `-diagnose=false` to turn off the in-memory recorder. This reads the last 300 Studio frames, limited to the current scene and mode. It identifies the slowest frame and its longest stage, reports repeated slow frames and memory pressure, and suggests what to inspect next. This history precedes the one-second object sample and includes editor work. For the game alone, run its starter executable with `-diagnose`. See [engine diagnostics](../../diagnostics/GETTING_STARTED.md#diagnose-a-scene-inside-a-running-game) for thresholds and local reports.
+Studio includes **Engine diagnosis** in **Overview** and the JSON snapshot by default. Launch with `-diagnose=false` to turn off the in-memory recorder. This reads the last 300 Studio frames, limited to the current scene and mode. It identifies the slowest frame and its longest stage, reports repeated slow frames and memory pressure, and suggests what to inspect next. This history precedes the one-second object sample and includes editor work. For the game alone, run its starter executable with `-diagnose`. See [engine diagnostics](../diagnostics/GUIDE.md#diagnose-a-scene-inside-a-running-game) for thresholds and local reports.
 
 Open **Systems** to inspect a snapshot of frame work before the panel opened. The chart shows update and draw time. Orange bars exceeded the dotted budget line. Select a bar for its frame interval, tick count, allocations, GC pauses and most expensive scheduled system. The Studio and starter profilers read exact process allocation counters at frame boundaries by default. This briefly pauses Go execution. For timing comparisons, pass `-exact-allocs=false` and treat allocation counts in those frames as estimates. If multiple frames share a pixel, the chart keeps the slowest of them.
 
 Filter by system, plugin or stage. Click a column to sort by call count, P50, P95, P99, peak or total elapsed time. P95 is the smallest duration that covers at least 95% of sampled values. A system contributes one value per frame where it ran, including all its calls in that frame. Select a row to compare its longest single call with its cost in the slowest frame. Parallel systems overlap and their times can include waits.
 
-For function-level investigation choose **Overview → CPU and heap → Record 10 seconds**. The sheet closes so you can reproduce a problem. Return to **CPU and heap** to inspect the process counters, **Recorded frames** for each visit to a scene, or **Copy folder path** to open the profiles in Go tooling. The local folder is under the user's cache in `trogon/profiles`. Native recording is opt-in. The heap captures run garbage collection, which briefly pauses Studio. See [recording and analyzing profiles](../../diagnostics/GETTING_STARTED.md#record-cpu-and-heap-profiles) for capture options.
+For function-level investigation choose **Overview → CPU and heap → Record 10 seconds**. The sheet closes so you can reproduce a problem. Return to **CPU and heap** to inspect the process counters, **Recorded frames** for each visit to a scene, or **Copy folder path** to open the profiles in Go tooling. The local folder is under the user's cache in `trogon/profiles`. Native recording is opt-in. The heap captures run garbage collection, which briefly pauses Studio. See [recording and analyzing profiles](../diagnostics/GUIDE.md#record-cpu-and-heap-profiles) for capture options.
 
 For **Simulation time lost**, compare the largest loss with the preceding frame. **Work / time outside stages** separates the update and draw work from the rest of the period. Check the FPS limiter, idle sleep and the interval after drawing before changing scene assets.
 
@@ -381,7 +381,7 @@ If four objects use the same 20 MB texture, each row references the full 20 MB. 
 - **Studio CPU** and **Studio RSS** are Linux process metrics. RSS is read from `/proc/self/smaps_rollup` when available. The Go heap counters are read on demand. One busy core is 100%. The heap is part of the process footprint. The frame rate reflects the sampled viewport, which can be idle while editing.
 - **Logic / tick** measures elapsed time inside graph and script handlers. Physics, drawing and unrelated work are outside that timing. For individual draw passes, use **View → GPU passes**.
 
-See [profiling through MCP](../../docs/guides/studio-tools.md#profile-scene-objects) to compare snapshots or fetch one object's allocation details.
+See [profiling through MCP](../docs/guides/studio-tools.md#profile-scene-objects) to compare snapshots or fetch one object's allocation details.
 
 #### Colliders and frame time
 
@@ -389,26 +389,26 @@ See [profiling through MCP](../../docs/guides/studio-tools.md#profile-scene-obje
 
 ### Gameplay graphs
 
-[Start with Go](gameplay.md#start-with-go) to define the scene, actions and checks together. Run `CGO_ENABLED=0 go run ./cmd/studio -code ./examples/golift` to explore the signal map and see it update when you save [lift.go](../examples/golift/lift.go). The `-code` option executes Go, so use it only with trusted packages.
+[Start with Go](docs/gameplay.md#start-with-go) to define the scene, actions and checks together. Run `CGO_ENABLED=0 go run ./cmd/studio -code ./examples/golift` to explore the signal map and see it update when you save [lift.go](examples/golift/lift.go). The `-code` option executes Go, so use it only with trusted packages.
 
-For a file-backed scene, select a marker and open **Inspector → Gameplay**. [Build an interactive lift](gameplay.md), connect nodes, and step through a running copy. To keep a graph edit, make it outside Play and press **Ctrl+S**.
+For a file-backed scene, select a marker and open **Inspector → Gameplay**. [Build an interactive lift](docs/gameplay.md), connect nodes, and step through a running copy. To keep a graph edit, make it outside Play and press **Ctrl+S**.
 
 ### Screens
 
-Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made menu from **Add** onto the canvas. Double-click a text to change it, and right-click a widget for more. Select a widget on the canvas, in **Structure**, or in the inspector's **Named widgets** list. Press **Ctrl+S** before switching to another screen. [Screens](screens.md#build-a-menu-with-several-screens) explains pictures, actions, shared colours and reusable parts.
+Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made menu from **Add** onto the canvas. Double-click a text to change it, and right-click a widget for more. Select a widget on the canvas, in **Structure**, or in the inspector's **Named widgets** list. Press **Ctrl+S** before switching to another screen. [Screens](docs/screens.md#build-a-menu-with-several-screens) explains pictures, actions, shared colours and reusable parts.
 
 | Example tab | Try it |
 | --- | --- |
-| **lists.screen** | [Reorder destinations and supplies](screens.md#reorder-menu-entries-and-list-items) or [build a list](screens.md#build-a-list). |
-| **trail.screen** | Switch **Auto DPI** to **150% DPI** to see the [supply cards reflow](screens.md#auto-layout-and-dpi). |
-| **waypoint.screen** | Select **name** in **Structure** to edit [relative placement and spacing](screens.md#relative-layout-and-spacing). |
-| **hud.screen** | Inspect a health meter and inventory in a [game HUD](../examples/minimal/screens/hud.screen). |
+| **lists.screen** | [Reorder destinations and supplies](docs/screens.md#reorder-menu-entries-and-list-items) or [build a list](docs/screens.md#build-a-list). |
+| **trail.screen** | Switch **Auto DPI** to **150% DPI** to see the [supply cards reflow](docs/screens.md#auto-layout-and-dpi). |
+| **waypoint.screen** | Select **name** in **Structure** to edit [relative placement and spacing](docs/screens.md#relative-layout-and-spacing). |
+| **hud.screen** | Inspect a health meter and inventory in a [game HUD](examples/minimal/screens/hud.screen). |
 
 ### 2D maps
 
-From the repository root, run `studio -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Press **Ctrl+M** to add a [tile map](2d.md#tile-maps) and paint it from a tileset image. Edit the collider or character fields in the inspector: click a number to type it, or drag it.
+From the repository root, run `studio -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Press **Ctrl+M** to add a [tile map](docs/2d.md#tile-maps) and paint it from a tileset image. Edit the collider or character fields in the inspector: click a number to type it, or drag it.
 
-Press **F5** to run a fixed route. The same map produces the same result after save, reload, undo or redo. See [2D maps](2d.md) for the route and current physics limits.
+Press **F5** to run a fixed route. The same map produces the same result after save, reload, undo or redo. See [2D maps](docs/2d.md) for the route and current physics limits.
 
 ### Characters
 
@@ -422,7 +422,7 @@ studio -project character/testdata -scene level.scene -character guide.character
 - Press **M** to select a morph and **−/+** to change its value.
 - Press **L** to select a line and **F5** to audition it on a copy. The face, gaze and body follow the speech timing. The preview is silent.
 
-Studio writes the [character preset](characters.md) and leaves the source parts unchanged.
+Studio writes the [character preset](docs/characters.md) and leaves the source parts unchanged.
 
 ### Models from Blender
 
@@ -471,20 +471,20 @@ Choose **Add object → Camera** to add a camera that sees what you see now. Whi
 
 Choose **Add object → Terrain**. Generated ground replaces the grid, and new objects and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
 
-With the terrain selected, open [**Terrain layers**](../../docs/guides/studio-tools.md#terrain-layers) in the inspector. Choose **Draw road**, click a few points on the ground and choose **Back to layers**. Try a river crossing the road, then move the river earlier in the list to put the road on top. **Apply to scene** makes one undo step. Press **Ctrl+S** to save the scene.
+With the terrain selected, open [**Terrain layers**](../docs/guides/studio-tools.md#terrain-layers) in the inspector. Choose **Draw road**, click a few points on the ground and choose **Back to layers**. Try a river crossing the road, then move the river earlier in the list to put the road on top. **Apply to scene** makes one undo step. Press **Ctrl+S** to save the scene.
 
-Starter games load the saved terrain automatically. Supply the same [terrain plugin configuration](../../worlds/docs/edits.md#landscape-layers) to Studio and your game for custom colors, trees and base layers.
+Starter games load the saved terrain automatically. Supply the same [terrain plugin configuration](../worlds/docs/edits.md#landscape-layers) to Studio and your game for custom colors, trees and base layers.
 
 ### Generated content
 
-From the repository root, run `studio -scene scenes/grove.scene` to inspect a [procedural graph](../procgraph). The panel shows the graph's nodes and the first invalid edge, including the node IDs and pin types.
+From the repository root, run `studio -scene scenes/grove.scene` to inspect a [procedural graph](procgraph). The panel shows the graph's nodes and the first invalid edge, including the node IDs and pin types.
 
 - Click a node or press `[` or `]` to select one. Click an invalid edge to select its receiving node.
 - Press **R** to reread the graph and regenerate dependent content. This leaves the scene unchanged.
 - Move a generated instance like any object to keep its position. If the graph stops producing it, press **Del** on the orphan to release the edit.
 - Stop Play and press **Ctrl+B** to bake the preview into the scene as one undo step.
 
-For an [interior layout](layout.md), press **Ctrl+R** to add rooms or regenerate them with the next seed. Each regeneration is one undo step. Press **Ctrl+L** to lock the selected room's entities before regenerating. The 3D and 2D views share the rooms, keys and objective. **F5** follows the solver's route.
+For an [interior layout](docs/layout.md), press **Ctrl+R** to add rooms or regenerate them with the next seed. Each regeneration is one undo step. Press **Ctrl+L** to lock the selected room's entities before regenerating. The 3D and 2D views share the rooms, keys and objective. **F5** follows the solver's route.
 
 ## Save your work
 
@@ -518,7 +518,7 @@ Use the buttons at the top right to minimize, maximize, restore or close Studio.
 | **Cancel** (**Esc**) | Return to the editor to finish an edit or resolve a conflict. |
 | **Discard** | Close without saving the remaining edits. Studio archives pending journal records in `.engine/journal/archive` so they won't replay on the next launch. The archive excludes unapplied settings and separate look drafts. |
 
-![Studio asking whether to save a changed scene before closing](images/close.png)
+![Studio asking whether to save a changed scene before closing](docs/images/close.png)
 
 ### Recover
 
@@ -571,7 +571,7 @@ Open **Settings → Studio updates** to change the switches and timers. Installe
 | --- | --- | --- |
 | **Automatic updates** | Check at launch and hourly. Set the interval from 15 minutes to 24 hours. | Stop background checks and launch the original installation without loading staged builds. |
 | **Restart when idle** | After one minute without input, switch to a prepared build. Set the delay from 15 seconds to 30 minutes. | Keep working until the next launch. |
-| **Live reload** | Apply changes to [Studio colors and scripted extensions](../studio/live.json) in the same window when only those files and release metadata change. | Ignore live project overrides and use full updates for releases. |
+| **Live reload** | Apply changes to [Studio colors and scripted extensions](studio/live.json) in the same window when only those files and release metadata change. | Ignore live project overrides and use full updates for releases. |
 
 The status bar announces a pending restart. Studio waits for Play, auditions, drags, conflicts and unfinished look drafts to end. Before restarting, it saves all edited views **even with autosave off**, flushes the journals and records the session. The new window restores open scenes, selections, camera and active view.
 
@@ -622,18 +622,18 @@ Press **Ctrl+.** or click the **gear** in the top bar. You can also choose **Pro
 | Maps & startup | Game map and the separate scenes, screen, character and preview language that Studio opens |
 | Player window | Size, resizing, vertical sync and frame limit |
 | Rendering | Quality preset, anti-aliasing, resolution scale, shadow size, sun cascades and video memory budget |
-| [Modules](project-settings.md#module-settings) | GPU memory ceiling, deferred deletion, frames in flight, allocation step, probe resolution, shader variants, occlusion culling and background warmup. Platform overrides apply across profiles. |
+| [Modules](docs/project-settings.md#module-settings) | GPU memory ceiling, deferred deletion, frames in flight, allocation step, probe resolution, shader variants, occlusion culling and background warmup. Platform overrides apply across profiles. |
 | Stage lighting | Preview background, sun color and direction, ambient light and shadow distance |
 | Camera & floor | Elevation, initial heading, near clipping, grid spacing and 3D axes |
 | Studio overrides | Workspace, Startup, Viewport, Navigation, Editing and Performance. **Inherit** follows your personal preference. |
 
-Use [Profiles](project-settings.md#save-and-compare-setups) to save, compare or load named setups. Open one with `studio -project /path/to/project -profile "Art review"`. Changes apply to that profile while project identity stays shared. [Presets](project-settings.md#transfer-settings-between-projects) copy one group between projects.
+Use [Profiles](docs/project-settings.md#save-and-compare-setups) to save, compare or load named setups. Open one with `studio -project /path/to/project -profile "Art review"`. Changes apply to that profile while project identity stays shared. [Presets](docs/project-settings.md#transfer-settings-between-projects) copy one group between projects.
 
-Studio checks for disk changes before saving. The active scene stays open after **Apply**. Startup files change on the next normal launch. Automatic restarts wait for the panel to close. See [game integration](project-settings.md#read-player-defaults-in-go) to use the player defaults with `project/launch`.
+Studio checks for disk changes before saving. The active scene stays open after **Apply**. Startup files change on the next normal launch. Automatic restarts wait for the panel to close. See [game integration](docs/project-settings.md#read-player-defaults-in-go) to use the player defaults with `project/launch`.
 
 ## Extend it
 
-Start a custom editor with `studio.Run`. Plugins register [project settings pages](project-settings.md#register-a-plugin-page) with `extension.Settings` and commands with `extension.Commands`. Commands appear under **Extensions** and operate on the document and selection.
+Start a custom editor with `studio.Run`. Plugins register [project settings pages](docs/project-settings.md#register-a-plugin-page) with `extension.Settings` and commands with `extension.Commands`. Commands appear under **Extensions** and operate on the document and selection.
 
 To make a full-window tool, register an `extension.Workspace` with `extension.Workspaces(app)` during plugin Build. Each visit opens a panel with its own values, actions, optional interactive canvas and animation callback. Open **Extension workspaces** from the command search while editing a scene.
 
@@ -645,7 +645,7 @@ Open a project in standalone Studio, stop Play and press **Ctrl+Shift+P**. Choos
 2. Choose **Review and build**. Check the list, then select **Build Studio**. Go can download dependencies. Studio checks that the linked versions match your pins. You can cancel during compilation. A failed build leaves the current executable in place.
 3. Choose **Save and reopen** to save the session and switch executables. Studio restores your tabs, selection and camera. Choose **Stay here** to keep editing in the current build. The new executable is available under **Installed builds**.
 
-Select a plugin to **Change pinned version**, **Choose local copy** or **Remove from next build**. Removing the last plugin builds a clean Studio. **Reset to running build** discards list edits. To disable a linked plugin for one project, use [Project settings → Modules → Plugins](project-settings.md#enable-or-disable-an-optional-studio-plugin).
+Select a plugin to **Change pinned version**, **Choose local copy** or **Remove from next build**. Removing the last plugin builds a clean Studio. **Reset to running build** discards list edits. To disable a linked plugin for one project, use [Project settings → Modules → Plugins](docs/project-settings.md#enable-or-disable-an-optional-studio-plugin).
 
 **Rebuild Studio** compiles the current list again. For local development, choose **Reload on next change → Watch and reopen**. Studio waits for a stable save in a linked local module, rebuilds once, then reopens after three idle seconds with saved documents and Play stopped. Use **Manage Go extensions → Stop automatic reload** to cancel. Changes to Go source, native source, `go.mod` and `go.sum` are watched. Rebuild manually for embedded assets or changes outside those folders. Each reload starts a fresh process. A plugin's private in-memory state ends with the old process.
 
@@ -667,10 +667,10 @@ The generated module exports `New() core.Plugin`. Replace the example module pat
 
 To install a trusted GitHub module, pass its Go path and full version in place of the local folder, for example `github.com/team/sketchpad@v1.2.3`. You can pass several modules or directories after the output name. The command uses the Go module download settings and builds a host with optional plugins. Plugin code runs in Studio with the same access as Studio. Review the code before testing or launching it.
 
-For project tools that place objects, see [Record and replay placements](../../docs/guides/studio-tools.md#record-and-replay-placements).
+For project tools that place objects, see [Record and replay placements](../docs/guides/studio-tools.md#record-and-replay-placements).
 
-- [Plugin tool example](../examples/distribute)
-- [Headless example](../examples/minimal/README.md#headless-scene-edit) for editing, undo, Play and saving without a window
+- [Plugin tool example](examples/distribute)
+- [Headless example](examples/minimal/README.md#headless-scene-edit) for editing, undo, Play and saving without a window
 - [Waterworks tools](https://github.com/TrogonEngine/waterworks/tree/main/cmd/editor) for game-specific rules
 
 ### Test
@@ -683,6 +683,6 @@ GOWORK=off CGO_ENABLED=0 go test -short ./...
 
 ### Releases and license
 
-Trogon is before 1.0. A release can change an API or a file format in place. The engine modules share one [version](../../VERSION) and tag. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
+Trogon is before 1.0. A release can change an API or a file format in place. The engine modules share one [version](../VERSION) and tag. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
-[GPL v3](../../LICENSE).
+[GPL v3](../LICENSE).

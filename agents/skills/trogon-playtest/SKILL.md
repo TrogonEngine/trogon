@@ -14,7 +14,7 @@ Identify the execution path before choosing a test. Set `GAME` to the absolute p
 | Go rules in a generated game | Inspect `game/game_test.go` and `game/testdata/plays`. Run the starter checks below or the project's own route tests. |
 | Saved Studio level | Run Studio's `-playtest` or `-regressions`. This uses built-in movement, primitive collisions, graphs and linked scripts. It skips custom Go rules, rendering and external terrain/collision assets. |
 | Authored gameplay graph | Use `editor/cmd/logic test` and `run -trace`. The reference is `editor/docs/gameplay.md`. |
-| Running game with custom actions | Use its `agentapi` integration, inspect `play.look` and execute a short route. See `agents/GETTING_STARTED.md` for recording and `agents/plays` for replay. |
+| Running game with custom actions | Use its `agentapi` integration, inspect `play.look` and execute a short route. See `agents/GUIDE.md` for recording and `agents/plays` for replay. |
 | Project-specific corpus, seeded exploration or mutation | Implement `playtest.Suite` with the game's parser and simulator. Use `playtest/GUIDE.md` and `examples/playtest/cave`. Check returned errors, each `Case.Failure` and separate fault status. |
 
 For a generated game verify the route, repeatability and saved plays. Check that the expected tests actually ran.

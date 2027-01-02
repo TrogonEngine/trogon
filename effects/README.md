@@ -14,4 +14,4 @@ go test -v -run '^ExampleEmitter_Append$' .
 
 At tick 60 the emitter adds 32 billboards to the frame. The test checks the first particle’s height and opacity without a GPU.
 
-[Install](GETTING_STARTED.md#install) · [Emit rising steam](GETTING_STARTED.md#emit-rising-steam) · [Light and shaders](GETTING_STARTED.md#light-and-shaders)
+[Install](GUIDE.md#install) · [Emit rising steam](GUIDE.md#emit-rising-steam) · [Light and shaders](GUIDE.md#light-and-shaders)

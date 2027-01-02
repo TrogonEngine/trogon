@@ -20,7 +20,7 @@ Then change a file and save it. Esc opens the menu, with the styles and the part
 | `dive.go` | The values that the HUD shows | shows in about two seconds |
 | `view.go` | The window, its keys and a picture of the sea in place of a game | shows in about two seconds |
 
-For the last four, the game is built again while the old one goes on, and the new one takes over where that is: see `save` and `load` in `main.go`, and package [hot](../../hot).
+For the last four, the game is built again while the old one goes on, and the new one takes over where that is: see `save` and `load` in `main.go`, and package [hot](../../../ui/hot).
 
 ## Make a part
 
@@ -58,4 +58,4 @@ Do it for what files cannot say: a list of things at places of their own, or som
 
 Start from one of package `game`, change its colors, and use `Custom` for the rest, as `visor` in `look.go` does. A file `*.style` with `"base": "visor"` changes the colors without code.
 
-More is in [docs/SCREENS.md](../../docs/SCREENS.md).
+More is in [docs/SCREENS.md](../../../ui/docs/SCREENS.md).

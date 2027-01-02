@@ -14,7 +14,7 @@ go test -v -run '^Example_terrain$' .
 
 The character crosses two terrain chunks in 180 ticks. A downward ray finds the ground at a height of 1.75 metres on a 14-degree slope.
 
-[Install](GETTING_STARTED.md#install) · [Terrain](GETTING_STARTED.md#terrain) · [Ragdolls](GETTING_STARTED.md#ragdolls)
+[Install](GUIDE.md#install) · [Terrain](GUIDE.md#terrain) · [Ragdolls](GUIDE.md#ragdolls)
 
 ## Wind, fabric, buoyancy and contact
 

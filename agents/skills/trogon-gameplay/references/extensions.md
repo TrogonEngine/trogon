@@ -14,7 +14,7 @@ Use `core/saves` and `cmd/newgame/template/game/slot.go` for disk saves. Choose 
 | Timed sequence or linked script | `core/script` and the host's driver. Try `go run ./examples/tmod`. Check interruption and restore. |
 | Compiled Go gameplay | Embed `core.BasePlugin`. See `examples/platforms` for events and fixed-tick consumers. |
 | Other-language service or separate process | `plugin.Process`. Follow `plugin/README.md` for the protocol and `examples/plugin/host` for batching. Send owned data and handle startup, timeout and shutdown. |
-| Data and gameplay mods | `mods/AUTHORING.md` and the starter's `examples/quickstep`, `examples/riverkin` and `examples/salvage`. |
+| Data and gameplay mods | `mods/GUIDE.md` and the starter's `examples/quickstep`, `examples/riverkin` and `examples/salvage`. |
 
 Use `mods/runtime.NewPlugin` for gameplay mods and share its manager with assets. Register supported record kinds and game actions explicitly. Use `mods/records` for stable IDs and field patches. Inspect `mods/quests`, `mods/actors`, `mods/encounters` and `mods/skills` before duplicating RPG systems. Supply `assets.OpenModPack` to the CLI or menu when loading packs. Registry requests see overrides while direct file reads bypass them.
 

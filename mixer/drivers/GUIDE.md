@@ -38,7 +38,7 @@ Other targets default to silence. Use [host callbacks](host/README.md) when your
 
 ## Documentation
 
-- [Examples](examples)
+- [Examples](../../examples/mixer)
 - [Contributing](../../CONTRIBUTING.md)
 
 ## License
