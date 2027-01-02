@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/trogonengine/trogon/text/locale"
 	"github.com/trogonengine/trogon/ui/state"
 )
 
@@ -263,55 +264,32 @@ func (t *Translator) resolve(key string) (string, bool) {
 // resolvePlural looks up a plural message key through the fallback chain.
 // Caller must hold at least a read lock.
 func (t *Translator) resolvePlural(key string, count int) (string, bool) {
-	// Determine plural category using the current locale's rules.
-	rule := t.pluralRule(t.current.Language)
-	cat := rule(count)
-
-	// Try exact current locale.
-	if b := t.bundles[t.current.String()]; b != nil {
-		if forms, ok := b.GetPlural(key); ok {
-			return forms.Get(cat), true
+	// Use the locale of the bundle that supplied the translation. A
+	// fallback message can follow different rules from the active locale.
+	for _, loc := range [...]Locale{t.current, t.fallback} {
+		if msg, ok := t.bundlePlural(loc.String(), key, count); ok {
+			return msg, true
 		}
-	}
-
-	// Try language-only for current locale.
-	if t.current.Region != "" {
-		langOnly := Locale{Language: t.current.Language}
-		if b := t.bundles[langOnly.String()]; b != nil {
-			if forms, ok := b.GetPlural(key); ok {
-				return forms.Get(cat), true
+		if loc.Region != "" {
+			if msg, ok := t.bundlePlural(loc.Language, key, count); ok {
+				return msg, true
 			}
 		}
 	}
-
-	// Try exact fallback locale (use fallback's plural rules).
-	fbRule := t.pluralRule(t.fallback.Language)
-	fbCat := fbRule(count)
-
-	if b := t.bundles[t.fallback.String()]; b != nil {
-		if forms, ok := b.GetPlural(key); ok {
-			return forms.Get(fbCat), true
-		}
-	}
-
-	// Try language-only for fallback locale.
-	if t.fallback.Region != "" {
-		langOnly := Locale{Language: t.fallback.Language}
-		if b := t.bundles[langOnly.String()]; b != nil {
-			if forms, ok := b.GetPlural(key); ok {
-				return forms.Get(fbCat), true
-			}
-		}
-	}
-
 	return "", false
 }
 
-// pluralRule returns the plural rule for a language, checking custom rules first.
-// Caller must hold at least a read lock.
-func (t *Translator) pluralRule(language string) PluralRule {
-	if rule, ok := t.pluralRules[language]; ok {
-		return rule
+func (t *Translator) bundlePlural(name, key string, count int) (string, bool) {
+	b := t.bundles[name]
+	if b == nil {
+		return "", false
 	}
-	return pluralRuleForLanguage(language)
+	forms, ok := b.GetPlural(key)
+	if !ok {
+		return "", false
+	}
+	if rule := t.pluralRules[b.locale.Language]; rule != nil {
+		return forms.Get(rule(count)), true
+	}
+	return forms.Get(PluralCategory(locale.Cardinal(b.tag, count))), true
 }

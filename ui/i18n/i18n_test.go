@@ -372,12 +372,16 @@ func TestPluralFormsGetFallback(t *testing.T) {
 }
 
 func TestPluralRuleForUnknownLanguage(t *testing.T) {
-	rule := pluralRuleForLanguage("xx")
+	l := NewLocale("xx", "")
+	tr := NewTranslator(l)
+	b := NewBundle(l)
+	b.SetPlural("test", PluralForms{One: "one", Other: "other"})
+	tr.AddBundle(b)
 	// Should fall back to English rules.
-	if got := rule(1); got != PluralOne {
+	if got := tr.Tpf("test", 1); got != "one" {
 		t.Errorf("unknown language rule(1) = %v, want PluralOne", got)
 	}
-	if got := rule(2); got != PluralOther {
+	if got := tr.Tpf("test", 2); got != "other" {
 		t.Errorf("unknown language rule(2) = %v, want PluralOther", got)
 	}
 }
@@ -860,23 +864,22 @@ func TestTranslatorBundleReplacement(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// abs helper
+// Regional rules and fallback
 // ---------------------------------------------------------------------------
 
-func TestAbs(t *testing.T) {
-	tests := []struct {
-		n, want int
-	}{
-		{0, 0},
-		{5, 5},
-		{-5, 5},
-		{-1, 1},
+func TestPluralBundleLocale(t *testing.T) {
+	fallback := NewLocale("pt", "PT")
+	tr := NewTranslator(fallback)
+	tr.SetLocale(NewLocale("ar", ""))
+	b := NewBundle(fallback)
+	b.SetPlural("items", PluralForms{One: "one", Zero: "zero", Other: "other"})
+	tr.AddBundle(b)
+	if got := tr.Tpf("items", 0); got != "other" {
+		t.Fatalf("pt-PT fallback: %s", got)
 	}
-
-	for _, tt := range tests {
-		if got := abs(tt.n); got != tt.want {
-			t.Errorf("abs(%d) = %d, want %d", tt.n, got, tt.want)
-		}
+	tr.SetPluralRule("pt", func(int) PluralCategory { return PluralOne })
+	if got := tr.Tpf("items", 0); got != "one" {
+		t.Errorf("custom rule: %s", got)
 	}
 }
 

@@ -1,5 +1,7 @@
 package i18n
 
+import "golang.org/x/text/language"
+
 // Bundle is a message catalog for a single locale.
 //
 // A Bundle holds key-value message pairs and optional plural forms for a
@@ -16,13 +18,19 @@ package i18n
 //	})
 type Bundle struct {
 	locale   Locale
+	tag      language.Tag
 	messages map[string]string
 	plurals  map[string]PluralForms
 }
 
 // NewBundle creates a new empty Bundle for the given locale.
 func NewBundle(locale Locale) *Bundle {
+	tag, err := language.Parse(locale.String())
+	if err != nil {
+		tag = language.English
+	}
 	return &Bundle{
+		tag:      tag,
 		locale:   locale,
 		messages: make(map[string]string),
 		plurals:  make(map[string]PluralForms),

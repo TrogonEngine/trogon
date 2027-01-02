@@ -41,7 +41,7 @@ var folderImports = map[string][]string{
 	"procedural": {},
 	"render":     {"core", orgPath + "gpu", orgPath + "platform", orgPath + "shader"},
 	"text":       {"core", orgPath + "canvas"},
-	"ui":         {"text/fonts", orgPath + "canvas", orgPath + "gpu", orgPath + "platform"},
+	"ui":         {"text/fonts", "text/locale", orgPath + "canvas", orgPath + "gpu", orgPath + "platform"},
 	"worlds":     {"core", "physics", "playtest", "procedural"},
 }
 
