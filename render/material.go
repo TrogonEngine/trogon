@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/bc"
-	"github.com/trogonengine/trogon/render/internal/gpulimits"
+	"github.com/trogonengine/trogon/render/internal/gpubudget"
 	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
@@ -796,7 +796,7 @@ func (r *Renderer) UploadTextureLevels(t *gfx.TextureData, levels int) (gfx.Text
 // geometry and ray allocations. Retired resources count until reclaimed.
 // A device with no heap report and no user cap returns MaxUint64.
 func (r *Renderer) StreamingHeadroom() uint64 {
-	return gpulimits.Headroom(r.dev.Stats(), r.cfg.VRAMBudget)
+	return gpubudget.Headroom(r.dev.Stats(), r.cfg.VRAMBudget)
 }
 
 func levelsBytes(mips [][]byte) uint64 {

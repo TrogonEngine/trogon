@@ -1,4 +1,5 @@
-package gpulimits
+// Package gpubudget plans renderer memory without loading a device backend.
+package gpubudget
 
 import "github.com/trogonengine/trogon/core/contracts/gfx"
 

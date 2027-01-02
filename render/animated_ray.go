@@ -10,18 +10,18 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/render/internal/gpulimits"
+	"github.com/trogonengine/trogon/render/internal/gpubudget"
 )
 
-func (r *Renderer) poseBudget(native bool) gpulimits.PoseBudget {
+func (r *Renderer) poseBudget(native bool) gpubudget.PoseBudget {
 	s := &r.rt
 	stats := r.dev.Stats()
-	b := gpulimits.PoseBudget{Limit: min(r.cullLimit(), uint64(math.MaxInt), uint64(math.MaxUint32)*16)}
+	b := gpubudget.PoseBudget{Limit: min(r.cullLimit(), uint64(math.MaxInt), uint64(math.MaxUint32)*16)}
 	b.Resident = [2]uint64{s.caps[0], s.caps[1]}
 	if native && s.gpu.enabled && s.gpu.output != s.blasTris {
 		b.Resident[1] = 0
 	}
-	b.Free = gpulimits.Headroom(stats, r.cfg.VRAMBudget)
+	b.Free = gpubudget.Headroom(stats, r.cfg.VRAMBudget)
 	return b
 }
 
@@ -184,7 +184,7 @@ type portablePose struct {
 }
 
 type rtPoses struct {
-	budget      gpulimits.PoseBudget
+	budget      gpubudget.PoseBudget
 	cache       map[rtPoseKey]rtGeometry
 	last        rtPoseKey // last deformed vertices, reusable across submeshes
 	count       int
@@ -208,7 +208,7 @@ func (a *rtPoses) reset(portable bool) {
 	a.uploads = [2]instanceUploads{}
 	clear(a.cache)
 	a.count = 0
-	a.budget = gpulimits.PoseBudget{}
+	a.budget = gpubudget.PoseBudget{}
 	a.last = rtPoseKey{}
 	a.nodes, a.tris = a.nodes[:0], a.tris[:0]
 }
