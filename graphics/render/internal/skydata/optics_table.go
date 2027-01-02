@@ -1,4 +1,4 @@
-package render
+package skydata
 
 import (
 	"math"
@@ -12,15 +12,15 @@ import (
 // sharp inner edge of the halo come out by themselves.
 
 const (
-	opticsWidth = 512                     // angles in a table
+	OpticsWidth = 512                     // angles in a table
 	opticsReach = 64 * math.Pi / 180      // the largest one
 	sunBlur     = .53 * math.Pi / 180 / 2 // half the sun's disc
 	// Small and flawed crystals blur what they show.
 	iceBlur    = sunBlur + .45*math.Pi/180
-	opticsRows = 4 // rainbow, halo, dogs of the sun and of the moon
+	OpticsRows = 4 // rainbow, halo, dogs of the sun and of the moon
 )
 
-type opticsTable [opticsWidth]mgl32.Vec3
+type OpticsTable [OpticsWidth]mgl32.Vec3
 
 // eachColor calls f with wavelengths in nanometres and the linear colour
 // each adds. They sum to white. The curves are those of C. Wyman et al.,
@@ -61,14 +61,14 @@ func waterIndex(nm float64) float64 { return 1.3244 + 3046/(nm*nm) }
 func iceIndex(nm float64) float64   { return 1.3015 + 2900/(nm*nm) }
 
 // spread is a histogram over angles, one for each channel.
-type spread [opticsWidth][3]float64
+type spread [OpticsWidth][3]float64
 
 func (h *spread) add(angle, energy float64, c mgl32.Vec3) {
-	x := angle/opticsReach*opticsWidth - .5
+	x := angle/opticsReach*OpticsWidth - .5
 	i := int(math.Floor(x))
 	f := x - float64(i)
 	for k, w := range [2]float64{1 - f, f} {
-		if j := i + k; j >= 0 && j < opticsWidth {
+		if j := i + k; j >= 0 && j < OpticsWidth {
 			for ch := range 3 {
 				h[j][ch] += w * energy * float64(c[ch])
 			}
@@ -78,10 +78,10 @@ func (h *spread) add(angle, energy float64, c mgl32.Vec3) {
 
 // table blurs the energies by a disc, the sun's or a wider one, and divides them by the solid
 // angle, or whatever size gives, of their bins.
-func (h *spread) table(blur float64, size func(angle float64) float64) *opticsTable {
-	const bin = opticsReach / opticsWidth
+func (h *spread) table(blur float64, size func(angle float64) float64) *OpticsTable {
+	const bin = opticsReach / OpticsWidth
 	reach := int(math.Ceil(blur / bin))
-	out := new(opticsTable)
+	out := new(OpticsTable)
 	for i := range out {
 		var sum [3]float64
 		var weight float64
@@ -92,7 +92,7 @@ func (h *spread) table(blur float64, size func(angle float64) float64) *opticsTa
 			}
 			w := math.Sqrt(1 - t*t)
 			weight += w
-			if j := i + d; j >= 0 && j < opticsWidth {
+			if j := i + d; j >= 0 && j < OpticsWidth {
 				for ch := range 3 {
 					sum[ch] += w * h[j][ch]
 				}
@@ -109,12 +109,12 @@ func (h *spread) table(blur float64, size func(angle float64) float64) *opticsTa
 
 func ringSize(angle float64) float64 {
 	// Relative to the sphere, so that even scattering is 1.
-	return math.Sin(angle) * opticsReach / opticsWidth / 2
+	return math.Sin(angle) * opticsReach / OpticsWidth / 2
 }
 
-// rainbowTable is the phase function of rain around the point opposite the
+// RainbowTable is the phase function of rain around the point opposite the
 // light, for rays reflected once and twice inside a drop.
-func rainbowTable() *opticsTable {
+func RainbowTable() *OpticsTable {
 	var h spread
 	const rays = 6000
 	eachColor(func(nm float64, c mgl32.Vec3) {
@@ -168,10 +168,10 @@ func prism(d, a, b [3]float64, n float64) (out [3]float64, energy float64) {
 	return out, c0 * min(1, c2/c1) * .5 * ((1-s0)*(1-s1) + (1-p0)*(1-p1))
 }
 
-// haloTable is the phase function of ice crystals that tumble, around the
+// HaloTable is the phase function of ice crystals that tumble, around the
 // light: rays through faces 60 degrees apart make the ring of 22 degrees,
 // and those through a side and an end that of 46.
-func haloTable() *opticsTable {
+func HaloTable() *OpticsTable {
 	var h spread
 	const turns, tilts = 96, 160
 	type pair struct {
@@ -201,10 +201,10 @@ func haloTable() *opticsTable {
 	return h.table(iceBlur, ringSize)
 }
 
-// sunDogTable is the light of flat crystals that float level, by the angle
+// SunDogTable is the light of flat crystals that float level, by the angle
 // around the vertical from the light, for a light at an elevation. They
 // send it out at the elevation it came from.
-func sunDogTable(elevation float64) *opticsTable {
+func SunDogTable(elevation float64) *OpticsTable {
 	var h spread
 	const turns = 3000
 	ch, sh := math.Cos(elevation), math.Sin(elevation)
@@ -224,5 +224,5 @@ func sunDogTable(elevation float64) *opticsTable {
 			}
 		})
 	}
-	return h.table(iceBlur, func(float64) float64 { return opticsReach / opticsWidth })
+	return h.table(iceBlur, func(float64) float64 { return opticsReach / OpticsWidth })
 }

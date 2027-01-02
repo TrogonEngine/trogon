@@ -1,4 +1,5 @@
-package studio
+// Package recovery persists the Studio session for recovery on the next launch.
+package recovery
 
 import (
 	"context"
@@ -10,14 +11,14 @@ import (
 	"github.com/trogonengine/trogon/foundation/core"
 )
 
-// sessionWriter writes the recovery session. Without a task group it
+// Writer writes the recovery session. Without a task group it
 // writes on the caller's goroutine. With one, a request only hands the
 // session over: the latest one wins, and the group's goroutine replaces
 // the file (an fsync of the file and of its directory) off the UI thread.
 // A session equal to the last one asked for is not written again, so an
 // edit that keeps the scenes, the one in front and the selections costs
 // nothing here.
-type sessionWriter struct {
+type Writer struct {
 	// io serializes file writes, and is held from taking the pending
 	// session until it is on disk, so that an older session never
 	// replaces a newer one.
@@ -31,9 +32,9 @@ type sessionWriter struct {
 	wake       chan struct{} // non-nil while the goroutine runs
 }
 
-// start moves the writes to g. On cancellation the goroutine writes the
+// Start moves the writes to g. On cancellation the goroutine writes the
 // last session still waiting.
-func (w *sessionWriter) start(g *core.TaskGroup) error {
+func (w *Writer) Start(g *core.TaskGroup) error {
 	wake := make(chan struct{}, 1)
 	w.mu.Lock()
 	w.wake = wake
@@ -54,9 +55,9 @@ func sameSession(a, b project.Session) bool {
 	return a.SchemaVersion == b.SchemaVersion && a.Active == b.Active && slices.Equal(a.Open, b.Open) && maps.Equal(a.Rooms, b.Rooms)
 }
 
-// request records s for writing. Queued, it returns the failure of an
+// Request records s for writing. Queued, it returns the failure of an
 // earlier write, if the last one failed; otherwise that of its own.
-func (w *sessionWriter) request(root, key string, s project.Session) error {
+func (w *Writer) Request(root, key string, s project.Session) error {
 	w.mu.Lock()
 	if w.has && w.failure == nil && w.root == root && w.key == key && sameSession(w.latest, s) {
 		w.mu.Unlock()
@@ -75,9 +76,9 @@ func (w *sessionWriter) request(root, key string, s project.Session) error {
 	return failure
 }
 
-// write writes s now, on the caller's goroutine, and only returns once it
+// Write writes s now, on the caller's goroutine, and only returns once it
 // is on disk.
-func (w *sessionWriter) write(root, key string, s project.Session) error {
+func (w *Writer) Write(root, key string, s project.Session) error {
 	w.mu.Lock()
 	w.latest, w.root, w.key, w.has, w.dirty = s, root, key, true, true
 	w.mu.Unlock()
@@ -85,7 +86,7 @@ func (w *sessionWriter) write(root, key string, s project.Session) error {
 }
 
 // flush writes the latest session if it is not on disk yet.
-func (w *sessionWriter) flush() error {
+func (w *Writer) flush() error {
 	w.io.Lock()
 	defer w.io.Unlock()
 	w.mu.Lock()

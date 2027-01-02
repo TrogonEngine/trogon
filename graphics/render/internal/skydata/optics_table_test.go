@@ -1,4 +1,4 @@
-package render
+package skydata
 
 import (
 	"math"
@@ -7,7 +7,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 )
 
-func brightest(o *opticsTable, channel int, from, to float64) float64 {
+func brightest(o *OpticsTable, channel int, from, to float64) float64 {
 	best, at := float32(-1), 0
 	for i := range o {
 		if a := opticsAngle(i); a >= from && a <= to && o[i][channel] > best {
@@ -18,17 +18,17 @@ func brightest(o *opticsTable, channel int, from, to float64) float64 {
 }
 
 func opticsAngle(i int) float64 {
-	return (float64(i) + .5) * opticsReach / opticsWidth * 180 / math.Pi
+	return (float64(i) + .5) * opticsReach / OpticsWidth * 180 / math.Pi
 }
 
-func (o *opticsTable) at(deg float64) mgl32.Vec3 {
-	return o[int(deg*math.Pi/180/opticsReach*opticsWidth)]
+func (o *OpticsTable) at(deg float64) mgl32.Vec3 {
+	return o[int(deg*math.Pi/180/opticsReach*OpticsWidth)]
 }
 
 // The bows stand where Descartes and Newton found them, in the right order
 // of colours, with a dark band between them.
 func TestRainbowTable(t *testing.T) {
-	o := rainbowTable()
+	o := RainbowTable()
 	red, blue := brightest(o, 0, 30, 46), brightest(o, 2, 30, 46)
 	if red < 41.7 || red > 42.6 || blue < 40 || blue > 41.4 {
 		t.Errorf("the first bow has red at %.1f and blue at %.1f degrees", red, blue)
@@ -46,7 +46,7 @@ func TestRainbowTable(t *testing.T) {
 }
 
 func TestHaloTable(t *testing.T) {
-	o := haloTable()
+	o := HaloTable()
 	if red, blue := brightest(o, 0, 10, 40), brightest(o, 2, 10, 40); red < 21.4 || red > 22.6 || blue < red {
 		t.Errorf("the halo has red at %.1f and blue at %.1f degrees", red, blue)
 	}
@@ -57,7 +57,7 @@ func TestHaloTable(t *testing.T) {
 	// Sun dogs leave the halo outward as the sun climbs, and go at 61 degrees.
 	last := 0.
 	for _, e := range []float64{0, 20, 40, 50} {
-		d := sunDogTable(e * math.Pi / 180)
+		d := SunDogTable(e * math.Pi / 180)
 		at := brightest(d, 1, 0, 64)
 		// In the sky they are nearer than around the vertical.
 		if at <= last || e == 0 && (at < 21.5 || at > 22.8) {
@@ -66,20 +66,22 @@ func TestHaloTable(t *testing.T) {
 		t.Logf("elevation %v: %.1f deg, %.1f", e, at, luminance(d.at(at)))
 		last = at
 	}
-	if d := sunDogTable(65 * math.Pi / 180); luminance(d.at(brightest(d, 1, 0, 64))) > 0 {
+	if d := SunDogTable(65 * math.Pi / 180); luminance(d.at(brightest(d, 1, 0, 64))) > 0 {
 		t.Error("a sun dog of a high sun")
 	}
 }
 
 func BenchmarkOpticsTables(b *testing.B) {
 	for b.Loop() {
-		rainbowTable()
-		haloTable()
+		RainbowTable()
+		HaloTable()
 	}
 }
 
 func BenchmarkSunDogTable(b *testing.B) {
 	for b.Loop() {
-		sunDogTable(.3)
+		SunDogTable(.3)
 	}
 }
+
+func luminance(c mgl32.Vec3) float32 { return .2126*c[0] + .7152*c[1] + .0722*c[2] }

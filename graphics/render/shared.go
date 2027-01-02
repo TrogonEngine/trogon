@@ -6,6 +6,7 @@ import (
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx/ibl"
 	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
+	"github.com/trogonengine/trogon/graphics/render/internal/ltc"
 )
 
 // EnvironmentSize returns the face width required by a baked IBL map.
@@ -121,20 +122,20 @@ func (r *Renderer) createShared() error {
 	if err = dev.WriteTexture(s.brdf, 0, 0, s.defaultBRDF); err != nil {
 		return err
 	}
-	ltc, err := appendProjectors(ltcCells(), r.cfg.Projectors)
+	lightTables, err := appendProjectors(ltc.Cells(), r.cfg.Projectors)
 	if err != nil {
 		return err
 	}
 	if !r.cfg.DisableRayTracing && len(r.cfg.Projectors) != 0 {
-		s.rayProjectors = ltc[ltcSize*ltcSize*16:]
+		s.rayProjectors = lightTables[ltc.Size*ltc.Size*16:]
 	}
-	if err = s.ground.init(r, len(ltc)); err != nil {
+	if err = s.ground.init(r, len(lightTables)); err != nil {
 		return err
 	}
-	if err = s.images.init(r.cfg.LightImages, len(ltc)+len(s.ground.data)); err != nil {
+	if err = s.images.init(r.cfg.LightImages, len(lightTables)+len(s.ground.data)); err != nil {
 		return err
 	}
-	tables := uint64(len(ltc) + len(s.ground.data) + s.images.bytes())
+	tables := uint64(len(lightTables) + len(s.ground.data) + s.images.bytes())
 	if s.images.bytes() > 0 && tables > r.cullLimit() {
 		return fmt.Errorf("render: light images: %w", gfx.ErrUnsupported)
 	}
@@ -146,7 +147,7 @@ func (r *Renderer) createShared() error {
 		Usage: gfx.BufferStorage | gfx.BufferCopyDst | copied, Tag: gfx.MemProbe}); err != nil {
 		return err
 	}
-	if err = dev.WriteBuffer(s.ltc, 0, ltc); err != nil {
+	if err = dev.WriteBuffer(s.ltc, 0, lightTables); err != nil {
 		return err
 	}
 	if err = s.images.upload(r); err != nil {

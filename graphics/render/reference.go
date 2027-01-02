@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
+	"github.com/trogonengine/trogon/graphics/render/internal/sobol"
 )
 
 // ReferenceStrips persists complete readbacks for a single camera sample.
@@ -636,7 +637,7 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 		if c.Spectral {
 			n /= 16
 		}
-		sequence = referenceSobol()[:n*sobolPairs*4]
+		sequence = sobol.Sequence(n)
 	}
 	tables := table + len(grid) + len(tags) + len(lens) + len(sources) + len(spectra)
 	cards := s.particles.payload()

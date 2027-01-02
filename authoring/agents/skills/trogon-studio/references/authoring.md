@@ -22,7 +22,7 @@ For a trusted package exporting `Scene() *code.Scene`, run `go run ./authoring/e
 
 Use `authoring/editor/examples/minimal/screens/hud.screen` as a syntax reference. A `.screen` uses declarative widgets such as `SafeArea`, `Stack`, `Column`, `Text`, `Meter` and `Button`. Retain stable IDs, localize `textKey` values, and bind actions and values to the same names in `screen.Data`. A placeholder can render even when its game binding is missing.
 
-- For a project UI use `editor/gameui.New` with `Config.Files`, screen folder, data and game callbacks. For a standalone overlay see `authoring/editor/examples/screen-play/main.go`. Route UI input first and let the game act only on unconsumed events.
+- For a project UI use `authoring/editor/gameui.New` with `Config.Files`, screen folder, data and game callbacks. For a standalone overlay see `authoring/editor/examples/screen-play/main.go`. Route UI input first and let the game act only on unconsumed events.
 - Run `go -C editor run ./examples/screen-play` from the SDK so the default example path resolves. It triggers the HUD control without a window. Test the equivalent user action in the game and assert that data and visuals update together.
 - Test focus, keyboard/controller navigation, return actions, long translated strings, safe areas, resolution and DPI. **Play over the scene** previews UI with built-in Play. Check the actual Go callbacks separately. See `authoring/editor/docs/screens.md` and `accessibility.md`.
 

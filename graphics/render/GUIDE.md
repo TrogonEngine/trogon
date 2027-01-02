@@ -440,7 +440,7 @@ save a strip of one shape at several weights.
 height along `Up`. They light only their front unless `TwoSided`. The
 specular and diffuse light are integrated over the shape with linearly
 transformed cosines; the tables are fitted in Go to the GGX lobe
-(`go test -run TestLTCTable -ltc.write .` rebuilds `ltc_table.go`).
+(`go test ./internal/ltc -run TestLTCTable -ltc.write` rebuilds `ltc_table.go`).
 `Intensity` is the same as a point light's, spread over the shape. The
 clusters bin them by their extent and `Range`. With `Shadows`, one casts its
 shadow from its centre, as a spot light would, over 150 degrees around its

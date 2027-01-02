@@ -1,4 +1,5 @@
-package render
+// Package sobol builds the low-discrepancy sequence for reference rendering.
+package sobol
 
 import (
 	"encoding/binary"
@@ -9,13 +10,20 @@ import (
 // Three pairs for the camera and wavelength, eight per vertex. One word
 // holds two 16-bit coordinates in reverse bit order for prefix scrambling.
 // Only the prefix needed by the current capture is uploaded.
-const sobolPairs = 3 + 8*12
+const pairs = 3 + 8*12
 
-var referenceSobol = sync.OnceValue(func() []byte {
+// Sequence returns the first n samples for upload, with 0 <= n <= 1024.
+// The bytes belong to a shared table and must be treated as read-only.
+func Sequence(n int) []byte {
+	size := n * pairs * 4
+	return table()[:size:size]
+}
+
+var table = sync.OnceValue(func() []byte {
 	const samples = 1024
-	table := make([]byte, samples*sobolPairs*4)
+	table := make([]byte, samples*pairs*4)
 	polynomial := uint32(1)
-	for dim := range 2 * sobolPairs {
+	for dim := range 2 * pairs {
 		var v [10]uint16
 		if dim == 0 {
 			for j := range v {
@@ -44,7 +52,7 @@ var referenceSobol = sync.OnceValue(func() []byte {
 		for i := 1; i < samples; i++ {
 			// Successive Gray codes differ in just one direction bit.
 			value ^= v[bits.TrailingZeros(uint(i))]
-			binary.LittleEndian.PutUint16(table[i*sobolPairs*4+dim*2:], bits.Reverse16(value))
+			binary.LittleEndian.PutUint16(table[i*pairs*4+dim*2:], bits.Reverse16(value))
 		}
 	}
 	return table

@@ -1,18 +1,18 @@
-package render
+package skydata
 
 import "testing"
 
 // The noise tiles, has mip levels that keep its mean, and fills its range:
 // the shapes of clouds are tuned to that.
 func TestCloudNoise(t *testing.T) {
-	n := makeCloudNoise()
+	n := MakeCloudNoise()
 	var count [4][256]int
 	for _, layer := range n {
 		for i, v := range layer[0] {
 			count[i%4][v]++
 		}
 	}
-	total := cloudNoiseSize * cloudNoiseSize * cloudNoiseLayers
+	total := CloudNoiseSize * CloudNoiseSize * CloudNoiseLayers
 	for c := range count {
 		var at [3]int
 		sum := 0
@@ -37,7 +37,7 @@ func TestCloudNoise(t *testing.T) {
 		}
 	}
 	// Steps over the edges are no larger than those inside.
-	const size = cloudNoiseSize
+	const size = CloudNoiseSize
 	step := func(x0, x1 int) (sum int) {
 		for i := range size {
 			for _, layer := range []int{0, 40, 90} {

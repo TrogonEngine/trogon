@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/graphics/render/internal/skydata"
 
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
 	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
@@ -51,7 +52,7 @@ type cloudState struct {
 	waits       bool // for the pipeline of the shadow
 	cover       weather.CloudCover
 
-	making chan [cloudNoiseLayers][cloudNoiseMips][]byte
+	making chan [skydata.CloudNoiseLayers][skydata.CloudNoiseMips][]byte
 	noise  gfx.TextureID
 	ready  bool // the noise is there
 
@@ -242,16 +243,16 @@ func (r *Renderer) beginClouds(p *gfx.FramePacket) (restore func(), err error) {
 func (s *cloudState) upload(r *Renderer, m *weather.CloudMap) (err error) {
 	if !s.ready {
 		if s.making == nil {
-			c := make(chan [cloudNoiseLayers][cloudNoiseMips][]byte, 1)
+			c := make(chan [skydata.CloudNoiseLayers][skydata.CloudNoiseMips][]byte, 1)
 			s.making = c
-			go func() { c <- makeCloudNoise() }()
+			go func() { c <- skydata.MakeCloudNoise() }()
 		}
 		select {
 		case n := <-s.making:
 			s.making = nil
 			if s.noise == 0 {
-				if s.noise, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "clouds.noise", Width: cloudNoiseSize, Height: cloudNoiseSize, Format: gfx.FormatRGBA8Unorm,
-					Usage: gfx.TextureSampled | gfx.TextureCopyDst, Dimension: gfx.TextureDim2DArray, Layers: cloudNoiseLayers, MipLevels: cloudNoiseMips, Tag: gfx.MemTexture}); err != nil {
+				if s.noise, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "clouds.noise", Width: skydata.CloudNoiseSize, Height: skydata.CloudNoiseSize, Format: gfx.FormatRGBA8Unorm,
+					Usage: gfx.TextureSampled | gfx.TextureCopyDst, Dimension: gfx.TextureDim2DArray, Layers: skydata.CloudNoiseLayers, MipLevels: skydata.CloudNoiseMips, Tag: gfx.MemTexture}); err != nil {
 					return err
 				}
 			}

@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/trogonengine/trogon/authoring/editor/panels/character"
+	"github.com/trogonengine/trogon/authoring/editor/studio/internal/linediff"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/document"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/project"
 	"github.com/trogonengine/trogon/content/assets"
@@ -471,13 +472,14 @@ func compareRows(c compared) []sheetRow {
 		return []sheetRow{{icon: "check", label: "The same as now", dim: true}}
 	}
 	rows := []sheetRow{{heading: true, label: "Changes from this version to the current file"}}
-	for _, l := range diffLines(splitLines(c.then), splitLines(c.now)) {
+	const maxDiffRows = 500
+	for _, l := range linediff.Compare(c.then, c.now) {
 		if len(rows) > maxDiffRows {
 			rows = append(rows, sheetRow{icon: "more-options", label: "More lines changed", dim: true})
 			break
 		}
-		r := sheetRow{id: fmt.Sprint(len(rows)), label: strings.ReplaceAll(l.text, "\t", "    "), raw: true}
-		switch l.kind {
+		r := sheetRow{id: fmt.Sprint(len(rows)), label: strings.ReplaceAll(l.Text, "\t", "    "), raw: true}
+		switch l.Kind {
 		case '-':
 			r.icon = "minus"
 		case '+':

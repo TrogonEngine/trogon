@@ -1,4 +1,5 @@
-package render
+// Package skydata generates cloud noise and atmospheric optics tables for the sky shaders.
+package skydata
 
 import (
 	"math"
@@ -11,9 +12,9 @@ import (
 // noise swollen into billows (Perlin-Worley noise), the others are cells of
 // three sizes. It is made once, from fixed numbers.
 const (
-	cloudNoiseSize   = 128
-	cloudNoiseLayers = 128
-	cloudNoiseMips   = 6
+	CloudNoiseSize   = 128
+	CloudNoiseLayers = 128
+	CloudNoiseMips   = 6
 )
 
 func noiseHash(x, y, z, seed uint32) uint32 {
@@ -25,7 +26,8 @@ func noiseHash(x, y, z, seed uint32) uint32 {
 	return h ^ h>>15
 }
 
-func noiseUnit(h uint32) float32 { return float32(h>>8) / (1 << 24) }
+// Noise returns a repeatable sample in [0, 1) for clouds and lightning.
+func Noise(x, y, z, seed uint32) float32 { return float32(noiseHash(x, y, z, seed)>>8) / (1 << 24) }
 
 // noiseCells is a tile of random points, one in each of n cells a side.
 type noiseCells struct {
@@ -37,7 +39,7 @@ func newNoiseCells(n int, seed uint32) noiseCells {
 	c := noiseCells{n, make([][3]float32, n*n*n)}
 	for i := range c.points {
 		x, y, z := uint32(i%n), uint32(i/n%n), uint32(i/n/n)
-		c.points[i] = [3]float32{noiseUnit(noiseHash(x, y, z, seed)), noiseUnit(noiseHash(x, y, z, seed+1)), noiseUnit(noiseHash(x, y, z, seed+2))}
+		c.points[i] = [3]float32{Noise(x, y, z, seed), Noise(x, y, z, seed+1), Noise(x, y, z, seed+2)}
 	}
 	return c
 }
@@ -93,9 +95,9 @@ func smoothNoise(x, y, z float32, n int, seed uint32) float32 {
 		mix(mix(corner(0, 0, 1), corner(1, 0, 1), u), mix(corner(0, 1, 1), corner(1, 1, 1), u), v), w)
 }
 
-// makeCloudNoise returns the texels of each mip level of each layer.
-func makeCloudNoise() [cloudNoiseLayers][cloudNoiseMips][]byte {
-	var out [cloudNoiseLayers][cloudNoiseMips][]byte
+// MakeCloudNoise returns the texels of each mip level of each layer.
+func MakeCloudNoise() [CloudNoiseLayers][CloudNoiseMips][]byte {
+	var out [CloudNoiseLayers][CloudNoiseMips][]byte
 	var cells [5]noiseCells
 	for i := range cells {
 		cells[i] = newNoiseCells(4<<i, uint32(100*i+7))
@@ -108,13 +110,13 @@ func makeCloudNoise() [cloudNoiseLayers][cloudNoiseMips][]byte {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for layer := w; layer < cloudNoiseLayers; layer += workers {
-				img := make([]byte, 4*cloudNoiseSize*cloudNoiseSize)
-				y := (float32(layer) + .5) / cloudNoiseLayers
-				for j := range cloudNoiseSize {
-					z := (float32(j) + .5) / cloudNoiseSize
-					for i := range cloudNoiseSize {
-						x := (float32(i) + .5) / cloudNoiseSize
+			for layer := w; layer < CloudNoiseLayers; layer += workers {
+				img := make([]byte, 4*CloudNoiseSize*CloudNoiseSize)
+				y := (float32(layer) + .5) / CloudNoiseLayers
+				for j := range CloudNoiseSize {
+					z := (float32(j) + .5) / CloudNoiseSize
+					for i := range CloudNoiseSize {
+						x := (float32(i) + .5) / CloudNoiseSize
 						var c [5]float32
 						for k := range c {
 							c[k] = cells[k].at(x, y, z)
@@ -127,7 +129,7 @@ func makeCloudNoise() [cloudNoiseLayers][cloudNoiseMips][]byte {
 						soft = min(max(.5+.62*soft, 0), 1)
 						heaps := c[0]*.625 + c[1]*.25 + c[2]*.125
 						// Raise the smooth noise to at least the billows.
-						at := img[4*(j*cloudNoiseSize+i):]
+						at := img[4*(j*CloudNoiseSize+i):]
 						at[0] = unit(heaps + soft*(1-heaps))
 						at[1] = unit(c[1]*.625 + c[2]*.25 + c[3]*.125)
 						at[2] = unit(c[2]*.625 + c[3]*.25 + c[4]*.125)
@@ -135,8 +137,8 @@ func makeCloudNoise() [cloudNoiseLayers][cloudNoiseMips][]byte {
 					}
 				}
 				out[layer][0] = img
-				for m := 1; m < cloudNoiseMips; m++ {
-					n := cloudNoiseSize >> m
+				for m := 1; m < CloudNoiseMips; m++ {
+					n := CloudNoiseSize >> m
 					last, next := out[layer][m-1], make([]byte, 4*n*n)
 					for j := range n {
 						for i := range n {

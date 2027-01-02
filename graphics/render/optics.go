@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/graphics/render/internal/skydata"
 
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx/ibl"
@@ -43,8 +44,8 @@ func (a *opticsStamp) near(b *opticsStamp) bool {
 // opticsMade is what the background work gives: the rows of the table
 // that changed.
 type opticsMade struct {
-	rainbow, halo *opticsTable // nil but for the first time
-	dogs          [2]*opticsTable
+	rainbow, halo *skydata.OpticsTable // nil but for the first time
+	dogs          [2]*skydata.OpticsTable
 	at            [2]float32 // elevations of dogs
 }
 
@@ -143,8 +144,8 @@ func (r *Renderer) beginOptics(p *gfx.FramePacket) error {
 
 func (s *opticsState) upload(r *Renderer, k *opticsStamp) (err error) {
 	high := [2]float32{float32(math.Asin(float64(min(k.sunDir[1], 1)))), float32(math.Asin(float64(min(k.moonDir[1], 1))))}
-	put := func(row int, t *opticsTable) {
-		b := s.texels[row*8*opticsWidth:]
+	put := func(row int, t *skydata.OpticsTable) {
+		b := s.texels[row*8*skydata.OpticsWidth:]
 		for i, c := range t {
 			for ch, v := range c {
 				ibl.PutF16(b[8*i+2*ch:], v)
@@ -156,12 +157,12 @@ func (s *opticsState) upload(r *Renderer, k *opticsStamp) (err error) {
 		case m := <-s.making:
 			s.making = nil
 			if s.table == 0 {
-				s.texels = make([]byte, 8*opticsWidth*opticsRows)
-				if s.table, err = airTexture(r.dev, "sky.optics", opticsWidth, opticsRows, gfx.TextureCopyDst, gfx.MemTexture); err != nil {
+				s.texels = make([]byte, 8*skydata.OpticsWidth*skydata.OpticsRows)
+				if s.table, err = airTexture(r.dev, "sky.optics", skydata.OpticsWidth, skydata.OpticsRows, gfx.TextureCopyDst, gfx.MemTexture); err != nil {
 					return err
 				}
 			}
-			for row, t := range [opticsRows]*opticsTable{m.rainbow, m.halo, m.dogs[0], m.dogs[1]} {
+			for row, t := range [skydata.OpticsRows]*skydata.OpticsTable{m.rainbow, m.halo, m.dogs[0], m.dogs[1]} {
 				if t != nil {
 					put(row, t)
 				}
@@ -182,11 +183,11 @@ func (s *opticsState) upload(r *Renderer, k *opticsStamp) (err error) {
 		go func() {
 			m := opticsMade{at: old}
 			if first {
-				m.rainbow, m.halo = rainbowTable(), haloTable()
+				m.rainbow, m.halo = skydata.RainbowTable(), skydata.HaloTable()
 			}
 			for i := range m.dogs {
 				if redo[i] {
-					m.dogs[i], m.at[i] = sunDogTable(float64(max(high[i], 0))), high[i]
+					m.dogs[i], m.at[i] = skydata.SunDogTable(float64(max(high[i], 0))), high[i]
 				}
 			}
 			c <- m

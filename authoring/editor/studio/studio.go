@@ -18,6 +18,7 @@ import (
 
 	"github.com/trogonengine/trogon/authoring/editor/design/map2d"
 	"github.com/trogonengine/trogon/authoring/editor/extension"
+	"github.com/trogonengine/trogon/authoring/editor/studio/internal/framequeue"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/document"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/project"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/project/module"
@@ -210,7 +211,7 @@ type studio struct {
 	failed               string // the status that reports the last error
 	events               []core.InputEvent
 	pads                 []core.InputEvent // of the gamepads
-	work                 frameWork         // the steps the inputs system leaves for the safe point
+	work                 framequeue.Queue  // the steps the inputs system leaves for the safe point
 	pointerX, pointerY   float32
 	displayScale         float64         // host pixels per point at the last paint
 	painted              image.Point     // pixels of the last paint, zero when it is out of date
@@ -515,13 +516,13 @@ func (e *studio) Build(a *core.App) error {
 	if err := registerPlayerSettings(a); err != nil {
 		return err
 	}
-	e.work.log = e.log
+	e.work.Log = e.log
 	if err := a.AddSystem(core.Update, core.System{Name: "editor.inputs", Run: func(*core.SystemCtx) {
 		events, ticks := e.events, e.ticks
 		pads := e.pads
 		e.events, e.pads, e.ticks = e.events[:0], e.pads[:0], 0
 		post := func(fn func()) {
-			if err := e.work.add(a.Post, fn); err != nil {
+			if err := e.work.Add(a.Post, fn); err != nil {
 				e.err = err
 				a.RequestQuit()
 			}
@@ -633,7 +634,7 @@ func (e *studio) Build(a *core.App) error {
 				post(func() { e.access.shift, e.alt = false, false; e.access.returns = nil; e.leaveControls() })
 			}
 			if e.design.on && !e.panelOpen {
-				if passedOver(events, i) {
+				if framequeue.PassedOver(events, i) {
 					continue
 				}
 				x, y := e.pointerX, e.pointerY

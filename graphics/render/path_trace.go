@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/graphics/render/internal/ltc"
 
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
 )
@@ -24,7 +25,7 @@ const (
 
 	// The buffer's layout is in shaders/path_data.wgsl.
 	pathHeaderWords   = 96
-	pathLTCWords      = ltcSize * ltcSize * 3
+	pathLTCWords      = ltc.Size * ltc.Size * 3
 	pathMaxLights     = 4096
 	pathLightWords    = 4
 	pathPixelsAt      = (pathHeaderWords + pathLTCWords + pathMaxLights*pathLightWords) * 4
@@ -421,7 +422,7 @@ func (r *Renderer) pathFilterGroup(t *viewTargets, g *pathTile) (gfx.BindGroupID
 
 // packedLTC is the area light table without its padding.
 func packedLTC() []byte {
-	src := ltcData()
+	src := ltc.Data()
 	return src[:pathLTCWords*4]
 }
 

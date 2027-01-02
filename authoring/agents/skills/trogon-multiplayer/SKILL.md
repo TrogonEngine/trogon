@@ -10,7 +10,7 @@ Resolve the project's selected Trogon module and read `docs/guides/multiplayer.m
 ## Choose what travels
 
 - **Shared deterministic matches** use `network/netcode/rollback` plus `network/netcode/online`. Each peer simulates the same world using commands from all players. Start with `examples/multiplayer/main.go`.
-- **Server-owned worlds** use `network/netcode/replicate`. Players receive filtered entity changes, with optional local prediction. See `network/netcode/replicate/example_test.go` and `netcode/server.RunWorld`.
+- **Server-owned worlds** use `network/netcode/replicate`. Players receive filtered entity changes, with optional local prediction. See `network/netcode/replicate/example_test.go` and `network/netcode/server.RunWorld`.
 - `foundation/core/online` serves cloud saves and achievements. `network/steam/README.md` covers Steam integration. Check supported build tags and use local tests before attempting any platform-dependent sessions.
 
 ## Rollback

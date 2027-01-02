@@ -1,18 +1,18 @@
-package studio
+// Package linediff compares two revisions for the Studio file history view.
+package linediff
 
 import "strings"
 
 const (
-	maxDiffRows  = 500
 	maxDiffCells = 4 << 20 // of the table; above it a whole block changed
 	diffContext  = 2       // lines around a change
 )
 
-// diffLine is a line of a comparison: '-' only in the old text, '+' only in
+// Line is a line of a comparison: '-' only in the old text, '+' only in
 // the new one, ' ' in both, and 0 for lines left out.
-type diffLine struct {
-	kind rune
-	text string
+type Line struct {
+	Kind rune
+	Text string
 }
 
 func splitLines(b []byte) []string {
@@ -23,8 +23,9 @@ func splitLines(b []byte) []string {
 	return strings.Split(text, "\n")
 }
 
-// diffLines compares two texts, with a few equal lines around each change.
-func diffLines(a, b []string) []diffLine {
+// Compare compares two texts, with a few equal lines around each change.
+func Compare(before, after []byte) []Line {
+	a, b := splitLines(before), splitLines(after)
 	head := 0
 	for head < len(a) && head < len(b) && a[head] == b[head] {
 		head++
@@ -33,10 +34,10 @@ func diffLines(a, b []string) []diffLine {
 	for tail < len(a)-head && tail < len(b)-head && a[len(a)-1-tail] == b[len(b)-1-tail] {
 		tail++
 	}
-	var all []diffLine
+	var all []Line
 	add := func(kind rune, lines []string) {
 		for _, l := range lines {
-			all = append(all, diffLine{kind, l})
+			all = append(all, Line{kind, l})
 		}
 	}
 	add(' ', a[:head])
@@ -75,21 +76,21 @@ func diffLines(a, b []string) []diffLine {
 
 	near := make([]bool, len(all))
 	for i, l := range all {
-		if l.kind != ' ' {
+		if l.Kind != ' ' {
 			for k := max(0, i-diffContext); k < min(len(all), i+diffContext+1); k++ {
 				near[k] = true
 			}
 		}
 	}
-	var out []diffLine
+	var out []Line
 	for i, l := range all {
 		if near[i] {
 			out = append(out, l)
-		} else if len(out) > 0 && out[len(out)-1].kind != 0 {
-			out = append(out, diffLine{})
+		} else if len(out) > 0 && out[len(out)-1].Kind != 0 {
+			out = append(out, Line{})
 		}
 	}
-	if n := len(out); n > 0 && out[n-1].kind == 0 {
+	if n := len(out); n > 0 && out[n-1].Kind == 0 {
 		out = out[:n-1]
 	}
 	return out

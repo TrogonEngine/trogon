@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 
-def catalog(sdk, go, query, limit, offset):
+def catalog(sdk, bridge, go, query, limit, offset):
     arguments = {"op": "features"}
     if query or limit is not None or offset:
         arguments.update(kind="sdk", query=query, offset=offset, limit=limit or 8)
@@ -23,7 +23,7 @@ def catalog(sdk, go, query, limit, offset):
     ]
     # The catalog belongs to this SDK, even when called from a game's workspace.
     result = subprocess.run(
-        [go, "run", "-buildvcs=false", "./authoring/agents/cmd/mcp-bridge", "-sdk-only"],
+        [go, "run", "-buildvcs=false", f"./{bridge}", "-sdk-only"],
         cwd=sdk, env=dict(os.environ, GOWORK="off", CGO_ENABLED="0"),
         input="".join(json.dumps(req) + "\n" for req in requests),
         stdout=subprocess.PIPE, text=True, check=True, timeout=180,
@@ -53,18 +53,24 @@ def main():
     parser.add_argument("--offset", type=int, default=0)
     args = parser.parse_args()
     sdk = args.sdk.resolve()
-    if not (sdk / "authoring/agents/cmd/mcp-bridge/main.go").is_file():
-        parser.error("pass --sdk with the Trogon checkout containing authoring/agents/cmd/mcp-bridge")
+    # A game can select a pinned SDK with the original directory layout.
+    bridge = "authoring/agents/cmd/mcp-bridge"
+    if not (sdk / bridge / "main.go").is_file():
+        bridge = "agents/cmd/mcp-bridge"
+        if not (sdk / bridge / "main.go").is_file():
+            parser.error("pass --sdk with the Trogon checkout containing the MCP bridge")
     if len(args.query) > 180 or args.offset < 0 or (
         args.limit is not None and not 1 <= args.limit <= 20
     ):
         parser.error("use up to 180 characters, a nonnegative offset and a limit of 1 to 20")
-    fork = sdk.parent / "forks/trogon-go/trogon/go"
+    # Linked engine worktrees live in <workspace>/fixes/<branch>.
+    workspace = sdk.parent.parent if sdk.parent.name == "fixes" else sdk.parent
+    fork = workspace / "forks/trogon-go/trogon/go"
     go = args.go or (str(fork) if fork.is_file() else "go")
     if os.sep in go:
         go = str(Path(go).resolve())
     try:
-        data = catalog(sdk, go, args.query, args.limit, args.offset)
+        data = catalog(sdk, bridge, go, args.query, args.limit, args.offset)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError) as err:
         print(f"SDK lookup failed: {err}", file=sys.stderr)
         return 1

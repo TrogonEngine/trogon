@@ -10,6 +10,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/trogonengine/trogon/authoring/editor/studio/internal/recovery"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/document"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/merge"
 	"github.com/trogonengine/trogon/authoring/editor/workspace/project"
@@ -26,7 +27,7 @@ type rooms struct {
 	graphs       map[string]*graphPanel // by scene path, loaded on first view
 	decisions    map[*document.Document]document.Resolution
 	checkpointed bool
-	sessions     sessionWriter
+	sessions     recovery.Writer
 	background   bool // journals and session written off the UI thread
 	autosaves
 }
@@ -318,7 +319,7 @@ func (e *studio) checkpoint() error {
 	if !dirty {
 		return nil
 	}
-	err := e.sessions.request(e.root, e.key(), e.sessionState())
+	err := e.sessions.Request(e.root, e.key(), e.sessionState())
 	e.checkpointed = e.checkpointed || err == nil
 	return err
 }
@@ -328,7 +329,7 @@ func (e *studio) writeSession() error {
 	if e.program != nil {
 		return nil
 	}
-	if err := e.sessions.write(e.root, e.key(), e.sessionState()); err != nil {
+	if err := e.sessions.Write(e.root, e.key(), e.sessionState()); err != nil {
 		return err
 	}
 	e.checkpointed = true
@@ -359,7 +360,7 @@ func (e *studio) startWriters(g *core.TaskGroup) error {
 		}
 	}
 	e.background, e.saveGroup = true, g
-	return e.sessions.start(g)
+	return e.sessions.Start(g)
 }
 
 // journalFailure is the first background journal write that failed and

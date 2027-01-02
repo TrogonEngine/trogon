@@ -7,6 +7,8 @@ description: Start or extend a Trogon Engine game in Go, select the correct SDK 
 
 Find the SDK by the `module github.com/trogonengine/trogon` line in `go.mod`. The multi-repository workspace has `trogon/`, `harbor/` and `forks/trogon-go/` alongside each other. Check the applicable `AGENTS.md` and each affected repository's working tree. Target the user's checkout. Other worktrees under `fixes/` and previous packages in `output/` can contain different code.
 
+The paths in these skills follow the SDK with `authoring/`, `foundation/` and `graphics/`. For an older SDK, look up packages in the selected checkout with `go list` or the catalog helper before editing imports.
+
 ## Resolve the toolchain and project
 
 In this shared workspace, set these paths from the parent of `trogon/`. In a standalone SDK set `SDK` to the checkout, `GO` to the selected Go executable and `CGO_ENABLED=0`. Check the module's toolchain directive.
@@ -58,7 +60,7 @@ Follow `next_offset` with `--offset` and the same query. Confirm the returned `g
 | Import, packs, characters, animation, audio | `content/assets/GUIDE.md`, `audio/mixer/GUIDE.md` | `$trogon-assets` |
 | Scene, graph and HUD authoring | `authoring/editor/docs/` | `$trogon-studio` |
 | Inspect, play or edit via MCP | `authoring/agents/GUIDE.md` | `$trogon-agents` |
-| Replays, regressions and profiling | `docs/guides/studio-tools.md`, `diagnostics/` | `$trogon-playtest` |
+| Replays, regressions and profiling | `docs/guides/studio-tools.md`, `foundation/diagnostics/` | `$trogon-playtest` |
 | Online play and servers | `docs/guides/multiplayer.md` | `$trogon-multiplayer` |
 | Game builds and exports | `packaging/README.md` | `$trogon-release` |
 

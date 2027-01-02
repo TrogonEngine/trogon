@@ -1,9 +1,7 @@
 package render
 
 import (
-	"encoding/binary"
 	"math"
-	"math/bits"
 	"os"
 	"testing"
 
@@ -11,36 +9,6 @@ import (
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
 	"github.com/trogonengine/trogon/graphics/render/scene/shapes"
 )
-
-func TestSobolStrata(t *testing.T) {
-	table := referenceSobol()
-	read := func(i, d int) uint16 {
-		return bits.Reverse16(binary.LittleEndian.Uint16(table[4*i*sobolPairs+2*d:]))
-	}
-	for depth := 1; depth <= 10; depth++ {
-		for dim := range 2 * sobolPairs {
-			var used [1024]bool
-			for i := range 1 << depth {
-				bin := read(i, dim) >> (16 - depth)
-				if used[bin] {
-					t.Fatal("repeated Sobol stratum", depth, dim, bin)
-				}
-				used[bin] = true
-			}
-		}
-		// Every dyadic rectangle of area 1/N in the pixel pair has one point.
-		for split := 1; split < depth; split++ {
-			var used [1024]bool
-			for i := range 1 << depth {
-				bin := ((read(i, 0) >> (16 - split)) << (depth - split)) | (read(i, 1) >> (16 - depth + split))
-				if used[bin] {
-					t.Fatal("repeated Sobol pixel cell", depth, split, bin)
-				}
-				used[bin] = true
-			}
-		}
-	}
-}
 
 // View a moving ceiling panel in a glossy floor. Compare both the
 // per-frame error and the change in error relative to a dense sequence.

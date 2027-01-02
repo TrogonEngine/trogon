@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/graphics/render/internal/skydata"
 
 	"github.com/trogonengine/trogon/foundation/core/contracts/gfx"
 	"github.com/trogonengine/trogon/foundation/core/contracts/weather"
@@ -141,7 +142,7 @@ func (s *strikeState) flashes() (info mgl32.Vec4, out [2 * weather.MaxStrikes]mg
 	return mgl32.Vec4{float32(s.lit)}, out
 }
 
-func boltRand(seed, i uint32) float32 { return noiseUnit(noiseHash(i, seed, 77, 5)) }
+func boltRand(seed, i uint32) float32 { return skydata.Noise(i, seed, 77, 5) }
 
 // shape makes the tree of a strike: a line bent at its middle over and over,
 // with branches that leave it downward.
