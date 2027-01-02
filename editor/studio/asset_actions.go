@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image"
 	"io/fs"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -42,25 +41,6 @@ func (e *studio) assetOpen(name string) bool {
 	return open
 }
 
-// importPaths reads pasted text: paths, or file:// URLs as file managers
-// copy them, one per line or separated by the list separator.
-func importPaths(text string) []string {
-	var out []string
-	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		if u, err := url.Parse(line); err == nil && u.Scheme == "file" {
-			out = append(out, filepath.FromSlash(u.Path))
-			continue
-		}
-		for _, p := range filepath.SplitList(line) {
-			if p = strings.TrimSpace(p); p != "" {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
-}
-
 // An importReport is what became of the files of one import. The failures
 // stay in the panel until they are dismissed.
 type importReport struct {
@@ -80,7 +60,7 @@ func (e *studio) askImport() {
 	s := &sheet{name: "import", title: "Import files", ask: "Paste files, or type their paths", done: "Import", previewInput: true, readOnly: true,
 		minRows: 4, rowHeight: 46, paintDetail: paintAssetDetail, chart: 38}
 	s.paste = func(text string) string {
-		joined := strings.Join(importPaths(text), string(filepath.ListSeparator))
+		joined := strings.Join(browser.ImportPaths(text), string(filepath.ListSeparator))
 		if joined != "" && s.text != "" && !strings.HasSuffix(s.text, string(filepath.ListSeparator)) {
 			return string(filepath.ListSeparator) + joined
 		}
@@ -88,7 +68,7 @@ func (e *studio) askImport() {
 	}
 	s.rows = func(text string) []sheetRow {
 		var rows []sheetRow
-		names := importPaths(text)
+		names := browser.ImportPaths(text)
 		for i, name := range names {
 			row := sheetRow{label: name, raw: true, id: fmt.Sprint(i), icon: assetKinds[kindOf(name)].icon}
 			row.side = &popupItem{action{icon: "close", label: "Remove from list"}, func() {
@@ -107,7 +87,7 @@ func (e *studio) askImport() {
 		}
 	}
 	s.enter = func(text string) error {
-		files := importPaths(text)
+		files := browser.ImportPaths(text)
 		if len(files) == 0 {
 			return errors.New("type the path of a file")
 		}
@@ -226,24 +206,6 @@ func (e *studio) duplicateAsset() {
 	})
 }
 
-// moveTarget is shared by the destination preview and the move review.
-func moveTarget(from, text string) (string, error) {
-	to := path.Clean(filepath.ToSlash(strings.TrimSpace(text)))
-	if to == "." || !filepath.IsLocal(to) || strings.Contains(to, "\\") {
-		return "", errors.New("enter a path inside the project")
-	}
-	if path.Ext(to) == "" {
-		to += path.Ext(from)
-	}
-	if !strings.EqualFold(path.Ext(from), path.Ext(to)) || strings.ContainsAny(to, "#\x00\r\n:") {
-		return "", errors.New("keep the original file extension and use a valid path")
-	}
-	if to == from {
-		return to, errors.New("type a new path")
-	}
-	return to, nil
-}
-
 // askMove asks for a new path, and then shows what the move changes.
 func (e *studio) askMove() {
 	ui := e.assetPanel
@@ -254,7 +216,7 @@ func (e *studio) askMove() {
 	e.showSheet(&sheet{name: "move", title: "Rename or move", fileForm: &fileNameForm{kind: "move", original: from}, ask: "New path in the project", text: from, done: "Continue",
 		foot: []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
 		enter: func(text string) error {
-			to, err := moveTarget(from, text)
+			to, err := browser.MoveTarget(from, text)
 			if err != nil {
 				return err
 			}

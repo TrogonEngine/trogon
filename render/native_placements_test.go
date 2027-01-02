@@ -77,23 +77,3 @@ func TestRayDeltaPlacementUpload(t *testing.T) {
 	scene.UpdateFrame(p)
 	draw()
 }
-
-func TestRayPoseAdaptiveBudget(t *testing.T) {
-	const mib = 1 << 20
-	b := rayPoseBudget{limit: 256 * mib, free: 192 * mib}
-	if !b.plan(30*mib, 140*mib, 2*mib, false) || b.planned != [2]uint64{30 * mib, 140 * mib} {
-		t.Fatal(b)
-	}
-	b.resident = b.planned
-	b.available(gfx.DeviceStats{HeapBudget: 512 * mib, HeapUsage: 511 * mib}, 0)
-	if !b.plan(30*mib, 140*mib, 2*mib, false) || b.plan(31*mib, 140*mib, 2*mib, false) {
-		t.Fatal(b)
-	}
-	b.available(gfx.DeviceStats{}, 32*mib)
-	if !b.plan(31*mib, 140*mib, 2*mib, false) || b.plan(33*mib, 140*mib, 2*mib, false) {
-		t.Fatal(b)
-	}
-	if b.plan(256, 257*mib, 1, true) || b.plan(256, 256, 17*mib, false) || !b.plan(256, 256, 17*mib, true) {
-		t.Fatal("device and host limits", b)
-	}
-}

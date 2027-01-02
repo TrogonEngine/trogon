@@ -10,7 +10,20 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/internal/gpulimits"
 )
+
+func (r *Renderer) poseBudget(native bool) gpulimits.PoseBudget {
+	s := &r.rt
+	stats := r.dev.Stats()
+	b := gpulimits.PoseBudget{Limit: min(r.cullLimit(), uint64(math.MaxInt), uint64(math.MaxUint32)*16)}
+	b.Resident = [2]uint64{s.caps[0], s.caps[1]}
+	if native && s.gpu.enabled && s.gpu.output != s.blasTris {
+		b.Resident[1] = 0
+	}
+	b.Free = gpulimits.Headroom(stats, r.cfg.VRAMBudget)
+	return b
+}
 
 // rtDeform is immutable after the builder publishes it. All parts of
 // the same mesh share the rest vertices, skin and packed deltas.
@@ -171,7 +184,7 @@ type portablePose struct {
 }
 
 type rtPoses struct {
-	budget      rayPoseBudget
+	budget      gpulimits.PoseBudget
 	cache       map[rtPoseKey]rtGeometry
 	last        rtPoseKey // last deformed vertices, reusable across submeshes
 	count       int
@@ -195,7 +208,7 @@ func (a *rtPoses) reset(portable bool) {
 	a.uploads = [2]instanceUploads{}
 	clear(a.cache)
 	a.count = 0
-	a.budget = rayPoseBudget{}
+	a.budget = gpulimits.PoseBudget{}
 	a.last = rtPoseKey{}
 	a.nodes, a.tris = a.nodes[:0], a.tris[:0]
 }
@@ -222,14 +235,14 @@ func (s *rtScene) pose(d *rtDeform, part *rtPart, in *gfx.Instance, input rayPos
 		nextNodes = 0 // the hardware builder consumes triangles directly
 	}
 	nextTris := tris + uint64(len(part.corners))*16
-	if a.budget.limit == 0 {
+	if a.budget.Limit == 0 {
 		a.budget = r.poseBudget(native)
 	}
 	boundNodes := s.staticNodes + nextNodes
 	if native {
 		boundNodes = 0
 	}
-	if !a.budget.plan(boundNodes, s.staticTris+nextTris, d.count(), s.gpu.enabled) {
+	if !a.budget.Plan(boundNodes, s.staticTris+nextTris, d.count(), s.gpu.enabled) {
 		return rtGeometry{}, false
 	}
 

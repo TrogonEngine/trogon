@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 func TestAssetFolderReview(t *testing.T) {
@@ -82,11 +83,11 @@ func TestAssetReviewImportQueue(t *testing.T) {
 	paths := []string{"../browser/testdata/import/checker.png", "../browser/testdata/import/tri.gltf", "remove.png"}
 	s.editSheet(s.sheet.paste(strings.Join(paths[:2], "\n")))
 	s.editSheet(s.sheet.text + s.sheet.paste(paths[2]))
-	if got := importPaths(s.sheet.text); !slices.Equal(got, paths) {
+	if got := browser.ImportPaths(s.sheet.text); !slices.Equal(got, paths) {
 		t.Fatal(got)
 	}
 	s.click("sheet/import/1/close")
-	if got := importPaths(s.sheet.text); !slices.Equal(got, []string{paths[0], paths[2]}) {
+	if got := browser.ImportPaths(s.sheet.text); !slices.Equal(got, []string{paths[0], paths[2]}) {
 		t.Fatal(got)
 	}
 	s.click("sheet/foot/Clear list")
