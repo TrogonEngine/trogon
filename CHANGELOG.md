@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.9.0 - 2027-01-02
+
+### Breaking changes
+
+- feat!: integrate UI, styles and audio drivers into the Trogon SDK ([#273](https://github.com/TrogonEngine/trogon/pull/273))
+
+### Changed
+
+- Feature Trogon Flight and Harbor in the Trogon Engine README ([#276](https://github.com/TrogonEngine/trogon/pull/276))
+- Group all 27 SDK subsystems into 11 source areas ([#275](https://github.com/TrogonEngine/trogon/pull/275))
+- Consolidate shared SDK code and standardize the 27 subsystem folders ([#274](https://github.com/TrogonEngine/trogon/pull/274))
+- Build the SDK, Studio and Steam bindings with Trogon Native ([#272](https://github.com/TrogonEngine/trogon/pull/272))
+- Add an opt-in native GPU pass reuse path for command replay ([#265](https://github.com/TrogonEngine/trogon/pull/265))
+- Reuse the CPU overlay when Studio repaints at the same size ([#266](https://github.com/TrogonEngine/trogon/pull/266))
+- render: reuse draw order across frames with the optional Go fork sorter ([#267](https://github.com/TrogonEngine/trogon/pull/267))
+- render: share Vulkan geometry and generate visible indexed ranges on the GPU ([#269](https://github.com/TrogonEngine/trogon/pull/269))
+- render: preserve virtual shadow pages during camera motion and plan Vulkan integration ([#268](https://github.com/TrogonEngine/trogon/pull/268))
+- Skip GPU-owned shadow slots in AVX2 masks and measure pre-present waits ([#264](https://github.com/TrogonEngine/trogon/pull/264))
+- Compact small rigid shadow draws in the shared Vulkan dispatch ([#261](https://github.com/TrogonEngine/trogon/pull/261))
+- Review terrain revisions and reuse masked brushes and streaming profiles ([#262](https://github.com/TrogonEngine/trogon/pull/262))
+- Expand native Go Studio tools, animation and terrain editing, and engine rendering ([#260](https://github.com/TrogonEngine/trogon/pull/260))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.8.0...v0.9.0)
+
 ## v0.8.0 - 2026-12-31
 
 ### Added
